@@ -4944,6 +4944,165 @@
       if (entry && typeof entry.resolve === 'function') entry.resolve('cancelled');
     });
     _pendingAsyncDelays.clear();
+    cancelCastCinematic();
+  }
+
+  // ===== 技能释放过渡（window.CombatCastCinematic 挂接）=====
+  // 模块缺失 / 偏好关闭 / 无头 / JSDOM / 页面隐藏时一律返回 null 或立即 resolve，完全保持旧行为；
+  // 只在出招前插入 await，不改任何时序判定、数值与伤害。
+  const CAST_LINE_ELEM = { 1: 'ice', 2: 'water', 3: 'frost', 4: 'shield', 5: 'sword', 6: 'wind' };
+  const CAST_TIER_ROMAN = ['', 'I', 'II', 'III'];
+  const CAST_TIER_SET = { mob: 1, normal: 1, ultimate: 1 };
+  const CAST_SAFETY_MS = 2500;
+
+  function getCastCinematicApi() {
+    const api = global.CombatCastCinematic;
+    if (!api || typeof api.play !== 'function' || typeof api.resolveTier !== 'function') return null;
+    return api;
+  }
+
+  function canPlayCastCinematic(b) {
+    if (!b || b.headless || b.over) return false;
+    if (isJsdomEnv()) return false;
+    if (typeof document === 'undefined' || typeof window === 'undefined' || document.hidden) return false;
+    const api = getCastCinematicApi();
+    if (!api) return false;
+    try {
+      if (typeof api.isEnabled === 'function' && !api.isEnabled()) return false;
+    } catch (e) { return false; }
+    return true;
+  }
+
+  function cancelCastCinematic() {
+    try {
+      const api = global.CombatCastCinematic;
+      if (api && typeof api.cancel === 'function') api.cancel();
+    } catch (e) {}
+  }
+
+  function safeResolveCastTier(ctx) {
+    try {
+      const api = getCastCinematicApi();
+      const t = api ? api.resolveTier(ctx) : null;
+      return (t && CAST_TIER_SET[t]) ? t : null;
+    } catch (e) { return null; }
+  }
+
+  // 返回可直接传给 CombatCastCinematic.play 的 opts；不可播放时返回 null
+  function buildPlayerCastSpec(b, sk, ampProfile, forceTier) {
+    if (!sk || !canPlayCastCinematic(b)) return null;
+    const tier = (forceTier && CAST_TIER_SET[forceTier])
+      ? forceTier
+      : safeResolveCastTier({
+          side: 'player',
+          actorKey: 'player',
+          skill: sk,
+          skillId: sk.id,
+          ampTier: ampProfile ? (Number(ampProfile.tier) || 0) : 0,
+        });
+    if (!tier) return null;
+    const romanTier = CAST_TIER_ROMAN[Math.max(0, Math.min(3, Number(sk.tier) || 0))] || '';
+    return {
+      tier,
+      side: 'player',
+      actorKey: 'player',
+      skillName: sk.name || sk.id || '',
+      subLabel: sk.lineLabel ? (romanTier ? `${sk.lineLabel} · ${romanTier}` : sk.lineLabel) : '',
+      elem: CAST_LINE_ELEM[sk.line] || sk.elem || 'ice',
+      skillId: sk.id,
+    };
+  }
+
+  function buildEnemyCastSpec(b, e, eIdx, intent) {
+    if (!e || !intent || !canPlayCastCinematic(b)) return null;
+    const isPhase2First = !!((e.phase || 1) >= 2 && !e._castP2Shown);
+    const tier = safeResolveCastTier({
+      side: 'enemy',
+      actorKey: `enemy:${eIdx}`,
+      enemy: e,
+      intent,
+      rank: e.rank,
+      boss: !!e.boss,
+      noBlockPrompt: !!e.noBlockPrompt,
+      isPhase2First,
+    });
+    if (!tier) return null;
+    if (isPhase2First) e._castP2Shown = true;
+    const stanceMeta = STANCE_META[intent.stance];
+    const rawElem = intent.elem || e.elem || 'phys';
+    return {
+      tier,
+      side: 'enemy',
+      actorKey: `enemy:${eIdx}`,
+      skillName: intent.moveName || e.name || '',
+      subLabel: stanceMeta ? stanceMeta.short : '',
+      elem: rawElem === 'phys' ? 'sword' : rawElem,
+      skillId: intent.id || intent.moveId || undefined,
+    };
+  }
+
+  // 盟友阶段本身同步结算：在 runAlliesPhase 之前按相同规则预测出手盟友与属性，逐个 await（最多 2 名）
+  function buildAllyCastSpecs(b) {
+    const out = [];
+    if (!b || !Array.isArray(b.allies) || !b.allies.length || !canPlayCastCinematic(b)) return out;
+    const target = getPrimaryAliveEnemy(b);
+    if (!target || target.hp <= 0) return out;
+    for (const ally of b.allies) {
+      if (out.length >= 2) break;
+      if (!ally || ally.hp <= 0) continue;
+      const elems = Array.isArray(ally.elements) && ally.elements.length ? ally.elements : ['fire', 'earth', 'wind'];
+      const elem = ally.nextElement || elems[(ally.elemCycleIdx || 0) % elems.length] || 'fire';
+      const elemMeta = ALLY_ELEM_META[elem] || ALLY_ELEM_META.earth;
+      const actorKey = `ally:${ally.id}`;
+      const tier = safeResolveCastTier({ side: 'ally', actorKey, ally, elem, skillId: `ally_${elem}` });
+      if (!tier) continue;
+      out.push({
+        tier,
+        side: 'ally',
+        actorKey,
+        skillName: elemMeta.skillName,
+        subLabel: ally.name || '',
+        elem,
+        skillId: `ally_${elem}`,
+      });
+    }
+    return out;
+  }
+
+  // 可取消 / 带安全超时的 await 版：play() 在“出招时刻” resolve；退出、换波、战斗结束经 cancelPendingAsyncDelays 立即放行
+  function playCastCinematic(b, spec) {
+    const api = spec ? getCastCinematicApi() : null;
+    if (!api || !canPlayCastCinematic(b)) return Promise.resolve(false);
+    return new Promise(resolve => {
+      let done = false;
+      const entry = { tid: null, resolve: null };
+      const finish = (v, forceCancel) => {
+        if (done) return;
+        done = true;
+        if (entry.tid != null) clearTimeout(entry.tid);
+        _pendingAsyncDelays.delete(entry);
+        if (forceCancel) cancelCastCinematic();
+        resolve(v);
+      };
+      entry.resolve = () => finish(false, false);
+      entry.tid = setTimeout(() => finish(false, true), CAST_SAFETY_MS);
+      if (entry.tid && typeof entry.tid.unref === 'function') entry.tid.unref();
+      _pendingAsyncDelays.add(entry);
+      let pr;
+      try { pr = api.play(spec); } catch (err) { finish(false, false); return; }
+      if (pr && typeof pr.then === 'function') pr.then(() => finish(true, false), () => finish(false, false));
+      else finish(true, false);
+    });
+  }
+
+  // 0 拍瞬发（普攻 / 护盾 / 残影）：不 await，保证手感零延迟
+  function fireCastCinematic(b, spec) {
+    const api = spec ? getCastCinematicApi() : null;
+    if (!api || !canPlayCastCinematic(b)) return;
+    try {
+      const pr = api.play(spec);
+      if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+    } catch (err) {}
   }
 
   function cancelTimingRing(reason) {
@@ -5248,6 +5407,7 @@
   }
 
   function initWave(b, waveIdx, waveOpts) {
+    cancelCastCinematic();
     waveOpts = waveOpts || {};
     const sc = b.stageCfg;
     const w = sc.waves[waveIdx];
@@ -5942,7 +6102,10 @@
       const gateBroker = wantsGatedSync ? createBeatGateBroker(beats.length) : null;
       let vfxHandle = null;
       let preCastPlayed = false;
+      // 释放过渡：推镜 → 压暗 → 艺术字技能名 → 出招；模块缺失 / 无头 / JSDOM 时为 null，保持旧行为
+      const castSpec = buildPlayerCastSpec(b, sk, ampProfile, null);
 
+      const launchPreCast = () => {
       if (pxApi && typeof pxApi.playSkillAction === 'function') {
         try {
           const playPayload = {
@@ -5995,6 +6158,8 @@
           }
         } catch (e) {}
       }
+      };
+      if (!castSpec) launchPreCast();
 
       emitCombatStateChange(b);
 
@@ -6036,6 +6201,13 @@
         };
 
         try {
+          if (castSpec) {
+            await playCastCinematic(b, castSpec);
+            if (!activeBattle || activeBattle !== b || b.battleInstanceId !== instId || b.over) {
+              return { ok: false, reason: 'stale_battle' };
+            }
+            launchPreCast();
+          }
           if (vfxHandle && gateBroker && ctr && typeof ctr.runGateBeat === 'function') {
             let finalOut = null;
             for (let k = 0; k < beats.length; k++) {
@@ -6211,6 +6383,7 @@
           ? explicitRingBonus
           : (!b.headless ? COMBAT_BALANCE_V32.ringAtkBonus.GOOD : 0))
       : 0;
+    if (effBeats === 0) fireCastCinematic(b, buildPlayerCastSpec(b, sk, null, 'mob'));
     _actionInProgress = true;
     _logBatchDepth += 1;
     try {
@@ -8059,6 +8232,12 @@
           b.aiMemory.currentTurnDmgDealt = 0;
           const banked = Math.min(1, Math.max(0, b.ap));
 
+          const allyCastSpecs = buildAllyCastSpecs(b);
+          for (const allySpec of allyCastSpecs) {
+            await playCastCinematic(b, allySpec);
+            if (!activeBattle || activeBattle !== b || b.battleInstanceId !== instId || b.over) return false;
+          }
+
           const allyRes = runAlliesPhase(b, banked);
           if (allyRes.ended) {
             renderCombatUI();
@@ -8092,6 +8271,11 @@
               const pxApi = getPixelVfxApi();
               const ctr = global.CombatTimingRing;
               const willFullEvade = !!(p.status.afterimage > 0 && !intent.pierceAfterimage);
+              const enemyCastSpec = buildEnemyCastSpec(b, e, eIdx, intent);
+              if (enemyCastSpec) {
+                await playCastCinematic(b, enemyCastSpec);
+                if (!activeBattle || activeBattle !== b || b.battleInstanceId !== instId || b.over) return false;
+              }
               let blockGrade = 'GOOD';
               let followupGrade = 'GOOD';
 

@@ -780,7 +780,9 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 		focusDepth: DEFAULT_PRESET.focusDepth,
 		focusBandHalf: DEFAULT_PRESET.focusBandHalf,
 		blurRadiusPx: resolveBlurRadiusPx(DEFAULT_PRESET.blurAmount),
-		vignetteStrength: DEFAULT_PRESET.vignetteStrength
+		vignetteStrength: DEFAULT_PRESET.vignetteStrength,
+		// Transient additive boost (cast cinematic dim). Never persisted into presets.
+		vignetteBoost: 0
 	};
 
 	// ------------------------------------------------------------------------
@@ -828,7 +830,7 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 			u.uFocusBandHalf.value = state.focusBandHalf;
 			u.uBlurRadiusPx.value = state.blurRadiusPx;
 			u.uTiltShiftEnabled.value = tiltShiftEnabled ? 1.0 : 0.0;
-			u.uVignetteStrength.value = state.vignetteStrength;
+			u.uVignetteStrength.value = clamp(state.vignetteStrength + state.vignetteBoost, 0.0, 0.35);
 		}
 	}
 
@@ -1184,6 +1186,21 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 	}
 
 	/**
+	 * Transient additive vignette boost (used by cast cinematic dimming).
+	 * Effective strength = min(0.35, presetStrength + boost). 0 restores the preset value.
+	 */
+	function setVignetteBoost(amount) {
+		if (disposed) return;
+		const n = Number(amount);
+		state.vignetteBoost = Number.isFinite(n) ? clamp(n, 0.0, 0.35) : 0;
+		if (tiltShiftPass && tiltShiftPass.uniforms && tiltShiftPass.uniforms.uVignetteStrength) {
+			tiltShiftPass.uniforms.uVignetteStrength.value = clamp(
+				state.vignetteStrength + state.vignetteBoost, 0.0, 0.35
+			);
+		}
+	}
+
+	/**
 	 * Toggle HD-2D tilt-shift circular Bokeh DoF on/off (default: true).
 	 */
 	function setTiltShiftEnabled(enabled) {
@@ -1362,6 +1379,7 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 
 	return {
 		applyPreset,
+		setVignetteBoost,
 		setTiltShiftEnabled,
 		setQualityMode,
 		resize,
@@ -1369,6 +1387,7 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 		render,
 		dispose,
 		// Helpful read-only accessors for inspection/debugging
+		getVignetteBoost: () => state.vignetteBoost,
 		isTiltShiftEnabled: () => tiltShiftEnabled,
 		getRenderMode: () => renderMode,
 		getQualityMode: () => qualityMode,

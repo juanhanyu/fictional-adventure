@@ -271,22 +271,27 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  overflow: hidden;
+}
+/* 底板单独做阶梯切角 + 横向展开；文字 / 徽记不缩放，包围盒始终完整 */
+.cb-cast-cine .cc-plate-bg {
+  position: absolute;
+  inset: 0;
   background: linear-gradient(90deg, var(--cc-gold), var(--cc-gold-hi) 50%, var(--cc-gold));
   clip-path: var(--cc-step-clip);
   transform: scaleX(0.04);
   transform-origin: 50% 50%;
   opacity: 0;
   will-change: transform, opacity;
-  overflow: hidden;
 }
-.cb-cast-cine .cc-plate::before {
+.cb-cast-cine .cc-plate-bg::before {
   content: "";
   position: absolute;
   inset: 2px;
   background: linear-gradient(90deg, rgba(10, 30, 84, 0.94), rgba(10, 22, 58, 0.9));
   clip-path: var(--cc-step-clip-in);
 }
-.cb-cast-cine[data-side="enemy"] .cc-plate::before {
+.cb-cast-cine[data-side="enemy"] .cc-plate-bg::before {
   background: linear-gradient(90deg, rgba(60, 14, 56, 0.94), rgba(26, 10, 52, 0.92));
 }
 .cb-cast-cine[data-tier="mob"] .cc-plate,
@@ -296,6 +301,7 @@
   position: relative;
   z-index: 1;
   flex: none;
+  min-width: 24px;
   width: 24px;
   height: 24px;
   display: grid;
@@ -313,6 +319,7 @@
   color: #eaf7ff;
   text-transform: uppercase;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 .cb-cast-cine[data-tier="ultimate"] .cc-plate { min-width: 300px; padding: 7px 22px 7px 8px; }
 .cb-cast-cine[data-tier="ultimate"] .cc-badge { width: 30px; height: 30px; font-size: 18px; }
@@ -381,8 +388,12 @@
 .cb-cast-cine.is-in .cc-title::after {
   animation: ccSweep calc(var(--cc-title-in) * 2) ease-in-out calc(var(--cc-title-delay) + var(--cc-title-in) * 0.6) both;
 }
-.cb-cast-cine.is-in .cc-plate {
+.cb-cast-cine.is-in .cc-plate-bg {
   animation: ccPlateIn var(--cc-plate-in) steps(6, end) var(--cc-plate-delay) both;
+}
+.cb-cast-cine.is-in .cc-badge,
+.cb-cast-cine.is-in .cc-sub {
+  animation: ccFade calc(var(--cc-plate-in) * 0.5) steps(3, end) calc(var(--cc-plate-delay) + var(--cc-plate-in) * 0.4) both;
 }
 .cb-cast-cine.is-in .cc-scan {
   animation: ccScan 360ms linear calc(var(--cc-plate-delay) + var(--cc-plate-in) * 0.5) both;

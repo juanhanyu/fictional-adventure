@@ -49,6 +49,7 @@
     lastX: NaN,
     lastY: NaN,
     lastR: NaN,
+    timing: null,
     recent: {}, // actorKey|skill → timestamp，用于连发降级
     forceVisible: false
   };
@@ -242,6 +243,7 @@
     n.titleWrap = mkEl('div', 'cc-titlewrap', n.banner);
     n.title = mkEl('span', 'cc-title', n.titleWrap);
     n.plate = mkEl('div', 'cc-plate', n.banner);
+    mkEl('i', 'cc-plate-bg', n.plate);
     n.badge = mkEl('span', 'cc-badge', n.plate);
     n.sub = mkEl('span', 'cc-sub', n.plate);
     n.scan = mkEl('i', 'cc-scan', n.plate);
@@ -318,6 +320,14 @@
     st.setProperty('--cc-halo-s', (R / 200).toFixed(3));
   }
 
+  function estimateBanner(tier, text, vw) {
+    var fs = tier === 'ultimate' ? clampNum(vw * 0.052, 44, 84) : tier === 'normal' ? clampNum(vw * 0.034, 30, 52) : 16;
+    var tw = text.length * fs * 1.12 + fs * 0.4;
+    if (tier === 'mob') return { w: tw + 26, h: fs * 1.12 + 8 };
+    var plateW = tier === 'ultimate' ? 300 : 220;
+    return { w: Math.max(tw, plateW), h: fs * 1.12 + (tier === 'ultimate' ? 58 : 42) };
+  }
+
   function placeBanner(rec, field, tier, side) {
     var n = state.nodes;
     var root = state.root;
@@ -333,9 +343,10 @@
       bx = sz.w * (0.5 + shift);
       by = sz.h * (tier === 'ultimate' ? 0.42 : 0.36);
     }
-    // 以实测宽高夹取，保证条幅不出场
-    var bw = n.banner.offsetWidth || 240;
-    var bh = n.banner.offsetHeight || 60;
+    // 以估算宽高夹取（不读 offsetWidth，避免同步强制布局 / 首次 CJK 字体回退卡顿）
+    var est = estimateBanner(tier, n.title.textContent || '', global.innerWidth || sz.w);
+    var bw = est.w;
+    var bh = est.h;
     bx = clampNum(bx, bw * 0.5 + 8, Math.max(bw * 0.5 + 8, sz.w - bw * 0.5 - 8));
     by = clampNum(by, bh * 0.5 + 8, Math.max(bh * 0.5 + 8, sz.h - bh * 0.5 - 8));
     root.style.setProperty('--cc-bx', bx.toFixed(1) + 'px');
@@ -387,6 +398,11 @@
   }
 
   function cancel() {
+    if (state.timing) {
+      var tn = nowMs();
+      if (state.timing.resolvedAt == null) state.timing.resolvedAt = tn;
+      if (state.timing.restoreEndAt == null) state.timing.restoreEndAt = tn;
+    }
     state.token++;
     clearTimers();
     release3d(0);
@@ -430,8 +446,9 @@
     var skillName = String(opts.skillName || '').trim();
     if (!skillName) return Promise.resolve();
 
-    // 连发降级：同一施法者 4 秒内再次施放同一技能降一级
     var t0 = nowMs();
+
+    // 连发降级：同一施法者 4 秒内再次施放同一技能降一级
     var repKey = actorKey + '|' + String(opts.skillId || skillName);
     var prev = state.recent[repKey];
     if (typeof prev === 'number' && t0 - prev < REPEAT_WINDOW_MS) tier = degradeTier(tier);
@@ -454,74 +471,30 @@
     state.active = true;
     state.actorKey = actorKey;
     state.lastX = state.lastY = state.lastR = NaN;
+    var timing = {
+      tier: tier,
+      side: side,
+      startedAt: t0,
+      resolvedAt: null,
+      restoreEndAt: null,
+      preMs: preMs,
+      restoreMs: restoreMs
+    };
+    state.timing = timing;
 
-    var root = ensureRoot(field);
-    var n = state.nodes;
-    var dimOk = stage3dActive();
-    var elem = String(opts.elem || '');
-
-    root.setAttribute('data-tier', tier);
-    root.setAttribute('data-side', side === 'enemy' ? 'enemy' : 'player');
-    root.setAttribute('data-elem', elem);
-    if (dimOk) root.removeAttribute('data-nodim');
-    else root.setAttribute('data-nodim', '1');
-
-    n.title.textContent = skillName;
-    n.title.setAttribute('data-text', skillName);
-    n.badge.textContent = ELEM_GLYPH[elem] || (side === 'enemy' ? '敌' : '术');
-    var sub = String(opts.subLabel || '').trim();
-    if (!sub) sub = tier === 'ultimate' ? 'ULTIMATE' : side === 'enemy' ? 'ENEMY ARTS' : 'CAST';
-    n.sub.textContent = sub;
-
-    var st = root.style;
-    st.setProperty('--cc-a', (cfg.dim * 0.9).toFixed(3));
-    st.setProperty('--cc-dim-in', Math.round((tier === 'mob' ? 80 : tier === 'normal' ? 160 : 240) * scale) + 'ms');
-    st.setProperty('--cc-bar-in', Math.round(140 * scale) + 'ms');
-    st.setProperty('--cc-title-delay', Math.round((tier === 'mob' ? 20 : tier === 'normal' ? 80 : 180) * scale) + 'ms');
-    st.setProperty('--cc-title-in', Math.round((tier === 'mob' ? 100 : tier === 'normal' ? 220 : 320) * scale) + 'ms');
-    st.setProperty('--cc-plate-delay', Math.round((tier === 'normal' ? 160 : 300) * scale) + 'ms');
-    st.setProperty('--cc-plate-in', Math.round((tier === 'normal' ? 240 : 320) * scale) + 'ms');
-    st.setProperty('--cc-flash-delay', Math.round(preMs * 0.55) + 'ms');
-    st.setProperty('--cc-out', restoreMs + 'ms');
-
-    // 初始位置：先以投影放置聚光，再测量条幅并夹取
-    root.setAttribute('data-active', '1');
-    root.classList.remove('is-out');
-    root.classList.remove('is-in');
-    var rec = project(actorKey);
-    applySpotlight(rec, field, tier);
-    placeBanner(rec, field, tier, side);
-    // 重启动画（节点复用）
-    void root.offsetWidth;
-    root.classList.add('is-in');
-
-    // 3D 推镜（mob 不推镜；reduced-motion 不推镜但仍压暗）
-    var s3 = stage3d();
-    state.used3d = false;
-    if (dimOk && tier !== 'mob' && s3 && typeof s3.castCinematic === 'function') {
-      try {
-        s3.castCinematic({
-          actorKey: actorKey,
-          strength: reduced ? 0 : cfg.strength,
-          dim: cfg.dim,
-          inMs: inMs,
-          holdMs: Math.max(0, preMs - inMs)
-        });
-        state.used3d = true;
-      } catch (e) {}
-    }
-
-    if (tier === 'ultimate') playSfx('cast_ult_in', { force: true });
-    else if (tier === 'normal') playSfx('cast_in', { force: true });
-
-    if (dimOk) startTracking(field, tier, token);
-
-    return new Promise(function (resolve) {
+    // 时间线先挂：纯 setTimeout + performance.now，自 play() 入口起算；
+    // 不等待 rAF / animationend / 字体 / 3D 回调，后面的 DOM 与 3D 工作都不影响 resolve 时刻
+    var promise = new Promise(function (resolve) {
       state.resolve = resolve;
-      later(function () {
-        // 出招时刻：resolve，并在后台恢复环境
-        state.resolve = null;
+    });
+    later(function () {
+      var resolve = state.resolve;
+      state.resolve = null;
+      timing.resolvedAt = nowMs();
+      if (resolve) {
         try { resolve(); } catch (e) {}
+      }
+      try {
         var r = state.root;
         if (r) {
           r.classList.remove('is-in');
@@ -530,15 +503,95 @@
         release3d(restoreMs);
         if (tier !== 'mob') playSfx('cast_out', { gain: 0.7 });
         if (state.raf && typeof global.cancelAnimationFrame === 'function') {
-          try { global.cancelAnimationFrame(state.raf); } catch (e) {}
+          global.cancelAnimationFrame(state.raf);
           state.raf = 0;
         }
-        later(function () {
-          state.active = false;
-          hideRoot();
-        }, restoreMs + 40, token);
-      }, preMs, token);
-    });
+      } catch (e) {}
+      later(function () {
+        timing.restoreEndAt = nowMs();
+        state.active = false;
+        hideRoot();
+      }, restoreMs + 40, token);
+    }, preMs - (nowMs() - t0), token);
+
+    try {
+      var root = ensureRoot(field);
+      var n = state.nodes;
+      var dimOk = stage3dActive();
+      var elem = String(opts.elem || '');
+
+      root.setAttribute('data-tier', tier);
+      root.setAttribute('data-side', side === 'enemy' ? 'enemy' : 'player');
+      root.setAttribute('data-elem', elem);
+      if (dimOk) root.removeAttribute('data-nodim');
+      else root.setAttribute('data-nodim', '1');
+
+      n.title.textContent = skillName;
+      n.title.setAttribute('data-text', skillName);
+      n.badge.textContent = ELEM_GLYPH[elem] || (side === 'enemy' ? '敌' : '术');
+      var sub = String(opts.subLabel || '').trim();
+      if (!sub) sub = tier === 'ultimate' ? 'ULTIMATE' : side === 'enemy' ? 'ENEMY ARTS' : 'CAST';
+      n.sub.textContent = sub;
+
+      var st = root.style;
+      st.setProperty('--cc-a', (cfg.dim * 0.9).toFixed(3));
+      st.setProperty('--cc-dim-in', Math.round((tier === 'mob' ? 80 : tier === 'normal' ? 160 : 240) * scale) + 'ms');
+      st.setProperty('--cc-bar-in', Math.round(140 * scale) + 'ms');
+      st.setProperty('--cc-title-delay', Math.round((tier === 'mob' ? 20 : tier === 'normal' ? 80 : 180) * scale) + 'ms');
+      st.setProperty('--cc-title-in', Math.round((tier === 'mob' ? 100 : tier === 'normal' ? 220 : 320) * scale) + 'ms');
+      st.setProperty('--cc-plate-delay', Math.round((tier === 'normal' ? 160 : 300) * scale) + 'ms');
+      st.setProperty('--cc-plate-in', Math.round((tier === 'normal' ? 240 : 320) * scale) + 'ms');
+      st.setProperty('--cc-flash-delay', Math.round(preMs * 0.55) + 'ms');
+      st.setProperty('--cc-out', restoreMs + 'ms');
+
+      root.classList.remove('is-out');
+      root.classList.remove('is-in');
+      var rec = project(actorKey);
+      applySpotlight(rec, field, tier);
+      placeBanner(rec, field, tier, side);
+      // 重启动画（节点复用）：摘下再挂回，无需同步强制布局
+      if (root.parentNode === field) field.removeChild(root);
+      field.appendChild(root);
+      root.setAttribute('data-active', '1');
+      root.classList.add('is-in');
+
+      // 3D 推镜（mob 不推镜；reduced-motion 不推镜但仍压暗）
+      var s3 = stage3d();
+      state.used3d = false;
+      if (dimOk && tier !== 'mob' && s3 && typeof s3.castCinematic === 'function') {
+        try {
+          s3.castCinematic({
+            actorKey: actorKey,
+            strength: reduced ? 0 : cfg.strength,
+            dim: cfg.dim,
+            inMs: inMs,
+            holdMs: Math.max(0, preMs - inMs)
+          });
+          state.used3d = true;
+        } catch (e) {}
+      }
+
+      if (tier === 'ultimate') playSfx('cast_ult_in', { force: true });
+      else if (tier === 'normal') playSfx('cast_in', { force: true });
+
+      if (dimOk) startTracking(field, tier, token);
+    } catch (e) {}
+
+    return promise;
+  }
+
+  function getLastTiming() {
+    var t = state.timing;
+    if (!t) return null;
+    return {
+      tier: t.tier,
+      side: t.side,
+      startedAt: t.startedAt,
+      resolvedAt: t.resolvedAt,
+      restoreEndAt: t.restoreEndAt,
+      preMs: t.preMs,
+      restoreMs: t.restoreMs
+    };
   }
 
   /* ------------------------------ 导出 ------------------------------ */
@@ -549,6 +602,7 @@
     isEnabled: isEnabled,
     setEnabled: setEnabled,
     resolveTier: resolveTier,
+    getLastTiming: getLastTiming,
     PREF_KEY: PREF_KEY,
     TIERS: TIERS,
     isActive: function () { return !!state.active; },

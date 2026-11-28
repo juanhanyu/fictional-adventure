@@ -389,7 +389,9 @@ function easeInOutQuad(t) {
 // Cast cinematic (skill-release push-in + dim) tuning constants
 const CAST_CINE_POS_PULL = 0.22; // max camera travel toward caster (fraction of distance) at strength 1
 const CAST_CINE_FOV_CUT = 0.12; // max fov reduction at strength 1
-const CAST_CINE_LOOK_BLEND = 0.9; // look-at blend toward caster cast point at full weight
+const CAST_CINE_LOOK_BLEND = 0.55; // look-at blend: 55% caster cast point / 45% current stage framing
+const CAST_CINE_SAFE_MARGIN = 0.03; // every living actor stays >=3% of the field inside each field edge
+const CAST_CINE_CAP_ITERS = 7; // bisection steps for the max in-frame override weight
 const CAST_CINE_EXPOSURE_CUT = 0.30; // exposure *= (1 - 0.30 * dim)
 const CAST_CINE_VIGNETTE_ADD = 0.25; // vignette += 0.25 * dim (post pipeline caps at 0.35)
 const CAST_CINE_DAMPING_BOOST = 0.8; // camera damping *= (1 + 0.8 * weight) so the push keeps up with inMs
@@ -1424,6 +1426,8 @@ function createCombatStage3D() {
   // Camera Director State (Scheme C)
   let camState = null;
   let castCine = null; // cast cinematic override layer (null when inactive)
+  let presetExposure = null; // authoritative biome/mood exposure (what renderer must return to after a cast)
+  let _castProbeCam = null; // lazily created probe camera for in-frame weight search
 
   // Reusable scratch math objects (allocated lazily on mount to keep Node/jsdom clean)
   let _v0 = null;
@@ -1783,9 +1787,9 @@ function createCombatStage3D() {
               ? preset.exposure
               : null;
     if (renderer && exposure != null) {
+      presetExposure = exposure;
       if (castCine) {
-        // Mood changed mid-cast: adopt the new base and keep the dim layered on top
-        castCine.baseExposure = exposure;
+        // Mood changed mid-cast: adopt the new preset and keep the dim layered on top
         renderer.toneMappingExposure =
           exposure * (1 - CAST_CINE_EXPOSURE_CUT * castCine.dim * castCine.w);
       } else {
@@ -2472,11 +2476,20 @@ function createCombatStage3D() {
     return c.w;
   }
 
+  function getPresetExposure() {
+    return Number.isFinite(presetExposure)
+      ? presetExposure
+      : renderer
+        ? renderer.toneMappingExposure
+        : 1.06;
+  }
+
   function applyCastCinematicEnvironment(w) {
     const c = castCine;
     if (!c) return;
     if (renderer) {
-      renderer.toneMappingExposure = c.baseExposure * (1 - CAST_CINE_EXPOSURE_CUT * c.dim * w);
+      renderer.toneMappingExposure =
+        getPresetExposure() * (1 - CAST_CINE_EXPOSURE_CUT * c.dim * w);
     }
     if (postPipeline && typeof postPipeline.setVignetteBoost === 'function') {
       const boost = CAST_CINE_VIGNETTE_ADD * c.dim * w;
@@ -2487,13 +2500,101 @@ function createCombatStage3D() {
     }
   }
 
+  // Applies the override at weight w to _goalPos/_goalLook and returns the adjusted goal fov.
+  function applyCastOverrideToGoal(tgt, strength, w, goalFov) {
+    const k = strength * CAST_CINE_POS_PULL * w;
+    _goalPos.x += (tgt.x - _goalPos.x) * k;
+    _goalPos.y += (tgt.y - _goalPos.y) * k;
+    _goalPos.z += (tgt.z - _goalPos.z) * k;
+    _goalLook.lerp(tgt, CAST_CINE_LOOK_BLEND * w);
+    return goalFov * (1 - CAST_CINE_FOV_CUT * strength * w);
+  }
+
+  // Safe NDC rectangle = the field rect inset by 3% of its size, expressed in canvas NDC.
+  const _castSafe = { xMin: -0.94, xMax: 0.94, yMin: -0.94, yMax: 0.94 };
+  function refreshCastSafeRect() {
+    const r = lastStageRects;
+    const sf = _castSafe;
+    sf.xMin = sf.yMin = -0.94;
+    sf.xMax = sf.yMax = 0.94;
+    if (!r || !r.cRect || !r.fRect || !(r.cRect.width > 0) || !(r.cRect.height > 0)) return;
+    const c = r.cRect;
+    const f = r.fRect;
+    const uL = (f.left - c.left + f.width * CAST_CINE_SAFE_MARGIN) / c.width;
+    const uR = (f.left - c.left + f.width * (1 - CAST_CINE_SAFE_MARGIN)) / c.width;
+    const vT = (f.top - c.top + f.height * CAST_CINE_SAFE_MARGIN) / c.height;
+    const vB = (f.top - c.top + f.height * (1 - CAST_CINE_SAFE_MARGIN)) / c.height;
+    sf.xMin = clamp(uL, 0.03, 0.45) * 2 - 1;
+    sf.xMax = clamp(uR, 0.55, 0.97) * 2 - 1;
+    sf.yMax = 1 - clamp(vT, 0.03, 0.45) * 2;
+    sf.yMin = 1 - clamp(vB, 0.55, 0.97) * 2;
+  }
+
+  // Worst NDC overflow (beyond +-CAST_CINE_SAFE_NDC) of any living actor's feet/head bounding box
+  // under the candidate camera parameters.
+  function castOverflowAt(basePos, baseLook, baseFov, tgt, strength, w) {
+    const cam = _castProbeCam;
+    const k = strength * CAST_CINE_POS_PULL * w;
+    cam.position.set(
+      basePos.x + (tgt.x - basePos.x) * k,
+      basePos.y + (tgt.y - basePos.y) * k,
+      basePos.z + (tgt.z - basePos.z) * k
+    );
+    _v4.copy(baseLook).lerp(tgt, CAST_CINE_LOOK_BLEND * w);
+    cam.lookAt(_v4);
+    cam.fov = baseFov * (1 - CAST_CINE_FOV_CUT * strength * w);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld(true);
+    const sf = _castSafe;
+    let worst = 0;
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i];
+      if (a.dead || a.isCameo) continue;
+      const hw = Math.max(0.2, (a.visWorldW || a.heightWorld * 0.5) * 0.5);
+      for (let c = 0; c < 4; c++) {
+        _v3.set(
+          a.basePos.x + (c & 1 ? hw : -hw),
+          a.basePos.y + (c & 2 ? a.heightWorld : 0),
+          a.basePos.z
+        );
+        _v3.project(cam);
+        const o = Math.max(sf.xMin - _v3.x, _v3.x - sf.xMax, sf.yMin - _v3.y, _v3.y - sf.yMax);
+        if (o > worst) worst = o;
+      }
+    }
+    return worst;
+  }
+
+  // Bisect the largest override weight in [0,1] that does not push any actor further out of frame
+  // than the un-overridden camera already has them.
+  function computeCastWeightCap(tgt, strength, goalFov) {
+    if (!camera || !actors.length) return 1;
+    if (!_castProbeCam) _castProbeCam = new THREE.PerspectiveCamera();
+    const cam = _castProbeCam;
+    refreshCastSafeRect();
+    cam.aspect = camera.aspect;
+    cam.near = camera.near;
+    cam.far = camera.far;
+    const allowed = castOverflowAt(_goalPos, _goalLook, goalFov, tgt, strength, 0) + 0.004;
+    if (castOverflowAt(_goalPos, _goalLook, goalFov, tgt, strength, 1) <= allowed) return 1;
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < CAST_CINE_CAP_ITERS; i++) {
+      const mid = (lo + hi) * 0.5;
+      if (castOverflowAt(_goalPos, _goalLook, goalFov, tgt, strength, mid) <= allowed) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  }
+
   // Immediately drop the override and restore exposure + vignette to the biome preset values.
   function resetCastCinematic() {
     const c = castCine;
     castCine = null;
     if (!c) return;
-    if (renderer && Number.isFinite(c.baseExposure)) {
-      renderer.toneMappingExposure = c.baseExposure;
+    if (renderer) {
+      const pe = getPresetExposure();
+      if (Number.isFinite(pe)) renderer.toneMappingExposure = pe;
     }
     if (postPipeline && typeof postPipeline.setVignetteBoost === 'function') {
       try {
@@ -2585,12 +2686,15 @@ function createCombatStage3D() {
     // exceed maxZoom; damping, shake and focus logic below/above stay untouched.
     if (castCine && castW > 0.0005 && castCine.strength > 0.001) {
       const tgt = castCine.target;
-      const k = castCine.strength * CAST_CINE_POS_PULL * castW;
-      _goalPos.x += (tgt.x - _goalPos.x) * k;
-      _goalPos.y += (tgt.y - _goalPos.y) * k;
-      _goalPos.z += (tgt.z - _goalPos.z) * k;
-      _goalLook.lerp(tgt, CAST_CINE_LOOK_BLEND * castW);
-      goalFov *= 1 - CAST_CINE_FOV_CUT * castCine.strength * castW;
+      // Largest weight that keeps every living actor fully in frame (>=3% margin); the cap drops
+      // instantly (safety) and recovers smoothly so the push never pops.
+      const cap = computeCastWeightCap(tgt, castCine.strength, goalFov);
+      if (cap < castCine.cap) castCine.cap = cap;
+      else castCine.cap = lerp(castCine.cap, cap, 1 - Math.exp(-9 * realDtSec));
+      const we = Math.min(castW, castCine.cap);
+      if (we > 0.0005) {
+        goalFov = applyCastOverrideToGoal(tgt, castCine.strength, we, goalFov);
+      }
     }
     applyCastCinematicEnvironment(castW);
 
@@ -3342,6 +3446,7 @@ function createCombatStage3D() {
     ownedGeometries = [];
 
     castCine = null;
+    presetExposure = null;
     if (postPipeline) {
       try {
         postPipeline.dispose();
@@ -3719,6 +3824,7 @@ function createCombatStage3D() {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.06;
+      presetExposure = 1.06;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.setPixelRatio(currentDpr);
       renderer.setSize(viewportW, viewportH, false);
@@ -4394,9 +4500,8 @@ function createCombatStage3D() {
         w0: prev ? prev.w : 0,
         w: prev ? prev.w : 0,
         wOut0: 0,
+        cap: prev ? prev.cap : 1,
         outMs: CAST_CINE_DEFAULT_OUT_MS,
-        // Keep the original (undimmed) exposure when re-cast while already active
-        baseExposure: prev ? prev.baseExposure : renderer.toneMappingExposure,
         lastVigBoost: prev ? prev.lastVigBoost : 0,
         target: prev ? prev.target : new THREE.Vector3(),
       };
@@ -4768,8 +4873,21 @@ function createCombatStage3D() {
       timeScale,
       focusMode: camState ? camState.focusMode : 'default',
       focusActorKey: camState ? camState.focusActorKey : null,
+      exposure: {
+        current: renderer ? Number(renderer.toneMappingExposure.toFixed(5)) : null,
+        preset: Number.isFinite(presetExposure) ? Number(presetExposure.toFixed(5)) : null,
+      },
+      vignetteBoost:
+        postPipeline && typeof postPipeline.getVignetteBoost === 'function'
+          ? Number(postPipeline.getVignetteBoost().toFixed(4))
+          : 0,
       castCinematic: castCine
-        ? { actorKey: castCine.actorKey, phase: castCine.phase, weight: Number(castCine.w.toFixed(3)) }
+        ? {
+            actorKey: castCine.actorKey,
+            phase: castCine.phase,
+            weight: Number(castCine.w.toFixed(3)),
+            cap: Number(castCine.cap.toFixed(3)),
+          }
         : null,
       activeActorKey,
       selectedEnemyKey,

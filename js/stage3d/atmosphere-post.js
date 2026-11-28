@@ -1387,6 +1387,7 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 		render,
 		dispose,
 		// Helpful read-only accessors for inspection/debugging
+		getVignetteBoost: () => state.vignetteBoost,
 		isTiltShiftEnabled: () => tiltShiftEnabled,
 		getRenderMode: () => renderMode,
 		getQualityMode: () => qualityMode,

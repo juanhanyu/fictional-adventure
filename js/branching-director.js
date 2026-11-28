@@ -1235,19 +1235,19 @@
       loc: 'memorial',
       lines: [
         { text: '阵雨初歇的纪念林弥漫着湿润泥土气息。刻着「—mond」残字的旧木牌下蹲着一个人影。', loc: 'memorial', bg: 'bg-img-memorial bg-garden', portraits: [] },
-        { text: '夏洛特没带侍女，深灰旧外套袖口卷到肘部，正拿小铁铲在两棵树之间挖出一道引水浅沟。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'surprised', active: false }] },
+        { text: '夏洛特没带侍女，深灰旧外套袖口卷到肘部，正拿小铁铲在树根四周挖出一道引水浅沟。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'surprised', active: false }] },
         duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'shy'], 'charlotte', '维斯特利亚？！你来林子里怎么连点脚步声都没有！'),
         { text: '她慌忙站起身拍掉手上的泥，咔哒一声合上折扇把下巴抬高，耳根却泛起一层薄红。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'shy', active: false }] },
         {
           speaker: '希尔维亚',
-          text: '（积水正顺着她刚挖好的浅沟绕开两边树根流向低处。）',
+          text: '（积水正顺着她刚挖好的浅沟绕开树根流向低处。）',
           choices: [
             {
               text: '不戳破她的窘迫，凝出一片薄冰刃顺手帮她把沟沿泥壁加固平整',
               do: function () { shiftAxis('charlotte', 'candor', 2); },
               lines: [
                 duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'normal'], 'sylvia', '这道坡度留得很专业。后半截泥土有点松，我用冰压实一下免得雨水冲塌。'),
-                duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'shy'], 'charlotte', '……算你还有点眼力。记住，只是怕你的树苗烂根倒过来碍着这边的树。'),
+                duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'shy'], 'charlotte', '……算你还有点眼力。记住，只是怕林子积水泡坏了这边的树根。'),
                 { goto: 'v_charlotte_memorial_r2' }
               ]
             },
@@ -1263,7 +1263,7 @@
             {
               text: '✦【灵魂交谈】在雨后纪念林与夏洛特自由交锋（亲口答复）',
               do: function () {
-                launchVignetteFreeTalk('v_charlotte_memorial', 'charlotte', '雨后纪念林夏洛特刚给两棵树挖好排水沟，耳根泛红端着架子', 'candor', [
+                launchVignetteFreeTalk('v_charlotte_memorial', 'charlotte', '雨后纪念林，夏洛特刚给母亲留下的旧树挖好排水沟，耳根泛红端着架子', 'candor', [
                   duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'normal'], 'charlotte', '……哼，既然没有旁人在场，站在树底下歇口气也无妨。'),
                   { goto: 'v_charlotte_memorial_r2' }
                 ], { markDone: false });
@@ -1296,7 +1296,7 @@
               lines: [
                 duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'normal'], 'sylvia', '王庭里的风向归大人们去吵。至少在这片林子里，这棵树活得很好，这就够了。'),
                 duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'shy'], 'charlotte', '……少多管闲事，维斯特利亚。贝尔蒙家从不欠人情，今天的话出了林子谁也别提。'),
-                { text: '她别过脸快步走上碎石小径，那道引水浅沟在微光里清清楚楚地护住了两边的根系。', love: 'charlotte', loveD: 1, know: 'charlotte', knowD: 12, freeRoam: true }
+                { text: '她别过脸快步走上碎石小径，那道引水浅沟在微光里清清楚楚地护住了老树的根系。', love: 'charlotte', loveD: 1, know: 'charlotte', knowD: 12, freeRoam: true }
               ]
             },
             {

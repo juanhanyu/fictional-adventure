@@ -229,7 +229,7 @@
       tag: '开局残像 · 借风',
       effectText: '每场战斗开局自带 1 层「风行残像」闪避；残像触发躲避时额外回复 10 MP。',
       lore: '花瓣摆成笑脸的蜂蜜烤饼，风吹过饼屑时总像有人悄悄托住了衣袖。',
-      unlockHint: '在寒假离校爱丽丝赠饼或公爵府风车奇遇中解锁。',
+      unlockHint: '寒假回府时，由爱丽丝赠饼解锁。',
       unlockAliases: []
     },
     ebony_sword: {
@@ -1357,19 +1357,18 @@
         },
         {
           id: 'bake_flower_biscuit',
-          label: '拉她去厨房学做一盘风铃草花饼',
+          label: '陪她把干花瓣夹进书里，一起吃点甜饼',
           costBadge: '体力 -2',
-          rewardBadge: '体力回复 · 解锁铭记【风之花饼】',
+          rewardBadge: '生命回满 · 爱丽丝好感 +1',
           canChoose: function (st) { return st.st >= 2 ? { ok: true } : { ok: false, reason: '需要体力 2' }; },
           apply: function (st) {
             st.st = Math.max(0, st.st - 2);
             st.hp = st.mhp;
             loveAddSafe('alice', 1);
             expAddSafe(32);
-            unlockRelic('alice_flower_cake', st);
             return {
-              epilogue: '爱丽丝认认真真把晒干的花瓣按笑脸摆在面团上，出炉后小心包好一块塞进你掌心，香气甜甜的。',
-              deltas: ['体力 -2', '生命回满', '爱丽丝好感 +1', '解锁铭记【风之花饼】']
+              epilogue: '爱丽丝把从花园拾来的几片干花瓣细心压进书页，又从口袋里摸出厨房分的小甜饼，轻轻塞进你掌心，香气甜甜的。',
+              deltas: ['体力 -2', '生命回满', '爱丽丝好感 +1']
             };
           }
         }

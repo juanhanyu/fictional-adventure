@@ -1133,7 +1133,7 @@
           (echoQuote ? '……那句「' + echoQuote + '」，我可还记得清清楚楚。' : '');
         out.echoQuote = echoQuote;
         out.starters = [
-          '「两棵树中间那道排水浅沟，是你顺手挖的吧？」',
+          '「老树旁那道排水浅沟，是你顺手挖的吧？」',
           '「最近城郊调防和关口盘查，贝尔蒙家那边有风声吗？」',
           '「风有点凉，要不要去喝杯热的薄荷茶？」'
         ];
@@ -1206,6 +1206,10 @@
           '「右腕的碎贝壳手绳还牢靠吗？」',
           '「北边风声捎去了我的平安，照着自己的步子往前走。」'
         ];
+      } else if (stageLabel === '公爵府婴儿期') {
+        out.action = '爱丽丝眨着蓝眼睛安静地望过来，朝你伸出小手。';
+        out.greeting = '';
+        out.starters = ['伸出手指，让她握住', '挨着她坐一会儿'];
       } else if (stageLabel.indexOf('幼童') !== -1) {
         out.emotion = 'shy';
         out.action = '爱丽丝抱着比自己半身还宽的绘本走到椅边，小手在裙摆侧面攥了攥，又轻轻扯住你的袖角。';
@@ -1230,14 +1234,22 @@
       } else {
         out.emotion = 'shy';
         out.action = '爱丽丝抱着上锁的小笔记本走近几步，临近前又立刻稳住恒定步速，指尖轻碰了一下右腕的碎贝壳手绳。';
+        var aliceInAcademy = stageLabel === '魔法大学同校期';
+        var windGreeting = aliceInAcademy
+          ? '……姐姐大人。风系课的压强推导我独立完成了。'
+          : '……姐姐大人。你上次讲的风向，我在家又试了一遍，这次稳多了。';
         out.greeting = dom === 'independence'
-          ? '……姐姐大人。风系课的压强推导我独立完成了。' + (echoQuote ? '一直记着「' + echoQuote + '」。' : '下午一起去图书馆吗？')
+          ? windGreeting + (echoQuote ? '一直记着「' + echoQuote + '」。' : aliceInAcademy ? '下午一起去图书馆吗？' : '有空再陪我练一会儿吗？')
           : '……姐姐大人。你的外套领口有一点卷边，我帮你理好。' + (echoQuote ? '「' + echoQuote + '」……我每天都记着。' : '');
         out.echoQuote = echoQuote;
-        out.starters = [
+        out.starters = aliceInAcademy ? [
           '「学院风系课还习惯吗？有听不懂的地方随时问我。」',
           '「听说你最近在借赫兰语辞典？」',
           '「下午没课，要不要一起去食堂买块甜点？」'
+        ] : [
+          '「上回练的那一缕风，你现在能稳住多久了？」',
+          '「手绳戴着还合适吗？」',
+          '「今天想再试哪一种控风练习？」'
         ];
       }
     } else if (charId === 'beatrice') {
@@ -1490,10 +1502,12 @@
         card.appendChild(pgAct);
       }
 
-      var pgBody = document.createElement('p');
-      pgBody.className = 'aid-turn-reply';
-      pgBody.textContent = opening.greeting;
-      card.appendChild(pgBody);
+      if (opening.greeting) {
+        var pgBody = document.createElement('p');
+        pgBody.className = 'aid-turn-reply';
+        pgBody.textContent = opening.greeting;
+        card.appendChild(pgBody);
+      }
 
       if (opening.echoQuote) {
         var pgEcho = document.createElement('div');

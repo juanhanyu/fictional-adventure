@@ -4220,13 +4220,21 @@ const ROAM_PLACE_DETAIL = {
   northforest:'林子里的风声不太安稳。', road:'今天的路上没有太多尘土。',
   ice_canyon:'风雪顺着峡谷口呼啸而过。'
 };
+function aliceCanSpeakInRoam(){
+  if(typeof AI_PERSONAS !== 'undefined' && typeof AI_PERSONAS.canAliceSpeak === 'function'){
+    return AI_PERSONAS.canAliceSpeak({age:S.ageY, year:S.year, month:S.month}, S.flags);
+  }
+  const [year, month] = STORY_START_DATES.s_child_days;
+  return !!flag('ch_child_days') || dateAtLeast(year, month);
+}
+
 function roamGreetingText(charId, locId=S.loc){
   const a=S.ageY, n=CHARS[charId]?.short||charId;
   const detail=ROAM_PLACE_DETAIL[locId] || (LOCS[locId]?.name ? LOCS[locId].name+'今天很安静。' : '这里今天很安静。');
   switch(charId){
     case 'sophia': return a<1 ? '醒了吗？妈妈在。'+detail : a<6 ? '希尔维亚，想在这里待一会儿吗？'+detail : a<12 ? '希尔维亚，今天也来透透气吗？'+detail : '希尔维亚，难得回来，陪妈妈坐一会儿吧。'+detail;
     case 'beatrice': return a<1 ? '妹妹！看这里！'+detail : a<10 ? '希尔维亚！我正想找你！'+detail : '希尔维亚，来得正好！'+detail;
-    case 'alice': return a<3 ? '……姐姐大人。'+detail : a<10 ? '……姐姐大人，你也来了。'+detail : '……姐姐大人。要一起待一会儿吗？'+detail;
+    case 'alice': return !aliceCanSpeakInRoam() ? '（她眨着蓝眼睛安静地望过来，朝你伸出小手。）'+detail : a<10 ? '……姐姐大人，你也来了。'+detail : '……姐姐大人。要一起待一会儿吗？'+detail;
     case 'claude': return a<6 ? '希尔维亚。看来你很喜欢这里。'+detail : '希尔维亚。既然来了，就别急着走。'+detail;
     case 'emma': return '希尔维亚！你也在这里！'+detail;
     case 'noelle': return '……来了？'+detail;
@@ -4297,7 +4305,7 @@ function showRoamGreeting(charId, locId=S.loc){
   });
   const detail = ROAM_PLACE_DETAIL[locId] || (LOCS[locId]?.name ? LOCS[locId].name + '今天很安静。' : '这里今天很安静。');
   const pureGreeting = greeting.endsWith(detail) ? greeting.slice(0, greeting.length - detail.length).trim() : greeting.trim();
-  if(pureGreeting && typeof window !== 'undefined' && window.VoiceEngine && typeof window.VoiceEngine.playInteractive === 'function'){
+  if(pureGreeting && (charId !== 'alice' || aliceCanSpeakInRoam()) && typeof window !== 'undefined' && window.VoiceEngine && typeof window.VoiceEngine.playInteractive === 'function'){
     window.VoiceEngine.playInteractive('roam_greet', charId, pureGreeting, { updateReplaySlot: true });
   }
   save();
@@ -4547,7 +4555,7 @@ function talkLines(id){
       [{ch:'beatrice',emo:'normal',speaker:'贝阿特丽丝',text:'晚上想吃松饼！我去跟厨房说！贝阿特丽丝大人批准了！'}, {text:'她风风火火跑走了。厨房的人大概又要头疼。', love:'beatrice', loveD:1}],
       [{ch:'beatrice',emo:'normal',speaker:'贝阿特丽丝',text:'……希尔维亚。你要是被谁欺负了，告诉我。我罩着你。'}, {text:'语气难得认真。我点点头。', love:'beatrice', loveD:1, know:'beatrice', knowD:2}],
     ],
-    alice: a<2 ? [
+    alice: id==='alice' && !aliceCanSpeakInRoam() ? [
       [{text:'爱丽丝还太小，只会握住我的手指，眼睛亮亮的。', love:'alice', loveD:1}],
     ] : [
       [{ch:'alice',emo:'normal',speaker:'爱丽丝',text:'……姐姐大人。'}, {ch:'alice',emo:'happy',text:a<5?'……花，开了。':'……今天的风，很软。', love:'alice', loveD:1}],

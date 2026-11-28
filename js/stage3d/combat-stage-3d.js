@@ -3493,7 +3493,36 @@ function createCombatStage3D() {
    * ============================================================================ */
 
   function isSupported() {
+    // A managed entry probes WebGL only inside mountForBattle. A late module
+    // notification cannot start the probe after the entry has fallen back.
+    if (!_probeResult && typeof window !== 'undefined' && window.CombatStage3DEntry?.hasEntry()) {
+      return false;
+    }
     return probeWebGL().supported;
+  }
+
+  function needsLoadingScreen(battleState) {
+    if (_probeResult && !_probeResult.supported) return false;
+    const { biomeId } = resolveStageScene(battleState);
+    return !isPooledWebGLHealthy() || !biomePool.has(BIOME_BUILDERS[biomeId] ? biomeId : 'academy');
+  }
+
+  function renderFirstFrame() {
+    // The post pipeline can swallow render failures and renders offline passes
+    // before reaching the canvas. Observe a successful default-framebuffer draw.
+    const render = renderer.render;
+    let submitted = false;
+    renderer.render = function (...args) {
+      const onScreen = this.getRenderTarget() === null;
+      render.apply(this, args);
+      if (onScreen && this.info.render.calls > 0 && !this.getContext().isContextLost()) submitted = true;
+    };
+    try {
+      renderFrame(nowMs(), true);
+      return submitted;
+    } finally {
+      renderer.render = render;
+    }
   }
 
   function isActive() {
@@ -3507,8 +3536,9 @@ function createCombatStage3D() {
   }
 
   function mountForBattle(battleState, targetFieldEl) {
-    if (!isSupported()) return false;
-    if (typeof document === 'undefined') return false;
+    if (typeof window !== 'undefined' && window.CombatStage3DEntry &&
+        !window.CombatStage3DEntry.canMount(battleState)) return false;
+    if (!probeWebGL().supported || typeof document === 'undefined') return false;
 
     const resolvedField =
       targetFieldEl ||
@@ -3706,7 +3736,11 @@ function createCombatStage3D() {
         syncCameraFramingForRoster(true);
       }
 
-      renderFrame(nowMs(), true);
+      if (!renderFirstFrame()) {
+        cleanup();
+        destroyWebGLPool();
+        return false;
+      }
       rafId = requestAnimationFrame(tick);
       return true;
     } catch (err) {
@@ -4612,6 +4646,7 @@ function createCombatStage3D() {
     isActive,
     isSupported,
     isMounted,
+    needsLoadingScreen,
     mountForBattle,
     syncRoster,
     updateActorVisual,
@@ -4640,60 +4675,6 @@ if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('combatstage3d:ready', { detail: CombatStage3D }));
   } catch (_) {
     // ignore CustomEvent dispatch errors in non-DOM environments
-  }
-  try {
-    if (
-      window.CombatEngine &&
-      typeof window.CombatEngine.getBattleState === 'function'
-    ) {
-      const curB = window.CombatEngine.getBattleState();
-      const bs = typeof document !== 'undefined' ? document.getElementById('battle-screen') : null;
-      if (
-        curB &&
-        bs &&
-        !bs.classList.contains('hidden') &&
-        !CombatStage3D.isActive() &&
-        window.CombatPixelVFX &&
-        typeof window.CombatPixelVFX.syncStage === 'function'
-      ) {
-        const upgradeTo3D = () => {
-          try {
-            const latestB =
-              window.CombatEngine && typeof window.CombatEngine.getBattleState === 'function'
-                ? window.CombatEngine.getBattleState()
-                : curB;
-            const liveBs = typeof document !== 'undefined' ? document.getElementById('battle-screen') : null;
-            if (
-              latestB &&
-              liveBs &&
-              !liveBs.classList.contains('hidden') &&
-              !CombatStage3D.isActive() &&
-              window.CombatPixelVFX &&
-              typeof window.CombatPixelVFX.syncStage === 'function'
-            ) {
-              window.CombatPixelVFX.syncStage(latestB);
-            }
-          } catch (err) {
-            if (typeof console !== 'undefined' && console.error) {
-              console.error('[CombatStage3D] deferred auto-upgrade syncStage failed:', err);
-            }
-          }
-        };
-        if (typeof queueMicrotask === 'function') {
-          queueMicrotask(upgradeTo3D);
-        } else if (typeof Promise === 'function') {
-          Promise.resolve().then(upgradeTo3D);
-        } else if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(upgradeTo3D);
-        } else {
-          upgradeTo3D();
-        }
-      }
-    }
-  } catch (err) {
-    if (typeof console !== 'undefined' && console.error) {
-      console.error('[CombatStage3D] ready auto-upgrade check failed:', err);
-    }
   }
 }
 

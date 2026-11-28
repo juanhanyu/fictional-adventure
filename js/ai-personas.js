@@ -682,6 +682,18 @@
    * 灵魂卡内部细粒度「年龄 + 剧情 Flags + 因果轴」阶段演进裁剪器
    * 确保不同年龄、不同章节进度下的小动作、道具、心结与正例台词严丝合缝，零时间穿帮！
    */
+  function canAliceSpeak(player, flags) {
+    if (flags && flags.ch_child_days) return true;
+    if (player && typeof player.year === 'number' && typeof player.month === 'number') {
+      return player.year > 3 || (player.year === 3 && player.month >= 9);
+    }
+    return !!(player && player.age >= 4);
+  }
+
+  function aliceHasEnteredAcademy(flags) {
+    return !!(flags.ch_ice_melt_2 || flags.ch_tree || flags.ch_star);
+  }
+
   function resolvePersonaStage(charId, snapshot, causalState) {
     var snap = snapshot || {};
     var player = snap.player || {};
@@ -709,7 +721,7 @@
     if (charId === 'alice') {
       var hasShellCord = !!flags.ch_beach || ageY >= 15;
       var hasWindAffinity = !!flags.ch_alice_affinity || ageY >= 7;
-      var inAcademy = !!flags.ch_ice_melt_2 || (phase === 'academy' && ageY >= 14);
+      var inAcademy = aliceHasEnteredAcademy(flags);
       var isStormTraining = !!(
         phase === 'journey'
         || phase === 'finale'
@@ -732,6 +744,17 @@
           reply: '……风向偏北了。手绳系得很牢，心也没乱。只要顺着风眼一步步走下去，姐姐大人，我一定会找到你。'
         };
         view.stageBans.push('此时爱丽丝正随风神「岚」在凛冬中历练，心志已淬炼得沉静坚定，严禁将她写成软弱崩溃或只会哭泣求救的孩童；也严禁提前剧透姐妹已团聚或已揭晓王都全部幕后黑手！');
+      } else if (!canAliceSpeak(player, flags)) {
+        view.stageLabel = '公爵府婴儿期';
+        view.surfaceTone = '尚未开口说话，只用眼神、伸手和含糊的咿呀声回应。';
+        view.subtextHabits = ['听到熟悉的声音便转过脸来，朝希尔维亚伸出小手'];
+        view.sylviaAnchor = '挨着希尔维亚便觉得安心。';
+        view.goodExample = {
+          action: '爱丽丝眨了眨眼，慢慢握住希尔维亚伸来的手指。',
+          reply: '……'
+        };
+        view.badExample = null;
+        view.stageBans.push('只在 action 写婴儿能做的动作；reply 固定填「……」，不写任何可理解的台词。');
       } else if (charAge <= 4) {
         view.stageLabel = '公爵府幼童期（' + charAge + '岁）';
         view.surfaceTone = '年仅 ' + charAge + ' 岁的幼童声线，软糯轻短，常带着小小停顿唤“……姐姐大人。”，词汇单纯认真。';
@@ -764,9 +787,12 @@
         view.subtextHabits = [
           '情绪波动或拘谨时，手指会在裙子侧面轻轻攥紧又松开',
           '想念或安心时，指尖无意识触碰右腕上那串白色碎贝壳手绳（海滨暑假后）',
-          '课余随身带着上锁的小笔记本与借来的赫兰语辞典，偶尔在下午去冰系窗台看北极铃兰',
+          inAcademy ? '课余随身带着上锁的小笔记本与借来的赫兰语辞典，偶尔在下午去冰系窗台看北极铃兰' : '把在家练习控风时的发现记进上锁的小笔记本',
           '远远看见希尔维亚时脚步会快半拍，走近前又立刻恢复恒定步速，耳尖泛起极浅的红'
         ];
+        if (!inAcademy) {
+          view.stageBans.push('爱丽丝还未入学，只能谈在家练习或对学院的期待，不能提已修过的风系课或学院课余活动。');
+        }
         if (!hasShellCord) {
           view.subtextHabits = view.subtextHabits.filter(function (h) { return h.indexOf('碎贝壳') === -1; });
           view.stageBans.push('尚未经历海滨别墅捡贝壳事件，此时手腕上还没有「白色碎贝壳手绳」，切勿提前提及碎贝壳手绳！');
@@ -1060,7 +1086,7 @@
     } else if (era === 'academy') {
       knownPlayerIdentity = '阿斯拉魔法大学水系兼冰系双亲和学生希尔维亚·维斯特利亚（当前 ' + ageY + ' 岁），银灰长发蓝眸。';
       allowedTopics.push('魔法大学水系与冰系课程、图书馆、食堂与训练场日常');
-      if (ageY < 14) {
+      if (!aliceHasEnteredAcademy(flags)) {
         allowedTopics.push('妹妹爱丽丝仍在公爵府等待12岁入学，姐妹间通过书信往来');
       } else {
         allowedTopics.push('爱丽丝已入学风系一年级，“维斯特利亚三姐妹”同校就读');
@@ -1120,7 +1146,9 @@
     });
 
     var speechAgeNote = '';
-    if (charId === 'alice' && charAge <= 4) {
+    if (charId === 'alice' && stagedView.stageLabel === '公爵府婴儿期') {
+      speechAgeNote = '爱丽丝尚未开口说话，用动作回应，reply 只填「……」。';
+    } else if (charId === 'alice' && charAge <= 4) {
       speechAgeNote = '爱丽丝当前仅 ' + charAge + ' 岁，处于幼童阶段，词汇简单轻软、句子极短。';
     } else if (charId === 'beatrice' && charAge <= 5) {
       speechAgeNote = '贝阿特丽丝当前仅 ' + charAge + ' 岁，是奶声奶气却爱逞强当大姐的小女孩。';
@@ -1298,6 +1326,7 @@
     STYLE_RULES_TEXT: STYLE_RULES_TEXT,
     RESPONSE_SCHEMA: RESPONSE_SCHEMA,
     extractSafeFlags: extractSafeFlags,
+    canAliceSpeak: canAliceSpeak,
     getPersona: getPersona,
     resolvePersonaStage: resolvePersonaStage,
     getTemporalGate: getTemporalGate,

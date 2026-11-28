@@ -968,6 +968,54 @@ body.roam #portraits .p-slot {
   min-height: 100px;
 }
 
+/* Desktop VN staging: let the viewport crop the lower edge of the artwork. */
+@media (min-width: 1121px) and (min-height: 640px) and (orientation: landscape) {
+  #game-screen #stage {
+    --vn-portrait-height: 100dvh;
+    --vn-portrait-crop: 12dvh;
+  }
+
+  body #game-screen #stage > :is(#portraits, #css-portraits) {
+    position: fixed;
+    bottom: 0;
+  }
+
+  #game-screen #stage #portraits > .p-slot > img {
+    position: absolute;
+    bottom: calc(-1 * var(--vn-portrait-crop));
+    height: var(--vn-portrait-height);
+    max-height: none;
+    max-width: 48vw;
+  }
+
+  #game-screen #stage #portraits > .p-slot {
+    width: 0;
+    pointer-events: none;
+  }
+
+  body:not(.ui-hidden) #game-screen #stage #portraits.roam-npc > .p-slot:not(.ps-enter):not(.ps-leave) > img {
+    pointer-events: auto;
+  }
+
+  #game-screen #stage #css-portraits > .css-p {
+    width: min(24vw, 36dvh);
+    height: 72dvh;
+    justify-content: flex-start;
+    padding-top: 8dvh;
+    padding-bottom: 0;
+  }
+
+  #game-screen #stage #css-portraits .face {
+    width: clamp(70px, 15dvh, 136px);
+    height: clamp(70px, 15dvh, 136px);
+    font-size: clamp(28px, 6dvh, 54px);
+  }
+
+  body.roam #game-screen #stage #hotspots {
+    z-index: 9;
+  }
+}
+
 /* ===== V3 Snow-Porcelain Editorial Dialogue Sheet (#text-box, z-index: 9) ===== */
 #text-box {
   position: relative;

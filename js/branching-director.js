@@ -513,6 +513,14 @@
     return !!c.clues.wind_god_echo || !!c.clues.polar_lily_bond || jl.hearth >= 2 || jl.wanderlust >= 2;
   }
 
+  function canStartNorthernVow(st) {
+    if (!st || (st.phase !== 'journey' && st.phase !== 'finale')) return false;
+    var flags = st.flags || {};
+    if (!flags.arrived_jikan || !flags.ch_north_forest || !flags.ch_glow_sheep || flags.ch_distant_wind_1) return false;
+    if (typeof storyDateReached !== 'function' || !storyDateReached('s_north_forest', st)) return false;
+    return !ensureCausalState(st).payoffsTriggered.northern_vow && canTriggerNorthernVow(st);
+  }
+
   /**
    * 应用来自 AI 自由交谈（Gemini responseSchema 或酒馆尾注标签）的实时效果
    */
@@ -1227,19 +1235,19 @@
       loc: 'memorial',
       lines: [
         { text: '阵雨初歇的纪念林弥漫着湿润泥土气息。刻着「—mond」残字的旧木牌下蹲着一个人影。', loc: 'memorial', bg: 'bg-img-memorial bg-garden', portraits: [] },
-        { text: '夏洛特没带侍女，深灰旧外套袖口卷到肘部，正拿小铁铲在两棵树之间挖出一道引水浅沟。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'surprised', active: false }] },
+        { text: '夏洛特没带侍女，深灰旧外套袖口卷到肘部，正拿小铁铲在树根四周挖出一道引水浅沟。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'surprised', active: false }] },
         duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'shy'], 'charlotte', '维斯特利亚？！你来林子里怎么连点脚步声都没有！'),
         { text: '她慌忙站起身拍掉手上的泥，咔哒一声合上折扇把下巴抬高，耳根却泛起一层薄红。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'shy', active: false }] },
         {
           speaker: '希尔维亚',
-          text: '（积水正顺着她刚挖好的浅沟绕开两边树根流向低处。）',
+          text: '（积水正顺着她刚挖好的浅沟绕开树根流向低处。）',
           choices: [
             {
               text: '不戳破她的窘迫，凝出一片薄冰刃顺手帮她把沟沿泥壁加固平整',
               do: function () { shiftAxis('charlotte', 'candor', 2); },
               lines: [
                 duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'normal'], 'sylvia', '这道坡度留得很专业。后半截泥土有点松，我用冰压实一下免得雨水冲塌。'),
-                duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'shy'], 'charlotte', '……算你还有点眼力。记住，只是怕你的树苗烂根倒过来碍着这边的树。'),
+                duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'shy'], 'charlotte', '……算你还有点眼力。记住，只是怕林子积水泡坏了这边的树根。'),
                 { goto: 'v_charlotte_memorial_r2' }
               ]
             },
@@ -1255,7 +1263,7 @@
             {
               text: '✦【灵魂交谈】在雨后纪念林与夏洛特自由交锋（亲口答复）',
               do: function () {
-                launchVignetteFreeTalk('v_charlotte_memorial', 'charlotte', '雨后纪念林夏洛特刚给两棵树挖好排水沟，耳根泛红端着架子', 'candor', [
+                launchVignetteFreeTalk('v_charlotte_memorial', 'charlotte', '雨后纪念林，夏洛特刚给母亲留下的旧树挖好排水沟，耳根泛红端着架子', 'candor', [
                   duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'normal'], 'charlotte', '……哼，既然没有旁人在场，站在树底下歇口气也无妨。'),
                   { goto: 'v_charlotte_memorial_r2' }
                 ], { markDone: false });
@@ -1288,7 +1296,7 @@
               lines: [
                 duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'normal'], 'sylvia', '王庭里的风向归大人们去吵。至少在这片林子里，这棵树活得很好，这就够了。'),
                 duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'shy'], 'charlotte', '……少多管闲事，维斯特利亚。贝尔蒙家从不欠人情，今天的话出了林子谁也别提。'),
-                { text: '她别过脸快步走上碎石小径，那道引水浅沟在微光里清清楚楚地护住了两边的根系。', love: 'charlotte', loveD: 1, know: 'charlotte', knowD: 12, freeRoam: true }
+                { text: '她别过脸快步走上碎石小径，那道引水浅沟在微光里清清楚楚地护住了老树的根系。', love: 'charlotte', loveD: 1, know: 'charlotte', knowD: 12, freeRoam: true }
               ]
             },
             {
@@ -1657,9 +1665,9 @@
       phase: 'journey',
       card: { vol: '第三卷 旅途篇', t: '终幕暗流', s: '乌木紫穗 · 北风堡' },
       lines: [
-        { text: '开春前的傍晚，北林猎户带回急讯：赫兰边境爆发冬末魔物潮，阿斯拉新政权掐断了北上军需水路。', loc: 'jikan', bg: 'bg-img-jikan bg-room', portraits: [] },
+        { text: '傍晚，北林猎户带回急讯：赫兰边境爆发冬末魔物潮，阿斯拉新政权掐断了北上军需水路。', loc: 'jikan', bg: 'bg-img-jikan bg-room', portraits: [] },
         { text: '晚饭是我掌勺熬的火腿青菜粥。白气漫过掉了漆的矮桌，院角修剪整齐的老树在暮风里沙沙轻响。', portraits: [] },
-        duoLine(['sylvia', '渔', 'serious'], ['ji', '霁馆主', 'normal'], 'sylvia', '霁叔，霁岚。开春的商队明早拔营，我打算随队北上去一趟赫兰公国。'),
+        duoLine(['sylvia', '渔', 'serious'], ['ji', '霁馆主', 'normal'], 'sylvia', '霁叔，霁岚。商队明早拔营，我打算随队北上去一趟赫兰公国。'),
         { text: '霁馆主端着粗瓷茶缸沉默片刻，既未打听我的真名，也没追问一个黑发游方少女为何偏赴极北苦寒之地。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ji', slot: 'right', emo: 'normal', active: false }] },
         { text: '他起身走到木架最里侧，取下那把擦拭了三十年的乌黑木鞘铁剑，双手平放在矮桌上。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ji', slot: 'right', emo: 'smile', active: false }] },
         duoLine(['sylvia', '渔', 'normal'], ['ji', '霁馆主', 'smile'], 'ji', '百炼凡铁，胜在重心稳。这三个月你把「不想」练进了骨子里，带它去见见塞北风雪，强过留在架上落灰。'),
@@ -1736,8 +1744,12 @@
         {
           do: function () {
             var c = ensureCausalState();
+            if (c.payoffsTriggered.northern_vow) return;
             c.payoffsTriggered.northern_vow = true;
-            if (typeof LOCS !== 'undefined' && LOCS.road) LOCS.road.unlock = true;
+            if (typeof LOCS !== 'undefined') {
+              if (LOCS.road) LOCS.road.unlock = true;
+              if (LOCS.ice_canyon) LOCS.ice_canyon.unlock = true;
+            }
             if (typeof flag === 'function') {
               flag('left_jikan', 1);
               flag('ch_distant_wind_1', 1);
@@ -2255,8 +2267,7 @@
     var list = VIGNETTE_CATALOG.filter(function (v) {
       return v.locs.indexOf(st.loc) !== -1 && v.canPlay(st);
     });
-    var c = ensureCausalState(st);
-    if (st.loc === 'jikan' && (st.phase === 'journey' || st.phase === 'finale') && canTriggerNorthernVow(st) && !c.payoffsTriggered.northern_vow && !(st.flags && st.flags.ch_distant_wind_1)) {
+    if (st.loc === 'jikan' && canStartNorthernVow(st)) {
       list.push({
         id: 's_jikan_north_vow',
         title: '辞行北上·乌木紫穗之契',
@@ -3066,6 +3077,7 @@
     getCausalDialogueHooks: getCausalDialogueHooks,
     applyAIOutcome: applyAIOutcome,
     getCausalSnapshot: getCausalSnapshot,
+    canStartNorthernVow: canStartNorthernVow,
     getAvailableVignettesHere: getAvailableVignettesHere,
     renderVignetteHotspots: renderVignetteHotspots,
     renderCausalPanelHTML: renderCausalPanelHTML,

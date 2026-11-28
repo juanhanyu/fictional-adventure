@@ -19,7 +19,8 @@ const MONTH_DAYS = [0,31,28,31,30,31,30,31,31,30,31,30,31];
 const SEASONS = ['春','夏','秋','冬'];
 const SEASON_ICON = ['🌸','☀️','🍂','❄️'];
 const SEASON_MONTH = {0:3, 1:6, 2:9, 3:12}; // 季度首月: 春3月 夏6月 秋9月 冬12月
-const QUARTER_DAYS = [92, 92, 91, 90]; // 春(3-5月) 夏(6-8月) 秋(9-11月) 冬(12-2月) = 365
+const SYLVIA_BIRTH_MONTH = 2;
+const SYLVIA_BIRTH_DAY = 17;
 function seasonOf(month){
   if(month>=3 && month<=5) return 0;
   if(month>=6 && month<=8) return 1;
@@ -1634,7 +1635,7 @@ const ACH = [
 function baseState(){
   return {
     name:'希尔维亚·维斯特利亚', alias:null,
-    ageY:0, ageD:0, year:0, month:3, day:1, tod:1, season:0, // 春=0 出生第0年3月1日
+    ageY:0, ageD:0, year:0, month:SYLVIA_BIRTH_MONTH, day:SYLVIA_BIRTH_DAY, tod:1, season:3,
     hp:8, mhp:8, mp:12, mmp:12, st:5, mst:5,
     atk:1, mag:4, pdef:0, mdef:0,
     lv:1, exp:0, next:100,
@@ -1926,8 +1927,75 @@ function tierName(){ return TIERS[S.tier]||'无'; }
 // 阶段显示名（内部变量保持英文，仅显示用中文）
 const PHASE_NAMES = { prologue:'序章', childhood:'童年', youth:'少女期', academy:'学院篇', journey:'旅途篇', finale:'终章' };
 function phaseName(){ return PHASE_NAMES[S.phase] || S.phase || ''; }
-// 日历比较：当前日期是否 >= 指定年月
+function calendarDay(year, month, day){
+  return year * 365 + MONTH_DAYS.slice(1, month).reduce((sum, days) => sum + days, 0) + day - 1;
+}
+
+function setCalendarDate(st, year, month, day){
+  const date = calendarDay(year, month, day);
+  const thisBirthday = calendarDay(year, SYLVIA_BIRTH_MONTH, SYLVIA_BIRTH_DAY);
+  const ageY = Math.max(0, year - (date < thisBirthday ? 1 : 0));
+  const lastBirthday = calendarDay(ageY, SYLVIA_BIRTH_MONTH, SYLVIA_BIRTH_DAY);
+  Object.assign(st, {year, month, day, season:seasonOf(month), ageY, ageD:Math.max(0, date - lastBirthday)});
+  return date;
+}
+
+function setStoryCalendar(st, year, month, day=1){
+  st.dayCount = Math.max(0, setCalendarDate(st, year, month, day) - calendarDay(0, SYLVIA_BIRTH_MONTH, SYLVIA_BIRTH_DAY));
+}
+
+function advanceCalendarTo(year, month, day){
+  const previous = calendarDay(S.year, S.month, S.day);
+  const elapsed = setCalendarDate(S, year, month, day) - previous;
+  S.dayCount = (S.dayCount || 0) + elapsed;
+}
+
+// 日历比较：剧情可在到期时播放，也可补播此前未完成的章节。
 function dateAtLeast(y, m){ return S.year > y || (S.year === y && S.month >= m); }
+const STORY_START_DATES = {
+  s_start:[0, SYLVIA_BIRTH_MONTH, SYLVIA_BIRTH_DAY],
+  s_first_word:[0,7,1],
+  s_alice_born:[2,6,1],
+  s_child_days:[3,9,1],
+  s_age4:[4,3,1],
+  s_yaoshen:[4,12,1],
+  s_sisters_grow:[5,6,1],
+  s_reno_arrive:[6,3,1],
+  s_alice_affinity:[7,3,1],
+  s_beatrice_day:[7,12,1],
+  s_micro:[8,6,1],
+  s_interlude_white_night:[8,9,1],
+  s_alice_wind_teach:[9,3,1],
+  s_beatrice_leaves:[10,3,1],
+  s_academy_start:[12,3,1],
+  s_opening_ceremony:[12,3,1],
+  s_noelle_meet:[12,3,1],
+  s_aino_meet:[12,3,1],
+  s_charlotte_meet:[12,3,1],
+  s_helena:[12,9,1],
+  s_aino_sparring:[12,12,1],
+  s_ajun:[12,12,1],
+  s_seven_mountains:[12,12,1],
+  s_beach:[13,7,1],
+  s_ice_melt_1:[13,9,1],
+  s_ice_melt_2:[14,3,1],
+  s_tree:[14,9,1],
+  s_star_festival:[14,9,1],
+  s_turnpoint:[14,12,1],
+  s_black_name:[14,12,1],
+  s_jikan_arrive:[14,12,1],
+  s_north_forest:[15,3,21],
+  s_glow_sheep:[15,3,21],
+  s_distant_wind_1:[15,4,1],
+  s_words_to_wind:[15,4,1],
+  s_eye_of_storm:[15,9,1],
+  s_leaky_cup:[15,9,1],
+};
+
+function storyDateReached(sceneId, st=S){
+  const date = STORY_START_DATES[sceneId];
+  return !!date && calendarDay(st.year, st.month, st.day) >= calendarDay(...date);
+}
 
 // ========== TIME & STAMINA ==========
 function advanceTod(n=1){
@@ -1939,37 +2007,47 @@ function advanceTod(n=1){
   updateHUD(); save();
 }
 function advanceDay(n=1){
+  const previousAge = S.ageY;
   for(let i=0;i<n;i++){
-    S.day++; S.dayCount++; S.ageD++;
-    const md = MONTH_DAYS[S.month]||30;
-    if(S.day>md){ S.day=1; S.month++; if(S.month>12){ S.month=1; S.year++; } }
-    // birthday: born month 3 day 1
-    if(S.month===3 && S.day===1 && S.dayCount>1){ S.ageY++; S.ageD=0; }
-    // also roll age by total days as fallback
-    const byDays = Math.floor(S.dayCount/365);
-    if(byDays>S.ageY) { S.ageY=byDays; S.ageD=S.dayCount%365; }
-    // daily reset
+    const endOfMonth = S.day >= MONTH_DAYS[S.month];
+    const endOfYear = endOfMonth && S.month === 12;
+    advanceCalendarTo(S.year + (endOfYear ? 1 : 0), endOfYear ? 1 : S.month + (endOfMonth ? 1 : 0), endOfMonth ? 1 : S.day + 1);
     flag('talked_today', {});
     checkAgeEvents();
   }
+  if(S.ageY !== previousAge) syncStatsToAge();
   // 不回复体力（体力只在休息和换季时回复）
   S.hp = clamp(S.hp+Math.floor(S.mhp*0.3),0,S.mhp);
   S.mp = clamp(S.mp+Math.floor(S.mmp*0.3),0,S.mmp);
 }
 
+function nextSeasonDate(){
+  const nextSeason = (seasonOf(S.month) + 1) % 4;
+  const year = S.year + (S.month === 12 ? 1 : 0);
+  const month = SEASON_MONTH[nextSeason];
+  const beforeNextSeason = sceneId => calendarDay(...STORY_START_DATES[sceneId]) < calendarDay(year, month, 1);
+  const leadsToScene = sceneId => {
+    const [sceneYear, sceneMonth] = STORY_START_DATES[sceneId];
+    return !storyDateReached(sceneId) && (beforeNextSeason(sceneId) || (year === sceneYear && nextSeason === seasonOf(sceneMonth)));
+  };
+  if(S.phase === 'academy' && !flag('ch_beach') && leadsToScene('s_beach')) return STORY_START_DATES.s_beach;
+  if(S.phase === 'journey' || S.phase === 'finale'){
+    if(!flag('ch_north_forest') && leadsToScene('s_north_forest')) return STORY_START_DATES.s_north_forest;
+    if(flag('ch_glow_sheep') && !flag('ch_distant_wind_1') && !storyDateReached('s_distant_wind_1') &&
+       beforeNextSeason('s_distant_wind_1')) return STORY_START_DATES.s_distant_wind_1;
+  }
+  return [year, month, 1];
+}
+
 function advanceSeason(n=1){
+  let changedSeason = false;
   for(let i=0;i<n;i++){
-    const days = QUARTER_DAYS[S.season != null ? S.season : seasonOf(S.month)]; // 当前季度的天数
-    S.season = ((S.season!=null?S.season:seasonOf(S.month)) + 1) % 4;
-    if(S.season === 0) S.year++;
-    // 推进到下一季度节点
-    S.month = SEASON_MONTH[S.season];
-    S.day = 1;
+    const previousSeason = seasonOf(S.month);
+    advanceCalendarTo(...nextSeasonDate());
     S.tod = 1;
-    S.dayCount += days;
-    S.ageD += days;
-    while(S.ageD >= 365){ S.ageD -= 365; S.ageY++; }
     flag('talked_today', {});
+    if(S.season === previousSeason) continue;
+    changedSeason = true;
     S.restThisSeason = 0;
     // restore
     S.st = S.mst; // 换季体力回满
@@ -1983,20 +2061,20 @@ function advanceSeason(n=1){
     if(S.ageY>=8){ LOCS.beach.unlock=true; LOCS.ownroom.unlock=true; }
     if(S.ageY>=8 && S.loc==='nursery'){ S.loc='ownroom'; }
   }
-  // 14岁9月起：若此前因特殊操作仍停在海滨别墅等学院外地点，强制跳回学院寝室
-  if(S.phase==='academy' && dateAtLeast(14,9) && !phaseAreaAllowed(LOCS[S.loc]?.area)){
+  // 暑假结束后，从海滨活动场景返回学院。
+  if(S.phase==='academy' && dateAtLeast(13,9) && !phaseAreaAllowed(LOCS[S.loc]?.area)){
     S.loc='dorm'; updateLocBar(); setBG('bg-img-dorm bg-room'); renderHotspots();
   }
   if(S.sickUntil && S.dayCount >= S.sickUntil){
     S.sickUntil = 0;
   }
-  S.giftedSeason = {};
-  if(S.seasonCharsMeta){
-    S.seasonChars = {};
-  }
   syncStatsToAge();
-  if(typeof RelicsAndEvents!=='undefined'&&RelicsAndEvents.onSeasonAdvanced) RelicsAndEvents.onSeasonAdvanced(S);
-  if(typeof window!=='undefined'&&window.RaisingHub){
+  if(changedSeason){
+    S.giftedSeason = {};
+    if(S.seasonCharsMeta) S.seasonChars = {};
+  }
+  if(changedSeason && typeof RelicsAndEvents!=='undefined'&&RelicsAndEvents.onSeasonAdvanced) RelicsAndEvents.onSeasonAdvanced(S);
+  if(changedSeason && typeof window!=='undefined'&&window.RaisingHub){
     const onAdv = window.RaisingHub.onSeasonAdvance || window.RaisingHub.onSeasonAdvanced;
     if(typeof onAdv==='function'){
       try { onAdv(S); } catch(e){ console.error('RaisingHub.onSeasonAdvanced', e); }
@@ -2163,6 +2241,7 @@ function migrateStorySave(raw){
     raw.flags.story_gate_repaired_v3=1;
   }
   if(!Array.isArray(raw.storyPending)) raw.storyPending=[];
+  if(Number.isInteger(raw.month) && raw.month >= 1 && raw.month <= 12) raw.season = seasonOf(raw.month);
   if(raw.equippedStaff !== 'eclipse_wand' && raw.equippedStaff !== 'north_saint_staff') raw.equippedStaff = 'none';
   return raw;
 }
@@ -4141,13 +4220,21 @@ const ROAM_PLACE_DETAIL = {
   northforest:'林子里的风声不太安稳。', road:'今天的路上没有太多尘土。',
   ice_canyon:'风雪顺着峡谷口呼啸而过。'
 };
+function aliceCanSpeakInRoam(){
+  if(typeof AI_PERSONAS !== 'undefined' && typeof AI_PERSONAS.canAliceSpeak === 'function'){
+    return AI_PERSONAS.canAliceSpeak({age:S.ageY, year:S.year, month:S.month}, S.flags);
+  }
+  const [year, month] = STORY_START_DATES.s_child_days;
+  return !!flag('ch_child_days') || dateAtLeast(year, month);
+}
+
 function roamGreetingText(charId, locId=S.loc){
   const a=S.ageY, n=CHARS[charId]?.short||charId;
   const detail=ROAM_PLACE_DETAIL[locId] || (LOCS[locId]?.name ? LOCS[locId].name+'今天很安静。' : '这里今天很安静。');
   switch(charId){
     case 'sophia': return a<1 ? '醒了吗？妈妈在。'+detail : a<6 ? '希尔维亚，想在这里待一会儿吗？'+detail : a<12 ? '希尔维亚，今天也来透透气吗？'+detail : '希尔维亚，难得回来，陪妈妈坐一会儿吧。'+detail;
     case 'beatrice': return a<1 ? '妹妹！看这里！'+detail : a<10 ? '希尔维亚！我正想找你！'+detail : '希尔维亚，来得正好！'+detail;
-    case 'alice': return a<3 ? '……姐姐大人。'+detail : a<10 ? '……姐姐大人，你也来了。'+detail : '……姐姐大人。要一起待一会儿吗？'+detail;
+    case 'alice': return !aliceCanSpeakInRoam() ? '（她眨着蓝眼睛安静地望过来，朝你伸出小手。）'+detail : a<10 ? '……姐姐大人，你也来了。'+detail : '……姐姐大人。要一起待一会儿吗？'+detail;
     case 'claude': return a<6 ? '希尔维亚。看来你很喜欢这里。'+detail : '希尔维亚。既然来了，就别急着走。'+detail;
     case 'emma': return '希尔维亚！你也在这里！'+detail;
     case 'noelle': return '……来了？'+detail;
@@ -4218,7 +4305,7 @@ function showRoamGreeting(charId, locId=S.loc){
   });
   const detail = ROAM_PLACE_DETAIL[locId] || (LOCS[locId]?.name ? LOCS[locId].name + '今天很安静。' : '这里今天很安静。');
   const pureGreeting = greeting.endsWith(detail) ? greeting.slice(0, greeting.length - detail.length).trim() : greeting.trim();
-  if(pureGreeting && typeof window !== 'undefined' && window.VoiceEngine && typeof window.VoiceEngine.playInteractive === 'function'){
+  if(pureGreeting && (charId !== 'alice' || aliceCanSpeakInRoam()) && typeof window !== 'undefined' && window.VoiceEngine && typeof window.VoiceEngine.playInteractive === 'function'){
     window.VoiceEngine.playInteractive('roam_greet', charId, pureGreeting, { updateReplaySlot: true });
   }
   save();
@@ -4468,7 +4555,7 @@ function talkLines(id){
       [{ch:'beatrice',emo:'normal',speaker:'贝阿特丽丝',text:'晚上想吃松饼！我去跟厨房说！贝阿特丽丝大人批准了！'}, {text:'她风风火火跑走了。厨房的人大概又要头疼。', love:'beatrice', loveD:1}],
       [{ch:'beatrice',emo:'normal',speaker:'贝阿特丽丝',text:'……希尔维亚。你要是被谁欺负了，告诉我。我罩着你。'}, {text:'语气难得认真。我点点头。', love:'beatrice', loveD:1, know:'beatrice', knowD:2}],
     ],
-    alice: a<2 ? [
+    alice: id==='alice' && !aliceCanSpeakInRoam() ? [
       [{text:'爱丽丝还太小，只会握住我的手指，眼睛亮亮的。', love:'alice', loveD:1}],
     ] : [
       [{ch:'alice',emo:'normal',speaker:'爱丽丝',text:'……姐姐大人。'}, {ch:'alice',emo:'happy',text:a<5?'……花，开了。':'……今天的风，很软。', love:'alice', loveD:1}],
@@ -7144,48 +7231,49 @@ function checkStoryGates(options={}){
   };
 
   // 门控检查只建立播放队列，不提前写入“已完成”标记。
-  addGate('ch_first_word', dateAtLeast(0,7), 's_first_word');
-  addGate('ch_alice_born', dateAtLeast(2,6), 's_alice_born');
-  addGate('ch_child_days', hasGate('ch_alice_born') && dateAtLeast(3,9), 's_child_days');
-  addGate('ch_age4', dateAtLeast(4,3), 's_age4');
-  addGate('ch_yaoshen', dateAtLeast(4,12), 's_yaoshen');
-  addGate('ch_sisters_grow', dateAtLeast(5,6), 's_sisters_grow');
-  addGate('ch_reno_arrive', dateAtLeast(6,3), 's_reno_arrive');
-  addGate('ch_alice_affinity', dateAtLeast(7,3), 's_alice_affinity');
-  addGate('ch_beatrice_day', dateAtLeast(7,12), 's_beatrice_day');
-  addGate('ch_micro', dateAtLeast(8,6), 's_micro');
-  addGate('ch_interlude_white_night', hasGate('ch_reno_arrive') && dateAtLeast(8,9) && !dateAtLeast(12,3) && S.phase!=='academy' && S.phase!=='journey' && S.phase!=='finale', 's_interlude_white_night');
-  addGate('ch_alice_wind', dateAtLeast(9,3), 's_alice_wind_teach');
-  addGate('ch_beatrice_leaves', dateAtLeast(10,3), 's_beatrice_leaves');
+  const due=sceneId=>storyDateReached(sceneId);
+  addGate('ch_first_word', due('s_first_word'), 's_first_word');
+  addGate('ch_alice_born', due('s_alice_born'), 's_alice_born');
+  addGate('ch_child_days', hasGate('ch_alice_born') && due('s_child_days'), 's_child_days');
+  addGate('ch_age4', due('s_age4'), 's_age4');
+  addGate('ch_yaoshen', due('s_yaoshen'), 's_yaoshen');
+  addGate('ch_sisters_grow', due('s_sisters_grow'), 's_sisters_grow');
+  addGate('ch_reno_arrive', due('s_reno_arrive'), 's_reno_arrive');
+  addGate('ch_alice_affinity', due('s_alice_affinity'), 's_alice_affinity');
+  addGate('ch_beatrice_day', due('s_beatrice_day'), 's_beatrice_day');
+  addGate('ch_micro', due('s_micro'), 's_micro');
+  addGate('ch_interlude_white_night', hasGate('ch_reno_arrive') && due('s_interlude_white_night') && !due('s_academy_start') && S.phase!=='academy' && S.phase!=='journey' && S.phase!=='finale', 's_interlude_white_night');
+  addGate('ch_alice_wind', due('s_alice_wind_teach'), 's_alice_wind_teach');
+  addGate('ch_beatrice_leaves', due('s_beatrice_leaves'), 's_beatrice_leaves');
 
-  // 即使玩家跨过多个年份，也在同一队列里依次补齐学院篇，不再依赖旧 phase 值。
-  const academyDue=dateAtLeast(12,3);
+  // 跨过多个节点时，按章节顺序补齐。
+  const academyDue=due('s_academy_start');
   addGate('ch_academy', academyDue, 's_academy_start');
   addGate('ch_opening_ceremony', academyDue, 's_opening_ceremony');
   addGate('met_noelle', academyDue, 's_noelle_meet');
   addGate('met_aino', academyDue, 's_aino_meet');
   addGate('met_charlotte', academyDue, 's_charlotte_meet');
   const academyTrack=S.phase==='academy'||hasGate('ch_academy');
-  addGate('ch_helena', academyTrack && dateAtLeast(12,9), 's_helena');
-  addGate('ch_aino_sparring', academyTrack && dateAtLeast(12,12), 's_aino_sparring');
+  addGate('ch_helena', academyTrack && due('s_helena'), 's_helena');
+  addGate('ch_aino_sparring', academyTrack && due('s_aino_sparring'), 's_aino_sparring');
   addGate('met_ajun', academyTrack && hasGate('ch_aino_sparring'), 's_ajun');
-  addGate('ch_ice_melt_1', academyTrack && dateAtLeast(13,9), 's_ice_melt_1');
-  addGate('ch_seven_mountains', academyTrack && dateAtLeast(13,12), 's_seven_mountains');
-  addGate('ch_ice_melt_2', academyTrack && dateAtLeast(14,3), 's_ice_melt_2');
-  addGate('ch_beach', academyTrack && dateAtLeast(14,6), 's_beach');
-  addGate('ch_tree', academyTrack && dateAtLeast(15,3), 's_tree');
-  addGate('ch_star', academyTrack && dateAtLeast(15,9), 's_star_festival');
-  addGate('did_turnpoint', academyTrack && dateAtLeast(15,12), 's_turnpoint');
+  addGate('ch_seven_mountains', academyTrack && hasGate('met_ajun') && due('s_seven_mountains'), 's_seven_mountains');
+  addGate('ch_beach', academyTrack && due('s_beach'), 's_beach');
+  addGate('ch_ice_melt_1', academyTrack && due('s_ice_melt_1'), 's_ice_melt_1');
+  addGate('ch_ice_melt_2', academyTrack && due('s_ice_melt_2'), 's_ice_melt_2');
+  addGate('ch_tree', academyTrack && due('s_tree'), 's_tree');
+  addGate('ch_star', academyTrack && due('s_star_festival'), 's_star_festival');
+  addGate('did_turnpoint', academyTrack && due('s_turnpoint'), 's_turnpoint');
 
   const journeyTrack=S.phase==='journey'||S.phase==='finale'||hasGate('did_turnpoint');
-  addGate('ch_black_name', journeyTrack && (!S.alias||S.alias!=='眷寒渔'||dateAtLeast(15,12)), 's_black_name');
-  addGate('arrived_jikan', journeyTrack && hasGate('ch_black_name') && (S.dayCount>0||dateAtLeast(15,12)), 's_jikan_arrive');
-  addGate('ch_north_forest', journeyTrack && hasGate('arrived_jikan') && dateAtLeast(16,3), 's_north_forest');
-  addGate('ch_glow_sheep', journeyTrack && hasGate('ch_north_forest') && dateAtLeast(16,3), 's_glow_sheep');
-  addGate('ch_distant_wind_1', journeyTrack && hasGate('ch_glow_sheep') && dateAtLeast(16,6), 's_distant_wind_1');
-  addGate('ch_words_to_wind', journeyTrack && hasGate('ch_distant_wind_1') && dateAtLeast(16,6), 's_words_to_wind');
-  addGate('ch_eye_of_storm', journeyTrack && hasGate('ch_words_to_wind') && dateAtLeast(16,9), 's_eye_of_storm');
-  addGate('ch_leaky_cup', journeyTrack && hasGate('ch_eye_of_storm') && dateAtLeast(16,9), 's_leaky_cup');
+  addGate('ch_black_name', journeyTrack && (S.alias!=='眷寒渔'||due('s_black_name')), 's_black_name');
+  addGate('arrived_jikan', journeyTrack && hasGate('ch_black_name') && (S.dayCount>0||due('s_jikan_arrive')), 's_jikan_arrive');
+  addGate('ch_north_forest', journeyTrack && hasGate('arrived_jikan') && due('s_north_forest'), 's_north_forest');
+  addGate('ch_glow_sheep', journeyTrack && hasGate('ch_north_forest') && due('s_glow_sheep'), 's_glow_sheep');
+  addGate('ch_distant_wind_1', journeyTrack && hasGate('ch_glow_sheep') && due('s_distant_wind_1'), 's_distant_wind_1');
+  addGate('ch_words_to_wind', journeyTrack && hasGate('ch_distant_wind_1') && due('s_words_to_wind'), 's_words_to_wind');
+  addGate('ch_eye_of_storm', journeyTrack && hasGate('ch_words_to_wind') && due('s_eye_of_storm'), 's_eye_of_storm');
+  addGate('ch_leaky_cup', journeyTrack && hasGate('ch_eye_of_storm') && due('s_leaky_cup'), 's_leaky_cup');
 
   const validQueue=queue.filter((id,index)=>SCENES[id] && queue.indexOf(id)===index);
   if(!validQueue.length) return false;
@@ -7198,11 +7286,21 @@ function checkStoryGates(options={}){
   runSceneQueue(validQueue,0);
   return true;
 }
+function canRunNorthernVow(resuming){
+  if(typeof BranchingDirector === 'undefined' || typeof BranchingDirector.canStartNorthernVow !== 'function') return false;
+  if(!resuming && (!S.freeRoam || S.loc !== 'jikan')) return false;
+  if(BranchingDirector.canStartNorthernVow(S)) return true;
+  // The final line saves its payoff before displaying the closing text.
+  return resuming && S.causal?.payoffsTriggered?.northern_vow &&
+    (S.phase === 'journey' || S.phase === 'finale') && flag('arrived_jikan') &&
+    flag('ch_north_forest') && flag('ch_glow_sheep') && storyDateReached('s_north_forest');
+}
+
 function resumePendingStories(){
-  const pending=(Array.isArray(S.storyPending)?S.storyPending:[]).filter(id=>SCENES[id]);
+  const pending=(Array.isArray(S.storyPending)?S.storyPending:[]).filter(id=>SCENES[id] &&
+    (id!=='s_jikan_north_vow' || canRunNorthernVow(!S.freeRoam && S.storyPending[0]===id)));
   if(!pending.length){ S.storyPending=[]; return false; }
-  runSceneQueue(pending,0);
-  return true;
+  return runSceneQueue(pending,0);
 }
 function runSceneQueue(queue, idx){
   const valid=(queue||[]).filter(id=>SCENES[id]);
@@ -7286,6 +7384,11 @@ function stepChain(){
   const id = storyChain.queue[storyChain.idx++];
   const sc = SCENES[id];
   if(!sc){ stepChain(); return; }
+  if(id==='s_jikan_north_vow' && !canRunNorthernVow(!S.freeRoam && S.storyPending[0]===id)){
+    if(storyChain.idx < storyChain.queue.length) stepChain();
+    else recoverBlockedNorthernVow();
+    return;
+  }
   currentScene = id;
   if(typeof window!=='undefined'&&window.VoiceEngine&&typeof window.VoiceEngine.stop==='function') window.VoiceEngine.stop({ reason: 'scene_change', clearCurrent: true });
   if(typeof VNUx!=='undefined'&&VNUx.onSceneStart) VNUx.onSceneStart(id);
@@ -7334,7 +7437,21 @@ function stepChain(){
 
 // ========== SCENES ==========
 const SCENES = {};
+function recoverBlockedNorthernVow(){
+  currentScene = null;
+  storyChain = null;
+  S.storyPending=[];
+  if(!checkStoryGates()) enterFreeRoam({restoreLoc:true, deferGreeting:true});
+}
+
 function runScene(id){
+  if(id==='s_jikan_north_vow'){
+    const resuming = !S.freeRoam && (currentScene===id || S.storyPending[0]===id);
+    if(!canRunNorthernVow(resuming)){
+      if(resuming) recoverBlockedNorthernVow();
+      return false;
+    }
+  }
   if(currentScene && currentScene!==id) markStoryGateCompleted(currentScene);
   storyChain = null;
   S.storyPending=[id];
@@ -7476,8 +7593,8 @@ SCENES.s_turnpoint = {
   bgm:'sad', bg:'bg-img-dining', phase:'finale',
   card:{vol:'第二卷', t:'转折点（一）', s:'——'},
   lines:[
-    {do:()=>{ S.ageY=Math.max(S.ageY,15); syncStatsToAge(); }},
-    {bgm:'peaceful', text:'十五岁的冬天。寒假。公爵府。\n雷纳德叔叔背着大包风尘仆仆出现在餐厅门口，靴子上全是泥，笑得像没心没肺的大孩子。'},
+    {do:()=>{ syncStatsToAge(); }},
+    {bgm:'peaceful', text:'十四岁的冬天。寒假。公爵府。\n雷纳德叔叔背着大包风尘仆仆出现在餐厅门口，靴子上全是泥，笑得像没心没肺的大孩子。'},
     {ch:'reno', speaker:'雷纳德', text:'惊喜！我回来啦！'},
     {text:'父亲扶额，母亲笑着摇头，贝蒂冲上去给了他一拳（没打中）。'},
     {text:'六个人坐在一张桌子上。姐姐的论文改完了——「十八遍！贝阿特丽丝大人的旷世巨著！」\n一切都很好。'},
@@ -8092,8 +8209,9 @@ $('btn-codex-close').onclick=()=>{ show('codex',0); sfx('modal_close'); };
 // 自由探索底部按钮直接推进季度，不再弹出二次选择或换季提示对话框
 doNextTime = function(){
   /* direct season advance -> showSeasonFlavor */
-  const steps = S.ageY < 1 ? 4 : 1;
-  for(let i = 0; i < steps; i++) advanceSeason(1);
+  do {
+    advanceSeason(1);
+  } while(S.ageY < 1);
   enterFreeRoam({deferGreeting:true});
   // 无论本季度是否有剧情，风物提示都要显示；有剧情时延后到全部剧情结束。
   S.seasonFlavorPending=true;

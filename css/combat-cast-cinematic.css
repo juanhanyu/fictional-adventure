@@ -1,0 +1,469 @@
+/* =========================================================================
+   《转生千金》· 技能释放过渡（镜头推进 → 环境压暗 → 艺术字技能名 + 像素 UI → 出招 → 恢复）
+   文件：css/combat-cast-cinematic.css
+   配套：js/combat-cast-cinematic.js（window.CombatCastCinematic）
+   视觉规范（AGENTS.md 三）：
+   - 雪瓷冰白 + 皇家蓝 #1658eb + 冰青 #7fe3ff + 淡金 #e9cf8a；敌方施法走红紫 #c8325a → #7a3cff
+   - 像素 UI 只用直角 / 阶梯切角，严禁圆角，严禁圆框套圆框
+   - 动画只动 transform / opacity（光扫为小面积 background-position 例外）
+   - 挂载在 .cb-arena-field 内，z-index 20：高于 3D 画布 / 像素 VFX，低于 #cb-callout-layer(25)
+   ========================================================================= */
+
+.cb-cast-cine {
+  --cc-royal: #1658eb;
+  --cc-ice: #7fe3ff;
+  --cc-ice-hi: #dffaff;
+  --cc-gold: #e9cf8a;
+  --cc-gold-hi: #fff4cf;
+  --cc-navy: #06122e;
+  --cc-night: 8, 18, 46;
+  --cc-elem: #7fe3ff;
+  --cc-fill-a: #1658eb;
+  --cc-fill-b: #7fe3ff;
+  --cc-fill-c: #dffaff;
+  --cc-dir: -1;
+
+  /* 由 JS 按 tier 写入 */
+  --cc-x: 50%;
+  --cc-y: 50%;
+  --cc-r0: 120px;
+  --cc-r1: 260px;
+  --cc-a: 0.4;
+  --cc-bx: 50%;
+  --cc-by: 40%;
+  --cc-dim-in: 160ms;
+  --cc-bar-in: 140ms;
+  --cc-title-delay: 80ms;
+  --cc-title-in: 220ms;
+  --cc-plate-delay: 160ms;
+  --cc-plate-in: 240ms;
+  --cc-flash-delay: 460ms;
+  --cc-out: 220ms;
+
+  --cc-step-clip: polygon(
+    0 4px, 4px 4px, 4px 0,
+    calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px,
+    100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%,
+    4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px)
+  );
+  --cc-step-clip-in: polygon(
+    0 2px, 2px 2px, 2px 0,
+    calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px,
+    100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%,
+    2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px)
+  );
+
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+  contain: layout paint style;
+  user-select: none;
+  -webkit-user-select: none;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.cb-cast-cine[data-active="1"] {
+  visibility: visible;
+  opacity: 1;
+}
+
+.cb-cast-cine[data-side="enemy"] {
+  --cc-fill-a: #c8325a;
+  --cc-fill-b: #7a3cff;
+  --cc-fill-c: #d9b8ff;
+  --cc-dir: 1;
+}
+
+/* 元素色（徽记 / 光晕） */
+.cb-cast-cine[data-elem="ice"]      { --cc-elem: #7fe3ff; }
+.cb-cast-cine[data-elem="water"]    { --cc-elem: #38a8ff; }
+.cb-cast-cine[data-elem="frost"]    { --cc-elem: #bfe9ff; }
+.cb-cast-cine[data-elem="shield"]   { --cc-elem: #e9cf8a; }
+.cb-cast-cine[data-elem="sword"]    { --cc-elem: #e8eef8; }
+.cb-cast-cine[data-elem="earth"]    { --cc-elem: #d9b26a; }
+.cb-cast-cine[data-elem="fire"]     { --cc-elem: #ff9a5c; }
+.cb-cast-cine[data-elem="wind"]     { --cc-elem: #7df0c0; }
+.cb-cast-cine[data-elem="wind_god"] { --cc-elem: #8cf5d4; }
+.cb-cast-cine[data-elem="dark"]     { --cc-elem: #b48cff; }
+.cb-cast-cine[data-side="enemy"][data-elem="ice"]  { --cc-elem: #b9d8ff; }
+
+/* ---------- 压暗 + 聚光洞（径向渐变，坐标由 JS 追踪角色屏幕位置） ---------- */
+.cb-cast-cine .cc-dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at var(--cc-x) var(--cc-y),
+    rgba(var(--cc-night), 0) 0,
+    rgba(var(--cc-night), 0) var(--cc-r0),
+    rgba(var(--cc-night), var(--cc-a)) var(--cc-r1)
+  );
+  opacity: 0;
+}
+
+/* 聚光洞边缘元素色光晕（仅 transform / opacity） */
+.cb-cast-cine .cc-halo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 400px;
+  height: 400px;
+  transform: translate3d(var(--cc-x), var(--cc-y), 0) translate(-50%, -50%) scale(var(--cc-halo-s, 1));
+  will-change: transform;
+}
+.cb-cast-cine .cc-halo > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle, transparent 38%, color-mix(in srgb, var(--cc-elem) 34%, transparent) 52%, transparent 70%);
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+/* 上下黑边（ultimate） */
+.cb-cast-cine .cc-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: var(--cc-navy);
+  display: none;
+  will-change: transform;
+}
+.cb-cast-cine .cc-bar-top { top: 0; transform: translateY(-101%); }
+.cb-cast-cine .cc-bar-bot { bottom: 0; transform: translateY(101%); }
+.cb-cast-cine .cc-bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--cc-gold) 20%, var(--cc-gold-hi) 50%, var(--cc-gold) 80%, transparent);
+  opacity: 0.8;
+}
+.cb-cast-cine .cc-bar-top::after { bottom: 0; }
+.cb-cast-cine .cc-bar-bot::after { top: 0; }
+.cb-cast-cine[data-tier="ultimate"] .cc-bar { display: block; }
+
+/* 单次柔和闪白（ultimate，≤1 次） */
+.cb-cast-cine .cc-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at var(--cc-x) var(--cc-y), rgba(255, 255, 255, 0.55), rgba(180, 235, 255, 0.18) 55%, transparent 80%);
+  opacity: 0;
+  display: none;
+}
+.cb-cast-cine[data-tier="ultimate"] .cc-flash { display: block; }
+
+/* ---------- 横幅：定位容器（仅 translate，内部元素各自动画） ---------- */
+.cb-cast-cine .cc-banner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 94%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate3d(var(--cc-bx), var(--cc-by), 0) translate(-50%, -50%);
+}
+
+/* 金色横线（ultimate 展开） */
+.cb-cast-cine .cc-rule {
+  display: none;
+  width: min(86vw, 880px);
+  height: 2px;
+  margin-bottom: 6px;
+  background: linear-gradient(90deg, transparent, var(--cc-gold) 18%, var(--cc-gold-hi) 50%, var(--cc-gold) 82%, transparent);
+  transform: scaleX(0);
+  transform-origin: 50% 50%;
+}
+.cb-cast-cine[data-tier="ultimate"] .cc-rule { display: block; }
+
+/* 艺术字技能名 */
+.cb-cast-cine .cc-titlewrap {
+  position: relative;
+  transform: translate3d(calc(var(--cc-dir) * 140px), 0, 0) skewX(-8deg);
+  opacity: 0;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 0 8px rgba(127, 227, 255, 0.55)) drop-shadow(0 2px 0 rgba(6, 18, 46, 0.65));
+}
+.cb-cast-cine[data-side="enemy"] .cc-titlewrap {
+  filter: drop-shadow(0 0 8px rgba(200, 50, 90, 0.55)) drop-shadow(0 2px 0 rgba(20, 6, 40, 0.7));
+}
+
+.cb-cast-cine .cc-title {
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 0 0.18em;
+  font-family: 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', 'Source Han Serif SC', serif;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  line-height: 1.12;
+  white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(100deg, var(--cc-fill-a) 0%, var(--cc-fill-b) 55%, var(--cc-fill-c) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+/* 淡金描边层（置于渐变字之后） */
+.cb-cast-cine .cc-title::before {
+  content: attr(data-text);
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: inherit;
+  z-index: -1;
+  color: var(--cc-gold);
+  -webkit-text-stroke: 0.14em var(--cc-gold);
+  background: none;
+  letter-spacing: inherit;
+}
+/* 光扫层 */
+.cb-cast-cine .cc-title::after {
+  content: attr(data-text);
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: inherit;
+  letter-spacing: inherit;
+  color: transparent;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.95) 50%, transparent 60%) 140% 0 / 260% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.cb-cast-cine[data-tier="ultimate"] .cc-title { font-size: clamp(44px, 5.2vw, 84px); }
+.cb-cast-cine[data-tier="normal"] .cc-title { font-size: clamp(30px, 3.4vw, 52px); }
+.cb-cast-cine[data-tier="mob"] .cc-title {
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  background: none;
+  color: #f4fbff;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  text-shadow: 0 1px 0 rgba(6, 18, 46, 0.8);
+}
+.cb-cast-cine[data-tier="mob"] .cc-title::before,
+.cb-cast-cine[data-tier="mob"] .cc-title::after { display: none; }
+
+/* mob：小号阶梯切角条，贴施法者头顶 */
+.cb-cast-cine[data-tier="mob"] .cc-titlewrap {
+  padding: 4px 12px 4px 10px;
+  background: linear-gradient(90deg, rgba(22, 88, 235, 0.9), rgba(10, 28, 76, 0.86));
+  clip-path: var(--cc-step-clip);
+  filter: none;
+  transform: translate3d(calc(var(--cc-dir) * 36px), 0, 0) skewX(-8deg);
+  border-left: 3px solid var(--cc-gold);
+}
+.cb-cast-cine[data-tier="mob"][data-side="enemy"] .cc-titlewrap {
+  background: linear-gradient(90deg, rgba(200, 50, 90, 0.9), rgba(52, 16, 84, 0.88));
+}
+
+/* ---------- 像素条（阶梯切角 + 元素徽记 + 副标 + 扫描线） ---------- */
+.cb-cast-cine .cc-plate {
+  position: relative;
+  margin-top: 8px;
+  min-width: 220px;
+  padding: 5px 16px 5px 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(90deg, var(--cc-gold), var(--cc-gold-hi) 50%, var(--cc-gold));
+  clip-path: var(--cc-step-clip);
+  transform: scaleX(0.04);
+  transform-origin: 50% 50%;
+  opacity: 0;
+  will-change: transform, opacity;
+  overflow: hidden;
+}
+.cb-cast-cine .cc-plate::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background: linear-gradient(90deg, rgba(10, 30, 84, 0.94), rgba(10, 22, 58, 0.9));
+  clip-path: var(--cc-step-clip-in);
+}
+.cb-cast-cine[data-side="enemy"] .cc-plate::before {
+  background: linear-gradient(90deg, rgba(60, 14, 56, 0.94), rgba(26, 10, 52, 0.92));
+}
+.cb-cast-cine[data-tier="mob"] .cc-plate,
+.cb-cast-cine[data-tier="mob"] .cc-dots { display: none; }
+
+.cb-cast-cine .cc-badge {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font: 900 14px/1 'Noto Serif SC', 'Noto Sans SC', serif;
+  color: var(--cc-navy);
+  background: var(--cc-elem);
+  clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
+}
+.cb-cast-cine .cc-sub {
+  position: relative;
+  z-index: 1;
+  font: 700 12px/1.2 'JetBrains Mono', 'Cascadia Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  letter-spacing: 0.14em;
+  color: #eaf7ff;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.cb-cast-cine[data-tier="ultimate"] .cc-plate { min-width: 300px; padding: 7px 22px 7px 8px; }
+.cb-cast-cine[data-tier="ultimate"] .cc-badge { width: 30px; height: 30px; font-size: 18px; }
+.cb-cast-cine[data-tier="ultimate"] .cc-sub { font-size: 14px; }
+
+/* 扫描线 */
+.cb-cast-cine .cc-scan {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(223, 250, 255, 0.9), transparent);
+  opacity: 0;
+  transform: translateY(-2px);
+}
+
+/* 方块像素点阵（4px） */
+.cb-cast-cine .cc-dots {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+.cb-cast-cine .cc-dots > i {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: var(--cc-elem);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.cb-cast-cine .cc-dots > i:nth-child(1) { left: -14px; top: 18%;  --fx: -46px; --fy: -10px; }
+.cb-cast-cine .cc-dots > i:nth-child(2) { left: -6px;  top: 62%;  --fx: -38px; --fy: 14px;  background: var(--cc-gold); }
+.cb-cast-cine .cc-dots > i:nth-child(3) { left: 8%;    top: -6px; --fx: -14px; --fy: -34px; }
+.cb-cast-cine .cc-dots > i:nth-child(4) { left: 40%;   bottom: -8px; --fx: 10px; --fy: 36px; background: var(--cc-gold); }
+.cb-cast-cine .cc-dots > i:nth-child(5) { left: 66%;   top: -8px; --fx: 18px;  --fy: -38px; background: var(--cc-gold); }
+.cb-cast-cine .cc-dots > i:nth-child(6) { right: -12px; top: 22%; --fx: 48px;  --fy: -12px; }
+.cb-cast-cine .cc-dots > i:nth-child(7) { right: -6px;  top: 70%; --fx: 40px;  --fy: 16px; }
+.cb-cast-cine .cc-dots > i:nth-child(8) { right: 14%;  bottom: -6px; --fx: 22px; --fy: 32px; }
+.cb-cast-cine[data-tier="normal"] .cc-dots > i:nth-child(n+6) { display: none; }
+
+/* =========================================================================
+   进场动画（root 加 .is-in 后启动；.is-out 为恢复阶段）
+   ========================================================================= */
+.cb-cast-cine.is-in .cc-dim {
+  animation: ccFade var(--cc-dim-in) ease-out both;
+}
+.cb-cast-cine.is-in .cc-halo > i {
+  animation: ccHalo calc(var(--cc-dim-in) * 2.2) cubic-bezier(.2, .8, .3, 1) both;
+}
+.cb-cast-cine.is-in .cc-bar-top { animation: ccBarTop var(--cc-bar-in) ease-out both; }
+.cb-cast-cine.is-in .cc-bar-bot { animation: ccBarBot var(--cc-bar-in) ease-out both; }
+.cb-cast-cine.is-in .cc-flash {
+  animation: ccFlash 220ms ease-out var(--cc-flash-delay) both;
+}
+.cb-cast-cine.is-in .cc-rule {
+  animation: ccRule var(--cc-plate-in) cubic-bezier(.2, .8, .3, 1) var(--cc-title-delay) both;
+}
+.cb-cast-cine.is-in .cc-titlewrap {
+  animation: ccTitleIn var(--cc-title-in) cubic-bezier(.16, .84, .3, 1) var(--cc-title-delay) both;
+}
+.cb-cast-cine.is-in .cc-title::after {
+  animation: ccSweep calc(var(--cc-title-in) * 2) ease-in-out calc(var(--cc-title-delay) + var(--cc-title-in) * 0.6) both;
+}
+.cb-cast-cine.is-in .cc-plate {
+  animation: ccPlateIn var(--cc-plate-in) steps(6, end) var(--cc-plate-delay) both;
+}
+.cb-cast-cine.is-in .cc-scan {
+  animation: ccScan 360ms linear calc(var(--cc-plate-delay) + var(--cc-plate-in) * 0.5) both;
+}
+.cb-cast-cine.is-in .cc-dots > i {
+  animation: ccDot 260ms steps(4, end) both;
+}
+.cb-cast-cine.is-in .cc-dots > i:nth-child(1) { animation-delay: calc(var(--cc-plate-delay) + 0ms); }
+.cb-cast-cine.is-in .cc-dots > i:nth-child(2) { animation-delay: calc(var(--cc-plate-delay) + 30ms); }
+.cb-cast-cine.is-in .cc-dots > i:nth-child(3) { animation-delay: calc(var(--cc-plate-delay) + 50ms); }
+.cb-cast-cine.is-in .cc-dots > i:nth-child(4) { animation-delay: calc(var(--cc-plate-delay) + 70ms); }
+.cb-cast-cine.is-in .cc-dots > i:nth-child(5) { animation-delay: calc(var(--cc-plate-delay) + 90ms); }
+.cb-cast-cine.is-in .cc-dots > i:nth-child(6) { animation-delay: calc(var(--cc-plate-delay) + 20ms); }
+.cb-cast-cine.is-in .cc-dots > i:nth-child(7) { animation-delay: calc(var(--cc-plate-delay) + 60ms); }
+.cb-cast-cine.is-in .cc-dots > i:nth-child(8) { animation-delay: calc(var(--cc-plate-delay) + 100ms); }
+
+/* 恢复阶段：整体淡出 + 黑边收回 */
+.cb-cast-cine.is-out {
+  animation: ccOut var(--cc-out) ease-in both;
+}
+.cb-cast-cine.is-out .cc-titlewrap {
+  animation: ccTitleOut var(--cc-out) ease-in both;
+}
+.cb-cast-cine.is-out .cc-bar-top { animation: ccBarTopOut var(--cc-out) ease-in both; }
+.cb-cast-cine.is-out .cc-bar-bot { animation: ccBarBotOut var(--cc-out) ease-in both; }
+
+@keyframes ccFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ccHalo {
+  0%   { opacity: 0; transform: scale(0.6); }
+  60%  { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 0.85; transform: scale(1); }
+}
+@keyframes ccBarTop { from { transform: translateY(-101%); } to { transform: translateY(0); } }
+@keyframes ccBarBot { from { transform: translateY(101%); } to { transform: translateY(0); } }
+@keyframes ccBarTopOut { from { transform: translateY(0); } to { transform: translateY(-101%); } }
+@keyframes ccBarBotOut { from { transform: translateY(0); } to { transform: translateY(101%); } }
+@keyframes ccFlash { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ccRule { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes ccTitleIn {
+  0%   { opacity: 0; transform: translate3d(calc(var(--cc-dir) * 140px), 0, 0) skewX(-8deg); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) skewX(-8deg); }
+}
+@keyframes ccTitleOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0) skewX(-8deg); }
+  to   { opacity: 0; transform: translate3d(calc(var(--cc-dir) * -40px), 0, 0) skewX(-8deg); }
+}
+@keyframes ccSweep {
+  from { background-position: 140% 0; }
+  to   { background-position: -40% 0; }
+}
+@keyframes ccPlateIn {
+  0%   { opacity: 0; transform: scaleX(0.04); }
+  20%  { opacity: 1; }
+  100% { opacity: 1; transform: scaleX(1); }
+}
+@keyframes ccScan {
+  0%   { opacity: 0.95; transform: translateY(-2px); }
+  100% { opacity: 0; transform: translateY(34px); }
+}
+@keyframes ccDot {
+  0%   { opacity: 0; transform: translate3d(var(--fx), var(--fy), 0); }
+  30%  { opacity: 1; }
+  100% { opacity: 0.9; transform: translate3d(0, 0, 0); }
+}
+@keyframes ccOut { from { opacity: 1; } to { opacity: 0; } }
+
+/* 3D 未挂载：不压暗，只留文字条 */
+.cb-cast-cine[data-nodim="1"] .cc-dim,
+.cb-cast-cine[data-nodim="1"] .cc-halo,
+.cb-cast-cine[data-nodim="1"] .cc-bar,
+.cb-cast-cine[data-nodim="1"] .cc-flash { display: none; }
+
+@media (max-width: 1100px), (max-height: 680px) {
+  .cb-cast-cine .cc-plate { min-width: 180px; }
+  .cb-cast-cine[data-tier="ultimate"] .cc-plate { min-width: 240px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-cast-cine .cc-titlewrap { transform: skewX(-8deg); }
+  .cb-cast-cine.is-in .cc-title::after,
+  .cb-cast-cine.is-in .cc-scan,
+  .cb-cast-cine.is-in .cc-dots > i { animation: none; }
+  .cb-cast-cine .cc-flash { display: none !important; }
+}

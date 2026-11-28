@@ -801,6 +801,15 @@
       targetBus: state.punchBus || state.masterBus,
       reverbSend: cfg.reverbSend || 0.06
     });
+    // 可选高频瞬态 crack：与次低音同拍起爆，起音更有冲击力
+    if (cfg.crack) {
+      playCrack(c, baseT, now, masterVol, prio, {
+        delay: delay,
+        gain: cfg.crack,
+        freq: cfg.crackFreq || 4200,
+        pan: cfg.pan || 0
+      });
+    }
     if (cfg.click !== false) {
       playTone(c, baseT, now, masterVol, prio, {
         freq: cfg.clickFreq || 1180,
@@ -952,6 +961,162 @@
           ornament: true
         });
       }
+    }
+    return true;
+  }
+
+  // =========================================================================
+  // 打击质感新增原语：高频瞬态 crack / 反向 swell / 水滴 / 冰晶闪烁尾音
+  // =========================================================================
+
+  // 起音瞬态：≤22ms 高频白噪 crack（指数衰减，2ms 起音零点击），给每次命中一个清脆“咔”的锐利起点
+  function playCrack(c, baseT, now, masterVol, prio, cfg) {
+    return playNoise(c, baseT, now, masterVol, prio, {
+      kind: 'white',
+      delay: cfg.delay || 0,
+      dur: cfg.dur || 0.022,
+      attack: 0.002,
+      gain: cfg.gain !== undefined ? cfg.gain : 0.34,
+      pan: cfg.pan || 0,
+      reverbSend: cfg.reverbSend !== undefined ? cfg.reverbSend : 0.16,
+      filter: {
+        type: 'highpass',
+        freq: cfg.freq || 4200,
+        endFreq: (cfg.freq || 4200) * 0.7,
+        q: 0.8
+      }
+    });
+  }
+
+  // 反向 swell：先缓后急的上扬包络（指数爬升至峰值，再 ≥14ms 线性收尾避免截断爆音）
+  // cfg.kind: 'noise'（默认，带通扫频）或 'osc'（带 cfg.freq / cfg.slideTo 的音高上扬）
+  function playSwell(c, baseT, now, masterVol, prio, cfg) {
+    var isOsc = cfg.kind === 'osc';
+    if (!c || typeof c.createGain !== 'function') return false;
+    if (isOsc ? typeof c.createOscillator !== 'function' : typeof c.createBufferSource !== 'function') return false;
+    var buf = null;
+    if (!isOsc) {
+      var bufs = ensureNoiseBuffers(c);
+      if (!bufs) return false;
+      buf = bufs[cfg.noise || 'pink'] || bufs.pink;
+      if (!buf) return false;
+    }
+
+    var delay = Math.max(0, cfg.delay || 0);
+    var rise = Math.max(0.03, cfg.rise || 0.12);
+    var dur = Math.max(rise + 0.016, cfg.dur || rise + 0.02);
+    var slot = reserveVoice(now, delay, dur, prio, !!cfg.ornament);
+    if (!slot) return false;
+
+    try {
+      var src = isOsc ? c.createOscillator() : c.createBufferSource();
+      var g = c.createGain();
+      var st = baseT + delay;
+      var peak = Math.max(0.00025, masterVol * (cfg.gain !== undefined ? cfg.gain : 0.2));
+
+      if (isOsc) {
+        try { src.type = cfg.wave || 'sine'; } catch (e) {}
+        safeSetParam(src.frequency, Math.max(24, cfg.freq || 120), st);
+        if (cfg.slideTo) safeExpRamp(src.frequency, Math.max(24, cfg.slideTo), st + rise);
+      } else {
+        src.buffer = buf;
+      }
+
+      safeSetParam(g.gain, 0.0001, st);
+      safeExpRamp(g.gain, peak, st + rise);
+      safeLinearRamp(g.gain, 0.00001, st + dur);
+
+      var fcfg = cfg.filter;
+      if (fcfg) {
+        fcfg = {
+          type: fcfg.type,
+          freq: fcfg.freq,
+          endFreq: fcfg.endFreq,
+          q: fcfg.q
+        };
+      }
+      var filter = null;
+      if (fcfg && typeof c.createBiquadFilter === 'function') {
+        // 滤波器扫频在 rise 时间内完成，与包络同步“越来越亮”
+        filter = createFilterNode(c, fcfg, st, rise);
+      }
+      if (filter) {
+        src.connect(filter);
+        filter.connect(g);
+      } else {
+        src.connect(g);
+      }
+      connectOut(c, g, cfg.pan, {
+        reverbSend: cfg.reverbSend || 0,
+        targetBus: cfg.targetBus || null
+      });
+      bindVoiceEvict(slot, c, src, g);
+
+      try {
+        src.onended = function () {
+          slot.release();
+        };
+      } catch (e) {}
+
+      if (typeof src.start === 'function') src.start(st);
+      if (typeof src.stop === 'function') src.stop(st + dur + 0.015);
+      return true;
+    } catch (e) {
+      slot.release();
+      return false;
+    }
+  }
+
+  // 尾音冰晶闪烁：一串逐个衰短的高音正弦“叮”（全部 ornament，声部紧张时自动让位）
+  function playGlints(c, baseT, now, masterVol, prio, cfg) {
+    var freqs = cfg.freqs || [NOTE.D7, NOTE.A7];
+    var step = cfg.step || 0.034;
+    var start = cfg.delay || 0;
+    var dur = cfg.dur || 0.08;
+    var gain = cfg.gain !== undefined ? cfg.gain : 0.2;
+    var pans = [0.3, -0.26, 0.18, -0.34];
+    for (var i = 0; i < freqs.length; i++) {
+      var f = freqs[i];
+      if (f > 14500) continue;
+      playTone(c, baseT, now, masterVol, prio, {
+        freq: f,
+        wave: 'sine',
+        delay: start + i * step,
+        dur: Math.max(0.04, dur * (1 - i * 0.12)),
+        attack: 0.002,
+        gain: gain * (1 - i * 0.1),
+        detune: i % 2 === 0 ? 4 : -4,
+        pan: (cfg.panScale === undefined ? 1 : cfg.panScale) * pans[i % pans.length],
+        reverbSend: cfg.reverbSend !== undefined ? cfg.reverbSend : 0.62,
+        ornament: true
+      });
+    }
+    return true;
+  }
+
+  // 水滴：向上“啵”的短正弦啁啾（泼溅材质层的高频点缀）
+  function playDroplets(c, baseT, now, masterVol, prio, cfg) {
+    var count = clamp(cfg.count || 4, 1, 6);
+    var base = cfg.baseFreq || 1250;
+    var spread = cfg.spread || 0.1;
+    var gain = cfg.gain !== undefined ? cfg.gain : 0.2;
+    var mult = [1.0, 1.36, 1.14, 1.62, 1.26, 1.5];
+    var pans = [-0.3, 0.28, -0.12, 0.36, -0.22, 0.14];
+    for (var i = 0; i < count; i++) {
+      var frac = count > 1 ? i / (count - 1) : 0;
+      var f = base * mult[i % mult.length];
+      playTone(c, baseT, now, masterVol, prio, {
+        freq: f,
+        slideTo: f * 1.7,
+        wave: 'sine',
+        delay: (cfg.delay || 0) + frac * spread,
+        dur: 0.042 + (1 - frac) * 0.018,
+        attack: 0.003,
+        gain: gain * (1 - frac * 0.35),
+        pan: pans[i % pans.length],
+        reverbSend: 0.4,
+        ornament: i >= 2
+      });
     }
     return true;
   }
@@ -1714,37 +1879,38 @@
       prio: 3,
       cooldown: 55,
       fn: function (c, t, now, vol, prio) {
-        // Layer 1: 极寒爆裂冲击气流
+        // 起音：高频 crack + 60Hz 次低音重击（同拍爆发，约 85ms）
+        playSubPunch(c, t, now, vol, prio, {
+          startFreq: 124,
+          endFreq: 56,
+          dur: 0.088,
+          gain: 0.70,
+          clickFreq: 1480,
+          crack: 0.36,
+          crackFreq: 4600
+        });
+        // 材质层：极寒爆裂冲击气流 + 五段交错碎冰裂响
         playWhoosh(c, t, now, vol, prio, {
-          startFreq: 1850,
-          endFreq: 420,
-          dur: 0.14,
-          attack: 0.004,
-          gain: 0.34,
+          startFreq: 2000,
+          endFreq: 460,
+          dur: 0.13,
+          attack: 0.003,
+          gain: 0.28,
           reverbSend: 0.32
         });
-        // Layer 2: 饱和次低音重击胸腔感
-        playSubPunch(c, t, now, vol, prio, {
-          startFreq: 168,
-          endFreq: 40,
-          dur: 0.145,
-          gain: 0.74,
-          clickFreq: 1380
-        });
-        // Layer 3: 六段交错高频碎冰爆裂
         playShatterPops(c, t, now, vol, prio, {
-          count: 6,
-          delay: 0.003,
-          spread: 0.115,
-          gain: 0.48,
-          baseFreq: 2250,
+          count: 4,
+          delay: 0.004,
+          spread: 0.1,
+          gain: 0.46,
+          baseFreq: 2300,
           reverbSend: 0.42
         });
-        // Layer 4: 非谐波冰晶 FM 飞溅余韵（1.0 : 2.756 : 5.404）
+        // 非谐波冰晶 FM 飞溅（1.0 : 2.756 : 5.404）
         var shards = [
-          { f: NOTE.E6, to: NOTE.B5, d: 0.012, dur: 0.24, g: 0.36, p: -0.36, mi: 1.6 },
-          { f: NOTE.A6, to: NOTE.Fs6, d: 0.042, dur: 0.26, g: 0.32, p: 0.34, mi: 1.35 },
-          { f: NOTE.D7, to: NOTE.A6, d: 0.074, dur: 0.28, g: 0.26, p: -0.20, mi: 1.15 }
+          { f: NOTE.E6, to: NOTE.B5, d: 0.012, dur: 0.22, g: 0.34, p: -0.36, mi: 1.6 },
+          { f: NOTE.A6, to: NOTE.Fs6, d: 0.040, dur: 0.24, g: 0.30, p: 0.34, mi: 1.35 },
+          { f: NOTE.D7, to: NOTE.A6, d: 0.070, dur: 0.24, g: 0.24, p: -0.20, mi: 1.15 }
         ];
         for (var i = 0; i < shards.length; i++) {
           var s = shards[i];
@@ -1757,9 +1923,18 @@
             modIndex: s.mi,
             pan: s.p,
             reverbSend: 0.56,
+            thirdPartial: i < 2,
             ornament: i >= 2
           });
         }
+        // 尾音：冰晶闪烁
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.A7, NOTE.Fs7],
+          delay: 0.15,
+          step: 0.05,
+          dur: 0.1,
+          gain: 0.17
+        });
       }
     },
 
@@ -1767,42 +1942,43 @@
       prio: 3,
       cooldown: 55,
       fn: function (c, t, now, vol, prio) {
-        // Layer 1: 寒锋高速削风 + 火星带通扫频
+        // 起音：金属 crack + 70Hz 紧实冲击（约 70ms）
+        playSubPunch(c, t, now, vol, prio, {
+          startFreq: 132,
+          endFreq: 62,
+          dur: 0.072,
+          gain: 0.58,
+          clickFreq: 2100,
+          crack: 0.42,
+          crackFreq: 5000
+        });
+        // 材质层：火星带通“铿”扫频 + 寒钢火星微爆
         playWhoosh(c, t, now, vol, prio, {
           kind: 'white',
-          startFreq: 3800,
-          endFreq: 1350,
-          dur: 0.095,
+          startFreq: 4200,
+          endFreq: 1500,
+          dur: 0.085,
           attack: 0.002,
-          gain: 0.44,
-          q: 2.8,
+          gain: 0.40,
+          q: 3.2,
           reverbSend: 0.3
         });
-        // Layer 2: 紧实交锋冲击体
-        playSubPunch(c, t, now, vol, prio, {
-          startFreq: 195,
-          endFreq: 68,
-          dur: 0.082,
-          gain: 0.56,
-          clickFreq: 1850
-        });
-        // Layer 3: 寒钢火星微爆
         playShatterPops(c, t, now, vol, prio, {
           count: 3,
           delay: 0.002,
-          spread: 0.042,
-          gain: 0.34,
-          baseFreq: 3100,
+          spread: 0.04,
+          gain: 0.30,
+          baseFreq: 3300,
           reverbSend: 0.28
         });
-        // Layer 4: 双组冷钢非谐波 FM 共鸣
+        // 双组冷钢非谐波 FM 铿锵共鸣（轻微失谐形成金属拍频）
         playCrystalFM(c, t, now, vol, prio, {
           freq: 1140,
           slideTo: 1085,
           delay: 0,
           dur: 0.30,
           gain: 0.44,
-          modIndex: 2.1,
+          modIndex: 2.3,
           pan: -0.16,
           reverbSend: 0.46
         });
@@ -1810,12 +1986,21 @@
           freq: 1698,
           slideTo: 1645,
           delay: 0.004,
-          dur: 0.25,
+          dur: 0.24,
           gain: 0.34,
-          modIndex: 1.75,
+          modIndex: 1.9,
+          detune: 9,
           pan: 0.18,
           reverbSend: 0.46,
           ornament: true
+        });
+        // 尾音：冰晶闪烁
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.E7, NOTE.A7],
+          delay: 0.1,
+          step: 0.045,
+          dur: 0.09,
+          gain: 0.16
         });
       }
     },
@@ -1964,41 +2149,42 @@
       prio: 3,
       cooldown: 55,
       fn: function (c, t, now, vol, prio) {
-        // Layer 1: 高压裂空扫频
+        // 起音：重 crack + 56Hz 暴击重拳次低音（约 90ms）
+        playSubPunch(c, t, now, vol, prio, {
+          startFreq: 128,
+          endFreq: 54,
+          dur: 0.09,
+          gain: 0.78,
+          clickFreq: 1700,
+          crack: 0.44,
+          crackFreq: 4400
+        });
+        // 材质层：高压裂空扫频 + 晶簇迸裂火花
         playWhoosh(c, t, now, vol, prio, {
           kind: 'white',
           startFreq: 1950,
-          endFreq: 4600,
-          dur: 0.11,
+          endFreq: 4800,
+          dur: 0.095,
           attack: 0.003,
-          gain: 0.40,
+          gain: 0.34,
           q: 2.4,
           reverbSend: 0.36
         });
-        // Layer 2: 暴击重拳次低音
-        playSubPunch(c, t, now, vol, prio, {
-          startFreq: 192,
-          endFreq: 42,
-          dur: 0.14,
-          gain: 0.76,
-          clickFreq: 1620
-        });
-        // Layer 3: 晶簇迸裂火花
         playShatterPops(c, t, now, vol, prio, {
           count: 4,
           delay: 0.004,
-          spread: 0.072,
-          gain: 0.40,
+          spread: 0.07,
+          gain: 0.38,
           baseFreq: 2650,
           reverbSend: 0.44
         });
-        // Layer 4: A5->D6->A6->D7 璀璨非谐波冰晶 FM 暴击绽放
+        // A5->D6->A6->D7 璀璨冰晶 FM 暴击绽放
         playCrystalFM(c, t, now, vol, prio, {
           freq: NOTE.A5,
           slideTo: NOTE.D6,
           delay: 0.012,
           dur: 0.24,
-          gain: 0.46,
+          gain: 0.44,
           modIndex: 1.7,
           pan: -0.18,
           reverbSend: 0.56
@@ -2006,22 +2192,19 @@
         playCrystalFM(c, t, now, vol, prio, {
           freq: NOTE.A6,
           delay: 0.044,
-          dur: 0.32,
-          gain: 0.42,
+          dur: 0.30,
+          gain: 0.40,
           modIndex: 1.35,
           pan: 0.18,
           reverbSend: 0.62
         });
-        playTone(c, t, now, vol, prio, {
-          freq: NOTE.D7,
-          wave: 'sine',
-          delay: 0.076,
-          dur: 0.28,
-          attack: 0.003,
-          gain: 0.26,
-          detune: 5,
-          reverbSend: 0.68,
-          ornament: true
+        // 尾音：冰晶闪烁
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.D7, NOTE.Fs7, NOTE.A7],
+          delay: 0.09,
+          step: 0.04,
+          dur: 0.11,
+          gain: 0.2
         });
       }
     },
@@ -2030,26 +2213,27 @@
       prio: 2,
       cooldown: 55,
       fn: function (c, t, now, vol, prio) {
-        // Layer 1: 结界凝霜气流扫掠
+        // 起音：沉钝冰壁 crack（偏低频）+ 58Hz 落座重击（约 90ms）
+        playSubPunch(c, t, now, vol, prio, {
+          startFreq: 150,
+          endFreq: 58,
+          dur: 0.092,
+          gain: 0.64,
+          cutoff: 400,
+          clickFreq: 980,
+          crack: 0.28,
+          crackFreq: 2800
+        });
+        // 材质层：结界凝霜气流 + 冰壳受冲微裂
         playWhoosh(c, t, now, vol, prio, {
           startFreq: 1350,
           endFreq: 2950,
-          dur: 0.11,
+          dur: 0.1,
           attack: 0.004,
-          gain: 0.28,
+          gain: 0.24,
           q: 2.3,
           reverbSend: 0.34
         });
-        // Layer 2: 厚实冰壁沉顿落座
-        playSubPunch(c, t, now, vol, prio, {
-          startFreq: 260,
-          endFreq: 96,
-          dur: 0.115,
-          gain: 0.58,
-          cutoff: 440,
-          clickFreq: 980
-        });
-        // Layer 3: 冰壳受冲微裂
         playShatterPops(c, t, now, vol, prio, {
           count: 3,
           delay: 0.005,
@@ -2058,7 +2242,7 @@
           baseFreq: 2450,
           reverbSend: 0.32
         });
-        // Layer 4: 霜晶护幕 FM 谐振（F#5 / C#6）
+        // 霜晶护幕 FM 谐振（F#5 / C#6）
         playCrystalFM(c, t, now, vol, prio, {
           freq: NOTE.Fs5,
           delay: 0.008,
@@ -2079,6 +2263,14 @@
           reverbSend: 0.52,
           ornament: true
         });
+        // 尾音：冰晶闪烁
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.D7, NOTE.A7],
+          delay: 0.12,
+          step: 0.05,
+          dur: 0.09,
+          gain: 0.14
+        });
       }
     },
 
@@ -2086,46 +2278,55 @@
       prio: 2,
       cooldown: 55,
       fn: function (c, t, now, vol, prio) {
-        // Layer 1: 凌厉剑锋三段弧形破空扫频
+        // 起音：清脆 crack + 64Hz 发力底劲（约 70ms）
+        playSubPunch(c, t, now, vol, prio, {
+          startFreq: 130,
+          endFreq: 60,
+          dur: 0.072,
+          gain: 0.46,
+          clickFreq: 1500,
+          crack: 0.34,
+          crackFreq: 4800
+        });
+        // 材质层：金属“铿”——高位下坠破空弧 + 剑脊非谐波铿鸣
         playWhoosh(c, t, now, vol, prio, {
-          startFreq: 520,
-          midFreq: 3450,
-          midTime: 0.055,
-          endFreq: 920,
-          dur: 0.155,
-          attack: 0.005,
-          gain: 0.48,
+          kind: 'white',
+          startFreq: 3900,
+          midFreq: 2400,
+          midTime: 0.045,
+          endFreq: 820,
+          dur: 0.14,
+          attack: 0.003,
+          gain: 0.42,
           q: 2.2,
           pan: -0.12,
           reverbSend: 0.26
         });
-        // Layer 2: 挥剑发力短促底劲
-        playSubPunch(c, t, now, vol, prio, {
-          startFreq: 175,
-          endFreq: 56,
-          dur: 0.078,
-          gain: 0.44,
-          clickFreq: 1420
-        });
-        // Layer 3: 寒锋霜粒擦空
-        playShatterPops(c, t, now, vol, prio, {
-          count: 3,
-          delay: 0.018,
-          spread: 0.052,
-          gain: 0.24,
-          baseFreq: 3200,
-          reverbSend: 0.24
-        });
-        // Layer 4: 剑脊细微非谐波寒鸣
         playCrystalFM(c, t, now, vol, prio, {
           freq: 1480,
-          slideTo: 640,
-          delay: 0.006,
-          dur: 0.13,
-          gain: 0.30,
-          modIndex: 1.5,
+          slideTo: 1180,
+          delay: 0.004,
+          dur: 0.2,
+          gain: 0.34,
+          modIndex: 2.0,
           pan: 0.14,
-          reverbSend: 0.32
+          reverbSend: 0.34
+        });
+        playShatterPops(c, t, now, vol, prio, {
+          count: 2,
+          delay: 0.016,
+          spread: 0.04,
+          gain: 0.22,
+          baseFreq: 3300,
+          reverbSend: 0.24
+        });
+        // 尾音：冰晶闪烁
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.E7, NOTE.A7],
+          delay: 0.09,
+          step: 0.04,
+          dur: 0.08,
+          gain: 0.14
         });
       }
     },
@@ -2134,38 +2335,39 @@
       prio: 2,
       cooldown: 55,
       fn: function (c, t, now, vol, prio) {
-        // Layer 1: 凝结寒潮上行气流
+        // 起音：高频 crack + 66Hz 魔力引动低频（约 85ms，较温润）
+        playSubPunch(c, t, now, vol, prio, {
+          startFreq: 118,
+          endFreq: 58,
+          dur: 0.085,
+          gain: 0.5,
+          clickFreq: 1300,
+          crack: 0.26,
+          crackFreq: 4200
+        });
+        // 材质层：凝结寒潮上行气流 + 晶体碎裂
         playWhoosh(c, t, now, vol, prio, {
           startFreq: 920,
           endFreq: 4200,
-          dur: 0.23,
-          attack: 0.012,
-          gain: 0.28,
+          dur: 0.17,
+          attack: 0.008,
+          gain: 0.26,
           q: 2.5,
           reverbSend: 0.44
         });
-        // Layer 2: 魔力引动温润低频基座
-        playSubPunch(c, t, now, vol, prio, {
-          startFreq: 138,
-          endFreq: 58,
-          dur: 0.11,
-          gain: 0.36,
-          click: false
-        });
-        // Layer 3: 水汽凝结细碎冰晶爆音
         playShatterPops(c, t, now, vol, prio, {
-          count: 4,
-          delay: 0.02,
-          spread: 0.12,
+          count: 3,
+          delay: 0.014,
+          spread: 0.09,
           gain: 0.24,
           baseFreq: 2800,
           reverbSend: 0.46
         });
-        // Layer 4: 上行 D 大调非谐波冰晶 FM（A5 -> D6 -> F#6）
+        // 上行 D 大调非谐波冰晶 FM（A5 -> D6 -> F#6）
         playCrystalFM(c, t, now, vol, prio, {
           freq: NOTE.A5,
           delay: 0,
-          dur: 0.22,
+          dur: 0.2,
           gain: 0.38,
           modIndex: 1.2,
           pan: -0.20,
@@ -2174,7 +2376,7 @@
         playCrystalFM(c, t, now, vol, prio, {
           freq: NOTE.D6,
           delay: 0.044,
-          dur: 0.26,
+          dur: 0.24,
           gain: 0.42,
           modIndex: 1.15,
           pan: 0,
@@ -2182,12 +2384,21 @@
         });
         playCrystalFM(c, t, now, vol, prio, {
           freq: NOTE.Fs6,
-          delay: 0.092,
-          dur: 0.34,
-          gain: 0.42,
+          delay: 0.09,
+          dur: 0.3,
+          gain: 0.4,
           modIndex: 1.05,
           pan: 0.20,
-          reverbSend: 0.64
+          reverbSend: 0.64,
+          thirdPartial: false
+        });
+        // 尾音：冰晶闪烁
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.D7, NOTE.A7],
+          delay: 0.16,
+          step: 0.05,
+          dur: 0.1,
+          gain: 0.16
         });
       }
     },
@@ -2196,60 +2407,68 @@
       prio: 2,
       cooldown: 55,
       fn: function (c, t, now, vol, prio) {
-        // Layer 1: 覆潮水弹流动扫频
+        // 起音：柔钝水击 crack + 62Hz 水体撞击（约 90ms）
+        playSubPunch(c, t, now, vol, prio, {
+          startFreq: 136,
+          endFreq: 56,
+          dur: 0.09,
+          gain: 0.58,
+          cutoff: 380,
+          clickFreq: 820,
+          crack: 0.26,
+          crackFreq: 2600
+        });
+        // 材质层：泼溅噪声扫频（先升后落）+ 水滴啁啾 + 液态滑音
         playWhoosh(c, t, now, vol, prio, {
-          startFreq: 420,
-          midFreq: 2350,
-          midTime: 0.075,
-          endFreq: 760,
-          dur: 0.20,
-          attack: 0.010,
-          gain: 0.40,
+          startFreq: 460,
+          midFreq: 2600,
+          midTime: 0.07,
+          endFreq: 780,
+          dur: 0.19,
+          attack: 0.006,
+          gain: 0.38,
           q: 1.85,
           reverbSend: 0.38
         });
-        // Layer 2: 水体撞击闷弹冲量
-        playSubPunch(c, t, now, vol, prio, {
-          startFreq: 185,
-          endFreq: 54,
-          dur: 0.125,
-          gain: 0.56,
-          cutoff: 380,
-          clickFreq: 780
-        });
-        // Layer 3: 水花飞溅高频水珠声
-        playShatterPops(c, t, now, vol, prio, {
+        playDroplets(c, t, now, vol, prio, {
           count: 4,
-          delay: 0.012,
-          spread: 0.088,
-          gain: 0.26,
-          baseFreq: 1850,
-          reverbSend: 0.42
+          delay: 0.03,
+          spread: 0.1,
+          baseFreq: 1250,
+          gain: 0.2
         });
-        // Layer 4: 水滴折射清澈音色（先升后落液态滑音）
         playTone(c, t, now, vol, prio, {
           freq: 340,
           midFreq: 680,
           midTime: 0.045,
           slideTo: 240,
           wave: 'sine',
-          delay: 0.010,
+          delay: 0.008,
           dur: 0.15,
           attack: 0.004,
-          gain: 0.38,
+          gain: 0.34,
           pan: -0.14,
           reverbSend: 0.42
         });
+        // 尾音：折射水晶闪烁
         playCrystalFM(c, t, now, vol, prio, {
           freq: NOTE.G6,
           slideTo: NOTE.D6,
-          delay: 0.048,
-          dur: 0.22,
+          delay: 0.07,
+          dur: 0.21,
           gain: 0.26,
           modIndex: 0.85,
           pan: 0.18,
           reverbSend: 0.54,
+          thirdPartial: false,
           ornament: true
+        });
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.A6 * 2, NOTE.Fs7],
+          delay: 0.15,
+          step: 0.045,
+          dur: 0.08,
+          gain: 0.13
         });
       }
     },
@@ -2761,6 +2980,156 @@
       }
     },
 
+    // --- 技能释放过渡（CombatCastCinematic 以 force:true 调用；prio/cooldown 仅用于声部回收与误触保护） ---
+    cast_in: {
+      prio: 3,
+      cooldown: 120,
+      fn: function (c, t, now, vol, prio) {
+        // 约 280ms：上行 whoosh（噪声带通扫频 + 音高上扬）-> 晶体铃（D6 / A6）-> 星屑
+        playSwell(c, t, now, vol, prio, {
+          kind: 'noise',
+          noise: 'pink',
+          rise: 0.2,
+          dur: 0.26,
+          gain: 0.3,
+          filter: { type: 'bandpass', freq: 700, endFreq: 5200, q: 2.0 },
+          reverbSend: 0.32
+        });
+        playSwell(c, t, now, vol, prio, {
+          kind: 'osc',
+          wave: 'sine',
+          freq: 420,
+          slideTo: 1320,
+          rise: 0.2,
+          dur: 0.26,
+          gain: 0.13,
+          pan: -0.1,
+          reverbSend: 0.3
+        });
+        playCelesta(c, t, now, vol, prio, {
+          freq: NOTE.D6,
+          delay: 0.16,
+          dur: 0.11,
+          attack: 0.003,
+          gain: 0.4,
+          pan: -0.12,
+          reverbSend: 0.5
+        });
+        playCelesta(c, t, now, vol, prio, {
+          freq: NOTE.A6,
+          delay: 0.19,
+          dur: 0.1,
+          attack: 0.003,
+          gain: 0.38,
+          pan: 0.12,
+          reverbSend: 0.56
+        });
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.D7],
+          delay: 0.215,
+          dur: 0.06,
+          gain: 0.14
+        });
+      }
+    },
+
+    cast_ult_in: {
+      prio: 4,
+      cooldown: 400,
+      fn: function (c, t, now, vol, prio) {
+        // 约 700ms：低频蓄力（48->110Hz 上扬）+ 明亮上扫（滤波锯齿 + 噪声）-> 0.52s 收束：sub 重击 + D 大七明亮和弦 + 闪烁
+        var HIT = 0.52;
+        playSwell(c, t, now, vol, prio, {
+          kind: 'osc',
+          wave: 'triangle',
+          freq: 48,
+          slideTo: 110,
+          rise: 0.5,
+          dur: 0.54,
+          gain: 0.34,
+          filter: { type: 'lowpass', freq: 260, endFreq: 260, q: 0.9 },
+          reverbSend: 0.1
+        });
+        playSwell(c, t, now, vol, prio, {
+          kind: 'osc',
+          wave: 'sawtooth',
+          freq: 150,
+          slideTo: 600,
+          rise: 0.5,
+          dur: 0.54,
+          gain: 0.07,
+          filter: { type: 'lowpass', freq: 400, endFreq: 3600, q: 1.4 },
+          reverbSend: 0.4
+        });
+        playSwell(c, t, now, vol, prio, {
+          kind: 'noise',
+          noise: 'pink',
+          rise: 0.5,
+          dur: 0.54,
+          gain: 0.3,
+          filter: { type: 'bandpass', freq: 300, endFreq: 7000, q: 1.8 },
+          reverbSend: 0.34
+        });
+        playSubPunch(c, t, now, vol, prio, {
+          delay: HIT,
+          startFreq: 118,
+          endFreq: 54,
+          dur: 0.1,
+          gain: 0.5,
+          click: false,
+          crack: 0.26,
+          crackFreq: 4400
+        });
+        var chord = [NOTE.D5, NOTE.Fs5, NOTE.A5, NOTE.Cs6, NOTE.D6];
+        for (var i = 0; i < chord.length; i++) {
+          playCelesta(c, t, now, vol, prio, {
+            freq: chord[i],
+            delay: HIT + i * 0.008,
+            dur: 0.145 - i * 0.004,
+            attack: 0.003,
+            gain: i === 0 ? 0.46 : 0.4,
+            pan: (i - 2) * 0.14,
+            overtone: i === 0 || i === 4,
+            reverbSend: 0.56
+          });
+        }
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.A6, NOTE.D7, NOTE.Fs7],
+          delay: HIT + 0.04,
+          step: 0.035,
+          dur: 0.06,
+          gain: 0.18
+        });
+      }
+    },
+
+    cast_out: {
+      prio: 1,
+      cooldown: 120,
+      fn: function (c, t, now, vol, prio) {
+        // 约 150ms：环境恢复的轻柔下行（柔和气流下滑 + 一缕回落的正弦）
+        playWhoosh(c, t, now, vol, prio, {
+          startFreq: 3400,
+          endFreq: 520,
+          dur: 0.14,
+          attack: 0.012,
+          gain: 0.17,
+          q: 1.5,
+          reverbSend: 0.4
+        });
+        playTone(c, t, now, vol, prio, {
+          freq: NOTE.A5,
+          slideTo: NOTE.D5,
+          wave: 'sine',
+          delay: 0,
+          dur: 0.14,
+          attack: 0.01,
+          gain: 0.18,
+          reverbSend: 0.4
+        });
+      }
+    },
+
     judge_bad: {
       prio: 4,
       cooldown: 20,
@@ -2806,7 +3175,8 @@
       prio: 4,
       cooldown: 20,
       fn: function (c, t, now, vol, prio) {
-        // GOOD 判定：清澈平稳的 D 大调双音雪铃确认
+        // GOOD 判定：清澈平稳的 D 大调双音雪铃确认（仅加一粒极轻的起音 tick，保持最低一档的克制）
+        playCrack(c, t, now, vol, prio, { gain: 0.07, dur: 0.02, freq: 5200, reverbSend: 0.12 });
         playCelesta(c, t, now, vol, prio, {
           freq: NOTE.D6,
           delay: 0,
@@ -2833,45 +3203,52 @@
       prio: 4,
       cooldown: 20,
       fn: function (c, t, now, vol, prio) {
-        // GREAT 判定：清亮冰青棱镜三连升阶铃鸣
-        playNoise(c, t, now, vol, prio, {
-          kind: 'white',
-          delay: 0,
-          dur: 0.038,
-          attack: 0.002,
-          gain: 0.16,
-          filter: { type: 'highpass', freq: 3600, q: 0.9 },
-          reverbSend: 0.28,
-          ornament: true
-        });
-        playCelesta(c, t, now, vol, prio, {
-          freq: NOTE.Fs6,
-          delay: 0,
-          dur: 0.22,
-          attack: 0.002,
-          gain: 0.48,
-          pan: -0.14,
-          reverbSend: 0.40
+        // GREAT 判定：明亮上行双音钟声（A6 -> D7）+ 轻冲击（68Hz 轻 thump + 瞬态 crack）+ 一缕星屑，总长约 440ms
+        playSubPunch(c, t, now, vol, prio, {
+          startFreq: 118,
+          endFreq: 68,
+          dur: 0.07,
+          gain: 0.34,
+          click: false,
+          crack: 0.2,
+          crackFreq: 5200
         });
         playCelesta(c, t, now, vol, prio, {
           freq: NOTE.A6,
-          delay: 0.030,
-          dur: 0.26,
-          attack: 0.002,
-          gain: 0.50,
-          pan: 0.06,
-          reverbSend: 0.48
-        });
-        playCrystalFM(c, t, now, vol, prio, {
-          freq: NOTE.D7,
-          delay: 0.060,
+          delay: 0,
           dur: 0.30,
           attack: 0.002,
-          gain: 0.36,
-          modIndex: 1.25,
-          pan: 0.16,
-          reverbSend: 0.58,
+          gain: 0.52,
+          pan: -0.14,
+          reverbSend: 0.44
+        });
+        playCelesta(c, t, now, vol, prio, {
+          freq: NOTE.D7,
+          delay: 0.07,
+          dur: 0.36,
+          attack: 0.002,
+          gain: 0.52,
+          pan: 0.12,
+          reverbSend: 0.54
+        });
+        playCrystalFM(c, t, now, vol, prio, {
+          freq: NOTE.Fs6,
+          delay: 0.075,
+          dur: 0.28,
+          attack: 0.002,
+          gain: 0.26,
+          modIndex: 1.2,
+          pan: 0.2,
+          reverbSend: 0.6,
+          thirdPartial: false,
           ornament: true
+        });
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.Fs7, NOTE.A7],
+          delay: 0.17,
+          step: 0.05,
+          dur: 0.1,
+          gain: 0.15
         });
       }
     },
@@ -2880,67 +3257,79 @@
       prio: 4,
       cooldown: 20,
       fn: function (c, t, now, vol, prio) {
-        // PERFECT 判定：香槟金星霜绽放 · 碎晶闪击 + D 大调八度晶钟齐鸣
-        playNoise(c, t, now, vol, prio, {
-          kind: 'crackle',
+        // PERFECT 判定：t=0 即起拍——60Hz sub thump + 碎晶 crack + D 大七水晶和弦（D6 F#6 A6 C#7，错拍 10ms 分层），
+        // 起拍后 0-120ms 一道快速上行闪光上扫（shimmer）提供“升华”感，再接上行闪烁琶音，总长约 600ms
+        var H = 0;
+        playSwell(c, t, now, vol, prio, {
+          kind: 'noise',
+          noise: 'white',
           delay: 0,
-          dur: 0.052,
-          attack: 0.002,
-          gain: 0.24,
-          filter: { type: 'bandpass', freq: 3800, endFreq: 7200, q: 2.2 },
-          reverbSend: 0.38,
+          rise: 0.1,
+          dur: 0.12,
+          gain: 0.17,
+          filter: { type: 'bandpass', freq: 2400, endFreq: 10000, q: 1.8 },
+          pan: 0.1,
+          reverbSend: 0.34,
           ornament: true
         });
-        playTone(c, t, now, vol, prio, {
-          freq: NOTE.D5,
-          slideTo: NOTE.A5,
-          wave: 'triangle',
-          delay: 0,
-          dur: 0.085,
-          attack: 0.002,
-          gain: 0.34,
-          filter: { type: 'lowpass', freq: 2800, q: 0.8 },
-          reverbSend: 0.25
+        playSubPunch(c, t, now, vol, prio, {
+          delay: H,
+          startFreq: 112,
+          endFreq: 58,
+          dur: 0.09,
+          gain: 0.52,
+          click: false,
+          crack: 0.3,
+          crackFreq: 4800
         });
         playCelesta(c, t, now, vol, prio, {
           freq: NOTE.D6,
-          delay: 0,
-          dur: 0.28,
+          delay: H,
+          dur: 0.46,
           attack: 0.002,
-          gain: 0.52,
-          pan: -0.18,
-          reverbSend: 0.50
+          gain: 0.50,
+          pan: -0.2,
+          reverbSend: 0.5
+        });
+        playCelesta(c, t, now, vol, prio, {
+          freq: NOTE.Fs6,
+          delay: H + 0.01,
+          dur: 0.46,
+          attack: 0.002,
+          gain: 0.42,
+          pan: 0.12,
+          overtone: false,
+          reverbSend: 0.54
         });
         playCelesta(c, t, now, vol, prio, {
           freq: NOTE.A6,
-          delay: 0.024,
-          dur: 0.32,
+          delay: H + 0.02,
+          dur: 0.48,
           attack: 0.002,
-          gain: 0.50,
-          pan: 0,
+          gain: 0.44,
+          pan: -0.08,
+          overtone: false,
           reverbSend: 0.58
         });
         playCrystalFM(c, t, now, vol, prio, {
-          freq: NOTE.D7,
-          delay: 0.048,
-          dur: 0.42,
+          freq: NOTE.Cs7,
+          delay: H + 0.03,
+          dur: 0.5,
           attack: 0.002,
-          gain: 0.46,
-          modIndex: 1.45,
-          pan: 0.18,
-          reverbSend: 0.72
-        });
-        playCelesta(c, t, now, vol, prio, {
-          freq: NOTE.Fs7,
-          delay: 0.078,
-          dur: 0.48,
-          attack: 0.003,
           gain: 0.34,
-          detune: 5,
-          overtone: false,
-          pan: -0.12,
-          reverbSend: 0.80,
-          ornament: true
+          modIndex: 1.3,
+          pan: 0.2,
+          reverbSend: 0.72,
+          thirdPartial: false
+        });
+        // 闪烁琶音（上行，逐个衰短）
+        playGlints(c, t, now, vol, prio, {
+          freqs: [NOTE.A6, NOTE.D7, NOTE.Fs7, NOTE.A7],
+          delay: H + 0.04,
+          step: 0.045,
+          dur: 0.2,
+          gain: 0.26,
+          reverbSend: 0.74
         });
       }
     }

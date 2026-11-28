@@ -376,6 +376,26 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
+function easeOutCubic(t) {
+  const u = 1 - clamp(t, 0, 1);
+  return 1 - u * u * u;
+}
+
+function easeInOutQuad(t) {
+  const x = clamp(t, 0, 1);
+  return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+}
+
+// Cast cinematic (skill-release push-in + dim) tuning constants
+const CAST_CINE_POS_PULL = 0.22; // max camera travel toward caster (fraction of distance) at strength 1
+const CAST_CINE_FOV_CUT = 0.12; // max fov reduction at strength 1
+const CAST_CINE_LOOK_BLEND = 0.9; // look-at blend toward caster cast point at full weight
+const CAST_CINE_EXPOSURE_CUT = 0.30; // exposure *= (1 - 0.30 * dim)
+const CAST_CINE_VIGNETTE_ADD = 0.25; // vignette += 0.25 * dim (post pipeline caps at 0.35)
+const CAST_CINE_DAMPING_BOOST = 0.8; // camera damping *= (1 + 0.8 * weight) so the push keeps up with inMs
+const CAST_CINE_FAILSAFE_MS = 5000; // auto-release this long after in+hold if nobody calls release
+const CAST_CINE_DEFAULT_OUT_MS = 220;
+
 function hashString(str) {
   let h = 2166136261;
   const s = String(str || '');
@@ -1403,6 +1423,7 @@ function createCombatStage3D() {
 
   // Camera Director State (Scheme C)
   let camState = null;
+  let castCine = null; // cast cinematic override layer (null when inactive)
 
   // Reusable scratch math objects (allocated lazily on mount to keep Node/jsdom clean)
   let _v0 = null;
@@ -1762,7 +1783,14 @@ function createCombatStage3D() {
               ? preset.exposure
               : null;
     if (renderer && exposure != null) {
-      renderer.toneMappingExposure = exposure;
+      if (castCine) {
+        // Mood changed mid-cast: adopt the new base and keep the dim layered on top
+        castCine.baseExposure = exposure;
+        renderer.toneMappingExposure =
+          exposure * (1 - CAST_CINE_EXPOSURE_CUT * castCine.dim * castCine.w);
+      } else {
+        renderer.toneMappingExposure = exposure;
+      }
     }
 
     // Only modulate captured biome lights / sky shader from MOOD_PRESETS when the
@@ -1949,6 +1977,7 @@ function createCombatStage3D() {
 
     const wantBiome = BIOME_BUILDERS[resolved.biomeId] ? resolved.biomeId : 'academy';
     if (!currentBiome || currentBiomeId !== wantBiome || (currentBiome.group && currentBiome.group.parent !== scene)) {
+      resetCastCinematic();
       if (currentBiome && currentBiome.group && currentBiome.group.parent === scene) {
         scene.remove(currentBiome.group);
       }
@@ -2404,8 +2433,81 @@ function createCombatStage3D() {
     );
   }
 
+  /* ---------------- Cast Cinematic (push-in + dim override layer) ---------------- */
+
+  function refreshCastTarget() {
+    if (!castCine) return;
+    const actor = actorMap.get(castCine.actorKey);
+    if (actor) {
+      castCine.target.set(
+        actor.basePos.x,
+        actor.basePos.y + actor.heightWorld * 0.56,
+        actor.basePos.z
+      );
+    }
+  }
+
+  function stepCastCinematic(dtMs) {
+    const c = castCine;
+    if (!c) return 0;
+    c.t += dtMs;
+    if (c.phase === 'in') {
+      const p = c.inMs > 0 ? clamp(c.t / c.inMs, 0, 1) : 1;
+      c.w = c.w0 + (1 - c.w0) * easeOutCubic(p);
+      if (c.t > c.inMs + c.holdMs + CAST_CINE_FAILSAFE_MS) {
+        c.phase = 'out';
+        c.t = 0;
+        c.outMs = CAST_CINE_DEFAULT_OUT_MS;
+        c.wOut0 = c.w;
+      }
+    } else {
+      const p = c.outMs > 0 ? clamp(c.t / c.outMs, 0, 1) : 1;
+      c.w = c.wOut0 * (1 - easeInOutQuad(p));
+      if (p >= 1) {
+        resetCastCinematic();
+        return 0;
+      }
+    }
+    refreshCastTarget();
+    return c.w;
+  }
+
+  function applyCastCinematicEnvironment(w) {
+    const c = castCine;
+    if (!c) return;
+    if (renderer) {
+      renderer.toneMappingExposure = c.baseExposure * (1 - CAST_CINE_EXPOSURE_CUT * c.dim * w);
+    }
+    if (postPipeline && typeof postPipeline.setVignetteBoost === 'function') {
+      const boost = CAST_CINE_VIGNETTE_ADD * c.dim * w;
+      if (Math.abs(boost - c.lastVigBoost) > 0.002) {
+        postPipeline.setVignetteBoost(boost);
+        c.lastVigBoost = boost;
+      }
+    }
+  }
+
+  // Immediately drop the override and restore exposure + vignette to the biome preset values.
+  function resetCastCinematic() {
+    const c = castCine;
+    castCine = null;
+    if (!c) return;
+    if (renderer && Number.isFinite(c.baseExposure)) {
+      renderer.toneMappingExposure = c.baseExposure;
+    }
+    if (postPipeline && typeof postPipeline.setVignetteBoost === 'function') {
+      try {
+        postPipeline.setVignetteBoost(0);
+      } catch (_) {
+        // ignore
+      }
+    }
+  }
+
   function updateCameraDirector(elapsedSec, realDtSec) {
     if (!camera || !camState) return;
+
+    const castW = stepCastCinematic(realDtSec * 1000);
 
     const ptrAlpha = 1 - Math.exp(-6.5 * realDtSec);
     camState.pointerX = lerp(camState.pointerX, camState.pointerTargetX, ptrAlpha);
@@ -2479,7 +2581,21 @@ function createCombatStage3D() {
     const minSafeFov = camState.baseFov / maxZoom;
     if (goalFov < minSafeFov) goalFov = minSafeFov;
 
-    const alpha = 1 - Math.exp(-camState.damping * realDtSec);
+    // Cast cinematic override: blended AFTER the anti-clip clamp / minSafeFov so the push-in may
+    // exceed maxZoom; damping, shake and focus logic below/above stay untouched.
+    if (castCine && castW > 0.0005 && castCine.strength > 0.001) {
+      const tgt = castCine.target;
+      const k = castCine.strength * CAST_CINE_POS_PULL * castW;
+      _goalPos.x += (tgt.x - _goalPos.x) * k;
+      _goalPos.y += (tgt.y - _goalPos.y) * k;
+      _goalPos.z += (tgt.z - _goalPos.z) * k;
+      _goalLook.lerp(tgt, CAST_CINE_LOOK_BLEND * castW);
+      goalFov *= 1 - CAST_CINE_FOV_CUT * castCine.strength * castW;
+    }
+    applyCastCinematicEnvironment(castW);
+
+    const alpha =
+      1 - Math.exp(-camState.damping * (1 + CAST_CINE_DAMPING_BOOST * castW) * realDtSec);
     camState.curPos.lerp(_goalPos, alpha);
     camState.curLookAt.lerp(_goalLook, alpha);
     camState.curFov = lerp(camState.curFov, goalFov, alpha);
@@ -3225,6 +3341,7 @@ function createCombatStage3D() {
     }
     ownedGeometries = [];
 
+    castCine = null;
     if (postPipeline) {
       try {
         postPipeline.dispose();
@@ -4248,6 +4365,70 @@ function createCombatStage3D() {
     scheduleImmediateRedraw();
   }
 
+  /**
+   * Skill-release cinematic: push the camera toward `actorKey`, dim exposure and boost the vignette.
+   * Eases in over `inMs` (easeOutCubic) and holds until castCinematicRelease() is called.
+   * Returns true when applied, false when 3D is not mounted or the actor is unknown.
+   */
+  function castCinematic(opts) {
+    try {
+      if (!active || !camera || !camState || !renderer) return false;
+      const o = opts && typeof opts === 'object' ? opts : {};
+      const key = String(o.actorKey || '');
+      const actor = key ? actorMap.get(key) : null;
+      if (!actor) return false;
+      const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+      const strength = clamp(num(o.strength, 0.55), 0, 1);
+      const dim = clamp(num(o.dim, 0.45), 0, 1);
+      const inMs = Math.max(0, num(o.inMs, 260));
+      const holdMs = Math.max(0, num(o.holdMs, 0));
+      const prev = castCine;
+      castCine = {
+        actorKey: key,
+        strength,
+        dim,
+        inMs,
+        holdMs,
+        t: 0,
+        phase: 'in',
+        w0: prev ? prev.w : 0,
+        w: prev ? prev.w : 0,
+        wOut0: 0,
+        outMs: CAST_CINE_DEFAULT_OUT_MS,
+        // Keep the original (undimmed) exposure when re-cast while already active
+        baseExposure: prev ? prev.baseExposure : renderer.toneMappingExposure,
+        lastVigBoost: prev ? prev.lastVigBoost : 0,
+        target: prev ? prev.target : new THREE.Vector3(),
+      };
+      refreshCastTarget();
+      scheduleImmediateRedraw();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function castCinematicRelease(outMs) {
+    const c = castCine;
+    if (!c) return;
+    const n = Number(outMs);
+    const dur = Number.isFinite(n) ? Math.max(0, n) : CAST_CINE_DEFAULT_OUT_MS;
+    if (dur <= 0 || !active) {
+      resetCastCinematic();
+      scheduleImmediateRedraw();
+      return;
+    }
+    c.phase = 'out';
+    c.t = 0;
+    c.outMs = dur;
+    c.wOut0 = c.w;
+    scheduleImmediateRedraw();
+  }
+
+  function isCastCinematicActive() {
+    return !!castCine;
+  }
+
   function onTargetChanged(enemyIdx) {
     if (!active) return;
     if (typeof enemyIdx === 'string' && enemyIdx.startsWith('enemy:')) {
@@ -4420,6 +4601,7 @@ function createCombatStage3D() {
   }
 
   function cleanup() {
+    resetCastCinematic();
     if (rafId && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(rafId);
     }
@@ -4586,6 +4768,9 @@ function createCombatStage3D() {
       timeScale,
       focusMode: camState ? camState.focusMode : 'default',
       focusActorKey: camState ? camState.focusActorKey : null,
+      castCinematic: castCine
+        ? { actorKey: castCine.actorKey, phase: castCine.phase, weight: Number(castCine.w.toFixed(3)) }
+        : null,
       activeActorKey,
       selectedEnemyKey,
       allyCount,
@@ -4622,6 +4807,9 @@ function createCombatStage3D() {
     setTimeScale,
     addCameraTrauma,
     focusCameraOn,
+    castCinematic,
+    castCinematicRelease,
+    isCastCinematicActive,
     onTargetChanged,
     onWaveOrPhaseChange,
     projectActorPoints,

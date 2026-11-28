@@ -94,9 +94,9 @@
   function scheduleMount(entry) {
     if (!isLive(entry) || !entry.stage || entry.raf) return;
     if (global.performance.now() >= entry.showAt) showOverlay(entry);
-    // Creating the renderer or generating an uncached biome can block the
-    // main thread. Reserve time to paint the loading screen before either.
-    if (!entry.delayElapsed && entry.stage.needsLoadingScreen(entry.battle)) return;
+    // Even a pooled renderer and biome need a synchronous first draw.
+    // Give the loading screen time to paint before starting the 3D mount.
+    if (!entry.delayElapsed && entry.stage.needsLoadingScreen()) return;
 
     if (entry.shown) {
       entry.raf = global.requestAnimationFrame(() => {

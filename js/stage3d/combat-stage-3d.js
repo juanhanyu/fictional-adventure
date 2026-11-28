@@ -3501,10 +3501,8 @@ function createCombatStage3D() {
     return probeWebGL().supported;
   }
 
-  function needsLoadingScreen(battleState) {
-    if (_probeResult && !_probeResult.supported) return false;
-    const { biomeId } = resolveStageScene(battleState);
-    return !isPooledWebGLHealthy() || !biomePool.has(BIOME_BUILDERS[biomeId] ? biomeId : 'academy');
+  function needsLoadingScreen() {
+    return !_probeResult || _probeResult.supported;
   }
 
   function renderFirstFrame() {

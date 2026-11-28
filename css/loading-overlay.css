@@ -1,0 +1,67 @@
+#loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  color: #1658eb;
+  background: radial-gradient(ellipse at 50% 46%, #e1f7ff, #f8fcff 56%, #fffdf8);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 180ms ease-out, visibility 0s linear 180ms;
+}
+
+#loading-overlay.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+
+.loading-overlay__content {
+  display: grid;
+  justify-items: center;
+  gap: 24px;
+  padding: 24px;
+  text-align: center;
+}
+
+.loading-overlay__crystal {
+  width: 46px;
+  height: 46px;
+  background: conic-gradient(from -45deg, #1658eb, #98e7f7, #fff2cf, #73bdf8, #1658eb);
+  box-shadow: inset 0 0 0 1px #ffffffb8, 0 0 28px #7bd6f299;
+  transform: rotate(45deg);
+}
+
+#loading-overlay.is-visible .loading-overlay__crystal {
+  animation: loading-overlay-spin 1.8s linear infinite;
+  will-change: transform;
+}
+
+.loading-overlay__message {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.loading-overlay__progress {
+  width: min(160px, 50vw);
+  height: 6px;
+  accent-color: #1658eb;
+}
+
+@keyframes loading-overlay-spin {
+  to { transform: rotate(405deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #loading-overlay {
+    transition: none;
+  }
+
+  #loading-overlay.is-visible .loading-overlay__crystal {
+    animation: none;
+    will-change: auto;
+  }
+}

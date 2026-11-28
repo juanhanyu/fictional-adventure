@@ -513,6 +513,14 @@
     return !!c.clues.wind_god_echo || !!c.clues.polar_lily_bond || jl.hearth >= 2 || jl.wanderlust >= 2;
   }
 
+  function canStartNorthernVow(st) {
+    if (!st || (st.phase !== 'journey' && st.phase !== 'finale')) return false;
+    var flags = st.flags || {};
+    if (!flags.arrived_jikan || !flags.ch_north_forest || !flags.ch_glow_sheep || flags.ch_distant_wind_1) return false;
+    if (typeof storyDateReached !== 'function' || !storyDateReached('s_north_forest', st)) return false;
+    return !ensureCausalState(st).payoffsTriggered.northern_vow && canTriggerNorthernVow(st);
+  }
+
   /**
    * 应用来自 AI 自由交谈（Gemini responseSchema 或酒馆尾注标签）的实时效果
    */
@@ -1657,9 +1665,9 @@
       phase: 'journey',
       card: { vol: '第三卷 旅途篇', t: '终幕暗流', s: '乌木紫穗 · 北风堡' },
       lines: [
-        { text: '开春前的傍晚，北林猎户带回急讯：赫兰边境爆发冬末魔物潮，阿斯拉新政权掐断了北上军需水路。', loc: 'jikan', bg: 'bg-img-jikan bg-room', portraits: [] },
+        { text: '傍晚，北林猎户带回急讯：赫兰边境爆发冬末魔物潮，阿斯拉新政权掐断了北上军需水路。', loc: 'jikan', bg: 'bg-img-jikan bg-room', portraits: [] },
         { text: '晚饭是我掌勺熬的火腿青菜粥。白气漫过掉了漆的矮桌，院角修剪整齐的老树在暮风里沙沙轻响。', portraits: [] },
-        duoLine(['sylvia', '渔', 'serious'], ['ji', '霁馆主', 'normal'], 'sylvia', '霁叔，霁岚。开春的商队明早拔营，我打算随队北上去一趟赫兰公国。'),
+        duoLine(['sylvia', '渔', 'serious'], ['ji', '霁馆主', 'normal'], 'sylvia', '霁叔，霁岚。商队明早拔营，我打算随队北上去一趟赫兰公国。'),
         { text: '霁馆主端着粗瓷茶缸沉默片刻，既未打听我的真名，也没追问一个黑发游方少女为何偏赴极北苦寒之地。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ji', slot: 'right', emo: 'normal', active: false }] },
         { text: '他起身走到木架最里侧，取下那把擦拭了三十年的乌黑木鞘铁剑，双手平放在矮桌上。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ji', slot: 'right', emo: 'smile', active: false }] },
         duoLine(['sylvia', '渔', 'normal'], ['ji', '霁馆主', 'smile'], 'ji', '百炼凡铁，胜在重心稳。这三个月你把「不想」练进了骨子里，带它去见见塞北风雪，强过留在架上落灰。'),
@@ -1736,8 +1744,12 @@
         {
           do: function () {
             var c = ensureCausalState();
+            if (c.payoffsTriggered.northern_vow) return;
             c.payoffsTriggered.northern_vow = true;
-            if (typeof LOCS !== 'undefined' && LOCS.road) LOCS.road.unlock = true;
+            if (typeof LOCS !== 'undefined') {
+              if (LOCS.road) LOCS.road.unlock = true;
+              if (LOCS.ice_canyon) LOCS.ice_canyon.unlock = true;
+            }
             if (typeof flag === 'function') {
               flag('left_jikan', 1);
               flag('ch_distant_wind_1', 1);
@@ -2255,8 +2267,7 @@
     var list = VIGNETTE_CATALOG.filter(function (v) {
       return v.locs.indexOf(st.loc) !== -1 && v.canPlay(st);
     });
-    var c = ensureCausalState(st);
-    if (st.loc === 'jikan' && (st.phase === 'journey' || st.phase === 'finale') && canTriggerNorthernVow(st) && !c.payoffsTriggered.northern_vow && !(st.flags && st.flags.ch_distant_wind_1)) {
+    if (st.loc === 'jikan' && canStartNorthernVow(st)) {
       list.push({
         id: 's_jikan_north_vow',
         title: '辞行北上·乌木紫穗之契',
@@ -3066,6 +3077,7 @@
     getCausalDialogueHooks: getCausalDialogueHooks,
     applyAIOutcome: applyAIOutcome,
     getCausalSnapshot: getCausalSnapshot,
+    canStartNorthernVow: canStartNorthernVow,
     getAvailableVignettesHere: getAvailableVignettesHere,
     renderVignetteHotspots: renderVignetteHotspots,
     renderCausalPanelHTML: renderCausalPanelHTML,

@@ -71,7 +71,6 @@
   function ensureJourneyState(minLv) {
     flag('named', 1);
     if (!S.alias) S.alias = '眷寒渔';
-    if (S.ageY < 14) S.ageY = 14;
     S.phase = 'journey';
     S.tier = Math.max(S.tier || 0, 3);
     ['road', 'jikan', 'chenglan_guild', 'northforest'].forEach((k) => {
@@ -106,8 +105,6 @@
       {
         do: () => {
           ensureJourneyState(35);
-          S.ageY = 14;
-          updateHUD();
         },
       },
       // —— 第一幕：澄岚公会双接委托 ——
@@ -205,7 +202,6 @@
       T('二月十七来得悄无声息。清早醒来时，我望着天花板怔了一瞬，才意识到自己满十五岁了。', {
         bg: 'bg-img-jikan bg-room',
         portraits: [],
-        do: () => { S.ageY = 15; syncStatsToAge(); },
       }),
       T('往年在公爵府，生日总要提前好些天张罗。如今在异国他乡的剑馆里，这日子本该像水底冒出的一个气泡，无声地过去。'),
       T('可我推门下楼时，却闻到了一股古怪的焦甜味。灶房里，老霁歪系着围裙站在平底锅前，锅里躺着一团颜色介于金黄与焦黑之间的面饼。'),
@@ -308,7 +304,6 @@
         bg: 'bg-img-jikan bg-night',
         portraits: [],
         do: () => {
-          S.ageY = 15;
           S.lv = Math.max(S.lv, 38);
           S.mhp = Math.max(S.mhp, 258); S.hp = S.mhp;
           S.mmp = Math.max(S.mmp, 397); S.mp = S.mmp;
@@ -340,7 +335,7 @@
     phase: 'journey',
     card: { vol: '第三卷', t: '第3.1章', s: '番外·萤尾羊' },
     lines: [
-      { do: () => { ensureJourneyState(38); S.ageY = Math.max(S.ageY, 15); syncStatsToAge(); } },
+      { do: () => ensureJourneyState(38) },
       T('这一夜，睡意迟迟不来。\n白天去北林跑了一趟，回来又在砂地上走了一下午步法，身子倦得发沉，脑子却像一盏忘了吹熄的灯，怎么也暗不下去。', { bg: 'bg-img-jikan bg-night', loc: 'jikan', portraits: [] }),
       MONO('sylvia', 'sleepy', '我翻了个身，决定什么也不想。那就数羊吧。一只羊，两只羊，三只羊……'),
       T('羊们起初很配合，后来有一只干脆停在栅栏顶上，慢吞吞地回过头，看了我一眼。\n叮。', {
@@ -456,7 +451,7 @@
     phase: 'journey',
     card: { vol: '第三卷', t: '第四章', s: '远行的风（上）' },
     lines: [
-      { do: () => { ensureJourneyState(38); S.ageY = Math.max(S.ageY, 15); syncStatsToAge(); } },
+      { do: () => ensureJourneyState(38) },
       // —— 第一幕：公会外号与极光小队传来的赫兰警讯 ——
       T('澄岚的春风里总带着一股干燥的尘土味。我在这座小院里住了三个月，有些东西却也悄然积攒到了临界点，就像老霁那把练出内裂的竹剑，裂开之前看着完好，纹路却早已走到了尽头。', { bg: 'bg-img-chenglan-guild bg-town', loc: 'chenglan_guild', portraits: [] }),
       T('最先露出苗头的是冒险者公会。那天午后我照例去交割战利品，柜台后的玛莎大姐接过霜脊影豺的耳尖与一捆铁牙猪獠牙，动作顿了顿。'),
@@ -562,7 +557,7 @@
     pov: 'alice',
     card: { vol: '第三卷', t: '第4.1章', s: '间章·说给风听的话' },
     lines: [
-      { do: () => { ensureJourneyState(38); S.ageY = Math.max(S.ageY, 15); syncStatsToAge(); } },
+      { do: () => ensureJourneyState(38) },
       // —— 第一幕：地下冰渠与灰烬般的暖雪 ——
       T('那一夜，公爵领下了今冬的第一场雪。\n起初只有零星几片，从烧红的夜空里飘下来，还没碰到屋脊，就被热浪卷走，化作一缕看不见的白汽。', { bg: 'bg-void', loc: 'road', portraits: [] }),
       T('后来越落越密，一片接一片地扑进火里，雪一直落，火一直烧，谁也没有让谁。\n爱丽丝没有看见这些。她在地底下。'),
@@ -639,7 +634,7 @@
     pov: 'fengshen',
     card: { vol: '第三卷', t: '第4.2章', s: '间章·风暴眼' },
     lines: [
-      { do: () => { ensureJourneyState(38); S.ageY = Math.max(S.ageY, 15); syncStatsToAge(); } },
+      { do: () => ensureJourneyState(38) },
       // —— 第一幕：透明豪宅里的玻璃罩童年 ——
       T('风神。多么好听的名字啊。\n世人提起这两个字的时候，想到的总是高天之上自由来去的流云，是七大列强里最洒脱不羁的背影。', { bg: 'bg-img-study bg-study', loc: 'road', portraits: [] }),
       T('可又有谁知晓过，在这副仿佛什么都捆不住的躯壳底下，她出生在阿斯拉南境一座终年繁忙的商埠世家。'),
@@ -725,7 +720,7 @@
     pov: 'fengshen',
     card: { vol: '第三卷', t: '第4.3章', s: '间章·漏水的水杯' },
     lines: [
-      { do: () => { ensureJourneyState(38); S.ageY = Math.max(S.ageY, 15); syncStatsToAge(); } },
+      { do: () => ensureJourneyState(38) },
       // —— 第一幕：松林篝火旁等汤烧开时的爱丽丝（直接对话演出） ——
       T('离开海边后的第三个夜晚，他们在半山腰的一片松林里落了脚。\n篝火烧得很旺，松枝在火堆里噼啪作响，火星子顺着夜风往上飘，转眼融进了漆黑的树冠里。', { bg: 'bg-img-night bg-night', loc: 'road', portraits: [] }),
       T('高烧刚退下去的爱丽丝裹着岚宽大的外袍靠坐在树根旁，脸色还有些发白，手腕露在袍袖外头，一条歪歪扭扭的贝壳手链沾着海盐和泥印，被火光照得一闪一闪。'),

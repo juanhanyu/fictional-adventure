@@ -980,7 +980,7 @@
     { id: 's_micro', label: '第一卷 · 微服出行（8岁）', desc: '三姐妹溜进集市的轻喜剧日常。' },
     { id: 's_opening_ceremony', label: '第二卷 · 魔法大学入学（12岁）', desc: '踏入阿斯拉魔法大学，初遇同窗。' },
     { id: 's_aino_sparring', label: '第二卷 · 艾诺冰上实战（12岁冬）', desc: '领悟不经手隔空凝冰与三击切磋。' },
-    { id: 's_turnpoint', label: '第二卷 · 转折点一（15岁冬）', desc: '黑夜突袭、东逃抉择与命运暗流汇合。' },
+    { id: 's_turnpoint', label: '第二卷 · 转折点一（14岁冬）', desc: '黑夜突袭、东逃抉择与命运暗流汇合。' },
     { id: 's_north_forest', label: '第三卷 · 北林与霁馆（15岁春）', desc: '化名眷寒渔，在澄岚镇练就生根步与送刀。' },
     { id: 's_distant_wind_1', label: '第三卷 · 远行的风（上）', desc: '辞别霁馆父女，带乌木铁剑与木牌北行进入赫兰。' },
     { id: 's_leaky_cup', label: '第三卷 · 间章·漏水的水杯', desc: '松林篝火旁的爱丽丝与风神岚的旧日独白。' }
@@ -1011,22 +1011,25 @@
 
     var chaps = typeof STORY_CHAPTERS !== 'undefined' ? STORY_CHAPTERS : (root.__STORY_CHAPTERS || []);
     var idx = chaps.findIndex(function (c) { return c && c.id === sceneId; });
-    st.storyGateVersion = 3;
     var gateMap = typeof STORY_GATE_BY_SCENE !== 'undefined' ? STORY_GATE_BY_SCENE : (root.STORY_GATE_BY_SCENE || {});
     var isVol3 = /^s_(black_name|jikan_arrive|north_forest|glow_sheep|distant_wind_1|words_to_wind|eye_of_storm|leaky_cup)$/.test(sceneId);
     var isInterlude = sceneId === 's_interlude_white_night';
     var isVol2 = !isVol3 && !isInterlude && (sceneId === 's_academy_start' || (idx >= chaps.findIndex(function (c) { return c && c.id === 's_opening_ceremony'; }) && idx >= 0));
 
-    if (!isInterlude && idx > 0) {
-      for (var gi = 0; gi < idx; gi++) {
-        var cidPrev = chaps[gi] && chaps[gi].id;
-        var gKeys = (cidPrev && gateMap[cidPrev]) || [];
-        gKeys.forEach(function (k) { st.flags[k] = 1; });
+    var startDates = typeof STORY_START_DATES !== 'undefined' ? STORY_START_DATES : {};
+    var startDate = startDates[sceneId];
+    if (startDate) {
+      setStoryCalendar(st, ...startDate);
+      // 快捷入口按常规门控顺序重建已完成剧情，包括同日队列中的前置场景。
+      for (var previousId of Object.keys(startDates)) {
+        if (previousId === sceneId) break;
+        if (previousId === 's_interlude_white_night') continue;
+        (gateMap[previousId] || []).forEach(function (key) { st.flags[key] = 1; });
       }
     }
 
     if (sceneId === 's_start') {
-      st.ageY = 0; st.year = 0; st.month = 3; st.day = 1; st.phase = 'prologue'; st.loc = 'nursery';
+      st.phase = 'prologue'; st.loc = 'nursery';
       ['nursery', 'hallway', 'parlor', 'garden', 'dining'].forEach(function (k) {
         if (locs[k]) locs[k].unlock = true;
       });
@@ -1034,8 +1037,6 @@
       st.flags.system_awakened = 1;
       st.flags.named = 1;
       st.flags.brave_gift_known = 1;
-      st.ageY = 0; st.year = 0; st.month = 7; st.day = 1;
-      st.season = Math.floor(((st.month - 3 + 12) % 12) / 3);
       st.phase = 'childhood';
       st.tier = 0;
       st.lv = 1;
@@ -1047,14 +1048,6 @@
       st.flags.system_awakened = 1;
       st.flags.brave_gift_known = 1;
       st.flags.named = 1;
-      st.flags.ch_first_word = 1;
-      st.flags.ch_alice_born = 1;
-      st.flags.ch_child_days = 1;
-      st.flags.ch_age4 = 1;
-      st.flags.ch_yaoshen = 1;
-      st.flags.ch_sisters_grow = 1;
-      st.flags.ch_reno_arrive = 1;
-      st.ageY = 7; st.year = 7; st.month = 12; st.season = 3;
       st.phase = 'youth';
       st.tier = 0;
       st.lv = 12; st.mhp = 90; st.hp = 90; st.mmp = 130; st.mp = 130;
@@ -1069,14 +1062,9 @@
       st.flags.system_awakened = 1;
       st.flags.brave_gift_known = 1;
       st.flags.named = 1;
-      st.flags.ch_first_word = 1; st.flags.ch_alice_born = 1; st.flags.ch_beatrice_leaves = 1;
-      st.flags.ch_academy = 1; st.flags.did_turnpoint = 1; st.flags.arrived_jikan = 1; st.flags.ch_black_name = 1;
+      if (st.flags.arrived_jikan) st.flags.left_school = 1;
       st.alias = sceneId === 's_black_name' ? null : '眷寒渔';
       st.phase = 'journey';
-      st.ageY = (sceneId === 's_black_name' || sceneId === 's_jikan_arrive') ? 14 : 15;
-      st.year = st.ageY === 14 ? 15 : 16;
-      st.month = (sceneId === 's_eye_of_storm' || sceneId === 's_leaky_cup') ? 9 : ((sceneId === 's_distant_wind_1' || sceneId === 's_words_to_wind') ? 6 : 3);
-      st.season = Math.floor(((st.month - 3 + 12) % 12) / 3);
       st.tier = 3;
       st.lv = 36; st.mhp = 240; st.hp = 240; st.mmp = 385; st.mp = 385;
       st.atk = 42; st.mag = 128; st.pdef = 38; st.mdef = 44; st.gold = 35;
@@ -1084,30 +1072,20 @@
       st.loc = (sceneId === 's_words_to_wind' || sceneId === 's_eye_of_storm' || sceneId === 's_leaky_cup') ? 'road' : 'jikan';
       ['road', 'jikan', 'chenglan_guild', 'northforest'].forEach(function (k) { if (locs[k]) locs[k].unlock = true; });
       if (sceneId === 's_words_to_wind' || sceneId === 's_eye_of_storm' || sceneId === 's_leaky_cup') {
-        st.flags.ch_distant_wind_1 = 1;
         if (locs.ice_canyon) locs.ice_canyon.unlock = true;
       }
     } else if (isVol2) {
       st.flags.system_awakened = 1;
       st.flags.brave_gift_known = 1;
       st.flags.named = 1;
-      st.flags.ch_first_word = 1; st.flags.ch_alice_born = 1; st.flags.ch_beatrice_leaves = 1;
-      st.flags.ch_academy = 1;
       st.phase = 'academy';
-      var lateAcad = ['s_star_festival', 's_turnpoint', 's_tree', 's_beach'].indexOf(sceneId) !== -1;
-      st.ageY = lateAcad ? 15 : (['s_ice_melt_1', 's_seven_mountains', 's_ice_melt_2'].indexOf(sceneId) !== -1 ? 13 : 12);
-      st.year = st.ageY;
-      st.month = sceneId === 's_turnpoint' ? 12 : (sceneId === 's_aino_sparring' ? 12 : 9);
-      st.season = Math.floor(((st.month - 3 + 12) % 12) / 3);
-      st.tier = st.ageY >= 14 ? 2 : 1;
-      st.lv = st.ageY >= 15 ? 34 : 28;
+      var lateAcad = ['s_tree', 's_star_festival', 's_turnpoint', 's_beach'].indexOf(sceneId) !== -1;
+      st.tier = lateAcad ? 2 : 1;
+      st.lv = lateAcad ? 34 : 28;
       st.mhp = 190; st.hp = 190; st.mmp = 320; st.mp = 320;
       st.atk = 22; st.mag = 95; st.pdef = 24; st.mdef = 28; st.gold = 40;
       st.skills = ['virtual_duel', 'ice_palace', 'water_ball', 'ice_crystal'];
-      if (st.ageY >= 14) st.skills.push('mana_cycle');
-      if (sceneId !== 's_opening_ceremony' && sceneId !== 's_academy_start') {
-        st.flags.met_noelle = 1; st.flags.met_aino = 1; st.flags.met_charlotte = 1;
-      }
+      if (lateAcad) st.skills.push('mana_cycle');
       st.loc = 'dorm';
       Object.values(locs).forEach(function (L) {
         if (L.area === '魔法大学' || L.area === '公爵府') L.unlock = true;
@@ -1116,18 +1094,15 @@
       st.flags.system_awakened = 1;
       st.flags.brave_gift_known = 1;
       st.flags.named = 1;
-      var ageGuess = sceneId === 's_micro' ? 8 : (sceneId === 's_beatrice_day' || sceneId === 's_alice_affinity' ? 7 : (sceneId === 's_reno_arrive' ? 6 : 4));
-      st.ageY = ageGuess; st.year = ageGuess; st.month = 6; st.season = 1;
-      st.phase = ageGuess >= 6 ? 'youth' : 'childhood';
-      st.flags.ch_first_word = 1;
-      if (ageGuess >= 3) st.flags.ch_alice_born = 1;
-      st.tier = ageGuess >= 8 ? 1 : 0;
-      st.lv = ageGuess >= 8 ? 15 : 8;
-      st.mhp = ageGuess >= 8 ? 105 : 55; st.hp = st.mhp;
-      st.mmp = ageGuess >= 8 ? 155 : 80; st.mp = st.mmp;
-      st.atk = ageGuess >= 8 ? 12 : 5; st.mag = ageGuess >= 8 ? 48 : 24;
-      st.skills = ageGuess >= 8 ? ['virtual_duel', 'ice_palace', 'water_ball', 'ice_crystal'] : ['virtual_duel', 'ice_crystal'];
-      st.loc = ageGuess >= 8 ? 'ownroom' : 'nursery';
+      var age = st.ageY;
+      st.phase = age >= 6 ? 'youth' : 'childhood';
+      st.tier = age >= 8 ? 1 : 0;
+      st.lv = age >= 8 ? 15 : 8;
+      st.mhp = age >= 8 ? 105 : 55; st.hp = st.mhp;
+      st.mmp = age >= 8 ? 155 : 80; st.mp = st.mmp;
+      st.atk = age >= 8 ? 12 : 5; st.mag = age >= 8 ? 48 : 24;
+      st.skills = age >= 8 ? ['virtual_duel', 'ice_palace', 'water_ball', 'ice_crystal'] : ['virtual_duel', 'ice_crystal'];
+      st.loc = age >= 8 ? 'ownroom' : 'nursery';
       Object.values(locs).forEach(function (L) {
         if (L.area === '公爵府' || L.area === '领地') L.unlock = true;
       });

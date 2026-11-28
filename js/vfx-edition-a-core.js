@@ -5411,12 +5411,15 @@
 
       // 3. 其余矢量图层推进
       const advanceList = (list, extra, travelKey) => {
-        for (let i = list.length - 1; i >= 0; i--) {
+        // 逆序遍历 + 原地压缩（保持迭代顺序与存活项相对顺序，避免 splice O(n²)）
+        let w = list.length;
+        for (let i = w - 1; i >= 0; i--) {
           const it = list[i];
           const expired = stepEntityAge(it, dt, travelKey ? it[travelKey] : it.dur);
           if (extra) extra(it, dt, dtSec);
-          if (expired) list.splice(i, 1);
+          if (!expired) list[--w] = it;
         }
+        if (w > 0) list.splice(0, w);
       };
 
       advanceList(state.magicCircles, mc => { mc.rot += mc.vrot * dt; });
@@ -5457,14 +5460,14 @@
       }
 
       // 4. 粒子物理更新
-      for (let i = state.particles.length - 1; i >= 0; i--) {
-        const p = state.particles[i];
+      const _parts = state.particles;
+      let _pw = 0;
+      for (let i = 0, _pn = _parts.length; i < _pn; i++) {
+        const p = _parts[i];
         p.age += dt;
         p.life -= dt;
-        if (p.life <= 0) {
-          state.particles.splice(i, 1);
-          continue;
-        }
+        if (p.life <= 0) continue;
+        _parts[_pw++] = p;
         p.vy += p.gravity * dtSec;
         const damp = Math.max(0, 1 - p.drag * dtSec);
         p.vx *= damp;
@@ -5489,6 +5492,7 @@
           }
         }
       }
+      _parts.length = _pw;
     }
 
     /* -------------------- PixelFX 单槽高清亮彩光栅合成（按逻辑帧签名缓存，跳过同帧重绘） -------------------- */

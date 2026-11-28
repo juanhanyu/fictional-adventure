@@ -1759,8 +1759,9 @@ function bindActionBarHeight(){
     const observer=new window.ResizeObserver(syncActionBarHeight);
     observer.observe(bar);
     window.__actionBarHeightObserver=observer;
+  } else {
+    window.addEventListener('resize', syncActionBarHeight);
   }
-  window.addEventListener('resize', syncActionBarHeight);
 }
 bindActionBarHeight();
 
@@ -3681,8 +3682,9 @@ function syncActionBarAvailability(){
     if(!btn) return;
     btn.classList.toggle('is-unavailable', !ok);
     btn.setAttribute('aria-disabled', ok ? 'false' : 'true');
-    if(!ok) btn.setAttribute('title', tip);
-    else btn.removeAttribute('title');
+    if(btn.hasAttribute('title')) btn.removeAttribute('title');
+    if(!ok){ if(btn.getAttribute('data-indie-tip') !== tip) btn.setAttribute('data-indie-tip', tip); }
+    else if(btn.hasAttribute('data-indie-tip')) btn.removeAttribute('data-indie-tip');
   });
 }
 

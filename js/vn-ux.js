@@ -1843,6 +1843,32 @@
     return readLinesSet;
   }
 
+  var readLinesDirty = false;
+  var readLinesTimer = 0;
+  var readLinesFlushBound = false;
+
+  function flushReadLines() {
+    if (readLinesTimer) { clearTimeout(readLinesTimer); readLinesTimer = 0; }
+    if (!readLinesDirty) return;
+    readLinesDirty = false;
+    persistReadLines();
+  }
+
+  function scheduleReadLinesPersist() {
+    readLinesDirty = true;
+    if (!readLinesFlushBound) {
+      readLinesFlushBound = true;
+      try {
+        window.addEventListener('pagehide', flushReadLines);
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'hidden') flushReadLines();
+        });
+      } catch (e) {}
+    }
+    if (readLinesTimer) return;
+    readLinesTimer = setTimeout(function () { readLinesTimer = 0; flushReadLines(); }, 1500);
+  }
+
   function persistReadLines() {
     var map = loadReadLines();
     var keys = Object.keys(map);
@@ -1879,7 +1905,7 @@
     var map = loadReadLines();
     if (!map[k]) {
       map[k] = 1;
-      persistReadLines();
+      scheduleReadLinesPersist();
     }
     return true;
   }

@@ -3485,14 +3485,25 @@
   function applySettingValue(kind, val) {
     if (kind === 'bgm') {
       var v = clamp(Number(val), 0, 1);
-      try { if (root && root.VNUx && root.VNUx.setPref) root.VNUx.setPref('bgmVol', v); } catch (e) {}
-      try { if (root && typeof root.setSetting === 'function') root.setSetting('bgm', v); } catch (e) {}
-      try { if (root && typeof root.bgmSetVolume === 'function') root.bgmSetVolume(v); } catch (e) {}
+      // VNUx.setPref('bgmVol') 已经经 applyPrefToEngine 调用 bgmSetVolume 并同步 MUSIC_VOL/SETTINGS/VN_PREFS，无需再叠加 setSetting 与 bgmSetVolume
+      var bgmDone = false;
+      try { if (root && root.VNUx && root.VNUx.setPref) { root.VNUx.setPref('bgmVol', v); bgmDone = true; } } catch (e) {}
+      if (!bgmDone) {
+        try { if (root && typeof root.setSetting === 'function') { root.setSetting('bgm', v); bgmDone = true; } } catch (e) {}
+      }
+      if (!bgmDone) {
+        try { if (root && typeof root.bgmSetVolume === 'function') root.bgmSetVolume(v); } catch (e) {}
+      }
     } else if (kind === 'sfx') {
       var sv = clamp(Number(val), 0, 1);
-      try { if (root && root.VNUx && root.VNUx.setPref) root.VNUx.setPref('sfxVol', sv); } catch (e) {}
-      try { if (root && typeof root.setSetting === 'function') root.setSetting('sfx', sv); } catch (e) {}
-      try { if (root && typeof root.sfxSetVolume === 'function') root.sfxSetVolume(sv); } catch (e) {}
+      var sfxDone = false;
+      try { if (root && root.VNUx && root.VNUx.setPref) { root.VNUx.setPref('sfxVol', sv); sfxDone = true; } } catch (e) {}
+      if (!sfxDone) {
+        try { if (root && typeof root.setSetting === 'function') { root.setSetting('sfx', sv); sfxDone = true; } } catch (e) {}
+      }
+      if (!sfxDone) {
+        try { if (root && typeof root.sfxSetVolume === 'function') root.sfxSetVolume(sv); } catch (e) {}
+      }
       var now = Date.now();
       if (now - st.lastSfxPingAt > 180) {
         st.lastSfxPingAt = now;
@@ -4025,9 +4036,11 @@
     if (btn.getAttribute('aria-label') !== wantTitle) {
       btn.setAttribute('aria-label', wantTitle);
     }
-    if (btn.title !== wantTitle) {
-      btn.title = wantTitle;
+    // 禁用原生 title（会被 desktop-shell 收割成 data-indie-tip 形成写-删循环）：直接写 data-indie-tip，值未变不写
+    if (btn.getAttribute('data-indie-tip') !== wantTitle) {
+      btn.setAttribute('data-indie-tip', wantTitle);
     }
+    if (btn.hasAttribute('title')) btn.removeAttribute('title');
 
     var eqBars = btn.querySelectorAll('.v3-bgm-eq i');
     for (var bIdx = 0; bIdx < eqBars.length; bIdx++) {

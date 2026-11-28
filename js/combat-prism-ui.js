@@ -142,6 +142,9 @@
     enabled: true,
     mounted: false,
     syncing: false,
+    pendingSync: false,
+    pendingSyncChain: 0,
+    skillScrapeCache: null,
     compactMulti: false,
     narrowDesktop: false,
     shortViewport: false,
@@ -682,42 +685,70 @@
     const b = battleOverride || uiState.lastBattleState || getEngineBattle();
     const stateSkills = (b && b.player && Array.isArray(b.player.skills)) ? b.player.skills : [];
     const engineSkills = (global.CombatEngine && global.CombatEngine.SKILLS) ? global.CombatEngine.SKILLS : null;
-    const btns = Array.from(box.querySelectorAll('.cb-skill-card'));
-    return btns.map((btn, idx) => {
-      const sid = btn.getAttribute('data-sk') || '';
+    // 隐藏技能卡 DOM 的文本抓取结果按引擎 #b-actions 的 _rev（innerHTML 重写 / 原位预览改字时自增）缓存；
+    // 拍数徽标、isGuard 与 disabled 仍每次实时计算，保证与未缓存时逐字段一致
+    const rev = box._rev;
+    let scrape = uiState.skillScrapeCache;
+    const cacheValid = !!(
+      scrape && rev != null && scrape.box === box && scrape.rev === rev &&
+      (scrape.rows.length === 0 || (scrape.rows[0].btn.isConnected && scrape.rows[scrape.rows.length - 1].btn.isConnected))
+    );
+    if (!cacheValid) {
+      const btns = Array.from(box.querySelectorAll('.cb-skill-card'));
+      scrape = {
+        box,
+        rev: rev == null ? null : rev,
+        rows: btns.map(btn => {
+          const nameEl = btn.querySelector('.csc-name');
+          const pathEl = btn.querySelector('.csc-path');
+          const costEl = btn.querySelector('.csc-cost');
+          const descEl = btn.querySelector('.csc-desc');
+          const footEl = btn.querySelector('.csc-foot > span');
+          const oppEl = btn.querySelector('.cb-opp-pill');
+          const expWarnEl = btn.querySelector('.csc-exp-warn');
+          const expSafeEl = btn.querySelector('.csc-exp-safe');
+          const expWarnText = expWarnEl ? expWarnEl.textContent.trim() : '';
+          const expSafeText = expSafeEl ? expSafeEl.textContent.trim() : '';
+          return {
+            btn,
+            sid: btn.getAttribute('data-sk') || '',
+            name: nameEl ? nameEl.textContent.trim() : null,
+            pathText: pathEl ? pathEl.textContent.replace(/^\d+\s*/, '').trim() : '',
+            cost: costEl ? costEl.textContent.trim() : '',
+            desc: descEl ? descEl.textContent.trim() : '',
+            foot: footEl ? footEl.textContent.trim() : '',
+            oppLabel: oppEl ? oppEl.textContent.trim() : '',
+            expText: expWarnText || expSafeText,
+            expKind: expWarnText ? 'warn' : (expSafeText ? 'safe' : ''),
+            hasGuardCls: btn.classList.contains('is-guard'),
+          };
+        }),
+      };
+      uiState.skillScrapeCache = rev != null ? scrape : null;
+    }
+    return scrape.rows.map((row, idx) => {
+      const btn = row.btn;
+      const sid = row.sid;
       const skObj = stateSkills.find(s => s && s.id === sid) || (engineSkills && engineSkills[sid]) || null;
       const beatInfo = resolveSkillBeatInfo(sid, skObj, btn, b);
-      const nameEl = btn.querySelector('.csc-name');
-      const pathEl = btn.querySelector('.csc-path');
-      const costEl = btn.querySelector('.csc-cost');
-      const descEl = btn.querySelector('.csc-desc');
-      const footEl = btn.querySelector('.csc-foot > span');
-      const oppEl = btn.querySelector('.cb-opp-pill');
-      const expWarnEl = btn.querySelector('.csc-exp-warn');
-      const expSafeEl = btn.querySelector('.csc-exp-safe');
-      const expWarnText = expWarnEl ? expWarnEl.textContent.trim() : '';
-      const expSafeText = expSafeEl ? expSafeEl.textContent.trim() : '';
-      const expText = expWarnText || expSafeText;
-      const expKind = expWarnText ? 'warn' : (expSafeText ? 'safe' : '');
-      const pathText = pathEl ? pathEl.textContent.replace(/^\d+\s*/, '').trim() : '';
       const isPureGuard = skObj
-        ? !!(skObj.shieldBase || skObj.afterimage || (btn.classList.contains('is-guard') && !(skObj.power > 0)))
-        : btn.classList.contains('is-guard');
+        ? !!(skObj.shieldBase || skObj.afterimage || (row.hasGuardCls && !(skObj.power > 0)))
+        : row.hasGuardCls;
       return {
         kind: 'skill',
         slotIdx: idx,
         key: idx < 9 ? String(idx + 1) : '·',
         skillId: sid,
-        name: nameEl ? nameEl.textContent.trim() : sid,
-        pathLabel: pathText,
+        name: row.name != null ? row.name : sid,
+        pathLabel: row.pathText,
         beatLabel: beatInfo.label,
         beatKind: beatInfo.kind,
-        cost: costEl ? costEl.textContent.trim() : '',
-        desc: descEl ? descEl.textContent.trim() : '',
-        foot: footEl ? footEl.textContent.trim() : '',
-        oppLabel: oppEl ? oppEl.textContent.trim() : '',
-        expText,
-        expKind,
+        cost: row.cost,
+        desc: row.desc,
+        foot: row.foot,
+        oppLabel: row.oppLabel,
+        expText: row.expText,
+        expKind: row.expKind,
         isGuard: isPureGuard,
         disabled: !!btn.disabled,
         sourceBtn: btn,
@@ -3570,7 +3601,11 @@
   }
 
   function sync(battleOverride) {
-    if (uiState.syncing) return;
+    if (uiState.syncing) {
+      // 重入同步不再被直接丢弃：记账后在本次同步结束时经 rAF 合并补跑（连续补跑上限 3 次，杜绝自激循环）
+      uiState.pendingSync = true;
+      return;
+    }
     uiState.syncing = true;
     try {
       const bs = getBattleScreen();
@@ -3956,6 +3991,15 @@
       renderCurrentSvg();
     } finally {
       uiState.syncing = false;
+      if (uiState.pendingSync) {
+        uiState.pendingSync = false;
+        if (uiState.pendingSyncChain < 3) {
+          uiState.pendingSyncChain++;
+          scheduleSync();
+        }
+      } else {
+        uiState.pendingSyncChain = 0;
+      }
     }
   }
 
@@ -4119,7 +4163,7 @@
     if (typeof MutationObserver === 'undefined') return;
     const modalSlot = document.getElementById('cb-modal-slot');
     if (modalSlot && !uiState.modalObserver) {
-      uiState.modalObserver = new MutationObserver(() => sync());
+      uiState.modalObserver = new MutationObserver(() => scheduleSync());
       uiState.modalObserver.observe(modalSlot, { childList: true });
     }
   }
@@ -4177,7 +4221,7 @@
         if (!needsSync) return;
         attachModalObserver();
         attachFieldObserver();
-        sync();
+        scheduleSync();
       });
       uiState.bsObserver.observe(bs, {
         attributes: true,

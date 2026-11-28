@@ -1346,6 +1346,11 @@ function createCombatStage3D() {
   let fieldOffX = 0;
   let fieldOffY = 0;
   let lastStageRects = null;
+  // Cached stage rects (see getCachedStageRects)
+  const STAGE_RECT_TTL_MS = 250;
+  let stageRectCache = null;
+  let stageRectCacheAt = 0;
+  let stageRectDirty = true;
   let currentDpr = 1;
   let resizeObserver = null;
 
@@ -1851,6 +1856,91 @@ function createCombatStage3D() {
     scheduleImmediateRedraw();
   }
 
+  // Keep the current biome + the most recently used other one warm; dispose the rest.
+  const BIOME_POOL_MAX = 2;
+
+  function disposeBiomeEntry(entry) {
+    if (!entry || !entry.biome) return;
+    const biome = entry.biome;
+    if (scene && biome.group && biome.group.parent === scene) {
+      scene.remove(biome.group);
+    }
+    // Free per-light shadow-map render targets (not every biome's dispose() does this)
+    if (biome.group && typeof biome.group.traverse === 'function') {
+      biome.group.traverse((obj) => {
+        if (obj && obj.isLight && obj.shadow && obj.shadow.map) {
+          try {
+            obj.shadow.map.dispose();
+          } catch (_) {
+            // ignore
+          }
+          obj.shadow.map = null;
+        }
+      });
+    }
+    try {
+      if (typeof biome.dispose === 'function') biome.dispose();
+    } catch (_) {
+      // ignore
+    }
+    // Safety sweep: several biome dispose() implementations only free *tracked* resources
+    // (graveyard tracks ~1/3 of its geometries; forest/canyon/corridor/duel/graveyard never
+    // dispose their InstancedMesh instance buffers). Free every geometry / material /
+    // instanced attribute still reachable from the evicted group. Textures are left to the
+    // biome's own dispose() so shared texLib originals are never touched. dispose() is
+    // idempotent in three.js, so double-freeing tracked items is harmless.
+    if (biome.group && typeof biome.group.traverse === 'function') {
+      const geos = new Set();
+      const mats = new Set();
+      const insts = [];
+      biome.group.traverse((obj) => {
+        if (!obj) return;
+        if (obj.geometry) geos.add(obj.geometry);
+        if (obj.material) {
+          if (Array.isArray(obj.material)) {
+            for (let i = 0; i < obj.material.length; i++) if (obj.material[i]) mats.add(obj.material[i]);
+          } else {
+            mats.add(obj.material);
+          }
+        }
+        if (obj.isInstancedMesh || obj.isBatchedMesh) insts.push(obj);
+      });
+      geos.forEach((g) => {
+        try {
+          if (typeof g.dispose === 'function') g.dispose();
+        } catch (_) {
+          // ignore
+        }
+      });
+      mats.forEach((m) => {
+        try {
+          if (typeof m.dispose === 'function') m.dispose();
+        } catch (_) {
+          // ignore
+        }
+      });
+      for (let i = 0; i < insts.length; i++) {
+        try {
+          insts[i].dispose();
+        } catch (_) {
+          // ignore
+        }
+      }
+    }
+  }
+
+  function evictStaleBiomes() {
+    if (biomePool.size <= BIOME_POOL_MAX) return;
+    const keys = Array.from(biomePool.keys()); // oldest first
+    for (let i = 0; i < keys.length && biomePool.size > BIOME_POOL_MAX; i++) {
+      const id = keys[i];
+      if (id === currentBiomeId) continue;
+      const entry = biomePool.get(id);
+      biomePool.delete(id);
+      disposeBiomeEntry(entry);
+    }
+  }
+
   function ensureBiomeAndMood(battleState) {
     if (!active || !scene) return;
     const resolved = resolveStageScene(battleState);
@@ -1874,6 +1964,9 @@ function createCombatStage3D() {
         };
         biomePool.set(wantBiome, pooled);
       } else {
+        // LRU touch: move to most-recent end of insertion order
+        biomePool.delete(wantBiome);
+        biomePool.set(wantBiome, pooled);
         biomeLightBaselines = pooled.lightBaselines;
         biomeSkyUniforms = pooled.skyUniforms;
       }
@@ -1883,6 +1976,7 @@ function createCombatStage3D() {
       if (currentBiome && currentBiome.group && currentBiome.group.parent !== scene) {
         scene.add(currentBiome.group);
       }
+      evictStaleBiomes();
       currentMoodKey = null; // Force mood re-application on biome switch/re-attach
     }
 
@@ -2507,7 +2601,7 @@ function createCombatStage3D() {
     return outVec;
   }
 
-  function projectWorldToField(worldVec, rects) {
+  function projectWorldToField(worldVec, rects, out) {
     const r = rects || lastStageRects;
     const cRect = r
       ? r.cRect
@@ -2520,6 +2614,12 @@ function createCombatStage3D() {
     // Exact conversion: 3D canvas viewport CSS coords -> .cb-arena-field local CSS coords
     const vx = cRect.left + (_v4.x * 0.5 + 0.5) * cRect.width;
     const vy = cRect.top + (-_v4.y * 0.5 + 0.5) * cRect.height;
+    if (out) {
+      out.x = vx - fRect.left;
+      out.y = vy - fRect.top;
+      out.ndcZ = _v4.z;
+      return out;
+    }
     return {
       x: vx - fRect.left,
       y: vy - fRect.top,
@@ -2527,7 +2627,15 @@ function createCombatStage3D() {
     };
   }
 
-  function buildProjectionRecord(actor, useBasePos, rects) {
+  // Scratch projection points reused by buildProjectionRecord (no per-frame allocation)
+  const _pjFeet = { x: 0, y: 0, ndcZ: 0 };
+  const _pjCast = { x: 0, y: 0, ndcZ: 0 };
+  const _pjHit = { x: 0, y: 0, ndcZ: 0 };
+  const _pjHead = { x: 0, y: 0, ndcZ: 0 };
+  const _pjLeft = { x: 0, y: 0, ndcZ: 0 };
+  const _pjRight = { x: 0, y: 0, ndcZ: 0 };
+
+  function buildProjectionRecord(actor, useBasePos, rects, outRec) {
     const r = rects || lastStageRects || getLiveStageRects();
     const bb = actor.visBBox;
     const midXpx = (bb.minX + bb.maxX + 1) * 0.5;
@@ -2548,23 +2656,23 @@ function createCombatStage3D() {
         : [midXpx, bb.minY];
 
     getActorPixelWorldPos(actor, actor.feetXpx, actor.feetYpx, useBasePos, _v0);
-    const pFeet = projectWorldToField(_v0, r);
+    const pFeet = projectWorldToField(_v0, r, _pjFeet);
 
     getActorPixelWorldPos(actor, castPx[0], castPx[1], useBasePos, _v0);
-    const pCast = projectWorldToField(_v0, r);
+    const pCast = projectWorldToField(_v0, r, _pjCast);
 
     getActorPixelWorldPos(actor, hitPx[0], hitPx[1], useBasePos, _v0);
-    const pHit = projectWorldToField(_v0, r);
+    const pHit = projectWorldToField(_v0, r, _pjHit);
     const depthZ = _v3.subVectors(_v0, camera.position).dot(_camFwd);
 
     getActorPixelWorldPos(actor, headPx[0], Math.min(headPx[1], bb.minY), useBasePos, _v0);
-    const pHead = projectWorldToField(_v0, r);
+    const pHead = projectWorldToField(_v0, r, _pjHead);
 
     getActorPixelWorldPos(actor, bb.minX, midYpx, useBasePos, _v0);
-    const pLeft = projectWorldToField(_v0, r);
+    const pLeft = projectWorldToField(_v0, r, _pjLeft);
 
     getActorPixelWorldPos(actor, bb.maxX + 1, midYpx, useBasePos, _v0);
-    const pRight = projectWorldToField(_v0, r);
+    const pRight = projectWorldToField(_v0, r, _pjRight);
 
     const left = Math.min(pLeft.x, pRight.x);
     const right = Math.max(pLeft.x, pRight.x);
@@ -2588,37 +2696,48 @@ function createCombatStage3D() {
       bottom >= -curOffY &&
       top <= curFieldH + curOffY;
 
-    return {
-      actorKey: actor.key,
-      side: actor.side,
-      coordSpace: 'field',
-      anchor: { x: pFeet.x, y: pFeet.y },
-      feet: { x: pFeet.x, y: pFeet.y },
-      cast: { x: pCast.x, y: pCast.y },
-      hit: { x: pHit.x, y: pHit.y },
-      head: { x: pHead.x, y: pHead.y },
-      screenX: pFeet.x,
-      screenY: pFeet.y,
-      screenW,
-      screenH,
-      left,
-      top,
-      right,
-      bottom,
-      width: screenW,
-      height: screenH,
-      feetX: pFeet.x,
-      feetY: pFeet.y,
-      headX: pHead.x,
-      headY: pHead.y,
-      centerX: pHit.x,
-      centerY: pHit.y,
-      fieldW: curFieldW,
-      fieldH: curFieldH,
-      depthZ,
-      pxPerUnit,
-      onScreen,
+    const rec = outRec || {
+      anchor: { x: 0, y: 0 },
+      feet: { x: 0, y: 0 },
+      cast: { x: 0, y: 0 },
+      hit: { x: 0, y: 0 },
+      head: { x: 0, y: 0 },
     };
+    rec.actorKey = actor.key;
+    rec.side = actor.side;
+    rec.coordSpace = 'field';
+    rec.anchor.x = pFeet.x;
+    rec.anchor.y = pFeet.y;
+    rec.feet.x = pFeet.x;
+    rec.feet.y = pFeet.y;
+    rec.cast.x = pCast.x;
+    rec.cast.y = pCast.y;
+    rec.hit.x = pHit.x;
+    rec.hit.y = pHit.y;
+    rec.head.x = pHead.x;
+    rec.head.y = pHead.y;
+    rec.screenX = pFeet.x;
+    rec.screenY = pFeet.y;
+    rec.screenW = screenW;
+    rec.screenH = screenH;
+    rec.left = left;
+    rec.top = top;
+    rec.right = right;
+    rec.bottom = bottom;
+    rec.width = screenW;
+    rec.height = screenH;
+    rec.feetX = pFeet.x;
+    rec.feetY = pFeet.y;
+    rec.headX = pHead.x;
+    rec.headY = pHead.y;
+    rec.centerX = pHit.x;
+    rec.centerY = pHit.y;
+    rec.fieldW = curFieldW;
+    rec.fieldH = curFieldH;
+    rec.depthZ = depthZ;
+    rec.pxPerUnit = pxPerUnit;
+    rec.onScreen = onScreen;
+    return rec;
   }
 
   function updateProjectionCache(rectsOverride) {
@@ -2633,13 +2752,22 @@ function createCombatStage3D() {
     camera.updateMatrixWorld(true);
     camera.getWorldDirection(_camFwd);
 
-    projCacheBase.clear();
-    projCacheLive.clear();
+    // Reuse each actor's record objects across frames; drop entries of removed actors.
+    if (projCacheBase.size > actors.length || projCacheLive.size > actors.length) {
+      const liveKeys = new Set();
+      for (let i = 0; i < actors.length; i++) liveKeys.add(actors[i].key);
+      projCacheBase.forEach((_, k) => {
+        if (!liveKeys.has(k)) projCacheBase.delete(k);
+      });
+      projCacheLive.forEach((_, k) => {
+        if (!liveKeys.has(k)) projCacheLive.delete(k);
+      });
+    }
 
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
-      const baseRec = buildProjectionRecord(a, true, rects);
-      const liveRec = buildProjectionRecord(a, false, rects);
+      const baseRec = buildProjectionRecord(a, true, rects, projCacheBase.get(a.key));
+      const liveRec = buildProjectionRecord(a, false, rects, projCacheLive.get(a.key));
 
       a.pxPerUnit = clamp(baseRec.pxPerUnit || 112, 36, 360);
       projCacheBase.set(a.key, baseRec);
@@ -2962,8 +3090,30 @@ function createCombatStage3D() {
     return getLiveStageRects();
   }
 
+  // Per-frame layout reads are cached: re-measured on resize / mount (dirty flag) and
+  // revalidated at most every STAGE_RECT_TTL_MS as a safety net for layout shifts that
+  // don't resize the observed elements. During CSS shake (translate/scale on
+  // #battle-screen) the cached untransformed rects are kept so the GL buffer isn't
+  // reallocated every frame of the shake.
+  function invalidateStageRects() {
+    stageRectDirty = true;
+  }
+
+  function getCachedStageRects() {
+    const now = nowMs();
+    if (stageRectCache && !stageRectDirty) {
+      if (now - stageRectCacheAt < STAGE_RECT_TTL_MS) return stageRectCache;
+      const cl = battleScreenEl && battleScreenEl.classList;
+      if (cl && (cl.contains('heavy-shake') || cl.contains('hit-shake'))) return stageRectCache;
+    }
+    stageRectCache = getLiveStageRects();
+    stageRectCacheAt = now;
+    stageRectDirty = false;
+    return stageRectCache;
+  }
+
   function syncRendererViewportIfNeeded() {
-    const sz = getLiveStageRects();
+    const sz = getCachedStageRects();
     const dpr = isSoftwareRenderer
       ? SOFTWARE_PIXEL_RATIO
       : Math.min(
@@ -3018,6 +3168,7 @@ function createCombatStage3D() {
     const prevOffX = fieldOffX;
     const prevOffY = fieldOffY;
     const prevDpr = currentDpr;
+    invalidateStageRects();
     const sz = syncRendererViewportIfNeeded();
     if (
       sz.width === prevW &&
@@ -3050,16 +3201,7 @@ function createCombatStage3D() {
 
   function destroyWebGLPool() {
     biomePool.forEach((entry) => {
-      if (entry && entry.biome) {
-        if (scene && entry.biome.group && entry.biome.group.parent === scene) {
-          scene.remove(entry.biome.group);
-        }
-        try {
-          if (typeof entry.biome.dispose === 'function') entry.biome.dispose();
-        } catch (_) {
-          // ignore
-        }
-      }
+      disposeBiomeEntry(entry);
     });
     biomePool.clear();
     currentBiome = null;
@@ -3438,6 +3580,9 @@ function createCombatStage3D() {
 
       const sz = getLiveStageRects();
       lastStageRects = sz;
+      stageRectCache = sz;
+      stageRectCacheAt = nowMs();
+      stageRectDirty = false;
       viewportW = sz.width;
       viewportH = sz.height;
       fieldW = sz.fieldW;
@@ -4366,6 +4511,8 @@ function createCombatStage3D() {
     fieldEl = null;
     battleScreenEl = null;
     lastStageRects = null;
+    stageRectCache = null;
+    stageRectDirty = true;
     lastBattleState = null;
     activeActorKey = 'player';
     selectedEnemyKey = 'enemy:0';

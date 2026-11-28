@@ -1425,6 +1425,7 @@
   }
 
   /* -------------------- 3D 前后环绕魔力增幅冰晶光环（1:1 复刻标杆棱镜冲击波 + 旋转棱晶碎片爆破 + 真前后景深三阶轨道） -------------------- */
+  const _manaAmpDomCache = { t: -1e9, v: 0 };
   function getManaAmpState(battleState) {
     const b = battleState
       || _lastBattleRef
@@ -1454,6 +1455,10 @@
 
     // 兜底：若 DOM 滑条/倾注按钮处于激活态但外部未传最新 battleState，自动同步
     if (ampDec <= 0.001 && typeof document !== 'undefined') {
+      const _domNow = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (_domNow - _manaAmpDomCache.t < 100 && _domNow >= _manaAmpDomCache.t) {
+        ampDec = _manaAmpDomCache.v;
+      } else {
       const sliderEl = document.getElementById('cb-oc-slider');
       if (sliderEl && !sliderEl.disabled) {
         const sVal = Number(sliderEl.value) || 0;
@@ -1474,6 +1479,9 @@
             ampDec = 0.20;
           }
         }
+      }
+      _manaAmpDomCache.t = _domNow;
+      _manaAmpDomCache.v = ampDec;
       }
     }
 
@@ -1584,27 +1592,27 @@
 
   function stepAuraBurstEntities(dt) {
     if (!dt || dt <= 0) return;
-    for (let i = _auraShockwaves.length - 1; i >= 0; i--) {
+    let sw_w = 0;
+    for (let i = 0, n = _auraShockwaves.length; i < n; i++) {
       const sw = _auraShockwaves[i];
       sw.life -= dt;
-      if (sw.life <= 0) {
-        _auraShockwaves.splice(i, 1);
-        continue;
-      }
+      if (sw.life <= 0) continue;
       sw.r = 12 + (sw.maxR - 12) * (1 - Math.pow(sw.life / sw.maxLife, 3));
+      _auraShockwaves[sw_w++] = sw;
     }
-    for (let i = _auraBurstParticles.length - 1; i >= 0; i--) {
+    _auraShockwaves.length = sw_w;
+    let pt_w = 0;
+    for (let i = 0, n = _auraBurstParticles.length; i < n; i++) {
       const pt = _auraBurstParticles[i];
       pt.life -= dt;
-      if (pt.life <= 0) {
-        _auraBurstParticles.splice(i, 1);
-        continue;
-      }
+      if (pt.life <= 0) continue;
       pt.vy += pt.gravity * dt;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       pt.rot += pt.vrot * dt;
+      _auraBurstParticles[pt_w++] = pt;
     }
+    _auraBurstParticles.length = pt_w;
   }
 
   function drawAuraBurstPass(ctx, cx, faceY, isFrontPass) {

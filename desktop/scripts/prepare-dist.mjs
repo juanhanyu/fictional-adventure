@@ -43,6 +43,7 @@ const SKIP_BASENAMES = new Set([
   '__pycache__',
   'node_modules',
   '.git',
+  'liquidGL.js',
 ]);
 
 const SKIP_EXTS = new Set([

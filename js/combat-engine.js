@@ -3708,6 +3708,7 @@
     const targetStance = primary && primary.intent ? primary.intent.stance : '';
     const targetMoveKey = primary && primary.intent ? primary.intent.moveKey : '';
     const curAmpTier = (p && p.ampTier) || 0;
+    let revDirty = false;
     actGrid.querySelectorAll('.cb-skill-card[data-sk]').forEach(btn => {
       const skId = btn.getAttribute('data-sk');
       const sk = TACTICAL_SKILLS[skId];
@@ -3742,18 +3743,28 @@
             const armPill = nameRow.querySelector('.cb-arm-pill');
             if (armPill) nameRow.insertBefore(pill, armPill);
             else nameRow.appendChild(pill);
+            revDirty = true;
           }
           pill.className = oppCls;
-          pill.textContent = oppText;
+          if (pill.textContent !== oppText) {
+            pill.textContent = oppText;
+            revDirty = true;
+          }
         } else if (pill) {
           pill.remove();
+          revDirty = true;
         }
       }
       const footSpan = btn.querySelector('.csc-foot > span:first-child');
       if (footSpan && !usedUp && cd <= 0 && est) {
-        footSpan.textContent = est.mirrorBlocked ? '将被镜冰格挡' : `预计 ~${est.dmg}${sk.aoe ? ' (全体)' : ''}`;
+        const footTxt = est.mirrorBlocked ? '将被镜冰格挡' : `预计 ~${est.dmg}${sk.aoe ? ' (全体)' : ''}`;
+        if (footSpan.textContent !== footTxt) {
+          footSpan.textContent = footTxt;
+          revDirty = true;
+        }
       }
     });
+    if (revDirty) actGrid._rev = (actGrid._rev || 0) + 1;
   }
 
   function buildEnemyBuffChipsHTML(e) {
@@ -3887,6 +3898,7 @@
         const wasOpen = wrap.classList.contains('tip-open');
         const eZoneEl = document.getElementById('cb-enemy-zone');
         if (eZoneEl) {
+          eZoneEl._lastHtml = null;
           eZoneEl.querySelectorAll('.cb-intent-banner.tip-open, .cb-trait-wrap.tip-open').forEach(el => el.classList.remove('tip-open'));
         }
         pane.querySelectorAll('.cb-trait-wrap.tip-open').forEach(el => el.classList.remove('tip-open'));
@@ -3899,6 +3911,7 @@
     if (!b || b.headless || typeof document === 'undefined') return;
     const eZone = document.getElementById('cb-enemy-zone');
     if (eZone) {
+      eZone._lastHtml = null;
       eZone.querySelectorAll('.cb-enemy-card').forEach(card => {
         const cIdx = Number(card.getAttribute('data-eidx'));
         card.classList.toggle('targeted', cIdx === b.targetIdx);
@@ -3941,13 +3954,137 @@
   let _logBatchDepth = 0;
   let _logScrollRaf = 0;
 
+  // 战斗 HUD 签名差分写入：HTML 与上次写入完全一致则跳过 innerHTML，避免无谓的 DOM 销毁重建
+  function setHtmlIfChanged(el, html) {
+    if (!el) return false;
+    if (el._lastHtml === html) return false;
+    el._lastHtml = html;
+    el.innerHTML = html;
+    return true;
+  }
+
+  // 开战 / 退出战斗时清空各 HUD 差分缓存（含战报增量状态），强制下一次完整重绘
+  function resetCombatRenderCaches() {
+    if (typeof document === 'undefined') return;
+    ['cb-meters', 'cb-ap-row', 'cb-p-buffs', 'cb-enemy-zone'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el._lastHtml = null; el._lastBattle = null; }
+    });
+    const logEl = document.getElementById('b-log');
+    if (logEl) logEl._cbLogState = null;
+  }
+
+  // 战报 DOM 增量渲染：与 log.join('<br>') 的整段 innerHTML 逐节点等价。
+  // 每条记录记下占用的 childNodes 数（含其后分隔 <br>），前端裁剪按节点数删除、尾部追加；
+  // 任一条目为非自包含片段（标签不配对等，会跨条目影响解析）则回退为原整段重写。
+  const _LOG_VOID_TAGS = /^(br|hr|img|input|wbr|meta|link|area|base|col|embed|source|track|param)$/i;
+  const _LOG_TAG_RE = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
+  function isSelfContainedLogHtml(s) {
+    if (s.indexOf('<') < 0) return true;
+    if (s.indexOf('<!') >= 0 || /<\s*(script|style|textarea|title|plaintext|template|svg|math|table|select|noscript|iframe|xmp|frameset|object)/i.test(s)) return false;
+    const lt = s.split('<').length - 1;
+    const stack = [];
+    let found = 0;
+    let m;
+    _LOG_TAG_RE.lastIndex = 0;
+    while ((m = _LOG_TAG_RE.exec(s))) {
+      found++;
+      const name = m[2].toLowerCase();
+      if (m[1]) {
+        if (stack.pop() !== name) return false;
+      } else if (!_LOG_VOID_TAGS.test(name)) {
+        stack.push(name);
+      }
+    }
+    return found === lt && stack.length === 0;
+  }
+
+  function combatLogAppendEntry(el, st, html) {
+    const s = html == null ? '' : String(html);
+    if (!isSelfContainedLogHtml(s)) return false;
+    const hasPrev = st.entries.length > 0;
+    const before = el.childNodes.length;
+    if (hasPrev) {
+      el.appendChild(document.createElement('br'));
+      st.counts[st.counts.length - 1] += 1;
+    }
+    const mid = el.childNodes.length;
+    el.insertAdjacentHTML('beforeend', s);
+    const added = el.childNodes.length - mid;
+    st.entries.push(html);
+    st.counts.push(added);
+    st.total += (el.childNodes.length - before);
+    return true;
+  }
+
+  function combatLogFullRebuild(el, L) {
+    el.innerHTML = '';
+    const st = { entries: [], counts: [], total: 0, bad: null };
+    el._cbLogState = st;
+    for (let i = 0; i < L.length; i++) {
+      if (!combatLogAppendEntry(el, st, L[i])) {
+        el.innerHTML = L.join('<br>');
+        st.entries = L.slice();
+        st.counts = null;
+        st.bad = L[i];
+        return;
+      }
+    }
+  }
+
+  function renderCombatLogDOM(el, L) {
+    const st = el._cbLogState;
+    if (!st) { combatLogFullRebuild(el, L); return; }
+    if (st.counts === null) {
+      if (L.indexOf(st.bad) >= 0) {
+        el.innerHTML = L.join('<br>');
+        st.entries = L.slice();
+      } else {
+        combatLogFullRebuild(el, L);
+      }
+      return;
+    }
+    const R = st.entries;
+    if (el.childNodes.length !== st.total) { combatLogFullRebuild(el, L); return; }
+    let shift = -1;
+    for (let sft = 0; sft < R.length; sft++) {
+      const keep = R.length - sft;
+      if (keep > L.length) continue;
+      let ok = true;
+      for (let i = 0; i < keep; i++) {
+        if (R[sft + i] !== L[i]) { ok = false; break; }
+      }
+      if (ok) { shift = sft; break; }
+    }
+    if (shift < 0) { combatLogFullRebuild(el, L); return; }
+    for (let i = 0; i < shift; i++) {
+      for (let n = st.counts[i]; n > 0; n--) {
+        if (el.firstChild) el.removeChild(el.firstChild);
+      }
+      st.total -= st.counts[i];
+    }
+    if (shift > 0) {
+      st.entries.splice(0, shift);
+      st.counts.splice(0, shift);
+    }
+    for (let i = st.entries.length; i < L.length; i++) {
+      if (!combatLogAppendEntry(el, st, L[i])) {
+        el.innerHTML = L.join('<br>');
+        st.entries = L.slice();
+        st.counts = null;
+        st.bad = L[i];
+        return;
+      }
+    }
+  }
+
   function flushCombatLogDOM(b) {
     if (!b || b.headless || typeof document === 'undefined') return;
     if (!b._logDirty) return;
     const el = document.getElementById('b-log');
     if (!el) return;
     b._logDirty = false;
-    el.innerHTML = b.log.join('<br>');
+    renderCombatLogDOM(el, b.log);
     if (!isJsdomEnv() && typeof global.requestAnimationFrame === 'function') {
       if (!_logScrollRaf) {
         _logScrollRaf = global.requestAnimationFrame(() => {
@@ -4423,6 +4560,10 @@
     layer.setAttribute('aria-hidden', 'true');
     layer.innerHTML = buildElementVfxMarkup(vfxKind, allowFlash);
     host.appendChild(layer);
+    if (host.closest) {
+      const vfxZone = host.closest('#cb-enemy-zone');
+      if (vfxZone) vfxZone._lastHtml = null;
+    }
 
     if (vfxKind === 'prism' && !skipHitStop) {
       triggerImpactHitStop(75);
@@ -9118,7 +9259,7 @@
     if (b.stageCfg.ainoSupport) {
       meters.push(`<div class="cb-meter-pill aino-aid">艾诺冰枪共鸣：<b>${b.ainoResonance}/2</b></div>`);
     }
-    document.getElementById('cb-meters').innerHTML = meters.join('');
+    setHtmlIfChanged(document.getElementById('cb-meters'), meters.join(''));
 
     const wBtn = document.getElementById('cb-btn-wand');
     if (p.hasEclipseWand) {
@@ -9406,7 +9547,7 @@
       gemsHtml += `<span class="cb-ap-gem${i < b.ap ? ' on' : ''}"></span>`;
     }
     gemsHtml += `<span class="cb-ap-label">AP ${b.ap}/${b.apMax}</span>`;
-    document.getElementById('cb-ap-row').innerHTML = gemsHtml;
+    setHtmlIfChanged(document.getElementById('cb-ap-row'), gemsHtml);
 
     document.getElementById('cb-php-txt').textContent = `${p.hp}/${p.mhp}${p.shield > 0 ? ` (+盾${p.shield})` : ''}`;
     document.getElementById('cb-php-bar').style.width = `${Math.max(0, Math.min(100, p.hp / p.mhp * 100))}%`;
@@ -9456,7 +9597,7 @@
     }
     if (p.status.blind > 0) buffs.push(`<span class="cb-buff-chip debuff">视线受阻×${p.status.blind}</span>`);
     if (p.status.burn > 0) buffs.push(`<span class="cb-buff-chip debuff">灼烧(${p.status.burn})</span>`);
-    document.getElementById('cb-p-buffs').innerHTML = buffs.join('');
+    setHtmlIfChanged(document.getElementById('cb-p-buffs'), buffs.join(''));
 
     const curAmpPct = syncPlayerAmpFromMode(p);
     const ampAllowed = canPlayerAmp(p);
@@ -9510,7 +9651,7 @@
     });
 
     // CSS Grid 2列×3行（行优先流）：每行依次 [前排靠中场(0,1,2), 后排(3,4,5)]
-    eZone.innerHTML = [0, 3, 1, 4, 2, 5].map(s => {
+    const enemyZoneHtml = [0, 3, 1, 4, 2, 5].map(s => {
       const coords = getFormationSlotCoords('enemy', s);
       const entry = enemyBySlot.get(s);
       if (!entry) {
@@ -9583,15 +9724,26 @@
       `;
     }).join('');
 
+    // 敌方卡片区签名差分：HTML 与战斗对象均未变时保留现有节点（及其上的事件、3D 舞台 GPU 变换），
+    // 外部直接改写这些节点的路径（受击脉冲 / 元素 VFX / 意图提示展开 / 原位选中）会置空 _lastHtml 强制下次重绘
+    const enemyZoneChanged = eZone._lastHtml !== enemyZoneHtml || eZone._lastBattle !== b;
+    if (enemyZoneChanged) {
+      eZone._lastHtml = enemyZoneHtml;
+      eZone._lastBattle = b;
+      eZone.innerHTML = enemyZoneHtml;
+    }
+
     renderTargetDetailPane(b);
     updateOvercastPreviewUI(b, hoveredSkillId);
 
+    if (enemyZoneChanged) {
     eZone.querySelectorAll('.ib-info-btn').forEach(btn => {
       btn.onclick = ev => {
         ev.stopPropagation();
         const banner = btn.closest('.cb-intent-banner');
         if (!banner) return;
         const wasOpen = banner.classList.contains('tip-open');
+        eZone._lastHtml = null;
         eZone.querySelectorAll('.cb-intent-banner.tip-open, .cb-trait-wrap.tip-open').forEach(el => el.classList.remove('tip-open'));
         const tdPaneEl = document.getElementById('cb-target-detail-pane');
         if (tdPaneEl) {
@@ -9607,6 +9759,7 @@
         const wrap = btn.closest('.cb-trait-wrap');
         if (!wrap) return;
         const wasOpen = wrap.classList.contains('tip-open');
+        eZone._lastHtml = null;
         eZone.querySelectorAll('.cb-intent-banner.tip-open, .cb-trait-wrap.tip-open').forEach(el => el.classList.remove('tip-open'));
         if (!wasOpen) wrap.classList.add('tip-open');
       };
@@ -9620,9 +9773,10 @@
         }
       };
     });
+    }
 
     const logEl = document.getElementById('b-log');
-    if (logEl && !logEl.innerHTML && b.log.length) b._logDirty = true;
+    if (logEl && !logEl.firstChild && b.log.length) b._logDirty = true;
     flushCombatLogDOM(b);
 
     const actGrid = document.getElementById('b-actions');
@@ -9718,6 +9872,7 @@
     if (actGrid._lastHtml !== nextActHtml || actGrid._lastBattleId !== (b.battleInstanceId || 0)) {
       actGrid._lastHtml = nextActHtml;
       actGrid._lastBattleId = b.battleInstanceId || 0;
+      actGrid._rev = (actGrid._rev || 0) + 1;
       actGrid.innerHTML = nextActHtml;
       actGrid.querySelectorAll('.cb-skill-card').forEach(btn => {
         const sid = btn.getAttribute('data-sk');
@@ -9835,6 +9990,7 @@
             el.classList.remove('cb-unit-hit');
             void el.offsetWidth;
             el.classList.add('cb-unit-hit');
+            if (pt.side !== 'player' && pt.side !== 'ally') eZone._lastHtml = null;
             trackVfxTimer(() => el.classList.remove('cb-unit-hit'), 380);
           }
         });
@@ -10094,6 +10250,7 @@
       actGrid._lastHtml = '';
       actGrid._lastBattleId = 0;
     }
+    resetCombatRenderCaches();
     const tdPane = document.getElementById('cb-target-detail-pane');
     if (tdPane) {
       tdPane.innerHTML = '';
@@ -10374,6 +10531,7 @@
       actGrid._lastHtml = '';
       actGrid._lastBattleId = 0;
     }
+    resetCombatRenderCaches();
     const tdPane = bs.querySelector('#cb-target-detail-pane');
     if (tdPane) {
       tdPane.innerHTML = '';

@@ -1450,131 +1450,83 @@ export function buildAcademyBiome(THREE, texLib = {}) {
   geoPinnacleBand.rotateX(Math.PI / 2);
   const geoFinialOrb = trackGeo(new THREE.OctahedronGeometry(0.105, 0));
 
+  // Gothic columns are batched into InstancedMeshes (one per geometry + material + shadow flags)
+  // instead of ~24 Meshes per column. Instance transforms equal the former col-group * mesh
+  // transforms (translation + axis scale, no rotation), so the rendered result is identical.
+  const columnBatches = new Map(); // key -> { geo, mat, cast, recv, matrices: [] }
+  const _colPos = new THREE.Vector3();
+  const _colQuat = new THREE.Quaternion();
+  const _colScale = new THREE.Vector3();
+
+  function placeColumnPart(geo, mat, wx, wy, wz, sx, sy, sz, cast, recv) {
+    const key = `${geo.uuid}|${mat.uuid}|${cast ? 1 : 0}${recv ? 1 : 0}`;
+    let batch = columnBatches.get(key);
+    if (!batch) {
+      batch = { geo, mat, cast, recv, matrices: [] };
+      columnBatches.set(key, batch);
+    }
+    _colPos.set(wx, wy, wz);
+    _colScale.set(sx, sy, sz);
+    batch.matrices.push(new THREE.Matrix4().compose(_colPos, _colQuat, _colScale));
+  }
+
   function buildGothicColumn(x, y, z, scaleXZ = 1.0, addPinnacle = true, pinnacleBaseH = CORNICE_Y) {
-    const col = new THREE.Group();
-    col.position.set(x, y, z);
+    const s = scaleXZ;
+    const put = (geo, mat, ly, sx, sy, sz, cast = false, recv = false, lx = 0, lz = 0) =>
+      placeColumnPart(geo, mat, x + lx, y + ly, z + lz, sx, sy, sz, cast, recv);
 
-    const pLow = new THREE.Mesh(geoPlinthLow, matMarbleTrim);
-    pLow.position.y = 0.14;
-    pLow.scale.set(scaleXZ, 1, scaleXZ);
-    pLow.castShadow = true;
-    pLow.receiveShadow = true;
-    col.add(pLow);
-
-    const pMid = new THREE.Mesh(geoPlinthMid, matMarble);
-    pMid.position.y = 0.37;
-    pMid.scale.set(scaleXZ, 1, scaleXZ);
-    pMid.castShadow = true;
-    pMid.receiveShadow = true;
-    col.add(pMid);
-
+    put(geoPlinthLow, matMarbleTrim, 0.14, s, 1, s, true, true);
+    put(geoPlinthMid, matMarble, 0.37, s, 1, s, true, true);
     // Molded Attic stone base collar
-    const attic = new THREE.Mesh(geoAtticBase, matMarbleTrim);
-    attic.position.y = 0.46;
-    attic.scale.set(scaleXZ, 1, scaleXZ);
-    col.add(attic);
-
-    const bRing = new THREE.Mesh(geoBaseRing, matGold);
-    bRing.position.y = 0.65;
-    bRing.scale.setScalar(scaleXZ);
-    col.add(bRing);
-
-    const shaft = new THREE.Mesh(geoShaftCore, matMarble);
-    shaft.position.y = 1.84;
-    shaft.scale.set(scaleXZ, 1, scaleXZ);
-    shaft.castShadow = true;
-    shaft.receiveShadow = true;
-    col.add(shaft);
+    put(geoAtticBase, matMarbleTrim, 0.46, s, 1, s);
+    put(geoBaseRing, matGold, 0.65, s, s, s);
+    put(geoShaftCore, matMarble, 1.84, s, 1, s, true, true);
 
     // 4 attached gothic cluster colonnettes for crisp fluted silhouette
     for (let i = 0; i < 4; i++) {
       const ang = (i * Math.PI) / 2;
-      const sub = new THREE.Mesh(geoColonnette, matMarbleTrim);
-      sub.position.set(Math.cos(ang) * 0.245 * scaleXZ, 1.84, Math.sin(ang) * 0.245 * scaleXZ);
-      sub.scale.set(scaleXZ, 1, scaleXZ);
-      col.add(sub);
+      put(geoColonnette, matMarbleTrim, 1.84, s, 1, s, false, false, Math.cos(ang) * 0.245 * s, Math.sin(ang) * 0.245 * s);
     }
 
     // Gothic mid-shaft carved annulet & gold hairline binding the cluster shafts
-    const midAnn = new THREE.Mesh(geoMidAnnuletStone, matMarbleTrim);
-    midAnn.position.y = 1.84;
-    midAnn.scale.setScalar(scaleXZ);
-    col.add(midAnn);
-
-    const midGold = new THREE.Mesh(geoMidAnnuletGold, matGold);
-    midGold.position.y = 1.84;
-    midGold.scale.setScalar(scaleXZ);
-    col.add(midGold);
+    put(geoMidAnnuletStone, matMarbleTrim, 1.84, s, s, s);
+    put(geoMidAnnuletGold, matGold, 1.84, s, s, s);
 
     // Multi-layered carved capital: astragal necking -> gold collar -> flared bell -> acanthus foliage crown -> stepped abacus
-    const capNeck = new THREE.Mesh(geoCapNeck, matMarbleTrim);
-    capNeck.position.y = 2.98;
-    capNeck.scale.set(scaleXZ, 1, scaleXZ);
-    col.add(capNeck);
-
-    const neckGold = new THREE.Mesh(geoGoldCollar, matGold);
-    neckGold.position.y = 3.035;
-    neckGold.scale.setScalar(scaleXZ);
-    col.add(neckGold);
-
-    const bell = new THREE.Mesh(geoCapBell, matMarble);
-    bell.position.y = 3.05;
-    bell.scale.set(scaleXZ, 1, scaleXZ);
-    bell.castShadow = true;
-    col.add(bell);
-
-    const acanthus = new THREE.Mesh(geoAcanthusCrown, matMarbleTrim);
-    acanthus.position.y = 3.055;
-    acanthus.scale.set(scaleXZ, 1, scaleXZ);
-    acanthus.castShadow = true;
-    col.add(acanthus);
-
-    const abacusLow = new THREE.Mesh(geoAbacusLower, matMarble);
-    abacusLow.position.y = 3.36;
-    abacusLow.scale.set(scaleXZ, 1, scaleXZ);
-    col.add(abacusLow);
-
-    const abacusGold = new THREE.Mesh(geoAbacusGold, matGold);
-    abacusGold.position.y = 3.40;
-    abacusGold.scale.set(scaleXZ, 1, scaleXZ);
-    col.add(abacusGold);
-
-    const abacusTop = new THREE.Mesh(geoAbacusUpper, matMarbleTrim);
-    abacusTop.position.y = 3.45;
-    abacusTop.scale.set(scaleXZ, 1, scaleXZ);
-    abacusTop.castShadow = true;
-    col.add(abacusTop);
+    put(geoCapNeck, matMarbleTrim, 2.98, s, 1, s);
+    put(geoGoldCollar, matGold, 3.035, s, s, s);
+    put(geoCapBell, matMarble, 3.05, s, 1, s, true);
+    put(geoAcanthusCrown, matMarbleTrim, 3.055, s, 1, s, true);
+    put(geoAbacusLower, matMarble, 3.36, s, 1, s);
+    put(geoAbacusGold, matGold, 3.40, s, 1, s);
+    put(geoAbacusUpper, matMarbleTrim, 3.45, s, 1, s, true);
 
     if (addPinnacle) {
-      const pinBase = new THREE.Mesh(geoPinnaclePlinth, matMarbleTrim);
-      pinBase.position.y = pinnacleBaseH + 0.16;
-      col.add(pinBase);
-
-      const pin = new THREE.Mesh(geoPinnacleShaft, matMarble);
-      pin.position.y = pinnacleBaseH + 0.82;
-      pin.castShadow = true;
-      col.add(pin);
-
-      const pinCrown = new THREE.Mesh(geoPinnacleCrown, matMarbleTrim);
-      pinCrown.position.y = pinnacleBaseH + 1.46;
-      col.add(pinCrown);
-
-      const pinBand = new THREE.Mesh(geoPinnacleBand, matGold);
-      pinBand.position.y = pinnacleBaseH + 1.54;
-      col.add(pinBand);
-
-      const spire = new THREE.Mesh(geoPinnacleSpire, matRoyalSlateRoof);
-      spire.position.y = pinnacleBaseH + 1.98;
-      spire.castShadow = true;
-      col.add(spire);
-
-      const orb = new THREE.Mesh(geoFinialOrb, matGold);
-      orb.position.y = pinnacleBaseH + 2.48;
-      col.add(orb);
+      put(geoPinnaclePlinth, matMarbleTrim, pinnacleBaseH + 0.16, 1, 1, 1);
+      put(geoPinnacleShaft, matMarble, pinnacleBaseH + 0.82, 1, 1, 1, true);
+      put(geoPinnacleCrown, matMarbleTrim, pinnacleBaseH + 1.46, 1, 1, 1);
+      put(geoPinnacleBand, matGold, pinnacleBaseH + 1.54, 1, 1, 1);
+      put(geoPinnacleSpire, matRoyalSlateRoof, pinnacleBaseH + 1.98, 1, 1, 1, true);
+      put(geoFinialOrb, matGold, pinnacleBaseH + 2.48, 1, 1, 1);
     }
+  }
 
-    archGroup.add(col);
-    return col;
+  const columnInstancedMeshes = [];
+  function flushColumnInstances() {
+    columnBatches.forEach((batch) => {
+      const n = batch.matrices.length;
+      if (!n) return;
+      const inst = new THREE.InstancedMesh(batch.geo, batch.mat, n);
+      inst.castShadow = batch.cast;
+      inst.receiveShadow = batch.recv;
+      for (let i = 0; i < n; i++) inst.setMatrixAt(i, batch.matrices[i]);
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      inst.computeBoundingBox();
+      archGroup.add(inst);
+      columnInstancedMeshes.push(inst);
+    });
+    columnBatches.clear();
   }
 
   // --- True Two-Centered Pointed Ogival Gothic Arch Bay (ExtrudeGeometry) ---
@@ -4085,6 +4037,10 @@ export function buildAcademyBiome(THREE, texLib = {}) {
     for (const t of ownedTextures) {
       if (t && typeof t.dispose === 'function') t.dispose();
     }
+    for (const inst of columnInstancedMeshes) {
+      if (inst && typeof inst.dispose === 'function') inst.dispose();
+    }
+    columnInstancedMeshes.length = 0;
 
     ownedGeometries.length = 0;
     ownedMaterials.length = 0;
@@ -4095,6 +4051,8 @@ export function buildAcademyBiome(THREE, texLib = {}) {
     emberSpecs.length = 0;
     crystalClusterRefs.length = 0;
   }
+
+  flushColumnInstances();
 
   // Prime initial animated pose at t = 0
   update(0, 0);

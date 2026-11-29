@@ -44,22 +44,22 @@
   let currentEntry = null;
 
   function isLive(entry) {
-    return currentEntry === entry && entry.pending && entry.field.isConnected &&
+    return currentEntry === entry && entry.field.isConnected &&
       !entry.screen.classList.contains('hidden');
   }
 
-  function finish(entry) {
+  function finishWaiting(entry) {
+    if (!entry.pending) return;
     entry.pending = false;
     global.clearTimeout(entry.showTimer);
     global.clearTimeout(entry.timeout);
-    if (entry.raf) global.cancelAnimationFrame(entry.raf);
     if (entry.shown) global.LoadingOverlay.hide();
   }
 
   function mount(entry) {
     entry.raf = 0;
-    if (!isLive(entry) || global.performance.now() >= entry.deadline) {
-      if (entry.pending) finish(entry);
+    if (!isLive(entry)) {
+      finishWaiting(entry);
       return;
     }
 
@@ -69,8 +69,6 @@
       if (!stage.mountForBattle(entry.battle, entry.field)) return;
       entry.allowMount = false;
 
-      // The deadline limits the wait to start mounting. A successful first draw
-      // can finish after it because WebGL initialization and rendering are synchronous.
       if (isLive(entry)) global.CombatPixelVFX.syncStage(entry.battle);
       if (!isLive(entry)) stage.cleanup();
     } catch (error) {
@@ -78,7 +76,7 @@
       console.warn('[boot-loader] CombatStage3D startup failed:', error);
     } finally {
       entry.allowMount = false;
-      if (entry.pending) finish(entry);
+      finishWaiting(entry);
     }
   }
 
@@ -93,12 +91,13 @@
 
   function scheduleMount(entry) {
     if (!isLive(entry) || !entry.stage || entry.raf) return;
-    if (global.performance.now() >= entry.showAt) showOverlay(entry);
-    // Even a pooled renderer and biome need a synchronous first draw.
-    // Give the loading screen time to paint before starting the 3D mount.
-    if (!entry.delayElapsed && entry.stage.needsLoadingScreen()) return;
+    if (entry.pending) {
+      if (global.performance.now() >= entry.showAt) showOverlay(entry);
+      // Let the overlay paint before the synchronous first draw.
+      if (!entry.delayElapsed && entry.stage.needsLoadingScreen()) return;
+    }
 
-    if (entry.shown) {
+    if (entry.pending && entry.shown) {
       entry.raf = global.requestAnimationFrame(() => {
         entry.raf = global.requestAnimationFrame(() => mount(entry));
       });
@@ -108,7 +107,11 @@
   }
 
   function cancel() {
-    if (currentEntry && currentEntry.pending) finish(currentEntry);
+    const entry = currentEntry;
+    if (!entry) return;
+    currentEntry = null;
+    if (entry.raf) global.cancelAnimationFrame(entry.raf);
+    finishWaiting(entry);
   }
 
   function start(battle, screen) {
@@ -123,7 +126,6 @@
       screen,
       field,
       showAt: startedAt + SHOW_DELAY_MS,
-      deadline: startedAt + LOAD_TIMEOUT_MS,
       stage: null,
       pending: true,
       allowMount: false,
@@ -134,25 +136,27 @@
     currentEntry = entry;
 
     entry.showTimer = global.setTimeout(() => {
-      if (!isLive(entry) || global.performance.now() >= entry.deadline) {
-        if (entry.pending) finish(entry);
+      if (!isLive(entry)) {
+        finishWaiting(entry);
         return;
       }
       showOverlay(entry);
       scheduleMount(entry);
     }, SHOW_DELAY_MS);
-    entry.timeout = global.setTimeout(() => finish(entry), LOAD_TIMEOUT_MS);
+    // The fallback can already be played after the overlay times out. A late
+    // import may still mount 3D as long as this battle is current.
+    entry.timeout = global.setTimeout(() => finishWaiting(entry), LOAD_TIMEOUT_MS);
 
     ensureCombatStage3D().then(stage => {
       if (!isLive(entry)) return;
-      if (!stage || global.performance.now() >= entry.deadline) {
-        finish(entry);
+      if (!stage) {
+        finishWaiting(entry);
         return;
       }
       entry.stage = stage;
       scheduleMount(entry);
     }).catch(() => {
-      if (entry.pending) finish(entry);
+      finishWaiting(entry);
     });
   }
 

@@ -1385,6 +1385,38 @@
     return '';
   }
 
+  function syncFallbackStage(field, battle) {
+    if (!field) return;
+    let layer = field.querySelector('.cb-stage-fallback');
+    if (global.CombatStage3D?.isActive()) {
+      if (layer) {
+        layer.remove();
+        _actors.forEach(st => { st.fallbackCanvas = null; });
+      }
+      return;
+    }
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.setAttribute('aria-hidden', 'true');
+      field.prepend(layer);
+    }
+    layer.className = 'cb-stage-fallback ' + (battle?.stageCfg?.bg || 'bg-battle');
+    for (const canvas of Array.from(layer.children)) {
+      if (_actors.get(canvas.dataset.actorKey)?.fallbackCanvas !== canvas) canvas.remove();
+    }
+    _actors.forEach(st => {
+      if (st.fallbackCanvas?.parentNode === layer) return;
+      const canvas = document.createElement('canvas');
+      canvas.dataset.actorKey = st.key;
+      const { normX, normY } = fallbackPosition(st.key);
+      canvas.style.left = `${normX * 100}%`;
+      canvas.style.top = `${normY * 100}%`;
+      layer.appendChild(canvas);
+      st.fallbackCanvas = canvas;
+      st.fallbackFrame = null;
+    });
+  }
+
   function applyActorVisual(st) {
     if (!st) return;
     const meta = getSpriteMeta(st.spriteId);
@@ -1421,6 +1453,21 @@
         dead: !!st.dead,
         flipped: !!st.flipped,
       });
+    } else if (st.fallbackCanvas?.isConnected) {
+      const canvas = st.fallbackCanvas;
+      const pixels = decodeBankFrame(st.spriteId, frame);
+      if (!pixels) return;
+      if (st.fallbackFrame !== pixels) {
+        canvas.width = pixels.width;
+        canvas.height = pixels.height;
+        canvas.getContext('2d').putImageData(pixels, 0, 0);
+        st.fallbackFrame = pixels;
+      }
+      const desiredFacing = st.key.startsWith('enemy:') ? 'left' : 'right';
+      const flip = (meta.facing !== desiredFacing) !== !!st.flipped;
+      canvas.hidden = st.dead;
+      canvas.style.transformOrigin = `${meta.anchorX * 100}% ${meta.anchorY * 100}%`;
+      canvas.style.transform = `translate(${st.dx}px, ${st.dy + totalY}px) translate(${-meta.anchorX * 100}%, ${-meta.anchorY * 100}%) scale(${flip ? -combSX : combSX}, ${combSY})`;
     }
   }
 
@@ -2557,6 +2604,17 @@
     };
   }
 
+  function fallbackPosition(actorKey) {
+    const keyStr = String(actorKey || 'player');
+    const isPlayer = keyStr === 'player';
+    const isAlly = keyStr.startsWith('ally:');
+    const isLeft = isPlayer || isAlly;
+    const enemyIdx = !isLeft ? (Number(keyStr.split(':')[1]) || 0) : 0;
+    const normX = isPlayer ? 0.22 : (isAlly ? 0.30 : clamp(0.72 + (enemyIdx % 2) * 0.08, 0.64, 0.86));
+    const normY = isLeft ? 0.74 : clamp(0.66 + Math.floor(enemyIdx / 2) * 0.08, 0.56, 0.82);
+    return { normX, normY, isLeft };
+  }
+
   function getActorCanvasPoints(actorKey, includeDash, forceFresh) {
     ensureVfxCanvas(!!forceFresh);
     const s3d = global.CombatStage3D;
@@ -2603,9 +2661,6 @@
 
     // 无 WebGL / 无头测试极简数学坐标兜底桩（不测量 2D DOM 坐标）
     const keyStr = String(actorKey || 'player');
-    const isPlayer = keyStr === 'player';
-    const isAlly = keyStr.startsWith('ally:');
-    const isLeft = isPlayer || isAlly;
     const cachedRect = _cachedFieldRect && _cachedFieldRect.rect ? _cachedFieldRect.rect : null;
     const fieldW = (cachedRect && cachedRect.width > 32) ? cachedRect.width : 960;
     const fieldH = (cachedRect && cachedRect.height > 32) ? cachedRect.height : 440;
@@ -2613,9 +2668,7 @@
     const bh = _bufH || 160;
     const scaleX = bw / fieldW;
     const scaleY = bh / fieldH;
-    const enemyIdx = !isLeft ? (Number(keyStr.split(':')[1]) || 0) : 0;
-    const normX = isPlayer ? 0.22 : (isAlly ? 0.30 : clamp(0.72 + (enemyIdx % 2) * 0.08, 0.64, 0.86));
-    const normY = isLeft ? 0.74 : clamp(0.66 + Math.floor(enemyIdx / 2) * 0.08, 0.56, 0.82);
+    const { normX, normY, isLeft } = fallbackPosition(keyStr);
     const st = _actors.get(keyStr);
     const dx = (includeDash && st) ? st.dx : 0;
     const dy = (includeDash && st) ? st.dy : 0;
@@ -5428,6 +5481,7 @@
       // 仅移除临时 cameo 状态，绝不误删场上常驻友军（如罗文战前排 ally:reno）
       const st = _actors.get(actorKey);
       if (st && st.isCameo) {
+        st.fallbackCanvas?.remove();
         _actors.delete(actorKey);
       }
       const s3d = global.CombatStage3D;
@@ -6612,6 +6666,8 @@
       if (!seenKeys.has(k)) _actors.delete(k);
     });
 
+    syncFallbackStage(field, curB);
+
     if (s3d && typeof s3d.isActive === 'function' && s3d.isActive() && typeof s3d.syncRoster === 'function') {
       try { s3d.syncRoster(curB, _actors); } catch (e) {}
     }
@@ -7209,6 +7265,7 @@
       if (st.auraFrontCtx) st.auraFrontCtx.clearRect(0, 0, AURA_BUF_W, AURA_BUF_H);
       st._auraTierTag = '';
     });
+    document.querySelector('#battle-screen .cb-stage-fallback')?.remove();
     _actors.clear();
     const s3dClean = global.CombatStage3D;
     if (s3dClean && typeof s3dClean.cleanup === 'function') {

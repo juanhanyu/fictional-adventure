@@ -704,3 +704,23 @@
     max-width: 156px;
   }
 }
+
+/* Keep the configured battlefield and combat sprites visible until 3D takes over. */
+.cb-stage-fallback {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: #152039;
+  background-size: cover;
+  background-position: center;
+}
+.cb-stage-fallback canvas {
+  position: absolute;
+  height: 30%;
+  width: auto;
+  image-rendering: pixelated;
+}
+#battle-screen.is-3d-stage .cb-stage-fallback {
+  display: none;
+}

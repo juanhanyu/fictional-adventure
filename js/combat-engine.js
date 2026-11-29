@@ -4278,6 +4278,7 @@
 
   function clearAllJuiceVfx(opts) {
     const preserveWaveContext = !!(opts && opts.preserveWaveContext);
+    if (!preserveWaveContext) global.CombatStage3DEntry?.cancel();
     resetCombatTrauma();
     if (_logScrollRaf && typeof global.cancelAnimationFrame === 'function') {
       global.cancelAnimationFrame(_logScrollRaf);
@@ -10411,7 +10412,6 @@
   function exitBattle(won, opts) {
     opts = opts || {};
     const b = activeBattle;
-    global.CombatStage3DEntry?.cancel();
     cancelVictoryVoiceTimer();
     cancelTimingRing('exit');
     _actionInProgress = false;

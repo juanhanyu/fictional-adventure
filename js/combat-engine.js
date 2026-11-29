@@ -9407,10 +9407,10 @@
   function renderCombatUI() {
     const b = activeBattle;
     if (!b || b.headless || typeof document === 'undefined') return;
+    if (global.CombatStage3DEntry?.isPreparing?.(b)) return;
     const root = ensureBattleDOM();
     if (!root) return;
     const pxApi = getPixelVfxApi();
-    if (pxApi) global.CombatStage3DEntry?.start(b, root);
     syncDerivedBattleState(b);
     syncBattleMuteBtn();
     syncAssistModeBtn();
@@ -10819,11 +10819,33 @@
     syncBattleBgmState();
   }
 
+  function presentBattle(b, startedAt, afterRender) {
+    function prepareScreen() {
+      if (b !== activeBattle) return false;
+      closeGlobalModalsBeforeBattle();
+      const duelScreen = typeof document !== 'undefined' && document.getElementById('duel-screen');
+      if (duelScreen) duelScreen.classList.add('hidden');
+      const sc = b.stageCfg;
+      if (typeof global.setBG === 'function') global.setBG(sc.bg || 'bg-battle');
+      ensureBattleBgmOnStart(b.bgmType || sc.bgmType, b.bgmKey || sc.bgmKey, b);
+      const bs = ensureBattleDOM();
+      resetBattleDomForStart(bs);
+      if (typeof document !== 'undefined' && document.body) document.body.classList.add('cb-battle-active');
+      renderCombatUI();
+      if (afterRender) afterRender();
+    }
+    const entry = global.CombatStage3DEntry;
+    const screen = getPixelVfxApi() && document.getElementById('battle-screen');
+    if (entry && screen) entry.start(b, screen, prepareScreen, startedAt);
+    else prepareScreen();
+  }
+
   function startStage(stageId, opts) {
     opts = opts || {};
     const sc = STAGE_CONFIGS[stageId];
     if (!sc) return null;
 
+    const startedAt = global.performance?.now();
     cancelVictoryVoiceTimer();
     cancelTimingRing('restart');
     _actionInProgress = false;
@@ -10835,30 +10857,21 @@
 
     if (!b.headless && typeof document !== 'undefined') {
       clearAllJuiceVfx();
-      closeGlobalModalsBeforeBattle();
-      const ds = document.getElementById('duel-screen');
-      if (ds) ds.classList.add('hidden');
-      if (typeof global.setBG === 'function') global.setBG(sc.bg || 'bg-battle');
-      const stageBgmType = b.bgmType || sc.bgmType || 'battle';
-      const stageBgmKey = b.bgmKey || sc.bgmKey || (stageBgmType === 'duel' ? 'duel1' : null);
-      ensureBattleBgmOnStart(stageBgmType, stageBgmKey, b);
-      const bs = ensureBattleDOM();
-      resetBattleDomForStart(bs);
-      if (document.body) document.body.classList.add('cb-battle-active');
-      renderCombatUI();
-      const stageIntroVoiceMap = {
-        beatrice_11:     { cueKey: 'boss_beatrice_intro',  charId: 'beatrice' },
-        rowan_graveyard: { cueKey: 'reno_graveyard_start', charId: 'reno' },
-        alice_9:         { cueKey: 'boss_alice_intro',     charId: 'alice' },
-        aino_sparring:   { cueKey: 'boss_aino_intro',      charId: 'aino' },
-        wind_god_eye:    { cueKey: 'boss_fengshen_intro',  charId: 'fengshen' },
-      };
-      const introVoice = stageIntroVoiceMap[b.id];
-      if (introVoice) {
-        emitCombatVoiceCue(b, introVoice.cueKey, { stageId: b.id, waveIdx: 0, charId: introVoice.charId, fallbackCueKey: `stage_start_${b.id}` });
-      } else {
-        emitCombatVoiceCue(b, `stage_start_${b.id}`, { stageId: b.id, waveIdx: 0, charId: 'sylvia' });
-      }
+      presentBattle(b, startedAt, () => {
+        const stageIntroVoiceMap = {
+          beatrice_11:     { cueKey: 'boss_beatrice_intro',  charId: 'beatrice' },
+          rowan_graveyard: { cueKey: 'reno_graveyard_start', charId: 'reno' },
+          alice_9:         { cueKey: 'boss_alice_intro',     charId: 'alice' },
+          aino_sparring:   { cueKey: 'boss_aino_intro',      charId: 'aino' },
+          wind_god_eye:    { cueKey: 'boss_fengshen_intro',  charId: 'fengshen' },
+        };
+        const introVoice = stageIntroVoiceMap[b.id];
+        if (introVoice) {
+          emitCombatVoiceCue(b, introVoice.cueKey, { stageId: b.id, waveIdx: 0, charId: introVoice.charId, fallbackCueKey: `stage_start_${b.id}` });
+        } else {
+          emitCombatVoiceCue(b, `stage_start_${b.id}`, { stageId: b.id, waveIdx: 0, charId: 'sylvia' });
+        }
+      });
     }
     return b;
   }
@@ -10873,6 +10886,7 @@
     const targetWave = Number(snap.waveIdx) || 1;
     if (!sc.waves || !sc.waves[targetWave]) return null;
 
+    const startedAt = global.performance?.now();
     cancelVictoryVoiceTimer();
     cancelTimingRing('boss_wave_retry');
     _actionInProgress = false;
@@ -10935,23 +10949,14 @@
 
     if (!b.headless && typeof document !== 'undefined') {
       clearAllJuiceVfx();
-      closeGlobalModalsBeforeBattle();
-      const ds = document.getElementById('duel-screen');
-      if (ds) ds.classList.add('hidden');
-      if (typeof global.setBG === 'function') global.setBG(sc.bg || 'bg-battle');
-      const stageBgmType = b.bgmType || sc.bgmType || 'battle';
-      const stageBgmKey = b.bgmKey || sc.bgmKey || (stageBgmType === 'duel' ? 'duel1' : null);
-      ensureBattleBgmOnStart(stageBgmType, stageBgmKey, b);
-      const bs = ensureBattleDOM();
-      resetBattleDomForStart(bs);
-      if (document.body) document.body.classList.add('cb-battle-active');
-      renderCombatUI();
+      presentBattle(b, startedAt);
     }
     return b;
   }
 
   function startCustomOrStageBattle(cfg, done) {
     cfg = cfg || {};
+    const startedAt = global.performance?.now();
     cancelVictoryVoiceTimer();
     cancelTimingRing('restart');
     _actionInProgress = false;
@@ -11014,17 +11019,9 @@
     armedSkillId = null;
     global.B = b;
     clearAllJuiceVfx();
-    const ds = typeof document !== 'undefined' ? document.getElementById('duel-screen') : null;
-    if (ds) ds.classList.add('hidden');
-    if (typeof global.setBG === 'function') global.setBG(customStage.bg || 'bg-battle');
-    const customBgmType = b.bgmType || customStage.bgmType || 'battle';
-    const customBgmKey = b.bgmKey || customStage.bgmKey || (customBgmType === 'duel' ? 'duel1' : null);
-    ensureBattleBgmOnStart(customBgmType, customBgmKey, b);
-    const bs = ensureBattleDOM();
-    resetBattleDomForStart(bs);
-    if (typeof document !== 'undefined' && document.body) document.body.classList.add('cb-battle-active');
-    renderCombatUI();
-    emitCombatVoiceCue(b, `stage_start_${b.id}`, { stageId: b.id, waveIdx: 0, charId: 'sylvia' });
+    presentBattle(b, startedAt, () => {
+      emitCombatVoiceCue(b, `stage_start_${b.id}`, { stageId: b.id, waveIdx: 0, charId: 'sylvia' });
+    });
     return b;
   }
 
@@ -11631,7 +11628,7 @@
     }
 
     global.addEventListener('click', e => {
-      if (!e.target?.closest?.('#battle-screen') || !global.CombatStage3DEntry?.isBlockingInput()) return;
+      if (!e.target?.closest?.('#battle-screen, #loading-overlay') || !global.CombatStage3DEntry?.isBlockingInput()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     }, true);

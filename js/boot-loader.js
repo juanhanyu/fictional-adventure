@@ -66,10 +66,12 @@
     new URLSearchParams(global.location.search).get('stage3d') || ''
   );
   let currentEntry = null;
+  // The renderer and last biome stay pooled across cleanup. Only take the
+  // no-overlay path after this scene has submitted a successful first frame.
 
   function isLive(entry) {
-    return currentEntry === entry && entry.field.isConnected &&
-      !entry.screen.classList.contains('hidden');
+    return currentEntry === entry && entry.screen.isConnected && (entry.preparing ||
+      (entry.field?.isConnected && !entry.screen.classList.contains('hidden')));
   }
 
   function finishWaiting(entry) {
@@ -119,7 +121,9 @@
       }
       entry.allowMount = false;
 
-      if (isLive(entry)) global.CombatPixelVFX.syncStage(entry.battle);
+      if (isLive(entry)) {
+        global.CombatPixelVFX.syncStage(entry.battle);
+      }
       if (!isLive(entry)) stage.cleanup();
       entry.notice?.remove();
       entry.notice = null;
@@ -134,26 +138,28 @@
   }
 
   function showOverlay(entry) {
-    if (entry.delayElapsed) return;
-    entry.delayElapsed = true;
-    if (global.LoadingOverlay) {
+    if (!entry.shown && global.LoadingOverlay) {
       global.LoadingOverlay.show(LOAD_TEXT);
       entry.shown = true;
     }
   }
 
+  function afterOverlayPaint(entry, next) {
+    entry.raf = global.requestAnimationFrame(() => {
+      entry.raf = global.requestAnimationFrame(() => {
+        entry.raf = 0;
+        if (currentEntry !== entry) return;
+        entry.overlayPainted = true;
+        next(entry);
+      });
+    });
+  }
+
   function scheduleMount(entry) {
     if (!isLive(entry) || !entry.stage || entry.raf) return;
-    if (entry.pending) {
-      if (global.performance.now() >= entry.showAt) showOverlay(entry);
-      // Let the overlay paint before the synchronous first draw.
-      if (!entry.delayElapsed && entry.stage.needsLoadingScreen()) return;
-    }
-
-    if (entry.pending && entry.shown) {
-      entry.raf = global.requestAnimationFrame(() => {
-        entry.raf = global.requestAnimationFrame(() => mount(entry));
-      });
+    if (entry.pending && global.performance.now() >= entry.showAt) showOverlay(entry);
+    if (entry.pending && entry.shown && !entry.overlayPainted) {
+      afterOverlayPaint(entry, mount);
     } else {
       mount(entry);
     }
@@ -168,60 +174,82 @@
     finishWaiting(entry);
   }
 
-  function start(battle, screen) {
+  function start(battle, screen, prepareScreen, startedAt = global.performance.now()) {
     if (!screen || currentEntry?.battle === battle) return;
-    const field = screen.querySelector('.cb-arena-field');
-    if (!field) return;
-
     cancel();
-    const startedAt = global.performance.now();
     const entry = {
       battle,
       screen,
-      field,
+      field: null,
+      preparing: true,
+      overlayPainted: false,
       showAt: startedAt + SHOW_DELAY_MS,
       stage: null,
       pending: true,
       allowMount: false,
-      delayElapsed: false,
       shown: false,
       raf: 0,
     };
     currentEntry = entry;
 
-    if (stage3DDisabled) {
-      showStageNotice(entry, '3D 舞台已禁用，请启用后重新进入战斗。');
-      return;
-    }
-
-    entry.showTimer = global.setTimeout(() => {
-      if (!isLive(entry)) {
-        finishWaiting(entry);
-        return;
-      }
-      showOverlay(entry);
-      scheduleMount(entry);
-    }, SHOW_DELAY_MS);
     entry.timeout = global.setTimeout(() => showStageNotice(entry,
       '3D 战斗舞台仍在加载。你可以继续等待，或退出战斗。'), LOAD_TIMEOUT_MS);
 
-    ensureCombatStage3D().then(stage => {
-      if (!isLive(entry)) return;
-      if (!stage) {
-        showStageNotice(entry, RESOURCE_ERROR);
+    function prepare() {
+      if (currentEntry !== entry) return;
+      entry.raf = 0;
+      entry.preparing = false;
+      try {
+        if (prepareScreen && prepareScreen() === false) {
+          cancel();
+          return;
+        }
+      } catch (error) {
+        cancel();
+        throw error;
+      }
+      if (currentEntry !== entry) return;
+      entry.field = screen.querySelector('.cb-arena-field');
+      if (!isLive(entry)) {
+        cancel();
         return;
       }
-      entry.stage = stage;
-      scheduleMount(entry);
-    }).catch(() => {
-      showStageNotice(entry, RESOURCE_ERROR);
-    });
+      if (stage3DDisabled) {
+        showStageNotice(entry, '3D 舞台已禁用，请启用后重新进入战斗。');
+        return;
+      }
+
+      ensureCombatStage3D().then(stage => {
+        if (!isLive(entry)) return;
+        if (!stage) {
+          showStageNotice(entry, RESOURCE_ERROR);
+          return;
+        }
+        entry.stage = stage;
+        scheduleMount(entry);
+      }).catch(() => showStageNotice(entry, RESOURCE_ERROR));
+    }
+
+    if (!stage3DDisabled && global.LoadingOverlay) {
+      showOverlay(entry);
+      afterOverlayPaint(entry, prepare);
+    } else {
+      entry.showTimer = global.setTimeout(() => {
+        if (isLive(entry) && entry.pending) {
+          showOverlay(entry);
+          scheduleMount(entry);
+        }
+      }, Math.max(0, entry.showAt - global.performance.now()));
+      prepare();
+    }
   }
 
   function isBlockingInput() {
-    if (!currentEntry || currentEntry.screen.classList.contains('hidden')) return false;
+    if (!currentEntry) return false;
+    if (currentEntry.preparing) return true;
+    if (currentEntry.screen.classList.contains('hidden')) return false;
     if (currentEntry.pending || currentEntry.notice) return true;
-    const overlay = currentEntry.shown && document.getElementById('loading-overlay');
+    const overlay = document.getElementById('loading-overlay');
     return !!overlay && global.getComputedStyle(overlay).visibility === 'visible';
   }
 
@@ -229,6 +257,7 @@
     start,
     cancel,
     isBlockingInput,
+    isPreparing: battle => currentEntry?.battle === battle && currentEntry.preparing,
     hasEntry: () => !!currentEntry,
     canMount: battle => !currentEntry || !!(
       currentEntry.allowMount && currentEntry.battle.battleInstanceId === battle?.battleInstanceId

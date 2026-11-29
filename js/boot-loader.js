@@ -56,6 +56,29 @@
     if (entry.shown) global.LoadingOverlay.hide();
   }
 
+  function showStageNotice(entry, message) {
+    if (!isLive(entry)) return;
+    finishWaiting(entry);
+    if (!entry.notice) {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'cb-stage-notice';
+      dialog.setAttribute('aria-label', '3D 战斗舞台');
+      const text = document.createElement('p');
+      const leave = document.createElement('button');
+      leave.textContent = '退出战斗';
+      leave.onclick = () => global.CombatEngine.exitBattle(false);
+      dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        leave.click();
+      });
+      dialog.append(text, leave);
+      document.body.append(dialog);
+      entry.notice = dialog;
+      dialog.showModal();
+    }
+    entry.notice.firstElementChild.textContent = message;
+  }
+
   function mount(entry) {
     entry.raf = 0;
     if (!isLive(entry)) {
@@ -66,13 +89,19 @@
     const stage = entry.stage;
     try {
       entry.allowMount = true;
-      if (!stage.mountForBattle(entry.battle, entry.field)) return;
+      if (!stage.mountForBattle(entry.battle, entry.field)) {
+        showStageNotice(entry, stage.isSupported() ? '3D 战斗舞台启动失败，请退出后重试。' : '战斗需要 WebGL。请开启浏览器图形加速后重试。');
+        return;
+      }
       entry.allowMount = false;
 
       if (isLive(entry)) global.CombatPixelVFX.syncStage(entry.battle);
       if (!isLive(entry)) stage.cleanup();
+      entry.notice?.remove();
+      entry.notice = null;
     } catch (error) {
       if (stage.isActive()) stage.cleanup();
+      showStageNotice(entry, '3D 战斗舞台启动失败，请退出后重试。');
       console.warn('[boot-loader] CombatStage3D startup failed:', error);
     } finally {
       entry.allowMount = false;
@@ -110,12 +139,13 @@
     const entry = currentEntry;
     if (!entry) return;
     currentEntry = null;
+    entry.notice?.remove();
     if (entry.raf) global.cancelAnimationFrame(entry.raf);
     finishWaiting(entry);
   }
 
   function start(battle, screen) {
-    if (stage3DDisabled || !screen || currentEntry?.battle === battle) return;
+    if (!screen || currentEntry?.battle === battle) return;
     const field = screen.querySelector('.cb-arena-field');
     if (!field) return;
 
@@ -135,6 +165,11 @@
     };
     currentEntry = entry;
 
+    if (stage3DDisabled) {
+      showStageNotice(entry, '3D 舞台已禁用，请启用后重新进入战斗。');
+      return;
+    }
+
     entry.showTimer = global.setTimeout(() => {
       if (!isLive(entry)) {
         finishWaiting(entry);
@@ -143,26 +178,25 @@
       showOverlay(entry);
       scheduleMount(entry);
     }, SHOW_DELAY_MS);
-    // The fallback can already be played after the overlay times out. A late
-    // import may still mount 3D as long as this battle is current.
-    entry.timeout = global.setTimeout(() => finishWaiting(entry), LOAD_TIMEOUT_MS);
+    entry.timeout = global.setTimeout(() => showStageNotice(entry,
+      '3D 战斗舞台仍在加载。你可以继续等待，或退出战斗。'), LOAD_TIMEOUT_MS);
 
     ensureCombatStage3D().then(stage => {
       if (!isLive(entry)) return;
       if (!stage) {
-        finishWaiting(entry);
+        showStageNotice(entry, '3D 战斗资源加载失败，请检查网络后重试。');
         return;
       }
       entry.stage = stage;
       scheduleMount(entry);
     }).catch(() => {
-      finishWaiting(entry);
+      showStageNotice(entry, '3D 战斗资源加载失败，请检查网络后重试。');
     });
   }
 
   function isBlockingInput() {
     if (!currentEntry || currentEntry.screen.classList.contains('hidden')) return false;
-    if (currentEntry.pending) return true;
+    if (currentEntry.pending || currentEntry.notice) return true;
     const overlay = currentEntry.shown && document.getElementById('loading-overlay');
     return !!overlay && global.getComputedStyle(overlay).visibility === 'visible';
   }

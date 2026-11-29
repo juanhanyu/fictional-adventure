@@ -705,22 +705,15 @@
   }
 }
 
-/* Keep the configured battlefield and combat sprites visible until 3D takes over. */
-.cb-stage-fallback {
-  position: absolute;
+.cb-stage-notice {
+  margin: auto;
   inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  background-color: #152039;
-  background-size: cover;
-  background-position: center;
+  max-width: min(28rem, 85vw);
+  padding: 1.5rem 2rem;
+  border: 1px solid #8598bc;
+  background: #182338;
+  color: #fff;
+  text-align: center;
 }
-.cb-stage-fallback canvas {
-  position: absolute;
-  height: 30%;
-  width: auto;
-  image-rendering: pixelated;
-}
-#battle-screen.is-3d-stage .cb-stage-fallback {
-  display: none;
-}
+.cb-stage-notice::backdrop { background: #0e1728; }
+.cb-stage-notice button { padding: .5rem 1rem; cursor: pointer; }

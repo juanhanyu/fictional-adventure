@@ -11638,6 +11638,12 @@
 
     // 在棱镜菜单的窗口监听器之前拦截加载期间的战斗按键。
     global.addEventListener('keydown', e => {
+      if (e.target?.closest?.('.cb-stage-notice') && ['Enter', ' '].includes(e.key)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) e.target.closest('.cb-stage-notice').querySelector('button').click();
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey || !global.CombatStage3DEntry?.isBlockingInput()) return;
       if (!/^(?:[1-9qweasdfxrl]| |Enter|Arrow(?:Up|Down|Left|Right))$/i.test(e.key)) return;
       e.preventDefault();

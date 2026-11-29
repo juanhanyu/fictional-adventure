@@ -69,10 +69,10 @@
       if (!stage.mountForBattle(entry.battle, entry.field)) return;
       entry.allowMount = false;
 
-      if (isLive(entry) && global.performance.now() < entry.deadline) {
-        global.CombatPixelVFX.syncStage(entry.battle);
-      }
-      if (!isLive(entry) || global.performance.now() >= entry.deadline) stage.cleanup();
+      // The deadline limits the wait to start mounting. A successful first draw
+      // can finish after it because WebGL initialization and rendering are synchronous.
+      if (isLive(entry)) global.CombatPixelVFX.syncStage(entry.battle);
+      if (!isLive(entry)) stage.cleanup();
     } catch (error) {
       if (stage.isActive()) stage.cleanup();
       console.warn('[boot-loader] CombatStage3D startup failed:', error);

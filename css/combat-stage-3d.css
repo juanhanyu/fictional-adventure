@@ -56,6 +56,8 @@
 #battle-screen.is-3d-stage #cb-pixel-vfx-canvas,
 #battle-screen.is-3d-stage .cb-pixel-vfx-canvas {
   z-index: 8;
+  /* 特效以"基准镜头"坐标作画，JS 每帧写入单应矩阵跟随实时 3D 镜头（推镜/聚焦/视差/震镜） */
+  transform-origin: 0 0;
 }
 
 #battle-screen #cb-vfx-edition-a-canvas,
@@ -63,6 +65,7 @@
 #battle-screen.is-3d-stage #cb-vfx-edition-a-canvas,
 #battle-screen.is-3d-stage .cb-vfx-edition-a-canvas {
   z-index: 9;
+  transform-origin: 0 0;
 }
 
 #battle-screen #cb-party-panes,

@@ -2332,8 +2332,34 @@
     return clamp(val / 13.5, 0.18, 0.88);
   }
 
+  // 两张 VFX 画布共用的镜头补偿：把"基准镜头"坐标系映射到当前 3D 镜头（单应矩阵，由 CombatStage3D 每帧算出）
+  let _vfxXformCss = 'none';
+  function syncVfxCameraTransform() {
+    let css = 'none';
+    const s3d = global.CombatStage3D;
+    if (s3d && typeof s3d.getVfxCameraTransform === 'function' && typeof s3d.isActive === 'function' && s3d.isActive()) {
+      try {
+        const t = s3d.getVfxCameraTransform();
+        if (t && typeof t.matrix === 'string' && t.matrix) css = t.matrix;
+      } catch (e) {}
+    }
+    const els = [_canvas, _hdCanvas];
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i];
+      if (!el || !el.style) continue;
+      if (el.__vfxXf !== css) {
+        el.__vfxXf = css;
+        el.style.transformOrigin = '0 0';
+        el.style.transform = css;
+      }
+    }
+    _vfxXformCss = css;
+    return css;
+  }
+
   function playEditionA(skillId, opts) {
     if (!hasEditionA()) return null;
+    syncVfxCameraTransform();
     const resolved = _editionA.play(skillId, opts || {});
     _editionADirty = true;
     _editionAForceRender = true;
@@ -2521,11 +2547,17 @@
     };
   }
 
-  function getActorCanvasPoints(actorKey, includeDash, forceFresh) {
+  // space: 'rest'（默认）= 静止基准镜头坐标系，VFX 画布以此作画并由 syncVfxCameraTransform 每帧映射到实时镜头，
+  // 推镜 / 聚焦 / 视差 / 震镜期间特效仍贴合 3D 角色；'live' = 当前镜头实时屏幕坐标（DOM 覆层 / 拍键环等使用）。
+  function getActorCanvasPoints(actorKey, includeDash, forceFresh, space) {
     ensureVfxCanvas(!!forceFresh);
     const s3d = global.CombatStage3D;
     if (s3d && typeof s3d.isActive === 'function' && s3d.isActive() && typeof s3d.projectActorPoints === 'function') {
-      const p3 = s3d.projectActorPoints(actorKey, !!includeDash);
+      const wantRest = space !== 'live';
+      const p3Live = s3d.projectActorPoints(actorKey, !!includeDash);
+      const p3 = (wantRest && p3Live)
+        ? (s3d.projectActorPoints(actorKey, !!includeDash, { space: 'rest' }) || p3Live)
+        : p3Live;
       if (p3 && p3.anchor && p3.hit) {
         const cachedRect = _cachedFieldRect && _cachedFieldRect.rect ? _cachedFieldRect.rect : null;
         const fieldW = Math.max(1, Number(p3.fieldW) || (cachedRect && cachedRect.width) || 960);
@@ -2553,10 +2585,11 @@
           cast: toBuf(castCss, hitCss),
           hit: toBuf(hitCss, anchorCss),
           head: toBuf(headCss, hitCss),
-          screenX: Number.isFinite(p3.screenX) ? p3.screenX : anchorCss.x,
-          screenY: Number.isFinite(p3.screenY) ? p3.screenY : anchorCss.y,
-          screenW: Number.isFinite(p3.screenW) ? p3.screenW : 120,
-          screenH: Number.isFinite(p3.screenH) ? p3.screenH : 120,
+          // 冲刺向量等屏幕度量始终取实时镜头记录（与 3D 角色位移换算一致）
+          screenX: Number.isFinite(p3Live.screenX) ? p3Live.screenX : anchorCss.x,
+          screenY: Number.isFinite(p3Live.screenY) ? p3Live.screenY : anchorCss.y,
+          screenW: Number.isFinite(p3Live.screenW) ? p3Live.screenW : 120,
+          screenH: Number.isFinite(p3Live.screenH) ? p3Live.screenH : 120,
           fieldW,
           fieldH,
         };
@@ -2611,7 +2644,7 @@
         fieldH: 440,
       };
     }
-    const pts = getActorCanvasPoints(key, false);
+    const pts = getActorCanvasPoints(key, false, false, 'live');
     const bw = _bufW || 320;
     const bh = _bufH || 160;
     const fieldW = (pts && Number.isFinite(pts.fieldW) && pts.fieldW > 0) ? pts.fieldW : 960;
@@ -6363,6 +6396,7 @@
     const rawElapsedSec = _lastRafTs > 0 ? Math.max(0.001, (now - _lastRafTs) / 1000) : 0.016;
     const realDt = clamp(rawElapsedSec, 0.001, 0.05);
     _lastRafTs = now;
+    syncVfxCameraTransform();
     const simDt = realDt * _hitStopScale * _slowMoScale;
     const isSlowMo = _slowMoScale < 0.99;
     const slowMoCompMs = isSlowMo ? Math.max(0, (realDt - simDt) * 1000) : 0;

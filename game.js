@@ -240,6 +240,7 @@ let sceneBgmType = null;  // 当前场景显式配置的 bgm 类型（贯穿整�
 let bgmGroupIdx = {};     // 类型 -> 上次使用的曲目索引（轮换用）
 let bgmLoc = null;        // 当前 bgm 所属地点（用于判断是否真的切换了地点）
 let bgmPendingPlay = false; // 自动播放被浏览器策略挂起，等待首次手势解锁即刻起播
+let bgmPlaybackStarted = false; // 媒体确认已经起播
 let bgmUserPausedTitle = false; // 用户在标题曲库试听中主动暂停标题音乐
 let _bgmSeq = 0;          // 单调递增操作序号，彻底杜绝旧淡出回调反向打断/压零新曲
 let bgmOverlayStack = []; // 瞬态全屏氛围界面栈（arena / deduction / ending）
@@ -275,6 +276,7 @@ function bgmIsTitleScreenVisible(){
   } catch(e){ return false; }
 }
 function notifyBgmStateChange(){
+  syncMuteBtn();
   try {
     if(typeof window !== 'undefined' && window.TitleDirector && typeof window.TitleDirector.syncAudioButton === 'function'){
       window.TitleDirector.syncAudioButton(false);
@@ -388,21 +390,20 @@ function bgmAudio(){
   el.volume = bgmEffectiveVolume();
   if(!el._bgmEventsBound){
     el._bgmEventsBound = true;
-    el.onerror = ()=>{
-      bgmPendingPlay = false;
+    const stopped = ()=>{
+      bgmPlaybackStarted = false;
       notifyBgmStateChange();
     };
+    el.onerror = stopped;
     if(typeof el.addEventListener === 'function'){
-      el.addEventListener('play', ()=>{
-        bgmPendingPlay = false;
-        notifyBgmStateChange();
-      });
       el.addEventListener('playing', ()=>{
-        bgmPendingPlay = false;
+        bgmPlaybackStarted = !el.paused && el.readyState >= 3;
+        if(bgmPlaybackStarted) bgmPendingPlay = false;
         notifyBgmStateChange();
       });
-      el.addEventListener('pause', ()=>{ notifyBgmStateChange(); });
-      el.addEventListener('ended', ()=>{ notifyBgmStateChange(); });
+      for(const event of ['waiting', 'pause', 'ended', 'emptied']){
+        el.addEventListener(event, stopped);
+      }
     }
   }
   bgmEl = el;
@@ -415,8 +416,7 @@ function bgmIsActuallyPlaying(){
   const el = bgmEl || (typeof document !== 'undefined' ? document.getElementById('bgm-audio') : null);
   if(!el || !bgmKey || !el.src) return false;
   if(bgmMuted || muted || bgmVolume <= 0.001) return false;
-  if(el.paused) return false;
-  return true;
+  return bgmPlaybackStarted && !bgmPendingPlay && !el.paused && !el.ended && el.readyState >= 3;
 }
 function bgmGetState(){
   const el = bgmEl || (typeof document !== 'undefined' ? document.getElementById('bgm-audio') : null);
@@ -435,6 +435,21 @@ function bgmGetState(){
     src: el ? (el.getAttribute('src') || el.src || '') : '',
     overlays: bgmOverlayStack.map(o => o.tag)
   };
+}
+function bgmRequestPlay(el){
+  const seq = _bgmSeq;
+  const onRejected = ()=>{
+    if(seq !== _bgmSeq) return;
+    bgmPendingPlay = true;
+    bgmPlaybackStarted = false;
+    bgmCancelFade(el);
+    el.volume = bgmEffectiveVolume();
+    notifyBgmStateChange();
+  };
+  try {
+    const p = el.play();
+    if(p && typeof p.catch === 'function') p.catch(onRejected);
+  } catch(e){ onRejected(); }
 }
 function bgmPlay(key, opts){
   opts = opts || {};
@@ -471,6 +486,8 @@ function bgmPlay(key, opts){
     const el = bgmAudio(); if(!el) return;
     bgmCancelFade(el);
     const targetVol = bgmEffectiveVolume(key);
+    bgmPlaybackStarted = false;
+    bgmPendingPlay = false;
     try { el.src = encodeAudioPath(file); el.loop = true; } catch(e){ return; } // 逐段 encodeURIComponent 编码空格与 &
     bgmEl = el;
     if(shouldFadeIn && targetVol > 0){
@@ -478,24 +495,7 @@ function bgmPlay(key, opts){
     } else {
       try { el.volume = targetVol; } catch(e){}
     }
-    let p;
-    try { p = el.play(); } catch(e){ p = null; }
-    if(p && typeof p.then === 'function'){
-      p.then(()=>{
-        if(_bgmSeq !== seq) return;
-        bgmPendingPlay = false;
-        notifyBgmStateChange();
-      }).catch(()=>{
-        if(_bgmSeq !== seq) return;
-        bgmPendingPlay = true;
-        bgmCancelFade(el);
-        try { el.volume = bgmEffectiveVolume(key); } catch(e){}
-        notifyBgmStateChange();
-      });
-    } else {
-      bgmPendingPlay = false;
-      notifyBgmStateChange();
-    }
+    bgmRequestPlay(el);
     // 淡入；非淡入、fadeInMs===0 或静音状态直接以目标有效音量瞬发起播（修复音乐室淡出后静音播放与静音泄漏）
     if(shouldFadeIn && targetVol > 0){
       bgmFadeTo(el, targetVol, fadeInMs);
@@ -505,7 +505,8 @@ function bgmPlay(key, opts){
     }
     notifyBgmStateChange();
   };
-  if(prev && prev.src && shouldFadeOut && !wasBlocked){
+  const titleStillLoading = prevKey === TITLE_BGM_KEY && !bgmPlaybackStarted;
+  if(prev && prev.src && shouldFadeOut && !wasBlocked && !titleStillLoading){
     bgmCancelFade(prev);
     try{ prev.volume = Math.min(prev.volume, bgmEffectiveVolume(prevKey)); }catch(e){}
     bgmFadeTo(prev, 0, fadeOutMs, ()=>{
@@ -552,45 +553,41 @@ function bgmUnlock(){
       window.VoiceEngine.unlock();
     }
   } catch(e){}
-  if(bgmKey && bgmEl && bgmEl.src && (bgmEl.paused || bgmPendingPlay)){
+  if(bgmKey && bgmEl && bgmEl.src && (bgmEl.paused || bgmPendingPlay || !bgmPlaybackStarted)){
     const targetVol = bgmEffectiveVolume();
     if(!bgmEl._fadeIv){
       try { bgmEl.volume = targetVol; } catch(e){}
     }
-    let p;
-    try { p = bgmEl.play(); } catch(e){ p = null; }
-    if(p && typeof p.then === 'function'){
-      notifyBgmStateChange();
-      p.then(()=>{
-        bgmPendingPlay = false;
-        notifyBgmStateChange();
-      }).catch(()=>{
-        notifyBgmStateChange();
-      });
-    } else {
-      bgmPendingPlay = false;
-      notifyBgmStateChange();
-    }
+    bgmRequestPlay(bgmEl);
   } else if(!bgmKey && !isMuted() && !bgmUserPausedTitle && bgmIsTitleScreenVisible() && !isJsdomEnv()){
     bgmPlayTitle({ fade: false });
   }
 }
 // 全局解锁：捕获阶段监听首次用户交互，确保任何进入路径都能立刻唤醒标题曲与音效
 let _bgmGlobalBound = false;
+let bgmWakeButton = null;
+function bgmButtonNeedsWake(){
+  return !isMuted() && bgmVolume > 0.001 && !bgmIsActuallyPlaying() &&
+    (!!bgmKey || bgmIsTitleScreenVisible());
+}
 function bgmBindGlobalUnlock(){
-  if(_bgmGlobalBound || typeof document === 'undefined') return;
+  if(_bgmGlobalBound || typeof window === 'undefined') return;
   _bgmGlobalBound = true;
-  const handler = (ev)=>{
-    const tgt = ev && ev.target;
-    // 若用户直接点击标题声音开关按钮，交由按钮自身的点击逻辑判断是“唤醒”还是“静音”，避免双翻转
-    if(ev && ev.type === 'pointerdown' && tgt && typeof tgt.closest === 'function' && tgt.closest('#btn-title-mute, #btn-mute')){
-      return;
+  const handler = ev=>{
+    const btn = ev.target && ev.target.closest && ev.target.closest('#btn-title-mute, #btn-mute');
+    if(ev.type === 'keydown' || ev.type === 'pointerdown'){
+      if(ev.repeat) return;
+      const activates = ev.type === 'pointerdown' || ev.key === 'Enter' || ev.key === ' ';
+      // 音效模块也会在 document 捕获阶段解锁。记住按下时的意图，供 click 消费。
+      bgmWakeButton = activates && btn && bgmButtonNeedsWake() ? btn : null;
     }
+    if(btn && (ev.type !== 'keydown' || ev.key === 'Enter' || ev.key === ' ')) return;
+    if(ev.type === 'click' && bgmUnlocked && !bgmPendingPlay && bgmEl && !bgmEl.paused) return;
     bgmUnlock();
   };
-  document.addEventListener('pointerdown', handler, { capture: true, passive: true });
-  document.addEventListener('keydown', handler, { capture: true, passive: true });
-  document.addEventListener('touchstart', handler, { capture: true, passive: true });
+  for(const event of ['pointerdown', 'touchend', 'keydown', 'click']){
+    window.addEventListener(event, handler, { capture: true, passive: true });
+  }
 }
 // 背景类 → 情境类型的映射表（自由探索全覆盖：每个背景类都有确定类型）
 const BG_CLASS_TYPE = {
@@ -895,14 +892,6 @@ function bgmApplyMute(){
     return;
   }
   bgmCancelFade(bgmEl);
-  if(target > 0 && bgmKey && bgmEl.src && (bgmEl.paused || bgmPendingPlay)){
-    try {
-      const p = bgmEl.play();
-      if(p && typeof p.then === 'function'){
-        p.then(()=>{ bgmPendingPlay = false; notifyBgmStateChange(); }).catch(()=>{ notifyBgmStateChange(); });
-      }
-    } catch(e){}
-  }
   bgmFadeTo(bgmEl, target, target <= 0 ? 260 : 380, ()=>{ notifyBgmStateChange(); });
   notifyBgmStateChange();
 }
@@ -972,7 +961,6 @@ function setMuted(m){
   } catch(e){}
   if(!next) bgmUnlock();
   bgmApplyMute();
-  if(typeof syncMuteBtn === 'function') syncMuteBtn();
   return next;
 }
 function isMuted(){
@@ -1787,7 +1775,7 @@ function syncHudChipLabels(){
     const btn = $(id);
     if(!btn) return;
     const lbl = HUD_CHIP_LABELS[id];
-    btn.setAttribute('aria-label', lbl);
+    if(id !== 'btn-mute') btn.setAttribute('aria-label', lbl);
     if(!btn.querySelector('.chip-lbl')){
       const sp = document.createElement('span');
       sp.className = 'chip-lbl';
@@ -8003,50 +7991,34 @@ function continueGame(){
 }
 
 function syncMuteBtn(){
+  const btn = document.getElementById('btn-mute');
+  if(!btn) return;
   const isM = isMuted();
-  const b = $('btn-mute');
-  if(b){
-    b.classList.toggle('is-muted', isM);
-    b.setAttribute('aria-pressed', isM ? 'true' : 'false');
-  }
-  const tb = $('btn-title-mute');
-  if(tb){
-    tb.classList.toggle('is-muted', isM);
-    tb.setAttribute('aria-pressed', isM ? 'true' : 'false');
-  }
-  notifyBgmStateChange();
+  const playing = bgmIsActuallyPlaying();
+  const label = isM ? '已静音（点击开启声音）' : playing ? '音乐播放中（点击静音）' :
+    bgmButtonNeedsWake() ? '音乐未播放（点击播放）' : '音乐未播放（点击静音）';
+  btn.classList.toggle('is-muted', isM);
+  btn.setAttribute('aria-pressed', String(isM));
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('data-indie-tip', label);
+  // 待播放显示喇叭轮廓，起播后显示声波，静音沿用带叉图标。
+  const waves = btn.querySelector('.ico-sound-on path');
+  if(waves) waves.style.display = playing ? '' : 'none';
 }
 
-function handleTitleMuteClick(){
-  // 若当前已静音：解除静音并即刻唤醒标题主旋律
+function handleBgmButtonClick(btn){
+  const wake = btn === bgmWakeButton || bgmButtonNeedsWake();
+  bgmWakeButton = null;
   if(isMuted()){
     setMuted(false);
+  } else if(wake){
     bgmUserPausedTitle = false;
     bgmUnlock();
-    if(!bgmKey && bgmIsTitleScreenVisible()) bgmPlayTitle({ fade: true });
-    sfx('glass_tap');
-    syncMuteBtn();
+  } else {
+    setMuted(true);
     return;
   }
-  // 若未静音但标题音乐因自动播放策略或用户曲库停止而处于暂停态：首次点击先唤醒起播，避免误静音
-  if(bgmIsTitleScreenVisible() && !bgmIsActuallyPlaying()){
-    bgmUserPausedTitle = false;
-    bgmUnlock();
-    if(!bgmKey){
-      bgmPlayTitle({ fade: false });
-    } else if(bgmEl && bgmEl.paused){
-      const targetVol = bgmVolume;
-      try { bgmEl.volume = targetVol; } catch(e){}
-      const p = bgmEl.play();
-      if(p && typeof p.then === 'function'){
-        p.then(()=>{ bgmPendingPlay = false; notifyBgmStateChange(); }).catch(()=>{ notifyBgmStateChange(); });
-      }
-    }
-    sfx('glass_tap');
-    syncMuteBtn();
-    return;
-  }
-  setMuted(true);
+  sfx('glass_tap');
 }
 
 $('btn-new').onclick=()=>{ sfx('title_start'); newGame(); };
@@ -8134,16 +8106,9 @@ function returnToTitle(opts){
   if(typeof startTitleSnowLoop === 'function') startTitleSnowLoop();
 }
 $('btn-title').onclick=()=>{ returnToTitle(); };
-if($('btn-mute')){
-  $('btn-mute').onclick=()=>{
-    const nowMuted = bgmToggleMute();
-    if(!nowMuted) sfx('glass_tap');
-  };
-}
-if($('btn-title-mute')){
-  $('btn-title-mute').onclick=()=>{
-    handleTitleMuteClick();
-  };
+for(const id of ['btn-mute', 'btn-title-mute']){
+  const btn = $(id);
+  if(btn) btn.onclick = ()=>handleBgmButtonClick(btn);
 }
 document.addEventListener('click', e=>{
   const moreBtn = e.target && e.target.closest ? e.target.closest('#btn-hud-more') : null;
@@ -8169,7 +8134,7 @@ document.addEventListener('click', e=>{
   }
   const titleMuteBtn = e.target && e.target.closest ? e.target.closest('#btn-title-mute') : null;
   if(titleMuteBtn && !titleMuteBtn.onclick){
-    handleTitleMuteClick();
+    handleBgmButtonClick(titleMuteBtn);
     return;
   }
   const hr = document.querySelector('#hud .hud-right');
@@ -8643,7 +8608,7 @@ function startTitleSnowLoop(){
 // boot
 updateContinueBtn();
 updateHUD();
-syncMuteBtn();
+notifyBgmStateChange();
 syncUiToggleBtn(false);
 syncHudChipLabels();
 if(typeof document !== 'undefined'){

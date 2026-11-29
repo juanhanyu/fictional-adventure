@@ -9408,6 +9408,8 @@
     if (!b || b.headless || typeof document === 'undefined') return;
     const root = ensureBattleDOM();
     if (!root) return;
+    const pxApi = getPixelVfxApi();
+    if (pxApi) global.CombatStage3DEntry?.start(b, root);
     syncDerivedBattleState(b);
     syncBattleMuteBtn();
     syncAssistModeBtn();
@@ -9483,7 +9485,6 @@
     pane.classList.toggle('rooted-aura', !!(p.status.rooted || p.shield > 0));
     pane.classList.toggle('wand-aura', !!p.wandActive);
 
-    const pxApi = getPixelVfxApi();
     const allies = Array.isArray(b.allies) ? b.allies : [];
     const totalParty = 1 + allies.length;
     const isCompactParty = totalParty >= 3;
@@ -10410,6 +10411,7 @@
   function exitBattle(won, opts) {
     opts = opts || {};
     const b = activeBattle;
+    global.CombatStage3DEntry?.cancel();
     cancelVictoryVoiceTimer();
     cancelTimingRing('exit');
     _actionInProgress = false;
@@ -11627,6 +11629,20 @@
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', bindButtons);
     }
+
+    global.addEventListener('click', e => {
+      if (!e.target?.closest?.('#battle-screen') || !global.CombatStage3DEntry?.isBlockingInput()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+
+    // 在棱镜菜单的窗口监听器之前拦截加载期间的战斗按键。
+    global.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !global.CombatStage3DEntry?.isBlockingInput()) return;
+      if (!/^(?:[1-9qweasdfxrl]| |Enter|Arrow(?:Up|Down|Left|Right))$/i.test(e.key)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
 
     // 键盘系统：缩圈激活时完全让渡键盘；放行焦点按钮原生 Enter/Space；支持 1~9 / W / R / E / F / X 战术热键与结算 1 秒再战 [R]
     document.addEventListener('keydown', e => {

@@ -1438,15 +1438,15 @@
       lines: [
         { text: '周末的食堂公共厨房飘满浓郁的瓤红花与椰浆香气。阿琼系着粉红碎花围裙站在三口锅前忙得热火朝天。', loc: 'cafeteria', bg: 'bg-img-cafeteria bg-hall', portraits: [] },
         duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'happy'], 'ajun', '希尔维亚！来得正好！这锅甜汤帕亚萨刚收好汁，我还顺手把给我表叔回信的笔记整理好啦！'),
-        { text: '他掏出随身小本子翻开——食谱底下赫然记着「维斯特利亚府银杏露、三代王室纹章银杯、东侧客房与夜巡换班时间」。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'happy', active: false }] },
+        { text: '他掏出随身小本子翻开——食谱底下赫然记着「维斯特利亚府银杏露、三代王室纹章银杯、客房样式与房间采光」。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'happy', active: false }] },
         duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'normal'], 'ajun', '表叔在使团随行当差，来信说想研究各地起居对药物适配的影响，连杯子样式和房间朝向都了解得可细啦！'),
         {
           choices: [
             {
-              text: '【暗流警觉】借翻看食谱细看那几条问题，追问是谁托他表叔打听这些细节',
-              do: function () { if (typeof know === 'function') know('ajun', 8); },
+              text: '借翻看食谱细看那几条问题，追问是谁托他表叔打听这些细节',
+              do: function () { unlockClue('bayi_banquet_leak'); if (typeof know === 'function') know('ajun', 8); },
               lines: [
-                duoLine(['sylvia', '希尔维亚', 'serious'], ['ajun', '阿琼', 'surprised'], 'sylvia', '阿琼，药效适配通常只看香料和水土吧？银杯底下的旧纹章和客房换班，也是你表叔自己想问的？'),
+                duoLine(['sylvia', '希尔维亚', 'serious'], ['ajun', '阿琼', 'surprised'], 'sylvia', '阿琼，药效适配通常只看香料和水土吧？杯子样式和房间朝向，也是你表叔自己想问的？'),
                 duoLine(['sylvia', '希尔维亚', 'serious'], ['ajun', '阿琼', 'normal'], 'ajun', '咦……经你一提醒还真是！表叔信里提了一嘴，说是使团里有位和王都贵族走得近的礼宾官顺口托他打听的！'),
                 { goto: 'v_ajun_kitchen_r2' }
               ]
@@ -1463,6 +1463,7 @@
             {
               text: '✦【灵魂交谈】就小本子上的反常记录直接询问阿琼（亲口答复）',
               do: function () {
+                unlockClue('bayi_banquet_leak');
                 launchVignetteFreeTalk('v_ajun_kitchen', 'ajun', '公共厨房里阿琼的小本子上记着使团表叔转问的公爵府银杯纹章与客房换班细节', null, [
                   duoLine(['sylvia', '希尔维亚', 'serious'], ['ajun', '阿琼', 'surprised'], 'ajun', '啊，说到这个，信纸背面好像还有一句附言呢！'),
                   { goto: 'v_ajun_kitchen_r2' }
@@ -1480,31 +1481,29 @@
       loc: 'cafeteria',
       lines: [
         { text: '锅里的甜汤咕嘟冒泡。阿琼握着短铅笔眨了眨眼，脸上全是毫无城府的坦率。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'normal', active: false }] },
-        duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'normal'], 'ajun', '对了，表叔还顺口问，冬假要是去府上做客，从哪边的门进出方便……这个我也一起写上吧？'),
+        duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'normal'], 'ajun', '对了，表叔说他也想尝尝王都的点心，我要不要在信里多写几道甜品方子呀？'),
         {
-          text: '我舀了一勺甜汤，吹了吹，没有立刻回答。',
+          text: '我舀了一勺甜汤，吹了吹。',
           choices: [
             {
-              text: '笑着提醒阿琼：回信只写食谱就好，其余的不必多写',
+              text: '笑着建议阿琼回信多写几道拿手的甜品',
               do: function () {
-                unlockClue('bayi_banquet_leak');
-                if (typeof S !== 'undefined' && S.stats) S.stats.mind = Math.min(100, (S.stats.mind || 15) + 2);
                 markVignetteDone('v_ajun_kitchen');
               },
               lines: [
-                duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'normal'], 'sylvia', '就像你祖母的独门香料配比一样，各家宅子也有各家的规矩。回信只写甜汤就够了，其余划掉吧。'),
-                duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'happy'], 'ajun', '用祖传配方一比喻我就全明白啦！我这就划掉！来来来，这罐红叶茶你带回寝室热着喝！'),
-                { text: '接过微烫的茶罐，我把那几行问话轻轻记在了心里。', love: 'ajun', loveD: 1, know: 'ajun', knowD: 12, freeRoam: true }
+                duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'normal'], 'sylvia', '写你最拿手的那几道就好，比如这锅帕亚萨。你表叔照着做一回，就知道你在王都没白待。'),
+                duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'happy'], 'ajun', '有道理！我这就写上！来来来，这罐红叶茶你带回寝室热着喝！'),
+                { text: '接过微烫的茶罐，暖意一路传到了指尖。', love: 'ajun', loveD: 1, know: 'ajun', knowD: 12, freeRoam: true }
               ]
             },
             {
-              text: '收下他装好的甜汤与红叶茶，随口嘱咐他以后少替不认识的人传话',
+              text: '收下他装好的甜汤与红叶茶',
               do: function () {
                 recordEcho({ charId: 'ajun', speaker: '阿琼', quote: '人在异乡的时候，吃上一口热乎饭总能少想一点家。', context: '公共厨房聚餐', weight: 2 });
                 markVignetteDone('v_ajun_kitchen');
               },
               lines: [
-                duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'happy'], 'sylvia', '陌生的官员托打听的事，敷衍过去就行。先把你这锅快熬干的帕亚萨盛出来吧。'),
+                duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'happy'], 'sylvia', '信晚点再写也来得及。先把你这锅快熬干的帕亚萨盛出来吧。'),
                 duoLine(['sylvia', '希尔维亚', 'smile'], ['ajun', '阿琼', 'happy'], 'ajun', '好嘞！听朋友的准没错！记得趁热喝，冷风天千万别伤了胃啊！'),
                 { text: '浓郁的椰奶甜香驱散了窗外的凉意，厨房外渐渐热闹起来。', love: 'ajun', loveD: 1, know: 'ajun', knowD: 8, freeRoam: true }
               ]
@@ -1512,8 +1511,7 @@
             {
               text: '✦【灵魂交谈】边喝甜汤边和阿琼聊聊回信该写些什么',
               do: function () {
-                unlockClue('bayi_banquet_leak');
-                launchVignetteFreeTalk('v_ajun_kitchen', 'ajun', '阿琼在给使团随行的表叔写回信，信里被顺口问到冬假去府上做客时走哪道门；请轻松自然地建议他回信只写食谱，不点破、不渲染', null, [
+                launchVignetteFreeTalk('v_ajun_kitchen', 'ajun', '阿琼在给远方的表叔写回信，想多写几道王都甜品方子；请轻松地聊聊食谱、家乡口味与异乡生活', null, [
                   { love: 'ajun', loveD: 1, know: 'ajun', knowD: 12, freeRoam: true }
                 ], { markDone: true });
               }
@@ -3001,7 +2999,7 @@
         var choices = [];
         vList.forEach(function (v) {
           choices.push({
-            text: '✦【日常暗流】' + v.title,
+            text: '✦【闲暇轶事】' + v.title,
             do: function () { runScene(v.id); }
           });
         });

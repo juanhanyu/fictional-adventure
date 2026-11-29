@@ -704,3 +704,16 @@
     max-width: 156px;
   }
 }
+
+.cb-stage-notice {
+  margin: auto;
+  inset: 0;
+  max-width: min(28rem, 85vw);
+  padding: 1.5rem 2rem;
+  border: 1px solid #8598bc;
+  background: #182338;
+  color: #fff;
+  text-align: center;
+}
+.cb-stage-notice::backdrop { background: #0e1728; }
+.cb-stage-notice button { padding: .5rem 1rem; cursor: pointer; }

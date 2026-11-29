@@ -1985,7 +1985,7 @@
           loc: 'study',
           bgm: 'suspense',
           portraits: [{ id: 'sylvia', slot: 'center', emo: 'serious', active: true }],
-          text: '【蝴蝶效应 · 暗潮先觉】管事来报巴依使团被卡在城外临时盘查时，我端着红叶茶的手猛然停在书房廊外。'
+          text: '【蝴蝶效应】管事来报巴依使团被卡在城外临时盘查时，我端着红叶茶的手猛然停在书房廊外。'
         },
         {
           if: function () { return canTriggerDarkTide(); },

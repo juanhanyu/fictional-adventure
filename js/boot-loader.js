@@ -6,28 +6,52 @@
  *   2) 玩家首次任意交互（pointerdown / keydown）立即导入，确保进战前就绪；
  *   3) 模块自身在 window.CombatStage3D 就绪时派发 combatstage3d:ready，
  *      模块下载与每场战斗的 3D 首帧分别管理。
+ * file:// 下使用随游戏分发的普通脚本，避免浏览器拒绝本地模块导入。
  * 对外暴露 window.ensureCombatStage3D() → Promise，供需要等待就绪的调用方使用。
  */
 (function (global) {
   'use strict';
 
   var MODULE_URL = new URL('js/stage3d/combat-stage-3d.js?v=20261129a', document.baseURI).href;
+  var localFile = global.location.protocol === 'file:';
+  var RESOURCE_ERROR = localFile
+    ? '3D 战斗资源加载失败，请完整解压游戏文件后重试。'
+    : '3D 战斗资源加载失败，请检查网络后重试。';
   var IDLE_TIMEOUT_MS = 1500;
   var MAX_ATTEMPTS = 2;
 
   var promise = null;
   var attempts = 0;
 
+  function loadCombatStage3D() {
+    if (!localFile) return import(MODULE_URL);
+
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = new URL('js/stage3d/combat-stage-3d.file.min.js', document.baseURI).href;
+      script.onload = function () {
+        script.remove();
+        if (global.CombatStage3D) resolve();
+        else reject(new Error('Local CombatStage3D script did not initialize'));
+      };
+      script.onerror = function () {
+        script.remove();
+        reject(new Error('Unable to load the local CombatStage3D script'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
   function ensureCombatStage3D() {
     if (global.CombatStage3D) return Promise.resolve(global.CombatStage3D);
     if (promise) return promise;
     attempts += 1;
-    promise = import(MODULE_URL).then(function (mod) {
+    promise = loadCombatStage3D().then(function (mod) {
       return global.CombatStage3D || (mod && (mod.CombatStage3D || mod.default)) || null;
     }, function (err) {
       promise = null;
       if (attempts < MAX_ATTEMPTS) return ensureCombatStage3D();
-      if (global.console && console.error) console.error('[boot-loader] CombatStage3D import failed:', err);
+      if (global.console && console.error) console.error('[boot-loader] CombatStage3D load failed:', err);
       return null;
     });
     return promise;
@@ -184,13 +208,13 @@
     ensureCombatStage3D().then(stage => {
       if (!isLive(entry)) return;
       if (!stage) {
-        showStageNotice(entry, '3D 战斗资源加载失败，请检查网络后重试。');
+        showStageNotice(entry, RESOURCE_ERROR);
         return;
       }
       entry.stage = stage;
       scheduleMount(entry);
     }).catch(() => {
-      showStageNotice(entry, '3D 战斗资源加载失败，请检查网络后重试。');
+      showStageNotice(entry, RESOURCE_ERROR);
     });
   }
 

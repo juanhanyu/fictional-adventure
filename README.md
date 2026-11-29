@@ -21,6 +21,16 @@
      内置前端静态资源白名单隔离（严防原稿 `.txt`、服务端源码与隐藏文件下载）及严格 CORS 校验。
    - **在酒馆中游玩**：通过 `⟦state:...⟧` 轻量尾注与原著净水器实现舞台表情与因果星盘双向同步，详见 [SILLYTAVERN.md](SILLYTAVERN.md)。
 
+## 本地 3D 战斗
+
+完整解压游戏后直接打开 `index.html`，浏览器会从本地目录加载 3D 战斗所需文件，无需联网或启动服务器。
+
+维护者修改 `js/stage3d/` 或相关 Three.js 依赖后，请在仓库根目录重新生成并一起提交本地脚本。
+
+```powershell
+npx --yes esbuild@0.28.2 js/stage3d/combat-stage-3d.js --bundle --format=iife --minify --legal-comments=inline --outfile=js/stage3d/combat-stage-3d.file.min.js
+```
+
 ## 运行自动化测试
 
 ```powershell

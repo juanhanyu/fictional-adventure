@@ -1431,6 +1431,15 @@ function createCombatStage3D() {
   // VFX camera compensation: 2D VFX canvases author their coordinates in "rest camera" space (base
   // framing, no cast push / focus / parallax / breathing / shake). Every frame a homography rest -> live
   // is derived so the canvases follow the real camera instead of freezing at the launch-time framing.
+  // Reference pose is FROZEN to the live camera the moment a 2D VFX starts and released once the VFX canvas
+  // has been idle for a while; while frozen the cast-cinematic camera pose is also held (castCamHold) so the
+  // camera stays (almost) still under the effects and the rest->live homography only fits tiny residuals.
+  let _vfxRefFrozen = false;
+  let _vfxRefFrozenAt = 0;
+  let castCamHold = null; // { actorKey, target, strength, w, cur, t, locked, phase, ot, w0 }
+  const CAST_HOLD_GRACE_MS = 320; // wait this long after release for a VFX to claim the hold
+  const CAST_HOLD_MAX_MS = 9000; // failsafe
+  const CAST_HOLD_OUT_MS = 320;
   let _projCamOverride = null; // when set, projectWorldToField/buildProjectionRecord project with this camera
   let _restCam = null;
   let _vfxWp = null;
@@ -2628,6 +2637,7 @@ function createCombatStage3D() {
     if (!camera || !camState) return;
 
     const castW = stepCastCinematic(realDtSec * 1000);
+    const holdW = stepCastCamHold(realDtSec * 1000);
 
     const ptrAlpha = 1 - Math.exp(-6.5 * realDtSec);
     camState.pointerX = lerp(camState.pointerX, camState.pointerTargetX, ptrAlpha);
@@ -2703,7 +2713,10 @@ function createCombatStage3D() {
 
     // Cast cinematic override: blended AFTER the anti-clip clamp / minSafeFov so the push-in may
     // exceed maxZoom; damping, shake and focus logic below/above stay untouched.
-    if (castCine && castW > 0.0005 && castCine.strength > 0.001) {
+    if (castCamHold && holdW > 0.0005) {
+      // held push: camera pose stays under the playing VFX (weight latched at release)
+      goalFov = applyCastOverrideToGoal(castCamHold.target, castCamHold.strength, holdW, goalFov);
+    } else if (castCine && castW > 0.0005 && castCine.strength > 0.001) {
       const tgt = castCine.target;
       // Largest weight that keeps every living actor fully in frame (>=3% margin); the cap drops
       // instantly (safety) and recovers smoothly so the push never pops.
@@ -2718,7 +2731,7 @@ function createCombatStage3D() {
     applyCastCinematicEnvironment(castW);
 
     const alpha =
-      1 - Math.exp(-camState.damping * (1 + CAST_CINE_DAMPING_BOOST * castW) * realDtSec);
+      1 - Math.exp(-camState.damping * (1 + CAST_CINE_DAMPING_BOOST * Math.max(castW, holdW)) * realDtSec);
     camState.curPos.lerp(_goalPos, alpha);
     camState.curLookAt.lerp(_goalLook, alpha);
     camState.curFov = lerp(camState.curFov, goalFov, alpha);
@@ -3042,19 +3055,102 @@ function createCombatStage3D() {
   /* ---------------- VFX camera compensation (rest-space -> live-camera homography) ---------------- */
 
   function syncRestCamera() {
-    if (!camera || !camState || !camState.basePos) return null;
+    if (!camera) return null;
     if (!_restCam) _restCam = new THREE.PerspectiveCamera();
     const rc = _restCam;
+    if (_vfxRefFrozen) {
+      // frozen reference pose: only the projection (aspect) follows viewport changes
+      if (rc.aspect !== camera.aspect || rc.far !== camera.far) {
+        rc.aspect = camera.aspect;
+        rc.near = camera.near;
+        rc.far = camera.far;
+        rc.updateProjectionMatrix();
+      }
+      return rc;
+    }
+    // not frozen: reference == live camera (identity transform; authoring coords == live coords)
+    rc.position.copy(camera.position);
+    rc.quaternion.copy(camera.quaternion);
+    rc.fov = camera.fov;
     rc.aspect = camera.aspect;
     rc.near = camera.near;
     rc.far = camera.far;
-    rc.fov = camState.baseFov;
-    rc.position.copy(camState.basePos);
-    rc.updateMatrixWorld(true);
-    rc.lookAt(camState.baseLookAt);
     rc.updateProjectionMatrix();
     rc.updateMatrixWorld(true);
     return rc;
+  }
+
+  // Called by the VFX module when an effect starts: snapshot the live camera as the authoring reference and
+  // keep the cast-cinematic push where it is until releaseVfxReference().
+  function holdVfxReference() {
+    if (!active || !camera) return false;
+    if (!_vfxRefFrozen) {
+      syncRestCamera();
+      _vfxRefFrozen = true;
+      _vfxRefFrozenAt = nowMs();
+    }
+    setCastCameraHold(true);
+    return true;
+  }
+
+  function releaseVfxReference() {
+    if (!_vfxRefFrozen) {
+      setCastCameraHold(false);
+      return false;
+    }
+    _vfxRefFrozen = false;
+    setVfxXformIdentity(lastStageRects);
+    applyVfxXformToCanvases();
+    setCastCameraHold(false);
+    return true;
+  }
+
+  function isVfxReferenceHeld() {
+    return _vfxRefFrozen;
+  }
+
+  function setCastCameraHold(lock) {
+    const h = castCamHold;
+    if (!h) return;
+    if (lock) {
+      h.locked = true;
+      if (h.phase === 'out') {
+        h.phase = 'hold';
+        h.w = h.cur;
+      }
+    } else {
+      h.locked = false;
+      if (h.phase === 'hold') h.t = Math.max(h.t, CAST_HOLD_GRACE_MS + 1);
+    }
+  }
+
+  function stepCastCamHold(dtMs) {
+    const h = castCamHold;
+    if (!h) return 0;
+    h.t += dtMs;
+    if (h.phase === 'hold') {
+      if ((!h.locked && h.t > CAST_HOLD_GRACE_MS) || h.t > CAST_HOLD_MAX_MS) {
+        h.phase = 'out';
+        h.ot = 0;
+        h.w0 = h.w;
+      }
+    }
+    if (h.phase === 'out') {
+      h.ot += dtMs;
+      const p = clamp(h.ot / CAST_HOLD_OUT_MS, 0, 1);
+      h.cur = h.w0 * (1 - easeInOutQuad(p));
+      if (p >= 1) {
+        castCamHold = null;
+        return 0;
+      }
+      return h.cur;
+    }
+    h.cur = h.w;
+    const actor = actorMap.get(h.actorKey);
+    if (actor) {
+      h.target.set(actor.basePos.x, actor.basePos.y + actor.heightWorld * 0.56, actor.basePos.z);
+    }
+    return h.cur;
   }
 
   // Projection record of one actor under the rest camera (field CSS px). Dash / bounce offsets are kept
@@ -3148,6 +3244,17 @@ function createCombatStage3D() {
 
   function updateVfxCameraTransform(rects) {
     try {
+      if (!_vfxRefFrozen) {
+        setVfxXformIdentity(rects);
+        return;
+      }
+      if (nowMs() - _vfxRefFrozenAt > 15000) {
+        // failsafe: the VFX module never released the reference
+        _vfxRefFrozen = false;
+        setCastCameraHold(false);
+        setVfxXformIdentity(rects);
+        return;
+      }
       const rc = syncRestCamera();
       const fr = rects && rects.fRect;
       if (!rc || !fr || !(fr.width > 32) || !(fr.height > 32) || !actors.length) {
@@ -3757,6 +3864,8 @@ function createCombatStage3D() {
     ownedGeometries = [];
 
     castCine = null;
+    castCamHold = null;
+    _vfxRefFrozen = false;
     presetExposure = null;
     if (postPipeline) {
       try {
@@ -4800,6 +4909,8 @@ function createCombatStage3D() {
       const inMs = Math.max(0, num(o.inMs, 260));
       const holdMs = Math.max(0, num(o.holdMs, 0));
       const prev = castCine;
+      const prevHoldW = castCamHold ? castCamHold.cur : 0;
+      castCamHold = null;
       castCine = {
         actorKey: key,
         strength,
@@ -4808,8 +4919,8 @@ function createCombatStage3D() {
         holdMs,
         t: 0,
         phase: 'in',
-        w0: prev ? prev.w : 0,
-        w: prev ? prev.w : 0,
+        w0: prev ? prev.w : prevHoldW,
+        w: prev ? prev.w : prevHoldW,
         wOut0: 0,
         cap: prev ? prev.cap : 1,
         outMs: CAST_CINE_DEFAULT_OUT_MS,
@@ -4830,9 +4941,29 @@ function createCombatStage3D() {
     const n = Number(outMs);
     const dur = Number.isFinite(n) ? Math.max(0, n) : CAST_CINE_DEFAULT_OUT_MS;
     if (dur <= 0 || !active) {
+      castCamHold = null;
       resetCastCinematic();
       scheduleImmediateRedraw();
       return;
+    }
+    // Latch the camera push: environment (dim / vignette) restores as usual, the camera pose waits for the
+    // VFX module (holdVfxReference/releaseVfxReference) so effects never see a moving camera.
+    if (c.strength > 0.001) {
+      const wEff = Math.min(c.w, c.cap);
+      if (wEff > 0.0005) {
+        castCamHold = {
+          actorKey: c.actorKey,
+          target: c.target.clone(),
+          strength: c.strength,
+          w: wEff,
+          cur: wEff,
+          t: 0,
+          locked: _vfxRefFrozen,
+          phase: 'hold',
+          ot: 0,
+          w0: wEff,
+        };
+      }
     }
     c.phase = 'out';
     c.t = 0;
@@ -5129,6 +5260,8 @@ function createCombatStage3D() {
       moodAccentLight.intensity = 0;
     }
 
+    _vfxRefFrozen = false;
+    castCamHold = null;
     setVfxXformIdentity(null);
     applyVfxXformToCanvases();
     _vfxCanvasPair = null;
@@ -5272,6 +5405,9 @@ function createCombatStage3D() {
     onWaveOrPhaseChange,
     projectActorPoints,
     getVfxCameraTransform,
+    holdVfxReference,
+    releaseVfxReference,
+    isVfxReferenceHeld,
     getActorScreenBox,
     clearEffects,
     cleanup,

@@ -2334,6 +2334,28 @@
 
   // 两张 VFX 画布共用的镜头补偿：把"基准镜头"坐标系映射到当前 3D 镜头（单应矩阵，由 CombatStage3D 每帧算出）
   let _vfxXformCss = 'none';
+  let _vfxRefHeld = false;
+  let _vfxIdleSince = 0;
+
+  // 特效起播：把当前相机快照为"作画基准镜头"并保持施法推镜姿态不动，直到画布空闲（见 tick 末尾 releaseVfxReference）
+  function holdVfxReference() {
+    _vfxIdleSince = 0;
+    const s3d = global.CombatStage3D;
+    if (s3d && typeof s3d.holdVfxReference === 'function' && typeof s3d.isActive === 'function' && s3d.isActive()) {
+      try { _vfxRefHeld = !!s3d.holdVfxReference() || _vfxRefHeld; } catch (e) {}
+    }
+  }
+
+  function releaseVfxReference() {
+    _vfxRefHeld = false;
+    _vfxIdleSince = 0;
+    const s3d = global.CombatStage3D;
+    if (s3d && typeof s3d.releaseVfxReference === 'function') {
+      try { s3d.releaseVfxReference(); } catch (e) {}
+    }
+    syncVfxCameraTransform();
+  }
+
   function syncVfxCameraTransform() {
     let css = 'none';
     const s3d = global.CombatStage3D;
@@ -2359,6 +2381,7 @@
 
   function playEditionA(skillId, opts) {
     if (!hasEditionA()) return null;
+    holdVfxReference();
     syncVfxCameraTransform();
     const resolved = _editionA.play(skillId, opts || {});
     _editionADirty = true;
@@ -2888,6 +2911,7 @@
       onDone: control.onDone || null,
     };
     _activeEffects.push(entry);
+    holdVfxReference();
     ensureLoopRunning();
     return entry;
   }
@@ -6736,6 +6760,22 @@
       }
     }
 
+    // 3.6) 画布持续空闲 350ms 后释放基准镜头（同时放开施法推镜保持，镜头此时才允许回位）
+    if (_vfxRefHeld) {
+      const busy =
+        _activeEffects.length > 0 ||
+        _scheduled.length > 0 ||
+        _editionADirty ||
+        !!(_editionA && _editionA.isActive());
+      if (busy) {
+        _vfxIdleSince = 0;
+      } else if (!_vfxIdleSince) {
+        _vfxIdleSince = now;
+      } else if (now - _vfxIdleSince >= 350) {
+        releaseVfxReference();
+      }
+    }
+
     } finally {
       _inTick = false;
       if (isEnabled() && !_rafId && (gen === undefined || gen === _rafGen)) {
@@ -6750,6 +6790,7 @@
 
   /* -------------------- 清理重置 -------------------- */
   function clearEffects() {
+    releaseVfxReference();
     _playerActionGen += 1;
     _enemyActionEpoch += 1;
     _enemyActionGen.clear();

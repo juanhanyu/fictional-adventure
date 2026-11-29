@@ -225,46 +225,121 @@
   }
 
   function ensureRoot(field) {
-    if (
-      state.root && state.root.parentNode === field && state.root.isConnected !== false &&
-      state.fx && state.fx.parentNode === field
-    ) return state.root;
+    if (state.root && state.root.parentNode === field && state.root.isConnected !== false) return state.root;
     removeRoot();
     var stale = field.querySelectorAll ? field.querySelectorAll(':scope > .' + ROOT_CLASS) : [];
     for (var si = 0; si < stale.length; si++) {
       if (stale[si].parentNode) stale[si].parentNode.removeChild(stale[si]);
     }
-
+    // 朴素像素画字：仅一个挂在施法者头顶的技能名，无压暗、无横条、无黑边
     var root = mkEl('div', ROOT_CLASS);
     root.setAttribute('aria-hidden', 'true');
-    // 压暗 + 聚光洞 + 光晕：与艺术字/像素条分开挂载，层级 z7，使 VFX 画布（z8/9）不被压暗遮罩盖住
-    var fx = mkEl('div', ROOT_CLASS + ' ' + FX_CLASS);
-    fx.setAttribute('aria-hidden', 'true');
     var n = {};
-    n.dim = mkEl('div', 'cc-dim', fx);
-    var halo = mkEl('div', 'cc-halo', fx);
-    n.halo = halo;
-    mkEl('i', '', halo);
-    n.barTop = mkEl('div', 'cc-bar cc-bar-top', root);
-    n.barBot = mkEl('div', 'cc-bar cc-bar-bot', root);
-    n.flash = mkEl('div', 'cc-flash', root);
-    n.banner = mkEl('div', 'cc-banner', root);
-    n.rule = mkEl('div', 'cc-rule', n.banner);
-    n.titleWrap = mkEl('div', 'cc-titlewrap', n.banner);
-    n.title = mkEl('span', 'cc-title', n.titleWrap);
-    n.plate = mkEl('div', 'cc-plate', n.banner);
-    mkEl('i', 'cc-plate-bg', n.plate);
-    n.badge = mkEl('span', 'cc-badge', n.plate);
-    n.sub = mkEl('span', 'cc-sub', n.plate);
-    n.scan = mkEl('i', 'cc-scan', n.plate);
-    n.dots = mkEl('div', 'cc-dots', n.banner);
-    for (var i = 0; i < DOT_COUNT; i++) mkEl('i', '', n.dots);
-    field.appendChild(fx);
+    n.tag = mkEl('div', 'cc-px-tag', root);
+    n.title = mkEl('span', 'cc-px-text', n.tag); // 仅存文本（供调试/读屏），画面由 canvas 呈现
+    n.canvasSlot = mkEl('div', 'cc-px-canvas', n.tag);
     field.appendChild(root);
     state.root = root;
-    state.fx = fx;
+    state.fx = null;
     state.nodes = n;
     return root;
+  }
+
+  /* ------------------------------ 像素画字 ------------------------------ */
+
+  // 原始栅格字号 / 整数放大倍数：杂兵最小，一般次之，大招保持大号
+  var PX_SPEC = {
+    mob:      { px: 12, scale: 2 },
+    normal:   { px: 14, scale: 3 },
+    ultimate: { px: 20, scale: 4 }
+  };
+  // 色阶（亮→中→暗，自上而下三段）+ 1px 外描边 + 1px 投影
+  var PX_PAL = {
+    player: { ramp: ['#ffffff', '#d8f1ff', '#8fc6ff'], line: '#0b1838', shadow: '#050b1c' },
+    enemy:  { ramp: ['#ffffff', '#ffd9e3', '#ff8aa6'], line: '#2a0716', shadow: '#12030a' },
+    gold:   { ramp: ['#fffbe8', '#f6dc8e', '#d29a3c'], line: '#2b1a05', shadow: '#120a02' }
+  };
+  var pxCache = {};
+  var pxCacheKeys = [];
+
+  function hexRgb(hx) {
+    return [parseInt(hx.slice(1, 3), 16), parseInt(hx.slice(3, 5), 16), parseInt(hx.slice(5, 7), 16)];
+  }
+
+  /* 小尺寸栅格化 → 阈值去抗锯齿得到硬边像素 → 逐像素描边/色阶/投影 → 由 CSS 整数倍无平滑放大 */
+  function renderPixelText(text, px, palKey) {
+    var ck = palKey + '|' + px + '|' + text;
+    if (pxCache[ck]) return pxCache[ck];
+    var doc = global.document;
+    var pal = PX_PAL[palKey] || PX_PAL.player;
+    var pad = 3;
+    var c = doc.createElement('canvas');
+    var x = c.getContext('2d');
+    if (!x) return null;
+    var font = '900 ' + px + 'px "Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif';
+    x.font = font;
+    var w = Math.max(8, Math.ceil(x.measureText(text).width) + pad * 2);
+    var h = Math.ceil(px * 1.25) + pad * 2;
+    c.width = w;
+    c.height = h;
+    x.font = font;
+    x.textBaseline = 'middle';
+    x.fillStyle = '#000';
+    x.fillText(text, pad, h / 2 + 1);
+    var src = x.getImageData(0, 0, w, h).data;
+    var m = new Uint8Array(w * h);
+    var top = h;
+    var bot = 0;
+    for (var i = 0; i < w * h; i++) {
+      if (src[i * 4 + 3] > 120) {
+        m[i] = 1;
+        var yy = (i / w) | 0;
+        if (yy < top) top = yy;
+        if (yy > bot) bot = yy;
+      }
+    }
+    var ow = w + 1;
+    var oh = h + 1;
+    var o = doc.createElement('canvas');
+    o.width = ow;
+    o.height = oh;
+    var ox = o.getContext('2d');
+    var img = ox.createImageData(ow, oh);
+    var d = img.data;
+    var ramp = pal.ramp.map(hexRgb);
+    var line = hexRgb(pal.line);
+    var sh = hexRgb(pal.shadow);
+    var span = Math.max(1, bot - top + 1);
+    function on(px_, py) { return px_ >= 0 && py >= 0 && px_ < w && py < h && m[py * w + px_] === 1; }
+    function put(px_, py, rgb) {
+      if (px_ < 0 || py < 0 || px_ >= ow || py >= oh) return;
+      var k = (py * ow + px_) * 4;
+      d[k] = rgb[0]; d[k + 1] = rgb[1]; d[k + 2] = rgb[2]; d[k + 3] = 255;
+    }
+    var y, xx, dx, dy;
+    // 投影：轮廓整体右下偏移 1px
+    for (y = 0; y < h; y++) for (xx = 0; xx < w; xx++) {
+      if (!on(xx, y)) continue;
+      for (dy = 0; dy <= 2; dy++) for (dx = 0; dx <= 2; dx++) if (!on(xx + dx - 1, y + dy - 1)) put(xx + dx, y + dy, sh);
+    }
+    // 外描边（8 邻域）
+    for (y = 0; y < h; y++) for (xx = 0; xx < w; xx++) {
+      if (!on(xx, y)) continue;
+      for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++) if (!on(xx + dx, y + dy)) put(xx + dx, y + dy, line);
+    }
+    // 本体三段色阶 + 顶边高光
+    for (y = 0; y < h; y++) for (xx = 0; xx < w; xx++) {
+      if (!on(xx, y)) continue;
+      var t = (y - top) / span;
+      var col = ramp[t < 0.34 ? 0 : t < 0.7 ? 1 : 2];
+      if (!on(xx, y - 1)) col = ramp[0];
+      put(xx, y, col);
+    }
+    ox.putImageData(img, 0, 0);
+    pxCache[ck] = o;
+    pxCacheKeys.push(ck);
+    if (pxCacheKeys.length > 64) delete pxCache[pxCacheKeys.shift()];
+    return o;
   }
 
   function hideRoot() {
@@ -320,64 +395,20 @@
     return null;
   }
 
-  function applySpotlight(rec, field, tier) {
+  /* 技能名放在施法者头顶：取投影的 top（头顶）向上留 10px，按画字尺寸夹在场地内 */
+  function placeTag(rec, field) {
     var root = state.root;
     if (!root) return;
     var sz = fieldSize(field, rec);
-    var cx = rec ? rec.centerX : sz.w * 0.5;
-    var cy = rec ? rec.centerY : sz.h * 0.5;
-    var h = rec && rec.screenH ? rec.screenH : sz.h * 0.28;
-    var mult = tier === 'ultimate' ? 1.5 : 1.3;
-    var R = clampNum(h * mult, 90, Math.max(120, Math.min(sz.w, sz.h) * 0.62));
-    if (Math.abs(cx - state.lastX) < 0.75 && Math.abs(cy - state.lastY) < 0.75 && Math.abs(R - state.lastR) < 1) return;
-    state.lastX = cx;
-    state.lastY = cy;
-    state.lastR = R;
-    var vx = cx.toFixed(1) + 'px';
-    var vy = cy.toFixed(1) + 'px';
-    var vr0 = (R * 0.55).toFixed(1) + 'px';
-    var vr1 = (R * 1.2).toFixed(1) + 'px';
-    var vhs = (R / 200).toFixed(3);
-    var targets = state.fx ? [root, state.fx] : [root];
-    for (var ti = 0; ti < targets.length; ti++) {
-      var st = targets[ti].style;
-      st.setProperty('--cc-x', vx);
-      st.setProperty('--cc-y', vy);
-      st.setProperty('--cc-r0', vr0);
-      st.setProperty('--cc-r1', vr1);
-      st.setProperty('--cc-halo-s', vhs);
-    }
-  }
-
-  function estimateBanner(tier, text, vw) {
-    var fs = tier === 'ultimate' ? clampNum(vw * 0.052, 44, 84) : tier === 'normal' ? clampNum(vw * 0.034, 30, 52) : 16;
-    var tw = text.length * fs * 1.12 + fs * 0.4;
-    if (tier === 'mob') return { w: tw + 26, h: fs * 1.12 + 8 };
-    var plateW = tier === 'ultimate' ? 300 : 220;
-    return { w: Math.max(tw, plateW), h: fs * 1.12 + (tier === 'ultimate' ? 58 : 42) };
-  }
-
-  function placeBanner(rec, field, tier, side) {
-    var n = state.nodes;
-    var root = state.root;
-    if (!n || !root) return;
-    var sz = fieldSize(field, rec);
-    var bx;
-    var by;
-    if (tier === 'mob') {
-      bx = rec ? (rec.headX != null ? rec.headX : rec.centerX) : sz.w * 0.5;
-      by = rec ? (rec.headY != null ? rec.headY : rec.centerY) - 28 : sz.h * 0.3;
-    } else {
-      var shift = side === 'enemy' ? 0.08 : -0.08;
-      bx = sz.w * (0.5 + shift);
-      by = sz.h * (tier === 'ultimate' ? 0.42 : 0.36);
-    }
-    // 以估算宽高夹取（不读 offsetWidth，避免同步强制布局 / 首次 CJK 字体回退卡顿）
-    var est = estimateBanner(tier, n.title.textContent || '', global.innerWidth || sz.w);
-    var bw = est.w;
-    var bh = est.h;
-    bx = clampNum(bx, bw * 0.5 + 8, Math.max(bw * 0.5 + 8, sz.w - bw * 0.5 - 8));
-    by = clampNum(by, bh * 0.5 + 8, Math.max(bh * 0.5 + 8, sz.h - bh * 0.5 - 8));
+    var hx = rec ? (isFinite(rec.headX) ? rec.headX : rec.centerX) : sz.w * 0.5;
+    var topY = rec ? (isFinite(rec.top) ? rec.top : isFinite(rec.headY) ? rec.headY : rec.centerY - (rec.screenH || 140) * 0.5) : sz.h * 0.3;
+    var tw = state.tagW || 120;
+    var th = state.tagH || 40;
+    var bx = clampNum(hx, tw * 0.5 + 6, Math.max(tw * 0.5 + 6, sz.w - tw * 0.5 - 6));
+    var by = clampNum(topY - 10, th + 6, sz.h - 6); // by = 画字底边
+    if (Math.abs(bx - state.lastX) < 0.5 && Math.abs(by - state.lastY) < 0.5) return;
+    state.lastX = bx;
+    state.lastY = by;
     root.style.setProperty('--cc-bx', bx.toFixed(1) + 'px');
     root.style.setProperty('--cc-by', by.toFixed(1) + 'px');
   }
@@ -386,9 +417,9 @@
     if (typeof global.requestAnimationFrame !== 'function') return;
     var tick = function () {
       state.raf = 0;
-      if (!state.active || state.token !== token || !state.root) return;
+      if (!state.root || state.token !== token) return;
       var rec = project(state.actorKey);
-      if (rec) applySpotlight(rec, field, tier);
+      if (rec) placeTag(rec, field);
       state.raf = global.requestAnimationFrame(tick);
     };
     state.raf = global.requestAnimationFrame(tick);
@@ -532,14 +563,14 @@
         }
         release3d(restoreMs);
         if (tier !== 'mob') playSfx('cast_out', { gain: 0.7 });
-        if (state.raf && typeof global.cancelAnimationFrame === 'function') {
-          global.cancelAnimationFrame(state.raf);
-          state.raf = 0;
-        }
       } catch (e) {}
       later(function () {
         timing.restoreEndAt = nowMs();
         state.active = false;
+        if (state.raf && typeof global.cancelAnimationFrame === 'function') {
+          global.cancelAnimationFrame(state.raf);
+          state.raf = 0;
+        }
         hideRoot();
       }, restoreMs + 40, token);
     }, preMs - (nowMs() - t0), token);
@@ -547,61 +578,49 @@
     try {
       var root = ensureRoot(field);
       var n = state.nodes;
-      var dimOk = stage3dActive();
+      var live3d = stage3dActive();
       var elem = String(opts.elem || '');
 
-      var fxRoot = state.fx;
-      var roots = fxRoot ? [root, fxRoot] : [root];
-      for (var gi = 0; gi < roots.length; gi++) {
-        var rg = roots[gi];
-        rg.setAttribute('data-tier', tier);
-        rg.setAttribute('data-side', side === 'enemy' ? 'enemy' : 'player');
-        rg.setAttribute('data-elem', elem);
-        if (dimOk) rg.removeAttribute('data-nodim');
-        else rg.setAttribute('data-nodim', '1');
-      }
+      root.setAttribute('data-tier', tier);
+      root.setAttribute('data-side', side === 'enemy' ? 'enemy' : 'player');
+      root.setAttribute('data-elem', elem);
 
+      // 像素画字：一般/杂兵冰蓝、我方大招淡金、敌方粉红
+      var palKey = side === 'enemy' ? 'enemy' : (tier === 'ultimate' ? 'gold' : 'player');
+      var spec = PX_SPEC[tier];
       n.title.textContent = skillName;
-      n.title.setAttribute('data-text', skillName);
-      n.badge.textContent = ELEM_GLYPH[elem] || (side === 'enemy' ? '敌' : '术');
-      var sub = String(opts.subLabel || '').trim();
-      if (!sub) sub = tier === 'ultimate' ? 'ULTIMATE' : side === 'enemy' ? 'ENEMY ARTS' : 'CAST';
-      n.sub.textContent = sub;
-
-      for (var vi = 0; vi < roots.length; vi++) {
-        var st = roots[vi].style;
-        st.setProperty('--cc-a', (cfg.dim * 0.9).toFixed(3));
-        st.setProperty('--cc-dim-in', Math.round((tier === 'mob' ? 80 : tier === 'normal' ? 160 : 240) * scale) + 'ms');
-        st.setProperty('--cc-bar-in', Math.round(140 * scale) + 'ms');
-        st.setProperty('--cc-title-delay', Math.round((tier === 'mob' ? 20 : tier === 'normal' ? 80 : 180) * scale) + 'ms');
-        st.setProperty('--cc-title-in', Math.round((tier === 'mob' ? 100 : tier === 'normal' ? 220 : 320) * scale) + 'ms');
-        st.setProperty('--cc-plate-delay', Math.round((tier === 'normal' ? 160 : 300) * scale) + 'ms');
-        st.setProperty('--cc-plate-in', Math.round((tier === 'normal' ? 240 : 320) * scale) + 'ms');
-        st.setProperty('--cc-flash-delay', Math.round(preMs * 0.55) + 'ms');
-        st.setProperty('--cc-out', restoreMs + 'ms');
-        roots[vi].classList.remove('is-out');
-        roots[vi].classList.remove('is-in');
+      while (n.canvasSlot.firstChild) n.canvasSlot.removeChild(n.canvasSlot.firstChild);
+      var pc = renderPixelText(skillName, spec.px, palKey);
+      if (pc) {
+        pc.style.width = (pc.width * spec.scale) + 'px';
+        pc.style.height = (pc.height * spec.scale) + 'px';
+        n.canvasSlot.appendChild(pc);
+        state.tagW = pc.width * spec.scale;
+        state.tagH = pc.height * spec.scale;
       }
-      var rec = project(actorKey);
-      applySpotlight(rec, field, tier);
-      placeBanner(rec, field, tier, side);
+
+      var st = root.style;
+      st.setProperty('--cc-in', Math.round((tier === 'mob' ? 90 : tier === 'normal' ? 140 : 200) * scale) + 'ms');
+      st.setProperty('--cc-out', restoreMs + 'ms');
+      root.classList.remove('is-out');
+      root.classList.remove('is-in');
+      state.lastX = state.lastY = NaN;
+      placeTag(project(actorKey), field);
       // 重启动画（节点复用）：摘下再挂回，无需同步强制布局
-      for (var ai = 0; ai < roots.length; ai++) {
-        if (roots[ai].parentNode === field) field.removeChild(roots[ai]);
-        field.appendChild(roots[ai]);
-        roots[ai].setAttribute('data-active', '1');
-        roots[ai].classList.add('is-in');
-      }
+      if (root.parentNode === field) field.removeChild(root);
+      field.appendChild(root);
+      root.setAttribute('data-active', '1');
+      root.classList.add('is-in');
 
-      // 3D 推镜（mob 不推镜；reduced-motion 不推镜但仍压暗）
+      // 3D 推镜（mob 不推镜；去掉压暗：dim 恒为 0）
       var s3 = stage3d();
       state.used3d = false;
-      if (dimOk && tier !== 'mob' && s3 && typeof s3.castCinematic === 'function') {
+      if (live3d && tier !== 'mob' && !reduced && s3 && typeof s3.castCinematic === 'function') {
         try {
           s3.castCinematic({
             actorKey: actorKey,
-            strength: reduced ? 0 : cfg.strength,
-            dim: cfg.dim,
+            strength: cfg.strength,
+            dim: 0,
             inMs: inMs,
             holdMs: Math.max(0, preMs - inMs)
           });
@@ -612,7 +631,7 @@
       if (tier === 'ultimate') playSfx('cast_ult_in', { force: true });
       else if (tier === 'normal') playSfx('cast_in', { force: true });
 
-      if (dimOk) startTracking(field, tier, token);
+      if (live3d) startTracking(field, tier, token);
     } catch (e) {}
 
     return promise;

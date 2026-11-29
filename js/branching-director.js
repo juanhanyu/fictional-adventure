@@ -812,7 +812,7 @@
       bg: 'bg-img-study bg-study',
       loc: 'study',
       lines: [
-        { text: '午后的图书室很静。高窗漏进来的夏日光斑铺在木地板上，连浮尘都慢悠悠的。', loc: 'study', bg: 'bg-img-study bg-study', portraits: [] },
+        { text: '午后的图书室很静。高窗漏进来的光斑铺在木地板上，连浮尘都慢悠悠的。', loc: 'study', bg: 'bg-img-study bg-study', portraits: [] },
         duoLine(['sylvia', '希尔维亚', 'normal'], ['alice', '爱丽丝', 'normal'], 'alice', '……姐姐大人。又在看窗外吗？'),
         { text: '爱丽丝抱着一本厚图谱坐到光斑边缘，手指在裙摆侧面轻轻收拢又松开。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'shy', active: false }] },
         duoLine(['sylvia', '希尔维亚', 'normal'], ['alice', '爱丽丝', 'shy'], 'alice', '姐姐大人发呆的时候，眼睛里很安静。……到底在看什么呢？'),
@@ -867,12 +867,12 @@
               text: '引导她：「学会自己驾驭风向，不管飞多远都能重逢。」',
               do: function () {
                 shiftAxis('alice', 'independence', 2);
-                recordEcho({ charId: 'alice', speaker: '希尔维亚', quote: '风往哪边吹由你自己去听，终会在高处重逢。', context: '图书室夏荫', weight: 3 });
+                recordEcho({ charId: 'alice', speaker: '希尔维亚', quote: '以后的路往哪边走由你自己去选，终会在高处重逢。', context: '图书室夏荫', weight: 3 });
                 markVignetteDone('v_alice_shade');
               },
               lines: [
-                duoLine(['sylvia', '希尔维亚', 'smile'], ['alice', '爱丽丝', 'normal'], 'sylvia', '风往哪边吹由你自己去听。只要学会驾驭风，无论去哪儿终会在高处重逢。'),
-                duoLine(['sylvia', '希尔维亚', 'normal'], ['alice', '爱丽丝', 'happy'], 'alice', '……嗯。那我要把风学得比谁都稳。'),
+                duoLine(['sylvia', '希尔维亚', 'smile'], ['alice', '爱丽丝', 'normal'], 'sylvia', '风往哪边吹不用怕。等我们都学好魔法，无论去哪儿终会在高处重逢。'),
+                duoLine(['sylvia', '希尔维亚', 'normal'], ['alice', '爱丽丝', 'happy'], 'alice', '……嗯。那我要把魔法学得比谁都好。'),
                 { text: '她把那枚叶子端端正正夹进随身小本子里，眼底亮起一星清澈的光。', love: 'alice', loveD: 1, know: 'alice', knowD: 8, freeRoam: true }
               ]
             },
@@ -894,12 +894,12 @@
               do: function () {
                 launchVignetteFreeTalk('v_alice_shade', 'alice', '爱丽丝按住干叶书签，轻声问长大后风会不会把姐妹吹散', 'independence', [
                   duoLine(['sylvia', '希尔维亚', 'smile'], ['alice', '爱丽丝', 'happy'], 'alice', '……好。这枚干叶书签我夹好了，一言为定。'),
-                  { text: '夏荫随着日头缓缓横移，妹妹翻书的沙沙声陪我度过了整个下午。', love: 'alice', loveD: 1, know: 'alice', knowD: 8, freeRoam: true }
+                  { text: '树荫随着日头缓缓横移，妹妹翻书的沙沙声陪我度过了整个下午。', love: 'alice', loveD: 1, know: 'alice', knowD: 8, freeRoam: true }
                 ], {
                   markDone: true,
                   onBeforeFinish: function (res) {
                     if (!res || !res.echoSaved) {
-                      recordEcho({ charId: 'alice', speaker: '希尔维亚', quote: '风往哪边吹由你自己去听，终会在高处重逢。', context: '图书室夏荫', weight: 3 });
+                      recordEcho({ charId: 'alice', speaker: '希尔维亚', quote: '以后的路往哪边走由你自己去选，终会在高处重逢。', context: '图书室夏荫', weight: 3 });
                     }
                   }
                 });
@@ -971,7 +971,6 @@
               text: '把王都边防的异动暗记在心，约定三姐妹一起分担风雨',
               do: function () {
                 if (typeof flag === 'function') flag('heard_duke_border_worry', 1);
-                recordEcho({ charId: 'beatrice', speaker: '贝阿特丽丝', quote: '我要烧得够亮够稳，替你们把外头的风雨都挡在门外。', context: '练武场夜谈', weight: 3 });
                 markVignetteDone('v_beatrice_practice');
               },
               lines: [
@@ -1001,12 +1000,7 @@
                   duoLine(['sylvia', '希尔维亚', 'smile'], ['beatrice', '贝阿特丽丝', 'normal'], 'beatrice', '总之！有贝阿特丽丝大人在前面顶着，你和爱丽丝只管每天开开心心的就行！'),
                   { text: '夜风拂过木剑架，姐姐牵着我的手一道走回了灯火通明的长廊。', love: 'beatrice', loveD: 1, know: 'beatrice', knowD: 8, freeRoam: true }
                 ], {
-                  markDone: true,
-                  onBeforeFinish: function (res) {
-                    if (!res || !res.echoSaved) {
-                      recordEcho({ charId: 'beatrice', speaker: '贝阿特丽丝', quote: '我要烧得够亮够稳，替你们把外头的风雨都挡在门外。', context: '练武场夜谈', weight: 3 });
-                    }
-                  }
+                  markDone: true
                 });
               }
             }
@@ -1095,7 +1089,7 @@
               },
               lines: [
                 duoLine(['sylvia', '希尔维亚', 'normal'], ['noelle', '诺艾儿', 'serious'], 'sylvia', '这盒点心留给你和猫当下午茶吧，每天只睡四个小时迟早会垮的。'),
-                duoLine(['sylvia', '希尔维亚', 'normal'], ['noelle', '诺艾儿', 'serious'], 'noelle', '……维斯特利亚，说过别同情我。这盒点心我折算成下周期末重点勘误还你，一码归一码。'),
+                duoLine(['sylvia', '希尔维亚', 'normal'], ['noelle', '诺艾儿', 'serious'], 'noelle', '……希尔维亚，说过别同情我。这盒点心我折算成下一份重点笔记勘误还你，一码归一码。'),
                 { text: '她拿钢笔在左手背角落郑重添上一笔账目，才低头把点心碎屑分给了橘猫。', love: 'noelle', loveD: 1, know: 'noelle', knowD: 6, freeRoam: true }
               ]
             },
@@ -1172,11 +1166,11 @@
       bg: 'bg-img-flowerhouse bg-garden',
       loc: 'flowerhouse',
       lines: [
-        duoLine(['sylvia', '希尔维亚', 'normal'], ['aino', '艾诺', 'normal'], 'aino', '下学期我毕业回赫兰。花坊整修时，这盆花会搬去冰系教室窗台。你来试着覆一层冰膜。'),
-        { text: '她放慢动作在盆沿演示了一遍——魔力如薄纱般均匀垂落，盆底土层还留着清早有人悄悄铺过的冻土白霜。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'aino', slot: 'right', emo: 'normal', active: false }] },
+        duoLine(['sylvia', '希尔维亚', 'normal'], ['aino', '艾诺', 'normal'], 'aino', '下学期我毕业回赫兰。花坊整修时，这盆花会搬去冰系教室窗台。你来试着覆一层冰膜吧。'),
+        { text: '她放慢动作在盆沿演示了一遍——魔力如薄纱般均匀垂落，冰晶晶莹剔透无半点瑕疵。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'aino', slot: 'right', emo: 'normal', active: false }] },
         {
           speaker: '希尔维亚',
-          text: '（往日她只点出差错从不亲手演示——眼前这一遍，是离开前郑重的预演。）',
+          text: '（指出我差错的时候，都已经是往日了吗……）',
           choices: [
             {
               text: '屏息凝出均匀柔和的恒温冰膜，接下替她守护“冬天的孩子”之约',
@@ -1188,8 +1182,8 @@
               },
               lines: [
                 duoLine(['sylvia', '希尔维亚', 'smile'], ['aino', '艾诺', 'normal'], 'sylvia', '左下角我再补匀一点。等你在赫兰安顿好了，写信回来问我就行，保证冻不坏它。'),
-                duoLine(['sylvia', '希尔维亚', 'smile'], ['aino', '艾诺', 'smile'], 'aino', '……嗯。你的冰系够稳，交给你我放心。'),
-                { text: '艾诺在窗边陪着那层冰膜静静坐了一下午，临走前连背影都柔和了几分。', love: 'aino', loveD: 1, know: 'aino', knowD: 12, freeRoam: true }
+                duoLine(['sylvia', '希尔维亚', 'smile'], ['aino', '艾诺', 'smile'], 'aino', '……嗯。交给你我放心。'),
+                { text: '艾诺在花架边陪着那层冰膜静静坐了一下午，临走前连背影都柔和了几分。', love: 'aino', loveD: 1, know: 'aino', knowD: 12, freeRoam: true }
               ]
             },
             {
@@ -1280,10 +1274,8 @@
       loc: 'memorial',
       lines: [
         { text: '林梢滴下几颗残雨。夏洛特望向远处王都灰蒙蒙的城墙轮廓，握着折扇的指节微微收紧。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'sad', active: false }] },
-        duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'serious'], 'charlotte', '最近家里的外务管事忙得脚不沾地，连东郊几处庄园的私军轮值都换了生面孔……王都今年冬天的风向，让人心里烦得很。'),
+        duoLine(['sylvia', '希尔维亚', 'normal'], ['charlotte', '夏洛特', 'serious'], 'charlotte', '最近家里的外务管事忙得脚不沾地，连东郊几处庄园的私军轮值都换了生面孔……王都最近的风向，让人心里烦得很。'),
         {
-          speaker: '希尔维亚',
-          text: '（王后母族贝尔蒙家私军换防的细节从她话音里漏出一角。）',
           choices: [
             {
               text: '将东郊调防暗记于心，认真告诉她：「这棵树被照顾得很好，无关两家姓氏。」',
@@ -1362,7 +1354,7 @@
               text: '仔细询问使团领队提到的边境驿站盘查异动，提醒她路上留神',
               do: function () { unlockClue('belmont_troop_shift'); },
               lines: [
-                duoLine(['sylvia', '希尔维亚', 'serious'], ['helena', '海伦娜', 'normal'], 'sylvia', '往年秋冬季节驿站很少严查交换生车队。领队有说是哪边派来的人手吗？'),
+                duoLine(['sylvia', '希尔维亚', 'serious'], ['helena', '海伦娜', 'normal'], 'sylvia', '往年驿站很少严查交换生车队。领队有说是哪边派来的人手吗？'),
                 duoLine(['sylvia', '希尔维亚', 'serious'], ['helena', '海伦娜', 'normal'], 'helena', '听说是王都外务新换的巡防官，连外交文牒都要核验两遍呢。我会跟紧队伍小心的！'),
                 { goto: 'v_helena_corridor_r2' }
               ]
@@ -1387,7 +1379,7 @@
       bg: 'bg-img-auditorium bg-hall',
       loc: 'auditorium',
       lines: [
-        { text: '海伦娜眼里的暖灯重新亮了起来，从袖袋摸出一张折得整整齐齐的信纸推到我手边，角落画着三颗并排的小星星。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'helena', slot: 'right', emo: 'happy', active: false }] },
+        { text: '海伦娜眼里的暖灯重新亮了起来，从袖袋摸出一张折得整整齐齐的信纸递到我手里，角落画着三颗并排的小星星。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'helena', slot: 'right', emo: 'happy', active: false }] },
         duoLine(['sylvia', '希尔维亚', 'normal'], ['helena', '海伦娜', 'happy'], 'helena', '这是希里昂神殿的通讯地址！哪怕隔着好几座山，只要看到你的字迹，我就能立刻充满干劲！'),
         {
           speaker: '希尔维亚',
@@ -1444,13 +1436,11 @@
       bg: 'bg-img-cafeteria bg-hall',
       loc: 'cafeteria',
       lines: [
-        { text: '周末的食堂公共厨房飘满浓郁的藏红花与椰浆香气。阿琼系着粉红碎花围裙站在三口锅前忙得热火朝天。', loc: 'cafeteria', bg: 'bg-img-cafeteria bg-hall', portraits: [] },
+        { text: '周末的食堂公共厨房飘满浓郁的瓤红花与椰浆香气。阿琼系着粉红碎花围裙站在三口锅前忙得热火朝天。', loc: 'cafeteria', bg: 'bg-img-cafeteria bg-hall', portraits: [] },
         duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'happy'], 'ajun', '希尔维亚！来得正好！这锅甜汤帕亚萨刚收好汁，我还顺手把给我表叔回信的笔记整理好啦！'),
         { text: '他掏出随身小本子翻开——食谱底下赫然记着「维斯特利亚府银杏露、三代王室纹章银杯、东侧客房与夜巡换班时间」。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'happy', active: false }] },
-        duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'normal'], 'ajun', '表叔在使团随行当差，来信说想研究各地起居对药物适配的影响，连银杯纹章和客房朝向都问得可细啦！'),
+        duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'normal'], 'ajun', '表叔在使团随行当差，来信说想研究各地起居对药物适配的影响，连杯子样式和房间朝向都了解得可细啦！'),
         {
-          speaker: '希尔维亚',
-          text: '（研究药物适配，为什么会问到王室纹章银杯、客房朝向与夜巡换班？）',
           choices: [
             {
               text: '【暗流警觉】借翻看食谱细看那几条问题，追问是谁托他表叔打听这些细节',
@@ -1490,28 +1480,25 @@
       loc: 'cafeteria',
       lines: [
         { text: '锅里的甜汤咕嘟冒泡。阿琼握着短铅笔眨了眨眼，脸上全是毫无城府的坦率。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'normal', active: false }] },
-        duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'normal'], 'ajun', '那位礼宾官还问冬假使团去公爵府做客时走哪道侧门方便呢……希尔维亚，这里头该不会有什么忌讳吧？'),
+        duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'normal'], 'ajun', '对了，表叔还顺口问，冬假要是去府上做客，从哪边的门进出方便……这个我也一起写上吧？'),
         {
-          bgm: 'suspense',
-          speaker: '希尔维亚',
-          text: '（巴依使团冬假访府、旧纹章银杯、侧门与换班……有人正借使团之手拼凑公爵府的布防图！）',
+          text: '我舀了一勺甜汤，吹了吹，没有立刻回答。',
           choices: [
             {
-              text: '温和提醒阿琼划掉宅邸动线只寄食谱，将「巴依使团眼线」记入冰晶宫殿',
+              text: '笑着提醒阿琼：回信只写食谱就好，其余的不必多写',
               do: function () {
                 unlockClue('bayi_banquet_leak');
                 if (typeof S !== 'undefined' && S.stats) S.stats.mind = Math.min(100, (S.stats.mind || 15) + 2);
-                recordEcho({ charId: 'ajun', speaker: '希尔维亚', quote: '小本子上只留热乎的咖喱与甜汤方子就好，宅邸门径别往外写。', context: '公共厨房暗流', weight: 3 });
                 markVignetteDone('v_ajun_kitchen');
               },
               lines: [
-                duoLine(['sylvia', '希尔维亚', 'serious'], ['ajun', '阿琼', 'normal'], 'sylvia', '就像你祖母严守独门香料配比一样，各家宅院的门径换班也有规矩。回信只写甜汤就够了，其余划掉吧。'),
-                duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'happy'], 'ajun', '用祖传配方一比喻我就全明白啦！我这就擦干净！来来来，这罐红叶茶你带回寝室热着喝！'),
-                { text: '接过微烫的茶罐，我在意识深处将「使团礼宾官暗探公爵府」这一页彻底冰封铭记。', love: 'ajun', loveD: 1, know: 'ajun', knowD: 12, freeRoam: true }
+                duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'normal'], 'sylvia', '就像你祖母的独门香料配比一样，各家宅子也有各家的规矩。回信只写甜汤就够了，其余划掉吧。'),
+                duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'happy'], 'ajun', '用祖传配方一比喻我就全明白啦！我这就划掉！来来来，这罐红叶茶你带回寝室热着喝！'),
+                { text: '接过微烫的茶罐，我把那几行问话轻轻记在了心里。', love: 'ajun', loveD: 1, know: 'ajun', knowD: 12, freeRoam: true }
               ]
             },
             {
-              text: '不动声色收下他装好的甜汤与红叶茶，嘱咐他以后少替陌生官员传话',
+              text: '收下他装好的甜汤与红叶茶，随口嘱咐他以后少替不认识的人传话',
               do: function () {
                 recordEcho({ charId: 'ajun', speaker: '阿琼', quote: '人在异乡的时候，吃上一口热乎饭总能少想一点家。', context: '公共厨房聚餐', weight: 2 });
                 markVignetteDone('v_ajun_kitchen');
@@ -1519,24 +1506,16 @@
               lines: [
                 duoLine(['sylvia', '希尔维亚', 'normal'], ['ajun', '阿琼', 'happy'], 'sylvia', '陌生的官员托打听的事，敷衍过去就行。先把你这锅快熬干的帕亚萨盛出来吧。'),
                 duoLine(['sylvia', '希尔维亚', 'smile'], ['ajun', '阿琼', 'happy'], 'ajun', '好嘞！听朋友的准没错！记得趁热喝，冷风天千万别伤了胃啊！'),
-                { text: '浓郁的椰奶甜香驱散了深秋寒意，厨房外渐渐热闹起来。', love: 'ajun', loveD: 1, know: 'ajun', knowD: 8, freeRoam: true }
+                { text: '浓郁的椰奶甜香驱散了窗外的凉意，厨房外渐渐热闹起来。', love: 'ajun', loveD: 1, know: 'ajun', knowD: 8, freeRoam: true }
               ]
             },
             {
-              text: '✦【灵魂交谈】叮嘱阿琼涂掉侧门记录并锁定使团暗探线索（亲口立约）',
+              text: '✦【灵魂交谈】边喝甜汤边和阿琼聊聊回信该写些什么',
               do: function () {
                 unlockClue('bayi_banquet_leak');
-                launchVignetteFreeTalk('v_ajun_kitchen', 'ajun', '使团礼宾官借阿琼表叔打听公爵府冬假侧门与夜巡，请温和提醒单纯的阿琼涂掉宅邸记录', null, [
-                  duoLine(['sylvia', '希尔维亚', 'serious'], ['ajun', '阿琼', 'happy'], 'ajun', '懂啦懂啦！别人家的私密布局就像独门香料罐一样绝不外传，我这就把后面那几行涂黑！'),
-                  { text: '阿琼老老实实涂掉了宅邸细节，而那缕伸向公爵府的暗流已被我锁进心底。', love: 'ajun', loveD: 1, know: 'ajun', knowD: 12, freeRoam: true }
-                ], {
-                  markDone: true,
-                  onBeforeFinish: function (res) {
-                    if (!res || !res.echoSaved) {
-                      recordEcho({ charId: 'ajun', speaker: '希尔维亚', quote: '小本子上只留热乎的咖喱与甜汤方子就好，宅邸门径别往外写。', context: '公共厨房暗流', weight: 3 });
-                    }
-                  }
-                });
+                launchVignetteFreeTalk('v_ajun_kitchen', 'ajun', '阿琼在给使团随行的表叔写回信，信里被顺口问到冬假去府上做客时走哪道门；请轻松自然地建议他回信只写食谱，不点破、不渲染', null, [
+                  { love: 'ajun', loveD: 1, know: 'ajun', knowD: 12, freeRoam: true }
+                ], { markDone: true });
               }
             }
           ]

@@ -6383,7 +6383,7 @@
           ? explicitRingBonus
           : (!b.headless ? COMBAT_BALANCE_V32.ringAtkBonus.GOOD : 0))
       : 0;
-    if (effBeats === 0) fireCastCinematic(b, buildPlayerCastSpec(b, sk, null, 'mob'));
+    if (effBeats === 0) fireCastCinematic(b, buildPlayerCastSpec(b, sk, null, sk.id === 'sword_1_basic' ? 'mob' : 'normal'));
     _actionInProgress = true;
     _logBatchDepth += 1;
     try {

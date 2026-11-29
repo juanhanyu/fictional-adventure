@@ -23,9 +23,9 @@
 
   // 规格第 1 节：分级表
   var TIERS = {
-    mob:      { strength: 0.0,  dim: 0.22, preMs: 240, restoreMs: 140, inFrac: 0.0 },
-    normal:   { strength: 0.55, dim: 0.45, preMs: 520, restoreMs: 220, inFrac: 0.62 },
-    ultimate: { strength: 1.0,  dim: 0.62, preMs: 900, restoreMs: 320, inFrac: 0.70 }
+    mob:      { strength: 0.0,  dim: 0.22, preMs: 200, restoreMs: 120, inFrac: 0.0 },
+    normal:   { strength: 0.55, dim: 0.45, preMs: 440, restoreMs: 190, inFrac: 0.62 },
+    ultimate: { strength: 1.0,  dim: 0.62, preMs: 780, restoreMs: 280, inFrac: 0.70 }
   };
   var TIER_ORDER = ['mob', 'normal', 'ultimate'];
 
@@ -202,11 +202,10 @@
       }
       return 'normal';
     }
+    // 主角：普通攻击（sword_1_basic）套杂兵档，其余所有技能一律为技能档；盟友同为技能档；大招档只用于敌方
     if (side === 'ally') return 'normal';
     var info = skillInfo(ctx.skill);
-    var instant = info.beats === 0 || /^(sword_1_basic|move_afterimage)$/.test(info.id);
-    if (instant) return 'mob';
-    if (info.tier >= 3 || Number(ctx.ampTier) >= 3) return 'ultimate';
+    if (info.id === 'sword_1_basic' || String(ctx.skillId || '') === 'sword_1_basic') return 'mob';
     return 'normal';
   }
 
@@ -511,7 +510,7 @@
     // 连发降级：同一施法者 4 秒内再次施放同一技能降一级
     var repKey = actorKey + '|' + String(opts.skillId || skillName);
     var prev = state.recent[repKey];
-    if (typeof prev === 'number' && t0 - prev < REPEAT_WINDOW_MS) tier = degradeTier(tier);
+    if (side === 'enemy' && typeof prev === 'number' && t0 - prev < REPEAT_WINDOW_MS) tier = degradeTier(tier);
     state.recent[repKey] = t0;
     var keys = Object.keys(state.recent);
     if (keys.length > 48) {

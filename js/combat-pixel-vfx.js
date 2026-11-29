@@ -2352,6 +2352,23 @@
 
   function playEditionA(skillId, opts) {
     if (!hasEditionA()) return null;
+    const breakTarget = skillId === 'fx_weakness_break' && opts?.anchors?.to?.key;
+    if (breakTarget) {
+      // 击破叠层取结算当帧的命中点，并跟随实际绘制的受击姿态。
+      const points = getActorCanvasPoints(breakTarget, true);
+      if (points.projected) {
+        const { hit, anchor } = toLogicalPts(points);
+        opts = {
+          ...opts,
+          from: hit,
+          to: hit,
+          pos: { ...hit, groundY: anchor.y },
+          groundY: anchor.y,
+          targetGroundY: anchor.y,
+          anchors: { ...mkAnchors(null, null, breakTarget, 'hit'), includeDash: true },
+        };
+      }
+    }
     const resolved = _editionA.play(skillId, opts || {});
     _editionADirty = true;
     _editionAForceRender = true;
@@ -2569,6 +2586,7 @@
         const castCss = p3.cast || hitCss;
         const headCss = p3.head || hitCss;
         return {
+          projected: true,
           anchor: toBuf(anchorCss, anchorCss),
           cast: toBuf(castCss, hitCss),
           hit: toBuf(hitCss, anchorCss),

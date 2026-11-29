@@ -4010,7 +4010,7 @@
     }
 
     // 同一帧同一 key|kind 只读一次（结果缓存在 rec 上）
-    function readLiveAnchor(ck, key, kind) {
+    function readLiveAnchor(ck, key, kind, includeDash) {
       let r = _liveCache.get(ck);
       if (!r) {
         r = { x: 0, y: 0, ok: false, stamp: -1 };
@@ -4022,7 +4022,7 @@
         const cpv = getLiveHost();
         if (cpv) {
           let ok = false;
-          try { ok = !!cpv.getLiveAnchor(key, kind, 'logical', _rd); } catch (e) { ok = false; }
+          try { ok = !!cpv.getLiveAnchor(key, kind, 'logical', _rd, includeDash); } catch (e) { ok = false; }
           if (ok && Number.isFinite(_rd.x) && Number.isFinite(_rd.y)) {
             r.x = _rd.x;
             r.y = _rd.y;
@@ -4038,11 +4038,12 @@
       if (!A || !A.from || !A.from.key || !getLiveHost()) return null;
       const raw = rawOpts || {};
       const a = { n: 0, ck: [], key: [], kind: [], gx: [], gy: [], gv: [], a0x: [], a0y: [], a0ok: [], dx: [], dy: [] };
+      a.includeDash = A.includeDash === true;
       const add = (ref, gpt) => {
         if (!ref || !ref.key || a.n >= ANCHOR_MAX) return;
         const kind = ref.kind || 'hit';
         const hasG = !!(gpt && Number.isFinite(gpt.x) && Number.isFinite(gpt.y));
-        a.ck.push(ref.key + '|' + kind);
+        a.ck.push(ref.key + '|' + kind + (a.includeDash ? '|live' : ''));
         a.key.push(String(ref.key));
         a.kind.push(kind);
         a.gx.push(hasG ? gpt.x : 0);
@@ -4061,7 +4062,7 @@
       if (a.n < 1) return null;
       _readStamp++;
       for (let k = 0; k < a.n; k++) {
-        const r = readLiveAnchor(a.ck[k], a.key[k], a.kind[k]);
+        const r = readLiveAnchor(a.ck[k], a.key[k], a.kind[k], a.includeDash);
         if (!r.ok) continue;
         a.a0ok[k] = 1;
         a.a0x[k] = r.x;
@@ -4073,7 +4074,7 @@
 
     function refreshSessionAnchors(a) {
       for (let k = 0; k < a.n; k++) {
-        const r = readLiveAnchor(a.ck[k], a.key[k], a.kind[k]);
+        const r = readLiveAnchor(a.ck[k], a.key[k], a.kind[k], a.includeDash);
         if (!r.ok) continue; // 读不到：d 冻结在最后有效值
         if (!a.a0ok[k]) {
           a.a0ok[k] = 1;

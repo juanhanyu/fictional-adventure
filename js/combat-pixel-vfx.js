@@ -2332,57 +2332,26 @@
     return clamp(val / 13.5, 0.18, 0.88);
   }
 
-  // 两张 VFX 画布共用的镜头补偿：把"基准镜头"坐标系映射到当前 3D 镜头（单应矩阵，由 CombatStage3D 每帧算出）
-  let _vfxXformCss = 'none';
-  let _vfxRefHeld = false;
-  let _vfxIdleSince = 0;
-
-  // 特效起播：把当前相机快照为"作画基准镜头"并保持施法推镜姿态不动，直到画布空闲（见 tick 末尾 releaseVfxReference）
-  function holdVfxReference() {
-    _vfxIdleSince = 0;
-    const s3d = global.CombatStage3D;
-    if (s3d && typeof s3d.holdVfxReference === 'function' && typeof s3d.isActive === 'function' && s3d.isActive()) {
-      try { _vfxRefHeld = !!s3d.holdVfxReference() || _vfxRefHeld; } catch (e) {}
-    }
-  }
-
-  function releaseVfxReference() {
-    _vfxRefHeld = false;
-    _vfxIdleSince = 0;
-    const s3d = global.CombatStage3D;
-    if (s3d && typeof s3d.releaseVfxReference === 'function') {
-      try { s3d.releaseVfxReference(); } catch (e) {}
-    }
-    syncVfxCameraTransform();
-  }
-
-  function syncVfxCameraTransform() {
-    let css = 'none';
-    const s3d = global.CombatStage3D;
-    if (s3d && typeof s3d.getVfxCameraTransform === 'function' && typeof s3d.isActive === 'function' && s3d.isActive()) {
-      try {
-        const t = s3d.getVfxCameraTransform();
-        if (t && typeof t.matrix === 'string' && t.matrix) css = t.matrix;
-      } catch (e) {}
-    }
-    const els = [_canvas, _hdCanvas];
-    for (let i = 0; i < els.length; i++) {
-      const el = els[i];
-      if (!el || !el.style) continue;
-      if (el.__vfxXf !== css) {
-        el.__vfxXf = css;
-        el.style.transformOrigin = '0 0';
-        el.style.transform = css;
+  // playOpts.anchors：特效锚点身份 { from:{key,kind}, to:{key,kind}|null, targets:[{key,kind}] }，供 core 每帧位移贴住角色
+  function mkAnchors(fromKey, fromKind, toKey, toKind, targetKeys, targetKind) {
+    // 只有目标没有施法者的叠加特效（暴击星爆等）：from 与 to 同锚，保证 core 始终拿到非空 from
+    const a = {
+      from: fromKey ? { key: String(fromKey), kind: fromKind || 'hit' } : (toKey ? { key: String(toKey), kind: toKind || 'hit' } : null),
+      to: toKey ? { key: String(toKey), kind: toKind || 'hit' } : null,
+      targets: [],
+    };
+    if (Array.isArray(targetKeys)) {
+      for (let i = 0; i < targetKeys.length; i++) {
+        if (targetKeys[i]) a.targets.push({ key: String(targetKeys[i]), kind: targetKind || 'hit' });
       }
+    } else if (a.to) {
+      a.targets.push({ key: a.to.key, kind: a.to.kind });
     }
-    _vfxXformCss = css;
-    return css;
+    return a;
   }
 
   function playEditionA(skillId, opts) {
     if (!hasEditionA()) return null;
-    holdVfxReference();
-    syncVfxCameraTransform();
     const resolved = _editionA.play(skillId, opts || {});
     _editionADirty = true;
     _editionAForceRender = true;
@@ -2506,6 +2475,7 @@
     }
     const w = hasRealSize ? rect.width : 960;
     const h = hasRealSize ? rect.height : 440;
+    if (hasRealSize) noteAnchorField(rect.width, rect.height);
     // 软光栅像素缓冲严格对齐真实舞台纵横比（杜绝首战 320×137 拉伸畸变与坐标沉地）
     const { targetW, targetH } = computeTargetVfxBufSize(w, h);
 
@@ -2570,21 +2540,16 @@
     };
   }
 
-  // space: 'rest'（默认）= 静止基准镜头坐标系，VFX 画布以此作画并由 syncVfxCameraTransform 每帧映射到实时镜头，
-  // 推镜 / 聚焦 / 视差 / 震镜期间特效仍贴合 3D 角色；'live' = 当前镜头实时屏幕坐标（DOM 覆层 / 拍键环等使用）。
-  function getActorCanvasPoints(actorKey, includeDash, forceFresh, space) {
+  function getActorCanvasPoints(actorKey, includeDash, forceFresh) {
     ensureVfxCanvas(!!forceFresh);
     const s3d = global.CombatStage3D;
     if (s3d && typeof s3d.isActive === 'function' && s3d.isActive() && typeof s3d.projectActorPoints === 'function') {
-      const wantRest = space !== 'live';
-      const p3Live = s3d.projectActorPoints(actorKey, !!includeDash);
-      const p3 = (wantRest && p3Live)
-        ? (s3d.projectActorPoints(actorKey, !!includeDash, { space: 'rest' }) || p3Live)
-        : p3Live;
+      const p3 = s3d.projectActorPoints(actorKey, !!includeDash);
       if (p3 && p3.anchor && p3.hit) {
         const cachedRect = _cachedFieldRect && _cachedFieldRect.rect ? _cachedFieldRect.rect : null;
         const fieldW = Math.max(1, Number(p3.fieldW) || (cachedRect && cachedRect.width) || 960);
         const fieldH = Math.max(1, Number(p3.fieldH) || (cachedRect && cachedRect.height) || 440);
+        noteAnchorField(fieldW, fieldH);
         if (fieldW > 32 && fieldH > 32 && _bufW > 0 && _bufH > 0) {
           const exp = computeTargetVfxBufSize(fieldW, fieldH);
           if (Math.abs(_bufW - exp.targetW) >= 2 || Math.abs(_bufH - exp.targetH) >= 2) {
@@ -2608,11 +2573,10 @@
           cast: toBuf(castCss, hitCss),
           hit: toBuf(hitCss, anchorCss),
           head: toBuf(headCss, hitCss),
-          // 冲刺向量等屏幕度量始终取实时镜头记录（与 3D 角色位移换算一致）
-          screenX: Number.isFinite(p3Live.screenX) ? p3Live.screenX : anchorCss.x,
-          screenY: Number.isFinite(p3Live.screenY) ? p3Live.screenY : anchorCss.y,
-          screenW: Number.isFinite(p3Live.screenW) ? p3Live.screenW : 120,
-          screenH: Number.isFinite(p3Live.screenH) ? p3Live.screenH : 120,
+          screenX: Number.isFinite(p3.screenX) ? p3.screenX : anchorCss.x,
+          screenY: Number.isFinite(p3.screenY) ? p3.screenY : anchorCss.y,
+          screenW: Number.isFinite(p3.screenW) ? p3.screenW : 120,
+          screenH: Number.isFinite(p3.screenH) ? p3.screenH : 120,
           fieldW,
           fieldH,
         };
@@ -2667,7 +2631,7 @@
         fieldH: 440,
       };
     }
-    const pts = getActorCanvasPoints(key, false, false, 'live');
+    const pts = getActorCanvasPoints(key, false);
     const bw = _bufW || 320;
     const bh = _bufH || 160;
     const fieldW = (pts && Number.isFinite(pts.fieldW) && pts.fieldW > 0) ? pts.fieldW : 960;
@@ -2680,6 +2644,262 @@
       fieldW,
       fieldH,
     };
+  }
+
+  /* ==================== 实时锚点（Live Anchor）====================
+   * 特效实体登记时记录所属角色的锚点快照 _a0，每帧位移 d = live − _a0 后绘制（只改绘制偏移，不改实体自身坐标）。
+   * 推镜 / 聚焦 / 视差 / 震屏期间特效逐帧贴住 3D 角色；读不到锚点（未挂载 / 角色已移除）时 d 冻结在最后有效值。
+   * 内部统一以 field CSS px 记账（与 CombatStage3D.readActorAnchor 同源），绘制时再乘缓冲比例，缓冲重分辨率时不会跳变。 */
+  let _anchorFieldW = 0;
+  let _anchorFieldH = 0;
+  let _anchorStamp = 0;
+  const _anchorRecs = new Map();
+  const _laA = { x: 0, y: 0 };
+  const _laB = { x: 0, y: 0 };
+  const _anchorShift = { dx: 0, dy: 0 };
+  const NEAR_ANCHOR_KINDS = ['hit', 'anchor', 'head'];
+  const _nearRes = { ka: null, kinda: null, da: Infinity, kb: null, kindb: null, db: Infinity };
+
+  function noteAnchorField(w, h) {
+    if (w > 32 && h > 32) {
+      _anchorFieldW = w;
+      _anchorFieldH = h;
+    }
+  }
+
+  function anchorFieldW() {
+    if (_anchorFieldW > 32) return _anchorFieldW;
+    const r = _cachedFieldRect && _cachedFieldRect.rect;
+    return (r && r.width > 32) ? r.width : 960;
+  }
+
+  function anchorFieldH() {
+    if (_anchorFieldH > 32) return _anchorFieldH;
+    const r = _cachedFieldRect && _cachedFieldRect.rect;
+    return (r && r.height > 32) ? r.height : 440;
+  }
+
+  // 直接读取 3D 投影缓存（field CSS px）；3D 未挂载 / 角色不存在返回 false
+  function readAnchorCss(key, kind, includeDash, out) {
+    const s3d = global.CombatStage3D;
+    if (!s3d || typeof s3d.isActive !== 'function' || !s3d.isActive()) return false;
+    try {
+      if (typeof s3d.readActorAnchor === 'function') {
+        return !!s3d.readActorAnchor(key, kind, !!includeDash, out);
+      }
+      if (typeof s3d.projectActorPoints === 'function') {
+        const p3 = s3d.projectActorPoints(key, !!includeDash);
+        const pt = p3 ? (p3[kind] || (kind === 'feet' ? p3.anchor : null)) : null;
+        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+          out.x = pt.x;
+          out.y = pt.y;
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function bufClampX(x) {
+    const maxX = Math.max(12, (_bufW || 320) - 4);
+    return clamp(Number.isFinite(x) ? x : maxX * 0.5, 4, maxX);
+  }
+
+  function bufClampY(y) {
+    const maxY = Math.max(12, (_bufH || 160) - 4);
+    return clamp(Number.isFinite(y) ? y : maxY * 0.65, 4, maxY);
+  }
+
+  function logicalX(bx) {
+    const bw = _bufW || 320;
+    return Math.round(clamp((Number.isFinite(bx) ? bx : bw * 0.5) * (640 / bw), 8, 632) * 10) / 10;
+  }
+
+  function logicalY(by) {
+    const bh = _bufH || 160;
+    return Math.round(clamp((Number.isFinite(by) ? by : bh * 0.65) * (360 / bh), 8, 352) * 10) / 10;
+  }
+
+  /**
+   * 读取角色锚点实时位置（不分配对象）。
+   * key: 'player' | 'ally:<id>' | 'enemy:<idx>'；kind: 'hit' | 'cast' | 'feet' | 'anchor' | 'head'
+   * space: 'logical'（640×360，供 Edition A core）| 'buffer'（bufW×bufH，供 spawnFx 路径）
+   * 换算与 getActorCanvasPoints / toLogicalPts 完全一致；cast 在 logical 下沿用 lerp(hit, cast, 0.4)。
+   * includeDash 默认 false（与现有各调用点一致）。
+   */
+  function getLiveAnchor(key, kind, space, out, includeDash) {
+    if (!out) return false;
+    const k = key ? String(key) : 'player';
+    const kd = kind || 'hit';
+    const dash = !!includeDash;
+    const logical = space === 'logical';
+    const needHit = logical && kd === 'cast';
+    if (readAnchorCss(k, kd, dash, _laA) && (!needHit || readAnchorCss(k, 'hit', dash, _laB))) {
+      const bw = _bufW || 320;
+      const bh = _bufH || 160;
+      const scaleX = bw / anchorFieldW();
+      const scaleY = bh / anchorFieldH();
+      const bx = bufClampX(_laA.x * scaleX);
+      const by = bufClampY(_laA.y * scaleY);
+      if (!logical) {
+        out.x = bx;
+        out.y = by;
+        return true;
+      }
+      if (needHit) {
+        const hx = logicalX(bufClampX(_laB.x * scaleX));
+        out.x = Math.round(clamp(lerp(hx, logicalX(bx), 0.4), 8, 632) * 10) / 10;
+        out.y = logicalY(by);
+        return true;
+      }
+      out.x = logicalX(bx);
+      out.y = logicalY(by);
+      return true;
+    }
+    // 回退：现有 projectActorPoints 路径（含无 3D 时的数学桩）
+    const pts = getActorCanvasPoints(k, dash);
+    if (!pts) return false;
+    const field = kd === 'cast' ? 'cast' : (kd === 'head' ? 'head' : (kd === 'hit' ? 'hit' : 'anchor'));
+    if (!logical) {
+      const bp = pts[field];
+      if (!bp) return false;
+      out.x = bp.x;
+      out.y = bp.y;
+      return true;
+    }
+    const lp = toLogicalPts(pts)[field];
+    out.x = lp.x;
+    out.y = lp.y;
+    return true;
+  }
+
+  function getAnchorRec(key, kind) {
+    const id = key + '|' + kind;
+    let r = _anchorRecs.get(id);
+    if (!r) {
+      r = { key, kind, x: 0, y: 0, has: false, stamp: -1 };
+      _anchorRecs.set(id, r);
+    }
+    return r;
+  }
+
+  // 同一帧同一 key|kind 只读一次；读不到时保留最后有效值（冻结，不跳回 0）
+  function pollAnchorRec(r, stamp) {
+    if (r.stamp === stamp) return r.has;
+    r.stamp = stamp;
+    if (readAnchorCss(r.key, r.kind, false, _laA)) {
+      r.x = _laA.x;
+      r.y = _laA.y;
+      r.has = true;
+    }
+    return r.has;
+  }
+
+  // 在缓冲坐标 (bx, by) 附近找最近的两个角色锚点（hit / feet / head 三种取最近）
+  function findNearestAnchors(bx, by) {
+    const sx = (_bufW || 320) / anchorFieldW();
+    const sy = (_bufH || 160) / anchorFieldH();
+    _nearRes.ka = null; _nearRes.kinda = null; _nearRes.da = Infinity;
+    _nearRes.kb = null; _nearRes.kindb = null; _nearRes.db = Infinity;
+    for (const key of _actors.keys()) {
+      let bestD = Infinity;
+      let bestKind = null;
+      for (let ki = 0; ki < NEAR_ANCHOR_KINDS.length; ki++) {
+        const kind = NEAR_ANCHOR_KINDS[ki];
+        if (!readAnchorCss(key, kind, true, _laA)) break;
+        const ddx = _laA.x * sx - bx;
+        const ddy = _laA.y * sy - by;
+        const d = Math.sqrt(ddx * ddx + ddy * ddy);
+        if (d < bestD) { bestD = d; bestKind = kind; }
+      }
+      if (!bestKind) continue;
+      if (bestD < _nearRes.da) {
+        _nearRes.kb = _nearRes.ka; _nearRes.kindb = _nearRes.kinda; _nearRes.db = _nearRes.da;
+        _nearRes.ka = key; _nearRes.kinda = bestKind; _nearRes.da = bestD;
+      } else if (bestD < _nearRes.db) {
+        _nearRes.kb = key; _nearRes.kindb = bestKind; _nearRes.db = bestD;
+      }
+    }
+    return _nearRes.ka !== null;
+  }
+
+  function bindAnchorRec(key, kind) {
+    const r = getAnchorRec(key, kind);
+    r.stamp = -1;
+    return pollAnchorRec(r, _anchorStamp) ? r : null;
+  }
+
+  // 登记锚点绑定：a（主锚）+ 可选 b（次锚）与混合参数 t（位移 = lerp(d_a, d_b, t)）
+  function makeAnchorBinding(ka, kinda, kb, kindb, t) {
+    const a = bindAnchorRec(ka, kinda);
+    if (!a) return null;
+    const an = { a, a0x: a.x, a0y: a.y, b: null, b0x: 0, b0y: 0, t: 0, sdx: 0, sdy: 0 };
+    if (kb) {
+      const b = bindAnchorRec(kb, kindb);
+      if (b) {
+        an.b = b;
+        an.b0x = b.x;
+        an.b0y = b.y;
+        an.t = clamp(t, 0, 1);
+      }
+    }
+    return an;
+  }
+
+  // spawnFx 实体登记：贴地法阵 / 命中爆发 / 目标上空法阵归目标，施法法阵 / 起手光归施法者，连线中段按距离比例混合
+  function bindFxAnchor(entry, control) {
+    if (!entry || (control && control.noAnchor)) return;
+    if (!_actors.size) return;
+    const maxD = (_bufW || 320) * 0.28;
+    try {
+      if (control && control.anchorFrom && control.anchorTo) {
+        // 投射物：起点锚到施法者、终点锚到目标，位移随飞行进度 t 混合
+        let ka = null, kinda = null, kb = null, kindb = null;
+        if (findNearestAnchors(control.anchorFrom.x, control.anchorFrom.y) && _nearRes.da <= maxD * 1.6) {
+          ka = _nearRes.ka; kinda = _nearRes.kinda;
+        }
+        if (findNearestAnchors(control.anchorTo.x, control.anchorTo.y) && _nearRes.da <= maxD * 1.6) {
+          kb = _nearRes.ka; kindb = _nearRes.kinda;
+        }
+        if (ka && kb) entry.an = makeAnchorBinding(ka, kinda, kb, kindb, 0);
+        else if (ka || kb) entry.an = makeAnchorBinding(ka || kb, ka ? kinda : kindb, null, null, 0);
+        return;
+      }
+      if (!findNearestAnchors(entry.x, entry.y)) return;
+      if (_nearRes.kb && _nearRes.da > _nearRes.db * 0.62 && _nearRes.db <= (_bufW || 320) * 0.7) {
+        // 夹在两名角色之间的连线中段特效（丝带 / 光束）：按距离比例混合两端位移
+        entry.an = makeAnchorBinding(_nearRes.ka, _nearRes.kinda, _nearRes.kb, _nearRes.kindb, _nearRes.da / (_nearRes.da + _nearRes.db));
+      } else if (_nearRes.da <= maxD) {
+        entry.an = makeAnchorBinding(_nearRes.ka, _nearRes.kinda, null, null, 0);
+      }
+    } catch (e) {
+      entry.an = null;
+    }
+  }
+
+  // 计算实体本帧位移（缓冲 px），写入 _anchorShift；无有效锚点返回 false
+  function computeAnchorShift(an, stamp) {
+    if (!an || !pollAnchorRec(an.a, stamp)) return false;
+    let dx = an.a.x - an.a0x;
+    let dy = an.a.y - an.a0y;
+    if (an.b && pollAnchorRec(an.b, stamp)) {
+      dx += ((an.b.x - an.b0x) - dx) * an.t;
+      dy += ((an.b.y - an.b0y) - dy) * an.t;
+    }
+    _anchorShift.dx = dx * ((_bufW || 320) / anchorFieldW());
+    _anchorShift.dy = dy * ((_bufH || 160) / anchorFieldH());
+    return true;
+  }
+
+  // 镜头 / 角色在动时，像素缓冲特效需要比 30fps 节流更密地重绘才能逐帧贴住
+  function fxAnchorsMoved(stamp) {
+    for (let i = 0; i < _activeEffects.length; i++) {
+      const ent = _activeEffects[i];
+      const an = ent.an;
+      if (!an || !computeAnchorShift(an, stamp)) continue;
+      if (Math.abs(_anchorShift.dx - an.sdx) >= 0.3 || Math.abs(_anchorShift.dy - an.sdy) >= 0.3) return true;
+    }
+    return false;
   }
 
   function resolveVfxIdForTiming(skillOrMoveId, isEnemy) {
@@ -2910,8 +3130,9 @@
       onUpdate: control.onUpdate || null,
       onDone: control.onDone || null,
     };
+    entry.an = null;
+    bindFxAnchor(entry, control);
     _activeEffects.push(entry);
-    holdVfxReference();
     ensureLoopRunning();
     return entry;
   }
@@ -2949,10 +3170,13 @@
     return spawnFx(fxName, fxOpts, {
       stopAt: travelSec + 0.04,
       maxAgeMs: Math.round((travelSec + 0.35) * 1000),
+      anchorFrom: safeFrom,
+      anchorTo: safeTo,
       onUpdate(dt, entry) {
         const wallP = _slowMoScale < 0.99 ? 0 : (nowPerf() - entry.bornAt) / (travelSec * 1000);
         const p = clamp(Math.max(entry.elapsed / travelSec, wallP), 0, 1);
         const eased = EASE.outCubic(p);
+        if (entry.an) entry.an.t = eased;
         entry.inst.options.x = lerp(safeFrom.x, safeTo.x, eased);
         entry.inst.options.y = lerp(safeFrom.y, safeTo.y, eased);
         if (p >= 1 && !impacted) {
@@ -3449,6 +3673,7 @@
           targetGroundY: posObj.groundY,
           facing: 1,
           amp: ampTier,
+          anchors: mkAnchors(null, null, `enemy:${eIdx}`, 'hit'),
         });
       };
 
@@ -3462,6 +3687,7 @@
           facing: 1,
           amp: ampTier,
           oneMore: !!isOneMore,
+          anchors: mkAnchors(null, null, `enemy:${eIdx}`, 'hit'),
         });
       };
 
@@ -3477,6 +3703,7 @@
           facing: -1,
           amp: ampTier,
           shattered: !!shattered,
+          anchors: mkAnchors(`enemy:${eIdx}`, 'hit', null, null),
         });
       };
 
@@ -3670,6 +3897,11 @@
         groundY: pLog.anchor.y,
         targetGroundY: firstTargetLog.groundY,
         targets: targetLogList,
+        anchors: mkAnchors(
+          'player', 'cast',
+          `enemy:${firstTargetLog.enemyIdx}`, 'hit',
+          targetLogList.map(t => `enemy:${t.enemyIdx}`), 'hit'
+        ),
         facing: 1,
         amp: ampTier,
         ampTier,
@@ -4315,6 +4547,7 @@
               targetGroundY: freshTLog.anchor.y,
               facing: -1,
               amp: 1,
+              anchors: mkAnchors(null, null, targetActorKey, 'hit'),
             });
           }
           if (effBroken || effOneMore) {
@@ -4325,6 +4558,7 @@
               facing: -1,
               amp: 1,
               oneMore: effOneMore,
+              anchors: mkAnchors(null, null, targetActorKey, 'hit'),
             });
           }
         };
@@ -4339,6 +4573,7 @@
           const parryOpts = {
             pos: tPos,
             from: freshTLog.hit,
+            anchors: mkAnchors(targetActorKey, 'hit', null, null),
             groundY: freshTLog.anchor.y,
             side: 'player',
             facing: 1,
@@ -4350,6 +4585,7 @@
           playEditionA('fx_block_perfect', parryOpts);
           playEditionA('sword_riposte_flash', {
             from: freshTLog.cast,
+            anchors: mkAnchors(targetActorKey, 'cast', eKey, 'hit'),
             groundY: freshTLog.anchor.y,
             to: freshELog.hit,
             targetGroundY: freshELog.anchor.y,
@@ -4367,6 +4603,7 @@
           playEditionA('fx_status_micro', {
             pos: tPos,
             from: freshTLog.hit,
+            anchors: mkAnchors(targetActorKey, 'hit', null, null),
             groundY: freshTLog.anchor.y,
             side: 'player',
             facing: 1,
@@ -4389,6 +4626,7 @@
             playEditionA('fx_shield_hit', {
               pos: tPos,
               from: freshTLog.hit,
+              anchors: mkAnchors(targetActorKey, 'hit', null, null),
               groundY: freshTLog.anchor.y,
               side: 'player',
               facing: 1,
@@ -4412,6 +4650,7 @@
             const blkOpts = {
               pos: tPos,
               from: freshTLog.hit,
+              anchors: mkAnchors(targetActorKey, 'hit', null, null),
               groundY: freshTLog.anchor.y,
               side: 'player',
               facing: 1,
@@ -4431,6 +4670,7 @@
             playEditionA('fx_block_good', {
               pos: tPos,
               from: freshTLog.hit,
+              anchors: mkAnchors(targetActorKey, 'hit', null, null),
               groundY: freshTLog.anchor.y,
               side: 'player',
               facing: 1,
@@ -4440,6 +4680,7 @@
             playEditionA('fx_block_bad', {
               pos: tPos,
               from: freshTLog.hit,
+              anchors: mkAnchors(targetActorKey, 'hit', null, null),
               groundY: freshTLog.anchor.y,
               side: 'player',
               facing: 1,
@@ -4449,6 +4690,7 @@
             playEditionA('fx_shield_hit', {
               pos: tPos,
               from: freshTLog.hit,
+              anchors: mkAnchors(targetActorKey, 'hit', null, null),
               groundY: freshTLog.anchor.y,
               side: 'player',
               facing: 1,
@@ -4470,6 +4712,7 @@
           playEditionA('fx_block_great', {
             pos: tPos,
             from: freshTLog.hit,
+            anchors: mkAnchors(targetActorKey, 'hit', null, null),
             groundY: freshTLog.anchor.y,
             side: 'player',
             facing: 1,
@@ -4479,6 +4722,7 @@
             playEditionA('fx_shield_hit', {
               pos: tPos,
               from: freshTLog.hit,
+              anchors: mkAnchors(targetActorKey, 'hit', null, null),
               groundY: freshTLog.anchor.y,
               side: 'player',
               facing: 1,
@@ -4494,6 +4738,7 @@
           playEditionA('fx_block_good', {
             pos: tPos,
             from: freshTLog.hit,
+            anchors: mkAnchors(targetActorKey, 'hit', null, null),
             groundY: freshTLog.anchor.y,
             side: 'player',
             facing: 1,
@@ -4502,6 +4747,7 @@
           playEditionA('fx_block_bad', {
             pos: tPos,
             from: freshTLog.hit,
+            anchors: mkAnchors(targetActorKey, 'hit', null, null),
             groundY: freshTLog.anchor.y,
             side: 'player',
             facing: 1,
@@ -4511,6 +4757,7 @@
           playEditionA('fx_shield_hit', {
             pos: tPos,
             from: freshTLog.hit,
+            anchors: mkAnchors(targetActorKey, 'hit', null, null),
             groundY: freshTLog.anchor.y,
             side: 'player',
             facing: 1,
@@ -4758,6 +5005,7 @@
       const enemyPlayOpts = {
         from: eLog.cast,
         to: tLog.hit,
+        anchors: mkAnchors(eKey, 'cast', targetActorKey, 'hit'),
         groundY: eLog.anchor.y,
         targetGroundY: tLog.anchor.y,
         targets: [{ x: tLog.hit.x, y: tLog.hit.y, groundY: tLog.anchor.y }],
@@ -5341,6 +5589,7 @@
       playEditionA(allyVfxId, {
         from: rLog.cast,
         to: tLog.hit,
+        anchors: mkAnchors(rawAllyKey, 'cast', targetKey, 'hit'),
         groundY: rLog.anchor.y,
         targetGroundY: tLog.anchor.y,
         facing: 1,
@@ -5539,6 +5788,7 @@
       playEditionA('ally_reno_guard', {
         pos: { x: rLog.hit.x, y: rLog.hit.y, groundY: rLog.anchor.y },
         from: rLog.hit,
+        anchors: mkAnchors(actorKey, 'hit', null, null),
         groundY: rLog.anchor.y,
         facing: 1,
         onShake(px) { triggerTrauma(editionAShakeToTrauma(px)); },
@@ -5642,6 +5892,7 @@
             playEditionA('ally_reno_guard', {
               pos: { x: pLog.hit.x, y: pLog.hit.y, groundY: pLog.anchor.y },
               from: pLog.hit,
+              anchors: mkAnchors('player', 'hit', null, null),
               groundY: pLog.anchor.y,
               facing: 1,
               onShake(px) { triggerTrauma(editionAShakeToTrauma(px)); },
@@ -5655,6 +5906,7 @@
             playEditionA(vfxId, {
               from: rLog.cast,
               to: tLog.hit,
+              anchors: mkAnchors(actorKey, 'cast', primaryEnemyKey, 'hit'),
               groundY: rLog.anchor.y,
               targetGroundY: tLog.anchor.y,
               facing: 1,
@@ -5796,6 +6048,7 @@
       const pLog = toLogicalPts(pPts);
       playEditionA('eclipse_wand_toggle', {
         from: pLog.cast,
+        anchors: mkAnchors('player', 'cast', null, null),
         groundY: pLog.anchor.y,
         facing: 1,
         onShake(px) { triggerTrauma(editionAShakeToTrauma(px)); },
@@ -5833,6 +6086,7 @@
       });
       playEditionA('palace_time_stop', {
         from: pLog.cast,
+        anchors: mkAnchors('player', 'cast', null, null, alive.map(eIdx => `enemy:${eIdx}`), 'hit'),
         groundY: pLog.anchor.y,
         targets: targetLogs,
         facing: 1,
@@ -5855,6 +6109,7 @@
       playEditionA('support_aino_spear', {
         from: { x: clamp(tLog.hit.x - 160, 24, 580), y: 40 },
         to: tLog.hit,
+        anchors: mkAnchors(null, null, eKey, 'hit'),
         targetGroundY: tLog.anchor.y,
         facing: 1,
         onImpact() { triggerHitReaction(eKey, 18, true); },
@@ -5931,6 +6186,7 @@
               const firstT = targetsLog[0] || { x: tLog.hit.x, y: tLog.hit.y, groundY: tLog.anchor.y, enemyIdx: targetIdx };
               playEditionA(bondId, {
                 from: cLog.cast,
+                anchors: mkAnchors(actorKey, 'cast', `enemy:${firstT.enemyIdx}`, 'hit', alive.map(eIdx => `enemy:${eIdx}`), 'hit'),
                 groundY: cLog.anchor.y,
                 to: { x: firstT.x, y: firstT.y },
                 targetGroundY: firstT.groundY,
@@ -5947,6 +6203,7 @@
             } else if (cid === 'jilan' || cid === 'beatrice') {
               playEditionA(bondId, {
                 from: cLog.cast,
+                anchors: mkAnchors(actorKey, 'cast', targetKey, 'hit'),
                 groundY: cLog.anchor.y,
                 to: tLog.hit,
                 targetGroundY: tLog.anchor.y,
@@ -5960,6 +6217,7 @@
               playEditionA(bondId, {
                 pos: { x: pLog.hit.x, y: pLog.hit.y, groundY: pLog.anchor.y },
                 from: pLog.hit,
+                anchors: mkAnchors('player', 'hit', targetKey, 'hit'),
                 groundY: pLog.anchor.y,
                 to: tLog.hit,
                 targetGroundY: tLog.anchor.y,
@@ -6013,6 +6271,7 @@
       playEditionA(bondId, {
         pos: { x: pLog.hit.x, y: pLog.hit.y, groundY: pLog.anchor.y },
         from: pLog.hit,
+        anchors: mkAnchors('player', 'hit', null, null),
         groundY: pLog.anchor.y,
         facing: 1,
       });
@@ -6050,6 +6309,7 @@
       const pLog = toLogicalPts(pPts);
       playEditionA(targetVfx, {
         from: pLog.cast,
+        anchors: mkAnchors('player', 'cast', null, null),
         groundY: pLog.anchor.y,
         facing: 1,
         onShake(px) { triggerTrauma(editionAShakeToTrauma(px)); },
@@ -6092,6 +6352,7 @@
       playEditionA(`fx_block_${normGrade}`, {
         pos: posObj,
         from: aLog.hit,
+        anchors: mkAnchors(key, 'hit', null, null),
         groundY: aLog.anchor.y,
         side: isEnemy ? 'enemy' : 'player',
         facing,
@@ -6178,6 +6439,7 @@
         playOpts.groundY = fromLog.anchor.y;
         playOpts.to = toLog.hit;
         playOpts.targetGroundY = toLog.anchor.y;
+        playOpts.anchors = mkAnchors(fromKey, 'hit', toKey, 'hit');
         playOpts.facing = opts.facing != null ? opts.facing : 1;
       } else if (resolvedId === 'fx_wave_transition') {
         playOpts.facing = opts.facing != null ? opts.facing : 1;
@@ -6188,6 +6450,7 @@
         playOpts.groundY = fromLog.anchor.y;
         playOpts.to = toLog.hit;
         playOpts.targetGroundY = toLog.anchor.y;
+        playOpts.anchors = mkAnchors(String(opts.fromKey), 'cast', String(opts.toKey), 'hit');
         playOpts.facing = opts.facing != null ? opts.facing : (toLog.hit.x >= fromLog.hit.x ? 1 : -1);
       } else {
         const aLog = toLogicalPts(getActorCanvasPoints(actorKey, true));
@@ -6198,6 +6461,7 @@
         playOpts.groundY = aLog.anchor.y;
         playOpts.to = aLog.hit;
         playOpts.targetGroundY = aLog.anchor.y;
+        playOpts.anchors = mkAnchors(actorKey, 'hit', actorKey, 'hit');
         playOpts.side = opts.side || (isEnemy ? 'enemy' : 'player');
         playOpts.facing = opts.facing != null ? opts.facing : (isEnemy ? -1 : 1);
       }
@@ -6420,7 +6684,7 @@
     const rawElapsedSec = _lastRafTs > 0 ? Math.max(0.001, (now - _lastRafTs) / 1000) : 0.016;
     const realDt = clamp(rawElapsedSec, 0.001, 0.05);
     _lastRafTs = now;
-    syncVfxCameraTransform();
+    _anchorStamp += 1;
     const simDt = realDt * _hitStopScale * _slowMoScale;
     const isSlowMo = _slowMoScale < 0.99;
     const slowMoCompMs = isSlowMo ? Math.max(0, (realDt - simDt) * 1000) : 0;
@@ -6612,7 +6876,11 @@
     const PFX = global.PixelFX;
     if (_activeEffects.length > 0 && PFX && _frame && _ctx && _imgData) {
       const fxElapsedSinceDraw = _lastFxDrawTs > 0 ? (now - _lastFxDrawTs) : _fxIntervalMs;
-      if (fxElapsedSinceDraw >= _fxIntervalMs && now >= _deferFxDrawUntil && (nowPerf() - now) < 12) {
+      // 镜头 / 角色在动且未处于降频态时，放开 30fps 节流（>= 12ms 即重绘），让锚定特效逐帧贴住角色
+      const fxDrawGate = (_fxIntervalMs <= FX_BASE_INTERVAL_MS && fxElapsedSinceDraw >= 12 && fxAnchorsMoved(_anchorStamp))
+        ? 12
+        : _fxIntervalMs;
+      if (fxElapsedSinceDraw >= fxDrawGate && now >= _deferFxDrawUntil && (nowPerf() - now) < 12) {
         const fxDt = clamp(fxElapsedSinceDraw / 1000, 0.008, 0.05) * _hitStopScale * _slowMoScale;
         const fxSlowCompMs = isSlowMo ? Math.max(0, fxElapsedSinceDraw - fxDt * 1000) : 0;
         _lastFxDrawTs = now;
@@ -6671,12 +6939,27 @@
               PFX.clearFrame(_frame);
               drewMainFrame = true;
             }
+            // 锚点位移：绘制期临时偏移 options.x/y，绘后还原（不改写实体自身坐标与 onUpdate 积分）
+            const opt = ent.inst.options;
+            let ox = 0;
+            let oy = 0;
+            const shifted = !!(opt && ent.an && computeAnchorShift(ent.an, _anchorStamp));
+            if (shifted) {
+              ent.an.sdx = _anchorShift.dx;
+              ent.an.sdy = _anchorShift.dy;
+              ox = opt.x;
+              oy = opt.y;
+              opt.x = ox + _anchorShift.dx;
+              opt.y = oy + _anchorShift.dy;
+            }
             ent.inst.draw(_frame, 'back');
             if (oi > 0 && (nowPerf() - fxStart) > FX_FRAME_BUDGET_MS) {
               budgetHit = true;
+              if (shifted) { opt.x = ox; opt.y = oy; }
               break;
             }
             ent.inst.draw(_frame, 'front');
+            if (shifted) { opt.x = ox; opt.y = oy; }
           }
 
           if (drewMainFrame) {
@@ -6703,8 +6986,16 @@
             const sc = ent.scale || prof.defaultScale || 0.5;
             const dstW = Math.max(8, Math.round(prof.w * sc));
             const dstH = Math.max(8, Math.round(prof.h * sc));
-            const dstX = Math.round(ent.x - prof.pivotX * sc);
-            const dstY = Math.round(ent.y - prof.pivotY * sc);
+            let anDx = 0;
+            let anDy = 0;
+            if (ent.an && computeAnchorShift(ent.an, _anchorStamp)) {
+              anDx = _anchorShift.dx;
+              anDy = _anchorShift.dy;
+              ent.an.sdx = anDx;
+              ent.an.sdy = anDy;
+            }
+            const dstX = Math.round(ent.x + anDx - prof.pivotX * sc);
+            const dstY = Math.round(ent.y + anDy - prof.pivotY * sc);
             _ctx.imageSmoothingEnabled = false;
             _ctx.drawImage(_subFxCanvas, 0, 0, prof.w, prof.h, dstX, dstY, dstW, dstH);
           }
@@ -6760,22 +7051,6 @@
       }
     }
 
-    // 3.6) 画布持续空闲 350ms 后释放基准镜头（同时放开施法推镜保持，镜头此时才允许回位）
-    if (_vfxRefHeld) {
-      const busy =
-        _activeEffects.length > 0 ||
-        _scheduled.length > 0 ||
-        _editionADirty ||
-        !!(_editionA && _editionA.isActive());
-      if (busy) {
-        _vfxIdleSince = 0;
-      } else if (!_vfxIdleSince) {
-        _vfxIdleSince = now;
-      } else if (now - _vfxIdleSince >= 350) {
-        releaseVfxReference();
-      }
-    }
-
     } finally {
       _inTick = false;
       if (isEnabled() && !_rafId && (gen === undefined || gen === _rafGen)) {
@@ -6790,7 +7065,7 @@
 
   /* -------------------- 清理重置 -------------------- */
   function clearEffects() {
-    releaseVfxReference();
+    _anchorRecs.clear();
     _playerActionGen += 1;
     _enemyActionEpoch += 1;
     _enemyActionGen.clear();
@@ -7132,6 +7407,7 @@
     setSlowMoScale,
     getSlowMoScale,
     getActorScreenPoint,
+    getLiveAnchor,
     resolveVfxPeakMs,
     triggerHitStop,
     triggerTrauma,

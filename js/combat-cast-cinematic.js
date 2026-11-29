@@ -19,6 +19,7 @@
   var PREF_KEY = 'combat_cast_cinematic';
   var REPEAT_WINDOW_MS = 4000;
   var ROOT_CLASS = 'cb-cast-cine';
+  var FX_CLASS = 'cb-cast-cine-fx'; // 压暗/聚光层：独立挂载点，z7（3D 画布之上、VFX 画布之下）
 
   // 规格第 1 节：分级表
   var TIERS = {
@@ -44,6 +45,7 @@
     raf: 0,
     used3d: false,
     root: null,
+    fx: null,
     nodes: null,
     actorKey: null,
     lastX: NaN,
@@ -223,16 +225,24 @@
   }
 
   function ensureRoot(field) {
-    if (state.root && state.root.parentNode === field && state.root.isConnected !== false) return state.root;
-    if (state.root && state.root.parentNode) state.root.parentNode.removeChild(state.root);
-    var existing = field.querySelector ? field.querySelector(':scope > .' + ROOT_CLASS) : null;
-    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+    if (
+      state.root && state.root.parentNode === field && state.root.isConnected !== false &&
+      state.fx && state.fx.parentNode === field
+    ) return state.root;
+    removeRoot();
+    var stale = field.querySelectorAll ? field.querySelectorAll(':scope > .' + ROOT_CLASS) : [];
+    for (var si = 0; si < stale.length; si++) {
+      if (stale[si].parentNode) stale[si].parentNode.removeChild(stale[si]);
+    }
 
     var root = mkEl('div', ROOT_CLASS);
     root.setAttribute('aria-hidden', 'true');
+    // 压暗 + 聚光洞 + 光晕：与艺术字/像素条分开挂载，层级 z7，使 VFX 画布（z8/9）不被压暗遮罩盖住
+    var fx = mkEl('div', ROOT_CLASS + ' ' + FX_CLASS);
+    fx.setAttribute('aria-hidden', 'true');
     var n = {};
-    n.dim = mkEl('div', 'cc-dim', root);
-    var halo = mkEl('div', 'cc-halo', root);
+    n.dim = mkEl('div', 'cc-dim', fx);
+    var halo = mkEl('div', 'cc-halo', fx);
     n.halo = halo;
     mkEl('i', '', halo);
     n.barTop = mkEl('div', 'cc-bar cc-bar-top', root);
@@ -249,8 +259,10 @@
     n.scan = mkEl('i', 'cc-scan', n.plate);
     n.dots = mkEl('div', 'cc-dots', n.banner);
     for (var i = 0; i < DOT_COUNT; i++) mkEl('i', '', n.dots);
+    field.appendChild(fx);
     field.appendChild(root);
     state.root = root;
+    state.fx = fx;
     state.nodes = n;
     return root;
   }
@@ -261,12 +273,21 @@
     r.classList.remove('is-in');
     r.classList.remove('is-out');
     r.removeAttribute('data-active');
+    var f = state.fx;
+    if (f) {
+      f.classList.remove('is-in');
+      f.classList.remove('is-out');
+      f.removeAttribute('data-active');
+    }
   }
 
   function removeRoot() {
     var r = state.root;
     if (r && r.parentNode) r.parentNode.removeChild(r);
+    var f = state.fx;
+    if (f && f.parentNode) f.parentNode.removeChild(f);
     state.root = null;
+    state.fx = null;
     state.nodes = null;
   }
 
@@ -312,12 +333,20 @@
     state.lastX = cx;
     state.lastY = cy;
     state.lastR = R;
-    var st = root.style;
-    st.setProperty('--cc-x', cx.toFixed(1) + 'px');
-    st.setProperty('--cc-y', cy.toFixed(1) + 'px');
-    st.setProperty('--cc-r0', (R * 0.55).toFixed(1) + 'px');
-    st.setProperty('--cc-r1', (R * 1.2).toFixed(1) + 'px');
-    st.setProperty('--cc-halo-s', (R / 200).toFixed(3));
+    var vx = cx.toFixed(1) + 'px';
+    var vy = cy.toFixed(1) + 'px';
+    var vr0 = (R * 0.55).toFixed(1) + 'px';
+    var vr1 = (R * 1.2).toFixed(1) + 'px';
+    var vhs = (R / 200).toFixed(3);
+    var targets = state.fx ? [root, state.fx] : [root];
+    for (var ti = 0; ti < targets.length; ti++) {
+      var st = targets[ti].style;
+      st.setProperty('--cc-x', vx);
+      st.setProperty('--cc-y', vy);
+      st.setProperty('--cc-r0', vr0);
+      st.setProperty('--cc-r1', vr1);
+      st.setProperty('--cc-halo-s', vhs);
+    }
   }
 
   function estimateBanner(tier, text, vw) {
@@ -495,10 +524,11 @@
         try { resolve(); } catch (e) {}
       }
       try {
-        var r = state.root;
-        if (r) {
-          r.classList.remove('is-in');
-          r.classList.add('is-out');
+        var rs = state.fx ? [state.root, state.fx] : [state.root];
+        for (var ri = 0; ri < rs.length; ri++) {
+          if (!rs[ri]) continue;
+          rs[ri].classList.remove('is-in');
+          rs[ri].classList.add('is-out');
         }
         release3d(restoreMs);
         if (tier !== 'mob') playSfx('cast_out', { gain: 0.7 });
@@ -520,11 +550,16 @@
       var dimOk = stage3dActive();
       var elem = String(opts.elem || '');
 
-      root.setAttribute('data-tier', tier);
-      root.setAttribute('data-side', side === 'enemy' ? 'enemy' : 'player');
-      root.setAttribute('data-elem', elem);
-      if (dimOk) root.removeAttribute('data-nodim');
-      else root.setAttribute('data-nodim', '1');
+      var fxRoot = state.fx;
+      var roots = fxRoot ? [root, fxRoot] : [root];
+      for (var gi = 0; gi < roots.length; gi++) {
+        var rg = roots[gi];
+        rg.setAttribute('data-tier', tier);
+        rg.setAttribute('data-side', side === 'enemy' ? 'enemy' : 'player');
+        rg.setAttribute('data-elem', elem);
+        if (dimOk) rg.removeAttribute('data-nodim');
+        else rg.setAttribute('data-nodim', '1');
+      }
 
       n.title.textContent = skillName;
       n.title.setAttribute('data-text', skillName);
@@ -533,27 +568,30 @@
       if (!sub) sub = tier === 'ultimate' ? 'ULTIMATE' : side === 'enemy' ? 'ENEMY ARTS' : 'CAST';
       n.sub.textContent = sub;
 
-      var st = root.style;
-      st.setProperty('--cc-a', (cfg.dim * 0.9).toFixed(3));
-      st.setProperty('--cc-dim-in', Math.round((tier === 'mob' ? 80 : tier === 'normal' ? 160 : 240) * scale) + 'ms');
-      st.setProperty('--cc-bar-in', Math.round(140 * scale) + 'ms');
-      st.setProperty('--cc-title-delay', Math.round((tier === 'mob' ? 20 : tier === 'normal' ? 80 : 180) * scale) + 'ms');
-      st.setProperty('--cc-title-in', Math.round((tier === 'mob' ? 100 : tier === 'normal' ? 220 : 320) * scale) + 'ms');
-      st.setProperty('--cc-plate-delay', Math.round((tier === 'normal' ? 160 : 300) * scale) + 'ms');
-      st.setProperty('--cc-plate-in', Math.round((tier === 'normal' ? 240 : 320) * scale) + 'ms');
-      st.setProperty('--cc-flash-delay', Math.round(preMs * 0.55) + 'ms');
-      st.setProperty('--cc-out', restoreMs + 'ms');
-
-      root.classList.remove('is-out');
-      root.classList.remove('is-in');
+      for (var vi = 0; vi < roots.length; vi++) {
+        var st = roots[vi].style;
+        st.setProperty('--cc-a', (cfg.dim * 0.9).toFixed(3));
+        st.setProperty('--cc-dim-in', Math.round((tier === 'mob' ? 80 : tier === 'normal' ? 160 : 240) * scale) + 'ms');
+        st.setProperty('--cc-bar-in', Math.round(140 * scale) + 'ms');
+        st.setProperty('--cc-title-delay', Math.round((tier === 'mob' ? 20 : tier === 'normal' ? 80 : 180) * scale) + 'ms');
+        st.setProperty('--cc-title-in', Math.round((tier === 'mob' ? 100 : tier === 'normal' ? 220 : 320) * scale) + 'ms');
+        st.setProperty('--cc-plate-delay', Math.round((tier === 'normal' ? 160 : 300) * scale) + 'ms');
+        st.setProperty('--cc-plate-in', Math.round((tier === 'normal' ? 240 : 320) * scale) + 'ms');
+        st.setProperty('--cc-flash-delay', Math.round(preMs * 0.55) + 'ms');
+        st.setProperty('--cc-out', restoreMs + 'ms');
+        roots[vi].classList.remove('is-out');
+        roots[vi].classList.remove('is-in');
+      }
       var rec = project(actorKey);
       applySpotlight(rec, field, tier);
       placeBanner(rec, field, tier, side);
       // 重启动画（节点复用）：摘下再挂回，无需同步强制布局
-      if (root.parentNode === field) field.removeChild(root);
-      field.appendChild(root);
-      root.setAttribute('data-active', '1');
-      root.classList.add('is-in');
+      for (var ai = 0; ai < roots.length; ai++) {
+        if (roots[ai].parentNode === field) field.removeChild(roots[ai]);
+        field.appendChild(roots[ai]);
+        roots[ai].setAttribute('data-active', '1');
+        roots[ai].classList.add('is-in');
+      }
 
       // 3D 推镜（mob 不推镜；reduced-motion 不推镜但仍压暗）
       var s3 = stage3d();
@@ -610,6 +648,7 @@
     __test: {
       forceVisible: function (on) { state.forceVisible = !!on; },
       getRoot: function () { return state.root; },
+      getFxRoot: function () { return state.fx; },
       resetRecent: function () { state.recent = {}; },
       removeRoot: removeRoot
     }

@@ -6,7 +6,8 @@
    - 雪瓷冰白 + 皇家蓝 #1658eb + 冰青 #7fe3ff + 淡金 #e9cf8a；敌方施法走红紫 #c8325a → #7a3cff
    - 像素 UI 只用直角 / 阶梯切角，严禁圆角，严禁圆框套圆框
    - 动画只动 transform / opacity（光扫为小面积 background-position 例外）
-   - 挂载在 .cb-arena-field 内，z-index 20：高于 3D 画布 / 像素 VFX，低于 #cb-callout-layer(25)
+   - 挂载在 .cb-arena-field 内，分两个容器：艺术字 + 像素条（.cb-cast-cine）z-index 20，高于 3D 画布 / 像素 VFX，低于 #cb-callout-layer(25)；
+     压暗 + 聚光洞 + 光晕（.cb-cast-cine.cb-cast-cine-fx）z-index 7，位于 3D 画布(z4) 之上、像素 VFX 画布(z8) / Edition-A 画布(z9) 之下，特效不被压暗遮罩盖住
    ========================================================================= */
 
 .cb-cast-cine {
@@ -68,6 +69,11 @@
 .cb-cast-cine[data-active="1"] {
   visibility: visible;
   opacity: 1;
+}
+
+/* 压暗 / 聚光层独立挂载点：3D 画布之上、VFX 画布之下（与 .cb-cast-cine 共用变量 / 状态属性） */
+.cb-cast-cine.cb-cast-cine-fx {
+  z-index: 7;
 }
 
 .cb-cast-cine[data-side="enemy"] {

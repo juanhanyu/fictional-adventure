@@ -1428,34 +1428,6 @@ function createCombatStage3D() {
   let castCine = null; // cast cinematic override layer (null when inactive)
   let presetExposure = null; // authoritative biome/mood exposure (what renderer must return to after a cast)
   let _castProbeCam = null; // lazily created probe camera for in-frame weight search
-  // VFX camera compensation: 2D VFX canvases author their coordinates in "rest camera" space (base
-  // framing, no cast push / focus / parallax / breathing / shake). Every frame a homography rest -> live
-  // is derived so the canvases follow the real camera instead of freezing at the launch-time framing.
-  // Reference pose is FROZEN to the live camera the moment a 2D VFX starts and released once the VFX canvas
-  // has been idle for a while; while frozen the cast-cinematic camera pose is also held (castCamHold) so the
-  // camera stays (almost) still under the effects and the rest->live homography only fits tiny residuals.
-  let _vfxRefFrozen = false;
-  let _vfxRefFrozenAt = 0;
-  let castCamHold = null; // { actorKey, target, strength, w, cur, t, locked, phase, ot, w0 }
-  const CAST_HOLD_GRACE_MS = 320; // wait this long after release for a VFX to claim the hold
-  const CAST_HOLD_MAX_MS = 9000; // failsafe
-  const CAST_HOLD_OUT_MS = 320;
-  let _projCamOverride = null; // when set, projectWorldToField/buildProjectionRecord project with this camera
-  let _restCam = null;
-  let _vfxWp = null;
-  const _vfxXform = {
-    matrix: 'none',
-    identity: true,
-    h: [1, 0, 0, 0, 1, 0, 0, 0, 1],
-    fieldW: 0,
-    fieldH: 0,
-    rev: 0,
-  };
-  const _vfxHAta = new Float64Array(64);
-  const _vfxHAtb = new Float64Array(8);
-  const _vfxSrcPts = [];
-  const _vfxDstPts = [];
-  const _vfxWts = [];
 
   // Reusable scratch math objects (allocated lazily on mount to keep Node/jsdom clean)
   let _v0 = null;
@@ -2637,7 +2609,6 @@ function createCombatStage3D() {
     if (!camera || !camState) return;
 
     const castW = stepCastCinematic(realDtSec * 1000);
-    const holdW = stepCastCamHold(realDtSec * 1000);
 
     const ptrAlpha = 1 - Math.exp(-6.5 * realDtSec);
     camState.pointerX = lerp(camState.pointerX, camState.pointerTargetX, ptrAlpha);
@@ -2713,10 +2684,7 @@ function createCombatStage3D() {
 
     // Cast cinematic override: blended AFTER the anti-clip clamp / minSafeFov so the push-in may
     // exceed maxZoom; damping, shake and focus logic below/above stay untouched.
-    if (castCamHold && holdW > 0.0005) {
-      // held push: camera pose stays under the playing VFX (weight latched at release)
-      goalFov = applyCastOverrideToGoal(castCamHold.target, castCamHold.strength, holdW, goalFov);
-    } else if (castCine && castW > 0.0005 && castCine.strength > 0.001) {
+    if (castCine && castW > 0.0005 && castCine.strength > 0.001) {
       const tgt = castCine.target;
       // Largest weight that keeps every living actor fully in frame (>=3% margin); the cap drops
       // instantly (safety) and recovers smoothly so the push never pops.
@@ -2731,7 +2699,7 @@ function createCombatStage3D() {
     applyCastCinematicEnvironment(castW);
 
     const alpha =
-      1 - Math.exp(-camState.damping * (1 + CAST_CINE_DAMPING_BOOST * Math.max(castW, holdW)) * realDtSec);
+      1 - Math.exp(-camState.damping * (1 + CAST_CINE_DAMPING_BOOST * castW) * realDtSec);
     camState.curPos.lerp(_goalPos, alpha);
     camState.curLookAt.lerp(_goalLook, alpha);
     camState.curFov = lerp(camState.curFov, goalFov, alpha);
@@ -2862,7 +2830,7 @@ function createCombatStage3D() {
       ? r.fRect
       : { left: fieldOffX, top: fieldOffY, width: fieldW, height: fieldH };
 
-    _v4.copy(worldVec).project(_projCamOverride || camera);
+    _v4.copy(worldVec).project(camera);
     // Exact conversion: 3D canvas viewport CSS coords -> .cb-arena-field local CSS coords
     const vx = cRect.left + (_v4.x * 0.5 + 0.5) * cRect.width;
     const vy = cRect.top + (-_v4.y * 0.5 + 0.5) * cRect.height;
@@ -2915,7 +2883,7 @@ function createCombatStage3D() {
 
     getActorPixelWorldPos(actor, hitPx[0], hitPx[1], useBasePos, _v0);
     const pHit = projectWorldToField(_v0, r, _pjHit);
-    const depthZ = _v3.subVectors(_v0, (_projCamOverride || camera).position).dot(_camFwd);
+    const depthZ = _v3.subVectors(_v0, camera.position).dot(_camFwd);
 
     getActorPixelWorldPos(actor, headPx[0], Math.min(headPx[1], bb.minY), useBasePos, _v0);
     const pHead = projectWorldToField(_v0, r, _pjHead);
@@ -3024,392 +2992,6 @@ function createCombatStage3D() {
       a.pxPerUnit = clamp(baseRec.pxPerUnit || 112, 36, 360);
       projCacheBase.set(a.key, baseRec);
       projCacheLive.set(a.key, liveRec);
-    }
-    updateVfxCameraTransform(rects);
-    applyVfxXformToCanvases();
-  }
-
-  // Write the rest->live matrix straight onto the two VFX canvases in the SAME frame the camera was
-  // updated + rendered (no dependency on the VFX module's own rAF tick, which would lag one frame).
-  let _vfxCanvasPair = null;
-  function applyVfxXformToCanvases() {
-    if (!fieldEl || !fieldEl.isConnected) return;
-    let pair = _vfxCanvasPair;
-    if (!pair || !pair[0] || !pair[1] || !pair[0].isConnected || !pair[1].isConnected || pair[0].parentNode !== fieldEl) {
-      const a = fieldEl.querySelector('#cb-pixel-vfx-canvas');
-      const b = fieldEl.querySelector('#cb-vfx-edition-a-canvas');
-      pair = _vfxCanvasPair = [a, b];
-    }
-    const css = _vfxXform.matrix;
-    for (let i = 0; i < 2; i++) {
-      const el = pair[i];
-      if (!el || !el.style) continue;
-      if (el.__vfxXf !== css) {
-        el.__vfxXf = css;
-        el.style.transformOrigin = '0 0';
-        el.style.transform = css;
-      }
-    }
-  }
-
-  /* ---------------- VFX camera compensation (rest-space -> live-camera homography) ---------------- */
-
-  function syncRestCamera() {
-    if (!camera) return null;
-    if (!_restCam) _restCam = new THREE.PerspectiveCamera();
-    const rc = _restCam;
-    if (_vfxRefFrozen) {
-      // frozen reference pose: only the projection (aspect) follows viewport changes
-      if (rc.aspect !== camera.aspect || rc.far !== camera.far) {
-        rc.aspect = camera.aspect;
-        rc.near = camera.near;
-        rc.far = camera.far;
-        rc.updateProjectionMatrix();
-      }
-      return rc;
-    }
-    // not frozen: reference == live camera (identity transform; authoring coords == live coords)
-    rc.position.copy(camera.position);
-    rc.quaternion.copy(camera.quaternion);
-    rc.fov = camera.fov;
-    rc.aspect = camera.aspect;
-    rc.near = camera.near;
-    rc.far = camera.far;
-    rc.updateProjectionMatrix();
-    rc.updateMatrixWorld(true);
-    return rc;
-  }
-
-  // Called by the VFX module when an effect starts: snapshot the live camera as the authoring reference and
-  // keep the cast-cinematic push where it is until releaseVfxReference().
-  function holdVfxReference() {
-    if (!active || !camera) return false;
-    if (!_vfxRefFrozen) {
-      syncRestCamera();
-      _vfxRefFrozen = true;
-      _vfxRefFrozenAt = nowMs();
-    }
-    setCastCameraHold(true);
-    return true;
-  }
-
-  function releaseVfxReference() {
-    if (!_vfxRefFrozen) {
-      setCastCameraHold(false);
-      return false;
-    }
-    _vfxRefFrozen = false;
-    setVfxXformIdentity(lastStageRects);
-    applyVfxXformToCanvases();
-    setCastCameraHold(false);
-    return true;
-  }
-
-  function isVfxReferenceHeld() {
-    return _vfxRefFrozen;
-  }
-
-  function setCastCameraHold(lock) {
-    const h = castCamHold;
-    if (!h) return;
-    if (lock) {
-      h.locked = true;
-      if (h.phase === 'out') {
-        h.phase = 'hold';
-        h.w = h.cur;
-      }
-    } else {
-      h.locked = false;
-      if (h.phase === 'hold') h.t = Math.max(h.t, CAST_HOLD_GRACE_MS + 1);
-    }
-  }
-
-  function stepCastCamHold(dtMs) {
-    const h = castCamHold;
-    if (!h) return 0;
-    h.t += dtMs;
-    if (h.phase === 'hold') {
-      if ((!h.locked && h.t > CAST_HOLD_GRACE_MS) || h.t > CAST_HOLD_MAX_MS) {
-        h.phase = 'out';
-        h.ot = 0;
-        h.w0 = h.w;
-      }
-    }
-    if (h.phase === 'out') {
-      h.ot += dtMs;
-      const p = clamp(h.ot / CAST_HOLD_OUT_MS, 0, 1);
-      h.cur = h.w0 * (1 - easeInOutQuad(p));
-      if (p >= 1) {
-        castCamHold = null;
-        return 0;
-      }
-      return h.cur;
-    }
-    h.cur = h.w;
-    const actor = actorMap.get(h.actorKey);
-    if (actor) {
-      h.target.set(actor.basePos.x, actor.basePos.y + actor.heightWorld * 0.56, actor.basePos.z);
-    }
-    return h.cur;
-  }
-
-  // Projection record of one actor under the rest camera (field CSS px). Dash / bounce offsets are kept
-  // exactly like the live record (includeDash), only the camera differs.
-  function buildRestProjectionRecord(actorKey, useBasePos) {
-    const actor = actorMap.get(actorKey);
-    if (!actor || !camera) return null;
-    const rc = syncRestCamera();
-    if (!rc) return null;
-    const rects = lastStageRects || getLiveStageRects();
-    const prevOverride = _projCamOverride;
-    _v2.copy(_camFwd);
-    _projCamOverride = rc;
-    rc.getWorldDirection(_camFwd);
-    try {
-      return buildProjectionRecord(actor, useBasePos, rects, null);
-    } finally {
-      _projCamOverride = prevOverride;
-      _camFwd.copy(_v2);
-    }
-  }
-
-  // Weighted least-squares homography (h33 = 1) mapping src -> dst, both in normalised coordinates.
-  function solveHomographyLS(src, dst, wts, n, out) {
-    const A = _vfxHAta;
-    const B = _vfxHAtb;
-    A.fill(0);
-    B.fill(0);
-    const r1 = [0, 0, 0, 0, 0, 0, 0, 0];
-    const r2 = [0, 0, 0, 0, 0, 0, 0, 0];
-    for (let i = 0; i < n; i++) {
-      const x = src[i].x;
-      const y = src[i].y;
-      const u = dst[i].x;
-      const v = dst[i].y;
-      const w = wts[i];
-      r1[0] = x; r1[1] = y; r1[2] = 1; r1[3] = 0; r1[4] = 0; r1[5] = 0; r1[6] = -u * x; r1[7] = -u * y;
-      r2[0] = 0; r2[1] = 0; r2[2] = 0; r2[3] = x; r2[4] = y; r2[5] = 1; r2[6] = -v * x; r2[7] = -v * y;
-      for (let a = 0; a < 8; a++) {
-        for (let b = 0; b < 8; b++) {
-          A[a * 8 + b] += w * (r1[a] * r1[b] + r2[a] * r2[b]);
-        }
-        B[a] += w * (r1[a] * u + r2[a] * v);
-      }
-    }
-    // Gaussian elimination with partial pivoting on the 8x8 normal equations.
-    for (let c = 0; c < 8; c++) {
-      let piv = c;
-      let best = Math.abs(A[c * 8 + c]);
-      for (let r = c + 1; r < 8; r++) {
-        const v = Math.abs(A[r * 8 + c]);
-        if (v > best) { best = v; piv = r; }
-      }
-      if (!(best > 1e-12)) return false;
-      if (piv !== c) {
-        for (let k = 0; k < 8; k++) {
-          const t = A[c * 8 + k]; A[c * 8 + k] = A[piv * 8 + k]; A[piv * 8 + k] = t;
-        }
-        const tb = B[c]; B[c] = B[piv]; B[piv] = tb;
-      }
-      const inv = 1 / A[c * 8 + c];
-      for (let r = c + 1; r < 8; r++) {
-        const f = A[r * 8 + c] * inv;
-        if (f === 0) continue;
-        for (let k = c; k < 8; k++) A[r * 8 + k] -= f * A[c * 8 + k];
-        B[r] -= f * B[c];
-      }
-    }
-    for (let r = 7; r >= 0; r--) {
-      let acc = B[r];
-      for (let k = r + 1; k < 8; k++) acc -= A[r * 8 + k] * out[k];
-      out[r] = acc / A[r * 8 + r];
-    }
-    return true;
-  }
-
-  function setVfxXformIdentity(rects) {
-    _vfxXform.h[0] = 1; _vfxXform.h[1] = 0; _vfxXform.h[2] = 0;
-    _vfxXform.h[3] = 0; _vfxXform.h[4] = 1; _vfxXform.h[5] = 0;
-    _vfxXform.h[6] = 0; _vfxXform.h[7] = 0; _vfxXform.h[8] = 1;
-    if (!_vfxXform.identity || _vfxXform.matrix !== 'none') _vfxXform.rev += 1;
-    _vfxXform.identity = true;
-    _vfxXform.matrix = 'none';
-    if (rects && rects.fRect) {
-      _vfxXform.fieldW = rects.fRect.width;
-      _vfxXform.fieldH = rects.fRect.height;
-    }
-  }
-
-  const _vfxHOut = [0, 0, 0, 0, 0, 0, 0, 0];
-
-  function updateVfxCameraTransform(rects) {
-    try {
-      if (!_vfxRefFrozen) {
-        setVfxXformIdentity(rects);
-        return;
-      }
-      if (nowMs() - _vfxRefFrozenAt > 15000) {
-        // failsafe: the VFX module never released the reference
-        _vfxRefFrozen = false;
-        setCastCameraHold(false);
-        setVfxXformIdentity(rects);
-        return;
-      }
-      const rc = syncRestCamera();
-      const fr = rects && rects.fRect;
-      if (!rc || !fr || !(fr.width > 32) || !(fr.height > 32) || !actors.length) {
-        setVfxXformIdentity(rects);
-        return;
-      }
-      if (!_vfxWp) _vfxWp = new THREE.Vector3();
-
-      // Fit set: (a) every living actor's feet / chest / head anchor (weight 1) so the effects that matter line
-      // up exactly even where a push-in makes tall anchors scale differently from the ground plane;
-      // (b) 8 plane corners at ground + chest height spanning the roster (weight 0.15) that keep the fit
-      // well conditioned when only a few actors are left and give sane interpolation for projectile paths.
-      let xMin = Infinity;
-      let xMax = -Infinity;
-      let zMin = Infinity;
-      let zMax = -Infinity;
-      let hSum = 0;
-      let hN = 0;
-      let useDead = true;
-      for (let i = 0; i < actors.length; i++) {
-        const a = actors[i];
-        if (a && !a.isCameo && !a.dead) { useDead = false; break; }
-      }
-      for (let i = 0; i < actors.length; i++) {
-        const a = actors[i];
-        if (!a || a.isCameo || (a.dead && !useDead)) continue;
-        const bp = a.basePos;
-        if (bp.x < xMin) xMin = bp.x;
-        if (bp.x > xMax) xMax = bp.x;
-        if (bp.z < zMin) zMin = bp.z;
-        if (bp.z > zMax) zMax = bp.z;
-        hSum += (a.heightWorld || 1.6) * 0.5;
-        hN += 1;
-      }
-      if (!hN) {
-        setVfxXformIdentity(rects);
-        return;
-      }
-      const xMid = (xMin + xMax) * 0.5;
-      const zMid = (zMin + zMax) * 0.5;
-      const xHalf = Math.max(3.0, (xMax - xMin) * 0.5 + 1.2);
-      const zHalf = Math.max(1.4, (zMax - zMin) * 0.5 + 0.8);
-      const yHit = clamp(hSum / hN, 0.4, 2.4);
-
-      const cx = fr.width * 0.5;
-      const cy = fr.height * 0.5;
-      const sc = Math.max(1, cx);
-      let n = 0;
-      const addSample = (wx, wy, wz, wt) => {
-        _vfxWp.set(wx, wy, wz);
-        _projCamOverride = rc;
-        const ps = projectWorldToField(_vfxWp, rects, _vfxSrcPts[n] || (_vfxSrcPts[n] = { x: 0, y: 0, ndcZ: 0 }));
-        _projCamOverride = null;
-        const pd = projectWorldToField(_vfxWp, rects, _vfxDstPts[n] || (_vfxDstPts[n] = { x: 0, y: 0, ndcZ: 0 }));
-        if (
-          !(ps.ndcZ > -1 && ps.ndcZ < 1 && pd.ndcZ > -1 && pd.ndcZ < 1) ||
-          !Number.isFinite(ps.x + ps.y + pd.x + pd.y)
-        ) {
-          return false;
-        }
-        // normalise (shared transform for src and dst keeps the system well conditioned)
-        ps.x = (ps.x - cx) / sc; ps.y = (ps.y - cy) / sc;
-        pd.x = (pd.x - cx) / sc; pd.y = (pd.y - cy) / sc;
-        _vfxWts[n] = wt;
-        n += 1;
-        return true;
-      };
-      let ok = true;
-      for (let layer = 0; layer < 2 && ok; layer++) {
-        const wy = layer === 0 ? 0 : yHit;
-        for (let c = 0; c < 4 && ok; c++) {
-          ok = addSample(
-            xMid + (c & 1 ? xHalf : -xHalf),
-            wy,
-            zMid + (c & 2 ? zHalf : -zHalf),
-            0.15
-          );
-        }
-      }
-      for (let i = 0; i < actors.length && ok; i++) {
-        const a = actors[i];
-        if (!a || a.isCameo || (a.dead && !useDead)) continue;
-        const bp = a.basePos;
-        const hh = a.heightWorld || 1.6;
-        for (let f = 0; f < 3 && ok; f++) {
-          ok = addSample(bp.x, bp.y + hh * f * 0.5, bp.z, 1);
-        }
-      }
-      if (!ok) {
-        setVfxXformIdentity(rects);
-        return;
-      }
-      if (!solveHomographyLS(_vfxSrcPts, _vfxDstPts, _vfxWts, n, _vfxHOut)) {
-        setVfxXformIdentity(rects);
-        return;
-      }
-      // H = T^-1 * Hn * T, T = [[1/sc,0,-cx/sc],[0,1/sc,-cy/sc],[0,0,1]]
-      const hn = [_vfxHOut[0], _vfxHOut[1], _vfxHOut[2], _vfxHOut[3], _vfxHOut[4], _vfxHOut[5], _vfxHOut[6], _vfxHOut[7], 1];
-      const t00 = 1 / sc;
-      const t02 = -cx / sc;
-      const t12 = -cy / sc;
-      // M = Hn * T
-      const m = [
-        hn[0] * t00, hn[1] * t00, hn[0] * t02 + hn[1] * t12 + hn[2],
-        hn[3] * t00, hn[4] * t00, hn[3] * t02 + hn[4] * t12 + hn[5],
-        hn[6] * t00, hn[7] * t00, hn[6] * t02 + hn[7] * t12 + hn[8],
-      ];
-      // H = Tinv * M, Tinv = [[sc,0,cx],[0,sc,cy],[0,0,1]]
-      const H = [
-        sc * m[0] + cx * m[6], sc * m[1] + cx * m[7], sc * m[2] + cx * m[8],
-        sc * m[3] + cy * m[6], sc * m[4] + cy * m[7], sc * m[5] + cy * m[8],
-        m[6], m[7], m[8],
-      ];
-      const w33 = H[8];
-      if (!Number.isFinite(w33) || Math.abs(w33) < 1e-9) {
-        setVfxXformIdentity(rects);
-        return;
-      }
-      for (let i = 0; i < 9; i++) H[i] /= w33;
-
-      // identity when the field corners move < 0.35px
-      let maxDisp = 0;
-      const W = fr.width;
-      const Hh = fr.height;
-      for (let c = 0; c < 4; c++) {
-        const px = c & 1 ? W : 0;
-        const py = c & 2 ? Hh : 0;
-        const ww = H[6] * px + H[7] * py + 1;
-        const qx = (H[0] * px + H[1] * py + H[2]) / ww;
-        const qy = (H[3] * px + H[4] * py + H[5]) / ww;
-        const d = Math.max(Math.abs(qx - px), Math.abs(qy - py));
-        if (!(d <= 1e5)) {
-          setVfxXformIdentity(rects);
-          return;
-        }
-        if (d > maxDisp) maxDisp = d;
-      }
-      _vfxXform.fieldW = W;
-      _vfxXform.fieldH = Hh;
-      if (maxDisp < 0.35) {
-        setVfxXformIdentity(rects);
-        return;
-      }
-      for (let i = 0; i < 9; i++) _vfxXform.h[i] = H[i];
-      _vfxXform.identity = false;
-      _vfxXform.matrix =
-        'matrix3d(' +
-        [H[0], H[3], 0, H[6], H[1], H[4], 0, H[7], 0, 0, 1, 0, H[2], H[5], 0, 1]
-          .map((v) => (Math.abs(v) < 1e-12 ? 0 : Number(v.toPrecision(9))))
-          .join(',') +
-        ')';
-      _vfxXform.rev += 1;
-    } catch (_) {
-      _projCamOverride = null;
-      setVfxXformIdentity(rects);
     }
   }
 
@@ -3864,8 +3446,6 @@ function createCombatStage3D() {
     ownedGeometries = [];
 
     castCine = null;
-    castCamHold = null;
-    _vfxRefFrozen = false;
     presetExposure = null;
     if (postPipeline) {
       try {
@@ -4909,8 +4489,6 @@ function createCombatStage3D() {
       const inMs = Math.max(0, num(o.inMs, 260));
       const holdMs = Math.max(0, num(o.holdMs, 0));
       const prev = castCine;
-      const prevHoldW = castCamHold ? castCamHold.cur : 0;
-      castCamHold = null;
       castCine = {
         actorKey: key,
         strength,
@@ -4919,8 +4497,8 @@ function createCombatStage3D() {
         holdMs,
         t: 0,
         phase: 'in',
-        w0: prev ? prev.w : prevHoldW,
-        w: prev ? prev.w : prevHoldW,
+        w0: prev ? prev.w : 0,
+        w: prev ? prev.w : 0,
         wOut0: 0,
         cap: prev ? prev.cap : 1,
         outMs: CAST_CINE_DEFAULT_OUT_MS,
@@ -4941,29 +4519,9 @@ function createCombatStage3D() {
     const n = Number(outMs);
     const dur = Number.isFinite(n) ? Math.max(0, n) : CAST_CINE_DEFAULT_OUT_MS;
     if (dur <= 0 || !active) {
-      castCamHold = null;
       resetCastCinematic();
       scheduleImmediateRedraw();
       return;
-    }
-    // Latch the camera push: environment (dim / vignette) restores as usual, the camera pose waits for the
-    // VFX module (holdVfxReference/releaseVfxReference) so effects never see a moving camera.
-    if (c.strength > 0.001) {
-      const wEff = Math.min(c.w, c.cap);
-      if (wEff > 0.0005) {
-        castCamHold = {
-          actorKey: c.actorKey,
-          target: c.target.clone(),
-          strength: c.strength,
-          w: wEff,
-          cur: wEff,
-          t: 0,
-          locked: _vfxRefFrozen,
-          phase: 'hold',
-          ot: 0,
-          w0: wEff,
-        };
-      }
     }
     c.phase = 'out';
     c.t = 0;
@@ -4997,10 +4555,46 @@ function createCombatStage3D() {
     scheduleImmediateRedraw();
   }
 
-  function packProjection(rec, space) {
+  // Zero-allocation same-frame anchor read for the 2D VFX layers. Reads straight from the projection cache
+  // that renderFrame() refreshes right after the 3D render (so the value matches the character drawn this
+  // frame). kind: 'hit' | 'cast' | 'feet' | 'anchor' | 'head'; coordinates are field CSS px.
+  function readActorAnchor(key, kind, includeDash, out) {
+    if (!active || !out) return false;
+    const rec = (includeDash === false ? projCacheBase : projCacheLive).get(key);
+    if (!rec) return false;
+    let pt;
+    switch (kind) {
+      case 'cast': pt = rec.cast; break;
+      case 'feet': pt = rec.feet; break;
+      case 'anchor': pt = rec.anchor; break;
+      case 'head': pt = rec.head; break;
+      default: pt = rec.hit;
+    }
+    if (!pt) return false;
+    out.x = pt.x;
+    out.y = pt.y;
+    return true;
+  }
+
+  function projectActorPoints(actorKey, includeDash = true) {
+    if (!active) return null;
+    const key = String(actorKey || 'player');
+    const useBasePos = !includeDash;
+    const cache = useBasePos ? projCacheBase : projCacheLive;
+    let rec = cache.get(key);
+    if (!rec && actorMap.has(key)) {
+      const actor = actorMap.get(key);
+      if (camera) {
+        camera.updateMatrixWorld(true);
+        camera.getWorldDirection(_camFwd);
+      }
+      const rects = lastStageRects || getLiveStageRects();
+      rec = buildProjectionRecord(actor, useBasePos, rects);
+      cache.set(key, rec);
+    }
+    if (!rec) return null;
     return {
       coordSpace: 'field',
-      space,
       anchor: { x: rec.anchor.x, y: rec.anchor.y },
       feet: { x: rec.feet.x, y: rec.feet.y },
       cast: { x: rec.cast.x, y: rec.cast.y },
@@ -5026,45 +4620,6 @@ function createCombatStage3D() {
       pxPerUnit: rec.pxPerUnit,
       onScreen: rec.onScreen,
     };
-  }
-
-  /**
-   * Field-space (CSS px relative to .cb-arena-field) anchors of one actor.
-   * opts.space = 'live' (default): current camera, matches what is on screen right now (DOM overlays).
-   * opts.space = 'rest': base camera framing (no cast push / focus / parallax / shake). The 2D VFX canvases
-   * author their effects in this space and are mapped onto the live camera every frame through the
-   * homography exposed by getVfxCameraTransform(), so effects keep tracking moving cameras.
-   */
-  function projectActorPoints(actorKey, includeDash = true, opts) {
-    if (!active) return null;
-    const key = String(actorKey || 'player');
-    const useBasePos = !includeDash;
-    if (opts && opts.space === 'rest') {
-      const rrec = buildRestProjectionRecord(key, useBasePos);
-      return rrec ? packProjection(rrec, 'rest') : null;
-    }
-    const cache = useBasePos ? projCacheBase : projCacheLive;
-    let rec = cache.get(key);
-    if (!rec && actorMap.has(key)) {
-      const actor = actorMap.get(key);
-      if (camera) {
-        camera.updateMatrixWorld(true);
-        camera.getWorldDirection(_camFwd);
-      }
-      const rects = lastStageRects || getLiveStageRects();
-      rec = buildProjectionRecord(actor, useBasePos, rects);
-      cache.set(key, rec);
-    }
-    if (!rec) return null;
-    return packProjection(rec, 'live');
-  }
-
-  // CSS transform (rest-space -> live camera) the 2D VFX canvases must wear; identity => 'none'.
-  function getVfxCameraTransform() {
-    if (!active) {
-      return { matrix: 'none', identity: true, h: [1, 0, 0, 0, 1, 0, 0, 0, 1], fieldW: 0, fieldH: 0, rev: _vfxXform.rev };
-    }
-    return _vfxXform;
   }
 
   function getActorScreenBox(actorKey) {
@@ -5260,17 +4815,10 @@ function createCombatStage3D() {
       moodAccentLight.intensity = 0;
     }
 
-    _vfxRefFrozen = false;
-    castCamHold = null;
-    setVfxXformIdentity(null);
-    applyVfxXformToCanvases();
-    _vfxCanvasPair = null;
     canvasHostEl = null;
     fieldEl = null;
     battleScreenEl = null;
     lastStageRects = null;
-    _projCamOverride = null;
-    setVfxXformIdentity(null);
     stageRectCache = null;
     stageRectDirty = true;
     lastBattleState = null;
@@ -5404,10 +4952,7 @@ function createCombatStage3D() {
     onTargetChanged,
     onWaveOrPhaseChange,
     projectActorPoints,
-    getVfxCameraTransform,
-    holdVfxReference,
-    releaseVfxReference,
-    isVfxReferenceHeld,
+    readActorAnchor,
     getActorScreenBox,
     clearEffects,
     cleanup,

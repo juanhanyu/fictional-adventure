@@ -3983,6 +3983,300 @@
       }
     };
 
+    /* =====================================================================
+       实时锚点位移层（Live Anchor）
+       - 每个 play() 会话在开始时记录自己的锚点（from / to / targets）快照 _a0，
+         之后每帧读 window.CombatPixelVFX.getLiveAnchor(key, kind, 'logical', out)，
+         位移 d = live − _a0；读不到时 d 冻结在最后有效值（从未读到则为 0，与旧版一致）。
+       - 实体不改写自己的 x/y，渲染时叠加 d；粒子速度积分不受影响。
+       - 快照取 play() 时刻（而非实体 spawn 时刻）：handler 的坐标都来自 play() 时的 opts，
+         晚于 play() 出生的实体（节拍门、延时 cue）才能在出生当帧就落在角色此刻的位置。
+       ===================================================================== */
+    const ANCHOR_SNAP_PX = 70;
+    const ANCHOR_SNAP_PX2 = ANCHOR_SNAP_PX * ANCHOR_SNAP_PX;
+    const ANCHOR_LINE_MIN2 = 24 * 24;
+    const ANCHOR_LINGER_MS = 6000;
+    const ANCHOR_MAX = 10;
+    const _liveCache = new Map();
+    const _anchorSessions = [];
+    const _rd = { x: 0, y: 0 };
+    const _fw = { T: 0, w: 0 };
+    const _od = { dx: 0, dy: 0 };
+    let _readStamp = 0;
+
+    function getLiveHost() {
+      const cpv = global.CombatPixelVFX;
+      return (cpv && typeof cpv.getLiveAnchor === 'function') ? cpv : null;
+    }
+
+    // 同一帧同一 key|kind 只读一次（结果缓存在 rec 上）
+    function readLiveAnchor(ck, key, kind) {
+      let r = _liveCache.get(ck);
+      if (!r) {
+        r = { x: 0, y: 0, ok: false, stamp: -1 };
+        _liveCache.set(ck, r);
+      }
+      if (r.stamp !== _readStamp) {
+        r.stamp = _readStamp;
+        r.ok = false;
+        const cpv = getLiveHost();
+        if (cpv) {
+          let ok = false;
+          try { ok = !!cpv.getLiveAnchor(key, kind, 'logical', _rd); } catch (e) { ok = false; }
+          if (ok && Number.isFinite(_rd.x) && Number.isFinite(_rd.y)) {
+            r.x = _rd.x;
+            r.y = _rd.y;
+            r.ok = true;
+          }
+        }
+      }
+      return r;
+    }
+
+    function buildSessionAnchors(o, rawOpts) {
+      const A = o && o.anchors;
+      if (!A || !A.from || !A.from.key || !getLiveHost()) return null;
+      const raw = rawOpts || {};
+      const a = { n: 0, ck: [], key: [], kind: [], gx: [], gy: [], gv: [], a0x: [], a0y: [], a0ok: [], dx: [], dy: [] };
+      const add = (ref, gpt) => {
+        if (!ref || !ref.key || a.n >= ANCHOR_MAX) return;
+        const kind = ref.kind || 'hit';
+        const hasG = !!(gpt && Number.isFinite(gpt.x) && Number.isFinite(gpt.y));
+        a.ck.push(ref.key + '|' + kind);
+        a.key.push(String(ref.key));
+        a.kind.push(kind);
+        a.gx.push(hasG ? gpt.x : 0);
+        a.gy.push(hasG ? gpt.y : 0);
+        a.gv.push(hasG ? 1 : 0);
+        a.a0x.push(0); a.a0y.push(0); a.a0ok.push(0);
+        a.dx.push(0); a.dy.push(0);
+        a.n++;
+      };
+      add(A.from, raw.from);
+      const aT = Array.isArray(A.targets) ? A.targets : [];
+      const rT = Array.isArray(raw.targets) ? raw.targets : null;
+      const alignT = !!(rT && rT.length === aT.length);
+      for (let i = 0; i < aT.length; i++) add(aT[i], alignT ? rT[i] : null);
+      if (A.to && A.to.key) add(A.to, raw.to);
+      if (a.n < 1) return null;
+      _readStamp++;
+      for (let k = 0; k < a.n; k++) {
+        const r = readLiveAnchor(a.ck[k], a.key[k], a.kind[k]);
+        if (!r.ok) continue;
+        a.a0ok[k] = 1;
+        a.a0x[k] = r.x;
+        a.a0y[k] = r.y;
+        if (!a.gv[k]) { a.gx[k] = r.x; a.gy[k] = r.y; a.gv[k] = 1; }
+      }
+      return a;
+    }
+
+    function refreshSessionAnchors(a) {
+      for (let k = 0; k < a.n; k++) {
+        const r = readLiveAnchor(a.ck[k], a.key[k], a.kind[k]);
+        if (!r.ok) continue; // 读不到：d 冻结在最后有效值
+        if (!a.a0ok[k]) {
+          a.a0ok[k] = 1;
+          a.a0x[k] = r.x;
+          a.a0y[k] = r.y;
+          if (!a.gv[k]) { a.gx[k] = r.x; a.gy[k] = r.y; a.gv[k] = 1; }
+          a.dx[k] = 0;
+          a.dy[k] = 0;
+          continue;
+        }
+        a.dx[k] = r.x - a.a0x[k];
+        a.dy[k] = r.y - a.a0y[k];
+      }
+    }
+
+    // 每帧（update 开头与 render 开头各一次）对所有活跃会话的锚点各读一次
+    function refreshAllAnchors() {
+      if (!_anchorSessions.length) return;
+      _readStamp++;
+      const now = state.timeMs;
+      for (let i = _anchorSessions.length - 1; i >= 0; i--) {
+        const s = _anchorSessions[i];
+        if (s.completed) {
+          if (s._aDoneAt == null) s._aDoneAt = now;
+          else if (now - s._aDoneAt > ANCHOR_LINGER_MS) { _anchorSessions.splice(i, 1); continue; }
+        }
+        refreshSessionAnchors(s.anc);
+      }
+    }
+
+    /* 判定规则：点 P（play() 时的坐标系）→ 锚点权重 (T, w)，位移 = lerp(d_from, d_T, w)
+       1. T = 离 P 最近的 target（含 to）；没有 target 则全部归 from；
+       2. P 离 from 或 T 在 70px 内（贴地法阵、命中爆发、施法起手）：取更近者，w = 0 或 1；
+       3. 否则 t = P 在 from→T 连线上的投影比例（clamp 0..1），w = smoothstep(0.2, 0.8, t)：
+          t<0.2 归 from，t>0.8 归 T，中段（弹道、丝带）线性混合；
+       4. from→T 距离 < 24px（自身增益 / 近身）：取更近者。
+       坐标无效（NaN）：归第一个 target。 */
+    function fieldWeights(sess, x, y) {
+      const a = sess.anc;
+      _fw.T = 0;
+      _fw.w = 0;
+      if (!a || a.n < 2) return;
+      let best = -1;
+      let bd = Infinity;
+      const okXY = Number.isFinite(x) && Number.isFinite(y);
+      for (let k = 1; k < a.n; k++) {
+        if (!a.gv[k]) continue;
+        if (!okXY) { best = k; break; }
+        const ex = x - a.gx[k];
+        const ey = y - a.gy[k];
+        const d2 = ex * ex + ey * ey;
+        if (d2 < bd) { bd = d2; best = k; }
+      }
+      if (best < 0) return;
+      _fw.T = best;
+      if (!okXY) { _fw.w = 1; return; }
+      if (!a.gv[0]) { _fw.w = 1; return; }
+      const fx = a.gx[0];
+      const fy = a.gy[0];
+      const dF2 = (x - fx) * (x - fx) + (y - fy) * (y - fy);
+      if (dF2 <= ANCHOR_SNAP_PX2 || bd <= ANCHOR_SNAP_PX2) { _fw.w = dF2 <= bd ? 0 : 1; return; }
+      const lx = a.gx[best] - fx;
+      const ly = a.gy[best] - fy;
+      const L2 = lx * lx + ly * ly;
+      if (L2 < ANCHOR_LINE_MIN2) { _fw.w = dF2 <= bd ? 0 : 1; return; }
+      let t = ((x - fx) * lx + (y - fy) * ly) / L2;
+      t = t < 0 ? 0 : (t > 1 ? 1 : t);
+      const u = clamp((t - 0.2) / 0.6, 0, 1);
+      _fw.w = u * u * (3 - 2 * u);
+    }
+
+    function weightsToD(a, T, w, out) {
+      const t = (T > 0 && T < a.n) ? T : 0;
+      const d0x = a.dx[0];
+      const d0y = a.dy[0];
+      const ox = d0x + (a.dx[t] - d0x) * w;
+      const oy = d0y + (a.dy[t] - d0y) * w;
+      out.dx = Number.isFinite(ox) ? ox : 0;
+      out.dy = Number.isFinite(oy) ? oy : 0;
+    }
+
+    // 坐标驱动：按 (x,y) 当前位置现算（pfx 槽、丝带点、闪电折线点、水柱 / 天光束端点）
+    function fieldD(sess, x, y, out) {
+      if (!sess || !sess.anc) { out.dx = 0; out.dy = 0; return; }
+      fieldWeights(sess, x, y);
+      weightsToD(sess.anc, _fw.T, _fw.w, out);
+    }
+
+    // 实体登记：记录所属会话与锚定方式（离 target 近 → T；离 from 近 → from；中段 → 连线参数混合）
+    function bindAnchor(item, x, y) {
+      const sess = _currentPlaySession;
+      if (!sess || !sess.anc) { item._as = null; return item; }
+      item._as = sess;
+      fieldWeights(sess, x, y);
+      item._aT = _fw.T;
+      item._aW = _fw.w;
+      item._aSkip = false;
+      return item;
+    }
+
+    // 已登记实体的当前位移（权重固定 / 上一帧追踪权重）
+    function entityD(item, out) {
+      const sess = item._as;
+      if (!sess || item._aSkip) { out.dx = 0; out.dy = 0; return false; }
+      weightsToD(sess.anc, item._aT, item._aW, out);
+      return out.dx !== 0 || out.dy !== 0;
+    }
+
+    // 点列按点位移（丝带 / 闪电 / 冰脉）：绘制前 shift、绘制后 unshift 精确还原（缓冲每实体只分配一次）
+    // a：主点列；b：附点列（冰脉 spurs）；nested：嵌套点列（闪电 branches）
+    function shiftPts(item, a, b, nested) {
+      const sess = item._as;
+      if (!sess || !a) return;
+      let n = a.length + (b ? b.length : 0);
+      if (nested) for (let k = 0; k < nested.length; k++) n += nested[k].length;
+      let buf = item._aBuf;
+      if (!buf || buf.length < n * 2) buf = item._aBuf = new Float64Array(n * 2 + 32);
+      let j = 0;
+      for (let i = 0; i < a.length; i++) j = shiftOnePt(sess, buf, j, a[i]);
+      if (b) for (let i = 0; i < b.length; i++) j = shiftOnePt(sess, buf, j, b[i]);
+      if (nested) for (let k = 0; k < nested.length; k++) { const l = nested[k]; for (let i = 0; i < l.length; i++) j = shiftOnePt(sess, buf, j, l[i]); }
+    }
+
+    function shiftOnePt(sess, buf, j, p) {
+      buf[j] = p.x;
+      buf[j + 1] = p.y;
+      fieldD(sess, p.x, p.y, _od);
+      p.x += _od.dx;
+      p.y += _od.dy;
+      return j + 2;
+    }
+
+    function unshiftPts(item, a, b, nested) {
+      const buf = item._aBuf;
+      if (!item._as || !a || !buf) return;
+      let j = 0;
+      for (let i = 0; i < a.length; i++) { a[i].x = buf[j++]; a[i].y = buf[j++]; }
+      if (b) for (let i = 0; i < b.length; i++) { b[i].x = buf[j++]; b[i].y = buf[j++]; }
+      if (nested) for (let k = 0; k < nested.length; k++) { const l = nested[k]; for (let i = 0; i < l.length; i++) { l[i].x = buf[j++]; l[i].y = buf[j++]; } }
+    }
+
+    // 追踪型 ctx（只给 customDrawable 用）：记录 draw 回调实际落笔的位置，估出它属于施法者还是目标。
+    // 不改写任何绘制调用，只在转发前累计平移 / 缩放栈与落笔点均值。
+    const _trk = { tx: 0, ty: 0, sx: 1, sy: 1, sumX: 0, sumY: 0, n: 0, full: false, stack: [] };
+    let _trkCtx = null;
+    function getTrackedCtx() {
+      if (_trkCtx || typeof Proxy !== 'function') return _trkCtx;
+      const real = ctx;
+      const T = _trk;
+      const rec = (x, y) => {
+        const px = T.tx + T.sx * x;
+        const py = T.ty + T.sy * y;
+        if (Number.isFinite(px) && Number.isFinite(py)) { T.sumX += px; T.sumY += py; T.n++; }
+      };
+      const wrap = Object.create(null);
+      wrap.save = function () { T.stack.push(T.tx, T.ty, T.sx, T.sy); return real.save(); };
+      wrap.restore = function () {
+        if (T.stack.length >= 4) { T.sy = T.stack.pop(); T.sx = T.stack.pop(); T.ty = T.stack.pop(); T.tx = T.stack.pop(); }
+        return real.restore();
+      };
+      wrap.translate = function (x, y) { T.tx += T.sx * x; T.ty += T.sy * y; return real.translate(x, y); };
+      wrap.scale = function (x, y) { T.sx *= x; T.sy *= y; return real.scale(x, y); };
+      wrap.moveTo = function (x, y) { rec(x, y); return real.moveTo(x, y); };
+      wrap.lineTo = function (x, y) { rec(x, y); return real.lineTo(x, y); };
+      wrap.arc = function (x, y) { rec(x, y); return real.arc.apply(real, arguments); };
+      wrap.ellipse = function (x, y) { rec(x, y); return real.ellipse.apply(real, arguments); };
+      wrap.rect = function (x, y, w, h) { rec(x + w * 0.5, y + h * 0.5); return real.rect(x, y, w, h); };
+      const rectLike = (name) => function (x, y, w, h) {
+        if (Math.abs(w * T.sx) >= 540 && Math.abs(h * T.sy) >= 300) T.full = true;
+        else rec(x + w * 0.5, y + h * 0.5);
+        return real[name](x, y, w, h);
+      };
+      wrap.fillRect = rectLike('fillRect');
+      wrap.strokeRect = rectLike('strokeRect');
+      wrap.quadraticCurveTo = function (cx, cy, x, y) { rec(x, y); return real.quadraticCurveTo(cx, cy, x, y); };
+      wrap.bezierCurveTo = function (a, b, c, d, x, y) { rec(x, y); return real.bezierCurveTo(a, b, c, d, x, y); };
+      wrap.fillText = function (t, x, y) { rec(x, y); return real.fillText.apply(real, arguments); };
+      wrap.strokeText = function (t, x, y) { rec(x, y); return real.strokeText.apply(real, arguments); };
+      wrap.drawImage = function (img, a1, a2, a3, a4, a5, a6, a7, a8) {
+        const n = arguments.length;
+        if (n >= 9) rec(a5 + a7 * 0.5, a6 + a8 * 0.5);
+        else if (n >= 5) rec(a1 + a3 * 0.5, a2 + a4 * 0.5);
+        else rec(a1, a2);
+        return real.drawImage.apply(real, arguments);
+      };
+      const cache = new Map();
+      _trkCtx = new Proxy(real, {
+        get(t, prop) {
+          const w = wrap[prop];
+          if (w !== undefined) return w;
+          const v = t[prop];
+          if (typeof v === 'function') {
+            let b = cache.get(prop);
+            if (!b) { b = v.bind(t); cache.set(prop, b); }
+            return b;
+          }
+          return v;
+        },
+        set(t, prop, v) { t[prop] = v; return true; }
+      });
+      return _trkCtx;
+    }
+
     /* --- 节拍门实体绑定与 0.85→0.96 蓄压悬停辅助 --- */
     function bindSessionEntity(item, src, extraOpts) {
       const s = src || {};
@@ -4222,6 +4516,7 @@
         _lastCacheKey: null
       };
       bindSessionEntity(slot, c, { defaultTravelMs: c.holdTravelMs || c.durMs || 900 });
+      bindAnchor(slot, slot.x, slot.y);
       state.pfxSlots.push(slot);
       return slot;
     }
@@ -4241,6 +4536,7 @@
         sy: null,
         seed: Math.random() * 100
       }, p, { maxLife: (p && p.life) || 500 });
+      bindAnchor(item, item.x, item.y);
       state.particles.push(item);
       return item;
     }
@@ -4251,6 +4547,7 @@
         color: '#38BDF8', coreColor: '#FFFFFF',
         lineW: 4, age: 0, dur: 380, layer: 'back'
       }, r);
+      bindAnchor(item, item.x, item.y);
       state.shockRings.push(item);
       return item;
     }
@@ -4262,6 +4559,7 @@
         outerColor: '#38BDF8', coreColor: '#FFFFFF',
         alpha: 1, age: 0, dur: 320
       }, f);
+      bindAnchor(item, item.x, item.y);
       state.starFlares.push(item);
       return item;
     }
@@ -4289,6 +4587,7 @@
         age: 0,
         dur: o.dur || 230
       };
+      bindAnchor(item, (x0 + x1) * 0.5, (y0 + y1) * 0.5);
       state.lightningArcs.push(item);
       return item;
     }
@@ -4312,6 +4611,7 @@
         age: 0, dur: 520, fadeIn: 130, fadeOut: 180, layer: 'back'
       }, palDefaults, src);
       bindSessionEntity(item, src, { keepAliveOnGate: true });
+      bindAnchor(item, item.x, item.y);
       state.magicCircles.push(item);
       return item;
     }
@@ -4321,6 +4621,7 @@
         x, y, r, color: color || '#38BDF8',
         age: 0, dur: dur || 180, alpha: alpha != null ? alpha : 0.62
       };
+      bindAnchor(item, x, y);
       state.flashes.push(item);
       return item;
     }
@@ -4345,6 +4646,7 @@
         fadeOut: 220
       }, palDefaults, src);
       bindSessionEntity(item, src, { defaultTravelMs: src.holdTravelMs || item.dur });
+      bindAnchor(item, null, null);
       state.ribbons.push(item);
       return item;
     }
@@ -4361,6 +4663,7 @@
         dur: 600
       }, src);
       bindSessionEntity(item, src, { defaultTravelMs: src.holdTravelMs || item.extendMs });
+      bindAnchor(item, null, null);
       state.waterStreams.push(item);
       return item;
     }
@@ -4400,6 +4703,7 @@
         dur: 1100
       }, src, { pts: pts || [], spurs: spurs || [] });
       bindSessionEntity(item, src, { defaultTravelMs: src.holdTravelMs || item.growMs });
+      bindAnchor(item, null, null);
       state.iceVeins.push(item);
       return item;
     }
@@ -4423,6 +4727,7 @@
         age: 0,
         dur: 920
       }, src);
+      bindAnchor(item, item.x, item.y);
       state.heroThorns.push(item);
       return item;
     }
@@ -4438,6 +4743,7 @@
         age: 0,
         dur: 1120
       }, sh);
+      bindAnchor(item, item.x, item.y);
       state.shields.push(item);
       return item;
     }
@@ -4464,6 +4770,7 @@
         age: 0,
         dur: 440
       }, palDefaults, src);
+      bindAnchor(item, item.x, item.y);
       state.slashes.push(item);
       return item;
     }
@@ -4480,6 +4787,7 @@
         dur: 540
       }, src);
       bindSessionEntity(item, src, { defaultTravelMs: src.holdTravelMs || (item.dur * 0.48) });
+      bindAnchor(item, null, null);
       state.skyBeams.push(item);
       return item;
     }
@@ -4497,6 +4805,7 @@
         age: 0,
         dur: 680
       }, af);
+      bindAnchor(item, item.x, item.y);
       state.afterimages.push(item);
       return item;
     }
@@ -4515,6 +4824,7 @@
       if (!Number.isFinite(item.dur) || item.dur <= 0) item.dur = 600;
       item.layer = normLayer;
       bindSessionEntity(item, item, { defaultTravelMs: item.holdTravelMs || item.dur });
+      bindAnchor(item, item.x, item.y);
       state.customDrawables[normLayer].push(item);
       return item;
     }
@@ -5134,6 +5444,7 @@
         gateCount: (Number.isFinite(rawGateCount) && rawGateCount > 0) ? Math.round(rawGateCount) : null,
         preTelegraphMs: Number.isFinite(Number(raw.preTelegraphMs)) ? Math.max(0, Number(raw.preTelegraphMs)) : 240,
         anchorTargetKey: raw.anchorTargetKey || null,
+        anchors: (raw.anchors && typeof raw.anchors === 'object') ? raw.anchors : null,
         targetIdx: Number.isFinite(Number(raw.targetIdx)) ? Math.round(Number(raw.targetIdx)) : 0,
         onPreTelegraph: raw.onPreTelegraph,
         onBeatReady: raw.onBeatReady,
@@ -5168,6 +5479,10 @@
         pendingOnComplete: typeof o.onComplete === 'function' ? o.onComplete : null,
         onCompleteFired: false
       };
+
+      // 实时锚点：play() 时刻快照 _a0（getLiveAnchor 不存在 / 无 anchors 时为 null，位移恒 0）
+      session.anc = buildSessionAnchors(o, opts);
+      if (session.anc) _anchorSessions.push(session);
 
       state.playSessions.set(playId, session);
       const prevSession = _currentPlaySession;
@@ -5255,6 +5570,7 @@
       const dt = clamp(Number.isFinite(dtMs) ? dtMs : 16.67, 0, 80);
       const dtSec = dt * 0.001;
       state.timeMs += dt;
+      refreshAllAnchors();
 
       // 1. 调度时间轴（含原生节拍门控 + 透明直通双路径）
       for (let i = state.timelines.length - 1; i >= 0; i--) {
@@ -5554,7 +5870,12 @@
         }
 
         ctx.save();
-        ctx.translate(sl.x, sl.y);
+        if (sl._as) {
+          fieldD(sl._as, sl.x, sl.y, _od);
+          ctx.translate(sl.x + _od.dx, sl.y + _od.dy);
+        } else {
+          ctx.translate(sl.x, sl.y);
+        }
 
         if (sl.glowColor && sl.glowRadius > 2 && sl.glowAlpha > 0) {
           const gr = sl.glowRadius;
@@ -5594,7 +5915,8 @@
         if (alpha <= 0.02) continue;
 
         ctx.save();
-        ctx.translate(r.x, r.y);
+        if (entityD(r, _od)) ctx.translate(r.x + _od.dx, r.y + _od.dy);
+        else ctx.translate(r.x, r.y);
         ctx.globalAlpha = clamp(alpha, 0, 1);
 
         ctx.strokeStyle = r.color;
@@ -5618,16 +5940,47 @@
         const it = list[i];
         const p = clamp(it.age / it.dur, 0, 1);
         ctx.save();
-        try {
-          it.draw(ctx, p, it);
-        } catch (e) {}
+        const tctx = it._as ? getTrackedCtx() : null;
+        if (tctx) {
+          // 先套用上一帧估出的位移，再用追踪 ctx 记下本帧实际落笔位置，更新下一帧的锚定权重
+          if (entityD(it, _od)) ctx.translate(_od.dx, _od.dy);
+          _trk.tx = 0; _trk.ty = 0; _trk.sx = 1; _trk.sy = 1;
+          _trk.sumX = 0; _trk.sumY = 0; _trk.n = 0; _trk.full = false;
+          _trk.stack.length = 0;
+          try {
+            it.draw(tctx, p, it);
+          } catch (e) {}
+          if (_trk.n > 0) {
+            fieldWeights(it._as, _trk.sumX / _trk.n, _trk.sumY / _trk.n);
+            it._aT = _fw.T;
+            it._aW = _fw.w;
+          }
+          it._aSkip = _trk.full && _trk.n === 0;
+        } else {
+          try {
+            it.draw(ctx, p, it);
+          } catch (e) {}
+        }
         ctx.restore();
+      }
+    }
+
+    // 按实体登记的锚点位移绘制（translate 包裹；无会话 / 位移为 0 时直通，与旧版逐字节一致）
+    function drawShifted(drawFn, item) {
+      if (item._as && entityD(item, _od)) {
+        ctx.save();
+        ctx.translate(_od.dx, _od.dy);
+        drawFn(ctx, item);
+        ctx.restore();
+      } else {
+        drawFn(ctx, item);
       }
     }
 
     /* -------------------- 分层高清渲染 render(preserveExisting) -------------------- */
     function render(preserveExisting) {
       if (!ctx) return;
+      refreshAllAnchors();
       const cw = canvas.width || LOGICAL_W;
       const ch = canvas.height || LOGICAL_H;
 
@@ -5642,10 +5995,17 @@
 
       // Layer 0 (back): 地面法阵、地面脉络、后景震荡环、后景 PixelFX、后景自定义图层
       for (let i = 0; i < state.magicCircles.length; i++) {
-        if (state.magicCircles[i].layer === 'back') drawMagicCircle(ctx, state.magicCircles[i]);
+        if (state.magicCircles[i].layer === 'back') drawShifted(drawMagicCircle, state.magicCircles[i]);
       }
       for (let i = 0; i < state.iceVeins.length; i++) {
-        drawIceVein(ctx, state.iceVeins[i]);
+        const vn = state.iceVeins[i];
+        if (vn._as) {
+          shiftPts(vn, vn.pts, vn.spurs, null);
+          drawIceVein(ctx, vn);
+          unshiftPts(vn, vn.pts, vn.spurs, null);
+        } else {
+          drawIceVein(ctx, vn);
+        }
       }
       renderShockRings('back');
       renderPfxLayer('back');
@@ -5653,43 +6013,89 @@
 
       // Layer 1 (main): 英雄棘簇、主体 PixelFX、护盾、流光丝带、晶透残像、水柱、主体自定义图层
       for (let i = 0; i < state.heroThorns.length; i++) {
-        drawHeroThorns(ctx, state.heroThorns[i]);
+        drawShifted(drawHeroThorns, state.heroThorns[i]);
       }
       renderPfxLayer('main');
       for (let i = 0; i < state.shields.length; i++) {
-        drawPrismShield(ctx, state.shields[i]);
+        drawShifted(drawPrismShield, state.shields[i]);
       }
       for (let i = 0; i < state.ribbons.length; i++) {
-        drawLuminousRibbon(ctx, state.ribbons[i]);
+        const rbn = state.ribbons[i];
+        if (rbn._as) {
+          shiftPts(rbn, rbn.pts, null, null);
+          drawLuminousRibbon(ctx, rbn);
+          unshiftPts(rbn, rbn.pts, null, null);
+        } else {
+          drawLuminousRibbon(ctx, rbn);
+        }
       }
       for (let i = 0; i < state.afterimages.length; i++) {
-        drawWindAfterimage(ctx, state.afterimages[i]);
+        drawShifted(drawWindAfterimage, state.afterimages[i]);
       }
       for (let i = 0; i < state.waterStreams.length; i++) {
-        drawWaterStreamOverlay(ctx, state.waterStreams[i]);
+        const wsm = state.waterStreams[i];
+        if (wsm._as) {
+          const sx0 = wsm.x0, sy0 = wsm.y0, sx1 = wsm.x1, sy1 = wsm.y1;
+          fieldD(wsm._as, sx0, sy0, _od);
+          wsm.x0 = sx0 + _od.dx; wsm.y0 = sy0 + _od.dy;
+          fieldD(wsm._as, sx1, sy1, _od);
+          wsm.x1 = sx1 + _od.dx; wsm.y1 = sy1 + _od.dy;
+          drawWaterStreamOverlay(ctx, wsm);
+          wsm.x0 = sx0; wsm.y0 = sy0; wsm.x1 = sx1; wsm.y1 = sy1;
+        } else {
+          drawWaterStreamOverlay(ctx, wsm);
+        }
       }
       renderCustomLayer('main');
 
       // Layer 2 (front): 天穹法阵、高空光雨、月牙刀光、前景 PixelFX、前景震荡环、电弧、前景自定义图层
       for (let i = 0; i < state.magicCircles.length; i++) {
-        if (state.magicCircles[i].layer !== 'back') drawMagicCircle(ctx, state.magicCircles[i]);
+        if (state.magicCircles[i].layer !== 'back') drawShifted(drawMagicCircle, state.magicCircles[i]);
       }
       for (let i = 0; i < state.skyBeams.length; i++) {
-        drawSkyIcicleBeam(ctx, state.skyBeams[i]);
+        const sbm = state.skyBeams[i];
+        if (sbm._as) {
+          const bx0 = sbm.x0, by0 = sbm.y0, bx1 = sbm.x1, by1 = sbm.y1;
+          fieldD(sbm._as, bx0, by0, _od);
+          sbm.x0 = bx0 + _od.dx; sbm.y0 = by0 + _od.dy;
+          fieldD(sbm._as, bx1, by1, _od);
+          sbm.x1 = bx1 + _od.dx; sbm.y1 = by1 + _od.dy;
+          drawSkyIcicleBeam(ctx, sbm);
+          sbm.x0 = bx0; sbm.y0 = by0; sbm.x1 = bx1; sbm.y1 = by1;
+        } else {
+          drawSkyIcicleBeam(ctx, sbm);
+        }
       }
       for (let i = 0; i < state.slashes.length; i++) {
-        drawCrescentSlash(ctx, state.slashes[i]);
+        drawShifted(drawCrescentSlash, state.slashes[i]);
       }
       renderPfxLayer('front');
       renderShockRings('front');
       for (let i = 0; i < state.lightningArcs.length; i++) {
-        drawLightningArc(ctx, state.lightningArcs[i]);
+        const lna = state.lightningArcs[i];
+        if (lna._as) {
+          shiftPts(lna, lna.pts, null, lna.branches);
+          drawLightningArc(ctx, lna);
+          unshiftPts(lna, lna.pts, null, lna.branches);
+        } else {
+          drawLightningArc(ctx, lna);
+        }
       }
       renderCustomLayer('front');
 
       // Layer 3 (overlay): 晶莹粒子 + 命中柔光闪 + 锐利星芒
       for (let i = 0; i < state.particles.length; i++) {
-        drawParticle(ctx, state.particles[i]);
+        const prt = state.particles[i];
+        if (prt._as && entityD(prt, _od)) {
+          const px0 = prt.x, py0 = prt.y;
+          prt.x = px0 + _od.dx;
+          prt.y = py0 + _od.dy;
+          drawParticle(ctx, prt);
+          prt.x = px0;
+          prt.y = py0;
+        } else {
+          drawParticle(ctx, prt);
+        }
       }
       for (let i = 0; i < state.flashes.length; i++) {
         const fl = state.flashes[i];
@@ -5697,11 +6103,13 @@
         const a = (1 - p) * (1 - p) * fl.alpha;
         if (a <= 0.01) continue;
         const rad = fl.r * (0.5 + 0.7 * easeOutCubic(p));
+        const fsh = entityD(fl, _od);
         const g = ctx.createRadialGradient(fl.x, fl.y, 1, fl.x, fl.y, rad);
         g.addColorStop(0, '#FFFFFF');
         g.addColorStop(0.35, fl.color);
         g.addColorStop(1, withZeroAlpha(fl.color));
         ctx.save();
+        if (fsh) ctx.translate(_od.dx, _od.dy);
         ctx.globalAlpha = clamp(a, 0, 1);
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -5716,13 +6124,15 @@
           ? lerp(f.r0, f.r1, easeOutBack(p / 0.25))
           : lerp(f.r1, f.r0 * 0.4, easeInQuad((p - 0.25) / 0.75));
         const a = (p < 0.7 ? 1 : clamp((1 - p) / 0.3, 0, 1)) * f.alpha;
-        drawStarFlare(ctx, f.x, f.y, rad, f.inner, f.points, f.rot, f.outerColor, f.coreColor, a);
+        if (entityD(f, _od)) drawStarFlare(ctx, f.x + _od.dx, f.y + _od.dy, rad, f.inner, f.points, f.rot, f.outerColor, f.coreColor, a);
+        else drawStarFlare(ctx, f.x, f.y, rad, f.inner, f.points, f.rot, f.outerColor, f.coreColor, a);
       }
 
       ctx.restore();
     }
 
     function clear() {
+      _anchorSessions.length = 0;
       state.playSessions.clear();
       state.timelines.length = 0;
       for (let i = 0; i < state.pfxSlots.length; i++) {

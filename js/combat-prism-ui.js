@@ -2580,22 +2580,9 @@
       }
     }
 
-    if (!document.getElementById('cb-btn-prism-toggle')) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = 'cb-btn-prism-toggle';
-      btn.className = 'cb-tool-btn prism-toggle-btn' + (uiState.enabled ? ' active' : '');
-      btn.setAttribute('data-indie-tip', '切换棱晶菜单 / 经典底栏');
-      btn.textContent = uiState.enabled ? '◆ 棱晶翼' : '◇ 传统列';
-      btn.addEventListener('click', () => {
-        setEnabled(!uiState.enabled);
-      });
-      if (retreatBtn && retreatBtn.parentNode === tools) {
-        tools.insertBefore(btn, retreatBtn);
-      } else {
-        tools.appendChild(btn);
-      }
-    }
+    // 传统底栏已删除：棱晶菜单为唯一战斗界面，不再提供「棱晶翼 / 传统列」切换
+    const staleToggle = document.getElementById('cb-btn-prism-toggle');
+    if (staleToggle) staleToggle.remove();
   }
 
   function syncCasualModeBadge() {
@@ -2636,9 +2623,12 @@
     const forecast = document.getElementById('cb-forecast-bar');
     if (!shell || !forecast) return null;
 
-    if (uiState.logBarEl && uiState.logBarEl.isConnected) return uiState.logBarEl;
+    // 战斗画面底部的战报条已移除（不再需要），敌我 UI 顺势下放
     const existing = document.getElementById('cb-prism-log-bar');
     if (existing) existing.remove();
+    uiState.logBarEl = null;
+    uiState.logExpanded = false;
+    return null;
 
     const bar = document.createElement('div');
     bar.id = 'cb-prism-log-bar';
@@ -3678,11 +3668,6 @@
 
       ensureTopBarButtons();
       syncCasualModeBadge();
-      const toggleBtn = document.getElementById('cb-btn-prism-toggle');
-      if (toggleBtn) {
-        toggleBtn.classList.toggle('active', uiState.enabled);
-        toggleBtn.textContent = uiState.enabled ? '◆ 棱晶翼' : '◇ 传统列';
-      }
 
       const field = bs.querySelector('.cb-arena-field');
       if (field) attachFieldObserver(field);
@@ -4049,12 +4034,6 @@
       return;
     }
 
-    if (k === 'l') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      toggleLogDrawer();
-      return;
-    }
 
     if (k === 'w') {
       ev.preventDefault();
@@ -4149,7 +4128,8 @@
   }
 
   function setEnabled(flag) {
-    uiState.enabled = !!flag;
+    void flag; // 传统底栏已删除：棱晶菜单恒为启用
+    uiState.enabled = true;
     uiState.menuMode = 'root';
     uiState.collapsed = false;
     uiState.lastBladeSig = '';

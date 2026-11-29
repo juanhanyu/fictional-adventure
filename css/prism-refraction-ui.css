@@ -2574,10 +2574,16 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
 
 /* 桌面端激活 P5 棱晶翼时：释放全画幅 6+6 三列战场空间，保留原 #b-actions 于无障碍/测试可读隐态 */
 @media (min-width: 1024px) {
+  /* 底部战报条与悬停提示行已移除：战场区占满剩余高度，敌我 UI 顺势下放 */
   #battle-screen.prism-radial-active .cb-shell {
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0, 1fr);
     padding: 8px 16px max(6px, env(safe-area-inset-bottom));
     gap: 4px;
+  }
+
+  #battle-screen.prism-radial-active .cb-prism-log-bar,
+  #battle-screen.prism-radial-active .cb-forecast-bar {
+    display: none !important;
   }
 
   #battle-screen.prism-radial-active .cb-deck {

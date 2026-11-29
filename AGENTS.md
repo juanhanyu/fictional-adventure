@@ -56,7 +56,7 @@
 - **核心数值、法杖与省蓝地板**：防御 `K=80`（穿防上限 `75%`）；全源省蓝折扣硬地板 `0.60×`；晦轮杖 `+24% MaxMP` + `100%` 真实魔伤、无自创惩罚，希尔维亚永不触发日蚀；极北圣晶杖 `+14%` 魔攻 / `+10%` 暴伤 / `-10%` 增幅蓝耗；魔战循环第 5 幕解锁，100% 尊重原著等量回蓝。
 - **模块核心契约与像素骨骼生产规范**：
   1. 战斗 UI 统一读 `CombatEngine.getBattleState()` 并由 `combat:statechange` 驱动刷新；
-  2. 棱镜 UI 激活时 `W/E/A/D/1..9` 归 `CombatPrismUI`，统一 `X` 结束回合、`L` 战报抽屉；缩圈期接管 `Q/W/E/A/S/D`，敌回合格挡接管 `Space`；
+  2. 棱镜 UI 为唯一战斗界面（传统底栏与「棱晶翼/传统列」切换已删除，战斗底部战报条与悬停提示行已移除，敌我 UI 下放贴底）；`W/E/A/D/1..9` 归 `CombatPrismUI`，统一 `X` 结束回合；缩圈期接管 `Q/W/E/A/S/D`，敌回合格挡接管 `Space`；
   3. 战斗角色统一使用 `js/sprites/` 22 套零 PNG 像素骨骼：经 `tools/pixel_gpt_pipeline/gpt_to_true_pixel.py` 导出（脚底对齐 `anchors.feet`、Lab 43–57 色量化与 RLE ASCII，局部精修用 `patches/<id>_<pose>.json` + `8×` 坐标标尺），按体型分档 `126×116`–`178×130`；基础 7 帧 `[0:idle1, 1:idle2, 2:blink, 3:windup, 4:cast_step, 5:strike/cast, 6:hurt]`，奔跑 `animMap.run` 仅用纯步态帧（无专用帧回退 `[0,1]`），双态剑+法显式声明 `animMap.magic: [7, 8]`，雷纳德 11 帧支持土/火/风三系施法。
 - **战斗特效架构与审美**：已实装方案 A 全套 **75 项技能与系统特效**（`js/vfx-edition-a-core.js`、`js/vfx-pack-player.js`、`js/vfx-pack-enemies.js`、`js/vfx-pack-ally-sys.js` + 13 项系统钩子），采用**像素骨骼底层 + 高清 VFX 覆层双 Canvas 架构**；特效坚持色彩明亮、晶莹通透、体量饱满、连贯流畅的日系奇幻审美，严禁用暗黑写实毒舌评审打压明亮特效。
 

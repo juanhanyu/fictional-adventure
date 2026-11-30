@@ -58,8 +58,12 @@
       background: #fff; border-block: 1px solid #d4e2e9;
       font-size: 14px;
     }
-    .age, .switch { display: inline-flex; align-items: center; gap: 14px; }
-    .age label, .switch { font-weight: 650; }
+    .age, .switch, .background { display: inline-flex; align-items: center; gap: 14px; }
+    .age label, .switch, #background-label { font-weight: 650; }
+    .background-buttons { display: inline-flex; gap: 1px; background: #d4e2e9; }
+    .background-buttons button { border: 0; border-radius: 0; padding: 5px 12px; background: #eaf2fc; color: #294f85; }
+    .background-buttons button:hover { background: #dce9ff; }
+    .background-buttons button[aria-pressed="true"] { background: #1658eb; color: #fff; }
     input[type="range"] { width: clamp(90px,15vw,220px); accent-color: #1658eb; }
     output { font-variant-numeric: tabular-nums; color: #22569c; }
     .switch input { width: 17px; height: 17px; margin: 0; accent-color: #1658eb; }
@@ -122,6 +126,13 @@
         <input id="age" type="range" min="0" max="18" step="1" value="12" aria-describedby="age-look">
         <output id="age-look" for="age">12 岁 · 学院制服</output>
       </div>
+      <div class="background">
+        <span id="background-label">背景</span>
+        <div class="background-buttons" role="group" aria-labelledby="background-label">
+          <button type="button" data-background="classic" aria-pressed="false">经典</button>
+          <button type="button" data-background="pixel" aria-pressed="true">像素图</button>
+        </div>
+      </div>
       <label class="switch"><input id="enabled" type="checkbox" checked> 播放养成动画</label>
     </div>
     <div id="collections" class="collections"></div>
@@ -137,6 +148,7 @@
       const age = document.getElementById('age');
       const look = document.getElementById('age-look');
       const enabled = document.getElementById('enabled');
+      const backgrounds = document.querySelectorAll('[data-background]');
       const collections = document.getElementById('collections');
       const groups = [
         ['魔法与进阶','#507dce',[
@@ -169,6 +181,15 @@
       age.addEventListener('input',updateAge);
       enabled.checked = anim.isEnabled();
       enabled.addEventListener('change',() => anim.setEnabled(enabled.checked));
+      function updateBackground() {
+        const selected = anim.getBackground();
+        for (const button of backgrounds) button.setAttribute('aria-pressed', String(button.dataset.background === selected));
+      }
+      updateBackground();
+      for (const button of backgrounds) button.addEventListener('click', () => {
+        anim.setBackground(button.dataset.background);
+        updateBackground();
+      });
       for (const [name,accent,actions] of groups) {
         const section = document.createElement('section');
         section.className = 'collection';

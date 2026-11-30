@@ -1336,6 +1336,9 @@
 
     rowan_graveyard: {
       id: 'rowan_graveyard',
+      // enemyDmgScale：仅存档出战生效。8 岁原著曲线 mhp 117（旧仪装 155），晦轮黑芒为真实魔伤不吃防御，
+      // 同一出招承伤比例高出旧仪装约 33%（模拟：懒人打法 0.556 vs 0.419）；0.75 使承伤比例回到旧仪装水平。仪装模式不受影响。
+      enemyDmgScale: 0.75,
       order: 2,
       title: '罗文（8岁间章·乱葬岗活捉战）',
       chapter: '第一卷 · 间章《白昼里的夜》',
@@ -7765,7 +7768,10 @@
     };
 
     const p = b.player;
-    const dmgScale = b.casualMode ? COMBAT_BALANCE_V32.casualMode.enemyDmgMult : 1.0;
+    // enemyDmgScale：敌方对玩家主伤害的唯一统一入口（resolveEnemyHitOnPlayer），仅存档出战（statSource==='save'）生效，与休闲模式倍率相乘
+    const saveDmgScale = (p.statSource === 'save' && b.stageCfg && Number(b.stageCfg.enemyDmgScale) > 0)
+      ? Number(b.stageCfg.enemyDmgScale) : 1.0;
+    const dmgScale = (b.casualMode ? COMBAT_BALANCE_V32.casualMode.enemyDmgMult : 1.0) * saveDmgScale;
     const eIdx = b.enemies.indexOf(e);
     const frontAlly = (b.allies || []).find(a => a && a.hp > 0 && a.tauntFront);
     const noBlock = !!e.noBlockPrompt;

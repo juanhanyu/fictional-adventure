@@ -2131,7 +2131,10 @@ function syncStatsToAge(){
   if(S.ageY>=10){ S.lv=Math.max(S.lv,22); }
   if(S.ageY>=12){ S.lv=Math.max(S.lv,28); }
   if(S.ageY>=13){ S.lv=Math.max(S.lv,31); }
-  // 不回满任何条
+  // 长大（年龄增长）时回满生命 / 魔力 / 体力；同一岁内反复同步只做上限夹取
+  if(S._barsRefillAge == null || S.ageY > S._barsRefillAge){
+    S.hp=S.mhp; S.mp=S.mmp; S.st=S.mst; S._barsRefillAge=S.ageY;
+  }
   S.hp=Math.min(S.hp, S.mhp); S.mp=Math.min(S.mp, S.mmp); S.st=Math.min(S.st, S.mst);
   S.next = Math.max(S.next, 100+S.lv*20);
   if(S.ageY>=1){ LOCS.study.unlock=true; LOCS.training.unlock=true; }
@@ -3260,7 +3263,7 @@ function playLines(lines, done, opts){
 
       if(L.battle){
         clearRoamDialogForTransition();
-        startBattle(L.battle, ()=>{ if(gen===lineGen) next(); });
+        startBattle(Object.assign({ fullRestore: true }, L.battle), ()=>{ if(gen===lineGen) next(); }); // 主线剧情战默认回满（显式 fullRestore:false 可覆盖）
         return;
       }
 

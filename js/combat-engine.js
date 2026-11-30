@@ -10966,7 +10966,8 @@
         done,
         fromArena: !!cfg.fromArena,
         usePreset: !!cfg.usePreset,
-        fullRestore: !!cfg.fullRestore,
+        // 主线关卡默认回满；自由探索遭遇战继承当前状态（显式传参可覆盖）
+        fullRestore: cfg.fullRestore !== undefined ? !!cfg.fullRestore : !!STAGE_CONFIGS[cfg.stageId].mainline,
         bgmType: cfg.bgmType,
       });
     }
@@ -11012,7 +11013,7 @@
         },
       ],
     };
-    const b = createBattleState(customStage, { done, usePreset: false, fromArena: false });
+    const b = createBattleState(customStage, { done, usePreset: false, fromArena: false, fullRestore: !!cfg.fullRestore });
     b._customCfg = cfg;
     activeBattle = b;
     hoveredSkillId = null;

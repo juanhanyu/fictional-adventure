@@ -53,6 +53,7 @@
   - 敌回合触发 `Space` 格挡，同阶减伤基线 `BAD 0% / GOOD 8% / GREAT 18% / PERFECT 30%`，按敌我等阶差线性修正（高阶 `+12%/阶`、低阶 `-10%/阶`）；群怪杂兵统一配置 `noBlockPrompt: true` 免弹格挡。
   - 独立休闲模式 `combat_casual_mode` 默认关闭（开启后敌伤 `0.60×`、敌血盾 `0.70×`、玩家回合额外回蓝 `+15%`、取消 `BAD` 惩罚，与缩圈辅助 `combat_ring_assist_mode` 解耦）。
   - 自动结束回合 `combat_auto_end_turn` 默认开启（玩家不可行动后自动结束回合，设置四端可关闭，与 `combat_casual_mode` / `combat_ring_assist_mode` 同属受管偏好键）。
+- **状态回复规则**：年龄增长（`syncStatsToAge()` 跨入新一岁）时生命/魔力/体力回满；主线关卡（`STAGE_CONFIGS` 标 `mainline`）与剧情台词触发的战斗开战回满，自由探索遭遇战继承当前状态（魔力保底 `60`），显式 `fullRestore` 参数可覆盖。
 - **核心数值、法杖与省蓝地板**：防御 `K=80`（穿防上限 `75%`）；全源省蓝折扣硬地板 `0.60×`；晦轮杖 `+24% MaxMP` + `100%` 真实魔伤、无自创惩罚，希尔维亚永不触发日蚀；极北圣晶杖 `+14%` 魔攻 / `+10%` 暴伤 / `-10%` 增幅蓝耗；魔战循环第 5 幕解锁，100% 尊重原著等量回蓝。
 - **模块核心契约与像素骨骼生产规范**：
   1. 战斗 UI 统一读 `CombatEngine.getBattleState()` 并由 `combat:statechange` 驱动刷新；

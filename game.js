@@ -2373,7 +2373,7 @@ function updateHUD(){
     ccEl.textContent = `${codexNum}`;
     ccEl.classList.toggle('is-zero', codexNum <= 0);
   }
-  if(S.freeRoam && typeof syncActionBarAvailability === 'function') syncActionBarAvailability();
+  if(typeof syncActionBarAvailability === 'function') syncActionBarAvailability();
 }
 
 let _bgTimer = null;
@@ -3736,27 +3736,93 @@ function forwardPortraitClick(clientX,clientY){
   return true;
 }
 
+function formatStCostRange(costs){
+  if(!costs || !costs.length) return '';
+  const lo = Math.min.apply(null, costs);
+  const hi = Math.max.apply(null, costs);
+  return lo === hi ? `体${lo}` : `体${lo}–${hi}`;
+}
+
 function syncActionBarAvailability(){
   if(typeof document === 'undefined') return;
   const bar = $('action-bar');
   if(!bar) return;
-  const L = LOCS[S.loc];
-  const canTrain = !!(L && (L.tags?.includes('train') || S.loc==='garden' || S.loc==='training' || S.loc==='training_field' || S.loc==='ice_class' || S.loc==='northforest' || S.loc==='jikan'));
-  const canStudy = !!(L && (L.tags?.includes('study') || S.loc==='study' || S.loc==='library' || S.loc==='clocktower'));
-  const canCourse = (typeof availableCourses === 'function') ? availableCourses().length > 0 : false;
+  const trainList = (typeof trainActionsHere === 'function') ? trainActionsHere(['magic','body']) : [];
+  const studyList = (typeof trainActionsHere === 'function') ? trainActionsHere(['mind']) : [];
+  const courseList = (typeof availableCourses === 'function') ? availableCourses() : [];
+  const canTrain = trainList.length > 0;
+  const canStudy = studyList.length > 0;
+  const canCourse = courseList.length > 0;
+  const rested = (S.restThisSeason || 0) >= 1;
+  const trainCosts = trainList.map(a => trainTierSt(a.tier));
+  const studyCosts = studyList.map(a => trainTierSt(a.tier));
+  const courseCosts = courseList.map(c => trainTierSt(courseTier(c)));
+  const trainRange = formatStCostRange(trainCosts);
+  const studyRange = formatStCostRange(studyCosts);
+  const courseRange = formatStCostRange(courseCosts);
+  const ageLow = (S.ageY || 0) < 1;
+  const quietBonusSt = hasSkill('quiet_mind') ? 1 : 0;
+  const hasLullaby = hasSkill('lullaby');
+  const restStGain = Math.floor((S.mst || 5) / 3) + quietBonusSt;
+  const restLeisureGain = hasLullaby ? 10 : 4;
+
+  const setBtnCost = (btn, txt, hideBolt)=>{
+    if(!btn) return;
+    const costEl = btn.querySelector('.ab-cost');
+    if(!costEl) return;
+    const bolt = costEl.querySelector('.ab-bolt');
+    const sp = costEl.querySelector('span');
+    if(bolt) bolt.style.display = hideBolt ? 'none' : '';
+    if(sp) sp.textContent = txt;
+    else costEl.textContent = txt;
+  };
+
   const rules = [
-    ['train', canTrain, '此处不宜修行，请前往花园、练武场、训练场或冰封峡谷'],
-    ['study', canStudy, '此处无书可读，请前往图书室、图书馆或钟塔'],
-    ['course', canCourse, '当前阶段暂无可修习的课程']
+    [
+      'train',
+      canTrain,
+      canTrain
+        ? `当前地点可进行 ${trainList.length} 项修行（${trainRange}），点击展开研习手札`
+        : (ageLow ? '尚在襁褓之中，待一岁后再行修行' : '此处暂不适合修行，点击查看可前往的修行地点'),
+      canTrain ? trainRange : '—',
+      !canTrain
+    ],
+    [
+      'study',
+      canStudy,
+      canStudy
+        ? `当前地点可进行 ${studyList.length} 项研读（${studyRange}），点击展开研习手札`
+        : (ageLow ? '尚在襁褓之中，待两岁后可开始读书' : '此处无书可读，点击查看可前往的书房或图书馆'),
+      canStudy ? studyRange : '—',
+      !canStudy
+    ],
+    [
+      'course',
+      canCourse,
+      canCourse
+        ? `当前可修习 ${courseList.length} 门课程（${courseRange} · 名师指导收益 +20%，进阶可领悟技能）`
+        : '当前阶段暂无可修习的课程，随年龄与历程推进解锁',
+      canCourse ? courseRange : '—',
+      !canCourse
+    ],
+    [
+      'rest',
+      !rested,
+      rested
+        ? '本季度已经休息过一次，推进至下个季度可再次休整'
+        : `本季限 1 次 · 回满生命、回复 50% 魔力、体力 +${restStGain}、悠闲 +${restLeisureGain}`,
+      rested ? '已休' : '恢复',
+      true
+    ]
   ];
-  rules.forEach(([act, ok, tip])=>{
+  rules.forEach(([act, ok, tip, costTxt, hideBolt])=>{
     const btn = bar.querySelector(`[data-act="${act}"]`);
     if(!btn) return;
     btn.classList.toggle('is-unavailable', !ok);
     btn.setAttribute('aria-disabled', ok ? 'false' : 'true');
     if(btn.hasAttribute('title')) btn.removeAttribute('title');
-    if(!ok){ if(btn.getAttribute('data-indie-tip') !== tip) btn.setAttribute('data-indie-tip', tip); }
-    else if(btn.hasAttribute('data-indie-tip')) btn.removeAttribute('data-indie-tip');
+    if(tip && btn.getAttribute('data-indie-tip') !== tip) btn.setAttribute('data-indie-tip', tip);
+    setBtnCost(btn, costTxt, hideBolt);
   });
 }
 
@@ -4773,16 +4839,27 @@ function trainActionsHere(cats){
 function trainTierLabel(tier){ return (typeof Growth !== 'undefined' && Growth.P.tiers[tier]) ? Growth.P.tiers[tier].label : tier; }
 function trainTierSt(tier){ return (typeof Growth !== 'undefined' && Growth.P.tiers[tier]) ? Growth.P.tiers[tier].st : 2; }
 function trainChoiceText(a){
-  const dimsTxt = Object.keys(a.dims).filter(k=>a.dims[k]>=0.5).map(k=>STAT_LABEL[k]).join('、');
-  const mood = a.leisure>0 ? ` · 悠闲+${a.leisure}` : (a.leisure<0 ? ` · 悠闲${a.leisure}` : '');
-  return `${a.name} · ${dimsTxt} ${trainTierLabel(a.tier)} · 体力${trainTierSt(a.tier)}${mood}`;
+  return a ? a.name : '';
 }
 function adjustLeisureSafe(d){
   if(!d) return;
   S.leisure = Math.max(0, Math.min(100, Math.round((Number(S.leisure) || 75) + d)));
   S.mood = S.leisure;
 }
-// 训练落地：返回结果描述（具体数值，一位小数）
+function buildTrainResultTags(a, pre, extraBonus){
+  const tags = [];
+  if(pre && pre.mood > 1.001) tags.push({ tone: 'pos', label: `惬意 +${Math.round((pre.mood - 1) * 100)}%` });
+  else if(pre && pre.mood < 0.999) tags.push({ tone: 'neg', label: `小倦 -${Math.round((1 - pre.mood) * 100)}%` });
+  if(pre && pre.fresh < 0.999) tags.push({ tone: 'warn', label: `本季再练 ${Math.round(pre.fresh * 100)}%` });
+  if(a && a.bonusAffinity && (S.affinity || []).some(x => x === 'ice' || x === 'water')) tags.push({ tone: 'bonus', label: '冰水亲和 +10%' });
+  const teacherMul = (Number(extraBonus) || 1) > 1.01 ? Number(extraBonus) : (Number(a && a.teacher) || 1);
+  if(teacherMul > 1.01) tags.push({ tone: 'bonus', label: `名师指点 +${Math.round((teacherMul - 1) * 100)}%` });
+  if(a && a.learn && hasSkill('theory_note')) tags.push({ tone: 'bonus', label: '理论笔记 +10%' });
+  if(a && a.leisure > 0) tags.push({ tone: 'pos', label: `悠闲 +${a.leisure}` });
+  else if(a && a.leisure < 0) tags.push({ tone: 'flat', label: `悠闲 ${a.leisure}` });
+  return tags;
+}
+// 训练落地：返回结果描述（具体数值，一位小数）与结构化浮笺因子
 function applyTrainAction(a, extraBonus, opts){
   const pre = Growth.previewGain(S, trainActionSpec(a, extraBonus));
   const res = Growth.doTraining(S, trainActionSpec(a, extraBonus));
@@ -4792,6 +4869,7 @@ function applyTrainAction(a, extraBonus, opts){
   if(pre.mood > 1.001) notes.push(`心情很好，收益 +${Math.round((pre.mood-1)*100)}%`);
   else if(pre.mood < 0.999) notes.push(`有些疲惫，收益 -${Math.round((1-pre.mood)*100)}%`);
   if(pre.fresh < 0.999) notes.push(`本季重复练习，收益 ${Math.round(pre.fresh*100)}%`);
+  const resultTags = buildTrainResultTags(a, pre, extraBonus);
   sfx('stat_gain');
   if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.onStatGain === 'function'){
     Object.entries(res.applied).forEach(([k,d])=>{ try { window.RaisingHub.onStatGain(k, d.delta, d.to); } catch(e){} });
@@ -4803,32 +4881,56 @@ function applyTrainAction(a, extraBonus, opts){
     try { window.RaisingHub.recordSeasonAction(a.name, parts.join('，')); } catch(e){}
   }
   updateHUD();
-  return { parts, notes, applied: res.applied };
+  return { parts, notes, applied: res.applied, preview: pre, resultTags };
 }
 function runTrainAction(id){
   const a = TRAIN_ACTIONS[id]; if(!a) return;
-  if(!spendST(trainTierSt(a.tier))) return;
+  const stCost = trainTierSt(a.tier);
+  if(!spendST(stCost)) return;
   S.lastAction = a.cat === 'mind' ? 'study' : 'train';
   const lines = [{text:a.desc}];
   // 魔力初感（与原著一致：3 岁后首次修行魔力时觉醒）
   if(a.cat==='magic' && !flag('mana_awakened') && S.ageY>=3){
     lines.push({text:'——身体里有什么在流动。', flag:'mana_awakened', task:'mana_sense', ach:'lazy_genius'});
   }
+  const extraTags = [];
   if(a.id==='field'){
-    lines.push({text: S.loc==='ice_canyon' ? '顶着峡谷风口演练覆冰斩击，顺手清除了逼近外哨的冻土魔物。' : '顺便清理了附近的魔物。', gold: S.loc==='ice_canyon' ? 8 : 5,
-      do:()=>{ addExp(S.loc==='ice_canyon' ? 55 : 40); }});
+    const goldGain = S.loc==='ice_canyon' ? 8 : 5;
+    const expGain = S.loc==='ice_canyon' ? 55 : 40;
+    lines.push({text: S.loc==='ice_canyon' ? '顶着峡谷风口演练覆冰斩击，顺手清除了逼近外哨的冻土魔物。' : '顺便清理了附近的魔物。', gold: goldGain,
+      do:()=>{ addExp(expGain); }});
+    extraTags.push({ tone: 'bonus', label: `实战经验 +${expGain}` }, { tone: 'pos', label: `金币 +${goldGain}` });
   }
   if(a.id==='read' && S.loc==='library' && whoIsHere().includes('noelle')) know('noelle', 2);
   const r = applyTrainAction(a);
-  lines.push({text:`${a.name}结束。${r.parts.join('，')}。${r.notes.length ? '\n' + r.notes.join('；') + '。' : ''}\n体力-${trainTierSt(a.tier)}，当前 ${S.st}/${S.mst}。`, freeRoam:true});
+  if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.showRaisingResultToast === 'function'){
+    const iconByCat = { magic: 'crystal', body: 'sword', mind: 'book', social: 'ribbon' };
+    try {
+      window.RaisingHub.showRaisingResultToast({
+        title: a.name,
+        icon: iconByCat[a.cat] || 'spark',
+        stDelta: -stCost,
+        applied: r.applied,
+        tags: (r.resultTags || []).concat(extraTags)
+      });
+    } catch(e){}
+  }
+  lines[lines.length - 1].freeRoam = true;
   playLines(lines);
 }
 function openTrainMenu(cats, emptyText, prompt){
+  const mode = (Array.isArray(cats) && cats.length === 1 && cats[0] === 'mind')
+    ? 'study'
+    : ((Array.isArray(cats) && cats.length === 1 && cats[0] === 'social') ? 'social' : 'train');
+  if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.openRaisingActionSheet === 'function'){
+    window.RaisingHub.openRaisingActionSheet(mode);
+    return;
+  }
   const list = trainActionsHere(cats);
   if(!list.length){ playLines([{text:emptyText, freeRoam:true}]); return; }
-  const choices = list.map(a=>({ text: trainChoiceText(a), do:()=>runTrainAction(a.id) }));
+  const choices = list.map(a=>({ text: a.name, do:()=>runTrainAction(a.id) }));
   choices.push({text:'取消', do:()=>enterFreeRoam({ deferGreeting: true })});
-  playLines([{text:prompt, choices}]);
+  playLines([{text:prompt || '要进行哪一项研习？', choices}]);
 }
 function courseProgress(id, exp){
   if(!S.courses) S.courses = {};
@@ -4870,15 +4972,16 @@ function availableCourses(){
   });
 }
 function doCourse(){
+  if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.openRaisingActionSheet === 'function'){
+    window.RaisingHub.openRaisingActionSheet('course');
+    return;
+  }
   const list = availableCourses();
   if(!list.length){
     playLines([{text:'目前没有可上的课程。随着年龄与阶段推进会解锁。', freeRoam:true}]);
     return;
   }
-  const choices = list.map(c=>({
-    text:`${c.name}（${c.teacher}）· ${Object.keys(c.stat||{}).map(k=>STAT_LABEL[k]).join('、')} ${trainTierLabel(courseTier(c))} · 体力${trainTierSt(courseTier(c))} · ${courseStageName(S.courses?.[c.id]?.lv)}`,
-    do:()=>takeCourse(c.id)
-  }));
+  const choices = list.map(c=>({ text: c.name, do:()=>takeCourse(c.id) }));
   choices.push({text:'取消', do:()=>enterFreeRoam({ deferGreeting: true })});
   playLines([{text:'要上哪一门课？', choices}]);
 }
@@ -4902,39 +5005,56 @@ function courseAction(c){
 function takeCourse(id){
   const c = COURSES[id]; if(!c) return;
   const a = courseAction(c);
-  if(!spendST(trainTierSt(a.tier))) return;
+  const stCost = trainTierSt(a.tier);
+  if(!spendST(stCost)) return;
   S.lastAction = 'course';
+  const beforeLv = (S.courses && S.courses[id] && S.courses[id].lv) || 0;
   const r = applyTrainAction(a, 1.2);
   courseProgress(id, 5 + Math.floor(statInt(S.stats.mind)/20));
-  const lv = S.courses[id]?.lv || 0;
+  const cState = (S.courses && S.courses[id]) || { lv: 0, exp: 0 };
+  const lv = cState.lv || 0;
+  const need = 10 + lv * 5;
+  if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.showRaisingResultToast === 'function'){
+    try {
+      window.RaisingHub.showRaisingResultToast({
+        title: c.name,
+        icon: 'book',
+        stDelta: -stCost,
+        applied: r.applied,
+        course: { stage: courseStageName(lv), lv, exp: cState.exp || 0, need, leveled: lv > beforeLv },
+        tags: r.resultTags || []
+      });
+    } catch(e){}
+  }
   const teacherCharId = courseTeacherCharId(c.teacher);
   const lines = [];
   if(teacherCharId){
-    lines.push({ch:teacherCharId, speaker:c.teacher, text:`【课程】${c.name}\n${c.desc}`});
+    lines.push({ch:teacherCharId, speaker:c.teacher, text:`「${c.name}」——${c.desc}`, freeRoam:true});
   } else {
-    lines.push({text:`【课程】${c.name}\n指导：${c.teacher}\n${c.desc}`});
+    lines.push({text:`在${c.teacher}的研习中反复揣摩「${c.name}」：${c.desc}`, freeRoam:true});
   }
-  lines.push({text:`练习结束。${r.parts.join('，')}。${r.notes.length ? '\n' + r.notes.join('；') + '。' : ''}\n修习阶段：${courseStageName(lv)}（Lv.${lv}）。体力-${trainTierSt(a.tier)}。`, freeRoam:true});
   playLines(lines);
   updateHUD();
 }
 
 
 function doTrain(){
-  const L=LOCS[S.loc];
+  if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.openRaisingActionSheet === 'function'){
+    window.RaisingHub.openRaisingActionSheet('train');
+    return;
+  }
   const here = trainActionsHere(['magic','body']);
   if(!here.length){
     playLines([{text:'这里不适合修行。去花园、练武场或训练场吧。', freeRoam:true}]); return;
   }
   if(S.sickUntil > S.dayCount){
     playLines([{text:'你还在生病状态中，是否继续修行？', choices:[
-      {text:'继续（触发生病剧情）', do:()=>{ if(!spendST(3)) return; S.lastAction = 'train'; triggerSickPlot(); }},
+      {text:'继续修行', do:()=>{ if(!spendST(3)) return; S.lastAction = 'train'; triggerSickPlot(); }},
       {text:'取消', do:()=>enterFreeRoam({ deferGreeting: true })}
     ]}]);
     return;
   }
-  void L;
-  openTrainMenu(['magic','body'], '这里不适合修行。去花园、练武场或训练场吧。', '要练什么？（练完会显示具体提升）');
+  openTrainMenu(['magic','body'], '这里不适合修行。去花园、练武场或训练场吧。', '要练什么？');
 }
 
 function triggerSickPlot(){
@@ -4944,18 +5064,23 @@ function triggerSickPlot(){
   playLines([
     {text:'你强行继续修行，魔力逆流，身体出现异常。'},
     {text:'一年内体力上限减少1点。', do:()=>{ S.st = Math.min(S.st, S.mst); }},
-    {text:'（生病剧情已触发）', freeRoam:true}
+    {text:'这一年里，还是得多加休养才行。', freeRoam:true}
   ]);
 }
 
 function doStudy(){
-  openTrainMenu(['mind'], '这里没有可看的书。去图书室或图书馆吧。', '要怎么学？（学完会显示具体提升）');
+  if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.openRaisingActionSheet === 'function'){
+    window.RaisingHub.openRaisingActionSheet('study');
+    return;
+  }
+  openTrainMenu(['mind'], '这里没有可看的书。去图书室或图书馆吧。', '要怎么研读？');
 }
 
 function doRest(){
   if(!spendST(0)) {}
   if(S.restThisSeason >= 1){
-    playLines([{text:'本季度已经休息过一次了。', freeRoam:true}]);
+    toast('本季度已经休息过一次了，下个季度可再次休整');
+    sfx('bad');
     return;
   }
   const isBed = LOCS[S.loc]?.tags?.includes('rest') || S.loc==='nursery'||S.loc==='dorm'||S.loc==='jikan' || S.loc==='ownroom';
@@ -4964,28 +5089,48 @@ function doRest(){
   const quietBonusSt = hasSkill('quiet_mind') ? 1 : 0;
   const hasLullaby = hasSkill('lullaby');
   const stRecover = Math.floor(S.mst / 3) + quietBonusSt;
-  const extraNotes = [];
-  if(quietBonusSt) extraNotes.push('「静心」额外回复体力+1');
-  if(hasLullaby) extraNotes.push('「摇篮曲」额外回复魔力与悠闲度+10');
+  const leisureGain = hasLullaby ? 10 : 4;
+  const restTags = [];
+  if(quietBonusSt) restTags.push({ tone: 'bonus', label: '静心 · 体力 +1' });
+  if(hasLullaby) restTags.push({ tone: 'bonus', label: '摇篮曲 · 魔力与心境增益' });
   playLines([
-    {text: isBed ? '躺到床上。闭上眼睛。' : '找了个角落靠着。眼皮很重。'},
-    {do:()=>{
-      const bonus = hasSkill('quiet_mind') ? 10 : 0;
-      const lullabyMp = hasLullaby ? Math.max(1, Math.round((S.mmp || 0) * 0.1)) : 0;
-      S.hp=S.mhp;
-      S.mp=clamp(S.mp+Math.floor(S.mmp*0.5)+bonus+lullabyMp,0,S.mmp);
-      S.st = clamp(S.st + stRecover, 0, S.mst);
-      if(hasLullaby){
-        S.leisure = clamp((S.leisure == null ? 75 : S.leisure) + 10, 0, 100);
-        S.mood = clamp((S.mood == null ? 75 : S.mood) + 6, 0, 100);
-      } else {
-        S.leisure = clamp((S.leisure == null ? 75 : S.leisure) + 4, 0, 100);
-      }
-      sfx('ok');
-      // dream duel opportunity
-      maybeDreamDuel();
-    }},
-    {text:`休息片刻。体力恢复${stRecover}点。${extraNotes.length ? '\n' + extraNotes.join('，') + '。' : ''}`, freeRoam:true}
+    {
+      text: isBed ? '躺到床上，拉紧薄被闭上了眼睛。片刻小憩过后，疲意悄然退去。' : '找了个安静角落靠坐下来，闭目养神片刻，气息重新平稳了下来。',
+      do:()=>{
+        const bonus = hasSkill('quiet_mind') ? 10 : 0;
+        const lullabyMp = hasLullaby ? Math.max(1, Math.round((S.mmp || 0) * 0.1)) : 0;
+        S.hp = S.mhp;
+        S.mp = clamp(S.mp + Math.floor(S.mmp * 0.5) + bonus + lullabyMp, 0, S.mmp);
+        S.st = clamp(S.st + stRecover, 0, S.mst);
+        if(hasLullaby){
+          S.leisure = clamp((S.leisure == null ? 75 : S.leisure) + 10, 0, 100);
+          S.mood = clamp((S.mood == null ? 75 : S.mood) + 6, 0, 100);
+        } else {
+          S.leisure = clamp((S.leisure == null ? 75 : S.leisure) + 4, 0, 100);
+          S.mood = S.leisure;
+        }
+        sfx('ok');
+        updateHUD();
+        if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.showRaisingResultToast === 'function'){
+          try {
+            window.RaisingHub.showRaisingResultToast({
+              title: '片刻休整',
+              icon: 'cup',
+              stDelta: stRecover,
+              metrics: [
+                { label: '生命', value: '回满', tone: 'pos' },
+                { label: '魔力', value: hasLullaby ? '+60%' : '+50%', tone: 'pos' },
+                { label: '悠闲', value: `+${leisureGain}`, tone: 'pos' }
+              ],
+              tags: restTags
+            });
+          } catch(e){}
+        }
+        // dream duel opportunity
+        maybeDreamDuel();
+      },
+      freeRoam:true
+    }
   ]);
 }
 
@@ -5672,10 +5817,10 @@ function openStatsPanel(){
     <div class="stats-id-score"><span>综合潜能</span><b>${totalPower}</b></div>
   </div>`;
   const meta = {
-    body:{name:'体能', en:'体魄与剑术', tip:'剑术、奔跑、持剑。影响近战与负重耐性。'},
-    mind:{name:'心智', en:'学识与思辨', tip:'学习、记忆、理论。影响课程收益与了解度获取。'},
-    mana:{name:'魔力适性', en:'冰水导引', tip:'导引与塑形。影响法术稳定与魔力成长。'},
-    charm:{name:'气质', en:'礼仪与风度', tip:'仪态与人情。影响交谈、好感与交涉。'},
+    body:{name:'体能', en:'体魄与剑术', tip:'主导生命上限、物理攻击与物理抗性，决定剑术与近战耐力。'},
+    mind:{name:'心智', en:'学识与思辨', tip:'主导法术抗性与研读学习效率，同时润养魔力上限与课程领悟。'},
+    mana:{name:'魔力适性', en:'冰水导引', tip:'主导魔力上限与魔法强度，辅以法术抗性，与冰水亲和相得益彰。'},
+    charm:{name:'气质', en:'礼仪与风度', tip:'决定交谈契机、伙伴好感增进以及正式场合的社交交涉检定。'},
   };
   const cardsHTML = ['body','mind','mana','charm'].map(k=>{
     const v = Math.max(0, statInt(S.stats[k]));
@@ -5686,9 +5831,57 @@ function openStatsPanel(){
       <div class="si-tip">${meta[k].tip}</div>
     </div>`;
   }).join('');
+  const moodEff = (typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.getMoodEfficiencyInfo === 'function')
+    ? window.RaisingHub.getMoodEfficiencyInfo(S.leisure)
+    : (()=>{
+        const sc = clamp(Math.round(S.leisure == null ? 75 : S.leisure), 0, 100);
+        const mul = (GR && typeof GR.moodMul === 'function') ? Number(GR.moodMul(sc)) : 1;
+        const pct = Math.round((mul - 1) * 100);
+        return {
+          label: sc >= 70 ? '惬意' : (sc >= 35 ? '专注' : '小倦'),
+          score: sc,
+          tone: pct > 0 ? 'pos' : (pct < 0 ? 'neg' : 'flat'),
+          shortBadge: pct > 0 ? `修习 +${pct}%` : (pct < 0 ? `修习 ${pct}%` : '常规效率'),
+          tip: `当前悠闲度 ${sc}/100：高于 70 享最高 +10% 修习加成，低于 50 效率渐降。`
+        };
+      })();
+  const isBottleneck = !!(GR && typeof GR.isBottlenecked === 'function' && GR.isBottlenecked(S));
+  const nextGate = (GR && Array.isArray(GR.TIER_GATES)) ? GR.TIER_GATES[(S.tier || 0) + 1] : null;
+  const nextTierTitle = (typeof TIERS !== 'undefined' && TIERS[(S.tier || 0) + 1]) || '';
+  const tierStatusHTML = isBottleneck && nextGate
+    ? `<span class="sg-item is-bottleneck" data-indie-tip="${escapeText(`当前已达 Lv.${S.lv} 瓶颈，战斗与剧情经验会持续积存；${(S.ageY || 0) >= nextGate.age ? `突破条件已就绪，推进历程即晋升${nextTierTitle}` : `满 ${nextGate.age} 岁后自动突破至${nextTierTitle}并一并结算`}。`)}"><b>${tierName()} · 瓶颈</b><em>${(S.ageY || 0) >= nextGate.age ? `突破${nextTierTitle}就绪` : `满 ${nextGate.age} 岁突破${nextTierTitle}`}</em></span>`
+    : (nextGate
+        ? `<span class="sg-item" data-indie-tip="${escapeText(`当前 ${tierName()}（Lv.${S.lv}），下一等阶「${nextTierTitle}」门槛为 Lv.${nextGate.lv}${nextGate.age ? `（${nextGate.age} 岁节点突破）` : '（自动晋升）'}。`)}"><b>${tierName()} · Lv.${S.lv}</b><em>下阶 ${nextTierTitle} Lv.${nextGate.lv}</em></span>`
+        : `<span class="sg-item"><b>${tierName()} · Lv.${S.lv}</b></span>`);
+  const growthStripHTML = `<div class="stats-growth-strip">
+    <span class="sg-item is-${escapeText(moodEff.tone)}" data-indie-tip="${escapeText(moodEff.tip)}"><b>心境 · ${escapeText(moodEff.label)}</b><em>${escapeText(moodEff.shortBadge)}</em></span>
+    <span class="sg-sep" aria-hidden="true"></span>
+    ${tierStatusHTML}
+  </div>`;
   const courseEntries = Object.entries(S.courses||{});
   const courseHTML = courseEntries.length
-    ? `<div class="scr-list">${courseEntries.map(([id,st])=>{ const c=COURSES[id]; const lv = (st && typeof st === 'object') ? (st.lv || 1) : (st || 1); return `<span class="scr-pill"><span class="scr-name">${c?c.name:id}</span><em class="scr-lv">Lv.${lv}</em></span>`; }).join('')}</div>`
+    ? `<div class="scr-list">${courseEntries.map(([id,st])=>{
+        const c = COURSES[id];
+        const lv = (st && typeof st === 'object') ? (st.lv || 0) : (Number(st) || 0);
+        const exp = (st && typeof st === 'object') ? (st.exp || 0) : 0;
+        const need = 10 + lv * 5;
+        const pct = need ? Math.min(100, Math.round((exp / need) * 100)) : 0;
+        const stage = courseStageName(lv);
+        const learned = !!(c && c.skill && hasSkill(c.skill.id));
+        const tipParts = [];
+        if(c && c.teacher) tipParts.push(`导师：${c.teacher}`);
+        tipParts.push(`${stage} Lv.${lv}（进度 ${exp}/${need}）`);
+        if(c && c.skill){
+          tipParts.push(learned ? `已领悟「${c.skill.name}」` : `Lv.${c.skillAt || 3} 领悟「${c.skill.name}」`);
+        }
+        return `<div class="scr-pill scr-item" data-indie-tip="${escapeText(tipParts.join(' · '))}">
+          <div class="scr-item-top">
+            <span class="scr-name">${escapeText(c ? c.name : id)}</span>
+            <em class="scr-lv">${escapeText(stage)} Lv.${lv}</em>
+          </div>
+          <div class="scr-prog"><i style="width:${pct}%"></i></div>
+        </div>`;
+      }).join('')}</div>`
     : `<div class="scr-empty">尚未开启系统课程，可于自由探索底部「课程」择师修习。</div>`;
   body.innerHTML = `
     <div class="stats-split-layout">
@@ -5700,6 +5893,7 @@ function openStatsPanel(){
         <div class="stats-radar-caption">维斯特利亚 · 四维星象盘${radarRelative ? `<small class="stats-radar-scale-note" data-indie-tip="四维已突破 100，星象盘按最高项自适应缩放">相对刻度</small>` : ''}</div>
       </div>
       <div class="stats-detail-col">
+        ${growthStripHTML}
         <div class="stats-rune-grid">${cardsHTML}</div>
         <div class="stats-course-ribbon">
           <div class="scr-title">课程进阶录</div>
@@ -8481,7 +8675,7 @@ function isBlockingOverlayForShortcut(){
     'cg-lightbox', 'vn-prefs-modal', 'vn-backlog-modal', 'vn-saveload-modal', 'vn-chapters-modal',
     'arena-loadout-modal', 'ice-deduction-modal', 'rumor-overlay',
     'letter-demo', 'sys-popup', 'panel', 'stats-overlay', 'map-overlay', 'help-screen', 'codex',
-    'ending-screen', 'schedule-overlay', 'season-report-overlay', 'shop-overlay', 'mailbox-overlay',
+    'ending-screen', 'raising-action-overlay', 'schedule-overlay', 'season-report-overlay', 'shop-overlay', 'mailbox-overlay',
     'pick-screen', 'arena-overlay', 'duel-screen', 'battle-screen', 'ai-drawer', 'backlog-overlay', 'card'
   ];
   return ids.some(isOverlayVisible);
@@ -8490,7 +8684,7 @@ function isNonDialogModalBlockingSpace(){
   const nonSpaceCloseIds = [
     'cg-lightbox', 'vn-prefs-modal', 'vn-backlog-modal', 'vn-saveload-modal', 'vn-chapters-modal',
     'arena-loadout-modal', 'ice-deduction-modal', 'rumor-overlay',
-    'help-screen', 'codex', 'ending-screen', 'schedule-overlay', 'season-report-overlay',
+    'help-screen', 'codex', 'ending-screen', 'raising-action-overlay', 'schedule-overlay', 'season-report-overlay',
     'shop-overlay', 'mailbox-overlay', 'letter-demo', 'pick-screen', 'arena-overlay',
     'battle-screen', 'duel-screen', 'ai-drawer'
   ];
@@ -8507,6 +8701,7 @@ document.addEventListener('keydown', e=>{
     if(isOverlayVisible('letter-demo')){ closeLetterDemo(); return; }
     if(isOverlayVisible('sys-popup')){ show('sys-popup',0); sfx('modal_close'); return; }
     const raisingClosers = {
+      'raising-action-overlay': 'closeRaisingActionSheet',
       'schedule-overlay': 'closeSchedulePlanner',
       'season-report-overlay': 'closeSeasonReport',
       'shop-overlay': 'closeShopModal',
@@ -8982,6 +9177,13 @@ if(typeof window !== 'undefined'){
   window.AGE_FLOOR_V3 = AGE_FLOOR_V3;
   window.TRAIN_ACTIONS = TRAIN_ACTIONS;
   window.applyTrainAction = applyTrainAction;
+  window.runTrainAction = runTrainAction;
+  window.takeCourse = takeCourse;
+  window.triggerSickPlot = triggerSickPlot;
+  window.openMap = openMap;
+  window.spendST = spendST;
+  window.trainActionsHere = trainActionsHere;
+  window.availableCourses = availableCourses;
   window.trainActionSpec = trainActionSpec;
   window.courseAction = courseAction;
   window.courseTier = courseTier;

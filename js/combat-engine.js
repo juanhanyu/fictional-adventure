@@ -101,6 +101,8 @@
       oneMoreMpRefundPct: 0.12,
       overflowBreakBonus: { mpPct: 0.10, selfAdvancePct: 0.10 },
     },
+    // 【已废弃】年龄保底表与 tanh 软上限：新成长系统（js/growth-system.js）下存档 S.* 即面板实际值，
+    // 引擎存档出战改走 savePlayerCombatStats() 固定线性换算；表格仅为兼容外部读取保留，不再参与出战计算。
     AGE_FLOOR_V3: {
       7:  { mhp: 145, mmp: 225, atk: 11, mag: 50,  pdef: 8,  mdef: 11 },
       8:  { mhp: 150, mmp: 235, atk: 12, mag: 52,  pdef: 8,  mdef: 11 },
@@ -1286,6 +1288,9 @@
       bg: 'bg-duel',
       bgmType: 'duel',
       mainline: true,
+      // 存档出战敌方血量系数：9 岁原著曲线魔力≈54 → matk≈21（旧仪装 35），伤害约 0.60×、回合约 1.67×；
+      // 320×0.60=192 使原著路径回合数回到旧版水平。仅 statSource==='save' 时生效，仪装模式仍 320。
+      enemyHpScale: 0.60,
       tags: ['水克火1.5x', '双层烈焰斗气', '融冰剑障防反'],
       summary: '初试梦境交锋！以水球术浇弱烈焰斗气并规避融冰剑障反劈，趁弱点击破顺势速决。',
       preset: {
@@ -2138,27 +2143,51 @@
     return Math.round(COMBAT_BALANCE_V32.HSR_AV.baseNumerator / safeSpd);
   }
 
-  function resolveAgeFloorV3(age) {
-    const a = Number(age) || 9;
-    const table = COMBAT_BALANCE_V32.AGE_FLOOR_V3;
-    const keys = [7, 8, 9, 11, 12, 14, 15, 16];
-    let picked = 7;
-    for (let i = 0; i < keys.length; i++) {
-      if (a >= keys[i]) picked = keys[i];
-    }
-    return table[picked] || table[9];
-  }
+  /* 存档面板值 → 引擎内部攻防：唯一换算入口（固定线性系数，与年龄无关）
+     这些系数是伤害公式常数（K=80 比值防御 × 技能 power 的标定尺度），并非另一套属性：
+     面板「攻击/魔力/物抗/法抗」越高，引擎值严格等比越高；mhp/mmp 1:1 直取。
+     拟合依据：Growth.canon(k, age) 原著曲线对 ACTS_PLAYER_PRESET（旧九幕仪装）在 11–16 岁最小二乘：
+       atk : LS≈0.596（被 14 岁未习剑的 22/24 拉低）；15–16 岁剑术期实比 0.65–0.68 → 取 0.65
+             15 岁 62→40（旧 42）· 16 岁 71→46（旧 46/48）
+       matk: LS≈0.384 → 取 0.38   12 岁 112→43（旧 44）· 14 岁 130→49（旧 48/52）· 16 岁 145→55（旧 55/56）
+       def : LS≈0.368 → 取 0.37   12 岁 36→13（旧 12）· 16 岁 49→18（旧 19）
+       mdef: LS≈0.472 → 取 0.47   12 岁 39→18（旧 16）· 16 岁 52→25（旧 26）
+     8–9 岁原著魔力仅约 44–54，换算 matk 17–21（旧仪装 34/35），早期两关以 enemyHpScale 文档化补偿。 */
+  const SAVE_STAT_COEF = { atk: 0.65, matk: 0.38, def: 0.37, mdef: 0.47 };
+  const PLAYER_RANK_MIN = 1;
+  const PLAYER_RANK_MAX = 7; // 引擎等阶范围（敌方最高 7 阶），玩家 S.tier 0–3
 
-  function applyRatioTanhCap(rawVal, baseVal, key) {
-    const cfg = COMBAT_BALANCE_V32.SOFT_CAP_RATIOS[key] || { gain: 0.24, scale: 0.95, floor: 0.92 };
-    const bVal = Math.max(1, Number(baseVal) || 1);
-    const rVal = Number(rawVal) || 0;
-    if (rVal <= bVal) {
-      return Math.round(Math.max(bVal * cfg.floor, rVal));
+  function savePlayerCombatStats(curS, ageHint) {
+    curS = curS || {};
+    const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+    let src = curS;
+    // 无有效存档数值（裸 headless / 未开局）时退回原著曲线，仍走同一线性换算
+    if (!(num(curS.mhp) > 0)) {
+      const G = (typeof global !== 'undefined' && global.Growth) || null;
+      if (!G || typeof G.canon !== 'function') return null;
+      const a = Number(ageHint) || 14;
+      src = {};
+      ['mhp', 'mmp', 'atk', 'mag', 'pdef', 'mdef'].forEach(k => { src[k] = G.canon(k, a); });
+      src.tier = curS.tier != null ? curS.tier : (a >= 12 ? 3 : a >= 8 ? 2 : 1);
     }
-    const gain = bVal * cfg.gain;
-    const scale = Math.max(6.0, bVal * cfg.scale);
-    return Math.round(bVal + gain * Math.tanh((rVal - bVal) / scale));
+    // 面板显示口径与状态面板一致（Math.floor）
+    const panelStats = {
+      atk: Math.floor(num(src.atk)),
+      mag: Math.floor(num(src.mag)),
+      pdef: Math.floor(num(src.pdef)),
+      mdef: Math.floor(num(src.mdef)),
+    };
+    const C = SAVE_STAT_COEF;
+    return {
+      mhp: Math.max(1, Math.round(num(src.mhp))),
+      mmp: Math.max(0, Math.round(num(src.mmp))),
+      atk: Math.max(1, Math.round(panelStats.atk * C.atk)),
+      matk: Math.max(1, Math.round(panelStats.mag * C.matk)),
+      def: Math.max(0, Math.round(panelStats.pdef * C.def)),
+      mdef: Math.max(0, Math.round(panelStats.mdef * C.mdef)),
+      rank: Math.max(PLAYER_RANK_MIN, Math.min(PLAYER_RANK_MAX, Math.max(1, Math.round(num(src.tier)) || 1))),
+      panelStats,
+    };
   }
 
   function buildEvolvedSkillDeckForSave(age, curS, learned, stageCfg) {
@@ -2208,7 +2237,10 @@
   function buildPlayerCombatant(stageCfg, opts) {
     opts = opts || {};
     const curS = getGameS() || {};
-    const usePreset = opts.usePreset !== undefined ? opts.usePreset : !arenaUseSaveStats;
+    // 主线剧情 / 遭遇战一律读存档；仅演武大厅（fromArena）在「当时境况仪装」模式下默认用 preset
+    const usePreset = opts.usePreset !== undefined
+      ? !!opts.usePreset
+      : (!!opts.fromArena && !arenaUseSaveStats);
     const p = stageCfg && stageCfg.preset;
     const relApi = getRelicsApi();
     const activeRelics = Array.isArray(opts.relics)
@@ -2294,46 +2326,26 @@
       };
     }
 
-    // 主线存档出战：按年龄成长保底与六维比例双曲正切软上限映射，并按年龄自动进化五线加身法技能组
+    // 主线存档出战：面板值即实际值（mhp/mmp 1:1，攻防经 savePlayerCombatStats 固定线性换算），并按年龄自动进化五线加身法技能组
     const age = Number(curS.ageY != null ? curS.ageY : ((p && p.age) || (actPreset && actPreset.age) || 14));
-    const af = resolveAgeFloorV3(age);
     const body = (curS.stats && curS.stats.body) != null ? curS.stats.body : (8 + age);
-    const mind = (curS.stats && curS.stats.mind) != null ? curS.stats.mind : (18 + age);
-    const mana = (curS.stats && curS.stats.mana) != null ? curS.stats.mana : (14 + age);
-    const charm = (curS.stats && curS.stats.charm) != null ? curS.stats.charm : (10 + age);
-
-    const baseP = p || actPreset || {
-      age,
-      rank: age >= 14 ? 3 : 2,
-      hp: af.mhp,
-      mhp: af.mhp,
-      mp: af.mmp,
-      mmp: af.mmp,
-      atk: af.atk,
-      matk: Math.round(af.mag * 0.45 + (14 + age) * 0.35),
-      def: af.pdef,
-      mdef: af.mdef,
-      spd: age >= 15 ? 110 : age >= 12 ? 105 : 100,
+    const baseP = p || actPreset || {};
+    const conv = savePlayerCombatStats(curS, age) || {
+      mhp: baseP.mhp || baseP.hp || 200,
+      mmp: baseP.mmp || baseP.mp || 280,
+      atk: baseP.atk || 20,
+      matk: baseP.matk || 40,
+      def: baseP.def || 12,
+      mdef: baseP.mdef || 16,
+      rank: baseP.rank || 2,
+      panelStats: null,
     };
-
-    const sMhp = Math.max(af.mhp, curS.mhp || 0);
-    const sMmp = Math.max(af.mmp, curS.mmp || 0);
-    const sAtk = Math.max(af.atk, curS.atk || 0);
-    const sMag = Math.max(af.mag, curS.mag || 0);
-    const sPdef = Math.max(af.pdef, curS.pdef || 0);
-    const sMdef = Math.max(af.mdef, curS.mdef || 0);
-
-    const rawAtk = sAtk + body * 0.35;
-    const rawMatk = sMag * 0.45 + mana * 0.35;
-    const rawDef = sPdef + body * 0.18 + charm * 0.10;
-    const rawMdef = sMdef + mind * 0.22;
-
-    const mhp = applyRatioTanhCap(sMhp, baseP.mhp || baseP.hp || af.mhp, 'hp');
-    const mmp = applyRatioTanhCap(sMmp, baseP.mmp || baseP.mp || af.mmp, 'mp');
-    const mappedAtk = applyRatioTanhCap(rawAtk, baseP.atk || af.atk, 'atk');
-    const mappedMatk = applyRatioTanhCap(rawMatk, baseP.matk || 35, 'matk');
-    const mappedDef = applyRatioTanhCap(rawDef, baseP.def || af.pdef, 'def');
-    const mappedMdef = applyRatioTanhCap(rawMdef, baseP.mdef || af.mdef, 'mdef');
+    const mhp = conv.mhp;
+    const mmp = conv.mmp;
+    const mappedAtk = conv.atk;
+    const mappedMatk = conv.matk;
+    const mappedDef = conv.def;
+    const mappedMdef = conv.mdef;
 
     const clampRatio = v => Math.max(0, Math.min(1, v));
     const hpRatio = (curS.mhp > 0 && typeof curS.hp === 'number' && Number.isFinite(curS.hp))
@@ -2361,12 +2373,14 @@
 
     const saveSpd = Math.max(96, Math.min(116, (baseP.spd || (age >= 15 ? 110 : age >= 12 ? 105 : 100)) + Math.floor(Math.max(0, body - 20) * 0.12)));
     const saveBaseAv = computeBaseAv(saveSpd);
-    const saveRank = (stageCfg && stageCfg.preset && stageCfg.preset.rank) || (age >= 14 ? 3 : 2);
+    const saveRank = conv.rank;
 
     return {
       name: curS.alias || '希尔维亚',
       age,
       rank: saveRank,
+      statSource: 'save',
+      panelStats: conv.panelStats,
       hp,
       mhp,
       mp,
@@ -5460,7 +5474,10 @@
       const eSpd = tpl.spd || (tpl.boss ? 112 : 95);
       const eBaseAv = computeBaseAv(eSpd);
       const eMaxLocks = tpl.maxLocks != null ? tpl.maxLocks : (tpl.boss ? 4 : 3);
-      const rawHp = tpl.hp != null ? tpl.hp : (tpl.mhp || 100);
+      // enemyHpScale：仅存档出战生效（早期关卡原著曲线魔力偏低的回合数补偿），仪装 preset 保持原血量
+      const saveHpScale = (b.player && b.player.statSource === 'save' && b.stageCfg && Number(b.stageCfg.enemyHpScale) > 0)
+        ? Number(b.stageCfg.enemyHpScale) : 1.0;
+      const rawHp = Math.max(1, Math.round((tpl.hp != null ? tpl.hp : (tpl.mhp || 100)) * saveHpScale));
       const scaledHp = tpl.nonLethalSpar ? rawHp : Math.max(1, Math.round(rawHp * hpShdScale));
       const scaledShield = Math.round(Math.max(0, tpl.shield || 0) * hpShdScale);
       return Object.assign({}, tpl, {
@@ -5576,7 +5593,7 @@
       bgmType: initBgmType,
       bgmKey: initBgmKey,
       casualMode: casual,
-      _usePreset: opts.usePreset,
+      _usePreset: player.statSource === 'save' ? false : (opts.usePreset !== undefined ? !!opts.usePreset : true),
       _timingBusy: false,
       _asyncPhaseActive: false,
       isEnemyTurn: false,
@@ -9704,7 +9721,9 @@
       pNameEl.textContent = isCompactParty ? shortPartyCardName(p.name) : p.name;
       pNameEl.title = p.name || '';
     }
-    document.getElementById('cb-p-sub').textContent = `物攻 ${p.atk} · 魔攻 ${p.matk} · 双抗 ${p.def}/${p.mdef}`;
+    document.getElementById('cb-p-sub').textContent = p.panelStats
+      ? `攻击 ${p.panelStats.atk} · 魔力 ${p.panelStats.mag} · 物抗 ${p.panelStats.pdef} · 法抗 ${p.panelStats.mdef}`
+      : `物攻 ${p.atk} · 魔攻 ${p.matk} · 双抗 ${p.def}/${p.mdef}`;
 
     const pHeaderEl = pane ? pane.querySelector('.cb-p-header') : null;
     if (pHeaderEl) {
@@ -10393,7 +10412,7 @@
       slot.innerHTML = '';
       safeSfx('open');
       if (STAGE_CONFIGS[b.id]) {
-        startStage(b.id, { fromArena: b.fromArena, fullRestore: !!(b.fromArena || b.fullRestore), done: b.done });
+        startStage(b.id, { fromArena: b.fromArena, usePreset: b._usePreset, fullRestore: !!(b.fromArena || b.fullRestore), done: b.done });
       } else {
         startCustomOrStageBattle(b._customCfg || {}, b.done);
       }
@@ -11450,6 +11469,8 @@
 
   const CombatEngine = {
     COMBAT_BALANCE_V32,
+    SAVE_STAT_COEF,
+    savePlayerCombatStats,
     COMBAT_BALANCE_V22,
     SKILL_BEAT_SPEC_V32,
     SKILL_VOICE_CUE_MAP,

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>养成动画图鉴 · 转生千金</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../css/raising-pixel-anim.css">
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      color-scheme: light;
+      font-family: "Source Sans 3", "Microsoft YaHei UI", sans-serif;
+      color: #233b5b;
+      background: #f4f8fa;
+    }
+    body { margin: 0; min-height: 100vh; }
+    button, input { font: inherit; }
+    button, label[for], input { cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #1658eb; outline-offset: 3px; }
+    main { max-width: 1360px; margin: auto; padding: 30px clamp(16px,4vw,64px) 30px; }
+    .demo-header {
+      position: relative; isolation: isolate; overflow: hidden;
+      padding: 29px 34px 25px;
+      border-top: 3px solid #1658eb;
+      background: linear-gradient(105deg,#fff 12%,#f4fbfc 59%,#d5ebf3);
+    }
+    h1, h2, p { margin: 0; }
+    h1 {
+      font-family: "STIX Two Text", "Songti SC", SimSun, serif;
+      font-size: clamp(32px,3vw,48px); font-weight: 600; letter-spacing: .05em;
+      color: #1b3658;
+    }
+    .demo-header p { margin-top: 9px; font-size: 14px; line-height: 1.6; color: #52687a; }
+    .hills { position: absolute; z-index: -1; inset: 0 0 0 auto; width: 42%; overflow: hidden; }
+    .hills::before, .hills::after, .ridge, .peak, .sun { position: absolute; }
+    .sun { right: 25%; top: 17%; width: 16px; height: 16px; background: #f6dda1; box-shadow: 0 0 0 4px #f4e9c7; }
+    .hills::before, .hills::after { content: ""; inset: 0; }
+    .hills::before {
+      background: #bfdde5;
+      clip-path: polygon(0 100%,24% 78%,34% 81%,55% 35%,65% 62%,72% 56%,100% 90%,100% 100%);
+    }
+    .peak {
+      inset: 0; background: #f7fcfc;
+      clip-path: polygon(45% 57%,55% 35%,61% 51%,56% 46%,54% 51%,52% 48%);
+    }
+    .hills::after {
+      background: #a6ccd4;
+      clip-path: polygon(0 100%,18% 88%,29% 92%,46% 70%,57% 79%,75% 54%,85% 64%,100% 40%,100% 100%);
+    }
+    .ridge {
+      z-index: 1; inset: 0; background: #83b5bd;
+      clip-path: polygon(22% 100%,47% 87%,56% 89%,81% 68%,90% 75%,100% 65%,100% 100%);
+    }
+    .settings {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+      gap: 12px 24px; padding: 18px 24px;
+      background: #fff; border-block: 1px solid #d4e2e9;
+      font-size: 14px;
+    }
+    .age, .switch { display: inline-flex; align-items: center; gap: 14px; }
+    .age label, .switch { font-weight: 650; }
+    input[type="range"] { width: clamp(90px,15vw,220px); accent-color: #1658eb; }
+    output { font-variant-numeric: tabular-nums; color: #22569c; }
+    .switch input { width: 17px; height: 17px; margin: 0; accent-color: #1658eb; }
+    .collections { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; margin: 24px 0 16px; }
+    .collection { background: #fff; border-top: 3px solid var(--accent); min-width: 0; }
+    .collection h2 {
+      display: flex; align-items: center; gap: 12px; padding: 17px 17px 14px;
+      color: #203a5c; font-size: 19px; letter-spacing: .04em;
+      border-bottom: 1px solid #d8e4ea;
+    }
+    .collection h2::before {
+      content: ""; display: block; width: 9px; height: 9px; background: var(--accent); transform: rotate(45deg);
+    }
+    .activity {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      min-height: 53px; padding: 7px 0; margin: 0 17px; border-bottom: 1px solid #e1eaf0;
+    }
+    .activity:last-child { border: 0; }
+    .activity strong { display: block; font-size: 15px; font-weight: 600; }
+    .activity code { display: block; margin-top: 3px; font: 11px/1.1 Consolas, monospace; color: #687d8f; }
+    .tiers { display: flex; gap: 2px; }
+    .tier, .fallback {
+      border: 0; border-radius: 0; background: #eaf2fc; color: #294f85; font-weight: 600;
+    }
+    .tier { min-width: 31px; min-height: 32px; padding: 4px 8px; font-size: 13px; }
+    .tier:hover, .fallback:hover { background: #1658eb; color: #fff; }
+    .demo-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .demo-footer p { color: #586e80; font-size: 13px; }
+    .preview-size { font-variant-numeric: tabular-nums; }
+    .fallback { padding: 9px 14px; font-size: 13px; }
+    @media (min-width: 951px) and (max-height: 760px) {
+      main { padding-block: 18px; }
+      .demo-header { padding-block: 18px 16px; }
+      .collections { margin-block: 16px 12px; }
+    }
+    @media (max-width: 950px) {
+      .collections { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
+    @media (max-width: 620px) {
+      main { padding: 14px 12px 24px; }
+      .demo-header { padding: 20px 14px; }
+      .hills { width: 32%; opacity: .6; }
+      .settings { padding: 15px 12px; }
+      .age { gap: 8px; }
+      .collections { grid-template-columns: minmax(0,1fr); gap: 14px; margin-top: 16px; }
+    }
+  </style>
+  <script defer src="../js/raising-pixel-anim.js"></script>
+</head>
+<body>
+  <main>
+    <header class="demo-header">
+      <div class="hills" aria-hidden="true"><i class="sun"></i><i class="peak"></i><i class="ridge"></i></div>
+      <h1>养成动画图鉴</h1>
+      <p>选择希尔维亚的年龄，点击小、中、大档预览动作。</p>
+    </header>
+    <div class="settings">
+      <div class="age">
+        <label for="age">年龄</label>
+        <input id="age" type="range" min="0" max="18" step="1" value="12" aria-describedby="age-look">
+        <output id="age-look" for="age">12 岁 · 学院制服</output>
+      </div>
+      <label class="switch"><input id="enabled" type="checkbox" checked> 播放养成动画</label>
+    </div>
+    <div id="collections" class="collections"></div>
+    <div class="demo-footer">
+      <p class="preview-size">画布 320 × 180 像素 · 桌面预览 640 × 360（2 倍）</p>
+      <p>点击画面或按空格、Enter、Esc 可跳过。</p>
+      <button id="fallback" class="fallback" type="button">预览未注册动作</button>
+    </div>
+  </main>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const anim = window.RaisingPixelAnim;
+      const age = document.getElementById('age');
+      const look = document.getElementById('age-look');
+      const enabled = document.getElementById('enabled');
+      const collections = document.getElementById('collections');
+      const groups = [
+        ['魔法与进阶','#507dce',[
+          ['meditate','静心冥想'],['shape','元素塑形'],['control','魔力制御'],
+          ['level_up','等级提升'],['bottleneck','等级瓶颈'],['breakthrough','等阶突破']
+        ]],
+        ['体术与户外','#71aaa4',[
+          ['run','清晨慢跑'],['sword','基础剑术'],['footwork','霁馆步法'],
+          ['field','野外实战'],['errand','打工委托'],['rest','午后小憩']
+        ]],
+        ['学业与礼仪','#c4a168',[
+          ['read','窗边读书'],['lecture','学院课堂'],['cram','灯下备考'],
+          ['etiquette','礼仪课'],['tea_party','庭院茶会'],['family','家人相伴']
+        ]]
+      ];
+      const levels = [['small','小'],['medium','中'],['large','大']];
+      function updateAge() {
+        const n = age.valueAsNumber;
+        const name = n<4 ? '幼儿' : n<12 ? '童年' : n<15 ? '学院制服' : '北境旅装';
+        look.textContent = n+' 岁 · '+name;
+        age.setAttribute('aria-valuetext',look.textContent);
+      }
+      function preview(action, tier) {
+        return anim.play(action,{
+          tier, age: age.valueAsNumber,
+          gains: {body:0.6, mind:1.0, mana:1.4, charm:0.8}
+        });
+      }
+      updateAge();
+      age.addEventListener('input',updateAge);
+      enabled.checked = anim.isEnabled();
+      enabled.addEventListener('change',() => anim.setEnabled(enabled.checked));
+      for (const [name,accent,actions] of groups) {
+        const section = document.createElement('section');
+        section.className = 'collection';
+        section.style.setProperty('--accent',accent);
+        const heading = document.createElement('h2');
+        heading.textContent = name;
+        section.append(heading);
+        for (const [id,label] of actions) {
+          const row = document.createElement('div');
+          row.className = 'activity';
+          const caption = document.createElement('div');
+          const title = document.createElement('strong');
+          title.textContent = label;
+          const code = document.createElement('code');
+          code.textContent = id;
+          caption.append(title,code);
+          const buttons = document.createElement('div');
+          buttons.className = 'tiers';
+          for (const [tier,text] of levels) {
+            const button = document.createElement('button');
+            button.className = 'tier';
+            button.type = 'button';
+            button.textContent = text;
+            button.setAttribute('aria-label',label+'，'+text+'档');
+            button.addEventListener('click',() => preview(id,tier));
+            buttons.append(button);
+          }
+          row.append(caption,buttons);
+          section.append(row);
+        }
+        collections.append(section);
+      }
+      document.getElementById('fallback').addEventListener('click',() => preview('demo_unregistered','small'));
+    });
+  </script>
+</body>
+</html>

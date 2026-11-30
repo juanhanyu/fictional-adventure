@@ -9390,3 +9390,45 @@ body.cb-battle-active #fx {
     opacity: 0.22 !important;
   }
 }
+
+/* 玩家卡四维副行 #cb-p-sub：与名字同行内联（不增高卡片、不挤压 HP/MP），次级文字色，无边框盒 */
+#battle-screen #cb-party-panes[data-party-layout="1-2"] #cb-player-pane .cb-p-title,
+#battle-screen #cb-party-panes:not([data-party-layout="3-6"]) #cb-player-pane .cb-p-title {
+  align-items: baseline;
+  gap: 7px;
+  overflow: hidden;
+}
+
+#battle-screen #cb-party-panes[data-party-layout="1-2"] #cb-player-pane .cb-p-name,
+#battle-screen #cb-party-panes:not([data-party-layout="3-6"]) #cb-player-pane .cb-p-name {
+  flex: 0 0 auto;
+}
+
+#battle-screen #cb-party-panes[data-party-layout="1-2"] #cb-player-pane .cb-p-sub,
+#battle-screen #cb-party-panes:not([data-party-layout="3-6"]) #cb-player-pane .cb-p-sub {
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  clip: auto;
+  overflow: hidden;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.15;
+  letter-spacing: 0;
+  font-weight: 500;
+  color: var(--cb-ink-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+@media (max-height: 760px) {
+  #battle-screen #cb-party-panes[data-party-layout="1-2"] #cb-player-pane .cb-p-sub,
+  #battle-screen #cb-party-panes:not([data-party-layout="3-6"]) #cb-player-pane .cb-p-sub {
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
+}

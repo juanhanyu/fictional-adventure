@@ -35,6 +35,15 @@
 
   var KEY_POOL = Object.freeze(['Q', 'W', 'E', 'A', 'S', 'D']);
   var KEY_POOL_SET = Object.freeze({ Q: 1, W: 1, E: 1, A: 1, S: 1, D: 1 });
+  // 2x3 左手键位正交相邻表（Q-W-E / A-S-D，如 E 相邻 W、D）
+  var ADJACENT_KEYS = Object.freeze({
+    Q: Object.freeze(['W', 'A']),
+    W: Object.freeze(['Q', 'E', 'S']),
+    E: Object.freeze(['W', 'D']),
+    A: Object.freeze(['Q', 'S']),
+    S: Object.freeze(['A', 'D', 'W']),
+    D: Object.freeze(['S', 'E']),
+  });
   var ASSIST_MODES = Object.freeze(['standard', 'relaxed', 'off']);
 
   var RELAXED_SCALE = 1.35;
@@ -79,6 +88,7 @@
     BLOCK_HIGHER_STEP: 0.12,
     BLOCK_LOWER_STEP: 0.10,
     KEY_POOL: KEY_POOL,
+    ADJACENT_KEYS: ADJACENT_KEYS,
     BLOCK_KEY: 'Space',
     ASSIST_MODES: ASSIST_MODES,
     RELAXED_SCALE: RELAXED_SCALE,
@@ -113,10 +123,10 @@
     frost_2_breath:    Object.freeze({ beats: 1, mode: 'single',          keyRule: 'random',   dynamic: false, slowMoScale: 0.25, finalSlowMoScale: 0.25, vfxIcicles: null }),
     sword_2_cold_edge: Object.freeze({ beats: 1, mode: 'single',          keyRule: 'random',   dynamic: false, slowMoScale: 0.25, finalSlowMoScale: 0.25, vfxIcicles: null }),
 
-    // 2 拍连续异字母（3 招）
-    water_2_surge:     Object.freeze({ beats: 2, mode: 'combo_distinct',  keyRule: 'distinct', dynamic: false, slowMoScale: 0.25, finalSlowMoScale: 0.25, vfxIcicles: null }),
-    water_3_blade:     Object.freeze({ beats: 2, mode: 'combo_distinct',  keyRule: 'distinct', dynamic: false, slowMoScale: 0.25, finalSlowMoScale: 0.25, vfxIcicles: null }),
-    ice_3_starfrost:   Object.freeze({ beats: 2, mode: 'combo_distinct',  keyRule: 'distinct', dynamic: false, slowMoScale: 0.25, finalSlowMoScale: 0.25, vfxIcicles: Object.freeze([2, 2]) }),
+    // 2 拍相邻连续键（3 招）
+    water_2_surge:     Object.freeze({ beats: 2, mode: 'combo_distinct',  keyRule: 'adjacent', dynamic: false, slowMoScale: 0.25, finalSlowMoScale: 0.25, vfxIcicles: null }),
+    water_3_blade:     Object.freeze({ beats: 2, mode: 'combo_distinct',  keyRule: 'adjacent', dynamic: false, slowMoScale: 0.25, finalSlowMoScale: 0.25, vfxIcicles: null }),
+    ice_3_starfrost:   Object.freeze({ beats: 2, mode: 'combo_distinct',  keyRule: 'adjacent', dynamic: false, slowMoScale: 0.25, finalSlowMoScale: 0.25, vfxIcicles: Object.freeze([2, 2]) }),
 
     // 3 拍固定同字母（1 招）
     ice_2_prism:       Object.freeze({ beats: 3, mode: 'triple_same',     keyRule: 'same',     dynamic: false, slowMoScale: 0.25, finalSlowMoScale: 0.25, vfxIcicles: null }),
@@ -421,17 +431,21 @@
     };
   }
 
-  function pickRandomKey(rng, excludeKey) {
+  function pickFromCandidates(rng, candidates) {
     var fn = typeof rng === 'function' ? rng : Math.random;
-    var candidates = [];
-    for (var i = 0; i < KEY_POOL.length; i++) {
-      if (KEY_POOL[i] !== excludeKey) candidates.push(KEY_POOL[i]);
-    }
     var r = Number(fn());
     if (!isFinite(r) || r < 0) r = 0;
     if (r >= 1) r = 0.999999;
     var idx = Math.floor(r * candidates.length);
     return candidates[clamp(idx, 0, candidates.length - 1)];
+  }
+
+  function pickRandomKey(rng, excludeKey) {
+    var candidates = [];
+    for (var i = 0; i < KEY_POOL.length; i++) {
+      if (KEY_POOL[i] !== excludeKey) candidates.push(KEY_POOL[i]);
+    }
+    return pickFromCandidates(rng, candidates);
   }
 
   function generateKeySequence(skillIdOrSpec, optsOrCount) {
@@ -456,6 +470,17 @@
     if (spec.keyRule === 'same') {
       var fixed = pickRandomKey(rng, null);
       for (var s = 0; s < n; s++) seq.push(fixed);
+      return seq;
+    }
+
+    if (spec.keyRule === 'adjacent') {
+      var curr = pickRandomKey(rng, null);
+      seq.push(curr);
+      for (var a = 1; a < n; a++) {
+        var adjPool = ADJACENT_KEYS[curr] || KEY_POOL;
+        curr = pickFromCandidates(rng, adjPool);
+        seq.push(curr);
+      }
       return seq;
     }
 

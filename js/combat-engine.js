@@ -157,10 +157,10 @@
   const SKILL_BEAT_SPEC_V32 = {
     ice_1_crystal:     { beats: 1, keyRule: 'random_1' },
     ice_2_prism:       { beats: 3, keyRule: 'same_3' },
-    ice_3_starfrost:   { beats: 2, keyRule: 'diff_2', vfxIcicles: [2, 2] },
+    ice_3_starfrost:   { beats: 2, keyRule: 'adj_2', vfxIcicles: [2, 2] },
     water_1_ball:      { beats: 1, keyRule: 'random_1' },
-    water_2_surge:     { beats: 2, keyRule: 'diff_2' },
-    water_3_blade:     { beats: 2, keyRule: 'diff_2' },
+    water_2_surge:     { beats: 2, keyRule: 'adj_2' },
+    water_3_blade:     { beats: 2, keyRule: 'adj_2' },
     frost_1_step:      { beats: 1, keyRule: 'random_1' },
     frost_2_breath:    { beats: 1, keyRule: 'random_1' },
     frost_3_thorns:    { beats: 'alive_enemies', min: 1, max: 6, keyRule: 'per_target_impale' },
@@ -920,10 +920,10 @@
       canInterrupt: true,
       innatePierce: 0.08,
       beats: 2,
-      keyRule: 'diff_2',
+      keyRule: 'adj_2',
       vfxIcicles: [2, 2],
       beatSpec: SKILL_BEAT_SPEC_V32.ice_3_starfrost,
-      shortDesc: '2拍异键 · 寒冷2 · 穿抗8% · 断蓄势',
+      shortDesc: '2拍连键 · 寒冷2 · 穿抗8% · 断蓄势',
       desc: '四枚极寒晶锥化作星霜齐射，固有穿透法抗并打断重术蓄势。',
     },
 
@@ -974,9 +974,9 @@
       exposure: 0,
       canInterrupt: true,
       beats: 2,
-      keyRule: 'diff_2',
+      keyRule: 'adj_2',
       beatSpec: SKILL_BEAT_SPEC_V32.water_2_surge,
-      shortDesc: '2拍异键 · 灭火净灼 · 断蓄势',
+      shortDesc: '2拍连键 · 灭火净灼 · 断蓄势',
       desc: '两重急流交错奔涌，冲熄火灵并涤净自身灼烧与致盲，可截断重术蓄势。',
     },
     water_3_blade: {
@@ -1002,9 +1002,9 @@
       innatePierce: 0.25,
       pierceHalfShield: true,
       beats: 2,
-      keyRule: 'diff_2',
+      keyRule: 'adj_2',
       beatSpec: SKILL_BEAT_SPEC_V32.water_3_blade,
-      shortDesc: '2拍异键 · 穿半盾 · 穿抗25% · 灭火2',
+      shortDesc: '2拍连键 · 穿半盾 · 穿抗25% · 灭火2',
       desc: '极压水刃切开半数护盾并深入法抗裂隙，双层灭火涤净异常且可截断重术蓄势。',
     },
 
@@ -4897,9 +4897,22 @@
     const pool = ['Q', 'W', 'E', 'A', 'S', 'D'];
     if (!Array.isArray(keys) || keys.length !== total) {
       keys = [];
+      const adjMap = (ctr && ctr.CONSTANTS && ctr.CONSTANTS.ADJACENT_KEYS) || {
+        Q: ['W', 'A'], W: ['Q', 'E', 'S'], E: ['W', 'D'],
+        A: ['Q', 'S'], S: ['A', 'D', 'W'], D: ['S', 'E'],
+      };
+      const rule = (spec && spec.keyRule) || (SKILL_BEAT_SPEC_V32[skillId] && SKILL_BEAT_SPEC_V32[skillId].keyRule) || '';
       if (skillId === 'ice_2_prism') {
         const fixed = pool[Math.floor(Math.random() * pool.length)];
         for (let i = 0; i < total; i++) keys.push(fixed);
+      } else if (rule === 'adjacent' || rule === 'adj_2') {
+        let curr = pool[Math.floor(Math.random() * pool.length)];
+        keys.push(curr);
+        for (let i = 1; i < total; i++) {
+          const cands = adjMap[curr] || pool;
+          curr = cands[Math.floor(Math.random() * cands.length)] || pool[0];
+          keys.push(curr);
+        }
       } else {
         let prev = null;
         for (let i = 0; i < total; i++) {

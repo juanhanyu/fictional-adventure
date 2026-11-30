@@ -279,7 +279,11 @@ console.log('\n[2] 全 15 招 5+1 进化技能、SKILL_BEAT_SPEC_V32 与 CombatT
   const keyPool = new Set(['Q', 'W', 'E', 'A', 'S', 'D']);
   const instant5 = ['shield_1_ice', 'shield_2_mirror', 'shield_3_steel', 'sword_1_basic', 'move_afterimage'];
   const single5 = ['ice_1_crystal', 'water_1_ball', 'frost_1_step', 'frost_2_breath', 'sword_2_cold_edge'];
-  const diff2_3 = ['water_2_surge', 'water_3_blade', 'ice_3_starfrost'];
+  const adjMap = CTR.CONSTANTS.ADJACENT_KEYS || {
+    Q: ['W', 'A'], W: ['Q', 'E', 'S'], E: ['W', 'D'],
+    A: ['Q', 'S'], S: ['A', 'D', 'W'], D: ['S', 'E'],
+  };
+  const adj2_3 = ['water_2_surge', 'water_3_blade', 'ice_3_starfrost'];
 
   const instantOk = instant5.every(id => {
     const sp = CTR.getBeatSpec(id);
@@ -291,12 +295,24 @@ console.log('\n[2] 全 15 招 5+1 进化技能、SKILL_BEAT_SPEC_V32 与 CombatT
     const seq = CTR.generateKeySequence(id);
     return CE.SKILL_BEAT_SPEC_V32[id].beats === 1 && sp.beats === 1 && sp.mode === 'single' && seq.length === 1 && keyPool.has(seq[0]);
   });
-  const diff2Ok = diff2_3.every(id => {
+  const adj2Ok = adj2_3.every(id => {
     const sp = CTR.getBeatSpec(id);
-    const seq = CTR.generateKeySequence(id);
     const vfxOk = id !== 'ice_3_starfrost' || (Array.isArray(sp.vfxIcicles) && sp.vfxIcicles[0] === 2 && sp.vfxIcicles[1] === 2);
-    return CE.SKILL_BEAT_SPEC_V32[id].beats === 2 && sp.beats === 2 && sp.mode === 'combo_distinct' &&
-      seq.length === 2 && keyPool.has(seq[0]) && keyPool.has(seq[1]) && seq[0] !== seq[1] && vfxOk;
+    if (!(CE.SKILL_BEAT_SPEC_V32[id].beats === 2 && CE.SKILL_BEAT_SPEC_V32[id].keyRule === 'adj_2' &&
+      sp.beats === 2 && sp.mode === 'combo_distinct' && sp.keyRule === 'adjacent' && vfxOk)) {
+      return false;
+    }
+    for (let i = 0; i < 6; i++) {
+      for (let j = 0; j < 3; j++) {
+        let step = 0;
+        const seq = CTR.generateKeySequence(id, { rng: () => (step++ === 0 ? i / 6 : j / 3) });
+        const neighbors = adjMap[seq[0]] || [];
+        if (!(seq.length === 2 && keyPool.has(seq[0]) && keyPool.has(seq[1]) && seq[0] !== seq[1] && neighbors.includes(seq[1]))) {
+          return false;
+        }
+      }
+    }
+    return true;
   });
   const prismSpec = CTR.getBeatSpec('ice_2_prism');
   const prismSeq = CTR.generateKeySequence('ice_2_prism');
@@ -313,9 +329,9 @@ console.log('\n[2] 全 15 招 5+1 进化技能、SKILL_BEAT_SPEC_V32 与 CombatT
     JSON.stringify(thornsSpec4.beatSlowMoScales) === '[0.38,0.38,0.38,0.25]' &&
     thornsSpecCap.beats === 6 && thornsDistinctAdj;
 
-  ok('15 招拍数与左手 6 键序列规格 100% 校验通过（5招瞬发 / 5招1拍 / 3招2拍异键含星霜[2,2] / 1招3拍同键 / 1招动态敌数穿刺）',
-    instantOk && singleOk && diff2Ok && prismOk && thornsOk,
-    JSON.stringify({ instantOk, singleOk, diff2Ok, prismOk, thornsOk, prismSeq, thornsSeq4 }));
+  ok('15 招拍数与左手 6 键序列规格 100% 校验通过（5招瞬发 / 5招1拍 / 3招2拍相邻连键含星霜[2,2] / 1招3拍同键 / 1招动态敌数穿刺）',
+    instantOk && singleOk && adj2Ok && prismOk && thornsOk,
+    JSON.stringify({ instantOk, singleOk, adj2Ok, prismOk, thornsOk, prismSeq, thornsSeq4 }));
 
   // CombatTimingRing.calcRingBonus() 标准与休闲模式（含 BAD=-0.10 与 BAD->GOOD +0.10）
   const bBadStd = CTR.calcRingBonus(['BAD'], { casualMode: false });

@@ -1749,7 +1749,40 @@
       icon: 'cup'
     });
 
-    // 3. 阶段差事（赚取 10-26 金币，附固定 +1 四维）
+    items = items.concat(buildErrandActivities(st));
+
+    // 4. 伙伴同游（本季地图在场角色）
+    var mapChars = rollSeasonChars(st, false);
+    var locsObj = getLOCS();
+    Object.keys(mapChars || {}).forEach(function (cid) {
+      if (cid === 'helena') return;
+      var cm = charsObj[cid];
+      if (!cm) return;
+      var locName = (locsObj[mapChars[cid]] && locsObj[mapChars[cid]].name) || '';
+      items.push({
+        id: 'outing:' + cid,
+        cat: 'outing',
+        charId: cid,
+        name: '与' + cm.short + '同游',
+        sub: (locName ? locName + ' · ' : '') + '好感 ' + ((st.love && st.love[cid]) || 0) + '/5',
+        desc: '抽一段悠闲时光与' + cm.short + '散步叙旧，增进默契与了解。',
+        stCost: 1,
+        stGain: 0,
+        goldDelta: 0,
+        leisureDelta: 6,
+        statDelta: { charm: 1 },
+        loveChar: cid,
+        portrait: resolvePortraitSafe(cid, 'normal'),
+        icon: 'heart'
+      });
+    });
+
+    return items;
+  }
+
+  // 阶段差事供平日研习与季度排班共用。
+  function buildErrandActivities(st) {
+    var items = [];
     var ph = st.phase || 'prologue';
     if (ph === 'prologue' || ph === 'childhood' || ph === 'youth') {
       items.push({
@@ -1835,32 +1868,6 @@
         icon: 'coin'
       });
     }
-
-    // 4. 伙伴同游（本季地图在场角色）
-    var mapChars = rollSeasonChars(st, false);
-    var locsObj = getLOCS();
-    Object.keys(mapChars || {}).forEach(function (cid) {
-      if (cid === 'helena') return;
-      var cm = charsObj[cid];
-      if (!cm) return;
-      var locName = (locsObj[mapChars[cid]] && locsObj[mapChars[cid]].name) || '';
-      items.push({
-        id: 'outing:' + cid,
-        cat: 'outing',
-        charId: cid,
-        name: '与' + cm.short + '同游',
-        sub: (locName ? locName + ' · ' : '') + '好感 ' + ((st.love && st.love[cid]) || 0) + '/5',
-        desc: '抽一段悠闲时光与' + cm.short + '散步叙旧，增进默契与了解。',
-        stCost: 1,
-        stGain: 0,
-        goldDelta: 0,
-        leisureDelta: 6,
-        statDelta: { charm: 1 },
-        loveChar: cid,
-        portrait: resolvePortraitSafe(cid, 'normal'),
-        icon: 'heart'
-      });
-    });
 
     return items;
   }
@@ -2344,6 +2351,34 @@
     if (!recorded) recordSeasonAction(act.name, detail, st);
   }
 
+  function runErrand(st, act) {
+    if (st !== getS() || st.st < act.stCost || root.isRaisingAnimationPending()) return;
+    var report = { statDeltas: {}, goldDelta: 0, leisureDelta: 0, steps: [] };
+    executeSingleScheduledActivity(st, act, report);
+    st.lastAction = 'errand';
+    updateHudSafe();
+
+    var applied = {};
+    Object.keys(report.statDeltas).forEach(function (key) {
+      applied[key] = { delta: report.statDeltas[key], to: st.stats[key] };
+    });
+    var gains = Object.fromEntries(Object.entries(report.statDeltas).filter(function (entry) { return entry[1]; }));
+    var animation = root.playRaisingAnimation('errand', act.tier, gains);
+    root.afterRaisingAnimation(animation, function () {
+      showRaisingResultToast({
+        title: act.name,
+        icon: act.icon,
+        stDelta: -act.stCost,
+        applied: applied,
+        tags: [
+          { tone: 'pos', label: '金币 +' + report.goldDelta },
+          { tone: 'flat', label: '悠闲 ' + report.leisureDelta }
+        ]
+      });
+      root.playLines([{ text: act.desc, freeRoam: true }]);
+    });
+  }
+
   function pickSeasonalDiaryEntry(st) {
     var ph = st.phase || 'prologue';
     var loc = st.loc || '';
@@ -2772,7 +2807,7 @@
     if (typeof document === 'undefined') return null;
     var st = ensureRaisingState();
     if (!st) return null;
-    var validModes = ['train', 'study', 'course', 'social'];
+    var validModes = ['train', 'study', 'course', 'social', 'errand'];
     _actionSheetState.mode = validModes.indexOf(mode) !== -1 ? mode : 'train';
 
     var ov = document.getElementById('raising-action-overlay');
@@ -2801,7 +2836,8 @@
         { id: 'train', label: '修行', icon: 'crystal', subtitle: '魔导与体术的自主锤炼', list: collectActionsForSheetTab('train', st) },
         { id: 'study', label: '研读', icon: 'book', subtitle: '静心阅读与理论精进', list: collectActionsForSheetTab('study', st) },
         { id: 'course', label: '课程', icon: 'quill', subtitle: '名师授业 · 进阶可领悟专属技艺', list: collectActionsForSheetTab('course', st) },
-        { id: 'social', label: '交游', icon: 'ribbon', subtitle: '仪态修养与温情闲叙', list: collectActionsForSheetTab('social', st) }
+        { id: 'social', label: '交游', icon: 'ribbon', subtitle: '仪态修养与温情闲叙', list: collectActionsForSheetTab('social', st) },
+        { id: 'errand', label: '差事', icon: 'coin', subtitle: '兼职与委托', list: (st.ageY || 0) >= 1 ? buildErrandActivities(st) : [] }
       ];
       var activeMeta = tabs[0];
       for (var t = 0; t < tabs.length; t++) {
@@ -2913,6 +2949,24 @@
             );
           }).join('');
         }
+      } else if (curTab === 'errand' && activeMeta.list.length) {
+        rowsHtml = activeMeta.list.map(function (act) {
+          var lacksSt = curSt < act.stCost;
+          return (
+            '<button type="button" class="rh-do-row' + (lacksSt ? ' is-lacking-st' : '') + '" data-run-errand="' + escapeHtml(act.id) + '"' + (lacksSt ? ' disabled' : '') + '>' +
+              '<div class="rh-do-lead"><span class="rh-act-ico">' + ico(act.icon) + '</span></div>' +
+              '<div class="rh-do-main">' +
+                '<div class="rh-do-head"><strong>' + escapeHtml(act.name) + '</strong><span class="rh-do-teacher">' + escapeHtml(act.sub) + '</span></div>' +
+                '<p class="rh-do-desc">' + escapeHtml(act.desc) + '</p>' +
+                '<div class="rh-do-meta"><span class="rh-dim-focus">金币 +' + act.goldDelta + '</span></div>' +
+              '</div>' +
+              '<div class="rh-do-cost">' +
+                (lacksSt ? '<span class="rh-cost-st is-lack">体力不足</span>' : '<span class="rh-cost-st">' + ico('stamina') + '<span>-' + act.stCost + '</span></span>') +
+                '<small class="rh-cost-mood neg">悠闲 ' + act.leisureDelta + '</small>' +
+              '</div>' +
+            '</button>'
+          );
+        }).join('');
       } else if (!activeMeta.list.length) {
         var places = suggestedLocationsForTab(curTab, st);
         var ageLow = (st.ageY || 0) < 1;
@@ -3060,6 +3114,16 @@
           sfxSafe('click');
           closeRaisingActionSheet();
           if (typeof root.runTrainAction === 'function') root.runTrainAction(aid);
+        };
+      });
+      ov.querySelectorAll('[data-run-errand]').forEach(function (btn) {
+        btn.onclick = function () {
+          if (btn.disabled) return;
+          var act = activeMeta.list.find(function (item) { return item.id === btn.getAttribute('data-run-errand'); });
+          if (!act) return;
+          sfxSafe('click');
+          closeRaisingActionSheet();
+          runErrand(st, act);
         };
       });
       ov.querySelectorAll('[data-run-course]').forEach(function (btn) {

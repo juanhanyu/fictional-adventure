@@ -1854,25 +1854,36 @@ function addExp(n, opts){
   n = Number(n) || 0;
   if(n<=0) return 0;
   if(typeof Growth === 'undefined'){ S.exp = Math.floor((S.exp||0) + n); updateHUD(); return n; }
-  const wasBottleneck = Growth.isBottlenecked(S);
+  const lvBefore = S.lv;
   const res = Growth.gainExp(S, n, !!(opts && opts.raw));
-  if(res.ups > 0){ sfx('level'); if(!(opts && opts.silent)) toast(`升级！Lv.${S.lv}`); }
-  checkTierUp(opts);
-  if(!wasBottleneck && Growth.isBottlenecked(S) && !(opts && opts.silent)){
-    toast(`已达 Lv.${S.lv} 瓶颈：经验会继续积存，突破至${TIERS[(S.tier||0)+1]||'下一阶'}后一并结算`);
-  }
+  checkTierUp(opts, lvBefore);
   updateHUD();
   return res.gained;
 }
 // 等阶突破：等级到达瓶颈且年龄满足原著节点时自动突破，积存经验一并结算
-function checkTierUp(opts){
+function checkTierUp(opts, lvBefore = S.lv){
   if(typeof Growth === 'undefined') return [];
-  const lvBefore = S.lv;
+  const lvBeforeBreakthrough = S.lv;
   const done = Growth.tryBreakthrough(S);
-  if(done.length && !(opts && opts.silent)){
-    const name = TIERS[S.tier] || '';
-    sfx('level');
-    toast(`突破！晋升${name}${S.lv > lvBefore ? ` · Lv.${S.lv}` : ''}`);
+  const leveled = S.lv > lvBefore;
+  const bottleneckKey = 'raising_bottleneck_lv_' + S.lv;
+  const newBottleneck = Growth.isBottlenecked(S) && !flag(bottleneckKey);
+  if(newBottleneck) flag(bottleneckKey, true);
+
+  let animation;
+  if(!opts?.noAnim){
+    if(leveled) animation = playRaisingAnimation('level_up', 'small');
+    if(done.length) animation = playRaisingAnimation('breakthrough', 'large') || animation;
+    if(newBottleneck) animation = playRaisingAnimation('bottleneck') || animation;
+  }
+
+  if(leveled || (done.length && !opts?.silent)) sfx('level');
+  if(!opts?.silent){
+    let message;
+    if(newBottleneck) message = `已达 Lv.${S.lv} 瓶颈：经验会继续积存，突破至${TIERS[(S.tier||0)+1]||'下一阶'}后一并结算`;
+    else if(done.length) message = `突破！晋升${TIERS[S.tier] || ''}${S.lv > lvBeforeBreakthrough ? ` · Lv.${S.lv}` : ''}`;
+    else if(leveled) message = `升级！Lv.${S.lv}`;
+    if(message) afterRaisingAnimation(animation, ()=>toast(message));
   }
   return done;
 }
@@ -2094,11 +2105,15 @@ function advanceSeason(n=1){
   renderHotspots();
 }
 
-function spendST(n){
+function spendST(n, opts){
   if(S.st < n){ toast('体力不足，先休息吧'); sfx('bad'); return false; }
   S.st -= n; updateHUD();
-  if(S.st<=0){ toast('体力耗尽……强制休息'); forceRest(); }
+  if(S.st<=0 && !opts?.deferExhaustion) onStaminaExhausted();
   return true;
+}
+function onStaminaExhausted(){
+  toast('体力耗尽……强制休息');
+  forceRest();
 }
 function forceRest(){
   const fromRoam = !!(S.freeRoam || roamDialogActive || (!currentScene && !storyChain));
@@ -4402,7 +4417,7 @@ function ambientText(id){
 
 // action bar
 document.getElementById('action-bar').onclick = e=>{
-  const btn = e.target.closest('[data-act]'); if(!btn||!S.freeRoam) return;
+  const btn = e.target.closest('[data-act]'); if(!btn||!S.freeRoam||isRaisingAnimationPending()) return;
   const tb = $('text-box');
   if(tb && tb.getAttribute('data-roam-prompt') === 'greeting') dismissRoamPrompt();
   const act = btn.dataset.act; sfx('click');
@@ -4859,6 +4874,48 @@ function buildTrainResultTags(a, pre, extraBonus){
   else if(a && a.leisure < 0) tags.push({ tone: 'flat', label: `悠闲 ${a.leisure}` });
   return tags;
 }
+// 过场串行播放，避免一次经验结算的升级、突破和瓶颈互相覆盖。
+let raisingAnimationPending = null;
+function isRaisingAnimationPending(){ return !!raisingAnimationPending; }
+
+function playRaisingAnimation(id, tier = 'medium', gains = {}){
+  const engine = typeof window !== 'undefined' && window.RaisingPixelAnim;
+  if(typeof engine?.play !== 'function') return null;
+  try { if(!engine.isEnabled()) return null; } catch(e){ return null; }
+  const state = S;
+  const options = { tier, age:S.ageY, gains };
+
+  const play = ()=>{
+    if(S !== state) return;
+    let timer;
+    const skip = ()=>{ try { engine.skip(); } catch(e){} };
+    try {
+      return Promise.race([
+        engine.play(id, options),
+        new Promise(resolve=>{
+          timer = setTimeout(()=>{ skip(); resolve(); }, 4000);
+        })
+      ]).catch(skip).finally(()=>clearTimeout(timer));
+    } catch(e){
+      skip();
+    }
+  };
+
+  const animation = raisingAnimationPending ? raisingAnimationPending.then(play) : play();
+  if(!animation) return null;
+  raisingAnimationPending = animation;
+  animation.then(()=>{
+    if(raisingAnimationPending === animation) raisingAnimationPending = null;
+  });
+  return animation;
+}
+
+function afterRaisingAnimation(animation, done){
+  if(!animation) return done();
+  const state = S;
+  return animation.then(()=>{ if(S === state) return done(); });
+}
+
 // 训练落地：返回结果描述（具体数值，一位小数）与结构化浮笺因子
 function applyTrainAction(a, extraBonus, opts){
   const pre = Growth.previewGain(S, trainActionSpec(a, extraBonus));
@@ -4874,19 +4931,22 @@ function applyTrainAction(a, extraBonus, opts){
   if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.onStatGain === 'function'){
     Object.entries(res.applied).forEach(([k,d])=>{ try { window.RaisingHub.onStatGain(k, d.delta, d.to); } catch(e){} });
   }
-  if(!(opts && opts.noAnim) && typeof window !== 'undefined' && window.RaisingPixelAnim && typeof window.RaisingPixelAnim.play === 'function'){
-    try { window.RaisingPixelAnim.play(a.id, { tier:a.tier, age:S.ageY, gains:Object.fromEntries(Object.entries(res.applied).map(([k,d])=>[k,d.delta])) }); } catch(e){}
-  }
   if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.recordSeasonAction === 'function'){
     try { window.RaisingHub.recordSeasonAction(a.name, parts.join('，')); } catch(e){}
   }
   updateHUD();
-  return { parts, notes, applied: res.applied, preview: pre, resultTags };
+  const animation = opts?.noAnim ? null : playRaisingAnimation(
+    a.cat === 'course' ? 'lecture' : a.id, a.tier,
+    Object.fromEntries(Object.entries(res.applied).filter(([,d])=>d.delta).map(([k,d])=>[k,d.delta]))
+  );
+  return { parts, notes, applied: res.applied, preview: pre, resultTags, animation };
 }
 function runTrainAction(id){
+  if(isRaisingAnimationPending()) return;
   const a = TRAIN_ACTIONS[id]; if(!a) return;
   const stCost = trainTierSt(a.tier);
-  if(!spendST(stCost)) return;
+  if(!spendST(stCost, { deferExhaustion: true })) return;
+  const exhausted = S.st <= 0;
   S.lastAction = a.cat === 'mind' ? 'study' : 'train';
   const lines = [{text:a.desc}];
   // 魔力初感（与原著一致：3 岁后首次修行魔力时觉醒）
@@ -4903,20 +4963,23 @@ function runTrainAction(id){
   }
   if(a.id==='read' && S.loc==='library' && whoIsHere().includes('noelle')) know('noelle', 2);
   const r = applyTrainAction(a);
-  if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.showRaisingResultToast === 'function'){
-    const iconByCat = { magic: 'crystal', body: 'sword', mind: 'book', social: 'ribbon' };
-    try {
-      window.RaisingHub.showRaisingResultToast({
-        title: a.name,
-        icon: iconByCat[a.cat] || 'spark',
-        stDelta: -stCost,
-        applied: r.applied,
-        tags: (r.resultTags || []).concat(extraTags)
-      });
-    } catch(e){}
-  }
-  lines[lines.length - 1].freeRoam = true;
-  playLines(lines);
+  return afterRaisingAnimation(r.animation, ()=>{
+    if(exhausted) onStaminaExhausted();
+    if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.showRaisingResultToast === 'function'){
+      const iconByCat = { magic: 'crystal', body: 'sword', mind: 'book', social: 'ribbon' };
+      try {
+        window.RaisingHub.showRaisingResultToast({
+          title: a.name,
+          icon: iconByCat[a.cat] || 'spark',
+          stDelta: -stCost,
+          applied: r.applied,
+          tags: (r.resultTags || []).concat(extraTags)
+        });
+      } catch(e){}
+    }
+    lines[lines.length - 1].freeRoam = true;
+    playLines(lines);
+  });
 }
 function openTrainMenu(cats, emptyText, prompt){
   const mode = (Array.isArray(cats) && cats.length === 1 && cats[0] === 'mind')
@@ -4932,7 +4995,7 @@ function openTrainMenu(cats, emptyText, prompt){
   choices.push({text:'取消', do:()=>enterFreeRoam({ deferGreeting: true })});
   playLines([{text:prompt || '要进行哪一项研习？', choices}]);
 }
-function courseProgress(id, exp){
+function courseProgress(id, exp, animation){
   if(!S.courses) S.courses = {};
   const c = COURSES[id]; if(!c) return;
   const raw = S.courses[id];
@@ -4944,15 +5007,16 @@ function courseProgress(id, exp){
     st.exp -= 10 + st.lv*5;
     st.lv++;
     leveled = true;
-    toast(`课程进阶：${c.name} Lv.${st.lv}`);
+    const level = st.lv;
+    afterRaisingAnimation(animation, ()=>toast(`课程进阶：${c.name} Lv.${level}`));
     if(c.skill && st.lv >= (c.skillAt||3) && !hasSkill(c.skill.id) && !(S.skillsLearned||[]).includes(c.skill.id)){
       addSkill(c.skill.id);
       S.skillsLearned = S.skillsLearned || [];
       S.skillsLearned.push(c.skill.id);
-      sysPopup('学会技能', `「${c.skill.name}」<br>${c.skill.desc}`);
+      afterRaisingAnimation(animation, ()=>sysPopup('学会技能', `「${c.skill.name}」<br>${c.skill.desc}`));
     }
   }
-  if(leveled) sfx('level');
+  if(leveled) afterRaisingAnimation(animation, ()=>sfx('level'));
   S.courses[id] = st;
 }
 function availableCourses(){
@@ -5003,38 +5067,43 @@ function courseAction(c){
     bonusAffinity: !!(c.stat && c.stat.mana) };
 }
 function takeCourse(id){
+  if(isRaisingAnimationPending()) return;
   const c = COURSES[id]; if(!c) return;
   const a = courseAction(c);
   const stCost = trainTierSt(a.tier);
-  if(!spendST(stCost)) return;
+  if(!spendST(stCost, { deferExhaustion: true })) return;
+  const exhausted = S.st <= 0;
   S.lastAction = 'course';
   const beforeLv = (S.courses && S.courses[id] && S.courses[id].lv) || 0;
   const r = applyTrainAction(a, 1.2);
-  courseProgress(id, 5 + Math.floor(statInt(S.stats.mind)/20));
-  const cState = (S.courses && S.courses[id]) || { lv: 0, exp: 0 };
-  const lv = cState.lv || 0;
-  const need = 10 + lv * 5;
-  if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.showRaisingResultToast === 'function'){
-    try {
-      window.RaisingHub.showRaisingResultToast({
-        title: c.name,
-        icon: 'book',
-        stDelta: -stCost,
-        applied: r.applied,
-        course: { stage: courseStageName(lv), lv, exp: cState.exp || 0, need, leveled: lv > beforeLv },
-        tags: r.resultTags || []
-      });
-    } catch(e){}
-  }
-  const teacherCharId = courseTeacherCharId(c.teacher);
-  const lines = [];
-  if(teacherCharId){
-    lines.push({ch:teacherCharId, speaker:c.teacher, text:`「${c.name}」——${c.desc}`, freeRoam:true});
-  } else {
-    lines.push({text:`在${c.teacher}的研习中反复揣摩「${c.name}」：${c.desc}`, freeRoam:true});
-  }
-  playLines(lines);
-  updateHUD();
+  courseProgress(id, 5 + Math.floor(statInt(S.stats.mind)/20), r.animation);
+  return afterRaisingAnimation(r.animation, ()=>{
+    if(exhausted) onStaminaExhausted();
+    const cState = (S.courses && S.courses[id]) || { lv: 0, exp: 0 };
+    const lv = cState.lv || 0;
+    const need = 10 + lv * 5;
+    if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.showRaisingResultToast === 'function'){
+      try {
+        window.RaisingHub.showRaisingResultToast({
+          title: c.name,
+          icon: 'book',
+          stDelta: -stCost,
+          applied: r.applied,
+          course: { stage: courseStageName(lv), lv, exp: cState.exp || 0, need, leveled: lv > beforeLv },
+          tags: r.resultTags || []
+        });
+      } catch(e){}
+    }
+    const teacherCharId = courseTeacherCharId(c.teacher);
+    const lines = [];
+    if(teacherCharId){
+      lines.push({ch:teacherCharId, speaker:c.teacher, text:`「${c.name}」——${c.desc}`, freeRoam:true});
+    } else {
+      lines.push({text:`在${c.teacher}的研习中反复揣摩「${c.name}」：${c.desc}`, freeRoam:true});
+    }
+    playLines(lines);
+    updateHUD();
+  });
 }
 
 
@@ -5077,7 +5146,7 @@ function doStudy(){
 }
 
 function doRest(){
-  if(!spendST(0)) {}
+  if(isRaisingAnimationPending()) return;
   if(S.restThisSeason >= 1){
     toast('本季度已经休息过一次了，下个季度可再次休整');
     sfx('bad');
@@ -5093,7 +5162,7 @@ function doRest(){
   const restTags = [];
   if(quietBonusSt) restTags.push({ tone: 'bonus', label: '静心 · 体力 +1' });
   if(hasLullaby) restTags.push({ tone: 'bonus', label: '摇篮曲 · 魔力与心境增益' });
-  playLines([
+  const lines = [
     {
       text: isBed ? '躺到床上，拉紧薄被闭上了眼睛。片刻小憩过后，疲意悄然退去。' : '找了个安静角落靠坐下来，闭目养神片刻，气息重新平稳了下来。',
       do:()=>{
@@ -5131,7 +5200,11 @@ function doRest(){
       },
       freeRoam:true
     }
-  ]);
+  ];
+  return afterRaisingAnimation(playRaisingAnimation('rest'), ()=>{
+    spendST(0);
+    playLines(lines);
+  });
 }
 
 function doNextTime(){
@@ -7070,10 +7143,12 @@ function openPanel(tab, opts){
     const assistLabel = COMBAT_RING_ASSIST_LABELS[assistMode] || '标准';
     const casualOn = getCombatCasualMode();
     const autoEndOn = getCombatAutoEndTurn();
+    const raisingAnim = window.RaisingPixelAnim;
+    const raisingAnimOn = raisingAnim?.isEnabled() ?? false;
     const segBtnStyle = (active, withDivider) =>
       `flex:1;padding:5px 10px;border:none;${withDivider ? 'border-left:1px solid rgba(27,35,51,0.14);' : ''}border-radius:0;cursor:pointer;font-size:12.5px;transition:background .15s,color .15s;background:${active ? 'rgba(22,88,235,0.10)' : 'transparent'};color:${active ? '#1658eb' : '#526078'};font-weight:${active ? '700' : '500'};`;
-    const toggleBtnStyle = (on) =>
-      `padding:4px 12px;border-radius:2px;cursor:pointer;font-size:12.5px;font-weight:600;border:1px solid ${on ? '#0e2b78' : 'rgba(27,35,51,0.20)'};background:${on ? '#1658eb' : 'transparent'};color:${on ? '#fafbfd' : '#323d52'};transition:background .15s,color .15s,border-color .15s;`;
+    const toggleBtnStyle = (on, radius = 2) =>
+      `padding:4px 12px;border-radius:${radius}px;cursor:pointer;font-size:12.5px;font-weight:600;border:1px solid ${on ? '#0e2b78' : 'rgba(27,35,51,0.20)'};background:${on ? '#1658eb' : 'transparent'};color:${on ? '#fafbfd' : '#323d52'};transition:background .15s,color .15s,border-color .15s;`;
     body.innerHTML = `<div class="p-stat panel-settings-pane">
       <div class="set-sliders-grid">
         <div class="set-slider-item">
@@ -7093,6 +7168,9 @@ function openPanel(tab, opts){
           <input type="range" id="set-bright" min="50" max="150" value="${brightPct}" style="width:100%">
           <div class="set-hint">100% 为默认明度，调节不影响配乐与语音</div>
         </div>
+      </div>
+      <div class="set-toggle-item">
+        <div class="set-row-head"><b id="set-raising-anim-label">养成过场动画</b><button type="button" id="set-raising-anim" aria-labelledby="set-raising-anim-label" aria-pressed="${raisingAnimOn}" style="${toggleBtnStyle(raisingAnimOn, 0)}"${raisingAnim ? '' : ' disabled'}>${raisingAnimOn ? '已开启' : '已关闭'}</button></div>
       </div>
       <div class="set-combat-section">
         <div class="set-combat-ring-block">
@@ -7138,6 +7216,15 @@ function openPanel(tab, opts){
     if(aeBtn) aeBtn.onclick=()=>{
       sfx('tab_switch');
       setCombatAutoEndTurn(!getCombatAutoEndTurn(), { source: 'game-panel' });
+    };
+    const animBtn=$('set-raising-anim');
+    if(animBtn && raisingAnim) animBtn.onclick=()=>{
+      sfx('tab_switch');
+      raisingAnim.setEnabled(!raisingAnim.isEnabled());
+      const on = raisingAnim.isEnabled();
+      animBtn.setAttribute('aria-pressed', String(on));
+      animBtn.style.cssText = toggleBtnStyle(on, 0);
+      animBtn.textContent = on ? '已开启' : '已关闭';
     };
     const rs=$('set-reset'); if(rs) rs.onclick=()=>{ resetSettings(); openPanel('settings'); toast('已恢复默认设置'); };
   }
@@ -7490,6 +7577,7 @@ function resetSettings(){
   setCombatRingAssistMode('standard', { source: 'game-reset' });
   setCombatCasualMode(false, { source: 'game-reset' });
   setCombatAutoEndTurn(true, { source: 'game-reset' });
+  window.RaisingPixelAnim?.setEnabled(true);
   try {
     const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
     if(raw && typeof raw === 'object'){

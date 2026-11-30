@@ -257,9 +257,28 @@
   function addStatSafe(k, delta, st) {
     var s = st || getS();
     if (!s) return;
+    if (!s) return 0;
     if (!s.stats) s.stats = { body: 5, mind: 15, mana: 10, charm: 8 };
-    s.stats[k] = clampNum((s.stats[k] | 0) + delta, 0, 100);
+    var G = getGrowth();
+    if (G && typeof G.applyDims === 'function') {
+      var g = {}; g[k] = Number(delta) || 0;
+      try {
+        var out = G.applyDims(s, g);
+        return (out && out[k]) ? out[k].delta : 0;
+      } catch (e) {}
+    }
+    // 兜底：一位小数存储，上限 999
+    var from = round1(s.stats[k] || 0);
+    s.stats[k] = round1(clampNum(from + (Number(delta) || 0), 0, 999));
+    return round1(s.stats[k] - from);
   }
+
+  function getGrowth() {
+    if (typeof Growth !== 'undefined' && Growth) return Growth;
+    return (root && root.Growth) ? root.Growth : null;
+  }
+
+  function round1(v) { return Math.round((Number(v) || 0) * 10) / 10; }
 
   function addExpSafe(n, st) {
     var s = st || getS();
@@ -267,18 +286,11 @@
     if (s === getS() && typeof addExp === 'function') {
       try { addExp(n); return; } catch (e) {}
     }
-    s.exp = Math.floor((s.exp || 0) + n);
-    while (s.exp >= (s.next || 100)) {
-      s.exp -= (s.next || 100);
-      s.lv = (s.lv || 1) + 1;
-      s.next = Math.floor((s.next || 100) * 1.15 + 20);
-      s.mhp = (s.mhp || 8) + 3;
-      s.mmp = (s.mmp || 12) + 5;
-      s.atk = (s.atk || 1) + 1;
-      s.mag = (s.mag || 4) + 2;
-      s.pdef = (s.pdef || 0) + 1;
-      s.mdef = (s.mdef || 0) + 1;
+    var G = getGrowth();
+    if (G && typeof G.gainExp === 'function') {
+      try { G.gainExp(s, n); return; } catch (e) {}
     }
+    s.exp = Math.floor((s.exp || 0) + n);
   }
 
   function loveSafe(charId, delta, st) {
@@ -1493,64 +1505,141 @@
     });
   }
 
+  /* ---------- 排班器 · 成长系统桥接（档位显示，不显示假数字） ---------- */
+  var PLANNER_DIM_LABELS = { body: '体能', mind: '心智', mana: '魔力适性', charm: '气质' };
+  var PLANNER_DIM_ORDER = ['mana', 'mind', 'body', 'charm'];
+  var PLANNER_TIER_FALLBACK = {
+    small: { label: '少量', st: 1 },
+    medium: { label: '中量', st: 2 },
+    large: { label: '大量', st: 3 }
+  };
+
+  function plannerTierLabel(tier) {
+    if (typeof root.trainTierLabel === 'function') {
+      try { return root.trainTierLabel(tier); } catch (e) {}
+    }
+    return (PLANNER_TIER_FALLBACK[tier] && PLANNER_TIER_FALLBACK[tier].label) || String(tier || '');
+  }
+
+  function plannerTierSt(tier) {
+    if (typeof root.trainTierSt === 'function') {
+      try { return root.trainTierSt(tier); } catch (e) {}
+    }
+    return (PLANNER_TIER_FALLBACK[tier] && PLANNER_TIER_FALLBACK[tier].st) || 2;
+  }
+
+  function plannerStatInt(v) {
+    if (typeof root.statInt === 'function') {
+      try { return root.statInt(v); } catch (e) {}
+    }
+    return Math.floor((Number(v) || 0) + 1e-9);
+  }
+
+  // 行动的主要四维（权重 ≥ 0.3；都不足时取最大项）
+  function plannerMainDims(dims) {
+    var keys = PLANNER_DIM_ORDER.filter(function (k) { return dims && dims[k] >= 0.3; });
+    if (!keys.length && dims) {
+      var best = null;
+      PLANNER_DIM_ORDER.forEach(function (k) { if ((dims[k] || 0) > 0 && (!best || dims[k] > dims[best])) best = k; });
+      if (best) keys.push(best);
+    }
+    return keys;
+  }
+
+  // 卡片 / 预览用的「四维名 + 档位」标签
+  function plannerTierTags(act) {
+    if (!act || !act.trainAction) return [];
+    var lbl = plannerTierLabel(act.tier);
+    return plannerMainDims(act.dims).map(function (k) { return PLANNER_DIM_LABELS[k] + ' ' + lbl; });
+  }
+
+  function plannerFieldOpen(st) {
+    var L = getLOCS();
+    if (st.loc === 'northforest' || st.loc === 'ice_canyon') return true;
+    if (flagSafe('ch_distant_wind_1', st)) return !!(L.ice_canyon && L.ice_canyon.unlock);
+    return !!(L.northforest && L.northforest.unlock);
+  }
+
+  function plannerSelfCat(a) {
+    // 社交类：陪伴家人 / 茶会归入「伙伴同游」，礼仪练习属自我修养归「自主修习」
+    if (a.cat === 'social' && a.id !== 'etiquette') return 'outing';
+    return 'self';
+  }
+
+  var PLANNER_ACT_ICON = { magic: 'crystal', body: 'sword', mind: 'book', social: 'ribbon' };
+
   function buildPlannerActivities(st) {
     var courses = getUnlockedCoursesForPlanner(st);
     var charsObj = getCHARS();
     var items = [];
+    var canStage = typeof root.courseStageName === 'function'
+      ? function (lv) { try { return root.courseStageName(lv); } catch (e) { return ''; } }
+      : function (lv) { lv = Number(lv) || 0; return lv >= 4 ? '精通' : (lv >= 2 ? '熟练' : '入门'); };
 
-    // 1. 课程修习
+    // 1. 课程修习（统一走 courseAction：档位 + 四维权重，收益 ×1.2 由执行期传入）
     courses.forEach(function (c) {
       var progress = (st.courses && st.courses[c.id]) || { lv: 0, exp: 0 };
-      var needExp = 10 + (progress.lv || 0) * 5;
+      var lv = progress.lv || 0;
+      var needExp = 10 + lv * 5;
       var tChar = COURSE_TEACHER_CHAR[c.teacher] || null;
+      var ca = null;
+      if (typeof root.courseAction === 'function') {
+        try { ca = root.courseAction(c); } catch (e) { ca = null; }
+      }
+      if (!ca) {
+        var tot = 0;
+        Object.keys(c.stat || {}).forEach(function (k) { tot += c.stat[k] || 0; });
+        var dimsFb = {};
+        Object.keys(c.stat || {}).forEach(function (k) { dimsFb[k] = (c.stat[k] || 0) / (tot || 1); });
+        ca = { id: 'course_' + c.id, cat: 'course', name: c.name, tier: (c.st || 2) >= 3 ? 'large' : 'medium', dims: dimsFb, leisure: -6, learn: true };
+      }
       items.push({
         id: 'course:' + c.id,
         cat: 'course',
         courseId: c.id,
         name: c.name,
-        sub: c.teacher + ' · Lv.' + (progress.lv || 0),
+        sub: c.teacher + ' · ' + canStage(lv) + ' Lv.' + lv,
         desc: c.desc,
-        stCost: c.st || 2,
+        stCost: plannerTierSt(ca.tier),
         stGain: 0,
         goldDelta: 0,
-        leisureDelta: -6,
-        statDelta: Object.assign({}, c.stat || {}),
+        leisureDelta: Number(ca.leisure) || 0,
+        trainAction: ca,
+        trainBonus: 1.2,
+        tier: ca.tier,
+        dims: Object.assign({}, ca.dims || {}),
         portrait: tChar ? resolvePortraitSafe(tChar, 'normal') : '',
         icon: 'book',
-        courseProgress: { lv: progress.lv || 0, exp: progress.exp || 0, need: needExp, skillAt: c.skillAt || 3, skillName: c.skill ? c.skill.name : '' }
+        courseProgress: { lv: lv, stage: canStage(lv), exp: progress.exp || 0, need: needExp, skillAt: c.skillAt || 3, skillName: c.skill ? c.skill.name : '' }
       });
     });
 
-    // 2. 自主修习
-    items.push({
-      id: 'self:meditate',
-      cat: 'self',
-      name: '魔力冥想',
-      sub: '凝神导引魔力回路',
-      desc: '静坐凝结冰水魔力，稳步滋养魔力适性与魔力上限。',
-      stCost: 2,
-      stGain: 0,
-      goldDelta: 0,
-      leisureDelta: -4,
-      statDelta: { mana: 2 },
-      expGain: 18 + (st.tier || 0) * 4,
-      mpGain: 12,
-      icon: 'crystal'
-    });
-    items.push({
-      id: 'self:read',
-      cat: 'self',
-      name: '藏书研读',
-      sub: '批注典籍与推导',
-      desc: '翻阅魔导典籍与风物游记，涵养心智并积累见闻。',
-      stCost: 2,
-      stGain: 0,
-      goldDelta: 0,
-      leisureDelta: -4,
-      statDelta: { mind: 2 },
-      expGain: 20 + (hasSkillSafe('ice_palace', st) || hasSkillSafe('deep_read', st) ? 10 : 0),
-      mpGain: 6,
-      icon: 'book'
+    // 2. 自主修习（TRAIN_ACTIONS 唯一事实源；整季安排忽略 where）
+    var acts = root.TRAIN_ACTIONS || {};
+    Object.keys(acts).forEach(function (id) {
+      var a = acts[id];
+      if (!a) return;
+      var okNow = false;
+      try { okNow = typeof a.ok === 'function' ? !!a.ok() : true; } catch (e) { okNow = false; }
+      if (!okNow) return;
+      if (a.id === 'field' && !plannerFieldOpen(st)) return;
+      var lbl = plannerTierLabel(a.tier);
+      items.push({
+        id: 'train:' + a.id,
+        cat: plannerSelfCat(a),
+        name: a.name,
+        sub: (a.cat === 'social' ? '交游修养' : '自主修习') + ' · ' + lbl,
+        desc: a.desc || '',
+        stCost: plannerTierSt(a.tier),
+        stGain: 0,
+        goldDelta: 0,
+        leisureDelta: Number(a.leisure) || 0,
+        trainAction: a,
+        trainBonus: 1,
+        tier: a.tier,
+        dims: Object.assign({}, a.dims || {}),
+        icon: PLANNER_ACT_ICON[a.cat] || 'spark'
+      });
     });
     items.push({
       id: 'self:tea',
@@ -1562,13 +1651,12 @@
       stGain: 2,
       goldDelta: 0,
       leisureDelta: 18,
-      statDelta: { charm: 1 },
-      expGain: 6,
+      statDelta: {},
       mpGain: 15,
       icon: 'cup'
     });
 
-    // 3. 阶段差事（赚取 10-26 金币）
+    // 3. 阶段差事（赚取 10-26 金币，附固定 +1 四维）
     var ph = st.phase || 'prologue';
     if (ph === 'prologue' || ph === 'childhood' || ph === 'youth') {
       items.push({
@@ -1582,7 +1670,6 @@
         goldDelta: 10,
         leisureDelta: -5,
         statDelta: { mind: 1 },
-        expGain: 10,
         icon: 'coin'
       });
       items.push({
@@ -1596,7 +1683,6 @@
         goldDelta: 12,
         leisureDelta: -4,
         statDelta: { charm: 1 },
-        expGain: 10,
         icon: 'coin'
       });
     } else if (ph === 'academy') {
@@ -1611,7 +1697,6 @@
         goldDelta: 16,
         leisureDelta: -6,
         statDelta: { mind: 1 },
-        expGain: 16,
         icon: 'coin'
       });
       items.push({
@@ -1625,7 +1710,6 @@
         goldDelta: 20,
         leisureDelta: -7,
         statDelta: { mana: 1 },
-        expGain: 18,
         icon: 'coin'
       });
     } else {
@@ -1641,7 +1725,6 @@
           goldDelta: 22,
           leisureDelta: -6,
           statDelta: { body: 1 },
-          expGain: 22,
           icon: 'coin'
         });
       }
@@ -1656,7 +1739,6 @@
         goldDelta: 26,
         leisureDelta: -7,
         statDelta: { mana: 1 },
-        expGain: 24,
         icon: 'coin'
       });
     }
@@ -1682,7 +1764,6 @@
         leisureDelta: 6,
         statDelta: { charm: 1 },
         loveChar: cid,
-        expGain: 12,
         portrait: resolvePortraitSafe(cid, 'normal'),
         icon: 'heart'
       });
@@ -1713,11 +1794,14 @@
       return null;
     };
     var teaId = 'self:tea';
-    var medId = 'self:meditate';
-    var readId = 'self:read';
-    var manaCourse = pickBy(function (a) { return a.cat === 'course' && a.statDelta && a.statDelta.mana; });
-    var mindCourse = pickBy(function (a) { return a.cat === 'course' && a.statDelta && a.statDelta.mind; });
-    var bodyCourse = pickBy(function (a) { return a.cat === 'course' && a.statDelta && a.statDelta.body; });
+    // 按 dims 判断类别（课程与自主修习统一）
+    var hasDim = function (a, k) { return !!(a.dims && a.dims[k] >= 0.5) || !!(a.statDelta && a.statDelta[k] && !a.dims); };
+    var manaCourse = pickBy(function (a) { return a.cat === 'course' && hasDim(a, 'mana'); });
+    var mindCourse = pickBy(function (a) { return a.cat === 'course' && hasDim(a, 'mind'); });
+    var bodyCourse = pickBy(function (a) { return a.cat === 'course' && hasDim(a, 'body'); });
+    var medId = pickBy(function (a) { return a.cat === 'self' && a.trainAction && hasDim(a, 'mana'); }) || teaId;
+    var readId = pickBy(function (a) { return a.cat === 'self' && a.trainAction && hasDim(a, 'mind'); }) || medId;
+    var bodyId = pickBy(function (a) { return a.cat === 'self' && a.trainAction && hasDim(a, 'body'); }) || medId;
     var firstErrand = pickBy(function (a) { return a.cat === 'errand'; });
     var firstOuting = pickBy(function (a) { return a.cat === 'outing'; });
     var secondOuting = pickBy(function (a) { return a.cat === 'outing' && a.id !== firstOuting; }) || firstOuting;
@@ -1728,7 +1812,7 @@
     } else if (presetKey === 'magic') {
       seq = [manaCourse || medId, mindCourse || readId, medId, teaId];
     } else if (presetKey === 'sword') {
-      seq = [bodyCourse || firstErrand || medId, bodyCourse || medId, teaId, firstErrand || medId];
+      seq = [bodyCourse || bodyId, bodyId || bodyCourse, teaId, firstErrand || bodyId];
     } else if (presetKey === 'social') {
       seq = [firstOuting || teaId, secondOuting || firstErrand || teaId, teaId, firstErrand || readId];
     }
@@ -1747,6 +1831,7 @@
     var gold = 0;
     var leisure = 0;
     var stats = { body: 0, mind: 0, mana: 0, charm: 0 };
+    var dimTiers = {};
     var filled = 0;
 
     for (var i = 0; i < slots.length; i++) {
@@ -1767,7 +1852,25 @@
       Object.keys(act.statDelta || {}).forEach(function (k) {
         stats[k] = (stats[k] || 0) + (act.statDelta[k] || 0);
       });
+      if (act.trainAction) {
+        plannerMainDims(act.dims).forEach(function (k) {
+          if (!dimTiers[k]) dimTiers[k] = {};
+          dimTiers[k][act.tier] = (dimTiers[k][act.tier] || 0) + 1;
+        });
+      }
     }
+
+    // 「魔力适性 中量×2 · 心智 少量」：只列涉及的四维与档位；差事/同游的固定 +1 照实列出
+    var gainParts = [];
+    PLANNER_DIM_ORDER.forEach(function (k) {
+      var segs = [];
+      ['large', 'medium', 'small'].forEach(function (t) {
+        var n = dimTiers[k] && dimTiers[k][t];
+        if (n) segs.push(plannerTierLabel(t) + (n > 1 ? '×' + n : ''));
+      });
+      if (stats[k]) segs.push('+' + stats[k]);
+      if (segs.length) gainParts.push(PLANNER_DIM_LABELS[k] + ' ' + segs.join('、'));
+    });
 
     return {
       filled: filled,
@@ -1777,7 +1880,9 @@
       gold: gold,
       leisure: leisure,
       nextLeisure: clampNum(((st && st.leisure) || 75) + leisure, 0, 100),
-      stats: stats
+      stats: stats,
+      dimTiers: dimTiers,
+      gainParts: gainParts
     };
   }
 
@@ -1867,9 +1972,10 @@
       });
 
       var paletteHtml = filteredActs.map(function (a) {
-        var statTags = Object.keys(a.statDelta || {}).map(function (k) {
-          var lbls = { body: '体能', mind: '心智', mana: '魔力', charm: '气质' };
-          return '<span class="rh-mini-tag">' + (lbls[k] || k) + ' +' + a.statDelta[k] + '</span>';
+        var statTags = plannerTierTags(a).map(function (t) {
+          return '<span class="rh-mini-tag">' + escapeHtml(t) + '</span>';
+        }).join('') + Object.keys(a.statDelta || {}).filter(function (k) { return a.statDelta[k]; }).map(function (k) {
+          return '<span class="rh-mini-tag">' + (PLANNER_DIM_LABELS[k] || k) + ' +' + a.statDelta[k] + '</span>';
         }).join('');
         var courseBar = '';
         if (a.courseProgress) {
@@ -1878,7 +1984,7 @@
           courseBar =
             '<div class="rh-course-prog">' +
               '<div class="rh-cp-bar"><i style="width:' + pct + '%"></i></div>' +
-              '<span class="rh-cp-txt">' + (cp.skillName && cp.lv < cp.skillAt ? ('Lv.' + cp.skillAt + ' 解锁「' + escapeHtml(cp.skillName) + '」') : ('修习进度 ' + cp.exp + '/' + cp.need)) + '</span>' +
+              '<span class="rh-cp-txt">' + (cp.skillName && cp.lv < cp.skillAt ? (escapeHtml(cp.stage) + ' · 进度 ' + cp.exp + '/' + cp.need + ' · Lv.' + cp.skillAt + ' 解锁「' + escapeHtml(cp.skillName) + '」') : (escapeHtml(cp.stage) + ' · 修习进度 ' + cp.exp + '/' + cp.need)) + '</span>' +
             '</div>';
         }
         return (
@@ -1904,11 +2010,7 @@
         );
       }).join('');
 
-      var statPreviewParts = [];
-      var statNames = { body: '体能', mind: '心智', mana: '魔力', charm: '气质' };
-      Object.keys(statNames).forEach(function (k) {
-        if (prev.stats[k]) statPreviewParts.push(statNames[k] + ' +' + prev.stats[k]);
-      });
+      var statPreviewParts = prev.gainParts || [];
 
       var slotNumWord = ({ 1: '一', 2: '二', 3: '三', 4: '四', 5: '五' })[slotLabels.length] || String(slotLabels.length);
       var runBtnHtml = prev.feasible
@@ -2022,8 +2124,31 @@
     return ov;
   }
 
+  // 训练 / 课程落地：优先走 game.js 的 applyTrainAction（含悠闲度、新鲜度、动画、季度记录）
+  function runTrainActionSafe(st, a, bonus) {
+    if (st === getS() && typeof root.applyTrainAction === 'function') {
+      try {
+        var r = root.applyTrainAction(a, bonus);
+        return { applied: (r && r.applied) || {}, recorded: true, parts: (r && r.parts) || [] };
+      } catch (e) {}
+    }
+    var applied = {};
+    var G = getGrowth();
+    if (G && typeof G.doTraining === 'function') {
+      try {
+        var spec = typeof root.trainActionSpec === 'function'
+          ? root.trainActionSpec(a, bonus)
+          : { id: a.id, tier: a.tier, dims: a.dims, bonus: bonus || 1, learn: !!a.learn };
+        applied = (G.doTraining(st, spec) || {}).applied || {};
+      } catch (e) { applied = {}; }
+    }
+    if (a.leisure) adjustLeisure(a.leisure, st);
+    return { applied: applied, recorded: false, parts: [] };
+  }
+
   function executeSingleScheduledActivity(st, act, report) {
     if (!act) return;
+    var prevL = st.leisure != null ? st.leisure : 75;
     if (act.stCost > 0) st.st = clampNum((st.st || 0) - act.stCost, 0, st.mst || 5);
     if (act.stGain > 0) st.st = clampNum((st.st || 0) + act.stGain, 0, st.mst || 5);
     if (act.mpGain > 0) st.mp = clampNum((st.mp || 0) + act.mpGain, 0, st.mmp || 12);
@@ -2031,11 +2156,26 @@
       st.hp = clampNum((st.hp || 0) + Math.ceil((st.mhp || 8) * 0.35), 0, st.mhp || 8);
     }
 
+    var recorded = false;
+    var detail = act.sub;
+    if (act.trainAction) {
+      // 行动自带的悠闲度变化已由 applyTrainAction 处理，此处不再重复扣
+      var res = runTrainActionSafe(st, act.trainAction, act.trainBonus || 1);
+      recorded = res.recorded;
+      if (res.parts.length) detail = res.parts.join('，');
+      Object.keys(res.applied || {}).forEach(function (k) {
+        var d = Number(res.applied[k] && res.applied[k].delta) || 0;
+        report.statDeltas[k] = round1((report.statDeltas[k] || 0) + d);
+      });
+    } else if (act.leisureDelta) {
+      adjustLeisure(act.leisureDelta, st);
+    }
+
     Object.keys(act.statDelta || {}).forEach(function (k) {
       var v = act.statDelta[k] || 0;
       if (!v) return;
-      addStatSafe(k, v, st);
-      report.statDeltas[k] = (report.statDeltas[k] || 0) + v;
+      var got = addStatSafe(k, v, st);
+      report.statDeltas[k] = round1((report.statDeltas[k] || 0) + (Number(got) || 0));
     });
 
     if (act.goldDelta) {
@@ -2043,15 +2183,11 @@
       report.goldDelta += act.goldDelta;
     }
 
-    if (act.leisureDelta) {
-      var prevL = st.leisure || 75;
-      var nextL = adjustLeisure(act.leisureDelta, st);
-      report.leisureDelta += (nextL - prevL);
-    }
+    report.leisureDelta += ((st.leisure != null ? st.leisure : 75) - prevL);
 
     if (act.courseId) {
       var beforeLv = (st.courses && st.courses[act.courseId] && st.courses[act.courseId].lv) || 0;
-      var gainCourseExp = 5 + Math.floor(((st.stats && st.stats.mind) || 0) / 20);
+      var gainCourseExp = 5 + Math.floor(plannerStatInt((st.stats && st.stats.mind) || 0) / 20);
       if (typeof courseProgress === 'function' && st === getS()) {
         try { courseProgress(act.courseId, gainCourseExp); } catch (e) {}
       } else {
@@ -2068,9 +2204,6 @@
       if (afterLv > beforeLv) {
         report.courseUps.push({ id: act.courseId, name: act.name, from: beforeLv, to: afterLv });
       }
-      addExpSafe(8 + Math.floor(((st.stats && st.stats.mind) || 0) / 10), st);
-    } else if (act.expGain) {
-      addExpSafe(act.expGain, st);
     }
 
     if (act.loveChar) {
@@ -2090,8 +2223,8 @@
       });
     }
 
-    report.steps.push({ name: act.name, sub: act.sub });
-    recordSeasonAction(act.name, act.sub, st);
+    report.steps.push({ name: act.name, sub: detail });
+    if (!recorded) recordSeasonAction(act.name, detail, st);
   }
 
   function pickSeasonalDiaryEntry(st) {
@@ -2308,7 +2441,7 @@
       var led = st.seasonLedger || snapshotSeasonLedger(st);
       var statD = {};
       ['body', 'mind', 'mana', 'charm'].forEach(function (k) {
-        statD[k] = ((st.stats && st.stats[k]) || 0) - ((led && led.stats && led.stats[k]) || 0);
+        statD[k] = round1(((st.stats && st.stats[k]) || 0) - ((led && led.stats && led.stats[k]) || 0));
       });
       var diary = pickSeasonalDiaryEntry(st);
       data = {
@@ -2338,21 +2471,32 @@
       { k: 'charm', name: '气质', cls: 'charm' }
     ];
 
+    // 刻度：Growth.radarScale（最高项 ≤100 时为 100，否则平滑相对刻度）
+    var repStats = {};
+    statMeta.forEach(function (sm) {
+      repStats[sm.k] = (data.statsAfter && data.statsAfter[sm.k] != null) ? Number(data.statsAfter[sm.k]) || 0 : Number((st.stats && st.stats[sm.k]) || 0);
+    });
+    var repScale = 100;
+    var GR = getGrowth();
+    if (GR && typeof GR.radarScale === 'function') {
+      try { repScale = Number(GR.radarScale(repStats)) || 100; } catch (e) { repScale = 100; }
+    }
     var barsHtml = statMeta.map(function (sm) {
-      var val = (data.statsAfter && data.statsAfter[sm.k] != null) ? data.statsAfter[sm.k] : ((st.stats && st.stats[sm.k]) || 0);
-      var d = (data.statDeltas && data.statDeltas[sm.k]) || 0;
+      var val = repStats[sm.k];
+      var d = round1((data.statDeltas && data.statDeltas[sm.k]) || 0);
       var deltaChip = d > 0
-        ? '<em class="rh-delta-pill is-pos">+' + d + '</em>'
+        ? '<em class="rh-delta-pill is-pos">+' + d.toFixed(1) + '</em>'
         : (d < 0
-            ? '<em class="rh-delta-pill is-neg">' + d + '</em>'
+            ? '<em class="rh-delta-pill is-neg">' + d.toFixed(1) + '</em>'
             : '<em class="rh-delta-pill is-flat">持平</em>');
+      var pct = clampNum(Math.round((val / (repScale || 100)) * 1000) / 10, 0, 100);
       return (
         '<div class="rh-rep-stat ' + sm.cls + '">' +
           '<div class="rh-rs-top">' +
             '<span class="rh-rs-name"><i class="rh-rs-dot" aria-hidden="true"></i>' + sm.name + '</span>' +
-            '<span class="rh-rs-val"><b>' + val + '</b>' + deltaChip + '</span>' +
+            '<span class="rh-rs-val"><b>' + plannerStatInt(val) + '</b>' + deltaChip + '</span>' +
           '</div>' +
-          '<div class="rh-rs-track' + (val <= 0 ? ' is-zero' : '') + '"><i style="width:' + clampNum(val, 0, 100) + '%"></i></div>' +
+          '<div class="rh-rs-track' + (val <= 0 ? ' is-zero' : '') + '"><i style="width:' + pct + '%"></i></div>' +
         '</div>'
       );
     }).join('');

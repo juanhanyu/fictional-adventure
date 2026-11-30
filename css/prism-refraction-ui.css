@@ -897,28 +897,56 @@ body:not(.roam) #stage > #choices {
   transition: transform 0.2s var(--pr-ease), background 0.18s ease, color 0.18s ease;
 }
 
+/* 高亮态统一：悬停 / 键盘聚焦 / 按下 / .selected .active .is-selected —— 蓝底必配白字（含子元素），主线与自由探索共用 */
 #choices .choice:hover:not(:disabled),
+#choices .choice:focus-visible:not(:disabled),
+#choices .choice:active:not(:disabled),
 #choices .choice.pick:hover:not(:disabled),
 #choices .choice.danger:hover:not(:disabled),
 #choices .choice.love:hover:not(:disabled),
-#choices .choice.egg:hover:not(:disabled) {
+#choices .choice.egg:hover:not(:disabled),
+#choices .choice.selected:not(:disabled),
+#choices .choice.active:not(:disabled),
+#choices .choice.is-selected:not(:disabled),
+body.roam #game-screen #stage > #choices .choice:hover:not(:disabled),
+body.roam #game-screen #stage > #choices .choice:focus-visible:not(:disabled),
+body.roam #game-screen #stage > #choices .choice.selected:not(:disabled),
+body.roam #game-screen #stage > #choices .choice.active:not(:disabled),
+body.roam #game-screen #stage > #choices .choice.is-selected:not(:disabled) {
   background: var(--pr-sapphire-prism) !important;
   color: #ffffff !important;
   text-shadow: 0 1px 6px rgba(8, 26, 84, 0.46), 0 0 12px rgba(125, 211, 252, 0.34);
   box-shadow: none;
   filter: drop-shadow(0 10px 22px rgba(14, 43, 120, 0.28));
   transform: translateX(8px);
+  outline: none;
 }
 
-#choices .choice:hover:not(:disabled)::before {
+#choices .choice:hover:not(:disabled)::before,
+#choices .choice:focus-visible:not(:disabled)::before,
+#choices .choice.selected:not(:disabled)::before,
+#choices .choice.active:not(:disabled)::before,
+#choices .choice.is-selected:not(:disabled)::before {
   background: #ffffff !important;
   box-shadow: 0 0 8px rgba(125, 211, 252, 0.65);
 }
 
 #choices .choice:hover:not(:disabled) *,
 #choices .choice:hover:not(:disabled) span,
-#choices .choice:hover:not(:disabled) .reason {
+#choices .choice:hover:not(:disabled) small,
+#choices .choice:hover:not(:disabled) .reason,
+#choices .choice:focus-visible:not(:disabled) *,
+#choices .choice:active:not(:disabled) *,
+#choices .choice.selected:not(:disabled) *,
+#choices .choice.active:not(:disabled) *,
+#choices .choice.is-selected:not(:disabled) *,
+body.roam #game-screen #stage > #choices .choice:hover:not(:disabled) *,
+body.roam #game-screen #stage > #choices .choice:focus-visible:not(:disabled) *,
+body.roam #game-screen #stage > #choices .choice.selected:not(:disabled) *,
+body.roam #game-screen #stage > #choices .choice.active:not(:disabled) *,
+body.roam #game-screen #stage > #choices .choice.is-selected:not(:disabled) * {
   color: #ffffff !important;
+  opacity: 1 !important;
   text-shadow: 0 1px 6px rgba(8, 26, 84, 0.46), 0 0 12px rgba(125, 211, 252, 0.34);
 }
 

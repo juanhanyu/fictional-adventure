@@ -5558,7 +5558,9 @@ function winDuel(id){
 function buildStatsRadarSVG(stats){
   const st = stats || {};
   const cx = 140, cy = 125, R = 74, orbitR = R + 11;
-  const norm = v => Math.max(0.14, Math.min(1, (Number(v) || 0) / 100));
+  const G = (typeof window !== 'undefined' && window.Growth) ? window.Growth : null;
+  const scale = (G && typeof G.radarScale === 'function') ? (Number(G.radarScale(st)) || 100) : 100;
+  const norm = v => Math.max(0.14, Math.min(1, (Number(v) || 0) / scale));
   const b = norm(st.body), m = norm(st.mind), ma = norm(st.mana), ch = norm(st.charm);
   const fmt = n => Number(n.toFixed(1));
   const pt = (r, ang) => [
@@ -5584,13 +5586,16 @@ function buildStatsRadarSVG(stats){
   }).join('');
   const vTop = pt(b, -Math.PI/2), vRight = pt(m, 0), vBot = pt(ma, Math.PI/2), vLeft = pt(ch, Math.PI);
   const dataPts = [vTop, vRight, vBot, vLeft].map(p=>p.join(',')).join(' ');
+  // 顶点以 translate 定位、菱形用相对坐标，便于刻度变化时 rAF 平滑插值
   const diamondNode = ([x, y]) => {
     const o = 8.2, s = 4.6, c = 1.8;
-    return `<polygon class="radar-node-halo" fill="rgba(56, 189, 248, 0.30)" stroke="rgba(125, 211, 252, 0.76)" stroke-width="0.9" points="${x},${fmt(y-o)} ${fmt(x+o)},${y} ${x},${fmt(y+o)} ${fmt(x-o)},${y}"/>` +
-      `<polygon class="radar-dot radar-node" fill="#FFFFFF" stroke="#38BDF8" stroke-width="1.5" points="${x},${fmt(y-s)} ${fmt(x+s)},${y} ${x},${fmt(y+s)} ${fmt(x-s)},${y}"/>` +
-      `<polygon class="radar-node-core" fill="#1250E6" points="${x},${fmt(y-c)} ${fmt(x+c)},${y} ${x},${fmt(y+c)} ${fmt(x-c)},${y}"/>`;
+    return `<g class="radar-node-g" transform="translate(${x} ${y})">` +
+      `<polygon class="radar-node-halo" fill="rgba(56, 189, 248, 0.30)" stroke="rgba(125, 211, 252, 0.76)" stroke-width="0.9" points="0,${-o} ${o},0 0,${o} ${-o},0"/>` +
+      `<polygon class="radar-dot radar-node" fill="#FFFFFF" stroke="#38BDF8" stroke-width="1.5" points="0,${-s} ${s},0 0,${s} ${-s},0"/>` +
+      `<polygon class="radar-node-core" fill="#1250E6" points="0,${-c} ${c},0 0,${c} ${-c},0"/>` +
+      `</g>`;
   };
-  return `<svg class="stats-radar-svg" viewBox="0 0 280 250" role="img" aria-label="养成四维星象雷达">
+  return `<svg class="stats-radar-svg" viewBox="0 0 280 250" role="img" aria-label="养成四维星象雷达" data-radar-geo="${cx},${cy},${R}" data-radar-r="${[b, m, ma, ch].map(v => v.toFixed(4)).join(',')}" data-radar-scale="${fmt(scale)}">
     <defs>
       <radialGradient id="prismChamberGlow" cx="50%" cy="50%" r="50%">
         <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.30"/>
@@ -5624,13 +5629,13 @@ function buildStatsRadarSVG(stats){
     ${diamondNode(vBot)}
     ${diamondNode(vLeft)}
     <text class="radar-label" x="${cx}" y="18" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="700">体能</text>
-    <text class="radar-val" x="${cx}" y="33" text-anchor="middle" fill="#7DD3FC" font-size="12" font-weight="900">${st.body|0}</text>
+    <text class="radar-val" x="${cx}" y="33" text-anchor="middle" fill="#7DD3FC" font-size="12" font-weight="900">${statInt(st.body)}</text>
     <text class="radar-label" x="${cx+R+18}" y="${cy-2}" text-anchor="start" fill="#FFFFFF" font-size="12.5" font-weight="700">心智</text>
-    <text class="radar-val" x="${cx+R+18}" y="${cy+14}" text-anchor="start" fill="#7DD3FC" font-size="12" font-weight="900">${st.mind|0}</text>
+    <text class="radar-val" x="${cx+R+18}" y="${cy+14}" text-anchor="start" fill="#7DD3FC" font-size="12" font-weight="900">${statInt(st.mind)}</text>
     <text class="radar-label" x="${cx}" y="${cy+R+26}" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="700">魔力适性</text>
-    <text class="radar-val" x="${cx}" y="${cy+R+41}" text-anchor="middle" fill="#7DD3FC" font-size="12" font-weight="900">${st.mana|0}</text>
+    <text class="radar-val" x="${cx}" y="${cy+R+41}" text-anchor="middle" fill="#7DD3FC" font-size="12" font-weight="900">${statInt(st.mana)}</text>
     <text class="radar-label" x="${cx-R-18}" y="${cy-2}" text-anchor="end" fill="#FFFFFF" font-size="12.5" font-weight="700">气质</text>
-    <text class="radar-val" x="${cx-R-18}" y="${cy+14}" text-anchor="end" fill="#7DD3FC" font-size="12" font-weight="900">${st.charm|0}</text>
+    <text class="radar-val" x="${cx-R-18}" y="${cy+14}" text-anchor="end" fill="#7DD3FC" font-size="12" font-weight="900">${statInt(st.charm)}</text>
   </svg>`;
 }
 
@@ -5653,7 +5658,10 @@ function openStatsPanel(){
   const showFace = !!(sE || (S.ageY || 0) >= 1 || S.alias);
   const sSrc = showFace ? (resolvePortrait('sylvia', 'normal') || resolvePortraitFallback('sylvia', 'normal')) : null;
   const nm = !sE ? (S.alias || '未命名') : (S.alias || S.name || '希尔维亚');
-  const totalPower = (S.stats.body|0) + (S.stats.mind|0) + (S.stats.mana|0) + (S.stats.charm|0);
+  const totalPower = statInt(S.stats.body) + statInt(S.stats.mind) + statInt(S.stats.mana) + statInt(S.stats.charm);
+  const GR = (typeof window !== 'undefined' && window.Growth) ? window.Growth : null;
+  const radarScale = (GR && typeof GR.radarScale === 'function') ? (Number(GR.radarScale(S.stats)) || 100) : 100;
+  const radarRelative = radarScale > 100;
   const idBarHTML = `<div class="stats-id-bar">
     <div class="stats-id-avatar">${sSrc ? `<img src="${sSrc}" alt="${nm}"/>` : `<span class="stats-id-fallback">✦</span>`}</div>
     <div class="stats-id-meta">
@@ -5669,10 +5677,11 @@ function openStatsPanel(){
     charm:{name:'气质', en:'礼仪与风度', tip:'仪态与人情。影响交谈、好感与交涉。'},
   };
   const cardsHTML = ['body','mind','mana','charm'].map(k=>{
-    const v = Math.max(0, Math.min(100, S.stats[k]|0));
+    const v = Math.max(0, statInt(S.stats[k]));
+    const w = Math.max(0, Math.min(100, (Number(S.stats[k]) || 0) / radarScale * 100)).toFixed(1);
     return `<div class="stats-rune-card ${k}">
       <div class="si-top"><span class="si-name">${meta[k].name} <small>${meta[k].en}</small></span><span class="si-val">${v}</span></div>
-      <div class="si-bar"><i style="width:${v}%"></i></div>
+      <div class="si-bar"><i style="width:${w}%"></i></div>
       <div class="si-tip">${meta[k].tip}</div>
     </div>`;
   }).join('');
@@ -5687,7 +5696,7 @@ function openStatsPanel(){
         <div class="stats-radar-viewport">
           ${buildStatsRadarSVG(S.stats)}
         </div>
-        <div class="stats-radar-caption">维斯特利亚 · 四维星象盘</div>
+        <div class="stats-radar-caption">维斯特利亚 · 四维星象盘${radarRelative ? `<small class="stats-radar-scale-note" data-indie-tip="四维已突破 100，星象盘按最高项自适应缩放">相对刻度</small>` : ''}</div>
       </div>
       <div class="stats-detail-col">
         <div class="stats-rune-grid">${cardsHTML}</div>
@@ -5704,6 +5713,38 @@ function openStatsPanel(){
       if(fb && fb !== avImg.getAttribute('src')){ avImg.onerror = null; avImg.src = fb; }
       else if(avImg.parentElement){ avImg.parentElement.innerHTML = '<span class="stats-id-fallback">✦</span>'; }
     };
+  }
+  // 刻度/数值变化：0.3s 缓动插值雷达多边形与顶点（首开沿用 CSS 展开动画）
+  const radarSvg = body.querySelector('.stats-radar-svg');
+  if(radarSvg){
+    const geo = String(radarSvg.getAttribute('data-radar-geo') || '').split(',').map(Number);
+    const toR = String(radarSvg.getAttribute('data-radar-r') || '').split(',').map(Number);
+    const fromR = openStatsPanel._lastRadarR;
+    openStatsPanel._lastRadarR = toR;
+    const changed = Array.isArray(fromR) && fromR.length === 4 && toR.length === 4 && fromR.some((r, i) => Math.abs(r - toR[i]) > 0.002);
+    const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(changed && !reduceMotion && geo.length === 3 && typeof requestAnimationFrame === 'function'){
+      const [gx, gy, gR] = geo;
+      const angs = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+      const poly = radarSvg.querySelector('.radar-poly');
+      const nodes = radarSvg.querySelectorAll('.radar-node-g');
+      const apply = rs => {
+        const pts = rs.map((r, i) => [(gx + Math.cos(angs[i]) * gR * r).toFixed(1), (gy + Math.sin(angs[i]) * gR * r).toFixed(1)]);
+        if(poly) poly.setAttribute('points', pts.map(p => p.join(',')).join(' '));
+        nodes.forEach((n, i) => { if(pts[i]) n.setAttribute('transform', `translate(${pts[i][0]} ${pts[i][1]})`); });
+      };
+      if(poly) poly.style.animation = 'none';
+      const t0 = performance.now(), dur = 300;
+      const ease = t => 1 - Math.pow(1 - t, 3);
+      apply(fromR);
+      const step = now => {
+        if(!radarSvg.isConnected) return;
+        const t = Math.min(1, (now - t0) / dur), e = ease(t);
+        apply(fromR.map((r, i) => r + (toR[i] - r) * e));
+        if(t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
   }
   show('stats-overlay', 1);
   if(wasHidden) sfx('modal_open');
@@ -5856,12 +5897,29 @@ function statusPanelHTML(){
     ? (resolvePortrait('sylvia', 'normal') || resolvePortraitFallback('sylvia', 'normal') || ageFallback)
     : null;
   const expPct = S.next ? Math.min(100, Math.round((Math.floor(S.exp) / S.next) * 100)) : 0;
+  const GRW = (typeof window !== 'undefined' && window.Growth) ? window.Growth : null;
+  let combatBd = null;
+  try { combatBd = (GRW && typeof GRW.combatBreakdown === 'function') ? GRW.combatBreakdown(S) : null; } catch(e){ combatBd = null; }
+  const bdTip = k => {
+    const d = combatBd && combatBd[k];
+    if(!d) return '';
+    const parts = [`年龄成长 ${Math.floor(d.age || 0)}`, `等级 ${Math.floor(d.lv || 0)}`, `四维 ${Math.floor(d.dim || 0)}`];
+    const bonus = Math.floor(Number(d.bonus) || 0);
+    if(bonus) parts.push(`奇遇 ${bonus > 0 ? '+' : ''}${bonus}`);
+    return ` data-indie-tip="${escapeText(parts.join(' · '))}"`;
+  };
+  let isBottleneck = false;
+  try { isBottleneck = !!(GRW && typeof GRW.isBottlenecked === 'function' && GRW.isBottlenecked(S)); } catch(e){ isBottleneck = false; }
+  const nextTierName = (typeof TIERS !== 'undefined' && TIERS[(S.tier || 0) + 1]) || '下一等阶';
+  const bottleneckTip = isBottleneck
+    ? ` data-indie-tip="${escapeText(`已达 Lv.${S.lv} 瓶颈，突破至${nextTierName}（Lv.${(S.lv || 0) + 1}）后积存经验将一并结算`)}"`
+    : '';
   const hpPct = S.mhp ? Math.min(100, Math.round((S.hp / S.mhp) * 100)) : 0;
   const mpPct = S.mmp ? Math.min(100, Math.round((S.mp / S.mmp) * 100)) : 0;
   const stPct = S.mst ? Math.min(100, Math.round((S.st / S.mst) * 100)) : 0;
   const picksLen = Array.isArray(S.picksDone) ? S.picksDone.length : (Number(S.picksDone) || 0);
   const braveGiftKnown = !!(flag('brave_gift_known') || (S.ageY || 0) > 0 || picksLen > 0 || S.phase !== 'prologue');
-  const starsHTML = Array.from({length:7}, (_,i)=>`<span class="sc-star-node${i < picksLen ? ' lit' : ''}" title="勇者之赐 第${i+1}星"></span>`).join('');
+  const starsHTML = Array.from({length:7}, (_,i)=>`<span class="sc-star-node${i < picksLen ? ' lit' : ''}" data-indie-tip="勇者之赐 第${i+1}星"></span>`).join('');
   const constellationHTML = braveGiftKnown
     ? `<div class="sc-constellation">
         <div class="sc-const-head"><span>勇者之赐命盘</span><em>${picksLen}/7</em></div>
@@ -5879,12 +5937,12 @@ function statusPanelHTML(){
     decorative: true
   });
   const staffQuickBtn = ownedStaves.length > 0
-    ? `<button type="button" class="sc-staff-switch-btn" data-staff-cycle="1" onclick="cycleMainStaffQuick(event)" title="快捷切换随身法杖">${curStaffId === 'none' ? '切装' : '换杖'}</button>`
+    ? `<button type="button" class="sc-staff-switch-btn" data-staff-cycle="1" onclick="cycleMainStaffQuick(event)" data-indie-tip="快捷切换随身法杖">${curStaffId === 'none' ? '切装' : '换杖'}</button>`
     : '';
   const staffStripHTML = `<div class="sc-staff-strip">
     <span class="sc-staff-label">随身法杖</span>
     <div class="sc-staff-list">
-      <button type="button" class="sc-staff-card${curStaffId !== 'none' ? ' active equipped' : ''}" data-staff-id="${escapeText(curStaffId)}" data-open-staff-inv="1" onclick="openStaffInventoryFromStatus(event)" title="点击前往背包法器栏查看与切装">
+      <button type="button" class="sc-staff-card${curStaffId !== 'none' ? ' active equipped' : ''}" data-staff-id="${escapeText(curStaffId)}" data-open-staff-inv="1" onclick="openStaffInventoryFromStatus(event)" data-indie-tip="点击前往背包法器栏查看与切装">
         <span class="sc-staff-ico" aria-hidden="true">${staffArtHTML}</span>
         <span class="sc-staff-info">
           <span class="sc-staff-name">${escapeText(curStaff.name)}${curStaffId !== 'none' ? '<span class="sc-staff-eq">已执</span>' : '<span class="sc-staff-tag">默认</span>'}</span>
@@ -5909,7 +5967,7 @@ function statusPanelHTML(){
           const rName = (rDef && rDef.name) || id;
           const rTitle = (rDef && rDef.effectText) || rName;
           const rArt = renderItemArtSafe(id, { size: 22, alt: rName, decorative: true });
-          return `<span class="sc-relic-chip has-item-art" data-relic-id="${escapeText(id)}" title="${escapeText(rTitle)}">${rArt}<span class="sc-relic-name">${escapeText(rName)}</span></span>`;
+          return `<span class="sc-relic-chip has-item-art" data-relic-id="${escapeText(id)}" data-indie-tip="${escapeText(rTitle)}">${rArt}<span class="sc-relic-name">${escapeText(rName)}</span></span>`;
         }).join('')}
         ${syns.map(sy=>`<span class="sc-synergy-pill">✦ ${escapeText(sy.name)} (${sy.count})</span>`).join('')}
       </div>`;
@@ -5939,8 +5997,8 @@ function statusPanelHTML(){
         <span class="sc-lv-badge"><b>等级</b> Lv.${S.lv}</span>
         <span class="sc-tier-seal"><b>等阶</b> ${tierName()}</span>
       </div>
-      <div class="sc-exp-wrap">
-        <div class="sc-exp-head"><span><b>经验</b> ${Math.floor(S.exp)}/${S.next}</span><span>${expPct}%</span></div>
+      <div class="sc-exp-wrap${isBottleneck ? ' is-bottleneck' : ''}"${bottleneckTip}>
+        <div class="sc-exp-head"><span><b>经验</b> ${Math.floor(S.exp)}/${S.next}${isBottleneck ? ' · 瓶颈' : ''}</span><span>${expPct}%</span></div>
         <div class="sc-exp-track"><i class="sc-exp-fill" style="width:${expPct}%"></i></div>
       </div>
       ${constellationHTML}
@@ -5948,11 +6006,11 @@ function statusPanelHTML(){
     <div class="sc-data-col">
       <div class="sc-vitals">
         <div class="sc-vital-row hp">
-          <div class="sc-vital-head"><span class="sc-vital-lbl"><b>生命</b> ${S.hp}/${S.mhp}</span><span class="sc-vital-val">${hpPct}%</span></div>
+          <div class="sc-vital-head"><span class="sc-vital-lbl"${bdTip('mhp')}><b>生命</b> ${Math.floor(S.hp)}/${Math.floor(S.mhp)}</span><span class="sc-vital-val">${hpPct}%</span></div>
           <div class="sc-vital-track"><i class="sc-vital-fill" style="width:${hpPct}%"></i></div>
         </div>
         <div class="sc-vital-row mp">
-          <div class="sc-vital-head"><span class="sc-vital-lbl"><b>魔力值</b> ${S.mp}/${S.mmp}</span><span class="sc-vital-val">${mpPct}%</span></div>
+          <div class="sc-vital-head"><span class="sc-vital-lbl"${bdTip('mmp')}><b>魔力值</b> ${Math.floor(S.mp)}/${Math.floor(S.mmp)}</span><span class="sc-vital-val">${mpPct}%</span></div>
           <div class="sc-vital-track"><i class="sc-vital-fill" style="width:${mpPct}%"></i></div>
         </div>
         <div class="sc-vital-row st">
@@ -5961,10 +6019,10 @@ function statusPanelHTML(){
         </div>
       </div>
       <div class="sc-attr-matrix">
-        <div class="sc-attr-tile atk"><b>攻击</b> ${Math.floor(S.atk)}<span class="sc-attr-en">物理攻击</span></div>
-        <div class="sc-attr-tile mag"><b>魔力</b> ${Math.floor(S.mag)}<span class="sc-attr-en">魔法强度</span></div>
-        <div class="sc-attr-tile pdef"><b>物抗</b> ${S.pdef}<span class="sc-attr-en">物理抗性</span></div>
-        <div class="sc-attr-tile mdef"><b>法抗</b> ${S.mdef}<span class="sc-attr-en">法术抗性</span></div>
+        <div class="sc-attr-tile atk"${bdTip('atk')}><b>攻击</b> ${Math.floor(S.atk)}<span class="sc-attr-en">物理攻击</span></div>
+        <div class="sc-attr-tile mag"${bdTip('mag')}><b>魔力</b> ${Math.floor(S.mag)}<span class="sc-attr-en">魔法强度</span></div>
+        <div class="sc-attr-tile pdef"${bdTip('pdef')}><b>物抗</b> ${Math.floor(S.pdef)}<span class="sc-attr-en">物理抗性</span></div>
+        <div class="sc-attr-tile mdef"${bdTip('mdef')}><b>法抗</b> ${Math.floor(S.mdef)}<span class="sc-attr-en">法术抗性</span></div>
       </div>
       <div class="sc-meta-grid">
         <div class="sc-meta-item"><b>年龄</b> ${ageStr()}</div>

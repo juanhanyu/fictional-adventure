@@ -1685,6 +1685,22 @@ body section#vn-prefs-modal.overlay .vn-modal-head .modal-close-x:hover,
   background: linear-gradient(90deg, var(--pr-cyan), var(--pr-gold-pale)) !important;
 }
 
+/* 瓶颈：经验条转淡金填充，底轨淡金着色 */
+#panel .sys-chronicle .sc-portrait-col .sc-exp-wrap.is-bottleneck .sc-exp-fill,
+#panel-overlay .sys-chronicle .sc-portrait-col .sc-exp-wrap.is-bottleneck .sc-exp-fill {
+  background: linear-gradient(90deg, var(--pr-gold), var(--pr-gold-pale)) !important;
+}
+
+#panel .sys-chronicle .sc-portrait-col .sc-exp-wrap.is-bottleneck .sc-exp-track,
+#panel-overlay .sys-chronicle .sc-portrait-col .sc-exp-wrap.is-bottleneck .sc-exp-track {
+  background: rgba(239, 224, 190, 0.26) !important;
+}
+
+#panel .sys-chronicle .sc-portrait-col .sc-exp-wrap.is-bottleneck .sc-exp-head > span:last-child,
+#panel-overlay .sys-chronicle .sc-portrait-col .sc-exp-wrap.is-bottleneck .sc-exp-head > span:last-child {
+  color: var(--pr-gold-pale) !important;
+}
+
 #panel .sys-chronicle .sc-portrait-frame {
   background: radial-gradient(circle at 50% 42%, rgba(217, 243, 255, 0.24) 0%, rgba(16, 48, 134, 0.16) 62%, transparent 80%);
 }

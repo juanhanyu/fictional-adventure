@@ -96,7 +96,7 @@
     tiers: {
       small:  { label: '少量', st: 1, perSt: 0.85, leisure: 0 },
       medium: { label: '中量', st: 2, perSt: 1.00, leisure: -4 },
-      large:  { label: '大量', st: 3, perSt: 1.30, leisure: -8 }
+      large:  { label: '大量', st: 3, perSt: 1.36, leisure: -8 }
     },
     // 偏离系数（四维）：落后追赶 / 领先递减
     devBehind: 0.9,

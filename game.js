@@ -4708,17 +4708,126 @@ const COURSES = {
     stat:{mana:3, mind:2}, st:3, desc:'与机动防卫队演练窄道控场与隔空凝冰。', skillAt:2, skill:{id:'instant_ice', name:'隔空凝冰', type:'active', desc:'跳过手部节点直接凝冰截击，高概率冰冻。'}},
 };
 
+// 四维定额增减（剧情 / 商店 / 抉择等固定奖励）：一位小数，上限 999，不受偏离系数影响
 function addStat(k, v){
-  if(!S.stats) S.stats = {body:5, mind:15, mana:10, charm:8};
-  const prev = S.stats[k] | 0;
-  const next = Math.min(100, Math.max(0, prev + (Number(v) || 0)));
-  S.stats[k] = next;
+  if(!S.stats) S.stats = {body:5, mind:15, mana:10, charm:12};
+  const prev = Number(S.stats[k]) || 0;
+  if(typeof Growth !== 'undefined') Growth.applyDims(S, {[k]: Number(v) || 0});
+  else S.stats[k] = Math.min(999, Math.max(0, prev + (Number(v) || 0)));
+  const next = Number(S.stats[k]) || 0;
   if(next > prev){
     sfx('stat_gain');
     if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.onStatGain === 'function'){
-      try { window.RaisingHub.onStatGain(k, next - prev, next); } catch(e){}
+      try { window.RaisingHub.onStatGain(k, Math.round((next - prev)*10)/10, next); } catch(e){}
     }
   }
+}
+// 四维显示：面板只显示整数
+function statInt(v){ return Math.floor((Number(v) || 0) + 1e-9); }
+function fmtGain(v){ const n = Math.round((Number(v)||0)*10)/10; return (n >= 0 ? '+' : '') + n.toFixed(1); }
+// 课程修习阶段：入门 / 熟练 / 精通
+function courseStageName(lv){ lv = Number(lv) || 0; return lv >= 4 ? '精通' : (lv >= 2 ? '熟练' : '入门'); }
+
+// ========== 训练行动目录（养成手段唯一事实源；actionId 与 RaisingPixelAnim 过场动画约定一致） ==========
+// tier：small=少量(体力1) / medium=中量(体力2) / large=大量(体力3，较耗悠闲度)；dims=各四维分配权重
+const TRAIN_ACTIONS = {
+  meditate:{id:'meditate', cat:'magic', name:'魔力冥想', tier:'small', dims:{mana:1}, leisure:0, bonusAffinity:true,
+    desc:'躺着也能练。闭眼把魔力沿回路慢慢转一圈。', ok:()=>S.ageY>=1, where:L=>tagOf(L,'train')||tagOf(L,'rest')},
+  shape:{id:'shape', cat:'magic', name:'元素塑形', tier:'medium', dims:{mana:0.85, mind:0.15}, leisure:-4, bonusAffinity:true,
+    desc:'凝水成球，再一层层冻成冰晶。', ok:()=>flag('mana_awakened')||S.ageY>=4, where:L=>tagOf(L,'train')},
+  control:{id:'control', cat:'magic', name:'魔力制御特训', tier:'large', dims:{mana:1}, leisure:-8, bonusAffinity:true,
+    desc:'压着魔力输出反复收放，累，但长进快。', ok:()=>(flag('mana_awakened')||S.ageY>=4) && S.ageY>=6, where:L=>tagOf(L,'train')},
+  run:{id:'run', cat:'body', name:'晨跑', tier:'small', dims:{body:1}, leisure:0,
+    desc:'绕着场地慢跑几圈，出一身薄汗。', ok:()=>S.ageY>=3, where:L=>tagOf(L,'train')},
+  sword:{id:'sword', cat:'body', name:'剑术基础', tier:'medium', dims:{body:1}, leisure:-4,
+    desc:'架势、劈砍、收剑，一招一式地磨。', ok:()=>S.ageY>=5,
+    where:L=>['training','training_field','jikan','ice_canyon'].includes(L.id)},
+  footwork:{id:'footwork', cat:'body', name:'霁馆步法', tier:'medium', dims:{body:0.9, mind:0.1}, leisure:-4, teacher:1.15,
+    desc:'生根、横移、走着砍。老霁在旁边看着。', ok:()=>flag('arrived_jikan') && !flag('ch_distant_wind_1'), where:L=>L.id==='jikan'},
+  field:{id:'field', cat:'body', name:'野外实战', tier:'large', dims:{body:0.75, mana:0.25}, leisure:-8,
+    desc:'在魔物出没的地方真刀真枪地练。', ok:()=>true, where:L=>['northforest','ice_canyon'].includes(L.id)},
+  read:{id:'read', cat:'mind', name:'读书', tier:'small', dims:{mind:1, mana:0.1}, leisure:0, learn:true,
+    desc:'翻开书页。梅林三大定律、亲和与魔导阻率……', ok:()=>S.ageY>=2, where:L=>tagOf(L,'study')},
+  cram:{id:'cram', cat:'mind', name:'考前突击', tier:'large', dims:{mind:1, mana:0.15}, leisure:-8, learn:true,
+    desc:'灯下摊开笔记，一口气啃完整章。', ok:()=>S.phase==='academy', where:L=>tagOf(L,'study')},
+  etiquette:{id:'etiquette', cat:'social', name:'礼仪练习', tier:'medium', dims:{charm:1}, leisure:-3,
+    desc:'行礼、步态、用餐礼节。', ok:()=>S.ageY>=3 && !['academy','journey','finale'].includes(S.phase), where:()=>true},
+  family:{id:'family', cat:'social', name:'陪伴家人', tier:'small', dims:{charm:1}, leisure:8,
+    desc:'在起居室陪家人说说话，心情会好起来。', ok:()=>S.ageY>=1 && !['academy','journey','finale'].includes(S.phase), where:()=>true},
+  tea_party:{id:'tea_party', cat:'social', name:'茶会', tier:'medium', dims:{charm:1}, leisure:4,
+    desc:'同学间的小茶会，话题与仪态都要照顾到。', ok:()=>S.phase==='academy', where:()=>true},
+};
+function tagOf(L, tag){ return !!(L && L.tags && L.tags.includes(tag)); }
+function trainActionSpec(a, extraBonus){
+  let bonus = extraBonus || 1;
+  if(a.bonusAffinity && (S.affinity||[]).some(x=>x==='ice'||x==='water')) bonus *= 1.1;
+  if(a.teacher) bonus *= a.teacher;
+  if(a.learn && hasSkill('theory_note')) bonus *= 1.1;
+  return { id:a.id, tier:a.tier, dims:a.dims, bonus, learn:!!a.learn };
+}
+function trainActionsHere(cats){
+  const L = LOCS[S.loc] || {};
+  return Object.values(TRAIN_ACTIONS).filter(a=>(!cats || cats.includes(a.cat)) && a.ok() && a.where(L));
+}
+function trainTierLabel(tier){ return (typeof Growth !== 'undefined' && Growth.P.tiers[tier]) ? Growth.P.tiers[tier].label : tier; }
+function trainTierSt(tier){ return (typeof Growth !== 'undefined' && Growth.P.tiers[tier]) ? Growth.P.tiers[tier].st : 2; }
+function trainChoiceText(a){
+  const dimsTxt = Object.keys(a.dims).filter(k=>a.dims[k]>=0.5).map(k=>STAT_LABEL[k]).join('、');
+  const mood = a.leisure>0 ? ` · 悠闲+${a.leisure}` : (a.leisure<0 ? ` · 悠闲${a.leisure}` : '');
+  return `${a.name} · ${dimsTxt} ${trainTierLabel(a.tier)} · 体力${trainTierSt(a.tier)}${mood}`;
+}
+function adjustLeisureSafe(d){
+  if(!d) return;
+  S.leisure = Math.max(0, Math.min(100, Math.round((Number(S.leisure) || 75) + d)));
+  S.mood = S.leisure;
+}
+// 训练落地：返回结果描述（具体数值，一位小数）
+function applyTrainAction(a, extraBonus){
+  const pre = Growth.previewGain(S, trainActionSpec(a, extraBonus));
+  const res = Growth.doTraining(S, trainActionSpec(a, extraBonus));
+  adjustLeisureSafe(a.leisure);
+  const parts = Object.entries(res.applied).map(([k,d])=>`${STAT_LABEL[k]} ${fmtGain(d.delta)}（现 ${statInt(d.to)}）`);
+  const notes = [];
+  if(pre.mood > 1.001) notes.push(`心情很好，收益 +${Math.round((pre.mood-1)*100)}%`);
+  else if(pre.mood < 0.999) notes.push(`有些疲惫，收益 -${Math.round((1-pre.mood)*100)}%`);
+  if(pre.fresh < 0.999) notes.push(`本季重复练习，收益 ${Math.round(pre.fresh*100)}%`);
+  sfx('stat_gain');
+  if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.onStatGain === 'function'){
+    Object.entries(res.applied).forEach(([k,d])=>{ try { window.RaisingHub.onStatGain(k, d.delta, d.to); } catch(e){} });
+  }
+  if(typeof window !== 'undefined' && window.RaisingPixelAnim && typeof window.RaisingPixelAnim.play === 'function'){
+    try { window.RaisingPixelAnim.play(a.id, { tier:a.tier, age:S.ageY, gains:Object.fromEntries(Object.entries(res.applied).map(([k,d])=>[k,d.delta])) }); } catch(e){}
+  }
+  if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.recordSeasonAction === 'function'){
+    try { window.RaisingHub.recordSeasonAction(a.name, parts.join('，')); } catch(e){}
+  }
+  updateHUD();
+  return { parts, notes, applied: res.applied };
+}
+function runTrainAction(id){
+  const a = TRAIN_ACTIONS[id]; if(!a) return;
+  if(!spendST(trainTierSt(a.tier))) return;
+  S.lastAction = a.cat === 'mind' ? 'study' : 'train';
+  const lines = [{text:a.desc}];
+  // 魔力初感（与原著一致：3 岁后首次修行魔力时觉醒）
+  if(a.cat==='magic' && !flag('mana_awakened') && S.ageY>=3){
+    lines.push({text:'——身体里有什么在流动。', flag:'mana_awakened', task:'mana_sense', ach:'lazy_genius'});
+  }
+  if(a.id==='field'){
+    lines.push({text: S.loc==='ice_canyon' ? '顶着峡谷风口演练覆冰斩击，顺手清除了逼近外哨的冻土魔物。' : '顺便清理了附近的魔物。', gold: S.loc==='ice_canyon' ? 8 : 5,
+      do:()=>{ addExp(S.loc==='ice_canyon' ? 55 : 40); }});
+  }
+  if(a.id==='read' && S.loc==='library' && whoIsHere().includes('noelle')) know('noelle', 2);
+  const r = applyTrainAction(a);
+  lines.push({text:`${a.name}结束。${r.parts.join('，')}。${r.notes.length ? '\n' + r.notes.join('；') + '。' : ''}\n体力-${trainTierSt(a.tier)}，当前 ${S.st}/${S.mst}。`, freeRoam:true});
+  playLines(lines);
+}
+function openTrainMenu(cats, emptyText, prompt){
+  const list = trainActionsHere(cats);
+  if(!list.length){ playLines([{text:emptyText, freeRoam:true}]); return; }
+  const choices = list.map(a=>({ text: trainChoiceText(a), do:()=>runTrainAction(a.id) }));
+  choices.push({text:'取消', do:()=>enterFreeRoam({ deferGreeting: true })});
+  playLines([{text:prompt, choices}]);
 }
 function courseProgress(id, exp){
   if(!S.courses) S.courses = {};
@@ -4766,7 +4875,7 @@ function doCourse(){
     return;
   }
   const choices = list.map(c=>({
-    text:`${c.name}（${c.teacher}）· 体${c.st||2}`,
+    text:`${c.name}（${c.teacher}）· ${Object.keys(c.stat||{}).map(k=>STAT_LABEL[k]).join('、')} ${trainTierLabel(courseTier(c))} · 体力${trainTierSt(courseTier(c))} · ${courseStageName(S.courses?.[c.id]?.lv)}`,
     do:()=>takeCourse(c.id)
   }));
   choices.push({text:'取消', do:()=>enterFreeRoam({ deferGreeting: true })});
@@ -4781,18 +4890,22 @@ function courseTeacherCharId(teacherName){
   return map[teacherName] || null;
 }
 
+// 课程：有老师指导，单次收益高于自主训练（×1.2），并积累修习进度（入门 → 熟练 → 精通），进度达标领悟技能
+function courseTier(c){ return (c.st||2) >= 3 ? 'large' : 'medium'; }
+function courseAction(c){
+  const tot = Object.values(c.stat||{}).reduce((s,v)=>s+v,0) || 1;
+  const dims = {}; Object.entries(c.stat||{}).forEach(([k,v])=>{ dims[k] = v / tot; });
+  return { id:'course_'+c.id, cat:'course', name:c.name, tier:courseTier(c), dims, leisure:-6, learn:true,
+    bonusAffinity: !!(c.stat && c.stat.mana) };
+}
 function takeCourse(id){
   const c = COURSES[id]; if(!c) return;
-  if(!spendST(c.st||2)) return;
+  const a = courseAction(c);
+  if(!spendST(trainTierSt(a.tier))) return;
   S.lastAction = 'course';
-  // apply stats
-  const parts = [];
-  Object.entries(c.stat||{}).forEach(([k,v])=>{ addStat(k,v); parts.push(`${STAT_LABEL[k]}+${v}`); });
-  courseProgress(id, 5 + Math.floor((S.stats.mind||0)/20));
-  const theoryMul = hasSkill('theory_note') ? 1.1 : 1;
-  addExp(Math.round((8 + (S.stats.mind||0)/10) * theoryMul));
+  const r = applyTrainAction(a, 1.2);
+  courseProgress(id, 5 + Math.floor(statInt(S.stats.mind)/20));
   const lv = S.courses[id]?.lv || 0;
-  // map teacher name to character id for portrait
   const teacherCharId = courseTeacherCharId(c.teacher);
   const lines = [];
   if(teacherCharId){
@@ -4800,7 +4913,7 @@ function takeCourse(id){
   } else {
     lines.push({text:`【课程】${c.name}\n指导：${c.teacher}\n${c.desc}`});
   }
-  lines.push({text:`练习结束。${parts.join('，')}。\n课程等级 Lv.${lv}。体力-${c.st||2}。`, freeRoam:true});
+  lines.push({text:`练习结束。${r.parts.join('，')}。${r.notes.length ? '\n' + r.notes.join('；') + '。' : ''}\n修习阶段：${courseStageName(lv)}（Lv.${lv}）。体力-${trainTierSt(a.tier)}。`, freeRoam:true});
   playLines(lines);
   updateHUD();
 }
@@ -4808,7 +4921,8 @@ function takeCourse(id){
 
 function doTrain(){
   const L=LOCS[S.loc];
-  if(!L.tags?.includes('train') && S.loc!=='garden' && S.loc!=='training' && S.loc!=='training_field' && S.loc!=='ice_class' && S.loc!=='northforest' && S.loc!=='jikan'){
+  const here = trainActionsHere(['magic','body']);
+  if(!here.length){
     playLines([{text:'这里不适合修行。去花园、练武场或训练场吧。', freeRoam:true}]); return;
   }
   if(S.sickUntil > S.dayCount){
@@ -4818,31 +4932,8 @@ function doTrain(){
     ]}]);
     return;
   }
-  if(!spendST(3)) return;
-  S.lastAction = 'train';
-  const lines = [{text:'开始修行……'}];
-  if(S.affinity.includes('ice')||S.affinity.includes('water')){
-    lines.push({text:'将魔力引导至掌心。冰晶缓缓凝结。', sfx:'magic', mp:-5, exp:15+S.tier*5});
-    if(!flag('mana_awakened') && S.ageY>=3){
-      lines.push({text:'——身体里有什么在流动。', flag:'mana_awakened', task:'mana_sense', ach:'lazy_genius'});
-      lines.push({text:'系统发出提示音。经验值上涨。'});
-      lines.push({do:()=>{ addExp(100); checkTierUp(); }});
-    }
-    if(S.loc==='northforest'){
-      lines.push({text:'顺便清理了附近的魔物。', exp:40, gold:5});
-    }
-    if(S.loc==='ice_canyon'){
-      lines.push({text:'顶着峡谷风口演练覆冰斩击与隔空凝冰，顺手清除了逼近外哨的冻土魔物。', exp:55, gold:8});
-      S.atk += 0.15;
-    }
-    if(S.loc==='jikan' || S.loc==='training'){
-      lines.push({text:'竹剑的手感沉了些。身体记得住。', exp:20});
-      S.atk += 0.1; // accumulates
-    }
-  }
-  if(S.stats){ addStat('mana', 1); addStat('body', S.loc==='training'||S.loc==='jikan'||S.loc==='training_field'||S.loc==='ice_canyon'?2:1); }
-  lines.push({text:`修行结束。魔力适性与体能略有提升。\n体力-3。当前 ${S.st}/${S.mst}。`, freeRoam:true});
-  playLines(lines);
+  void L;
+  openTrainMenu(['magic','body'], '这里不适合修行。去花园、练武场或训练场吧。', '要练什么？（练完会显示具体提升）');
 }
 
 function triggerSickPlot(){
@@ -4857,25 +4948,7 @@ function triggerSickPlot(){
 }
 
 function doStudy(){
-  const L=LOCS[S.loc];
-  if(!L.tags?.includes('study') && S.loc!=='study' && S.loc!=='library' && S.loc!=='clocktower'){
-    playLines([{text:'这里没有可看的书。去图书室或图书馆吧。', freeRoam:true}]); return;
-  }
-  if(!spendST(2)) return;
-  S.lastAction = 'study';
-  const bonus = hasSkill('deep_read')||hasSkill('ice_palace') ? 10 : 0;
-  const theoryMul = hasSkill('theory_note') ? 1.1 : 1;
-  const studyExp = Math.round((20 + bonus) * theoryMul);
-  if(S.stats) addStat('mind', 2);
-  playLines([
-    {text:'翻开书页。这个世界的魔法理论其实相当自洽。'},
-    {text:'梅林三大定律、亲和与赋亲和、魔导阻率……', exp:studyExp, mp:5},
-    {text: (hasSkill('ice_palace') ? '（将这一页冻结进冰晶宫殿。）' : '记下要点。') + ' 心智+2。', freeRoam:true}
-  ]);
-  // chance to raise know of magic topics
-  if(S.loc==='library' && whoIsHere().includes('noelle')){
-    know('noelle', 2);
-  }
+  openTrainMenu(['mind'], '这里没有可看的书。去图书室或图书馆吧。', '要怎么学？（学完会显示具体提升）');
 }
 
 function doRest(){
@@ -8848,6 +8921,17 @@ if(typeof window !== 'undefined'){
   window.runSceneQueue = runSceneQueue;
   window.resumePendingStories = resumePendingStories;
   window.AGE_FLOOR_V3 = AGE_FLOOR_V3;
+  window.TRAIN_ACTIONS = TRAIN_ACTIONS;
+  window.applyTrainAction = applyTrainAction;
+  window.trainActionSpec = trainActionSpec;
+  window.courseAction = courseAction;
+  window.courseTier = courseTier;
+  window.courseStageName = courseStageName;
+  window.trainTierLabel = trainTierLabel;
+  window.trainTierSt = trainTierSt;
+  window.statInt = statInt;
+  window.fmtGain = fmtGain;
+  window.adjustLeisureSafe = adjustLeisureSafe;
   window.MAIN_STAFF_DEFS = MAIN_STAFF_DEFS;
   window.syncStatsToAge = syncStatsToAge;
   window.getCombatRingAssistMode = getCombatRingAssistMode;

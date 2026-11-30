@@ -78,13 +78,16 @@
     });
     syncStatsToAge();
     if (minLv) {
-      S.lv = Math.max(S.lv, minLv);
-      S.mhp = Math.max(S.mhp, 240); S.hp = Math.max(S.hp, S.mhp);
-      S.mmp = Math.max(S.mmp, 385); S.mp = Math.max(S.mp, S.mmp);
-      S.atk = Math.max(S.atk, 32);
-      S.mag = Math.max(S.mag, 128);
-      S.pdef = Math.max(S.pdef, 38);
-      S.mdef = Math.max(S.mdef, 44);
+      // 章节直入补齐：等级与四维仅补到原著下限，战斗属性一律由 Growth.recompute 推导
+      if (S.lv < minLv) { S.lv = minLv; S.exp = 0; S.next = Growth.expToNext(S.lv); }
+      if (!S.stats) S.stats = {};
+      const age = Growth.ageOf(S);
+      Growth.DIM_KEYS.forEach((k) => {
+        S.stats[k] = Growth.round1(Math.max(Number(S.stats[k]) || 0, Growth.canon(k, age)));
+      });
+      Growth.recompute(S);
+      S.hp = S.mhp;
+      S.mp = S.mmp;
       ['water_ball', 'ice_crystal', 'mana_cycle', 'wind_afterimage', 'mana_calc', 'ice_sense'].forEach(addSkill);
       updateHUD();
     }
@@ -304,15 +307,8 @@
         bg: 'bg-img-jikan bg-night',
         portraits: [],
         do: () => {
-          S.lv = Math.max(S.lv, 38);
-          S.mhp = Math.max(S.mhp, 258); S.hp = S.mhp;
-          S.mmp = Math.max(S.mmp, 397); S.mp = S.mmp;
-          S.atk = Math.max(S.atk, 62);
-          S.mag = Math.max(S.mag, 137);
-          S.pdef = Math.max(S.pdef, 46);
-          S.mdef = Math.max(S.mdef, 49);
-          S.exp = Math.max(S.exp, 2070);
-          S.next = Math.max(S.next, 3800);
+          S.hp = S.mhp;
+          S.mp = S.mmp;
           addSkill('root_step');
           addSkill('soft_cut');
           updateHUD();

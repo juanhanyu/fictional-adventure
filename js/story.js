@@ -571,15 +571,10 @@
       T('一闪即逝。\n但我确实看到了。'),
       T('系统发出一声提示音。', { task: 'mana_sense' }),
       {
-        // 与原著一致：魔力初感升级。若玩家修行已超过 Lv.2 则不再覆盖其经验/等级（只补足下限）
+        // 与原著一致：魔力初感升级。未到 Lv.2 时补足恰好升级所需经验（raw 不乘偏离系数）；
+        // 战斗属性由 Growth.recompute 推导，面板显示玩家真实数据
         do: () => {
-          if (S.lv < 2) { S.lv = 2; S.exp = 50; S.next = 200; }
-          S.mhp = Math.max(S.mhp, 18);
-          S.mmp = Math.max(S.mmp, 25);
-          S.atk = Math.max(S.atk, 2);
-          S.mag = Math.max(S.mag, 8);
-          S.pdef = Math.max(S.pdef, 1);
-          S.mdef = Math.max(S.mdef, 1);
+          if (S.lv < 2) addExp(Growth.expToNext(S.lv) - (S.exp || 0), { raw: true });
           checkTierUp();
           updateHUD();
         },
@@ -803,13 +798,6 @@
       {
         do: () => {
           addExp(120);
-          S.lv = Math.max(S.lv, 5);
-          S.mhp = Math.max(S.mhp, 35);
-          S.mmp = Math.max(S.mmp, 52);
-          S.atk = Math.max(S.atk, 5);
-          S.mag = Math.max(S.mag, 18);
-          S.pdef = Math.max(S.pdef, 4);
-          S.mdef = Math.max(S.mdef, 4);
           S.hp = S.mhp;
           S.mp = S.mmp;
           addSkill('water_ball');
@@ -817,7 +805,7 @@
           updateHUD();
         },
       },
-      { text: () => '经验值涨得很慢，但确实在涨。\n到四岁末的时候，我已经升到了 Lv.' + Math.max(5, S.lv) + '。' },
+      { text: () => '经验值涨得很慢，但确实在涨。\n到四岁末的时候，我已经升到了 Lv.' + S.lv + '。' },
       {
         // 实时渲染当前状态，与右上角面板保持一致
         do: () => sysPopup('⭐ 状态面板', statusPanelHTML()),

@@ -4782,7 +4782,7 @@ function adjustLeisureSafe(d){
   S.mood = S.leisure;
 }
 // 训练落地：返回结果描述（具体数值，一位小数）
-function applyTrainAction(a, extraBonus){
+function applyTrainAction(a, extraBonus, opts){
   const pre = Growth.previewGain(S, trainActionSpec(a, extraBonus));
   const res = Growth.doTraining(S, trainActionSpec(a, extraBonus));
   adjustLeisureSafe(a.leisure);
@@ -4795,7 +4795,7 @@ function applyTrainAction(a, extraBonus){
   if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.onStatGain === 'function'){
     Object.entries(res.applied).forEach(([k,d])=>{ try { window.RaisingHub.onStatGain(k, d.delta, d.to); } catch(e){} });
   }
-  if(typeof window !== 'undefined' && window.RaisingPixelAnim && typeof window.RaisingPixelAnim.play === 'function'){
+  if(!(opts && opts.noAnim) && typeof window !== 'undefined' && window.RaisingPixelAnim && typeof window.RaisingPixelAnim.play === 'function'){
     try { window.RaisingPixelAnim.play(a.id, { tier:a.tier, age:S.ageY, gains:Object.fromEntries(Object.entries(res.applied).map(([k,d])=>[k,d.delta])) }); } catch(e){}
   }
   if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.recordSeasonAction === 'function'){

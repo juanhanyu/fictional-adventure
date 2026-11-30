@@ -2128,7 +2128,7 @@
   function runTrainActionSafe(st, a, bonus) {
     if (st === getS() && typeof root.applyTrainAction === 'function') {
       try {
-        var r = root.applyTrainAction(a, bonus);
+        var r = root.applyTrainAction(a, bonus, { noAnim: true });
         return { applied: (r && r.applied) || {}, recorded: true, parts: (r && r.parts) || [] };
       } catch (e) {}
     }

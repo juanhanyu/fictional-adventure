@@ -3,7 +3,7 @@
 // 《转生千金》V3.2 核心战斗单测与深度平衡验证套件
 // 覆盖：COMBAT_BALANCE_V32 唯一数值事实源 + 全 15 招 5+1 进化技能 + CombatTimingRing 缩圈与线性等阶差格挡
 //       + Boss P2 觉醒缓冲 + 双波首领重开快照 + 独立休闲模式 4 杠杆 + 主线 1–8 幕常规/休闲可解 + 第 9 幕神级风神
-//       + 主线存档 AGE_FLOOR_V3/六维 tanh 软上限 + 6+6 DOM/原地切靶/CrystalSFX amp_charge
+//       + 主线存档 SAVE_STAT_COEF 线性换算/panelStats 面板一致 + 6+6 DOM/原地切靶/CrystalSFX amp_charge
 // =========================================================
 const fs = require('fs');
 const path = require('path');
@@ -1036,51 +1036,57 @@ console.log('\n[5] 主线 1–8 幕常规可解性（含罗文活捉/第5幕无�
   ok('反无脑底线：纯剑技单键复读在全部 9 关胜率 = 0.00%', mashLeaks.length === 0, mashLeaks.join(', '));
 }
 
-// ===== 6. 主线存档 AGE_FLOOR_V3 + 六维 tanh 软上限与进化技能组校验 =====
-console.log('\n[6] 主线存档 AGE_FLOOR_V3 保底、六维比例 tanh 软上限与按年龄进化技能组校验');
+// ===== 6. 主线存档线性换算（SAVE_STAT_COEF，面板值 = 实战值）与进化技能组校验 =====
+console.log('\n[6] 主线存档 SAVE_STAT_COEF 线性换算（无保底无封顶）、panelStats 面板一致与按年龄进化技能组校验');
 {
-  const B32 = CE.COMBAT_BALANCE_V32;
-  const ageKeys = [7, 8, 9, 11, 12, 14, 15, 16];
-  const statKeys = ['hp', 'mp', 'atk', 'matk', 'def', 'mdef'];
-  ok('AGE_FLOOR_V3 覆盖 7/8/9/11/12/14/15/16 岁且 SOFT_CAP_RATIOS 覆盖全部六维',
-    ageKeys.every(a => !!B32.AGE_FLOOR_V3[a]) &&
-    statKeys.every(k => B32.SOFT_CAP_RATIOS[k] && B32.SOFT_CAP_RATIOS[k].gain > 0 && B32.SOFT_CAP_RATIOS[k].floor > 0));
+  const C = CE.SAVE_STAT_COEF;
+  ok('SAVE_STAT_COEF 导出 atk/matk/def/mdef 四项正系数',
+    !!C && ['atk', 'matk', 'def', 'mdef'].every(k => typeof C[k] === 'number' && C[k] > 0));
 
-  // 低练度存档触发 AGE_FLOOR_V3 + floor 保底
-  win.__resetS();
-  const lowS = win.__getS();
-  lowS.ageY = 16; lowS.phase = 'journey'; lowS.lv = 1;
-  lowS.mhp = 1; lowS.hp = 1; lowS.mmp = 1; lowS.mp = 1;
-  lowS.atk = 1; lowS.mag = 1; lowS.pdef = 1; lowS.mdef = 1;
-  lowS.stats = { body: 1, mind: 1, mana: 1, charm: 1 };
-  lowS.skills = ['virtual_duel'];
-  win.__setS(lowS);
-  const bLow16 = CE.startStage('hulan_beast_tide', { headless: true, usePreset: false, fullRestore: true });
-  const p16 = CE.STAGES.hulan_beast_tide.preset;
-  const floorOk = bLow16.player.mhp >= Math.round(p16.mhp * B32.SOFT_CAP_RATIOS.hp.floor) &&
-    bLow16.player.mmp >= Math.round(p16.mmp * B32.SOFT_CAP_RATIOS.mp.floor) &&
-    bLow16.player.atk >= Math.round(p16.atk * B32.SOFT_CAP_RATIOS.atk.floor) &&
-    bLow16.player.matk >= Math.round(p16.matk * B32.SOFT_CAP_RATIOS.matk.floor) &&
-    bLow16.player.def >= Math.round(p16.def * B32.SOFT_CAP_RATIOS.def.floor) &&
-    bLow16.player.mdef >= Math.round(p16.mdef * B32.SOFT_CAP_RATIOS.mdef.floor);
+  // 按 S 构造存档并出战，校验 mhp/mmp 1:1、四维 = round(floor(S) × 系数)、panelStats = floor(S)
+  const runSave = (vals, skills) => {
+    win.__resetS();
+    const s = win.__getS();
+    s.ageY = 16; s.phase = 'journey'; s.lv = vals.lv || 1;
+    s.mhp = vals.mhp; s.hp = vals.mhp; s.mmp = vals.mmp; s.mp = vals.mmp;
+    s.atk = vals.atk; s.mag = vals.mag; s.pdef = vals.pdef; s.mdef = vals.mdef;
+    s.stats = { body: vals.stat, mind: vals.stat, mana: vals.stat, charm: vals.stat };
+    s.skills = skills;
+    win.__setS(s);
+    return CE.startStage('hulan_beast_tide', { headless: true, usePreset: false, fullRestore: true });
+  };
+  const linearCheck = (bt, v) => {
+    const p = bt.player;
+    const ps = p.panelStats || {};
+    return p.mhp === Math.round(v.mhp) && p.mmp === Math.round(v.mmp) &&
+      p.atk === Math.max(1, Math.round(Math.floor(v.atk) * C.atk)) &&
+      p.matk === Math.max(1, Math.round(Math.floor(v.mag) * C.matk)) &&
+      p.def === Math.max(0, Math.round(Math.floor(v.pdef) * C.def)) &&
+      p.mdef === Math.max(0, Math.round(Math.floor(v.mdef) * C.mdef)) &&
+      ps.atk === Math.floor(v.atk) && ps.mag === Math.floor(v.mag) &&
+      ps.pdef === Math.floor(v.pdef) && ps.mdef === Math.floor(v.mdef);
+  };
 
-  // 极限肝帝爆表存档触发六维 tanh 软上限（绝不数值崩溃）
-  win.__resetS();
-  const godS = win.__getS();
-  godS.ageY = 16; godS.phase = 'journey'; godS.lv = 99;
-  godS.mhp = 9999; godS.hp = 9999; godS.mmp = 9999; godS.mp = 9999;
-  godS.atk = 999; godS.mag = 999; godS.pdef = 999; godS.mdef = 999;
-  godS.stats = { body: 999, mind: 999, mana: 999, charm: 999 };
-  godS.skills = ['virtual_duel', 'wind_afterimage'];
-  win.__setS(godS);
-  const bGod16 = CE.startStage('hulan_beast_tide', { headless: true, usePreset: false, fullRestore: true });
-  const capMax = (base, key) => Math.round(base * (1 + B32.SOFT_CAP_RATIOS[key].gain)) + 1;
-  const tanhCapOk = bGod16.player.mhp <= capMax(p16.mhp, 'hp') && bGod16.player.mhp > p16.mhp &&
-    bGod16.player.mmp <= capMax(p16.mmp, 'mp') && bGod16.player.mmp > p16.mmp &&
-    bGod16.player.atk <= capMax(p16.atk, 'atk') && bGod16.player.atk > p16.atk &&
-    bGod16.player.matk <= capMax(p16.matk, 'matk') && bGod16.player.matk > p16.matk &&
-    bGod16.player.def <= capMax(p16.def, 'def') && bGod16.player.def > p16.def &&
-    bGod16.player.mdef <= capMax(p16.mdef, 'mdef') && bGod16.player.mdef > p16.mdef;
+  // 低练度存档：不再触发年龄保底，按线性系数如实换算
+  const lowV = { mhp: 40, mmp: 30, atk: 10.7, mag: 20.4, pdef: 8.9, mdef: 12.2, stat: 1 };
+  const bLow16 = runSave(lowV, ['virtual_duel']);
+  const lowOk = linearCheck(bLow16, lowV);
+
+  // 中等存档
+  const midV = { mhp: 420, mmp: 380, atk: 62.5, mag: 130.9, pdef: 40.1, mdef: 45.6, stat: 60 };
+  const bMid16 = runSave(midV, ['virtual_duel']);
+  const midOk = linearCheck(bMid16, midV);
+
+  // 极限肝帝存档：不再 tanh 封顶，随 S 线性放大
+  const godV = { mhp: 9999, mmp: 9999, atk: 999, mag: 999, pdef: 999, mdef: 999, stat: 999, lv: 99 };
+  const bGod16 = runSave(godV, ['virtual_duel', 'wind_afterimage']);
+  const godLinOk = linearCheck(bGod16, godV);
+
+  // 线性单调：高存档四维严格大于低存档（无封顶）
+  const monoOk = ['mhp', 'mmp', 'atk', 'matk', 'def', 'mdef'].every(k =>
+    bGod16.player[k] > bMid16.player[k] && bMid16.player[k] > bLow16.player[k]);
+  const floorOk = lowOk && midOk;
+  const tanhCapOk = godLinOk && monoOk;
 
   // 进化技能组按年龄与规则精确匹配
   win.__resetS();
@@ -1110,11 +1116,11 @@ console.log('\n[6] 主线存档 AGE_FLOOR_V3 保底、六维比例 tanh 软上�
     bGod16.player.skills.includes('sword_2_cold_edge') &&
     bGod16.player.skills.includes('move_afterimage');
 
-  ok('主线存档 AGE_FLOOR_V3 保底、六维 tanh 软上限（极低不崩 / 极高不爆表）与分龄进化技能组校验全通过',
+  ok('主线存档线性换算（mhp/mmp 1:1、四维 = round(S × SAVE_STAT_COEF)、panelStats = floor(S)、无保底无封顶）与分龄进化技能组校验全通过',
     floorOk && tanhCapOk && ainoDeckOk && corDeckOk && godDeckOk,
     JSON.stringify({
-      floorOk, tanhCapOk, ainoDeckOk, corDeckOk, godDeckOk,
-      low: { hp: bLow16.player.mhp, mp: bLow16.player.mmp, matk: bLow16.player.matk },
+      lowOk, midOk, godLinOk, monoOk, ainoDeckOk, corDeckOk, godDeckOk,
+      low: { hp: bLow16.player.mhp, mp: bLow16.player.mmp, atk: bLow16.player.atk, matk: bLow16.player.matk, panel: bLow16.player.panelStats },
       god: { hp: bGod16.player.mhp, mp: bGod16.player.mmp, atk: bGod16.player.atk, matk: bGod16.player.matk, def: bGod16.player.def, mdef: bGod16.player.mdef },
     }));
 }

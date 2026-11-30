@@ -9740,9 +9740,16 @@
       pNameEl.textContent = isCompactParty ? shortPartyCardName(p.name) : p.name;
       pNameEl.title = p.name || '';
     }
-    document.getElementById('cb-p-sub').textContent = p.panelStats
-      ? `攻击 ${p.panelStats.atk} · 魔力 ${p.panelStats.mag} · 物抗 ${p.panelStats.pdef} · 法抗 ${p.panelStats.mdef}`
+    // 玩家卡空间有限：紧凑显示「攻 魔 抗(物/法)」，悬停提示给出与状态面板同名的完整数值
+    const pSubEl = document.getElementById('cb-p-sub');
+    pSubEl.textContent = p.panelStats
+      ? `攻${p.panelStats.atk} 魔${p.panelStats.mag} 抗${p.panelStats.pdef}/${p.panelStats.mdef}`
       : `物攻 ${p.atk} · 魔攻 ${p.matk} · 双抗 ${p.def}/${p.mdef}`;
+    if (p.panelStats) {
+      pSubEl.setAttribute('data-indie-tip', `攻击 ${p.panelStats.atk} · 魔力 ${p.panelStats.mag} · 物抗 ${p.panelStats.pdef} · 法抗 ${p.panelStats.mdef}（与状态面板一致）`);
+    } else {
+      pSubEl.removeAttribute('data-indie-tip');
+    }
 
     const pHeaderEl = pane ? pane.querySelector('.cb-p-header') : null;
     if (pHeaderEl) {

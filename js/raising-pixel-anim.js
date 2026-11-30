@@ -4,6 +4,7 @@
 
   const script = doc.currentScript;
   const assetRoot = script && script.src ? new URL('../assets/raising-anim/', script.src) : null;
+  const propRoot = assetRoot && new URL('props/', assetRoot);
   const prefKey = 'ojousama_raising_anim';
   const backgroundKey = 'ojousama_raising_anim_bg';
   const backgroundFiles = new Map([['pixel', 'raising-anim-bg-pixel.js']]);
@@ -15,11 +16,19 @@
   const crownToFeet = new WeakMap();
   const tiles = new Map();
   const backdrops = new Map();
+  const propLayers = new Map();
+  const propImages = new Map();
+  const propLoads = new Map();
+  let propManifestLoad, propRevision = 0;
   const blue = '#1658eb', white = '#fffdf4', gold = '#e8bd72';
   const navy = '#344f79', wood = '#976c57', lightWood = '#dfb787';
   const tau = Math.PI * 2;
   const round = Math.round;
   const tiers = ['small', 'medium', 'large'];
+  const runPoses = ['run_1', 'run_2', 'run_3', 'run_4', 'run_5', 'run_6'];
+  const legacyRunPoses = ['run_a', 'run_b'];
+  const runFrameMs = 1000 / 11;
+  const extraProps = new Map([['cram', ['lamp']], ['errand', ['parcel']], ['field', ['hare_1', 'hare_2']]]);
   const gainsOrder = [['body', '体能'], ['mind', '心智'], ['mana', '魔力适性'], ['charm', '气质']];
   const scenes = new Map(Object.entries({
     meditate: ['静心冥想', 'garden'],
@@ -159,6 +168,58 @@
     return attempted.get(look);
   }
 
+  function loadPropManifest() {
+    if (g.RAISING_PROPS) return Promise.resolve(g.RAISING_PROPS);
+    if (!propManifestLoad) {
+      propManifestLoad = new Promise(resolve => {
+        const tag = doc.createElement('script');
+        tag.src = new URL('props.js', propRoot).href;
+        tag.onload = tag.onerror = () => {
+          tag.remove();
+          resolve(g.RAISING_PROPS);
+        };
+        doc.head.append(tag);
+      });
+    }
+    return propManifestLoad;
+  }
+
+  function loadProp(name, entry) {
+    if (!entry || typeof entry.file !== 'string' || !/^[\w-]+\.png$/.test(entry.file) ||
+        !Array.isArray(entry.anchor) || entry.anchor.length !== 2 || !entry.anchor.every(Number.isFinite)) return;
+    if (propLoads.has(name)) return propLoads.get(name);
+    const loaded = new Promise(resolve => {
+      const image = new g.Image();
+      image.onload = () => {
+        if (image.naturalWidth === entry.w && image.naturalHeight === entry.h) {
+          propImages.set(name, { image, anchor: entry.anchor });
+          propRevision++;
+        }
+        resolve();
+      };
+      image.onerror = () => resolve();
+      image.src = new URL(entry.file, propRoot).href;
+    });
+    propLoads.set(name, loaded);
+    return loaded;
+  }
+
+  function prepareProps(id) {
+    const names = new Set((propPlacements.get(id) || []).map(([name]) => name));
+    for (const name of extraProps.get(id) || []) names.add(name);
+    if (!propRoot || !names.size) return;
+    return loadPropManifest().then(manifest => {
+      if (manifest) return Promise.all(Array.from(names, name => loadProp(name, manifest[name])));
+    });
+  }
+
+  function drawProp(c, name, x, y) {
+    const prop = propImages.get(name);
+    if (!prop) return false;
+    c.drawImage(prop.image, round(x - prop.anchor[0]), round(y - prop.anchor[1]));
+    return true;
+  }
+
   function surface(w, h, paint) {
     const canvas = doc.createElement('canvas');
     canvas.width = w;
@@ -246,6 +307,14 @@
   const costumes = {
     toddler: [60, '#b87088', '#f6ccd2'], child: [94, '#428a91', '#b2ece4'],
     academy: [106, '#315fa9', '#90b8e9'], north: [110, '#39758b', '#a3d8df']
+  };
+
+  // Hand offsets from the registered feet, in run_1…run_6, run_a, run_b order.
+  const parcelHands = {
+    toddler: [[15,-36],[7,-22],[14,-38],[14,-36],[8,-23],[14,-38],[-31,-28],[-32,-30]],
+    child: [[16,-58],[8,-40],[17,-59],[16,-58],[7,-40],[17,-57],[20,-48],[29,-54]],
+    academy: [[23,-70],[17,-58],[23,-72],[20,-66],[17,-59],[23,-72],[43,-68],[13,-71]],
+    north: [null,null,null,null,null,null,[42,-66],[35,-68]]
   };
 
   function fallback(look, pose) {
@@ -433,101 +502,137 @@
     }
   }
 
-  function backdrop(id,kind,propsOnly=false) {
-    const key = propsOnly ? id + '/props' : id;
-    if (backdrops.has(key)) return backdrops.get(key);
+  const studyProps = [['chair',121,149], ['desk',197,149]];
+  const studyBooks = [...studyProps, ['books_small',213,104]];
+  const propPlacements = new Map([
+    ['read', studyBooks],
+    ['lecture', studyBooks],
+    ['cram', [...studyProps, ['books_tall',213,104]]],
+    ['tea_party', [['tea_table',206,149], ['teapot',205,104], ['teacup',177,104], ['teacup',235,104]]],
+    ['family', [['father',207,148], ['mother',250,148]]],
+    ['sword', [['dummy',223,149]]],
+    ['footwork', Array.from({ length:7 }, (_,i) => ['step_mark',64+i*34,149-(i%2)*4])],
+    ['etiquette', [['candelabra',78,146], ['candelabra',240,146]]],
+    ['rest', [['mat',159,150]]],
+    ['meditate', [['mat',159,150]]]
+  ]);
+
+  function backdrop(id,kind) {
+    if (backdrops.has(id)) return backdrops.get(id);
     const canvas = surface(320,180,c => {
-      if (!propsOnly) set(c,kind);
-      switch(id) {
-        case 'lecture':
-          if (!propsOnly) {
-            rect(c,184,23,113,58,wood);
-            rect(c,187,26,107,52,'#507d7c');
-            poly(c,'#d9ead7',[[198,62],[217,35],[236,62]]);
-            poly(c,'#507d7c',[[201,60],[217,38],[233,60]]);
-            for (let i=0;i<4;i++) rect(c,246,36+i*7,31-(i*7)%16,1,'#d9ead7');
-            rect(c,180,81,121,3,lightWood);
-            rect(c,264,79,8,2,white);
-          }
-          // Share desk and chair with the other study scenes.
-        case 'read':
-        case 'cram':
-          desk(c,101,120,41,29);
-          rect(c,101,96,3,25,wood);
-          desk(c,156,104,83,45);
-          for (let i=0;i<(id==='cram'?5:2);i++) {
-            const x=198+i%2*3, y=100-i*4;
-            rect(c,x,y,30,4,i%2?wood:'#6888a2');
-            rect(c,x+2,y+1,27,2,'#f7eed9');
-            rect(c,x+4,y+2,20,1,'#e2d5b9');
-          }
-          break;
-        case 'tea_party':
-          desk(c,164,105,84,44);
-          poly(c,'#fff9e8',[[161,104],[251,104],[251,114],[239,111],[227,117],[212,111],[198,116],[183,111],[161,114]]);
-          poly(c,'#b3d9dd',[[197,102],[193,96],[196,89],[203,85],[213,86],[219,92],[217,99],[213,103]]);
-          poly(c,white,[[195,90],[200,87],[207,86],[204,91],[198,94],[198,99],[195,96]]);
-          poly(c,'#88b6c2',[[194,96],[186,89],[185,86],[189,87],[196,91]]);
-          rect(c,217,89,5,2,gold);
-          rect(c,222,91,2,6,gold);
-          rect(c,217,97,6,1,gold);
-          rect(c,200,85,13,1,gold);
-          rect(c,205,82,3,3,gold);
-          for (const x of [172,230]) {
-            rect(c,x-2,103,15,1,'#9ebdc3');
-            poly(c,white,[[x,96],[x+10,96],[x+8,103],[x+3,103]]);
-            rect(c,x+1,96,8,1,wood);
-            rect(c,x+10,98,3,1,gold);
-            rect(c,x+11,99,2,2,gold);
-          }
-          break;
-        case 'family':
-          for (const [x,h,cloth] of [[207,84,'#86a4ab'],[250,99,'#788da6']]) {
-            const y=148-h;
-            poly(c,'#aab5c0',[[x-10,y+8],[x-4,y],[x+5,y],[x+11,y+9],[x+9,y+28],[x-8,y+26]]);
-            poly(c,'#f2d5c0',[[x-8,y+8],[x,y+9],[x+4,y+7],[x+6,y+18],[x-2,y+23],[x-8,y+18]]);
-            rect(c,x-7,y+12,3,1,navy);
-            poly(c,cloth,[[x-5,y+22],[x+7,y+21],[x+11,y+36],[x+10,116],[x+18,145],[x-17,145],[x-8,114]]);
-            rect(c,x-7,112,17,2,gold);
-            poly(c,white,[[x-5,y+22],[x+7,y+21],[x+2,y+30]]);
-          }
-          break;
-        case 'sword':
-          rect(c,221,82,7,64,wood);
-          rect(c,223,88,1,54,lightWood);
-          desk(c,204,145,39,5);
-          poly(c,lightWood,[[208,81],[215,76],[228,76],[235,82],[235,93],[230,99],[214,99],[208,94]]);
-          for (let y=83;y<96;y+=3) rect(c,210,y,23,1,'#bc8f65');
-          rect(c,199,101,48,5,wood);
-          rect(c,201,101,44,1,lightWood);
-          break;
-        case 'footwork':
-          for(let i=0;i<7;i++) {
-            const x=55+i*34, y=149-(i%2)*4;
-            poly(c,'#82a9b9',[[x,y+1],[x+5,y-2],[x+14,y-2],[x+18,y],[x+13,y+2],[x+2,y+3]]);
-            rect(c,x+4,y,10,1,white);
-          }
-          break;
-        case 'etiquette':
-          rect(c,78,145,162,12,'#b48696');
-          for(const y of [146,154]) rect(c,78,y,162,1,gold);
-          for(const x of [77,239]) {
-            rect(c,x,105,2,40,lightWood);
-            rect(c,x-5,104,12,2,gold);
-            rect(c,x-5,144,12,2,wood);
-            rect(c,x-1,94,4,10,white);
-            rect(c,x,91,2,3,gold);
-          }
-          break;
-        case 'rest':
-        case 'meditate':
-          rect(c,84,146,143,7,id==='rest'?'#cdaaad':'#8fb8b1');
-          for(const y of [147,151]) rect(c,87,y,137,1,'#faf1dc');
-          for(let x=85;x<227;x+=4) rect(c,x,153,1,2,white);
-          break;
+      set(c,kind);
+      if (id === 'lecture') {
+        rect(c,184,23,113,58,wood);
+        rect(c,187,26,107,52,'#507d7c');
+        poly(c,'#d9ead7',[[198,62],[217,35],[236,62]]);
+        poly(c,'#507d7c',[[201,60],[217,38],[233,60]]);
+        for (let i=0;i<4;i++) rect(c,246,36+i*7,31-(i*7)%16,1,'#d9ead7');
+        rect(c,180,81,121,3,lightWood);
+        rect(c,264,79,8,2,white);
       }
     });
-    backdrops.set(key,canvas);
+    backdrops.set(id,canvas);
+    return canvas;
+  }
+
+  function paintClassicProp(c,name,id) {
+    switch (name) {
+      case 'desk':
+        desk(c,-41,-45,83,45);
+        break;
+      case 'chair':
+        desk(c,-20,-29,41,29);
+        rect(c,-20,-53,3,25,wood);
+        break;
+      case 'books_small':
+      case 'books_tall':
+        for (let i=0;i<(name==='books_tall'?5:2);i++) {
+          const x=-15+i%2*3, y=-4-i*4;
+          rect(c,x,y,30,4,i%2?wood:'#6888a2');
+          rect(c,x+2,y+1,27,2,'#f7eed9');
+          rect(c,x+4,y+2,20,1,'#e2d5b9');
+        }
+        break;
+      case 'tea_table':
+        desk(c,-42,-44,84,44);
+        poly(c,'#fff9e8',[[-45,-45],[45,-45],[45,-35],[33,-38],[21,-32],[6,-38],[-8,-33],[-23,-38],[-45,-35]]);
+        break;
+      case 'teapot':
+        poly(c,'#b3d9dd',[[-8,-2],[-12,-8],[-9,-15],[-2,-19],[8,-18],[14,-12],[12,-5],[8,-1]]);
+        poly(c,white,[[-10,-14],[-5,-17],[2,-18],[-1,-13],[-7,-10],[-7,-5],[-10,-8]]);
+        poly(c,'#88b6c2',[[-11,-8],[-19,-15],[-20,-18],[-16,-17],[-9,-13]]);
+        rect(c,12,-15,5,2,gold);
+        rect(c,17,-13,2,6,gold);
+        rect(c,12,-7,6,1,gold);
+        rect(c,-5,-19,13,1,gold);
+        rect(c,0,-22,3,3,gold);
+        break;
+      case 'teacup':
+        rect(c,-7,-1,15,1,'#9ebdc3');
+        poly(c,white,[[-5,-8],[5,-8],[3,-1],[-2,-1]]);
+        rect(c,-4,-8,8,1,wood);
+        rect(c,5,-6,3,1,gold);
+        rect(c,6,-5,2,2,gold);
+        break;
+      case 'father':
+      case 'mother': {
+        const father = name === 'father';
+        const y = father ? -84 : -99;
+        poly(c,'#aab5c0',[[-10,y+8],[-4,y],[5,y],[11,y+9],[9,y+28],[-8,y+26]]);
+        poly(c,'#f2d5c0',[[-8,y+8],[0,y+9],[4,y+7],[6,y+18],[-2,y+23],[-8,y+18]]);
+        rect(c,-7,y+12,3,1,navy);
+        poly(c,father?'#86a4ab':'#788da6',[[-5,y+22],[7,y+21],[11,y+36],[10,-32],[18,-3],[-17,-3],[-8,-34]]);
+        rect(c,-7,-36,17,2,gold);
+        poly(c,white,[[-5,y+22],[7,y+21],[2,y+30]]);
+        break;
+      }
+      case 'dummy':
+        rect(c,-2,-67,7,64,wood);
+        rect(c,0,-61,1,54,lightWood);
+        desk(c,-19,-4,39,5);
+        poly(c,lightWood,[[-15,-68],[-8,-73],[5,-73],[12,-67],[12,-56],[7,-50],[-9,-50],[-15,-55]]);
+        for (let y=-66;y<-53;y+=3) rect(c,-13,y,23,1,'#bc8f65');
+        rect(c,-24,-48,48,5,wood);
+        rect(c,-22,-48,44,1,lightWood);
+        break;
+      case 'step_mark':
+        poly(c,'#82a9b9',[[-9,1],[-4,-2],[5,-2],[9,0],[4,2],[-7,3]]);
+        rect(c,-5,0,10,1,white);
+        break;
+      case 'candelabra':
+        rect(c,-1,-41,2,40,lightWood);
+        rect(c,-6,-42,12,2,gold);
+        rect(c,-6,-2,12,2,wood);
+        rect(c,-2,-52,4,10,white);
+        rect(c,-1,-55,2,3,gold);
+        break;
+      case 'mat':
+        rect(c,-75,-4,143,7,id==='rest'?'#cdaaad':'#8fb8b1');
+        for (const y of [-3,1]) rect(c,-72,y,137,1,'#faf1dc');
+        for (let x=-74;x<68;x+=4) rect(c,x,3,1,2,white);
+        break;
+    }
+  }
+
+  function propLayer(id) {
+    const placements = propPlacements.get(id);
+    if (!placements) return null;
+    const cached = propLayers.get(id);
+    if (cached && cached.revision === propRevision) return cached.canvas;
+    const canvas = surface(320,180,c => {
+      if (id === 'etiquette') {
+        rect(c,78,145,162,12,'#b48696');
+        for (const y of [146,154]) rect(c,78,y,162,1,gold);
+      }
+      for (const [name,x,y] of placements) {
+        if (drawProp(c,name,x,y)) continue;
+        c.save();
+        c.translate(x,y);
+        paintClassicProp(c,name,id);
+        c.restore();
+      }
+    });
+    propLayers.set(id, { canvas, revision:propRevision });
     return canvas;
   }
 
@@ -771,8 +876,7 @@
     c.imageSmoothingEnabled = false;
     makeTiles();
     const classic = backdrop(id, sceneId);
-    const hasProps = ['sword','footwork','read','lecture','cram','tea_party','family','etiquette','rest','meditate'].includes(id);
-    const props = provider && hasProps ? backdrop(id, sceneId, true) : null;
+    const running = ['run','footwork','field','errand'].includes(id);
     const power = tier + 1;
     const height = costumes[look][0];
     const ground = 148, actorX = 159;
@@ -780,7 +884,7 @@
     const reach = round(height * .36);
     const cycle = tau * (1 + power * .5);
     const info = { w:320, h:180, ground, actorX, action:id, tier:tiers[tier], progress:0, reducedMotion:reduced };
-    let sprites;
+    let sprites, gait;
 
     function stamp(name,x,y,scale=1,alpha=1) {
       const img = tiles.get(name);
@@ -831,16 +935,25 @@
         }
       }
     }
-    function dust(t,x,beat) {
-      for(let i=0;i<4+power;i++) {
-        const p=(beat+i*.17)%1;
-        particle('dust',x-13-p*(25+i%3*4),145-p*(4+i%3*4),.33+p*.2,fade(p)*.56);
+    function stride(t,fromX,toX) {
+      const distance = (toX-fromX)*t;
+      const pixelsPerFrame = (toX-fromX)*runFrameMs/duration;
+      const beat = distance/pixelsPerFrame, step = Math.floor(beat), frame = step%gait.length;
+      const x = fromX+step*pixelsPerFrame;
+      const legacy = gait === legacyRunPoses;
+      const feetY = legacy ? ground-2*frame : ground;
+      for (let contact=Math.max(0,step-1); contact<=step; contact++) {
+        const phase = contact%gait.length;
+        if (phase !== 0 && phase !== 4) continue;
+        const p = (beat-contact)/2;
+        const origin = fromX+contact*pixelsPerFrame;
+        for (let i=0;i<2+power;i++) {
+          particle('dust',origin-8-i*3-p*(10+i*3),ground-2-p*(2+i*2),.26+p*.23,(1-p)**2*.65);
+        }
       }
       if (id === 'field' || id === 'run') motes('petal',x-34,143,t*1.2,17,18,2,.48);
-    }
-    function stride(t,x,lift=0) {
-      const beat=Math.floor(t*(6+power*2));
-      actor(beat%2?'run_b':'run_a',x,ground-(beat%2)*2-lift);
+      actor(gait[frame],x,feetY);
+      return [x,feetY,frame+(legacy ? runPoses.length : 0)];
     }
     function impact(x,y,p) {
       if (p < 0 || p >= 1) return;
@@ -856,26 +969,21 @@
       }
     }
     function drawBackground(t) {
-      if (!provider) {
-        c.drawImage(classic,0,0);
-        return;
+      if (provider) {
+        info.progress = t;
+        c.save();
+        try {
+          provider.draw(c,sceneId,reduced ? 0 : t*duration,info);
+        } catch (_) {
+          failedProviders.add(backgroundId);
+          provider = null;
+        } finally {
+          c.restore();
+        }
       }
-      info.progress = t;
-      c.save();
-      try {
-        provider.draw(c,sceneId,reduced ? 0 : t*duration,info);
-      } catch (_) {
-        failedProviders.add(backgroundId);
-        provider = null;
-      } finally {
-        c.restore();
-      }
-      if (!provider) {
-        c.clearRect(0,0,320,180);
-        c.drawImage(classic,0,0);
-      } else if (props) {
-        c.drawImage(props,0,0);
-      }
+      if (!provider) c.drawImage(classic,0,0);
+      const props = propLayer(id);
+      if (props) c.drawImage(props,0,0);
     }
     function draw(t) {
       drawBackground(t);
@@ -913,12 +1021,9 @@
           actor('cast',133+(wave>.65?2:0));
           break;
         }
-        case 'run': {
-          const x=62+t*(118+power*14);
-          dust(t,x,t*(6+power*2));
-          stride(t,x);
+        case 'run':
+          stride(t,62,180+power*14);
           break;
-        }
         case 'sword': {
           const phase=reduced ? .56 : (t*(tier===2?2:1))%1;
           const hit=phase>=.405 && phase<.79;
@@ -934,17 +1039,17 @@
         }
         case 'footwork': {
           const step=t*(3+power), p=step%1;
-          const x=62+34*(Math.floor(step)+easeOut(p));
-          stamp('seal',x-30,139,.5,.75*(1-p));
-          dust(t,x,step);
-          actor(Math.floor(step*2)%2?'run_a':'run_b',x,147-5*Math.sin(p*Math.PI));
+          const mark=Math.floor(step);
+          stamp('seal',34+34*mark,140-(mark%2)*4,.5,.75*(1-p));
+          stride(t,62,62+34*(3+power));
           break;
         }
         case 'field': {
-          const leap=Math.max(0,Math.sin(t*tau-.8)), x=69+t*128;
-          dust(t,x,t*6);
-          stride(t,x,leap*(9+power));
-          stamp('hare',x+47,120-Math.abs(wave)*(6+power));
+          const [x]=stride(t,69,197);
+          const hop=clamp(((t*duration/420)%1-.18)/.64);
+          const lift=round(4*hop*(1-hop)*(6+power));
+          const name=lift ? 'hare_2' : 'hare_1';
+          if (!drawProp(c,name,x+63,149-lift)) stamp('hare',x+47,120-lift);
           break;
         }
         case 'read': {
@@ -963,7 +1068,7 @@
           break;
         case 'cram':
           glow('goldGlow',178,88,79,59,.46+.12*wave);
-          stamp('lamp',166,67);
+          if (!drawProp(c,'lamp',176,104)) stamp('lamp',166,67);
           for(let i=0;i<power;i++) {
             const turn=(t*1.8+i/power)%1;
             stamp('page',143+turn*22,99-Math.sin(turn*Math.PI)*12,.72,fade(turn));
@@ -1002,10 +1107,13 @@
           actor('lie',156,146);
           break;
         case 'errand': {
-          const x=65+t*(118+power*10);
-          dust(t,x,t*7);
-          stride(t,x);
-          stamp('parcel',x+round(height*.11),palmY+6+bob,.8+power*.09);
+          const [x,feetY,frame]=stride(t,65,183+power*10);
+          const [handX,handY]=(sprites.bank && parcelHands[look][frame]) || [height*.18,-height*.55];
+          const parcelX=x+handX+3, parcelY=feetY+handY+7;
+          if (!drawProp(c,'parcel',parcelX,parcelY)) {
+            const scale=.8+power*.09;
+            stamp('parcel',parcelX-11*scale,parcelY-9*scale,scale);
+          }
           break;
         }
         case 'level_up': {
@@ -1067,7 +1175,17 @@
           streams(actorX,92,t,26+power*4,3);
       }
     }
-    function useBank(bank) { sprites = cacheFor(look, bank); }
+    function useBank(bank) {
+      sprites = cacheFor(look, bank);
+      gait = legacyRunPoses;
+      if (running && runPoses.every(pose => bank?.poses?.[pose])) {
+        for (const pose of runPoses) {
+          sprites.frames[pose] ||= decode(bank, pose);
+          if (!sprites.frames[pose]) return;
+        }
+        gait = runPoses;
+      }
+    }
     useBank((g.RAISING_PIXEL_SPRITES || {})[look] || null);
     return { draw, useBank };
   }
@@ -1128,8 +1246,13 @@
 
     const previousFocus = doc.activeElement;
     const pendingLook = known && !(g.RAISING_PIXEL_SPRITES || {})[look] ? loadLook(look) : null;
+    const pendingProps = prepareProps(id);
     return new Promise(resolve => {
       let raf = 0, timer = 0, cancelBackground;
+      function resize() {
+        const scale = Math.max(1,Math.floor(Math.min(g.innerWidth/1920,g.innerHeight/1080)*3));
+        overlay.style.setProperty('--scene-width',320*scale+'px');
+      }
       function finish() {
         if (active !== session) return;
         active = null;
@@ -1137,6 +1260,7 @@
         g.cancelAnimationFrame(raf);
         g.clearTimeout(timer);
         g.removeEventListener('keydown',onKey,true);
+        g.removeEventListener('resize',resize);
         overlay.removeEventListener('click',onClick);
         const restoreFocus = overlay.contains(doc.activeElement);
         overlay.remove();
@@ -1168,6 +1292,8 @@
         if (active !== session) return;
         const painter = renderer(canvas,id,scene[1],tier,look,duration,reduced,backgroundId,provider);
         painter.draw(reduced ? .62 : 0);
+        resize();
+        g.addEventListener('resize',resize);
         (opts.mount || doc.body).append(overlay);
         overlay.addEventListener('click',onClick);
         close.focus({preventScroll:true});
@@ -1183,11 +1309,13 @@
         timer = g.setTimeout(finish,duration);
         if (!reduced) raf = g.requestAnimationFrame(frame);
         if (pendingLook) pendingLook.then(bank => {
-          // Keep a reduced-motion vignette on exactly the frame it opened with.
           if (bank && active === session) {
             painter.useBank(bank);
             if (reduced) painter.draw(.62);
           }
+        });
+        if (reduced && pendingProps) pendingProps.then(() => {
+          if (active === session) painter.draw(.62);
         });
       });
     });

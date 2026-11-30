@@ -1,0 +1,20 @@
+(function (g) {
+  g.RAISING_PROPS = g.RAISING_PROPS || {};
+  g.RAISING_PROPS["desk"] = { file: "desk.png", w: 84, h: 46, anchor: [42, 46] };
+  g.RAISING_PROPS["chair"] = { file: "chair.png", w: 42, h: 56, anchor: [21, 56] };
+  g.RAISING_PROPS["books_small"] = { file: "books_small.png", w: 30, h: 9, anchor: [15, 9] };
+  g.RAISING_PROPS["books_tall"] = { file: "books_tall.png", w: 34, h: 24, anchor: [17, 24] };
+  g.RAISING_PROPS["lamp"] = { file: "lamp.png", w: 24, h: 36, anchor: [12, 36] };
+  g.RAISING_PROPS["tea_table"] = { file: "tea_table.png", w: 88, h: 46, anchor: [44, 46] };
+  g.RAISING_PROPS["teapot"] = { file: "teapot.png", w: 28, h: 20, anchor: [14, 20] };
+  g.RAISING_PROPS["teacup"] = { file: "teacup.png", w: 13, h: 8, anchor: [6, 8] };
+  g.RAISING_PROPS["dummy"] = { file: "dummy.png", w: 50, h: 74, anchor: [25, 74] };
+  g.RAISING_PROPS["father"] = { file: "father.png", w: 46, h: 116, anchor: [23, 116] };
+  g.RAISING_PROPS["mother"] = { file: "mother.png", w: 44, h: 110, anchor: [22, 110] };
+  g.RAISING_PROPS["candelabra"] = { file: "candelabra.png", w: 14, h: 56, anchor: [7, 56] };
+  g.RAISING_PROPS["mat"] = { file: "mat.png", w: 96, h: 12, anchor: [48, 12] };
+  g.RAISING_PROPS["parcel"] = { file: "parcel.png", w: 22, h: 19, anchor: [11, 9] };
+  g.RAISING_PROPS["hare_1"] = { file: "hare_1.png", w: 26, h: 20, anchor: [13, 20] };
+  g.RAISING_PROPS["hare_2"] = { file: "hare_2.png", w: 26, h: 20, anchor: [13, 20] };
+  g.RAISING_PROPS["step_mark"] = { file: "step_mark.png", w: 20, h: 7, anchor: [10, 3] };
+})(window);

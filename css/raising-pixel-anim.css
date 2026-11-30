@@ -1,11 +1,10 @@
-/* Present the 320 × 180 scene at 2× on desktop and at native size in small windows. */
+/* Present the 320 × 180 scene at the integer scale computed by the player. */
 .raising-anim-overlay {
-  --scene-width: 640px;
+  --scene-width: 320px;
   position: fixed;
   inset: 0;
   z-index: 2147483000;
-  display: grid;
-  place-items: center;
+  display: flex;
   container: raising-vignette / size;
   overflow: auto;
   box-sizing: border-box;
@@ -20,6 +19,7 @@
 
 .raising-anim-card {
   box-sizing: content-box;
+  flex: none;
   width: var(--scene-width);
   margin: auto;
   padding: 0;
@@ -125,7 +125,6 @@
 .raising-anim-skip:focus-visible { outline: 2px solid #1658eb; outline-offset: 2px; }
 
 @container raising-vignette (max-width: 665px) or (max-height: 480px) {
-  .raising-anim-card { --scene-width: 320px; }
   .raising-anim-heading, .raising-anim-footer { padding: 5px 7px; }
   .raising-anim-gains { justify-content: start; gap: 3px 10px; }
 }

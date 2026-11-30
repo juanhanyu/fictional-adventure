@@ -1849,21 +1849,41 @@ function ach(id){
   saveCodex(); sfx('egg');
   toast(`成就达成：${a.name}（${a.reward}）`);
 }
-function addExp(n){
-  if(n<=0) return; S.exp += n; S.exp = Math.floor(S.exp); // 经验取整，避免显示小数
-  let up=false;
-  while(S.exp >= S.next){ S.exp -= S.next; S.lv++; S.next = Math.floor(S.next*1.15+20);
-    // 只涨上限与基础属性，不回满生命/魔力/体力
-    S.mhp+=3; S.mmp+=5; S.atk+=1; S.mag+=2; S.pdef+=1; S.mdef+=1;
-    S.hp=Math.min(S.hp, S.mhp); S.mp=Math.min(S.mp, S.mmp);
-    // 体力与等级脱钩，不因升级改变
-    up=true;
+// 经验入账：升级所需 = Lv×100，暗藏等级偏离系数；每 15 级一个等阶，瓶颈级需突破（见 js/growth-system.js）
+function addExp(n, opts){
+  n = Number(n) || 0;
+  if(n<=0) return 0;
+  if(typeof Growth === 'undefined'){ S.exp = Math.floor((S.exp||0) + n); updateHUD(); return n; }
+  const wasBottleneck = Growth.isBottlenecked(S);
+  const res = Growth.gainExp(S, n, !!(opts && opts.raw));
+  if(res.ups > 0){ sfx('level'); if(!(opts && opts.silent)) toast(`升级！Lv.${S.lv}`); }
+  checkTierUp(opts);
+  if(!wasBottleneck && Growth.isBottlenecked(S) && !(opts && opts.silent)){
+    toast(`已达 Lv.${S.lv} 瓶颈：经验会继续积存，突破至${TIERS[(S.tier||0)+1]||'下一阶'}后一并结算`);
   }
-  if(up){ sfx('level'); toast(`升级！Lv.${S.lv}`); checkTierUp(); }
   updateHUD();
+  return res.gained;
 }
-function checkTierUp(){
-  // 勇者之赐完全由剧情驱动，不在此触发
+// 等阶突破：等级到达瓶颈且年龄满足原著节点时自动突破，积存经验一并结算
+function checkTierUp(opts){
+  if(typeof Growth === 'undefined') return [];
+  const lvBefore = S.lv;
+  const done = Growth.tryBreakthrough(S);
+  if(done.length && !(opts && opts.silent)){
+    const name = TIERS[S.tier] || '';
+    sfx('level');
+    toast(`突破！晋升${name}${S.lv > lvBefore ? ` · Lv.${S.lv}` : ''}`);
+  }
+  return done;
+}
+// 季度成长：年龄带来的四维自然成长 + 本季历练经验（均受偏离系数影响）
+function growthSeasonTick(){
+  if(typeof Growth === 'undefined') return;
+  Growth.applyDims(S, Growth.naturalSeasonGains(S));
+  const g = Growth.seasonExpGrant(S);
+  if(g > 0) addExp(g, { silent: true });
+  checkTierUp();
+  Growth.recompute(S);
 }
 const STACKABLE_ITEM_IDS = { cookie: 1 };
 function addItem(it){
@@ -2037,6 +2057,7 @@ function advanceSeason(n=1){
     if(S.season === previousSeason) continue;
     changedSeason = true;
     S.restThisSeason = 0;
+    growthSeasonTick();
     // restore
     S.st = S.mst; // 换季体力回满
     S.hp = clamp(S.hp + Math.floor(S.mhp*0.5), 0, S.mhp);
@@ -2107,36 +2128,14 @@ function syncStatsToAge(){
   // 体力上限：初始5，每2岁+1，最多额外+10（20岁时封顶15）
   S.mst = Math.max(S.mst, 5 + Math.min(10, Math.floor(S.ageY / 2)));
   S.st = Math.min(S.st, S.mst);
-  // 0–6 岁基础成长保底（保持原著幼年曲线零破坏）
-  if(S.ageY>=1 && S.ageY<3){ S.mhp=Math.max(S.mhp,18); S.mmp=Math.max(S.mmp,20); }
-  if(S.ageY>=3){ S.mhp=Math.max(S.mhp,35); S.mmp=Math.max(S.mmp,52); S.mag=Math.max(S.mag,12); }
-  if(S.ageY>=5){ S.mhp=Math.max(S.mhp,55); S.mmp=Math.max(S.mmp,80); S.mag=Math.max(S.mag,22); S.lv=Math.max(S.lv,8); }
-  // 7–16 岁 V3.2 年龄成长保底表 (AGE_FLOOR_V3)
-  if(S.ageY>=7){
-    let floorKey = 7;
-    for(let i = 0; i < AGE_FLOOR_V3_KEYS.length; i++){
-      if(S.ageY >= AGE_FLOOR_V3_KEYS[i]) floorKey = AGE_FLOOR_V3_KEYS[i];
-    }
-    const fl = AGE_FLOOR_V3[floorKey];
-    if(fl){
-      S.mhp = Math.max(S.mhp||0, fl.mhp);
-      S.mmp = Math.max(S.mmp||0, fl.mmp);
-      S.atk = Math.max(S.atk||0, fl.atk);
-      S.mag = Math.max(S.mag||0, fl.mag);
-      S.pdef = Math.max(S.pdef||0, fl.pdef);
-      S.mdef = Math.max(S.mdef||0, fl.mdef);
-    }
-  }
-  if(S.ageY>=8){ S.lv=Math.max(S.lv,15); if(S.phase==='prologue'||S.phase==='childhood') S.phase='youth'; }
-  if(S.ageY>=10){ S.lv=Math.max(S.lv,22); }
-  if(S.ageY>=12){ S.lv=Math.max(S.lv,28); }
-  if(S.ageY>=13){ S.lv=Math.max(S.lv,31); }
+  // 战斗属性一律由成长系统推导（年龄 + 等级 + 四维 + 奇遇加成），面板显示值 = 实战值；不再有年龄保底表
+  if(typeof Growth !== 'undefined'){ checkTierUp(); Growth.recompute(S); }
+  if(S.ageY>=8){ if(S.phase==='prologue'||S.phase==='childhood') S.phase='youth'; }
   // 长大（年龄增长）时回满生命 / 魔力 / 体力；同一岁内反复同步只做上限夹取
   if(S._barsRefillAge == null || S.ageY > S._barsRefillAge){
-    S.hp=S.mhp; S.mp=S.mmp; S.st=S.mst; S._barsRefillAge=S.ageY;
+    S.hp=Math.floor(S.mhp); S.mp=Math.floor(S.mmp); S.st=S.mst; S._barsRefillAge=S.ageY;
   }
-  S.hp=Math.min(S.hp, S.mhp); S.mp=Math.min(S.mp, S.mmp); S.st=Math.min(S.st, S.mst);
-  S.next = Math.max(S.next, 100+S.lv*20);
+  S.hp=Math.min(S.hp, Math.floor(S.mhp)); S.mp=Math.min(S.mp, Math.floor(S.mmp)); S.st=Math.min(S.st, S.mst);
   if(S.ageY>=1){ LOCS.study.unlock=true; LOCS.training.unlock=true; }
   if(S.ageY>=2){ LOCS.kitchen.unlock=true; LOCS.balcony.unlock=true; }
   if(S.ageY>=4){ LOCS.chapel.unlock=true; LOCS.town.unlock=true; }
@@ -2234,6 +2233,8 @@ function migrateStorySave(raw){
   if(!Array.isArray(raw.storyPending)) raw.storyPending=[];
   if(Number.isInteger(raw.month) && raw.month >= 1 && raw.month <= 12) raw.season = seasonOf(raw.month);
   if(raw.equippedStaff !== 'eclipse_wand' && raw.equippedStaff !== 'north_saint_staff') raw.equippedStaff = 'none';
+  // 成长系统 v1 迁移：四维一位小数、上限 999、经验 Lv×100、等阶补齐、战斗属性改为推导值
+  if(typeof Growth !== 'undefined'){ try { Growth.migrate(raw); } catch(e){ console.error('Growth.migrate', e); } }
   return raw;
 }
 

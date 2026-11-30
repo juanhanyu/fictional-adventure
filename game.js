@@ -2235,6 +2235,7 @@ function migrateStorySave(raw){
   if(raw.equippedStaff !== 'eclipse_wand' && raw.equippedStaff !== 'north_saint_staff') raw.equippedStaff = 'none';
   // 成长系统 v1 迁移：四维一位小数、上限 999、经验 Lv×100、等阶补齐、战斗属性改为推导值
   if(typeof Growth !== 'undefined'){ try { Growth.migrate(raw); } catch(e){ console.error('Growth.migrate', e); } }
+  raw.mst = Math.max(Number(raw.mst) || 5, 5 + Math.min(10, Math.floor((Number(raw.ageY) || 0) / 2)));
   return raw;
 }
 

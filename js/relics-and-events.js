@@ -1046,6 +1046,18 @@
     }
   };
 
+  function formatMoneyDelta(copper) {
+    return (copper > 0 ? '+' : '') + root.WalletEconomy.format(copper);
+  }
+
+  function insufficientMoney(copper) {
+    return { ok: false, reason: '钱不够，需要 ' + root.WalletEconomy.format(copper) };
+  }
+
+  function checkMoneyCost(copper) {
+    return root.WalletEconomy.canAfford(copper) ? { ok: true } : insufficientMoney(copper);
+  }
+
   var SEASONAL_EVENTS = [
     // -------- A. 公爵府阶段（7 个） --------
     {
@@ -1160,14 +1172,13 @@
           id: 'deliver_fruit_plate',
           label: '稳妥拎起果盘交差，不多碰墙角旧砖',
           costBadge: '无消耗',
-          rewardBadge: '金币 +5 · 经验 +14',
+          rewardBadge: '经验 +14',
           canChoose: function () { return { ok: true }; },
-          apply: function (st) {
-            st.gold += 5;
+          apply: function () {
             expAddSafe(14);
             return {
-              epilogue: '厨房管家夸你手脚利索，顺手塞了几枚零花银币进你的荷包。',
-              deltas: ['金币 +5', '经验 +14']
+              epilogue: '厨房管家夸你手脚利索，提醒你公爵府的零花钱每季度发放。',
+              deltas: ['经验 +14']
             };
           }
         }
@@ -1267,9 +1278,10 @@
         },
         {
           id: 'palace_read_ledger',
+          get moneyReward() { return root.WalletEconomy.legacy(6); },
           label: '动用「冰晶宫殿」记下异常调防印鉴落款',
           costBadge: '体力 -1 · 冰晶宫殿',
-          rewardBadge: '心智 +3 · 暗线拼图推进 · 金币 +6',
+          get rewardBadge() { return '心智 +3 · 暗线拼图推进 · ' + formatMoneyDelta(this.moneyReward); },
           requiresIcePalace: true,
           canChoose: function (st) {
             if (!hasSkillSafe('ice_palace', st)) return { ok: false, reason: '需先习得【冰晶宫殿】' };
@@ -1278,13 +1290,13 @@
           },
           apply: function (st) {
             st.st = Math.max(0, st.st - 1);
-            st.gold += 6;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             statAddSafe('mind', 3, st);
             expAddSafe(45);
             var lit = unlockClueSafe('belmont_troop_shift');
             return {
               epilogue: '你在冰晶宫殿里把几份通行批文叠在一起对照，看清了城郊外务关卡频频换防的轨迹，也顺手算出了漏拨的驿站贴补。',
-              deltas: ['体力 -1', '心智 +3', '金币 +6', '经验 +45'].concat(lit ? ['点亮拼图【王都调防与封锁苗头】'] : [])
+              deltas: ['体力 -1', '心智 +3', formatMoneyDelta(this.moneyReward), '经验 +45'].concat(lit ? ['点亮拼图【王都调防与封锁苗头】'] : [])
             };
           }
         },
@@ -1389,27 +1401,30 @@
       choices: [
         {
           id: 'buy_cold_iron',
-          label: '花 10 金币买下寒铁护片拆解练手',
-          costBadge: '金币 -10',
+          // 旧选项写成「10 金币」，按摊主对白的十枚银币计价。
+          moneyCost: 100,
+          get label() { return '花 ' + root.WalletEconomy.format(this.moneyCost) + ' 买下寒铁护片拆解练手'; },
+          get costBadge() { return formatMoneyDelta(-this.moneyCost); },
           rewardBadge: '法抗 +2 · 物抗 +1 · 经验 +35',
-          canChoose: function (st) { return st.gold >= 10 ? { ok: true } : { ok: false, reason: '金币不足 10' }; },
+          canChoose: function () { return checkMoneyCost(this.moneyCost); },
           apply: function (st) {
-            st.gold -= 10;
             st.mdef += 2;
             st.pdef += 1;
             statAddSafe('mana', 1, st);
             expAddSafe(35);
             return {
               epilogue: '借魔力细细压过护片纹理后，你摸清了寒铁导魔的规律，防身水幕与冰盾也稳了一筹。',
-              deltas: ['金币 -10', '法抗 +2', '物抗 +1', '经验 +35']
+              deltas: [formatMoneyDelta(-this.moneyCost), '法抗 +2', '物抗 +1', '经验 +35']
             };
           }
         },
         {
           id: 'chill_quench_barrel',
+          // 旧奖励徽标写成「金币 +12」，按铁匠数出的十二枚银币结算。
+          moneyReward: 120,
           label: '动用水冰魔法替铁匠降温淬火桶换工钱',
           costBadge: '体力 -2 · MP -16',
-          rewardBadge: '金币 +12 · 体能 +1 · 经验 +28',
+          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · 体能 +1 · 经验 +28'; },
           canChoose: function (st) {
             if (st.st < 2) return { ok: false, reason: '需要体力 2' };
             if (st.mp < 16) return { ok: false, reason: '魔力不足' };
@@ -1418,12 +1433,12 @@
           apply: function (st) {
             st.st = Math.max(0, st.st - 2);
             st.mp = Math.max(0, st.mp - 16);
-            st.gold += 12;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             statAddSafe('body', 1, st);
             expAddSafe(28);
             return {
               epilogue: '你把控得极匀的冷水汽送进木桶，淬火烟雾平稳散去。老铁匠连声称好，爽快数出十二枚银币。',
-              deltas: ['体力 -2', '魔力 -16', '金币 +12', '体能 +1', '经验 +28']
+              deltas: ['体力 -2', '魔力 -16', formatMoneyDelta(this.moneyReward), '体能 +1', '经验 +28']
             };
           }
         }
@@ -1544,19 +1559,19 @@
         },
         {
           id: 'settle_fair_debt',
+          get moneyCost() { return root.WalletEconomy.legacy(6); },
           label: '工整抄清勘误单，附上一盒糖霜饼干算清人情',
-          costBadge: '金币 -6',
+          get costBadge() { return formatMoneyDelta(-this.moneyCost); },
           rewardBadge: '诺艾儿【自尊防线】+2 · 法抗 +2 · 经验 +38',
-          canChoose: function (st) { return st.gold >= 6 ? { ok: true } : { ok: false, reason: '金币不足 6' }; },
+          canChoose: function () { return checkMoneyCost(this.moneyCost); },
           apply: function (st) {
-            st.gold -= 6;
             st.mdef += 2;
             shiftCausalSafe('noelle', 'guarded_pride', 2);
             knowAddSafe('noelle', 5);
             expAddSafe(38);
             return {
               epilogue: '诺艾儿仔仔细细核对过账目似的把饼干收下，低声说了句「两清」，却悄悄把你那份笔记夹进了封面最里层。',
-              deltas: ['金币 -6', '法抗 +2', '诺艾儿·自尊防线 +2', '经验 +38']
+              deltas: [formatMoneyDelta(-this.moneyCost), '法抗 +2', '诺艾儿·自尊防线 +2', '经验 +38']
             };
           }
         }
@@ -1640,17 +1655,16 @@
       choices: [
         {
           id: 'sit_in_silence',
+          get moneyCost() { return root.WalletEconomy.legacy(3); },
           label: '在斜对面安静坐下，只点一杯同样不加糖的茶',
-          costBadge: '体力 -1 · 金币 -3',
+          get costBadge() { return '体力 -1 · ' + formatMoneyDelta(-this.moneyCost); },
           rewardBadge: '夏洛特【卸下面具】+2 · 好感 +1 · 经验 +42',
           canChoose: function (st) {
             if (st.st < 1) return { ok: false, reason: '需要体力 1' };
-            if (st.gold < 3) return { ok: false, reason: '金币不足 3' };
-            return { ok: true };
+            return checkMoneyCost(this.moneyCost);
           },
           apply: function (st) {
             st.st = Math.max(0, st.st - 1);
-            st.gold -= 3;
             shiftCausalSafe('charlotte', 'candor', 2);
             loveAddSafe('charlotte', 1);
             knowAddSafe('charlotte', 6);
@@ -1658,7 +1672,7 @@
             if (st.year >= 14) unlockRelic('belmont_schedule', st);
             return {
               epilogue: '雨点敲在油布棚上噼啪作响，谁也没有拿王庭或榜单说事。离开前她把折扇一收，将一张带着淡淡薄荷茶香的巡防抄件留在了桌角。',
-              deltas: ['体力 -1', '金币 -3', '夏洛特·卸下面具 +2', '好感 +1', '经验 +42']
+              deltas: ['体力 -1', formatMoneyDelta(-this.moneyCost), '夏洛特·卸下面具 +2', '好感 +1', '经验 +42']
             };
           }
         },
@@ -1719,9 +1733,10 @@
       choices: [
         {
           id: 'dry_spices_water_ice',
+          get moneyReward() { return root.WalletEconomy.legacy(10); },
           label: '借冰水吸湿替他救回半箱受潮香料',
           costBadge: '体力 -2 · MP -20',
-          rewardBadge: '金币 +10 · 阿琼好感 +1 · 经验 +42',
+          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · 阿琼好感 +1 · 经验 +42'; },
           canChoose: function (st) {
             if (st.st < 2) return { ok: false, reason: '需要体力 2' };
             if (st.mp < 20) return { ok: false, reason: '魔力不足' };
@@ -1730,13 +1745,13 @@
           apply: function (st) {
             st.st = Math.max(0, st.st - 2);
             st.mp = Math.max(0, st.mp - 20);
-            st.gold += 10;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             loveAddSafe('ajun', 1);
             knowAddSafe('ajun', 6);
             expAddSafe(42);
             return {
               epilogue: '冷雾迅速把潮气凝成霜粒撇开，金灿灿的咖喱粉重焕香气。阿琼乐得请食堂大厨包下了晚饭，还硬塞给你跑腿费。',
-              deltas: ['体力 -2', '魔力 -20', '金币 +10', '阿琼好感 +1', '经验 +42']
+              deltas: ['体力 -2', '魔力 -20', formatMoneyDelta(this.moneyReward), '阿琼好感 +1', '经验 +42']
             };
           }
         },
@@ -1775,9 +1790,10 @@
       choices: [
         {
           id: 'silky_dry_snow',
+          get moneyReward() { return root.WalletEconomy.legacy(12); },
           label: '用极细冰晶化作干雪，落地前便散作轻雾',
           costBadge: '体力 -1 · MP -22',
-          rewardBadge: '气质 +3 · 金币 +12 · 艾玛好感 +1',
+          get rewardBadge() { return '气质 +3 · ' + formatMoneyDelta(this.moneyReward) + ' · 艾玛好感 +1'; },
           canChoose: function (st) {
             if (st.st < 1) return { ok: false, reason: '需要体力 1' };
             if (st.mp < 22) return { ok: false, reason: '魔力不足' };
@@ -1786,14 +1802,14 @@
           apply: function (st) {
             st.st = Math.max(0, st.st - 1);
             st.mp = Math.max(0, st.mp - 22);
-            st.gold += 12;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             statAddSafe('charm', 3, st);
             loveAddSafe('emma', 1);
             knowAddSafe('emma', 6);
             expAddSafe(40);
             return {
               epilogue: '谢幕灯光落下的瞬间，半空飘过一场静谧干燥的细雪，剧社负责人激动地把筹办津贴直接塞进了艾玛和你的手里。',
-              deltas: ['体力 -1', '魔力 -22', '金币 +12', '气质 +3', '艾玛好感 +1']
+              deltas: ['体力 -1', '魔力 -22', formatMoneyDelta(this.moneyReward), '气质 +3', '艾玛好感 +1']
             };
           }
         },
@@ -1831,26 +1847,27 @@
       choices: [
         {
           id: 'buy_lens',
-          label: '出价 12 金币买下拆解校准自己的法抗回路',
-          costBadge: '金币 -12',
+          get moneyCost() { return root.WalletEconomy.legacy(12); },
+          get label() { return '出价 ' + root.WalletEconomy.format(this.moneyCost) + ' 买下拆解校准自己的法抗回路'; },
+          get costBadge() { return formatMoneyDelta(-this.moneyCost); },
           rewardBadge: '法抗 +3 · 魔攻 +2 · 经验 +50',
-          canChoose: function (st) { return st.gold >= 12 ? { ok: true } : { ok: false, reason: '金币不足 12' }; },
+          canChoose: function () { return checkMoneyCost(this.moneyCost); },
           apply: function (st) {
-            st.gold -= 12;
             st.mdef += 3;
             st.mag += 2;
             expAddSafe(50);
             return {
               epilogue: '剔除杂质后，晶镜内部精巧的折射纹路让你少走了不少弯路，随手撑起的水幕坚固了许多。',
-              deltas: ['金币 -12', '法抗 +3', '魔攻 +2', '经验 +50']
+              deltas: [formatMoneyDelta(-this.moneyCost), '法抗 +3', '魔攻 +2', '经验 +50']
             };
           }
         },
         {
           id: 'craft_ice_lens',
+          get moneyReward() { return root.WalletEconomy.legacy(15); },
           label: '当场凝出一枚完美无瑕的冰透镜抵作工费',
           costBadge: '体力 -2 · MP -28',
-          rewardBadge: '金币 +15 · 魔力适性 +2 · 经验 +42',
+          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · 魔力适性 +2 · 经验 +42'; },
           canChoose: function (st) {
             if (st.st < 2) return { ok: false, reason: '需要体力 2' };
             if (st.mp < 28) return { ok: false, reason: '魔力不足' };
@@ -1859,12 +1876,12 @@
           apply: function (st) {
             st.st = Math.max(0, st.st - 2);
             st.mp = Math.max(0, st.mp - 28);
-            st.gold += 15;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             statAddSafe('mana', 2, st);
             expAddSafe(42);
             return {
               epilogue: '通透得连光路都不会散射的冰镜让老摊主看直了眼，当场用现钱买下了你的手艺。',
-              deltas: ['体力 -2', '魔力 -28', '金币 +15', '魔力适性 +2', '经验 +42']
+              deltas: ['体力 -2', '魔力 -28', formatMoneyDelta(this.moneyReward), '魔力适性 +2', '经验 +42']
             };
           }
         }
@@ -1908,19 +1925,19 @@
         },
         {
           id: 'feed_orange_cat',
+          get moneyCost() { return root.WalletEconomy.legacy(2); },
           label: '拿小鱼干喂橘猫，顺便记下风压变化曲线',
-          costBadge: '金币 -2',
+          get costBadge() { return formatMoneyDelta(-this.moneyCost); },
           rewardBadge: '诺艾儿了解 +5 · 心智 +2 · 生命全满',
-          canChoose: function (st) { return st.gold >= 2 ? { ok: true } : { ok: false, reason: '金币不足 2' }; },
+          canChoose: function () { return checkMoneyCost(this.moneyCost); },
           apply: function (st) {
-            st.gold -= 2;
             st.hp = st.mhp;
             knowAddSafe('noelle', 5);
             statAddSafe('mind', 2, st);
             expAddSafe(30);
             return {
               epilogue: '橘猫吃饱后用尾巴尖扫了扫你的鞋面，隔日诺艾儿经过时还特意多看了长椅两眼。',
-              deltas: ['金币 -2', '生命回满', '诺艾儿了解 +5', '心智 +2']
+              deltas: [formatMoneyDelta(-this.moneyCost), '生命回满', '诺艾儿了解 +5', '心智 +2']
             };
           }
         }
@@ -1972,17 +1989,16 @@
         },
         {
           id: 'probe_charlotte_seal',
+          get moneyCost() { return root.WalletEconomy.legacy(3); },
           label: '记下信角王室旧纹，对照名门纹章簿并借茶铺查问贝尔蒙家旧藏',
-          costBadge: '体力 -1 · 金币 -3',
+          get costBadge() { return '体力 -1 · ' + formatMoneyDelta(-this.moneyCost); },
           rewardBadge: '夏洛特【卸下面具】+2 · 暗线线索 · 经验 +44',
           canChoose: function (st) {
             if (st.st < 1) return { ok: false, reason: '需要体力 1' };
-            if (st.gold < 3) return { ok: false, reason: '金币不足 3' };
-            return { ok: true };
+            return checkMoneyCost(this.moneyCost);
           },
           apply: function (st) {
             st.st = Math.max(0, st.st - 1);
-            st.gold -= 3;
             statAddSafe('mind', 2, st);
             shiftCausalSafe('charlotte', 'candor', 2, st);
             if (flagSafe('met_charlotte', st)) knowAddSafe('charlotte', 6);
@@ -1999,7 +2015,7 @@
             var who = flagSafe('met_charlotte', st) ? '茶铺窗边的夏洛特' : '茶铺临窗那位贝尔蒙家的金发少女';
             return {
               epilogue: '翻过纹章簿的偏页，那枚水纹印与贝尔蒙家早年经手的边贸旧册如出一辙。' + who + '听见风声时合起折扇，眼角略微一动。',
-              deltas: ['体力 -1', '金币 -3', '心智 +2', '夏洛特·卸下面具 +2', '开启链式奇遇【学院星象塔旧信】']
+              deltas: ['体力 -1', formatMoneyDelta(-this.moneyCost), '心智 +2', '夏洛特·卸下面具 +2', '开启链式奇遇【学院星象塔旧信】']
                 .concat(lit ? ['点亮拼图【王都调防与封锁苗头】'] : [])
             };
           }
@@ -2319,9 +2335,10 @@
       choices: [
         {
           id: 'water_chill_discreet',
+          get moneyReward() { return root.WalletEconomy.legacy(18); },
           label: '只用寻常水系冷流稳住窖温，绝不显露冰系根底',
           costBadge: '体力 -1 · MP -20',
-          rewardBadge: '金币 +18 · 气质 +2 · 经验 +48',
+          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · 气质 +2 · 经验 +48'; },
           canChoose: function (st) {
             if (st.st < 1) return { ok: false, reason: '需要体力 1' };
             if (st.mp < 20) return { ok: false, reason: '魔力不足' };
@@ -2330,29 +2347,29 @@
           apply: function (st) {
             st.st = Math.max(0, st.st - 1);
             st.mp = Math.max(0, st.mp - 20);
-            st.gold += 18;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             statAddSafe('charm', 2, st);
             expAddSafe(48);
             return {
               epilogue: '借暗处水气带走燥热，连酒馆门口的佣兵也只当你是个手脚稳当的水系散人剑士。掌柜喜出望外地付了重酬。',
-              deltas: ['体力 -1', '魔力 -20', '金币 +18', '气质 +2', '经验 +48']
+              deltas: ['体力 -1', '魔力 -20', formatMoneyDelta(this.moneyReward), '气质 +2', '经验 +48']
             };
           }
         },
         {
           id: 'buy_northforest_intel',
-          label: '花 6 金币请佣兵喝一壶麦酒，打听北林深处异动',
-          costBadge: '金币 -6',
+          get moneyCost() { return root.WalletEconomy.legacy(6); },
+          get label() { return '花 ' + root.WalletEconomy.format(this.moneyCost) + ' 请佣兵喝一壶麦酒，打听北林深处异动'; },
+          get costBadge() { return formatMoneyDelta(-this.moneyCost); },
           rewardBadge: '攻击 +2 · 心智 +3 · 经验 +55',
-          canChoose: function (st) { return st.gold >= 6 ? { ok: true } : { ok: false, reason: '金币不足 6' }; },
+          canChoose: function () { return checkMoneyCost(this.moneyCost); },
           apply: function (st) {
-            st.gold -= 6;
             st.atk += 2;
             statAddSafe('mind', 3, st);
             expAddSafe(55);
             return {
               epilogue: '佣兵抹抹嘴绘声绘色地交代了东北谷地兽群伏击的套路，往后进林子交手省去了许多试探工夫。',
-              deltas: ['金币 -6', '攻击 +2', '心智 +3', '经验 +55']
+              deltas: [formatMoneyDelta(-this.moneyCost), '攻击 +2', '心智 +3', '经验 +55']
             };
           }
         }
@@ -2373,19 +2390,20 @@
       choices: [
         {
           id: 'root_step_rescue',
+          get moneyReward() { return root.WalletEconomy.legacy(8); },
           label: '踏「生根步」踩稳湿泥坡把小羊稳稳抱回篱笆',
           costBadge: '体力 -2',
-          rewardBadge: '阿蓿了解 +10 · 金币 +8 · 体能 +2',
+          get rewardBadge() { return '阿蓿了解 +10 · ' + formatMoneyDelta(this.moneyReward) + ' · 体能 +2'; },
           canChoose: function (st) { return st.st >= 2 ? { ok: true } : { ok: false, reason: '需要体力 2' }; },
           apply: function (st) {
             st.st = Math.max(0, st.st - 2);
-            st.gold += 8;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             statAddSafe('body', 2, st);
             knowAddSafe('axu', 10);
             expAddSafe(45);
             return {
               epilogue: '雨后泥坡又滑又陡，生根步刚好派上大用场。阿蓿把铜铃系回小羊脖子，欢天喜地送了你一篮鲜羊奶酪换的零钱。',
-              deltas: ['体力 -2', '金币 +8', '体能 +2', '阿蓿了解 +10']
+              deltas: ['体力 -2', formatMoneyDelta(this.moneyReward), '体能 +2', '阿蓿了解 +10']
             };
           }
         },
@@ -2423,9 +2441,10 @@
       choices: [
         {
           id: 'freeze_wheel_track',
+          get moneyReward() { return root.WalletEconomy.legacy(22); },
           label: '在车辙底下铺出一条平坦坚冰垫起木轮并稳住药箱',
           costBadge: '体力 -2 · MP -32',
-          rewardBadge: '金币 +22 · HP上限 +10 · 解锁【北风堡木牌】',
+          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · HP上限 +10 · 解锁【北风堡木牌】'; },
           canChoose: function (st) {
             if (st.st < 2) return { ok: false, reason: '需要体力 2' };
             if (st.mp < 32) return { ok: false, reason: '魔力不足' };
@@ -2434,14 +2453,14 @@
           apply: function (st) {
             st.st = Math.max(0, st.st - 2);
             st.mp = Math.max(0, st.mp - 32);
-            st.gold += 22;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             st.mhp += 10;
             st.hp = Math.min(st.mhp, st.hp + 10);
             expAddSafe(70);
             unlockRelic('northwind_pass', st);
             return {
               epilogue: '黑铁车轮压过平滑的厚冰一路驶出雪坑，车箱里的鲜药草丝毫未冻伤。商会管事连连致谢，硬把北风堡商路木牌和重金塞进了你的行囊。',
-              deltas: ['体力 -2', '魔力 -32', '金币 +22', '生命上限 +10', '解锁铭记【北风堡木牌】']
+              deltas: ['体力 -2', '魔力 -32', formatMoneyDelta(this.moneyReward), '生命上限 +10', '解锁铭记【北风堡木牌】']
             };
           }
         },
@@ -2485,9 +2504,10 @@
       choices: [
         {
           id: 'seal_jars_with_film',
+          get moneyReward() { return root.WalletEconomy.legacy(16); },
           label: '照料北极铃兰的手法替药罐贴上恒温冰膜，先保住伤兵急用药膏',
           costBadge: '体力 -1 · MP -28',
-          rewardBadge: '金币 +16 · 生命回满 · 穆萨了解 +8 · 开启后续调查',
+          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · 生命回满 · 穆萨了解 +8 · 开启后续调查'; },
           canChoose: function (st) {
             if (st.st < 1) return { ok: false, reason: '需要体力 1' };
             if (st.mp < 28) return { ok: false, reason: '魔力不足' };
@@ -2496,7 +2516,7 @@
           apply: function (st) {
             st.st = Math.max(0, st.st - 1);
             st.mp = Math.max(0, st.mp - 28);
-            st.gold += 16;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             st.hp = st.mhp;
             knowAddSafe('musa', 8);
             expAddSafe(65);
@@ -2511,7 +2531,7 @@
             }, st);
             return {
               epilogue: '穆萨摸过罐沿后连呼妙手，分出精炼白藓膏替你治好手背旧伤，也悄悄抄下罐底那串古怪货号，约定到了前线军需帐再核对总册。',
-              deltas: ['体力 -1', '魔力 -28', '金币 +16', '生命回满', '艾诺·极北知己 +1', '开启链式奇遇【北境白藓药草走私谜案】']
+              deltas: ['体力 -1', '魔力 -28', formatMoneyDelta(this.moneyReward), '生命回满', '艾诺·极北知己 +1', '开启链式奇遇【北境白藓药草走私谜案】']
             };
           }
         },
@@ -2581,7 +2601,10 @@
           id: 'confront_supply_clerk',
           label: '携货号证物随艾诺当面封查转运车队，追回私扣的白藓膏',
           costBadge: '体力 -2 · MP -20',
-          rewardBadge: '魔攻 +3 · 金币 +14～22 · 艾诺【严苛试炼】+2 · 解锁【钢冰试炼笺】',
+          get rewardBadge() {
+            return '魔攻 +3 · ' + formatMoneyDelta(root.WalletEconomy.legacy(14)) +
+              '～' + formatMoneyDelta(root.WalletEconomy.legacy(22)) + ' · 艾诺【严苛试炼】+2 · 解锁【钢冰试炼笺】';
+          },
           canChoose: function (st) {
             if (st.st < 2) return { ok: false, reason: '需要体力 2' };
             if (st.mp < 20) return { ok: false, reason: '魔力不足' };
@@ -2592,9 +2615,9 @@
             st.st = Math.max(0, st.st - 2);
             st.mp = Math.max(0, st.mp - 20);
             st.mag += 3;
-            var goldGain = hasProof ? 22 : 14;
+            var moneyGain = root.WalletEconomy.legacy(hasProof ? 22 : 14);
             var expGain = hasProof ? 92 : 78;
-            st.gold += goldGain;
+            root.WalletEconomy.earn(moneyGain, this.id);
             shiftCausalSafe('aino', 'austere_mentor', 2, st);
             knowAddSafe('aino', 8);
             knowAddSafe('musa', 8);
@@ -2613,7 +2636,7 @@
               : '顺着穆萨留下的药罐印记一路追查到外围雪坡，总算赶在偷运出关前截回整箱白藓膏。艾诺点头记下你的功劳，留下一片钢冰试炼笺作谢。';
             return {
               epilogue: ep,
-              deltas: ['体力 -2', '魔力 -20', '魔攻 +3', '金币 +' + goldGain, '艾诺·严苛试炼 +2', '解锁铭记【钢冰试炼笺】']
+              deltas: ['体力 -2', '魔力 -20', '魔攻 +3', formatMoneyDelta(moneyGain), '艾诺·严苛试炼 +2', '解锁铭记【钢冰试炼笺】']
             };
           }
         },
@@ -2773,17 +2796,18 @@
         },
         {
           id: 'mark_for_patrol',
+          get moneyReward() { return root.WalletEconomy.legacy(18); },
           label: '系上警戒红布条交由工兵队统一采集',
           costBadge: '无消耗',
-          rewardBadge: '金币 +18 · 心智 +2 · 经验 +50',
+          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · 心智 +2 · 经验 +50'; },
           canChoose: function () { return { ok: true }; },
           apply: function (st) {
-            st.gold += 18;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             statAddSafe('mind', 2, st);
             expAddSafe(50);
             return {
               epilogue: '防卫队军需官按例发下线索赏金，夸你在北线行事既果断又稳当。',
-              deltas: ['金币 +18', '心智 +2', '经验 +50']
+              deltas: [formatMoneyDelta(this.moneyReward), '心智 +2', '经验 +50']
             };
           }
         }
@@ -2810,17 +2834,16 @@
       choices: [
         {
           id: 'reply_tea_cipher',
+          get moneyCost() { return root.WalletEconomy.legacy(4); },
           label: '照沛记暗记回写一道封蜡条，托驿差提醒莱恩核查车轴与封签',
-          costBadge: '体力 -1 · 金币 -4',
+          get costBadge() { return '体力 -1 · ' + formatMoneyDelta(-this.moneyCost); },
           rewardBadge: '心智 +2 · 霁岚【并肩远行】+1 · 经验 +48',
           canChoose: function (st) {
             if (st.st < 1) return { ok: false, reason: '需要体力 1' };
-            if (st.gold < 4) return { ok: false, reason: '金币不足 4' };
-            return { ok: true };
+            return checkMoneyCost(this.moneyCost);
           },
           apply: function (st) {
             st.st = Math.max(0, st.st - 1);
-            st.gold -= 4;
             statAddSafe('mind', 2, st);
             shiftCausalSafe('jilan', 'wanderlust', 1, st);
             expAddSafe(48);
@@ -2834,7 +2857,7 @@
             }, st);
             return {
               epilogue: '蜡封压下细叶折痕后很快随北行快马送出。你合上茶单，往北去的商路多一双留神照应的眼睛，总比蒙头赶路稳妥。',
-              deltas: ['体力 -1', '金币 -4', '心智 +2', '霁岚·并肩远行 +1', '开启链式奇遇【沛霖与莱恩的暗线商单】']
+              deltas: ['体力 -1', formatMoneyDelta(-this.moneyCost), '心智 +2', '霁岚·并肩远行 +1', '开启链式奇遇【沛霖与莱恩的暗线商单】']
             };
           }
         },
@@ -2931,9 +2954,10 @@
       choices: [
         {
           id: 'seal_crates_stealth',
+          get moneyReward() { return root.WalletEconomy.legacy(14); },
           label: '用薄而匀的恒温水冰封稳受潮药箱，照沛霖的习惯重补验记',
           costBadge: '体力 -2 · MP -24',
-          rewardBadge: '魔攻 +2 · 金币 +14 · 艾诺【极北知己】+2',
+          get rewardBadge() { return '魔攻 +2 · ' + formatMoneyDelta(this.moneyReward) + ' · 艾诺【极北知己】+2'; },
           canChoose: function (st) {
             if (st.st < 2) return { ok: false, reason: '需要体力 2' };
             if (st.mp < 24) return { ok: false, reason: '魔力不足' };
@@ -2943,7 +2967,7 @@
             st.st = Math.max(0, st.st - 2);
             st.mp = Math.max(0, st.mp - 24);
             st.mag += 2;
-            st.gold += 14;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             shiftCausalSafe('aino', 'kinship', 2, st);
             expAddSafe(60);
             markChainProgress(st, 'peilin_trade', 2, 'peilin_trade_act2', 'frost_sealed');
@@ -2956,7 +2980,7 @@
             }, st);
             return {
               epilogue: '水雾掠过木缝化作看不出异样的微凉隔层，箱内干草立刻止住回潮。莱恩学着师父的架势仔细记下箱号，眼里满是佩服。',
-              deltas: ['体力 -2', '魔力 -24', '魔攻 +2', '金币 +14', '艾诺·极北知己 +2', '推进【沛霖与莱恩的暗线商单】至第2幕']
+              deltas: ['体力 -2', '魔力 -24', '魔攻 +2', formatMoneyDelta(this.moneyReward), '艾诺·极北知己 +2', '推进【沛霖与莱恩的暗线商单】至第2幕']
             };
           }
         },
@@ -3026,12 +3050,13 @@
       choices: [
         {
           id: 'take_northwind_token',
+          get moneyReward() { return root.WalletEconomy.legacy(26); },
           label: '收下沛记药行联名保举的北风堡商路木牌与押车酬金',
           costBadge: '无消耗',
-          rewardBadge: '金币 +26 · 经验 +76 · 艾诺【极北知己】+1 · 解锁【北风堡木牌】',
+          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · 经验 +76 · 艾诺【极北知己】+1 · 解锁【北风堡木牌】'; },
           canChoose: function () { return { ok: true }; },
           apply: function (st) {
-            st.gold += 26;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             expAddSafe(76);
             shiftCausalSafe('aino', 'kinship', 1, st);
             unlockRelic('northwind_pass', st);
@@ -3045,18 +3070,19 @@
             }, st);
             return {
               epilogue: '沛霖只说北地风硬、带块能过边卡的木牌省事，没再多添半句客套。莱恩在车辕边挥手喊着往后到了琅泽通宝街一定管够热茶。',
-              deltas: ['金币 +26', '经验 +76', '艾诺·极北知己 +1', '解锁铭记【北风堡木牌】']
+              deltas: [formatMoneyDelta(this.moneyReward), '经验 +76', '艾诺·极北知己 +1', '解锁铭记【北风堡木牌】']
             };
           }
         },
         {
           id: 'take_frost_cipher',
+          get moneyReward() { return root.WalletEconomy.legacy(18); },
           label: '收下沛霖托关务旧友留存的银纹联络暗徽与北线风闻录',
           costBadge: '无消耗',
-          rewardBadge: '金币 +18 · 心智 +3 · 霁岚【归处暖灯】+1 · 解锁【霜封暗记】',
+          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · 心智 +3 · 霁岚【归处暖灯】+1 · 解锁【霜封暗记】'; },
           canChoose: function () { return { ok: true }; },
           apply: function (st) {
-            st.gold += 18;
+            root.WalletEconomy.earn(this.moneyReward, this.id);
             statAddSafe('mind', 3, st);
             expAddSafe(78);
             shiftCausalSafe('jilan', 'hearth', 1, st);
@@ -3071,7 +3097,7 @@
             }, st);
             return {
               epilogue: '沛霖把小巧的银徽推过桌面，语气淡得像在闲谈天气：走远路的人留一枚暗记在手，往后回澄岚或奔极北都能少绕几圈弯路。',
-              deltas: ['金币 +18', '心智 +3', '经验 +78', '霁岚·归处暖灯 +1', '解锁铭记【霜封暗记】']
+              deltas: [formatMoneyDelta(this.moneyReward), '心智 +3', '经验 +78', '霁岚·归处暖灯 +1', '解锁铭记【霜封暗记】']
             };
           }
         }
@@ -3258,6 +3284,8 @@
     if (!ch) return { ok: false, reason: 'bad_choice' };
     var gate = ch.canChoose(st);
     if (!gate.ok) return { ok: false, reason: gate.reason || 'condition_failed' };
+    var moneyCost = ch.moneyCost;
+    if (moneyCost && !root.WalletEconomy.pay(moneyCost, ch.id)) return insufficientMoney(moneyCost);
 
     var outcome = ch.apply(st) || {};
     board.done = board.done || {};

@@ -1741,7 +1741,7 @@
             }
             if (typeof S !== 'undefined') {
               S.atk = (S.atk || 1) + 4;
-              S.gold = (S.gold || 0) + (c.clues.polar_lily_bond ? 15 : 6);
+              root.WalletEconomy.earn(root.WalletEconomy.legacy(c.clues.polar_lily_bond ? 15 : 6), 'northern_vow');
             }
             persistState();
           },
@@ -2035,11 +2035,11 @@
             var q = getEchoFor('charlotte', '贝尔蒙家从不欠人情。');
             return '【蝴蝶效应 · 政敌的体面】远处传来追兵马蹄声。我摸出离校时纪念林石牌下压着的无名换防表，末尾写着：「' + q + '」';
           },
+          money: 150,
           do: function () {
             var c = ensureCausalState();
             c.payoffsTriggered.rival_grace = true;
             if (typeof S !== 'undefined') {
-              S.gold = (S.gold || 0) + 15;
               S.st = S.mst || S.st;
               if (typeof addItem === 'function' && !S.inv.some(function (x) { return x.id === 'belmont_schedule'; })) {
                 addItem({ id: 'belmont_schedule', name: '无名巡防抄件', icon: bdIco('scroll', 16), desc: '带着淡淡薄荷茶香的换防时间表，字迹工整如尺量。' });
@@ -2161,7 +2161,7 @@
               }
               if (typeof S !== 'undefined') {
                 S.atk = (S.atk || 1) + 4;
-                S.gold = (S.gold || 0) + 15;
+                root.WalletEconomy.earn(root.WalletEconomy.legacy(15), 'northern_vow');
               }
               persistState();
             }
@@ -2180,7 +2180,7 @@
               c.payoffsTriggered.northern_vow = true;
               if (typeof S !== 'undefined') {
                 S.atk = (S.atk || 1) + 4;
-                S.gold = (S.gold || 0) + 6;
+                root.WalletEconomy.earn(root.WalletEconomy.legacy(6), 'northern_vow');
               }
               persistState();
             }

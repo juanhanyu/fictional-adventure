@@ -155,7 +155,7 @@
 #ai-chat-panel *,
 .ai-drawer *,
 .rh-overlay * {
-  border-radius: 0px !important;
+  border-radius: var(--ice-control-radius, 0px) !important;
 }
 
 /* ==================== 1. 局内探索与对话舞台 (#game-screen / #hud / #loc-bar / #text-box / #action-bar) ==================== */
@@ -769,15 +769,17 @@ body.roam #text-box.dialog-rows-3 #text {
   height: 22px;
   min-height: 22px;
   padding: 0 9px;
-  border: none;
-  border-top: 1.5px solid rgba(22, 88, 235, 0.42);
-  border-bottom: 1px solid rgba(96, 128, 180, 0.24);
-  background: rgba(248, 251, 255, 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   color: var(--pr-ink-mid);
   font-size: 11px;
   box-shadow: 0 -4px 12px rgba(14, 43, 120, 0.08);
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 #app section#game-screen #text-box #vn-read-controls,
@@ -790,13 +792,15 @@ body.roam #text-box.dialog-rows-3 #text {
   min-height: 22px;
   padding: 0 4px;
   gap: 2px;
-  border: none;
-  border-top: 1.5px solid rgba(22, 88, 235, 0.34);
-  border-bottom: 1px solid rgba(96, 128, 180, 0.24);
-  background: rgba(248, 251, 255, 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 -4px 12px rgba(14, 43, 120, 0.08);
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 body.ai-drawer-open #app section#game-screen #text-box #btn-backlog,
@@ -826,13 +830,15 @@ body.roam.roam-dialog #app section#game-screen #text-box .tb-backlog-btn,
 body.roam.roam-dialog #app section#game-screen #text-box #tb-backlog-btn {
   top: -24px;
   right: 28px;
-  border-top: 1.5px solid rgba(22, 88, 235, 0.44);
-  border-bottom: 1px solid rgba(96, 128, 180, 0.24);
   background: rgba(248, 251, 255, 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 -4px 12px rgba(14, 43, 120, 0.08);
-  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 body.roam.roam-dialog #app section#game-screen #text-box #vn-read-controls,
@@ -840,13 +846,15 @@ body.roam.roam-dialog #app section#game-screen #text-box .vn-read-controls {
   top: -24px;
   right: 114px;
   padding: 0 10px;
-  border-top: 1.5px solid rgba(22, 88, 235, 0.36);
-  border-bottom: 1px solid rgba(96, 128, 180, 0.24);
-  background: rgba(248, 251, 255, 0.88);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 -4px 12px rgba(14, 43, 120, 0.08);
-  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 #app section#game-screen #text-box .vn-ctrl-btn {
@@ -854,7 +862,13 @@ body.roam.roam-dialog #app section#game-screen #text-box .vn-read-controls {
   padding: 0 7px;
   font-size: 11px;
   color: var(--pr-ink-mid);
-  border-bottom-color: transparent;
+  border-color: transparent;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: transparent;
 }
 
 #app section#game-screen #text-box #btn-backlog:hover,
@@ -864,7 +878,8 @@ body.roam.roam-dialog #app section#game-screen #text-box .vn-read-controls {
 #app section#game-screen #text-box .vn-ctrl-btn:hover,
 #app section#game-screen #text-box .vn-ctrl-btn.active {
   color: var(--pr-sapphire);
-  border-bottom-color: var(--pr-sapphire);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 /* 1.5 对话分支斜切冰棱选项 (#choices .choice) */
@@ -882,7 +897,6 @@ body:not(.roam) #stage > #choices {
 
 #choices .choice {
   position: relative;
-  border: none;
   padding: 11px 26px;
   background: var(--pr-glass-plate);
   backdrop-filter: blur(18px);
@@ -891,10 +905,14 @@ body:not(.roam) #stage > #choices {
   font-family: var(--pr-serif);
   font-weight: 600;
   letter-spacing: 0.06em;
-  clip-path: polygon(14px 0%, 100% 0%, calc(100% - 14px) 100%, 0% 100%);
-  box-shadow: inset 0 0 0 1px rgba(45, 92, 186, 0.34);
   filter: drop-shadow(0 8px 18px rgba(14, 43, 120, 0.14));
   transition: transform 0.2s var(--pr-ease), background 0.18s ease, color 0.18s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  box-shadow: none;
 }
 
 /* 高亮态统一：悬停 / 键盘聚焦 / 按下 / .selected .active .is-selected —— 蓝底必配白字（含子元素），主线与自由探索共用 */
@@ -918,8 +936,9 @@ body.roam #game-screen #stage > #choices .choice.is-selected:not(:disabled) {
   text-shadow: 0 1px 6px rgba(8, 26, 84, 0.46), 0 0 12px rgba(125, 211, 252, 0.34);
   box-shadow: none;
   filter: drop-shadow(0 10px 22px rgba(14, 43, 120, 0.28));
-  transform: translateX(8px);
+  transform: none;
   outline: none;
+  border-color: rgba(176, 223, 255, 0.74);
 }
 
 #choices .choice:hover:not(:disabled)::before,
@@ -1062,11 +1081,14 @@ body.roam #game-screen #stage > #choices .choice.is-selected:not(:disabled) * {
   letter-spacing: 0.04em;
   white-space: nowrap;
   flex-shrink: 0;
-  background: transparent;
-  border: none;
   box-shadow: none;
-  clip-path: none;
   transition: background 0.16s ease, color 0.16s ease;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: transparent;
 }
 
 #action-bar .ab-scroll .abtn::before,
@@ -1078,21 +1100,6 @@ body.roam #game-screen #stage > #choices .choice.is-selected:not(:disabled) * {
 }
 
 /* 项间 1px × 14px 冰晶细竖线分隔（零冗余前导/尾随竖线） */
-#action-bar .ab-scroll .abtn:not(.hidden) ~ .abtn:not(.hidden)::before,
-#action-bar .ab-scroll .ab-btn:not(.hidden) ~ .ab-btn:not(.hidden)::before {
-  content: '';
-  display: block;
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 1px;
-  height: 14px;
-  transform: translateY(-50%);
-  background: rgba(96, 128, 180, 0.26);
-  opacity: 1;
-  pointer-events: none;
-}
-
 body.stage-infant #action-bar .ab-scroll .abtn[data-act="talk"]::before {
   display: none;
 }
@@ -1117,10 +1124,11 @@ body.stage-infant #action-bar .ab-scroll .abtn[data-act="talk"]::before {
 
 #action-bar .ab-scroll .abtn:hover:not(:disabled),
 #action-bar .ab-scroll .ab-btn:hover:not(:disabled) {
-  background: rgba(22, 88, 235, 0.09);
   color: var(--pr-sapphire);
   clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
   transform: none;
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 #action-bar .ab-scroll .abtn:hover:not(:disabled)::before,
@@ -1239,13 +1247,16 @@ body.stage-infant #action-bar .ab-scroll .abtn[data-act="talk"]::before {
 /* 1.7 场景切面冰棱热点 (#hotspots .hotspot) */
 #hotspots .hotspot,
 #hotspots .hotspot.vignette-spot {
-  border: none !important;
   padding: 7px 18px 7px 14px !important;
   background: var(--pr-glass-plate) !important;
   color: var(--pr-ink) !important;
-  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%) !important;
-  box-shadow: inset 0 0 0 1px rgba(45, 92, 186, 0.34) !important;
   filter: drop-shadow(0 8px 18px rgba(14, 43, 120, 0.16));
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  box-shadow: none;
 }
 
 #hotspots .hotspot:hover,
@@ -1253,6 +1264,7 @@ body.stage-infant #action-bar .ab-scroll .abtn[data-act="talk"]::before {
   background: var(--pr-sapphire-prism) !important;
   color: #FFFFFF !important;
   box-shadow: none !important;
+  border-color: rgba(176, 223, 255, 0.74) !important;
 }
 
 #hotspots .hotspot:hover .hs-icon,
@@ -1265,8 +1277,8 @@ body.stage-infant #action-bar .ab-scroll .abtn[data-act="talk"]::before {
     linear-gradient(90deg, #0E8A64 0%, #169B7B 46%, var(--pr-sapphire) 100%) top / 100% 2px no-repeat,
     linear-gradient(158deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 250, 251, 0.93) 58%, rgba(230, 243, 255, 0.92) 100%) !important;
   color: var(--pr-ink) !important;
-  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%) !important;
-  box-shadow: inset 0 -1px 0 rgba(14, 138, 100, 0.28), inset 1px 0 0 rgba(14, 138, 100, 0.22), inset -1px 0 0 rgba(22, 88, 235, 0.26) !important;
+  border-color: rgba(14, 138, 100, 0.40) !important;
+  box-shadow: none !important;
 }
 
 #hotspots .hotspot.shop-spot::before {
@@ -1568,8 +1580,6 @@ body section#vn-prefs-modal.overlay .vn-modal-head .modal-close-x,
 .rh-overlay .modal-close-x {
   width: 34px;
   height: 34px;
-  border: none;
-  background: transparent;
   box-shadow: none;
   color: var(--pr-ink-muted);
   font-size: 21px;
@@ -1579,6 +1589,12 @@ body section#vn-prefs-modal.overlay .vn-modal-head .modal-close-x,
   align-items: center;
   justify-content: center;
   transition: background 0.16s ease, color 0.16s ease;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: transparent;
 }
 
 #panel .modal-close-x:hover,
@@ -1598,10 +1614,10 @@ body section#vn-chapters-modal.overlay .vn-modal-head .modal-close-x:hover,
 body section#vn-prefs-modal.overlay .vn-modal-head .modal-close-x:hover,
 .rh-overlay .rh-close-x:hover,
 .rh-overlay .modal-close-x:hover {
-  border: none;
-  background: rgba(209, 52, 86, 0.08);
   color: var(--pr-crimson);
   box-shadow: none;
+  border: 1px solid rgba(184, 41, 70, 0.42);
+  background: linear-gradient(150deg, #fffafb, #ffe9ee);
 }
 
 /* 弹窗页签：极简细线 + 激活菱形蓝宝石棱镜 */
@@ -1609,13 +1625,17 @@ body section#vn-prefs-modal.overlay .vn-modal-head .modal-close-x:hover,
 #codex-tabs .ptab {
   font-family: var(--pr-serif);
   color: var(--pr-ink-muted);
-  border-bottom: 2px solid transparent;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #panel-tabs .ptab.on,
 #codex-tabs .ptab.on {
   color: var(--pr-sapphire);
-  border-bottom-color: var(--pr-sapphire);
+  border-color: var(--pr-sapphire);
 }
 
 #panel-tabs .ptab.on::before,
@@ -1740,14 +1760,17 @@ body section#vn-prefs-modal.overlay .vn-modal-head .modal-close-x:hover,
 #codex .tbtn:not(.ghost),
 #help-screen .tbtn:not(.ghost),
 .rh-overlay .rh-btn.primary {
-  border: none;
-  background: var(--pr-sapphire-prism);
   color: #FFFFFF;
   font-family: var(--pr-serif);
   letter-spacing: 0.12em;
-  clip-path: polygon(12px 0%, calc(100% - 12px) 0%, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0% 50%);
   box-shadow: none;
   filter: drop-shadow(0 6px 14px rgba(14, 43, 120, 0.24));
+  border: 1px solid rgba(170, 216, 255, 0.72);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-blue);
 }
 
 #panel .tbtn:not(.ghost):not(#set-reset):not(#btn-reset-settings):not(.danger-btn):hover:not(:disabled),
@@ -1756,6 +1779,8 @@ body section#vn-prefs-modal.overlay .vn-modal-head .modal-close-x:hover,
 #codex .tbtn:not(.ghost):hover:not(:disabled),
 .rh-overlay .rh-btn.primary:hover:not(:disabled) {
   filter: brightness(1.12) drop-shadow(0 8px 20px rgba(22, 88, 235, 0.34));
+  border-color: rgba(193, 230, 255, 0.88);
+  background: var(--ice-button-blue-hover);
 }
 
 /* 设置页「全部恢复默认」与危险操作：克制淡红/灰线幽灵按钮，绝不误套皇家蓝主 CTA */
@@ -1764,19 +1789,21 @@ body section#vn-prefs-modal.overlay .vn-modal-head .modal-close-x:hover,
 #panel .danger-btn,
 #panel .tbtn.danger-btn,
 #vn-prefs-modal #pref-reset {
-  border: 1px solid rgba(209, 52, 86, 0.34);
-  border-left: 2.5px solid rgba(209, 52, 86, 0.68);
-  background: rgba(255, 248, 250, 0.78);
   color: var(--pr-crimson-deep);
   font-family: var(--pr-sans);
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.06em;
   padding: 8px 18px;
-  clip-path: none;
   box-shadow: none;
   filter: none;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  border: 1px solid rgba(184, 41, 70, 0.42);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: linear-gradient(150deg, #fffdfd, rgba(255, 239, 244, 0.78));
 }
 
 #panel #set-reset:hover:not(:disabled),
@@ -1784,10 +1811,10 @@ body section#vn-prefs-modal.overlay .vn-modal-head .modal-close-x:hover,
 #panel .danger-btn:hover:not(:disabled),
 #panel .tbtn.danger-btn:hover:not(:disabled),
 #vn-prefs-modal #pref-reset:hover:not(:disabled) {
-  background: rgba(209, 52, 86, 0.10);
-  border-color: var(--pr-crimson);
   color: var(--pr-crimson-deep);
   filter: none;
+  border-color: var(--pr-crimson);
+  background: linear-gradient(150deg, #fffafb, #ffe6ed);
 }
 
 /* 次级幽灵按钮：干净直角 1px 闭合细边框 + 左侧冰蓝饰条（彻底修复左右斜边描边截断） */
@@ -1805,13 +1832,15 @@ body section#vn-saveload-modal.overlay .tbtn.ghost,
 body section#vn-chapters-modal.overlay .tbtn.ghost,
 body section#vn-prefs-modal.overlay .tbtn.ghost,
 .rh-overlay .rh-btn.ghost {
-  border: 1px solid rgba(45, 92, 186, 0.30);
-  border-left: 2.5px solid rgba(22, 88, 235, 0.62);
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.90), rgba(236, 244, 255, 0.78));
   color: var(--pr-ink);
-  clip-path: none;
   box-shadow: none;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 #panel .tbtn.ghost:hover:not(:disabled),
@@ -1828,11 +1857,10 @@ body section#vn-saveload-modal.overlay .tbtn.ghost:hover:not(:disabled),
 body section#vn-chapters-modal.overlay .tbtn.ghost:hover:not(:disabled),
 body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
 .rh-overlay .rh-btn.ghost:hover:not(:disabled) {
-  background: linear-gradient(135deg, rgba(226, 241, 255, 0.96), rgba(196, 224, 255, 0.88));
-  border-color: var(--pr-sapphire);
-  border-left-color: var(--pr-sapphire);
   color: var(--pr-sapphire);
   box-shadow: none;
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 /* ==================== 4. 系统诏令弹窗 (#sys-popup / #sys-overlay) ==================== */
@@ -1976,12 +2004,14 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
 }
 
 #arena-overlay .arena-stage-card {
-  border: 1px solid rgba(96, 134, 198, 0.28);
-  border-top: 2px solid var(--pr-sapphire);
   background: linear-gradient(156deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 247, 255, 0.90) 100%);
-  clip-path: polygon(14px 0%, 100% 0%, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0% 100%, 0% 14px);
   box-shadow: none;
   filter: drop-shadow(0 6px 14px rgba(14, 43, 120, 0.08));
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #arena-overlay .arena-stage-card:hover {
@@ -1991,7 +2021,7 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
 }
 
 #arena-overlay .arena-stage-card.is-boss-trial {
-  border-top-color: var(--pr-crimson);
+  border-color: var(--pr-crimson);
 }
 
 /* ==================== 7. 灵魂交谈边卷 (#ai-drawer / #ai-chat-panel / .ai-drawer) ==================== */
@@ -2109,6 +2139,10 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
     padding: 4px 7px;
     font-size: 11px;
     gap: 3px;
+    --ice-control-radius: var(--ice-button-radius);
+    border-radius: var(--ice-button-radius);
+    corner-shape: bevel;
+    clip-path: var(--ice-button-clip);
   }
 
   #battle-screen .cb-mini-bar {
@@ -2167,14 +2201,16 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
 }
 
 #battle-screen .cb-tool-btn {
-  clip-path: polygon(7px 0%, 100% 0%, calc(100% - 7px) 100%, 0% 100%);
-  border-bottom: none;
   padding: 5px 10px;
   font-size: 11.5px;
   gap: 4px;
   white-space: nowrap;
   flex-shrink: 0;
   transition: transform 0.14s var(--pr-ease), box-shadow 0.14s ease, opacity 0.14s ease;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #battle-screen .cb-tool-btn .cb-kbd {
@@ -4143,17 +4179,16 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
   display: flex;
   align-items: center;
   gap: 9px;
-  border: none;
-  border-bottom: 1px solid rgba(22, 88, 235, 0.14);
-  background: transparent;
   color: var(--pr-ink);
   text-align: left;
   cursor: pointer;
   transition: none;
-}
-
-.cb-amp-tier-blade:last-child {
-  border-bottom: none;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: transparent;
 }
 
 .cb-prism-rig.compact-multi .cb-amp-tier-blade,
@@ -4177,10 +4212,11 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
 
 .cb-amp-tier-blade:not(:disabled):not(.active):hover {
   background: rgba(22, 88, 235, 0.09);
+  border-color: var(--ice-button-hover-edge);
 }
 
 .cb-amp-tier-blade.is-tier-3:not(:disabled):not(.active) {
-  box-shadow: inset 3px 0 0 rgba(229, 192, 110, 0.72);
+  border-color: rgba(196, 150, 56, 0.68);
 }
 
 .cb-amp-tier-blade.is-tier-3:not(:disabled):not(.active):hover {
@@ -4190,6 +4226,7 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
 .cb-amp-tier-blade.active {
   background: var(--pr-sapphire-prism);
   color: #FFFFFF;
+  border-color: var(--ice-button-hover-edge);
 }
 
 .cb-amp-tier-blade.is-tier-2.active {
@@ -4202,11 +4239,8 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
   background:
     linear-gradient(96deg, transparent 56%, rgba(125, 211, 252, 0.24) 76%, rgba(247, 229, 174, 0.44) 100%),
     linear-gradient(108deg, #0B2163 0%, #1444B8 54%, #1D64DC 100%);
-  box-shadow:
-    inset 3px 0 0 #F5DC9B,
-    inset 0 1px 0 rgba(255, 243, 209, 0.52),
-    inset 0 -1px 0 rgba(255, 243, 209, 0.36);
   color: #FFFFFF;
+  border-color: rgba(196, 150, 56, 0.68);
 }
 
 .cb-amp-tier-blade.is-locked,
@@ -5252,12 +5286,15 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border-radius: 0;
-  border-bottom: 1.5px solid var(--pr-sapphire);
   font-weight: 800;
   background: rgba(22, 88, 235, 0.13);
   color: var(--pr-sapphire-deep);
   transition: none;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #battle-screen.prism-radial-active .cb-tool-btn.prism-endturn-top:hover:not(:disabled) {
@@ -5276,10 +5313,10 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
 #battle-screen.prism-radial-active .cb-tool-btn.prism-endturn-top.needs-endturn:focus-visible {
   background: var(--pr-sapphire-prism) !important;
   color: #FFFFFF !important;
-  border-bottom: 1.5px solid var(--pr-gold-pale) !important;
   box-shadow: 0 0 14px rgba(22, 88, 235, 0.44);
   transition: none !important;
   animation: prEndTurnPulse 1.4s ease-in-out infinite;
+  border: 1px solid var(--pr-gold-pale) !important;
 }
 
 #battle-screen.prism-radial-active .cb-tool-btn.prism-endturn-top.needs-endturn .cb-kbd,
@@ -5335,15 +5372,17 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
   padding: 1px 9px;
   background: rgba(22, 88, 235, 0.08);
   color: var(--pr-sapphire);
-  border: none;
-  border-left: 1px solid rgba(22, 88, 235, 0.25);
-  border-radius: 0;
   font-family: var(--pr-mono);
   font-size: 10.5px;
   font-weight: 700;
   line-height: 1.3;
   cursor: pointer;
   transition: none;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .cb-plog-toggle:hover,
@@ -5438,7 +5477,7 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
 #battle-screen #cb-av-rail,
 #battle-screen #cb-av-rail * {
   box-sizing: border-box;
-  border-radius: 0 !important;
+  border-radius: var(--ice-control-radius, 0px) !important;
 }
 
 #app #battle-screen #cb-av-rail.hidden,
@@ -5871,8 +5910,6 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
   margin-top: 9px;
   padding: 0 11px;
   flex-shrink: 0;
-  border: none;
-  border-bottom: 1.5px solid var(--pr-sapphire);
   background: linear-gradient(154deg, rgba(255, 255, 255, 0.97) 0%, rgba(235, 244, 255, 0.94) 100%);
   color: var(--pr-sapphire-deep);
   font-family: var(--pr-serif);
@@ -5881,17 +5918,21 @@ body section#vn-prefs-modal.overlay .tbtn.ghost:hover:not(:disabled),
   letter-spacing: 0.08em;
   white-space: nowrap;
   cursor: pointer;
-  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   filter: drop-shadow(0 2px 6px rgba(14, 43, 120, 0.16));
   transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s var(--pr-ease);
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #app #battle-screen.is-3d-stage #cb-av-rail .cb-av-cam-reset:hover,
 #battle-screen.is-3d-stage #cb-av-rail .cb-av-cam-reset:hover {
   background: var(--pr-sapphire-prism);
   color: #FFFFFF;
-  border-bottom-color: var(--pr-gold-pale);
   transform: translateY(-1px);
+  border-color: var(--pr-gold-pale);
 }
 
 #app #battle-screen.is-3d-stage #cb-av-rail .cb-av-cam-reset:focus-visible,

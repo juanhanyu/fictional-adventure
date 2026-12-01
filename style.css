@@ -4,6 +4,33 @@
    核心材质：暖雪瓷白 (#FAFBFD) + 深靛温墨 (#1B2333) + 冰岩银灰 (#526078) + 深海蓝宝 (#1C4CB8 → #0E2B78)
    ========================================================================= */
 
+/* Snow porcelain controls share a fine perimeter and a diagonal reflection. */
+:root {
+  --ice-button-edge: rgba(69, 115, 186, 0.36);
+  --ice-button-hover-edge: rgba(29, 89, 198, 0.62);
+  --ice-button-glass: linear-gradient(150deg, rgba(255, 255, 255, 0.94), rgba(235, 245, 255, 0.82));
+  --ice-button-sheen: linear-gradient(130deg, rgba(255, 255, 255, 0.98) 12%, rgba(209, 235, 255, 0.93) 57%, rgba(246, 252, 255, 0.97));
+  --ice-button-blue: linear-gradient(135deg, rgba(173, 220, 255, 0.42), transparent 46%), linear-gradient(160deg, #2459d3, #11398f);
+  --ice-button-blue-hover: linear-gradient(135deg, rgba(203, 238, 255, 0.48), transparent 51%), linear-gradient(160deg, #255fdc, #143c9c);
+  --ice-button-radius: 0;
+  --ice-button-clip: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+}
+
+/* The prism reset can read a bevel radius without passing it to child elements. */
+@property --ice-control-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* The native bevel draws the border continuously around each facet. */
+@supports (corner-shape: bevel) {
+  :root {
+    --ice-button-radius: 6px;
+    --ice-button-clip: none;
+  }
+}
+
 :root {
   --ink: #1B2333;
   --ink-soft: #323D52;
@@ -310,15 +337,18 @@ a,
 }
 
 .tbtn.ghost {
-  background: transparent;
-  border: 1px solid rgba(27, 35, 51, 0.18);
-  border-radius: 2px;
   color: #1B2333;
   min-width: 104px;
   font-size: 13px;
   font-weight: 600;
   padding: 8px 16px;
   box-shadow: none;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1066,22 +1096,24 @@ body.roam #text-box.dialog-hidden {
   align-items: center;
   gap: 5px;
   padding: 3px 8px;
-  border-radius: 0;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
   color: #526078;
   background: transparent;
-  border: none;
-  border-bottom: 1px solid rgba(27, 35, 51, 0.18);
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .tb-backlog-btn:hover {
     color: #1C4CB8;
-    border-bottom-color: #1C4CB8;
     background: rgba(28, 76, 184, 0.05);
+    border-color: #1C4CB8;
   }
 }
 
@@ -1848,29 +1880,31 @@ body.roam #game-screen:has(#text-box:not(.dialog-hidden)) #action-bar {
 
 .ptab {
   padding: 10px 2px 9px;
-  border-radius: 0;
   font-size: 13px;
   font-weight: 600;
   color: #526078;
   background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
   transition: border-color 0.15s ease, color 0.15s ease;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .ptab:hover {
-    border-bottom-color: rgba(27, 35, 51, 0.24);
     color: #1B2333;
     background: transparent;
+    border-color: rgba(27, 35, 51, 0.24);
   }
 }
 
 .ptab.on {
   background: transparent;
-  border-bottom-color: #1C4CB8;
   color: #1C4CB8;
   font-weight: 800;
+  border-color: #1C4CB8;
 }
 
 #panel-body {
@@ -2339,9 +2373,6 @@ body.roam.roam-dialog #hotspots .hotspot {
   max-width: 240px;
   padding: 6px 13px 6px 11px;
   background: rgba(250, 251, 253, 0.90);
-  border: 1px solid rgba(27, 35, 51, 0.16);
-  border-top: 1px solid rgba(28, 76, 184, 0.36);
-  border-radius: 2px;
   color: #1B2333;
   font-size: 12.5px;
   font-weight: 600;
@@ -2354,6 +2385,11 @@ body.roam.roam-dialog #hotspots .hotspot {
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   animation: fadeIn 0.28s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 .hotspot::before {
   content: '';
@@ -2392,12 +2428,14 @@ body.roam.roam-dialog #hotspots .hotspot {
 }
 .hotspot .hs-icon { display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: #1C4CB8; margin-bottom: 0; flex-shrink: 0; }
 .hotspot .hs-cost { display: inline-flex; font-size: 11.5px; font-weight: 700; color: #526078; margin-top: 0; margin-left: 2px; }
-.hotspot.egg { border-top-color: #0A8762; background: rgba(247, 253, 250, 0.92); }
+.hotspot.egg {
+  background: rgba(247, 253, 250, 0.92);
+  border-color: #0A8762;
+}
 .hotspot.egg::before { background: #0A8762; }
 .hotspot.egg .hs-icon { color: #0A8762; }
 .hotspot.shop-spot {
   border: 1px solid rgba(22, 88, 235, 0.24);
-  border-top: none;
   border-radius: 0;
   background:
     linear-gradient(90deg, #0A8762 0%, #169B7B 46%, #1658EB 100%) top / 100% 2px no-repeat,

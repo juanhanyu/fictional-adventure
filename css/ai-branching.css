@@ -67,9 +67,6 @@ body.cg-mode .causal-ripple-stack {
   gap: 6px;
   max-width: 214px;
   padding: 7px 14px;
-  border-radius: 2px;
-  border: 1px solid rgba(27, 35, 51, 0.18);
-  border-top: 1px solid #1C4CB8;
   background: rgba(250, 251, 253, 0.96);
   color: #1B2333;
   font-family: var(--serif);
@@ -81,6 +78,11 @@ body.cg-mode .causal-ripple-stack {
   -webkit-backdrop-filter: blur(12px);
   overflow: hidden;
   transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 #hotspots .hotspot.vignette-spot .hs-icon,
 .hotspot.vignette-spot .hs-icon {
@@ -127,12 +129,15 @@ body.cg-mode .causal-ripple-stack {
 }
 #hotspots .hotspot.vignette-spot.payoff-spot,
 .hotspot.vignette-spot.payoff-spot {
-  border: 1px solid rgba(196, 37, 68, 0.40);
-  border-top: 1px solid #C42544;
   background: rgba(255, 255, 255, 0.97);
   color: #1B2333;
   font-weight: 700;
   box-shadow: 0 10px 24px -10px rgba(18, 24, 34, 0.22);
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 #hotspots .hotspot.vignette-spot.payoff-spot .hs-icon,
 .hotspot.vignette-spot.payoff-spot .hs-icon {
@@ -1137,16 +1142,18 @@ body.ai-drawer-open .causal-ripple-stack {
   position: relative;
   width: 30px;
   height: 30px;
-  border-radius: 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: #1B2333;
-  background: transparent;
-  border: 1px solid rgba(27, 35, 51, 0.18);
   font-size: 16px;
   cursor: pointer;
   transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  background: var(--ice-button-glass);
 }
 .aid-icon-btn.aid-cfg-toggle {
   width: auto;
@@ -1180,9 +1187,9 @@ body.ai-drawer-open .causal-ripple-stack {
   box-shadow: 0 6px 14px -4px rgba(18, 24, 34, 0.24);
 }
 .aid-icon-btn:hover {
-  border-color: #1C4CB8;
-  background: #1C4CB8;
   color: #FFFFFF;
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 /* 共鸣通道设置折叠盒（暖雪瓷细线折页） */
@@ -1540,18 +1547,20 @@ body.ai-drawer-open .causal-ripple-stack {
   align-items: baseline;
   gap: 7px;
   padding: 8px 11px;
-  border-radius: 0;
   font-family: var(--serif);
   font-size: 12px;
   line-height: 1.48;
   text-align: left;
   cursor: pointer;
   color: #1B2333;
-  background: rgba(22, 88, 235, 0.06);
-  border: none;
-  border-left: 2px solid rgba(22, 88, 235, 0.34);
   box-shadow: none;
-  transition: background 0.16s ease, color 0.16s ease, border-left-color 0.16s ease, transform 0.14s ease;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 .aid-starter-chip::before {
   content: '◇';
@@ -1562,10 +1571,10 @@ body.ai-drawer-open .causal-ripple-stack {
   transition: transform 0.16s ease, color 0.16s ease;
 }
 .aid-starter-chip:hover {
-  background: rgba(22, 88, 235, 0.13);
-  border-left-color: #1658EB;
   color: #0E2B78;
   transform: translateX(2px);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 .aid-starter-chip:hover::before {
   color: #0E2B78;
@@ -1693,15 +1702,18 @@ body.ai-drawer-open .causal-ripple-stack {
   justify-content: center;
   gap: 5px;
   padding: 7px 14px;
-  border-radius: 2px;
   font-family: var(--serif);
   font-size: 12.5px;
   letter-spacing: 0.04em;
   color: #1B2333;
-  border: 1px solid rgba(27, 35, 51, 0.18);
-  background: #FFFFFF;
   cursor: pointer;
   transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 .aid-btn:hover:not(:disabled) {
   border-color: #1C4CB8;
@@ -1715,18 +1727,18 @@ body.ai-drawer-open .causal-ripple-stack {
 /* 唯一刻面皇家蓝宝石发送主按钮（中性偏移阴影） */
 .aid-btn.primary {
   flex: 1;
-  background: linear-gradient(135deg, #2154C8 0%, #1C4CB8 48%, #0E2B78 100%);
   border-color: #0E2B78;
   color: #FFFFFF;
   font-weight: 700;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px -6px rgba(18, 24, 34, 0.24);
+  background: var(--ice-button-blue);
 }
 .aid-btn.primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #1A48B4 0%, #153D99 52%, #0B2366 100%);
   border-color: #0E2B78;
   color: #FFFFFF;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 8px 18px -6px rgba(18, 24, 34, 0.30);
   transform: translateY(-1px);
+  background: var(--ice-button-blue-hover);
 }
 /* 绯红收束剧情主按钮（中性偏移阴影） */
 .aid-btn.gold {
@@ -1745,14 +1757,19 @@ body.ai-drawer-open .causal-ripple-stack {
 }
 /* 暖雪瓷次级按钮 */
 .aid-btn.ghost {
-  background: #FAFBFD;
   border-color: rgba(27, 35, 51, 0.16);
   color: #37445C;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 .aid-btn.ghost:hover:not(:disabled) {
-  background: #F4F7FC;
-  border-color: #1C4CB8;
   color: #1C4CB8;
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 /* ==================== 4. 桌面端抽屉避让 + 移动端、横屏与触控适配 ==================== */
@@ -1863,9 +1880,20 @@ body.ai-drawer-open .causal-ripple-stack {
   .aid-icon-btn {
     min-width: 44px;
     height: 44px;
+    border: 1px solid var(--ice-button-edge);
+    --ice-control-radius: var(--ice-button-radius);
+    border-radius: var(--ice-button-radius);
+    corner-shape: bevel;
+    background: var(--ice-button-glass);
   }
   .aid-btn {
     min-height: 42px;
+    border: 1px solid var(--ice-button-edge);
+    --ice-control-radius: var(--ice-button-radius);
+    border-radius: var(--ice-button-radius);
+    corner-shape: bevel;
+    clip-path: var(--ice-button-clip);
+    background: var(--ice-button-glass);
   }
   body.ai-drawer-open .causal-ripple-stack {
     right: 12px;
@@ -1877,6 +1905,11 @@ body.ai-drawer-open .causal-ripple-stack {
   .aid-icon-btn {
     min-width: 44px;
     min-height: 44px;
+    border: 1px solid var(--ice-button-edge);
+    --ice-control-radius: var(--ice-button-radius);
+    border-radius: var(--ice-button-radius);
+    corner-shape: bevel;
+    background: var(--ice-button-glass);
   }
   .aid-btn,
   .aid-starter-chip,
@@ -2561,13 +2594,15 @@ body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard.
 #app #panel #panel-body .relics-dashboard .rel-act-btn,
 body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard .rel-mini-btn,
 body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard .rel-act-btn {
-  border-radius: 0;
-  border: none;
-  border-bottom: 1.5px solid rgba(28, 76, 184, 0.34);
   background: rgba(28, 76, 184, 0.075);
   color: #1C4CB8;
   font-weight: 700;
   padding: 2px 9px;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2575,26 +2610,25 @@ body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard 
   #app #panel #panel-body .relics-dashboard .rel-act-btn:hover,
   body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard .rel-mini-btn:hover,
   body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard .rel-act-btn:hover {
-    border-bottom-color: #1C4CB8;
     background: #1C4CB8;
     color: #FFFFFF;
+    border-color: #1C4CB8;
   }
 }
 
 #app #panel #panel-body .relics-dashboard .rel-act-btn.on,
 body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard .rel-act-btn.on {
-  border: none;
-  border-bottom: 1.5px solid #0E2B78;
   background: #1C4CB8;
   color: #FFFFFF;
+  border: 1px solid #0E2B78;
 }
 
 @media (hover: hover) and (pointer: fine) {
   #app #panel #panel-body .relics-dashboard .rel-act-btn.on:hover,
   body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard .rel-act-btn.on:hover {
-    border-bottom-color: #9E1B36;
     background: #C42544;
     color: #FFFFFF;
+    border-color: #9E1B36;
   }
 }
 
@@ -2950,15 +2984,17 @@ body section#rumor-overlay.overlay .end-card.rumor-card .roc-go-btn {
   align-items: center;
   gap: 3px;
   padding: 5px 2px;
-  border-radius: 0;
   background: transparent;
-  border: none;
-  border-bottom: 1px solid rgba(28, 76, 184, 0.36);
   color: #1C4CB8;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.05em;
   box-shadow: none;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 body section#rumor-overlay.overlay .end-card.rumor-card .roc-go-btn::after {
@@ -2971,11 +3007,10 @@ body section#rumor-overlay.overlay .end-card.rumor-card .roc-go-btn::after {
 @media (hover: hover) and (pointer: fine) {
   body section#rumor-overlay.overlay .end-card.rumor-card .roc-go-btn:hover:not(:disabled) {
     background: transparent;
-    border: none;
-    border-bottom: 1px solid #0E2B78;
     color: #0E2B78;
     box-shadow: none;
     transform: none;
+    border: 1px solid #0E2B78;
   }
 
   body section#rumor-overlay.overlay .end-card.rumor-card .roc-go-btn:hover:not(:disabled)::after {

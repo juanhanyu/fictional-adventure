@@ -12,18 +12,19 @@
   height: 20px;
   padding: 0 8px 0 6px;
   margin-right: 2px;
-  border: none;
-  border-right: 1px solid rgba(22, 88, 235, 0.22);
-  border-bottom: 1.5px solid transparent;
-  border-radius: 0;
-  background: transparent;
   color: #1e3a6e;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   line-height: 1;
   cursor: pointer;
-  transition: color 0.16s ease, border-bottom-color 0.16s ease, background-color 0.16s ease;
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 #app section#game-screen #text-box .vn-read-controls #btn-vn-voice-replay svg {
@@ -34,14 +35,14 @@
 
 #app section#game-screen #text-box .vn-read-controls #btn-vn-voice-replay:hover {
   color: #1658eb;
-  border-bottom-color: #1658eb;
   background: rgba(22, 88, 235, 0.06);
+  border-color: #1658eb;
 }
 
 #app section#game-screen #text-box .vn-read-controls #btn-vn-voice-replay.is-playing {
   color: #1658eb;
-  border-bottom-color: #38bdf8;
   background: rgba(56, 189, 248, 0.11);
+  border-color: #38bdf8;
 }
 
 #app section#game-screen #text-box .vn-read-controls #btn-vn-voice-replay.is-unavailable {
@@ -61,17 +62,19 @@ body section#vn-backlog-modal.overlay .vb-voice-btn {
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border: none;
-  border-left: 2px solid rgba(22, 88, 235, 0.45);
-  border-radius: 0;
-  background: rgba(22, 88, 235, 0.06);
   color: #1658eb;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
   line-height: 1.4;
   cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease, border-left-color 0.16s ease;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 body section#vn-backlog-modal.overlay .vb-voice-btn svg {
@@ -83,14 +86,14 @@ body section#vn-backlog-modal.overlay .vb-voice-btn svg {
 body section#vn-backlog-modal.overlay .vb-voice-btn:hover,
 body section#vn-backlog-modal.overlay .vb-voice-btn:focus-visible {
   background: rgba(22, 88, 235, 0.13);
-  border-left-color: #1658eb;
   color: #0e3eb3;
+  border-color: #1658eb;
 }
 
 body section#vn-backlog-modal.overlay .vb-voice-btn.is-playing {
   background: rgba(56, 189, 248, 0.18);
-  border-left-color: #38bdf8;
   color: #0b41c2;
+  border-color: #38bdf8;
 }
 
 /* ---------- 3. 标题页设置区：无框语音开关与纵向节奏覆盖 ---------- */
@@ -125,16 +128,18 @@ body section#vn-backlog-modal.overlay .vb-voice-btn.is-playing {
   width: 100%;
   min-height: 32px;
   padding: 0 4px;
-  border: none;
-  border-bottom: 1px solid rgba(22, 88, 235, 0.24);
-  border-radius: 0;
-  background: transparent;
   color: #1b2333;
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: 0.05em;
   cursor: pointer;
-  transition: color 0.18s ease, border-bottom-color 0.18s ease, background-color 0.18s ease;
+  transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 #title-screen #v3-set-voice-toggle .v3-sw-val {
@@ -144,13 +149,13 @@ body section#vn-backlog-modal.overlay .vb-voice-btn.is-playing {
 #title-screen #v3-set-voice-toggle:hover,
 #title-screen #v3-set-voice-toggle:focus-visible {
   color: #1658eb;
-  border-bottom-color: #1658eb;
   background: rgba(22, 88, 235, 0.04);
+  border-color: #1658eb;
 }
 
 #title-screen #v3-set-voice-toggle.is-off {
   color: #64748b;
-  border-bottom-color: rgba(100, 116, 139, 0.26);
+  border-color: rgba(100, 116, 139, 0.26);
 }
 
 #title-screen #v3-set-voice-toggle .v3-voice-dot {

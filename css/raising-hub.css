@@ -1097,23 +1097,16 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 .rh-btn.primary {
   min-height: 42px;
   padding: 10px 28px;
-  border-radius: 0;
-  border: none;
-  background: linear-gradient(135deg, #255be0 0%, var(--rh-sapphire) 48%, var(--rh-sapphire-deep) 100%);
   color: var(--rh-paper-pure);
   font-weight: 700;
   letter-spacing: 0.08em;
-  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
   filter: drop-shadow(0 6px 14px rgba(18, 24, 34, 0.2));
-}
-
-.rh-btn.primary::before {
-  content: '';
-  position: absolute;
-  inset: 1px 9px auto 9px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent 0%, rgba(190, 228, 255, 0.72) 50%, transparent 100%);
-  pointer-events: none;
+  border: 1px solid rgba(170, 216, 255, 0.72);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-blue);
 }
 
 .rh-btn.primary:hover:not(:disabled) {
@@ -1131,18 +1124,15 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 #rh-sched-run:disabled {
   background: linear-gradient(135deg, rgba(224, 235, 249, 0.94) 0%, rgba(206, 222, 244, 0.92) 100%);
   color: #4a5d7a;
-  border: none;
-  border-radius: 0;
-  clip-path: polygon(12px 0%, calc(100% - 12px) 0%, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0% 50%);
   opacity: 1;
   filter: none;
-  box-shadow: inset 0 0 0 1px rgba(28, 76, 184, 0.20);
   cursor: not-allowed;
-}
-
-.rh-btn.primary:disabled::before,
-#rh-sched-run:disabled::before {
-  display: none;
+  border: 1px solid rgba(28, 76, 184, 0.20);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  box-shadow: none;
 }
 
 /* 次级按钮：无框细线排印 */
@@ -1150,48 +1140,56 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 #map-overlay.rh-visual-map-active .modal-foot .tbtn {
   min-height: 38px;
   padding: 7px 14px;
-  border: none;
-  border-bottom: 1px solid var(--rh-hairline-strong);
-  border-radius: 0;
-  background: transparent;
-  background-image: none;
   box-shadow: none;
   color: var(--rh-ink-body);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.05em;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 .rh-btn.ghost:hover:not(:disabled),
 #map-overlay.rh-visual-map-active .modal-foot .tbtn:hover:not(:disabled) {
-  background: var(--rh-sapphire-wash);
-  border-bottom-color: var(--rh-sapphire);
   color: var(--rh-sapphire);
   transform: none;
   box-shadow: none;
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 .rh-btn.soft {
-  border-bottom: 1px solid rgba(28, 76, 184, 0.36);
   color: var(--rh-sapphire);
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 .rh-btn.soft:hover:not(:disabled) {
-  background: var(--rh-sapphire-wash);
-  border-bottom-color: var(--rh-sapphire);
   color: var(--rh-sapphire-deep);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 /* 铺面 / 赠礼行内无框菱形细线操作：◆ 购入 / ◆ 致赠此物 */
 .rh-btn.rh-btn-buy {
   background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--rh-hairline-strong);
-  border-radius: 0;
   color: var(--rh-ink);
   padding: 5px 10px 6px;
   gap: 6px;
   font-weight: 700;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .rh-btn.rh-btn-buy::before {
@@ -1207,8 +1205,8 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 
 .rh-btn.rh-btn-buy:hover:not(:disabled) {
   background: var(--rh-sapphire-wash);
-  border-bottom-color: var(--rh-sapphire);
   color: var(--rh-sapphire);
+  border-color: var(--rh-sapphire);
 }
 
 .rh-btn.rh-btn-buy:hover:not(:disabled)::before {
@@ -1216,10 +1214,10 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 }
 
 .rh-btn.rh-btn-buy:disabled {
-  border-bottom-color: var(--rh-hairline);
   color: var(--rh-stone-ink);
   opacity: 0.65;
   cursor: not-allowed;
+  border-color: var(--rh-hairline);
 }
 
 .rh-btn.rh-btn-buy:disabled::before {
@@ -1567,10 +1565,7 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   position: relative;
   min-height: 28px;
   padding: 3px 9px 4px;
-  border-radius: 0;
   background: transparent;
-  border: none;
-  border-bottom: 1px solid rgba(28, 76, 184, 0.24);
   color: var(--rh-ink-body);
   font-family: var(--rh-serif);
   font-size: 12.5px;
@@ -1578,6 +1573,11 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   letter-spacing: 0.04em;
   cursor: pointer;
   transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .rh-preset-btn + .rh-preset-btn::before {
@@ -1586,8 +1586,8 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 
 .rh-preset-btn:hover {
   background: rgba(22, 88, 235, 0.07);
-  border-bottom-color: #1658eb;
   color: #1658eb;
+  border-color: #1658eb;
 }
 
 .rh-preset-btn:active {
@@ -1649,7 +1649,6 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 .rh-slot-card {
   position: relative;
   padding: 10px 13px;
-  border-radius: 2px;
   background: rgba(255, 255, 255, 0.62);
   border: 1px dashed var(--rh-hairline-strong);
   cursor: pointer;
@@ -1658,6 +1657,10 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   gap: 6px;
   min-height: 86px;
   transition: border-color 0.18s ease, background 0.18s ease;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .rh-slot-card:hover {
@@ -1674,7 +1677,6 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 .rh-slot-card.is-active {
   border-style: solid;
   border-color: var(--rh-sapphire);
-  border-top: 2px solid var(--rh-sapphire);
   background: #f5f8ff;
 }
 
@@ -1727,13 +1729,16 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   color: var(--rh-crimson);
   padding: 1px 4px;
   background: transparent;
-  border: none;
-  border-bottom: 1px solid transparent;
   cursor: pointer;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .rh-slot-clear:hover {
-  border-bottom-color: var(--rh-crimson);
+  border-color: var(--rh-crimson);
 }
 
 .rh-slot-name {
@@ -1826,26 +1831,31 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   min-height: 36px;
   padding: 6px 14px 8px;
   margin-bottom: -1px;
-  border-radius: 0;
   background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
   color: var(--rh-stone-ink);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.04em;
   cursor: pointer;
   transition: color 0.18s ease, border-color 0.18s ease;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .rh-cat-tab:hover {
   color: var(--rh-ink);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 .rh-cat-tab.on {
   color: var(--rh-sapphire);
   font-weight: 700;
-  border-bottom-color: var(--rh-sapphire);
+  border-color: var(--rh-sapphire);
+  background: var(--ice-button-sheen);
 }
 
 .rh-cat-tab.on::before {
@@ -1867,37 +1877,23 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 .rh-act-card {
   position: relative;
   padding: 10px 6px 11px;
-  border-radius: 0;
-  background: transparent;
-  border: none;
-  border-top: 1px solid var(--rh-hairline);
   text-align: left;
   display: flex;
   flex-direction: column;
   gap: 6px;
   cursor: pointer;
   transition: background 0.18s ease;
-}
-
-.rh-act-card::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: 0;
-  right: 0;
-  height: 1.5px;
-  background: var(--rh-sapphire);
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 0.24s var(--rh-ease);
+  border: 1px solid rgba(75, 111, 162, 0.20);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: rgba(255, 255, 255, 0.36);
 }
 
 .rh-act-card:hover {
-  background: rgba(28, 76, 184, 0.032);
-}
-
-.rh-act-card:hover::before {
-  transform: scaleX(1);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 .rh-act-top {
@@ -2587,26 +2583,31 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   min-height: 40px;
   padding: 8px 14px;
   margin-bottom: -1px;
-  border-radius: 0;
   background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
   color: var(--rh-stone-ink);
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
   cursor: pointer;
   transition: color 0.18s ease, border-color 0.18s ease;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .rh-subtab:hover {
   color: var(--rh-ink);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 .rh-subtab.on {
   color: var(--rh-sapphire);
   font-weight: 700;
-  border-bottom-color: var(--rh-sapphire);
+  border-color: var(--rh-sapphire);
+  background: var(--ice-button-sheen);
 }
 
 .rh-subtab.on::before {
@@ -2648,28 +2649,8 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   transition: background 0.2s var(--rh-ease);
 }
 
-.rh-shop-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  background: var(--rh-sapphire);
-  opacity: 0;
-  transform: scaleY(0.45);
-  transform-origin: center;
-  transition: opacity 0.2s var(--rh-ease), transform 0.22s var(--rh-ease);
-  pointer-events: none;
-}
-
 .rh-shop-card:hover {
   background: rgba(28, 76, 184, 0.04);
-}
-
-.rh-shop-card:hover::before {
-  opacity: 1;
-  transform: scaleY(1);
 }
 
 .rh-sc-top {
@@ -2952,22 +2933,25 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   gap: 9px;
   min-height: 46px;
   padding: 5px 10px 7px 4px;
-  border-radius: 0;
   background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
   text-align: left;
   cursor: pointer;
   transition: border-color 0.18s ease, background 0.18s ease;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .rh-gift-char:hover {
-  background: var(--rh-sapphire-wash);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 .rh-gift-char.on {
-  border-bottom-color: var(--rh-sapphire);
-  background: var(--rh-sapphire-wash);
+  border-color: var(--rh-sapphire);
+  background: var(--ice-button-sheen);
 }
 
 .rh-gift-char.is-done {
@@ -3184,15 +3168,17 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   width: 100%;
   height: 100%;
   padding: 14px 6px 15px;
-  border-radius: 0;
   background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--rh-hairline);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   text-align: left;
   transition: background 0.18s ease, border-color 0.18s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .rmc-inner {
@@ -3209,7 +3195,7 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 
 .rh-mail-card.is-open:hover {
   background: rgba(28, 76, 184, 0.035);
-  border-bottom-color: var(--rh-sapphire);
+  border-color: var(--rh-sapphire);
 }
 
 .rh-mail-card.is-unread {
@@ -3811,6 +3797,10 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
     min-height: 68px;
     padding: 8px 12px;
     gap: 5px;
+    --ice-control-radius: var(--ice-button-radius);
+    border-radius: var(--ice-button-radius);
+    corner-shape: bevel;
+    clip-path: var(--ice-button-clip);
   }
 
   .rh-cat-tabs {
@@ -3830,6 +3820,12 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   .rh-act-card {
     padding: 8px 4px 9px;
     gap: 5px;
+    border: 1px solid rgba(75, 111, 162, 0.20);
+    --ice-control-radius: var(--ice-button-radius);
+    border-radius: var(--ice-button-radius);
+    corner-shape: bevel;
+    clip-path: var(--ice-button-clip);
+    background: rgba(255, 255, 255, 0.36);
   }
 
   .rh-act-desc {
@@ -4262,6 +4258,10 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
     min-height: 54px;
     padding: 7px 10px;
     gap: 4px;
+    --ice-control-radius: var(--ice-button-radius);
+    border-radius: var(--ice-button-radius);
+    corner-shape: bevel;
+    clip-path: var(--ice-button-clip);
   }
 
   .rh-cat-tabs {
@@ -4679,14 +4679,17 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 .rh-sick-force-btn {
   flex-shrink: 0;
   padding: 6px 12px;
-  border: 1px solid rgba(185, 43, 72, 0.45);
-  border-radius: 2px;
-  background: transparent;
   color: var(--rh-crimson);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   transition: background 0.16s ease, color 0.16s ease;
+  border: 1px solid rgba(184, 41, 70, 0.42);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: rgba(255, 247, 249, 0.82);
 }
 
 .rh-sick-force-btn:hover:not(:disabled) {
@@ -4713,38 +4716,20 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   align-items: center;
   gap: 14px;
   padding: 13px 10px;
-  border: none;
-  border-top: 1px solid var(--rh-hairline);
-  border-radius: 0;
-  background: transparent;
   text-align: left;
   cursor: pointer;
   transition: background 0.18s ease;
-}
-
-.rh-do-row:last-child {
-  border-bottom: 1px solid var(--rh-hairline);
-}
-
-.rh-do-row::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 2.5px;
-  background: var(--rh-sapphire);
-  transform: scaleY(0);
-  transform-origin: center;
-  transition: transform 0.2s var(--rh-ease);
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: transparent;
 }
 
 .rh-do-row:hover:not(:disabled) {
-  background: var(--rh-sapphire-wash);
-}
-
-.rh-do-row:hover:not(:disabled)::before {
-  transform: scaleY(1);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 .rh-do-row.is-lacking-st,

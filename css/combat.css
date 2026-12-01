@@ -486,9 +486,6 @@
   justify-content: center;
   gap: 6px;
   padding: 5px 2px 6px;
-  border-radius: 0;
-  border: none;
-  border-bottom: 1.5px solid transparent;
   background: transparent;
   color: var(--cb-ink-muted);
   font-size: 12px;
@@ -497,20 +494,25 @@
   cursor: pointer;
   box-shadow: none;
   transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #arena-overlay .arena-mode-chip:hover:not(:disabled) {
-  border-bottom-color: rgba(28, 76, 184, 0.42);
   color: var(--cb-ink);
   background: transparent;
+  border-color: rgba(28, 76, 184, 0.42);
 }
 
 #arena-overlay .arena-mode-chip.active {
-  border-bottom-color: var(--cb-sapphire);
   background: transparent;
   color: var(--cb-sapphire);
   font-weight: 700;
   box-shadow: none;
+  border-color: var(--cb-sapphire);
 }
 
 #arena-overlay .arena-mode-chip.active::before {
@@ -524,16 +526,16 @@
 
 #arena-overlay .arena-mode-chip.active:hover:not(:disabled) {
   color: var(--cb-sapphire-mid);
-  border-bottom-color: var(--cb-sapphire-mid);
+  border-color: var(--cb-sapphire-mid);
 }
 
 #arena-overlay .arena-mode-chip:disabled {
   opacity: 0.9;
   cursor: not-allowed;
   background: transparent;
-  border-bottom: 1px dashed rgba(27, 35, 51, 0.2);
   color: #526078;
   box-shadow: none;
+  border: 1px dashed rgba(27, 35, 51, 0.2);
 }
 
 @media (min-width: 1100px) {
@@ -675,20 +677,22 @@
 #arena-overlay .arena-loadout-bar .arena-mode-chip,
 #arena-overlay #am-open-loadout {
   padding: 4px 12px;
-  border: none;
-  border-bottom: 1.5px solid rgba(22, 88, 235, 0.42);
-  border-radius: 0;
-  background: rgba(22, 88, 235, 0.06);
   color: #1658EB;
   font-weight: 700;
   box-shadow: none;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 #arena-overlay .arena-loadout-bar .arena-mode-chip:hover:not(:disabled),
 #arena-overlay #am-open-loadout:hover:not(:disabled) {
-  border-bottom-color: #1658EB;
   color: #0E2B78;
-  background: rgba(22, 88, 235, 0.13);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 /* 九幕试炼 3×3 建筑细线图版（1440×900 与 1280×720 全九幕零裁切） */
@@ -710,20 +714,22 @@
   text-align: left;
   min-height: 162px;
   padding: 8px 11px 7px;
-  border-radius: 0;
   background: #FFFFFF;
-  border: 1px solid var(--cb-hairline);
-  border-top: 1.5px solid rgba(27, 35, 51, 0.26);
   box-shadow: 0 2px 10px rgba(18, 24, 34, 0.04);
   color: var(--cb-ink);
   cursor: pointer;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .arena-stage-card.is-boss-trial {
   background: linear-gradient(180deg, #FFF9FA 0%, #FFFFFF 36%);
   border-color: rgba(196, 37, 68, 0.26);
-  border-top: 2px solid var(--cb-crimson);
+  border: 1px solid var(--cb-crimson);
 }
 
 .asc-dossier-bar {
@@ -1345,36 +1351,26 @@ body.cb-battle-active #fx {
   justify-content: center;
   gap: 5px;
   padding: 5px 11px;
-  border-radius: 0;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.03em;
   cursor: pointer;
-  border: none;
-  border-bottom: 1.5px solid transparent;
   background: transparent;
   color: var(--cb-ink);
   box-shadow: none;
   transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
-}
-
-#battle-screen .cb-tool-btn + .cb-tool-btn::before {
-  content: "";
-  position: absolute;
-  left: -1px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 1px;
-  height: 14px;
-  background: var(--cb-hairline);
-  pointer-events: none;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #battle-screen .cb-tool-btn:hover:not(:disabled) {
-  border-bottom-color: var(--cb-sapphire);
   background: rgba(28, 76, 184, 0.05);
   color: var(--cb-sapphire);
   box-shadow: none;
+  border-color: var(--cb-sapphire);
 }
 
 #battle-screen .cb-tool-btn:hover:not(:disabled) .cb-kbd {
@@ -1384,11 +1380,11 @@ body.cb-battle-active #fx {
 
 #battle-screen .cb-tool-btn:disabled {
   background: transparent;
-  border-bottom: 1px dashed rgba(27, 35, 51, 0.2);
   color: #526078;
   box-shadow: none;
   opacity: 0.9;
   cursor: not-allowed;
+  border: 1px dashed rgba(27, 35, 51, 0.2);
 }
 
 #battle-screen .cb-tool-btn:disabled .cb-kbd {
@@ -1399,15 +1395,15 @@ body.cb-battle-active #fx {
 
 #battle-screen .cb-tool-btn.palace-btn {
   background: transparent;
-  border-bottom-color: rgba(28, 76, 184, 0.45);
   color: var(--cb-sapphire);
   font-weight: 700;
+  border-color: rgba(28, 76, 184, 0.45);
 }
 
 #battle-screen .cb-tool-btn.palace-btn:hover:not(:disabled) {
   background: rgba(28, 76, 184, 0.07);
-  border-bottom-color: var(--cb-sapphire);
   color: var(--cb-sapphire-mid);
+  border-color: var(--cb-sapphire);
 }
 
 #battle-screen .cb-tool-btn.palace-btn.pulse-hint {
@@ -1417,17 +1413,17 @@ body.cb-battle-active #fx {
 #battle-screen .cb-tool-btn.palace-btn.gathering,
 #battle-screen .cb-tool-btn.palace-btn:disabled {
   background: transparent;
-  border-bottom: 1px dashed rgba(27, 35, 51, 0.2);
   color: #526078;
   opacity: 0.9;
   box-shadow: none;
+  border: 1px dashed rgba(27, 35, 51, 0.2);
 }
 
 #battle-screen .cb-tool-btn.wand-btn {
   background: transparent;
-  border-bottom-color: transparent;
   color: var(--cb-sapphire-mid);
   font-weight: 700;
+  border-color: transparent;
 }
 
 #battle-screen .cb-tool-btn.wand-btn .cb-wand-art {
@@ -1447,9 +1443,9 @@ body.cb-battle-active #fx {
 
 #battle-screen .cb-tool-btn.wand-btn.active {
   background: rgba(28, 76, 184, 0.09);
-  border-bottom: 1.5px solid var(--cb-sapphire);
   color: var(--cb-sapphire-deep);
   box-shadow: none;
+  border: 1px solid var(--cb-sapphire);
 }
 
 #battle-screen .cb-tool-btn.wand-btn.active .cb-wand-art {
@@ -1464,13 +1460,15 @@ body.cb-battle-active #fx {
 
 /* 心念援护按钮：克制细线态，绝不与右下角唯一宝石主按钮争抢视觉锚点 */
 #battle-screen .cb-tool-btn.assist-btn {
-  border-radius: 0;
   background: rgba(28, 76, 184, 0.06);
-  border: none;
-  border-bottom: 1.5px solid var(--cb-sapphire);
   color: var(--cb-sapphire);
   font-weight: 700;
   box-shadow: none;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #battle-screen .cb-tool-btn.assist-btn .cb-kbd {
@@ -1481,19 +1479,19 @@ body.cb-battle-active #fx {
 
 #battle-screen .cb-tool-btn.assist-btn:hover:not(:disabled) {
   background: rgba(28, 76, 184, 0.11);
-  border-bottom-color: var(--cb-sapphire-mid);
   color: var(--cb-sapphire-deep);
   box-shadow: none;
+  border-color: var(--cb-sapphire-mid);
 }
 
 #battle-screen .cb-tool-btn.assist-btn:disabled,
 #battle-screen .cb-tool-btn.assist-btn.locked-hint {
   background: transparent;
-  border-bottom: 1px dashed rgba(27, 35, 51, 0.2);
   color: #526078;
   box-shadow: none;
   opacity: 0.9;
   cursor: not-allowed;
+  border: 1px dashed rgba(27, 35, 51, 0.2);
 }
 
 #battle-screen .cb-tool-btn.assist-btn:disabled .cb-kbd,
@@ -1505,15 +1503,15 @@ body.cb-battle-active #fx {
 
 #battle-screen .cb-tool-btn.retreat-btn {
   background: transparent;
-  border-bottom-color: transparent;
   color: var(--cb-ink-muted);
+  border-color: transparent;
 }
 
 #battle-screen .cb-tool-btn.retreat-btn:hover:not(:disabled) {
   background: rgba(196, 37, 68, 0.05);
-  border-bottom-color: var(--cb-crimson);
   color: var(--cb-crimson-deep);
   box-shadow: none;
+  border-color: var(--cb-crimson);
 }
 
 #battle-screen #cb-btn-mute,
@@ -1537,8 +1535,8 @@ body.cb-battle-active #fx {
 #battle-screen #cb-btn-mute:hover:not(:disabled),
 #battle-screen #cb-btn-prefs:hover:not(:disabled) {
   background: rgba(22, 88, 235, 0.06);
-  border-bottom-color: var(--cb-sapphire);
   color: var(--cb-sapphire);
+  border-color: var(--cb-sapphire);
 }
 
 #battle-screen #cb-btn-mute:focus-visible,
@@ -1555,8 +1553,8 @@ body.cb-battle-active #fx {
 #battle-screen #cb-btn-mute.muted,
 #battle-screen #cb-btn-mute[aria-pressed="true"] {
   background: rgba(196, 37, 68, 0.05);
-  border-bottom-color: rgba(196, 37, 68, 0.48);
   color: var(--cb-crimson-deep);
+  border-color: rgba(196, 37, 68, 0.48);
 }
 
 #battle-screen #cb-btn-mute.is-muted .ico-sound-on,
@@ -2604,9 +2602,6 @@ body.cb-battle-active #fx {
   flex-shrink: 0;
   width: 18px;
   height: 18px;
-  border-radius: 0;
-  border: none;
-  border-left: 1px solid var(--cb-hairline);
   background: rgba(27, 35, 51, 0.04);
   color: var(--cb-ink-muted);
   font-size: 10.5px;
@@ -2617,6 +2612,11 @@ body.cb-battle-active #fx {
   justify-content: center;
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .ib-info-btn:hover,
@@ -3347,10 +3347,6 @@ body.cb-battle-active #fx {
 
 .cb-oc-btn {
   padding: 4px 5px;
-  border-radius: 0;
-  border: none;
-  border-right: 1px solid var(--cb-hairline);
-  border-bottom: 1px solid var(--cb-hairline);
   background: #FFFFFF;
   color: var(--cb-ink-body);
   font-size: 11px;
@@ -3359,15 +3355,18 @@ body.cb-battle-active #fx {
   white-space: nowrap;
   cursor: pointer;
   transition: background 0.16s ease, color 0.16s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .cb-oc-btn:nth-child(2n),
 .cb-oc-btn:last-child {
-  border-right: none;
 }
 
 .cb-oc-btn:nth-last-child(-n+2) {
-  border-bottom: none;
 }
 
 .cb-oc-btn:nth-child(odd):last-child {
@@ -3485,14 +3484,16 @@ body.cb-battle-active #fx {
   justify-content: space-between;
   text-align: left;
   padding: 9px 10px 8px;
-  border-radius: 0;
   background: linear-gradient(180deg, #FFFFFF 0%, #FAFBFD 100%);
-  border: 1px solid var(--cb-hairline);
-  border-top: 1.5px solid rgba(27, 35, 51, 0.24);
   color: var(--cb-ink);
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(18, 24, 34, 0.04);
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 /* 顶部微型蓝宝石菱钻点缀（悬停/选中/破招状态显现） */
@@ -3511,29 +3512,33 @@ body.cb-battle-active #fx {
 }
 
 #b-actions .cb-skill-card.path-HAND {
-  border-top-color: #1267A8;
+  border-color: #1267A8;
 }
 
 #b-actions .cb-skill-card.path-HAND.is-guard {
-  border-top-color: #546B88;
+  border-color: #546B88;
 }
 
 #b-actions .cb-skill-card.path-REMOTE {
-  border-top-color: #1C4CB8;
+  border-color: #1C4CB8;
 }
 
 #b-actions .cb-skill-card.path-SWORD {
-  border-top-color: #143B96;
+  border-color: #143B96;
 }
 
 #b-actions .cb-skill-card.path-SWORD.is-guard {
-  border-top-color: #0E7C5B;
+  border-color: #0E7C5B;
 }
 
 #b-actions .cb-skill-card.path-INSIGHT {
   border-color: rgba(196, 37, 68, 0.3);
-  border-top: 2px solid #C42544;
   background: linear-gradient(180deg, #FFF9FA 0%, #FFFFFF 42%);
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #b-actions .cb-skill-card.path-INSIGHT::after {
@@ -3548,9 +3553,9 @@ body.cb-battle-active #fx {
 
 #b-actions .cb-skill-card.opp-glow {
   border-color: rgba(28, 76, 184, 0.44);
-  border-top: 2px solid var(--cb-sapphire);
   background: linear-gradient(180deg, #F3F7FE 0%, #FFFFFF 48%);
   box-shadow: 0 6px 16px rgba(18, 24, 34, 0.1);
+  border: 1px solid var(--cb-sapphire);
 }
 
 #b-actions .cb-skill-card.opp-glow::after,
@@ -3560,10 +3565,9 @@ body.cb-battle-active #fx {
 }
 
 #b-actions .cb-skill-card.is-armed {
-  border: 1.5px solid var(--cb-sapphire);
-  border-top: 2px solid var(--cb-sapphire);
   background: #F4F8FE;
   box-shadow: 0 8px 20px rgba(18, 24, 34, 0.14);
+  border: 1px solid var(--cb-sapphire);
 }
 
 #battle-screen .cb-skills-grid.cards-compact .cb-skill-card {
@@ -3744,10 +3748,6 @@ body.cb-battle-active #fx {
   gap: 7px;
   cursor: pointer;
   color: #FFFFFF;
-  border: none;
-  border-top: 1.5px solid rgba(186, 230, 253, 0.90);
-  border-bottom: 1.5px solid rgba(22, 88, 235, 0.72);
-  border-radius: 0;
   background:
     linear-gradient(132deg, rgba(186, 230, 253, 0.28) 0%, rgba(125, 211, 252, 0.06) 44%, transparent 46%),
     linear-gradient(162deg, #3B82F6 0%, #1658EB 54%, #1244BA 100%);
@@ -3755,6 +3755,11 @@ body.cb-battle-active #fx {
     0 8px 20px rgba(22, 88, 235, 0.22),
     inset 0 1px 0 rgba(255, 255, 255, 0.42);
   transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .cb-endturn-btn::before {
@@ -4298,9 +4303,6 @@ body.cb-battle-active #fx {
   gap: 11px;
   text-align: left;
   padding: 12px 8px;
-  border-radius: 0;
-  border: none;
-  border-bottom: 1px solid var(--cb-hairline);
   background: transparent;
   color: var(--cb-ink);
   font-size: 13px;
@@ -4308,6 +4310,11 @@ body.cb-battle-active #fx {
   cursor: pointer;
   box-shadow: none;
   transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, padding-left 0.18s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 .cp-opt-idx {
@@ -4363,10 +4370,10 @@ body.cb-battle-active #fx {
 .cp-opt-btn:hover,
 .cp-opt-btn:focus-visible {
   background: rgba(28, 76, 184, 0.05);
-  border-bottom-color: var(--cb-sapphire);
   color: var(--cb-sapphire);
   padding-left: 14px;
   box-shadow: none;
+  border-color: var(--cb-sapphire);
 }
 
 .cp-opt-btn:hover .cp-opt-idx,
@@ -4790,22 +4797,21 @@ body.cb-battle-active #fx {
   gap: 6px;
   min-width: 136px;
   padding: 10px 26px;
-  border-radius: 0;
-  background:
-    linear-gradient(132deg, rgba(186, 230, 253, 0.28) 0%, rgba(125, 211, 252, 0.06) 44%, transparent 46%),
-    linear-gradient(162deg, #3B82F6 0%, #1658EB 54%, #1244BA 100%);
-  border: none;
-  border-top: 1.5px solid rgba(186, 230, 253, 0.90);
   color: #FFFFFF;
   font-family: var(--font-serif);
   font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  clip-path: polygon(12px 0%, calc(100% - 12px) 0%, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0% 50%);
   box-shadow: none;
   filter: drop-shadow(0 8px 18px rgba(22, 88, 235, 0.24));
   cursor: pointer;
   transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease, filter 0.18s ease;
+  border: 1px solid rgba(170, 216, 255, 0.72);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-blue);
 }
 
 #cb-palace-modal .tbtn:not(.ghost)::before,
@@ -4816,40 +4822,40 @@ body.cb-battle-active #fx {
 
 #cb-palace-modal .tbtn:hover,
 #cb-result-modal .tbtn:hover {
-  background:
-    linear-gradient(132deg, rgba(217, 243, 255, 0.34) 0%, rgba(125, 211, 252, 0.08) 46%, transparent 48%),
-    linear-gradient(162deg, #4B8FF8 0%, #1E64F2 54%, #154EC9 100%);
   color: #FFFFFF;
   transform: translateY(-1px);
   filter: drop-shadow(0 10px 22px rgba(22, 88, 235, 0.32));
+  border-color: rgba(193, 230, 255, 0.88);
+  background: var(--ice-button-blue-hover);
 }
 
 #cb-palace-modal .tbtn.ghost,
 #cb-result-modal .tbtn.ghost {
   min-width: auto;
   padding: 8px 14px;
-  border-radius: 0;
-  clip-path: none;
   filter: none;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(45, 92, 186, 0.28);
-  border-left: 2.5px solid rgba(22, 88, 235, 0.56);
   color: var(--cb-ink-body);
   font-family: var(--font-sans);
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
   box-shadow: none;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 #cb-palace-modal .tbtn.ghost:hover,
 #cb-result-modal .tbtn.ghost:hover {
-  background: rgba(226, 241, 255, 0.92);
-  border-color: var(--cb-sapphire);
   color: var(--cb-sapphire);
   transform: none;
   box-shadow: none;
   filter: none;
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 /* Boss 50% 二阶段雪瓷切入转场 (.cb-phase2-banner) */
@@ -4931,28 +4937,27 @@ body.cb-battle-active #fx {
   .arena-stage-card:hover {
     transform: translateY(-2px);
     border-color: rgba(28, 76, 184, 0.42);
-    border-top: 2px solid var(--cb-sapphire);
     box-shadow: 0 12px 26px rgba(18, 24, 34, 0.1);
+    border: 1px solid var(--cb-sapphire);
   }
 
   .arena-stage-card.is-boss-trial:hover {
     border-color: rgba(196, 37, 68, 0.5);
-    border-top: 2px solid var(--cb-crimson);
     box-shadow: 0 12px 26px rgba(18, 24, 34, 0.12);
+    border: 1px solid var(--cb-crimson);
   }
 
   #b-actions .cb-skill-card:hover:not(:disabled) {
     transform: translateY(-3px);
     z-index: 12;
     border-color: rgba(28, 76, 184, 0.42);
-    border-top: 2px solid var(--cb-sapphire);
     background: #FFFFFF;
     box-shadow: 0 10px 22px rgba(18, 24, 34, 0.11);
+    border: 1px solid var(--cb-sapphire);
   }
 
   #b-actions .cb-skill-card.path-INSIGHT:hover:not(:disabled) {
-    border-color: rgba(196, 37, 68, 0.48);
-    border-top-color: var(--cb-crimson);
+    border-color: var(--cb-crimson);
   }
 
   #b-actions .cb-skill-card:hover:not(:disabled)::after {
@@ -4974,6 +4979,12 @@ body.cb-battle-active #fx {
   #cb-palace-modal .tbtn,
   #cb-result-modal .tbtn {
     min-height: 42px;
+    border: 1px solid rgba(170, 216, 255, 0.72);
+    --ice-control-radius: var(--ice-button-radius);
+    border-radius: var(--ice-button-radius);
+    corner-shape: bevel;
+    clip-path: var(--ice-button-clip);
+    background: var(--ice-button-blue);
   }
 
   #am-close.arena-close-x,
@@ -5936,6 +5947,12 @@ body.cb-battle-active #fx {
   #cb-palace-modal .tbtn,
   #cb-result-modal .tbtn {
     flex: 1;
+    border: 1px solid rgba(170, 216, 255, 0.72);
+    --ice-control-radius: var(--ice-button-radius);
+    border-radius: var(--ice-button-radius);
+    corner-shape: bevel;
+    clip-path: var(--ice-button-clip);
+    background: var(--ice-button-blue);
   }
 }
 
@@ -7043,10 +7060,13 @@ body.cb-battle-active #fx {
   width: 13px;
   height: 13px;
   font-size: 8.5px;
-  border: none;
-  border-left: 1px solid rgba(27, 35, 51, 0.16);
   background: rgba(27, 35, 51, 0.05);
   flex-shrink: 0;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #battle-screen .cb-enemy-card .cb-intent-tip {
@@ -8782,11 +8802,6 @@ body.cb-battle-active #fx {
   gap: 5px;
   height: 24px;
   padding: 0 10px 0 9px;
-  border: none;
-  border-top: 1px solid rgba(22, 88, 235, 0.26);
-  border-bottom: 1.5px solid #1658EB;
-  border-radius: 0;
-  clip-path: polygon(5px 0%, 100% 0%, calc(100% - 5px) 100%, 0% 100%);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(238, 245, 255, 0.90) 100%);
   color: #143B96;
   font-family: var(--font-sans);
@@ -8799,6 +8814,11 @@ body.cb-battle-active #fx {
   box-shadow: none;
   filter: drop-shadow(0 1px 2px rgba(14, 43, 120, 0.08));
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, filter 0.16s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
 }
 
 #battle-screen .cb-topbar #cb-btn-assist-mode::before {
@@ -8815,10 +8835,9 @@ body.cb-battle-active #fx {
 }
 
 #battle-screen .cb-topbar #cb-btn-assist-mode[data-assist-mode="relaxed"] {
-  border-top-color: rgba(14, 165, 233, 0.36);
-  border-bottom-color: #0284C7;
   background: linear-gradient(180deg, rgba(240, 250, 255, 0.96) 0%, rgba(224, 242, 254, 0.90) 100%);
   color: #0C5E8A;
+  border-color: #0284C7;
 }
 
 #battle-screen .cb-topbar #cb-btn-assist-mode[data-assist-mode="relaxed"]::before {
@@ -8826,10 +8845,9 @@ body.cb-battle-active #fx {
 }
 
 #battle-screen .cb-topbar #cb-btn-assist-mode[data-assist-mode="off"] {
-  border-top-color: rgba(82, 96, 120, 0.24);
-  border-bottom-color: rgba(82, 96, 120, 0.54);
   background: linear-gradient(180deg, rgba(248, 250, 253, 0.94) 0%, rgba(235, 240, 248, 0.88) 100%);
   color: #46556E;
+  border-color: rgba(82, 96, 120, 0.54);
 }
 
 #battle-screen .cb-topbar #cb-btn-assist-mode[data-assist-mode="off"]::before {
@@ -8837,25 +8855,22 @@ body.cb-battle-active #fx {
 }
 
 #battle-screen .cb-topbar #cb-btn-assist-mode:hover:not(:disabled) {
-  border-top-color: rgba(22, 88, 235, 0.44);
-  border-bottom-color: #1658EB;
   background: linear-gradient(180deg, #F0F7FF 0%, #DBEAFE 100%);
   color: #0C2566;
   filter: drop-shadow(0 2px 6px rgba(22, 88, 235, 0.18));
+  border-color: #1658EB;
 }
 
 #battle-screen .cb-topbar #cb-btn-assist-mode[data-assist-mode="relaxed"]:hover:not(:disabled) {
-  border-top-color: rgba(2, 132, 199, 0.52);
-  border-bottom-color: #0284C7;
   background: linear-gradient(180deg, #E0F2FE 0%, #BAE6FD 100%);
   color: #0E2B78;
+  border-color: #0284C7;
 }
 
 #battle-screen .cb-topbar #cb-btn-assist-mode[data-assist-mode="off"]:hover:not(:disabled) {
-  border-top-color: rgba(22, 88, 235, 0.34);
-  border-bottom-color: #1658EB;
   background: linear-gradient(180deg, #F5F8FD 0%, #E6EEF9 100%);
   color: #143B96;
+  border-color: #1658EB;
 }
 
 #battle-screen .cb-topbar #cb-btn-assist-mode:focus-visible {
@@ -9033,12 +9048,6 @@ body.cb-battle-active #fx {
   gap: 9px !important;
   margin: 12px 0 0 !important;
   padding: 8px 11px !important;
-  border: none;
-  border-top: 1px solid rgba(22, 88, 235, 0.16) !important;
-  border-bottom: 1px solid var(--cb-hairline-soft);
-  border-left: 2px solid rgba(56, 189, 248, 0.68);
-  border-radius: 0;
-  background: linear-gradient(90deg, rgba(236, 247, 255, 0.72) 0%, rgba(250, 252, 255, 0.42) 100%);
   color: var(--cb-ink-body) !important;
   font-family: var(--font-sans);
   font-size: 12px !important;
@@ -9047,19 +9056,25 @@ body.cb-battle-active #fx {
   cursor: pointer;
   user-select: none;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  border: 1px solid var(--ice-button-edge) !important;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 #cb-result-modal .cr-casual-row:hover {
-  background: linear-gradient(90deg, rgba(224, 242, 254, 0.86) 0%, rgba(240, 248, 255, 0.68) 100%);
-  border-left-color: #1658EB;
   color: var(--cb-ink) !important;
+  border-color: var(--ice-button-hover-edge) !important;
+  background: var(--ice-button-sheen);
 }
 
 #cb-result-modal .cr-casual-row:has(#cr-casual-checkbox:checked) {
-  background: linear-gradient(90deg, rgba(186, 230, 253, 0.34) 0%, rgba(238, 246, 255, 0.56) 100%);
   border-top-color: rgba(22, 88, 235, 0.28) !important;
-  border-left-color: #1658EB;
   color: var(--cb-sapphire-deep) !important;
+  border-color: var(--ice-button-hover-edge) !important;
+  background: var(--ice-button-sheen);
 }
 
 #cb-result-modal .cr-casual-row > span {
@@ -9098,14 +9113,12 @@ body.cb-battle-active #fx {
   line-height: 1;
   white-space: nowrap;
   flex-shrink: 0;
-  border-radius: 0;
 }
 
 /* 主 CTA：确认返回（雕刻皇家蓝宝石六角切面） */
 #cb-result-modal #cr-done {
   min-width: 124px;
   padding: 0 22px;
-  clip-path: polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%);
 }
 
 #cb-result-modal #cr-done:focus-visible {
@@ -9118,13 +9131,6 @@ body.cb-battle-active #fx {
 #cb-result-modal #cr-retry-boss {
   min-width: 132px;
   padding: 0 19px;
-  border: none;
-  border-top: 1.5px solid #38BDF8;
-  border-bottom: 1.5px solid #1658EB;
-  border-radius: 0;
-  clip-path: polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%);
-  background:
-    linear-gradient(132deg, rgba(255, 255, 255, 0.94) 0%, rgba(224, 242, 254, 0.92) 52%, rgba(191, 219, 254, 0.90) 100%);
   color: #0E2B78;
   font-family: var(--font-serif);
   font-size: 13px;
@@ -9132,16 +9138,20 @@ body.cb-battle-active #fx {
   letter-spacing: 0.06em;
   box-shadow: none;
   filter: drop-shadow(0 4px 12px rgba(22, 88, 235, 0.16));
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 #cb-result-modal #cr-retry-boss:hover {
-  background:
-    linear-gradient(132deg, #EFF6FF 0%, #BAE6FD 54%, #93C5FD 100%);
-  border-top-color: #0EA5E9;
-  border-bottom-color: #1244BA;
   color: #0C2566;
   transform: translateY(-1px);
   filter: drop-shadow(0 6px 16px rgba(22, 88, 235, 0.24));
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 #cb-result-modal #cr-retry-boss:focus-visible {
@@ -9154,12 +9164,6 @@ body.cb-battle-active #fx {
 #cb-result-modal #cr-retry {
   min-width: 112px;
   padding: 0 17px;
-  border: none;
-  border-top: 1px solid rgba(22, 88, 235, 0.26);
-  border-bottom: 1.5px solid rgba(22, 88, 235, 0.58);
-  border-radius: 0;
-  clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(241, 246, 253, 0.90) 100%);
   color: var(--cb-sapphire-mid);
   font-family: var(--font-sans);
   font-size: 12.5px;
@@ -9168,15 +9172,20 @@ body.cb-battle-active #fx {
   font-variant-numeric: tabular-nums;
   box-shadow: none;
   filter: drop-shadow(0 2px 6px rgba(18, 24, 34, 0.08));
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 #cb-result-modal #cr-retry:hover {
-  background: linear-gradient(180deg, #F0F7FF 0%, #DBEAFE 100%);
-  border-top-color: rgba(22, 88, 235, 0.44);
-  border-bottom-color: #1658EB;
   color: var(--cb-sapphire-deep);
   transform: translateY(-1px);
   filter: drop-shadow(0 4px 10px rgba(22, 88, 235, 0.16));
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 #cb-result-modal #cr-retry:focus-visible {

@@ -222,10 +222,6 @@ select:focus-visible,
   gap: 6px;
   min-height: 36px;
   padding: 4px 2px;
-  border: none;
-  border-bottom: 1px solid transparent;
-  border-radius: 0px;
-  background: transparent;
   color: #526078;
   font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 12px;
@@ -235,22 +231,30 @@ select:focus-visible,
   cursor: pointer;
   white-space: nowrap;
   transition: color 0.2s ease, border-color 0.2s ease;
+  border: 1px solid transparent;
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: transparent;
 }
 
 .indie-win-btn:hover {
   color: #1658eb;
-  border-bottom-color: rgba(22, 88, 235, 0.45);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 .indie-win-btn[aria-pressed="true"],
 body.indie-fullscreen .indie-win-btn[data-indie-act="fullscreen"] {
   color: #1658eb;
-  border-bottom-color: rgba(22, 88, 235, 0.62);
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 .indie-win-btn-danger:hover {
   color: #b82946;
-  border-bottom-color: rgba(184, 41, 70, 0.52);
+  border-color: rgba(184, 41, 70, 0.52);
 }
 
 .indie-win-glyph {
@@ -341,21 +345,24 @@ body.indie-fullscreen .indie-win-btn[data-indie-act="fullscreen"] {
   gap: 5px;
   min-height: 28px;
   padding: 4px 10px;
-  border: 1px solid rgba(22, 88, 235, 0.28);
-  border-radius: 0px;
-  background: rgba(248, 251, 255, 0.78);
   color: #1b2333;
   font-family: inherit;
   font-size: 12px;
   letter-spacing: 0.03em;
   cursor: pointer;
   transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+  border: 1px solid var(--ice-button-edge);
+  --ice-control-radius: var(--ice-button-radius);
+  border-radius: var(--ice-button-radius);
+  corner-shape: bevel;
+  clip-path: var(--ice-button-clip);
+  background: var(--ice-button-glass);
 }
 
 .indie-action-btn:hover {
-  border-color: #1658eb;
-  background: rgba(22, 88, 235, 0.09);
   color: #1658eb;
+  border-color: var(--ice-button-hover-edge);
+  background: var(--ice-button-sheen);
 }
 
 .indie-action-btn.is-active {

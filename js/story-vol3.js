@@ -147,7 +147,7 @@
       T('赶在午饭前回到公会时，柜台后的玛莎大姐看了一眼窗外的天色，又低头看了看码在桌上的狼刺与鹿角，难得愣了一下。', { bg: 'bg-img-chenglan-guild bg-town', loc: 'chenglan_guild', portraits: [] }),
       DUO(['sylvia', '渔'], ['masha', '玛莎'], 'masha', '……这就全清完了？'),
       DUO(['sylvia', '渔'], ['masha', '玛莎'], 'masha', '你的水系输出很扎实，要是想做升级评定，随时能升铁级。'),
-      DUO(['sylvia', '渔'], ['masha', '玛莎'], 'sylvia', '先不用了，铜级挺好。', { gold: 35, know: 'masha', knowD: 15 }),
+      DUO(['sylvia', '渔'], ['masha', '玛莎'], 'sylvia', '先不用了，铜级挺好。', { money: 350, know: 'masha', knowD: 15 }),
       MONO('sylvia', 'normal', '我把三十五枚银币收进母亲那个钱袋里。铜级不起眼，正适合藏身。'),
 
       T('回到霁馆时刚过正午。院门一如既往地敞着，练习场的砂地上留着新踩出来的脚印。', { bg: 'bg-img-jikan bg-room', loc: 'jikan', portraits: [] }),

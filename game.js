@@ -1628,7 +1628,7 @@ function baseState(){
     atk:1, mag:4, pdef:0, mdef:0,
     lv:1, exp:0, next:100,
     tier:0, // 0无 1初级...
-    gold:0,
+    economy:WalletEconomy.createState(),
     affinity:['ice','water'],
     skills:[], // learned pick ids + magic
     magic:{}, // id -> lv
@@ -1914,19 +1914,25 @@ function growthSeasonTick(growth){
   Growth.recompute(S);
 }
 const STACKABLE_ITEM_IDS = { cookie: 1 };
+function notifyWalletSlotsChanged(previous){
+  if(WalletEconomy.slotsUsed() !== previous) document.dispatchEvent(new CustomEvent('wallet:change'));
+}
 function addItem(it){
   if(!it) return;
+  const previousSlots = WalletEconomy.slotsUsed();
   if(it.id && !STACKABLE_ITEM_IDS[it.id]){
     const idx = S.inv.findIndex(x => x && x.id === it.id);
     if(idx >= 0){
       S.inv[idx] = Object.assign({}, S.inv[idx], it);
       if(typeof RelicsAndEvents!=='undefined'&&RelicsAndEvents.onItemAdded) RelicsAndEvents.onItemAdded(it, S);
+      notifyWalletSlotsChanged(previousSlots);
       toast(`物品更新：${it.name}`); sfx('ok');
       return;
     }
   }
   S.inv.push(it);
   if(typeof RelicsAndEvents!=='undefined'&&RelicsAndEvents.onItemAdded) RelicsAndEvents.onItemAdded(it, S);
+  notifyWalletSlotsChanged(previousSlots);
   toast(`获得物品：${it.name}`); sfx('ok');
 }
 // 使用消耗品：热饼干恢复1点体力
@@ -1935,12 +1941,14 @@ function useItem(id){
   if(idx<0) return;
   const it = S.inv[idx];
   if(it.id==='cookie'){
+    const previousSlots = WalletEconomy.slotsUsed();
     S.st = clamp(S.st + 1, 0, S.mst);
     if(Number(it.qty) > 1){
       it.qty = Number(it.qty) - 1;
     } else {
       S.inv.splice(idx,1);
     }
+    notifyWalletSlotsChanged(previousSlots);
     sfx('ok');
     updateHUD();
     openPanel('inv');
@@ -1981,9 +1989,40 @@ function setStoryCalendar(st, year, month, day=1){
 }
 
 function advanceCalendarTo(year, month, day){
+  const previousYear = S.year;
+  const previousAge = S.ageY;
   const previous = calendarDay(S.year, S.month, S.day);
-  const elapsed = setCalendarDate(S, year, month, day) - previous;
-  S.dayCount = (S.dayCount || 0) + elapsed;
+  const current = setCalendarDate(S, year, month, day);
+  S.dayCount = (S.dayCount || 0) + current - previous;
+  if(current > previous) grantQuarterlyAllowance(previousYear, previousAge, previous, current);
+}
+
+function grantQuarterlyAllowance(previousYear, previousAge, previous, current){
+  if(!WalletEconomy.beforeTurnpoint()) return;
+  const cutoff = calendarDay(...STORY_START_DATES.s_turnpoint);
+  const paid = S.economy.allowancePaid;
+  let amount = 0;
+  function credit(year, quarter, age){
+    const key = `Y${year}-Q${quarter}`;
+    if(paid[key]) return;
+    paid[key] = true;
+    amount += age <= 7 ? 1500 : age <= 11 ? 2000 : 3000;
+  }
+  for(let year = Math.max(4, previousYear); year <= Math.min(S.year, 14); year++){
+    for(let quarter = 1; quarter <= 4; quarter++){
+      // 季首均在二月生日之后，季首的年龄等于该日历年。
+      const first = calendarDay(year, SEASON_MONTH[quarter - 1], 1);
+      if(first > previous && first <= current && first < cutoff) credit(year, quarter, year);
+    }
+  }
+  if(previousAge < 4 && S.ageY === 4){
+    // 一、二月仍属于上一个日历年的冬季。
+    credit(S.year - (S.month < 3 ? 1 : 0), S.season + 1, 4);
+  }
+  if(amount){
+    WalletEconomy.earn(amount, 'quarterly_allowance');
+    toast(`收到公爵府零花钱 ${WalletEconomy.format(amount)}`);
+  }
 }
 
 // 日历比较：剧情可在到期时播放，也可补播此前未完成的章节。
@@ -2269,6 +2308,7 @@ function markStoryGateCompleted(sceneId){
 
 function migrateStorySave(raw){
   if(!raw || typeof raw!=='object') raw={};
+  WalletEconomy.migrateState(raw);
   raw.flags=Object.assign({},raw.flags||{});
   if((raw.storyGateVersion||0) < STORY_GATE_VERSION){
     const ph=raw.phase||'prologue';
@@ -2374,10 +2414,76 @@ function setAwaitingChoiceUI(on){
   const tb = $('text-box');
   if(tb) tb.classList.toggle('awaiting-choice', !!on);
 }
-function renderGoldCoinIcon(fallbackSVG, size, cls=''){
-  return `<img class="${cls}" src="assets/items/coin_gold.webp" width="${size}" height="${size}" alt="" style="object-fit:contain" onerror="this.nextElementSibling.style.removeProperty('display');this.remove()">` +
-    fallbackSVG.replace('<svg ', '<svg style="display:none" ');
+const WALLET_COIN_NAMES = { gold:'金币', silver:'银币', copper:'铜币' };
+
+function updateWalletHUD(){
+  const value = $('hud-gold-val');
+  if(!value) return;
+  const wallet = WalletEconomy;
+  const total = wallet.total();
+  const formatted = wallet.format(total);
+  value.textContent = formatted;
+  $('hud-gold').setAttribute('aria-label', `钱包，持有 ${formatted}`);
+  const denom = Object.keys(wallet.DENOMINATIONS).find(key=>total >= wallet.DENOMINATIONS[key]) || 'copper';
+  const icon = $('hud-wallet-coin');
+  const iconSrc = `assets/items/coin_${denom}.webp`;
+  if(icon.getAttribute('src') !== iconSrc) icon.setAttribute('src', iconSrc);
+  if($('hud-wallet-panel').hidden) return;
+
+  const balance = wallet.walletCopper();
+  $('hud-wallet-balance').textContent = wallet.format(balance);
+  const unlocked = wallet.isBackpackUnlocked();
+  $('hud-wallet-backpack').hidden = !unlocked;
+  if(!unlocked) return;
+
+  const bag = wallet.bagCoins();
+  for(const key of Object.keys(bag)) $('hud-wallet-bag-' + key).textContent = bag[key];
+  $('hud-wallet-bag-value').textContent = wallet.format(total - balance);
+  $('hud-wallet-slots').textContent = `${wallet.slotsUsed()}/${wallet.SLOT_CAP} 格`;
+
+  const selected = $('hud-wallet-denom').value;
+  const count = $('hud-wallet-count').valueAsNumber;
+  const valid = Number.isInteger(count) && count > 0 && count <= wallet.SLOT_CAP;
+  const cost = wallet.DENOMINATIONS[selected] * count;
+  const label = valid ? ` · ${wallet.format(cost)}` : '';
+  const toBag = $('hud-wallet-to-bag');
+  const toWallet = $('hud-wallet-to-wallet');
+  toBag.textContent = '装入背包' + label;
+  toWallet.textContent = '放回钱包' + label;
+  toBag.disabled = !valid || balance < cost || !wallet.hasRoom(count);
+  toWallet.disabled = !valid || bag[selected] < count;
 }
+
+function setWalletPanelOpen(open){
+  const panel = $('hud-wallet-panel');
+  if(!panel || panel.hidden === !open) return false;
+  panel.hidden = !open;
+  $('hud-gold').setAttribute('aria-expanded', String(open));
+  if(open) updateWalletHUD();
+  return true;
+}
+
+if($('hud-wallet-panel')){
+  $('hud-gold').addEventListener('click', ()=>setWalletPanelOpen($('hud-wallet-panel').hidden));
+  $('hud-wallet-denom').addEventListener('change', updateWalletHUD);
+  $('hud-wallet-count').addEventListener('input', updateWalletHUD);
+  for(const [id, move] of [['hud-wallet-to-bag', WalletEconomy.moveToBag], ['hud-wallet-to-wallet', WalletEconomy.moveToWallet]]){
+    $(id).addEventListener('click', ()=>{
+      if(move($('hud-wallet-denom').value, $('hud-wallet-count').valueAsNumber)) save();
+    });
+  }
+  document.addEventListener('pointerdown', event=>{
+    if(!event.target.closest?.('#hud-gold, #hud-wallet-panel')) setWalletPanelOpen(false);
+  });
+  document.addEventListener('wallet:change', ()=>{
+    updateWalletHUD();
+    const body = $('panel-body');
+    if(isOverlayVisible('panel') && body?.querySelector('.inv-gb-shell')){
+      renderGraphicalInventoryPanel(body);
+    }
+  });
+}
+
 function updateHUD(){
   syncHudChipLabels();
   syncStageChromeMode();
@@ -2386,18 +2492,7 @@ function updateHUD(){
   $('hud-name').textContent = !named ? (S.alias || '？？？') : (S.alias || '希尔维亚');
   $('hud-age').textContent = ageStr();
   $('hud-tier').textContent = tierName();
-  const goldValue = $('hud-gold-val');
-  if(goldValue){
-    const goldHud = $('hud-gold');
-    if(goldHud && !goldHud.dataset.coinArt){
-      const originalIcon = goldHud.querySelector('svg');
-      if(originalIcon){
-        goldHud.dataset.coinArt = 'true';
-        originalIcon.outerHTML = renderGoldCoinIcon(originalIcon.outerHTML, 12);
-      }
-    }
-    goldValue.textContent = S.gold;
-  } else $('hud-gold').textContent = S.gold;
+  updateWalletHUD();
   $('hud-date').textContent = dateStr();
   $('hud-tod').textContent = phaseName();
   const hpP=S.mhp?S.hp/S.mhp*100:0, mpP=S.mmp?S.mp/S.mmp*100:0, stP=S.mst?S.st/S.mst*100:0;
@@ -3457,7 +3552,9 @@ function applyLineEffects(L){
   if(L.task) doneTask(L.task);
   if(L.ach) ach(L.ach);
   if(L.item) addItem(L.item);
-  if(L.gold) S.gold = Math.max(0, (S.gold || 0) + L.gold);
+  const money = L.money ?? WalletEconomy.legacy(L.gold || 0); // Deprecated: gold 使用旧点数。
+  if(money > 0) WalletEconomy.earn(money, 'line_effect');
+  else if(money < 0) WalletEconomy.spendClamp(-money, 'line_effect');
   if(L.st) S.st = clamp(S.st + L.st, 0, S.mst);
   if(L.hp) S.hp = clamp(S.hp + L.hp, 0, S.mhp);
   if(L.mp) S.mp = clamp(S.mp + L.mp, 0, S.mmp);
@@ -5665,11 +5762,11 @@ function runTrainAction(id){
   }
   const extraTags = [];
   if(a.id==='field'){
-    const goldGain = S.loc==='ice_canyon' ? 8 : 5;
+    const moneyGain = WalletEconomy.legacy(S.loc==='ice_canyon' ? 8 : 5);
     const expGain = S.loc==='ice_canyon' ? 55 : 40;
-    lines.push({text: S.loc==='ice_canyon' ? '顶着峡谷风口演练覆冰斩击，顺手清除了逼近外哨的冻土魔物。' : '顺便清理了附近的魔物。', gold: goldGain,
+    lines.push({text: S.loc==='ice_canyon' ? '顶着峡谷风口演练覆冰斩击，顺手清除了逼近外哨的冻土魔物。' : '顺便清理了附近的魔物。', money: moneyGain,
       do:()=>{ addExp(expGain); }});
-    extraTags.push({ tone: 'bonus', label: `实战经验 +${expGain}` }, { tone: 'pos', label: `金币 +${goldGain}` });
+    extraTags.push({ tone: 'bonus', label: `实战经验 +${expGain}` }, { tone: 'pos', label: `报酬 +${WalletEconomy.format(moneyGain)}` });
   }
   if(a.id==='read' && S.loc==='library' && whoIsHere().includes('noelle')) know('noelle', 2);
   const r = applyTrainAction(a);
@@ -6247,14 +6344,14 @@ function playerSpeed(){ return 1 + (S.stats?.body||5)*0.005; }
 
 // —— 敌人模板库 ——
 const ENEMY_TEMPLATES = {
-  wolf:{name:'灰狼', emoji:'🐺', elem:'wind', hp:30, atk:5, def:1, mdef:1, exp:18, gold:4, weak:'ice', desc:'北林常见的灰狼。'},
-  ice_wolf:{name:'冰牙狼', emoji:'🐺', elem:'ice', hp:55, atk:8, def:2, mdef:4, exp:40, gold:8, weak:'fire', desc:'吐息带寒气的狼。'},
-  boar:{name:'铁甲野猪', emoji:'🐗', elem:'earth', hp:75, atk:7, def:8, mdef:2, exp:45, gold:10, weak:'ice', desc:'皮糙肉厚的野猪。'},
-  slime_fire:{name:'火焰史莱姆', emoji:'🟠', elem:'fire', hp:40, atk:9, def:2, mdef:3, exp:35, gold:7, weak:'water', desc:'燃烧的史莱姆。'},
-  golem:{name:'岩傀儡', emoji:'🗿', elem:'earth', hp:110, atk:10, def:10, mdef:4, exp:70, gold:15, weak:'ice', desc:'石质的魔像。'},
-  wolf_king:{name:'雪狼王', emoji:'🐺', elem:'ice', hp:160, atk:14, def:6, mdef:8, exp:150, gold:40, weak:'fire', desc:'北林之主。', boss:true},
-  shadow_jackal:{name:'霜脊影豺', emoji:'🐺', elem:'wind', hp:110, atk:11, def:4, mdef:5, exp:85, gold:18, weak:'ice', desc:'潜伏在北林东北山谷暗影中的凶悍魔物。'},
-  frost_lizard:{name:'裂岩冰蜥', emoji:'🦎', elem:'ice', hp:135, atk:13, def:7, mdef:6, exp:120, gold:25, weak:'phys', desc:'身披厚重灰蓝冰甲、冲撞力惊人的赫兰冻土巨兽。', boss:true},
+  wolf:{name:'灰狼', emoji:'🐺', elem:'wind', hp:30, atk:5, def:1, mdef:1, exp:18, money:40, weak:'ice', desc:'北林常见的灰狼。'},
+  ice_wolf:{name:'冰牙狼', emoji:'🐺', elem:'ice', hp:55, atk:8, def:2, mdef:4, exp:40, money:80, weak:'fire', desc:'吐息带寒气的狼。'},
+  boar:{name:'铁甲野猪', emoji:'🐗', elem:'earth', hp:75, atk:7, def:8, mdef:2, exp:45, money:100, weak:'ice', desc:'皮糙肉厚的野猪。'},
+  slime_fire:{name:'火焰史莱姆', emoji:'🟠', elem:'fire', hp:40, atk:9, def:2, mdef:3, exp:35, money:70, weak:'water', desc:'燃烧的史莱姆。'},
+  golem:{name:'岩傀儡', emoji:'🗿', elem:'earth', hp:110, atk:10, def:10, mdef:4, exp:70, money:150, weak:'ice', desc:'石质的魔像。'},
+  wolf_king:{name:'雪狼王', emoji:'🐺', elem:'ice', hp:160, atk:14, def:6, mdef:8, exp:150, money:400, weak:'fire', desc:'北林之主。', boss:true},
+  shadow_jackal:{name:'霜脊影豺', emoji:'🐺', elem:'wind', hp:110, atk:11, def:4, mdef:5, exp:85, money:180, weak:'ice', desc:'潜伏在北林东北山谷暗影中的凶悍魔物。'},
+  frost_lizard:{name:'裂岩冰蜥', emoji:'🦎', elem:'ice', hp:135, atk:13, def:7, mdef:6, exp:120, money:250, weak:'phys', desc:'身披厚重灰蓝冰甲、冲撞力惊人的赫兰冻土巨兽。', boss:true},
 };
 // 由敌人 id/配置生成战斗实例
 function spawnEnemy(cfg){
@@ -6265,7 +6362,7 @@ function spawnEnemy(cfg){
     name: t.name, emoji: t.emoji, elem: t.elem,
     hp: Math.round((t.hp + lv*1.5) * scale), mhp: Math.round((t.hp + lv*1.5) * scale),
     atk: Math.round((t.atk + lv*0.4) * scale), def: t.def, mdef: t.mdef,
-    weak: t.weak, exp: t.exp, gold: t.gold, boss: !!t.boss,
+    weak: t.weak, exp: t.exp, money: t.money ?? WalletEconomy.legacy(t.gold || 0), boss: !!t.boss,
     status:{}, shield:0,
   };
 }
@@ -6416,8 +6513,9 @@ function endRound(){
 function winBattle(){
   if(!B||B.over) return;
   B.over=true;
-  battleLog(`击败了 ${B.enemy.name}！经验+${B.enemy.exp} 金币+${B.enemy.gold}`);
-  addExp(B.enemy.exp); S.gold+=B.enemy.gold||0; updateHUD(); sfx('level');
+  const money = B.enemy.money || 0;
+  battleLog(`击败了 ${B.enemy.name}！经验+${B.enemy.exp} 报酬+${WalletEconomy.format(money)}`);
+  addExp(B.enemy.exp); WalletEconomy.earn(money, 'battle_reward'); updateHUD(); sfx('level');
   const done=B.done, enemy=B.enemy;
   setTimeout(()=>{ bgmEndBattle(); B=null; if(done) done(); else if(S.freeRoam) enterFreeRoam({ deferGreeting: true }); }, 800);
 }
@@ -6455,7 +6553,7 @@ function runDuel(id){
   // 对手技能：依据角色属性拟一个
   const oppSkills = ['attack','water_ball','ice_crystal'].filter(s=>COMBAT_SKILLS[s]);
   B = {
-    enemy: { name: ch.name, emoji:'⚔️', elem:'water', hp:Math.round(60+n*0.6), mhp:Math.round(60+n*0.6), atk:Math.round(6+n*0.12), def:Math.round(3+n*0.05), mdef:3, weak:'fire', exp:30, gold:0, boss:false, status:{}, shield:0, duel:true },
+    enemy: { name: ch.name, emoji:'⚔️', elem:'water', hp:Math.round(60+n*0.6), mhp:Math.round(60+n*0.6), atk:Math.round(6+n*0.12), def:Math.round(3+n*0.05), mdef:3, weak:'fire', exp:30, money:0, boss:false, status:{}, shield:0, duel:true },
     cfg:{}, done:()=>{}, ap:2, apMax:2, turn:0, log:[], over:false, duelId:id
   };
   show('duel-screen',1); setBG('bg-duel'); bgmPlayType('duel', {force:true, key:'duel1'});
@@ -6813,7 +6911,9 @@ function equipMainStaff(staffId){
     sfx('bad');
     return false;
   }
+  const previousSlots = WalletEconomy.slotsUsed();
   S.equippedStaff = nextId;
+  notifyWalletSlotsChanged(previousSlots);
   save();
   sfx(nextId === 'none' ? 'tab_switch' : 'ok');
   toast(nextId === 'none'
@@ -6997,7 +7097,7 @@ function statusPanelHTML(){
       </div>
       <div class="sc-meta-grid">
         <div class="sc-meta-item"><b>年龄</b> ${ageStr()}</div>
-        <div class="sc-meta-item"><b>金币</b> ${S.gold}</div>
+        <div class="sc-meta-item"><b>持有钱币</b> ${WalletEconomy.format(WalletEconomy.total())}</div>
         <div class="sc-meta-item sc-meta-wide"><b>亲和</b> <span class="sc-elem-group"><span class="sc-elem-pill ice">✦ 冰</span><span class="sc-elem-pill water">◇ 水</span></span></div>
       </div>
       ${staffStripHTML}
@@ -7043,7 +7143,7 @@ function saveToManualSlot(slotId){
       locName: LOCS[S.loc]?.name || S.loc || '',
       chapterTitle: dateStr() + ' · ' + (LOCS[S.loc]?.name || S.loc || ''),
       lv: S.lv || 1,
-      gold: S.gold || 0,
+      money: WalletEconomy.total(),
       savedAt: formatSlotTime(Date.now())
     },
     state: JSON.parse(JSON.stringify(S))
@@ -7090,6 +7190,13 @@ function loadFromManualSlot(slotId){
   const entry = slots[String(slotId)] || slots[slotId];
   const rawState = entry && (entry.state || entry.data);
   if(!entry || !rawState){ toast('该槽位尚无记录'); return; }
+  if(WalletEconomy.migrateState(rawState)){
+    if(entry.meta && typeof entry.meta === 'object'){
+      entry.meta.money = WalletEconomy.total(rawState);
+      delete entry.meta.gold;
+    }
+    writeManualSlots(slots);
+  }
   const raw = migrateStorySave(rawState);
   S = Object.assign(baseState(), raw);
   stageLoadPending = true;
@@ -7155,7 +7262,8 @@ const INV_GB_FILTERS = [
   { id: 'all',   label: '全部' },
   { id: 'gear',  label: '法器与铭记' },
   { id: 'story', label: '剧情信物' },
-  { id: 'cozy',  label: '茶点与赠礼' }
+  { id: 'cozy',  label: '茶点与赠礼' },
+  { id: 'coin',  label: '硬币' }
 ];
 const _invUiState = {
   filter: 'all',
@@ -7321,6 +7429,18 @@ function collectGraphicalInventoryEntries(){
     });
   });
 
+  if(WalletEconomy.isBackpackUnlocked()){
+    for(const [denom, qty] of Object.entries(WalletEconomy.bagCoins())){
+      if(!qty) continue;
+      const itemId = `coin_${denom}`;
+      entries.push({
+        key: `coin:${denom}`, itemId, artKey: itemId, kind: 'coin', filterGroup: 'coin',
+        name: WALLET_COIN_NAMES[denom], categoryLabel: '背包硬币', qty, showQty: true,
+        desc: `每枚面值 ${WalletEconomy.format(WalletEconomy.DENOMINATIONS[denom])}，占用一格。`
+      });
+    }
+  }
+
   return entries;
 }
 
@@ -7340,7 +7460,8 @@ function renderInvDetailCardHTML(entry, isBabyInv){
   if(entry.equipped){
     statusBadge = `<span class="inv-gb-eq-tag">${entry.kind === 'staff' ? '✦ 当前佩执' : '✦ 已佩带'}</span>`;
   }
-  const qtyBadge = entry.qty > 1 ? `<span class="inv-gb-state">持有 ×${entry.qty}</span>` : '';
+  const qtyBadge = entry.kind === 'coin' ? `<span class="inv-gb-state">${entry.qty} 枚</span>` :
+    entry.qty > 1 ? `<span class="inv-gb-state">持有 ×${entry.qty}</span>` : '';
 
   let actionsHTML = '';
   if(entry.kind === 'staff'){
@@ -7357,7 +7478,7 @@ function renderInvDetailCardHTML(entry, isBabyInv){
     actionsHTML = `<button type="button" class="inv-gb-btn" data-use="cookie">食用热饼干（+1 体力）</button>`;
   } else if(entry.kind === 'cozy'){
     actionsHTML = `<button type="button" class="inv-gb-btn" data-use-cozy="${escapeText(entry.itemId)}">自用享用</button><button type="button" class="inv-gb-btn ghost" data-gift-cozy="${escapeText(entry.itemId)}">快捷赠礼 →</button>`;
-  } else {
+  } else if(entry.kind !== 'coin'){
     actionsHTML = `<div class="inv-gb-note">随身典藏 · 旅途信物（妥善收存于行囊之中）</div>`;
   }
 
@@ -7375,7 +7496,7 @@ function renderGraphicalInventoryPanel(body, opts){
   const isBabyInv = !!(S && S.ageY < 1);
   const activeFilters = isBabyInv
     ? INV_GB_FILTERS.filter(f => f.id === 'all')
-    : INV_GB_FILTERS;
+    : INV_GB_FILTERS.filter(f => f.id !== 'coin' || WalletEconomy.isBackpackUnlocked());
   const validFilters = new Set(activeFilters.map(f => f.id));
   if(opts && opts.filter && validFilters.has(opts.filter)){
     _invUiState.filter = opts.filter;
@@ -7390,7 +7511,8 @@ function renderGraphicalInventoryPanel(body, opts){
     all: allEntries.length,
     gear: allEntries.filter(e => e.filterGroup === 'gear').length,
     story: allEntries.filter(e => e.filterGroup === 'story').length,
-    cozy: allEntries.filter(e => e.filterGroup === 'cozy').length
+    cozy: allEntries.filter(e => e.filterGroup === 'cozy').length,
+    coin: allEntries.filter(e => e.filterGroup === 'coin').length
   };
   const visibleEntries = _invUiState.filter === 'all'
     ? allEntries
@@ -7418,7 +7540,8 @@ function renderGraphicalInventoryPanel(body, opts){
     all: '行囊空空如也。旅途中收入的法器、随身铭记、信物与各地集市茶点都会收整于此。',
     gear: '暂未收执随身法杖或解锁随身铭记。随旅途前行与奇遇后即可在此一键佩装。',
     story: '暂未收入剧情信物或随身消耗品。',
-    cozy: '暂未购入茶点或赠礼。可打开舆图前往标有集市商徽的集市或货摊挑选心意物件。'
+    cozy: '暂未购入茶点或赠礼。可打开舆图前往标有集市商徽的集市或货摊挑选心意物件。',
+    coin: '背包里没有硬币。可从左上角的钱包装入。'
   };
 
   const slotsHTML = visibleEntries.length
@@ -7437,17 +7560,16 @@ function renderGraphicalInventoryPanel(body, opts){
           ? `<span class="inv-gb-qty">×${entry.qty}</span>`
           : '';
         const ariaLbl = `${entry.name}${entry.equipped ? '（已佩）' : ''}${entry.showQty ? ` ×${entry.qty}` : ''}`;
-        return `<button type="button" class="inv-gb-slot${isSel ? ' selected is-selected' : ''}${entry.equipped ? ' equipped' : ''}" data-inv-key="${escapeText(entry.key)}" data-inv-idx="${idx}" role="option" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${escapeText(ariaLbl)}" title="${escapeText(entry.name)}">${iconHTML}${eqTag}${qtyTag}</button>`;
+        return `<button type="button" class="inv-gb-slot${isSel ? ' selected is-selected' : ''}${entry.equipped ? ' equipped' : ''}" data-inv-key="${escapeText(entry.key)}" data-inv-idx="${idx}" role="option" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${escapeText(ariaLbl)}" data-indie-tip="${escapeText(entry.name)}">${iconHTML}${eqTag}${qtyTag}</button>`;
       }).join('')
     : `<div class="inv-gb-empty">${emptyHints[_invUiState.filter] || emptyHints.all}</div>`;
 
-  const rawInvLen = Array.isArray(S && S.inv) ? S.inv.length : 0;
   body.innerHTML = `<div class="inv-gb-shell" data-inv-filter="${escapeText(_invUiState.filter)}">
     <div class="inv-gb-main">
       <div class="inv-gb-filters" role="tablist" aria-label="背包道具分类">${filterHTML}</div>
       <div class="inv-gb-grid" role="listbox" aria-label="随身道具格网">${slotsHTML}</div>
       <div class="inv-gb-summary">
-        <span>随身实录 ${allEntries.length} 项 · 剧情行囊 ${rawInvLen}/50</span>
+        <span>随身实录 ${allEntries.length} 项 · 行囊 ${WalletEconomy.slotsUsed()}/${WalletEconomy.SLOT_CAP}</span>
         <span>点击或方向键 ↑↓←→ 切换精鉴</span>
       </div>
     </div>
@@ -7469,8 +7591,10 @@ function renderGraphicalInventoryPanel(body, opts){
       btn.onclick = () => {
         const rid = btn.getAttribute('data-toggle-relic');
         if(typeof RelicsAndEvents !== 'undefined' && typeof RelicsAndEvents.toggleEquipRelic === 'function'){
+          const previousSlots = WalletEconomy.slotsUsed();
           const res = RelicsAndEvents.toggleEquipRelic(rid, { state: S });
           if(res && res.ok){
+            notifyWalletSlotsChanged(previousSlots);
             sfx(res.action === 'equipped' ? 'ok' : 'tab_switch');
             toast(res.action === 'equipped'
               ? `已佩带随身铭记：${entry.name}`
@@ -8882,7 +9006,7 @@ SCENES.s_huke = {
     {text:'架子上还有一本《基础魔力感知训练》，是学院推荐的入学前教材，比乡下老师能教的系统得多。'},
     {speaker:'希尔维亚', text:'这本也要。'},
     {speaker:'书店老板', text:'五银。一共三十银。'},
-    {text:'我没有选过生在公爵家，诺艾儿也没有选过生在格林镇，这笔账怎么比都没有意义。不过书这种东西，我给得起。', gold:-30, love:'noelle', loveD:1, freeRoam:true}
+    {text:'我没有选过生在公爵家，诺艾儿也没有选过生在格林镇，这笔账怎么比都没有意义。不过书这种东西，我给得起。', money:WalletEconomy.legacy(-30), love:'noelle', loveD:1, freeRoam:true}
   ]
 };
 
@@ -9282,6 +9406,7 @@ function returnToTitle(opts){
   save();
   roamDialogActive = false;
   closeHudMoreDrawer();
+  setWalletPanelOpen(false);
   setPov(false);
   setAwaitingChoiceUI(false);
   setDialogHidden(false);
@@ -9510,6 +9635,7 @@ document.addEventListener('keydown', e=>{
       AIChatPanel.closeDrawer({ wipePending: true });
       return;
     }
+    if(setWalletPanelOpen(false)){ $('hud-gold').focus(); return; }
     if(closeHudMoreDrawer()) return;
     if(isOverlayVisible('title-screen') && typeof window !== 'undefined' && window.TitleDirector
       && typeof window.TitleDirector.getMode === 'function'
@@ -9522,7 +9648,7 @@ document.addEventListener('keydown', e=>{
     if(document.body.classList.contains('ui-hidden')){ uiShow(); return; }
     return;
   }
-  if(isEditable) return;
+  if(isEditable || tgt?.closest?.('#hud-gold, #hud-wallet-panel')) return;
   if(isOverlayVisible('ai-drawer')) return;
   if((e.key==='ArrowUp' || e.key==='ArrowDown' || e.key==='ArrowLeft' || e.key==='ArrowRight') && isOverlayVisible('panel')){
     const invShell = $('panel-body') && $('panel-body').querySelector('.inv-gb-shell');
@@ -10006,6 +10132,7 @@ if(typeof window !== 'undefined'){
   window.__vnApplyLoadedState = function(restored, curSc, curChain){
     cancelStagePause();
     stageLoadPending = true;
+    setWalletPanelOpen(false);
     S = restored;
     window.S = S;
     currentScene = curSc || null;

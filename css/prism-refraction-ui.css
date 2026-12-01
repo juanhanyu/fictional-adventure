@@ -252,8 +252,103 @@
 }
 
 #hud #hud-gold {
-  color: var(--pr-gold-deep);
   font-family: var(--pr-mono);
+  color: #1658eb;
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+#hud #hud-gold:hover,
+#hud #hud-gold[aria-expanded="true"] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#hud .hud-wallet-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  inset-inline-start: var(--hud-wallet-inset, 20px);
+  z-index: 4;
+  width: min(310px, calc(100vw - 2 * var(--hud-wallet-inset, 20px)));
+  box-sizing: border-box;
+  padding: 12px 14px;
+  color: #172b55;
+  background: linear-gradient(145deg, #fff 0%, #eff7ff 100%);
+  border: 1px solid #a6c2f1;
+  border-top: 2px solid #1658eb;
+  box-shadow: 0 12px 26px rgba(14, 43, 120, .16);
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+@media (max-width: 640px) {
+  #hud .hud-wallet-panel { --hud-wallet-inset: 10px; }
+}
+
+#hud .hud-wallet-line,
+#hud .hud-wallet-fields,
+#hud .hud-wallet-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#hud .hud-wallet-line { min-height: 28px; }
+#hud .hud-wallet-line strong { color: #1658eb; }
+#hud .hud-wallet-line + #hud-wallet-backpack { border-top: 1px solid #d4e3fa; }
+
+#hud .hud-wallet-coins {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin: 0;
+  padding: 2px 0 6px;
+  list-style: none;
+}
+
+#hud .hud-wallet-coins li {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+#hud .hud-wallet-coins img,
+#hud #hud-wallet-coin {
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+#hud .hud-wallet-fields {
+  padding: 8px 0;
+  border-top: 1px solid #d4e3fa;
+  flex-wrap: wrap;
+}
+
+#hud .hud-wallet-fields input,
+#hud .hud-wallet-fields select,
+#hud .hud-wallet-actions button {
+  appearance: auto;
+  color: inherit;
+  font: inherit;
+  background: #e4efff;
+  border: 0;
+  border-radius: 0;
+  padding: 6px;
+}
+
+#hud .hud-wallet-fields input { width: 4.5em; }
+#hud .hud-wallet-actions button { flex: 1; color: #1658eb; cursor: pointer; }
+#hud .hud-wallet-actions button:enabled:hover { background: #d3e5ff; }
+#hud .hud-wallet-actions button:disabled { opacity: .5; cursor: default; }
+
+#hud #hud-gold:focus-visible,
+#hud .hud-wallet-panel :focus-visible {
+  outline: 2px solid #1658eb;
+  outline-offset: 2px;
 }
 
 /* 顶部 HUD 六角斜切结晶进度轨 */

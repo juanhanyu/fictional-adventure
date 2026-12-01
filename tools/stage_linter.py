@@ -34,6 +34,7 @@ const arrayLines = new WeakMap();
 const reached = new Set();
 const context = vm.createContext({
   console: { log() {}, warn() {} },
+  WalletEconomy: { legacy: v => v, copper: v => v, silver: v => v, gold: v => v },
   __stageAt(value, file, line) {
     if (value && typeof value === 'object') metadata.set(value, { file, line });
     return value;

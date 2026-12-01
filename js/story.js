@@ -1009,6 +1009,7 @@
       N('五岁就这样过去了。\n练魔法，陪妹妹，躲开姐姐挥舞的木剑。\n日子照旧很平静。', [], {
         bg: 'bg-img-garden bg-garden',
         loc: 'garden',
+        do: () => { global.WalletEconomy.unlockBackpack(); },
         freeRoam: true,
       }),
     ],
@@ -3547,10 +3548,10 @@
       T('不像公爵家的人了。\n这正是我要的。'),
       { ch: 'sylvia', emo: 'serious', speaker: '希尔维亚', text: '眷寒渔。' },
       {
+        money: -500,
         do: () => {
           S.alias = '眷寒渔';
           ach('black_hair');
-          S.gold = Math.max(0, (S.gold || 0) - 5);
           if (typeof applyStage === 'function') {
             applyStage([{ id: 'sylvia', emo: 'serious', active: true }]);
           }

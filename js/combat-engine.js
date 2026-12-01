@@ -5633,6 +5633,7 @@
       headless: !!opts.headless,
       done: opts.done || null,
       fromArena: !!opts.fromArena,
+      dreamDuel: !!opts.dreamDuel,
       fullRestore: !!opts.fullRestore,
       _forceCrit: !!opts.forceCrit,
       _bossWaveSnapshot: null,
@@ -8815,8 +8816,8 @@
   }
 
   function applyStageRewardsToGame(b) {
-    // 独立梦境演武（fromArena: true）绝不改写主线存档 S 的属性、经验、金币或道具
-    if (!b || b.headless || b.fromArena) return;
+    // 独立演武和主动发起的梦境决斗使用独立结算。
+    if (!b || b.headless || b.fromArena || b.dreamDuel) return;
     const curS = getGameS();
     if (!curS) return;
 
@@ -8842,7 +8843,9 @@
     const alreadyWonDuel = isDreamDuel && (curS.duelWins || []).includes(rew.duelKey);
     if (!alreadyWonDuel) {
       if (rew.exp && typeof global.addExp === 'function') global.addExp(rew.exp);
-      if (rew.gold) curS.gold = (curS.gold || 0) + rew.gold;
+      if (rew.gold) {
+        global.WalletEconomy.earn(global.WalletEconomy.legacy(rew.gold), 'battle');
+      }
       if (rew.skillId && typeof global.addSkill === 'function') global.addSkill(rew.skillId);
       if (rew.duelKey) {
         curS.duelWins = curS.duelWins || [];
@@ -10358,8 +10361,11 @@
     if (b.won) {
       if (b.fromArena) {
         rewardText = '独立演武梦境挑战完成！战绩已记入演武榜（演武梦境不改写旅途历练与行囊）。';
+      } else if (b.dreamDuel) {
+        rewardText = '梦境决斗完成！战绩已记录。';
       } else {
-        rewardText = `获得实战收益：${rew.skillName ? `习得「<b>${rew.skillName}</b>」 · ` : ''}经验 +${rew.exp || 30}${rew.gold ? ` · 银币 +${rew.gold}` : ''}`;
+        const moneyReward = rew.gold ? global.WalletEconomy.legacy(rew.gold) : 0;
+        rewardText = `获得实战收益：${rew.skillName ? `习得「<b>${rew.skillName}</b>」 · ` : ''}经验 +${rew.exp || 30}${moneyReward ? ` · 钱包 +${global.WalletEconomy.format(moneyReward)}` : ''}`;
       }
     } else {
       rewardText = (b.stageCfg && b.stageCfg.sealRule)
@@ -10438,7 +10444,13 @@
       slot.innerHTML = '';
       safeSfx('open');
       if (STAGE_CONFIGS[b.id]) {
-        startStage(b.id, { fromArena: b.fromArena, usePreset: b._usePreset, fullRestore: !!(b.fromArena || b.fullRestore), done: b.done });
+        startStage(b.id, {
+          fromArena: b.fromArena,
+          dreamDuel: b.dreamDuel,
+          usePreset: b._usePreset,
+          fullRestore: !!(b.fromArena || b.fullRestore),
+          done: b.done,
+        });
       } else {
         startCustomOrStageBattle(b._customCfg || {}, b.done);
       }
@@ -11058,7 +11070,13 @@
         },
       ],
     };
-    const b = createBattleState(customStage, { done, usePreset: false, fromArena: false, fullRestore: !!cfg.fullRestore });
+    const b = createBattleState(customStage, {
+      done,
+      usePreset: false,
+      fromArena: false,
+      dreamDuel: !!cfg.dreamDuel,
+      fullRestore: !!cfg.fullRestore,
+    });
     b._customCfg = cfg;
     activeBattle = b;
     hoveredSkillId = null;
@@ -11597,7 +11615,7 @@
     const mapped = mapCharToStageId(charId);
     if (mapped) {
       startStage(mapped, {
-        fromArena: false,
+        dreamDuel: true,
         usePreset: false,
         fullRestore: true,
         bgmType: 'duel',
@@ -11624,6 +11642,7 @@
       mdef: 12,
       exp: 45,
       gold: 0,
+      dreamDuel: true,
       desc: '梦境重构的对手投影。',
     }, () => {
       const curS = getGameS();

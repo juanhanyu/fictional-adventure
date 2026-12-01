@@ -1149,11 +1149,11 @@ const PORTRAIT_DIFF_PROTOCOL = {
 };
 const FAILED_PORTRAIT_URLS = new Set();
 
-function resolvePortraitFallback(charId, emotion){
+function resolvePortraitFallback(charId, emotion, look='auto'){
   if(charId==='sylvia'){
     if(!sylviaPortraitUnlocked()) return null;
     const sc = currentScene && SCENES[currentScene];
-    if(S.alias==='眷寒渔' && !(sc && sc.useOriginalSylvia)){
+    if(look === 'disguise' || look === 'auto' && S.alias==='眷寒渔' && !(sc && sc.useOriginalSylvia)){
       return PORTRAIT_FILES.sylvia_disguise_normal;
     }
   }
@@ -1165,12 +1165,12 @@ function resolvePortraitFallback(charId, emotion){
     || null;
 }
 
-function resolvePortrait(charId, emotion){
+function resolvePortrait(charId, emotion, look='auto'){
   const emo = emotion || 'normal';
   if(charId==='sylvia'){
     if(!sylviaPortraitUnlocked()) return null; // hidden before naming
     const sc = currentScene && SCENES[currentScene];
-    if(S.alias==='眷寒渔' && !(sc && sc.useOriginalSylvia)){
+    if(look === 'disguise' || look === 'auto' && S.alias==='眷寒渔' && !(sc && sc.useOriginalSylvia)){
       return PORTRAIT_FILES[`sylvia_disguise_${emo}`] || PORTRAIT_FILES.sylvia_disguise_normal;
     }
   }
@@ -2301,6 +2301,7 @@ function load(){
     if(r){
       const raw=migrateStorySave(JSON.parse(r));
       S=Object.assign(baseState(), raw);
+      stageLoadPending = true;
       if(S.equippedStaff !== 'eclipse_wand' && S.equippedStaff !== 'north_saint_staff') S.equippedStaff = 'none';
       if(typeof window !== 'undefined') window.S = S;
       if(typeof BranchingDirector !== 'undefined' && BranchingDirector.ensureCausalState) BranchingDirector.ensureCausalState(S);
@@ -2442,132 +2443,562 @@ function updateHUD(){
   if(typeof syncActionBarAvailability === 'function') syncActionBarAvailability();
 }
 
-let _bgTimer = null;
-let _bgTarget = null;
-let _bgLastSwitchAt = 0;
-function setBG(cls){
+let outgoingBackground = null;
+function setBG(cls, options={}){
   const bg=$('bg');
   if(!bg) return;
   const newCls = (cls||'bg-title').trim();
-  // 同背景不重复切（若正在切向同一目标也不重复）
-  const curTarget = _bgTarget || bg.getAttribute('data-cls');
-  if(curTarget === newCls) return;
-  const hadPendingFade = !!_bgTimer;
-  if(_bgTimer){ clearTimeout(_bgTimer); _bgTimer = null; }
-  _bgTarget = newCls;
-  if(newCls && newCls !== 'bg-pick' && newCls !== 'bg-battle' && newCls !== 'bg-duel' && newCls !== 'bg-title'){
-    if(typeof S === 'object' && S) S.bg = newCls;
+  if(!options.stageApplied && !S.freeRoam && stageSurface === 'vn' &&
+      !['bg-pick','bg-battle','bg-duel','bg-title'].includes(newCls) && stageState.bgKey !== newCls){
+    commitStage(reduceStage(stageState, { bgKey:newCls }));
   }
-  const apply=()=>{
-    _bgTimer = null;
-    _bgTarget = null;
-    bg.className=''; bg.setAttribute('data-cls', newCls);
-    (newCls||'bg-title').split(/\s+/).forEach(c=>bg.classList.add(c));
-    bg.style.opacity='1';
-  };
-  const now = Date.now();
-  const rapidSwitch = _bgLastSwitchAt > 0 && (now - _bgLastSwitchAt) < 650;
-  _bgLastSwitchAt = now;
-  const isSkip = !!(typeof VNUx !== 'undefined' && typeof VNUx.isSkipMode === 'function' && VNUx.isSkipMode());
-  if(bg.getAttribute('data-cls') && !hadPendingFade && !rapidSwitch && !isSkip){       // 已有背景 → 先淡出再切入（渐进渐出）
-    bg.style.opacity='0';
-    _bgTimer = setTimeout(apply, 320);
-  } else {
-    apply();
+  const current = bg.dataset.cls;
+  const instant = options.instant || stageInstant() || !!stagePause;
+  if(current === newCls && !instant) return;
+  const inTransition = !!outgoingBackground;
+  outgoingBackground?.remove();
+  outgoingBackground = null;
+  if(current === newCls) return;
+  if(current && !instant && !inTransition){
+    const css = getComputedStyle(bg);
+    const outgoing = document.createElement('div');
+    outgoing.setAttribute('aria-hidden', 'true');
+    Object.assign(outgoing.style, {
+      position:'fixed', inset:'0', zIndex:css.zIndex, pointerEvents:'none',
+      backgroundImage:css.backgroundImage, backgroundColor:css.backgroundColor,
+      backgroundPosition:css.backgroundPosition, backgroundSize:css.backgroundSize,
+      backgroundRepeat:css.backgroundRepeat, filter:css.filter
+    });
+    bg.after(outgoing);
+    outgoingBackground = outgoing;
+    outgoing.animate([{ opacity:1 }, { opacity:0 }], { duration:220, easing:'ease-out' }).onfinish = ()=>{
+      outgoing.remove();
+      if(outgoingBackground === outgoing) outgoingBackground = null;
+    };
   }
-  // 不再在此自动切换音乐：场景 bgm 贯穿剧情，自由探索在进入地点时切
+  if(!['bg-pick','bg-battle','bg-duel','bg-title'].includes(newCls)) S.bg = newCls;
+  bg.dataset.cls = newCls;
+  bg.className = newCls;
+  bg.style.opacity = '1';
 }
 
-// ========== PORTRAITS ==========
-var PORTRAIT_SLOTS = ['p-left','p-center','p-right','p-fourth'];
-var stage = [];            // 当前在场立绘 [{id,emo,active}]，顺序=左→右
-var stageSid = null;       // 当前所在场景id（用于场景切换时强制清台）
-var curSpeakerId = null;   // 当前说话人 id（对话框小胸像用）
-function clearPortraitLeaveTimer(el){
-  if(!el) return;
-  if(el._leaveTimer){ clearTimeout(el._leaveTimer); el._leaveTimer = null; }
-  el.classList.remove('ps-leave');
-}
-function clearPortraits(){
-  // 立即隐藏全部（用于场景/自由探索重置）
-  PORTRAIT_SLOTS.forEach(id=>{
-    const el=$(id); if(!el) return;
-    clearPortraitLeaveTimer(el);
-    el.classList.add('hidden'); el.classList.remove('active','dim','ps-enter','ps-leave');
-    el.style.pointerEvents = '';
-    el.style.cursor = '';
-    el.onclick = null;
-    el.removeAttribute('data-char');
-    el.removeAttribute('data-emo');
-  });
-  $('css-portraits').innerHTML='';
-  stage = [];
-}
-// 单角色旁白聚焦：保留当前在场者(主导/对话者)，只把 focus 人高亮、其余置暗；focus 人不在场则追加（主角固定左）
-function applyStageFocus(f){
-  const cur = Array.isArray(stage) ? stage : [];
-  const next = cur.map(s=>({ id:s.id, emo:s.id===f.id?(f.emo||s.emo):s.emo, active:s.id===f.id }));
-  if(!next.some(s=>s.id===f.id)){
-    const entry = { id:f.id, emo:f.emo||'normal', active:true };
-    if(f.id === 'sylvia') next.unshift(entry);
-    else next.push(entry);
+// ========== STAGE STATE ==========
+const STAGE_SEATS = ['left', 'center', 'right'];
+const STAGE_ANCHORS = { left: 26, center: 50, right: 74 };
+const STAGE_MODES = new Set(['ensemble', 'subjective', 'solo', 'empty', 'cg']);
+const STAGE_LOOKS = new Set(['auto', 'original', 'disguise']);
+const STAGE_CAMERAS = new Set(['full', 'bust', 'closeup']);
+const STAGE_FULL_CAMERA = Object.freeze({ mode:'full', target:null });
+const STAGE_POV = { s_beatrice_answer: 'beatrice' };
+
+// Scene-specific cues from the original text. Match exact text prefixes, never infer departures from prose.
+const LEGACY_STAGE_CUES = {
+  s_beatrice_leaves: [['马车走远了。门口变得安静。', { exit: ['beatrice', 'sophia', 'claude'] }]],
+  s_beatrice_day: [
+    ['她收回手，转身走了，背影深藏功与名。', { exit: ['sylvia'] }],
+    ['晚上。我躺在床上，把这一天像放电影一样过了一遍。', { cut: true, mode: 'empty', bg: 'bg-img-ownroom bg-night' }],
+  ],
+  s_noelle_meet: [['她停下脚步，回过头，表情有些意外。然后她转身离开了。', { exit: ['noelle'] }]],
+  s_helena: [['她上了马车，从窗户探出头挥手：', { exit: ['helena'] }]],
+  s_ice_melt_1: [['她走了。步伐和来的时候一样，没有回头。', { exit: ['aino'] }]],
+  v_charlotte_memorial_r2: [
+    ['金发少女恢复了平日昂首挺胸的气派，踩着积水干脆利落地走远了。', { exit: ['charlotte'] }],
+    ['夏洛特拎起小铁铲转身离开，走过拐角前脚步比平时慢了半拍。', { exit: ['charlotte'] }],
+  ],
+};
+function legacyStageCue(sceneId, line){
+  if(typeof line.text !== 'string') return {};
+  // The projection is an explicit sequence of new compositions with the same lecturer.
+  if(sceneId === 's_seven_mountains' && line.portraits?.some(p=>p?.id === 'teacher_middle' && p.slot === 'right')){
+    return { cut: true };
   }
-  applyStage(next);
+  return LEGACY_STAGE_CUES[sceneId]?.find(([prefix])=>line.text.startsWith(prefix))?.[1] || {};
 }
-// 单人说：基于当前 stage，让说话人高亮、其余在场者置暗；说话人不在场则追加（主角固定左）
-function appendSpeaker(chId, emo){
-  const cur = Array.isArray(stage) ? stage : [];
-  const next = cur.map(s=>({ id:s.id, emo:s.id===chId?(emo||s.emo):s.emo, active:s.id===chId }));
-  if(!next.some(s=>s.id===chId)){
-    const entry = { id:chId, emo:emo||'normal', active:true };
-    if(chId === 'sylvia') next.unshift(entry);
-    else next.push(entry);
+function createStageState(context={}){
+  return {
+    sceneInstance: context.sceneInstance || 'vn', shotId: 0, beat: 0,
+    surface: 'vn', mode: context.mode || 'ensemble', povId: context.povId === undefined ? 'sylvia' : context.povId,
+    bgKey: context.bgKey || '', loc: context.loc || null, cgKey: null,
+    look: context.look || 'auto', actors: {}, seatsByActor: {}, departed: {},
+    speakerId: null, thinkerId: null, focusId: null, camera:STAGE_FULL_CAMERA
+  };
+}
+function SCENE_CUT(options={}){ return { kind:'cut', stage:{ ...options, cut:true } }; }
+function ENTER(id, options={}){ return { stage:{ enter:[{ ...options, id }] } }; }
+function EXIT(...ids){ return { stage:{ exit:ids.flat() } }; }
+function TALK(speakerId, emo, text, options={}){ return { ...options, kind:'talk', speakerId, emo, text }; }
+function THINK(thinkerId, text, stage){ return { kind:'think', thinkerId, text, stage }; }
+function NARR(text, stage){ return { kind:'narr', text, stage }; }
+
+function normalizeStageLine(raw, state, sceneId, keepCg=false){
+  const line = typeof raw === 'string' ? { text:raw } : raw;
+  const cue = legacyStageCue(sceneId, line);
+  const explicit = line.stage && typeof line.stage === 'object';
+  const action = explicit ? line.stage : cue;
+  const legacy = !explicit && !line.kind;
+  const list = legacy && Array.isArray(line.portraits) ? line.portraits.filter(Boolean) : null;
+  const active = list?.find(p=>p.active !== false)?.id;
+  const mono = !line.ch && !line.speaker && list?.length === 1 && list[0].active === true;
+  const speakerId = line.kind === 'narr' || line.kind === 'think' ? null :
+    line.speakerId || line.ch || (line.speaker && (speakerIdFromName(line.speaker) || active)) || null;
+  const thinkerId = line.thinkerId || (mono ? list[0].id : null);
+  const displayed = typeof line.text === 'function' || !!line.text || !!line.choices || !!line.cg && line.cg !== 'end';
+  const loc = action.loc || line.loc;
+  const validLoc = loc && Object.hasOwn(LOCS, loc) ? loc : state.loc;
+  const bgKey = (action.bg || line.bg || (loc && Object.hasOwn(LOCS, loc) && (LOCS[loc].bg || 'bg-room')) || state.bgKey).trim();
+  const pov = Object.hasOwn(action, 'povId') ? action.povId : Object.hasOwn(line, 'povId') ? line.povId :
+    Object.hasOwn(action, 'pov') ? action.pov : line.pov;
+  const povId = typeof pov === 'string' || pov === null ? pov : pov === false ? 'sylvia' : state.povId;
+  const cgName = action.cg ?? line.cg;
+  let cgKey = state.cgKey;
+  if(cgName !== undefined) cgKey = cgName === 'end' ? null : cgName || null;
+  else if(cgKey && !keepCg && !line.choices && !line.freeRoam && !line.card && (displayed || action.cut || bgKey !== state.bgKey || validLoc !== state.loc || povId !== state.povId)) cgKey = null;
+  const mode = cgKey ? 'cg' : action.mode || (state.mode === 'cg' || action.cut ? 'ensemble' : state.mode);
+  const enter = list ? list.map(p=>({ ...p, replace:true,
+    slot:list.length === 1 && p.slot === 'center' && !mono ? undefined : p.slot
+  })) : [];
+  if(legacy && !list && line.ch) enter.push({ id:line.ch, emo:line.emo || 'normal', implicit:true });
+  for(const p of action.enter || []) enter.push(typeof p === 'string' ? { id:p, replace:true } : { ...p, replace:true });
+  return {
+    bgKey, loc:validLoc, povId, cgKey, mode,
+    cut:!!action.cut, hold:(action.continuity || line.continuity) === 'hold',
+    clear:!!action.clear || !!list && list.length === 0,
+    exit:action.exit || [], enter,
+    pose:{ ...action.pose, ...(speakerId && line.emo ? { [speakerId]:line.emo } : {}) },
+    displayed, speakerId, thinkerId, kind:line.kind, focus:action.focus,
+    legacy, look:action.look, camera:action.camera ?? action.shotZoom ?? line.camera ?? line.shotZoom
+  };
+}
+function reduceStage(previous, command){
+  const changedMode = STAGE_MODES.has(command.mode) && command.mode !== previous.mode;
+  const identityCut = changedMode || command.povId !== undefined && command.povId !== previous.povId ||
+    command.cgKey !== undefined && command.cgKey !== previous.cgKey;
+  const moved = command.loc !== undefined && command.loc !== previous.loc;
+  const changedBg = command.bgKey !== undefined && command.bgKey !== previous.bgKey;
+  const cut = identityCut || moved || (!command.hold && (command.cut || changedBg));
+  const next = {
+    ...previous,
+    shotId:previous.shotId + (cut ? 1 : 0), beat:previous.beat + (command.displayed ? 1 : 0),
+    bgKey:command.bgKey ?? previous.bgKey, loc:command.loc === undefined ? previous.loc : command.loc,
+    povId:command.povId === undefined ? previous.povId : command.povId,
+    cgKey:command.cgKey === undefined ? previous.cgKey : command.cgKey,
+    mode:changedMode ? command.mode : previous.mode,
+    look:STAGE_LOOKS.has(command.look) ? command.look : previous.look,
+    actors:cut || command.clear ? {} : { ...previous.actors },
+    seatsByActor:cut ? {} : { ...previous.seatsByActor },
+    departed:cut ? {} : { ...previous.departed },
+    speakerId:command.displayed ? command.speakerId || null : cut ? null : previous.speakerId,
+    thinkerId:command.displayed ? command.thinkerId || null : cut ? null : previous.thinkerId,
+    focusId:cut ? null : previous.focusId,
+    camera:cut || command.clear ? STAGE_FULL_CAMERA : previous.camera || STAGE_FULL_CAMERA
+  };
+  for(const id of command.exit || []){
+    if(!Object.hasOwn(CHARS, id)) continue;
+    delete next.actors[id];
+    next.departed[id] = true;
+  }
+  if(next.cgKey || next.mode === 'empty'){
+    next.actors = {};
+    next.focusId = null;
+    next.camera = STAGE_FULL_CAMERA;
+    return next;
+  }
+  const lead = next.povId;
+  const reserved = lead && next.mode === 'ensemble' ? 'left' : null;
+  const entries = new Map();
+  for(const p of command.enter || []){
+    if(!p || !Object.hasOwn(CHARS, p.id)) continue;
+    entries.set(p.id, { ...entries.get(p.id), ...p });
+  }
+  const lineup = Array.from(entries.values());
+  if(reserved && entries.has(lead)) lineup.sort((a,b)=>Number(b.id === lead) - Number(a.id === lead));
+  for(const p of lineup){
+    const id = p.id;
+    const actor = Object.hasOwn(next.actors, id) ? next.actors[id] : null;
+    if(!actor && p.implicit && next.departed[id]) continue;
+    if(actor){
+      next.actors[id] = { ...actor, emo:p.emo || actor.emo, look:STAGE_LOOKS.has(p.look) ? p.look : actor.look, pinned:p.pinned ?? actor.pinned };
+      continue;
+    }
+    if(next.mode === 'solo' && Object.keys(next.actors).length) continue;
+    const occupied = new Map(Object.entries(next.actors).map(([key,a])=>[a.seat, key]));
+    const locked = next.seatsByActor[id];
+    const hint = p.seat || p.slot;
+    const desired = next.mode === 'solo' ? 'center' : reserved && id === lead ? reserved : hint;
+    const order = next.mode === 'subjective' ? ['center','right','left'] : reserved ? ['right','center','left'] : ['left','right','center'];
+    let seats = locked ? [locked] : [desired, ...order];
+    if(next.mode === 'solo' || reserved && id === lead) seats = [desired];
+    seats = seats.filter(seat=>STAGE_SEATS.includes(seat) && (id === lead || seat !== reserved));
+    let seat = seats.find(s=>!occupied.has(s));
+    if(!seat && p.replace && occupied.size === STAGE_SEATS.length){
+      const victim = Object.entries(next.actors).filter(([key,a])=>
+        seats.includes(a.seat) && a.seat !== 'center' && key !== lead &&
+        key !== (command.protectedSpeakerId === undefined ? next.speakerId : command.protectedSpeakerId) &&
+        !a.pinned && next.beat - a.enteredBeat >= 2 && !entries.has(key)
+      ).sort(([,a],[,b])=>(a.lastSpokeBeat ?? -1) - (b.lastSpokeBeat ?? -1) ||
+        a.enteredBeat - b.enteredBeat || STAGE_SEATS.indexOf(a.seat) - STAGE_SEATS.indexOf(b.seat))[0];
+      if(victim){
+        seat = victim[1].seat;
+        delete next.actors[victim[0]];
+      }
+    }
+    if(!seat) continue;
+    next.seatsByActor[id] = seat;
+    delete next.departed[id];
+    next.actors[id] = {
+      seat, emo:p.emo || 'normal', look:STAGE_LOOKS.has(p.look) ? p.look : 'auto',
+      pinned:!!p.pinned, enteredBeat:command.entryBeat ?? next.beat, lastSpokeBeat:null
+    };
+  }
+  for(const [id,emo] of Object.entries(command.pose || {})){
+    if(Object.hasOwn(next.actors, id) && typeof emo === 'string' && emo) next.actors[id] = { ...next.actors[id], emo };
+  }
+  if(next.speakerId && Object.hasOwn(next.actors, next.speakerId) && command.displayed){
+    const actor = next.actors[next.speakerId];
+    next.actors[next.speakerId] = { ...actor, lastSpokeBeat:next.beat };
+  }
+  if(command.focus !== undefined || command.displayed) next.focusId = command.focus !== undefined ? command.focus : next.speakerId;
+  const priorFocus = next.focusId;
+  if((command.displayed && !next.speakerId) || !Object.hasOwn(next.actors, next.focusId)) next.focusId = null;
+  if(command.camera !== undefined){
+    const request = typeof command.camera === 'string' ? { mode:command.camera } : command.camera;
+    const actors = Object.keys(next.actors);
+    const target = request?.target ?? [next.speakerId, next.focusId, priorFocus, previous.focusId]
+      .find(id=>Object.hasOwn(next.actors, id)) ?? (actors.length === 1 ? actors[0] : null);
+    next.camera = STAGE_CAMERAS.has(request?.mode) && request.mode !== 'full' && Object.hasOwn(next.actors, target)
+      ? { mode:request.mode, target } : STAGE_FULL_CAMERA;
+  } else if(!Object.hasOwn(next.actors, next.camera.target)){
+    next.camera = STAGE_FULL_CAMERA;
   }
   return next;
 }
-// 应用一组立绘：diff 当前 stage → 保留在场者(仅切换高亮/置暗)，离场者淡出，入场者淡入
-function applyStage(next){
-  next = Array.isArray(next) ? next.slice(0,4) : [];
+
+// ========== STAGE DOM ==========
+var PORTRAIT_SLOTS = ['p-left','p-center','p-right','p-fourth'];
+var stage = []; // Compatibility view used by the exploration map and BranchingDirector.
+var curSpeakerId = null;
+let stageState = createStageState();
+let stageInstance = 0;
+let stageSurface = 'vn';
+let stagePulseAt = -Infinity;
+let stageAIContext = null;
+let stageAIRequest = null;
+const stageImages = new Map();
+let stageCameraResizeObserver;
+let stagePause = null;
+
+// Coordinates are normalized to the source artwork, including its transparent margins.
+function stagePortraitEyes(id, source){
+  if(id === 'fashen') return [0.51, 0.276, 0.174];
+  if(id === 'aino') return /aino_(serious|shy|smile)\./.test(source) ? [0.43, 0.34, 0.026] : [0.50, 0.175, 0.012];
+  if(id === 'sylvia'){
+    if(source.includes('_child_')) return [0.50, 0.255];
+    if(source.includes('_disguise_')) return [0.49, 0.211];
+    return [0.50, source.includes('_young_') ? 0.236 : 0.22];
+  }
+  if(id === 'beatrice'){
+    if(source.includes('_young_')) return [0.52, 0.224];
+    return [source.includes('_teenage_') ? 0.47 : 0.50, 0.25];
+  }
+  return [0.50, source.includes('_child_') ? 0.255 : 0.21];
+}
+
+function frameStagePortrait(el, portrait, mode){
+  if(!el || !portrait || el.classList.contains('hidden') || !portrait.offsetHeight) return;
+  const width = portrait.offsetWidth;
+  const height = portrait.offsetHeight;
+  const aspect = portrait.naturalWidth / portrait.naturalHeight || width / height;
+  const paintedWidth = Math.min(width, height * aspect);
+  const paintedHeight = paintedWidth / aspect;
+  const [eyeX, eyeY, crown = 0.045] = portrait.tagName === 'IMG'
+    ? stagePortraitEyes(el.dataset.char, portrait.getAttribute('src') || '') : [0.5, 0.37, 0.17];
+  const x = (width - paintedWidth) / 2 + paintedWidth * eyeX;
+  const y = height - paintedHeight + paintedHeight * eyeY;
+  const box = el.getBoundingClientRect();
+  const screenX = box.left + portrait.offsetLeft + x;
+  const screenY = box.top + portrait.offsetTop + y;
+  const position = el.id === 'p-left' ? 0.48 : el.id === 'p-right' ? 0.52 : 0.5;
+  const zoom = mode === 'closeup' ? 1.65 : 1.32;
+  const desiredEye = innerHeight * (mode === 'closeup' ? 0.37 : 0.34);
+  const headroom = innerHeight * 0.075;
+  const eyeLine = Math.max(desiredEye, headroom + paintedHeight * (eyeY - crown) * zoom);
+  portrait.style.setProperty('--stage-eye', x + 'px ' + y + 'px');
+  portrait.style.setProperty('--stage-pan', (innerWidth * position - screenX) + 'px, ' + (eyeLine - screenY) + 'px');
+}
+
+function refreshStageCamera(el){
+  const camera = stageState.camera;
+  if(!camera?.target) return;
+  const slot = el || $('p-' + stageState.actors[camera.target]?.seat);
+  if(slot?.dataset.char !== camera.target) return;
+  const img = slot.querySelector('img');
+  frameStagePortrait(slot, img.style.display === 'none' ? slot.querySelector('.stage-css-portrait') : img, camera.mode);
+}
+
+function stageInstant(){
+  return !!(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || window.VNUx?.isSkipMode?.());
+}
+function clearPortraitLeaveTimer(el){
+  if(el?._leaveTimer) clearTimeout(el._leaveTimer);
+  if(el) el._leaveTimer = null;
+  el?.classList.remove('ps-leave');
+}
+function resetStageSlot(el){
+  if(!el) return;
+  el._stageRequest = null;
+  el._stageBinding = null;
+  el._stageMotion?.cancel();
+  el._stageMotion = null;
+  el.querySelector('img')?.getAnimations().forEach(animation=>animation.cancel());
+  clearPortraitLeaveTimer(el);
+  el.classList.add('hidden');
+  el.classList.remove('active','dim','ps-enter','ps-leave','stage-listener','stage-focus','stage-camera-target');
+  el.style.pointerEvents = '';
+  el.style.cursor = '';
+  el.onclick = null;
+  delete el.dataset.char;
+  delete el.dataset.emo;
+  el.querySelector('.stage-css-portrait')?.remove();
+  el.querySelector('.stage-expression-outgoing')?.remove();
+  const img = el.querySelector('img');
+  img.onerror = null;
+  img.style.visibility = '';
+  img.style.display = '';
+  img.style.removeProperty('--stage-eye');
+  img.style.removeProperty('--stage-pan');
+}
+function clearPortraits(){
+  PORTRAIT_SLOTS.forEach(id=>resetStageSlot($(id)));
   if($('css-portraits')) $('css-portraits').innerHTML = '';
-  // 1) 决定每个槽放谁（顺序=left→right）
-  const n = Math.max(stage.length, next.length);
-  for(let i=0;i<n;i++){
-    const sid = PORTRAIT_SLOTS[i]; if(!sid) break;
-    const el = $(sid); if(!el) continue;
-    const want = next[i] || null;
-    const have = stage[i] || null;
-    if(want && have && want.id===have.id){
-      // 同人：更新 emo/active，不重排、不闪
-      clearPortraitLeaveTimer(el);
-      setPortrait(el, want.id, want.emo, want.active!==false);
-      if(el.classList.contains('ps-enter')) el.classList.remove('ps-enter');
-    } else if(want){
-      // 该槽换人/新增：若有立绘图则淡入，否则由 setPortrait 走 CSS 占位
-      clearPortraitLeaveTimer(el);
-      setPortrait(el, want.id, want.emo, want.active!==false);
-      if(!el.classList.contains('hidden')){
-        el.classList.remove('ps-leave');
-        el.classList.add('ps-enter');
-        requestAnimationFrame(()=>{ el.classList.remove('ps-enter'); });
-      }
-    } else if(have){
-      // 该槽原本有人、现在空：淡出后隐藏（记录定时器句柄避免竞态误隐）
-      clearPortraitLeaveTimer(el);
-      el.classList.add('ps-leave');
-      const _el=el;
-      _el._leaveTimer = setTimeout(()=>{
-        _el._leaveTimer = null;
-        if(_el.classList.contains('ps-leave')){
-          _el.classList.add('hidden');
-          _el.classList.remove('ps-leave');
+  if($('portraits')) $('portraits').dataset.camera = 'full';
+  if($('bg')) $('bg').dataset.camera = 'full';
+  stage = [];
+  stageState = reduceStage(stageState, { cut:true });
+}
+function decodeStageImage(url){
+  if(!url || FAILED_PORTRAIT_URLS.has(url)) return Promise.resolve(false);
+  if(!stageImages.has(url)){
+    const img = new Image();
+    img.src = url;
+    stageImages.set(url, img.decode().then(()=>true, ()=>{
+      FAILED_PORTRAIT_URLS.add(url);
+      return false;
+    }));
+  }
+  return stageImages.get(url);
+}
+function bindStagePortrait(el, id, actor, next, instant){
+  const img = el.querySelector('img');
+  const look = actor.look === 'auto' ? next.look : actor.look;
+  const url = resolvePortrait(id, actor.emo, look);
+  const binding = [next.sceneInstance, next.shotId, id].join(':');
+  const fresh = el._stageBinding !== binding;
+  if(fresh) resetStageSlot(el);
+  if(el.classList.contains('ps-leave')){
+    if(!instant) animateStageSlot(el, actor.seat, true, stageMotionFrame(el));
+    clearPortraitLeaveTimer(el);
+  }
+  el._stageBinding = binding;
+  el.dataset.char = id;
+  el.dataset.emo = actor.emo;
+  el.querySelector('.p-name').textContent = CHARS[id].short || id;
+  el.classList.toggle('stage-focus', id === next.focusId);
+  el.classList.toggle('stage-camera-target', id === next.camera?.target);
+  el.classList.toggle('stage-listener', !!next.focusId && id !== next.focusId);
+  if(id === 'sylvia' && !sylviaPortraitUnlocked()){
+    el.classList.add('hidden');
+    return;
+  }
+  const request = JSON.stringify([binding, look, url, actor.emo]);
+  if(el._stageRequest === request) return;
+  el._stageRequest = request;
+  if(fresh) img.style.visibility = 'hidden';
+  const reveal = (file)=>{
+    if(el._stageRequest !== request || el._stageBinding !== binding || el.classList.contains('ps-leave')) return;
+    const wasHidden = el.classList.contains('hidden');
+    el.querySelector('.stage-css-portrait')?.remove();
+    el.querySelector('.stage-expression-outgoing')?.remove();
+    if(file){
+      img.style.display = '';
+      if(img.getAttribute('src') !== file){
+        if(!wasHidden && !instant && !stageInstant() && img.naturalWidth){
+          const outgoing = img.cloneNode();
+          outgoing.className = 'stage-expression-outgoing';
+          img.after(outgoing);
+          outgoing.animate([{ opacity:1 }, { opacity:0 }], { duration:95 }).onfinish = ()=>outgoing.remove();
         }
-      }, 240);
+        img.src = file;
+      }
+    } else {
+      img.style.display = 'none';
+      const [name, icon] = CSS_CHARS[id] || [CHARS[id].short || id, ''];
+      const fallback = document.createElement('div');
+      fallback.className = 'stage-css-portrait css-p ' + (CHARS[id].css || id);
+      const face = document.createElement('div');
+      face.className = 'face'; face.textContent = icon;
+      const label = document.createElement('div');
+      label.className = 'cn'; label.textContent = name;
+      fallback.append(face, label);
+      el.appendChild(fallback);
+    }
+    img.style.visibility = '';
+    el.classList.remove('hidden');
+    refreshStageCamera(el);
+    window.BranchingDirector?.syncStageEmotionBadge?.(el, id, actor.emo);
+    if(wasHidden && !instant && !stageInstant()) animateStageSlot(el, actor.seat, true);
+  };
+  if(url && !fresh && img.getAttribute('src') === url){
+    reveal(url);
+  } else {
+    decodeStageImage(url).then(async ok=>{
+      const normal = ok ? url : resolvePortraitFallback(id, actor.emo, look);
+      reveal(ok || await decodeStageImage(normal) ? normal : null);
+    });
+  }
+}
+function stageMotionFrame(el){
+  const style = getComputedStyle(el);
+  return { opacity:style.opacity, translate:style.translate === 'none' ? '0px' : style.translate };
+}
+function animateStageSlot(el, seat, entering, from){
+  const direction = seat === 'left' ? -1 : seat === 'right' ? 1 : 0;
+  const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  const still = { opacity:1, translate:'0px' };
+  const edge = { opacity:0, translate:(direction * (entering ? 14 : 12) * scale) + 'px' };
+  el._stageMotion?.cancel();
+  return el._stageMotion = el.animate(entering ? [from || edge, still] : [from || still, edge], {
+    duration:entering ? 200 : 170, easing:entering ? 'cubic-bezier(.22,1,.36,1)' : 'cubic-bezier(.4,0,1,1)', fill:'both'
+  });
+}
+function renderStageDiff(previous, next, force=false){
+  const root = $('portraits');
+  if(!root) return;
+  const switching = stageSurface !== 'vn';
+  const cut = switching || previous.sceneInstance !== next.sceneInstance || previous.shotId !== next.shotId;
+  const instant = force || stageInstant() || !!next.cgKey || !!stagePause;
+  const camera = next.camera || STAGE_FULL_CAMERA;
+  root.dataset.camera = camera.mode;
+  const bg = $('bg');
+  if(bg){
+    bg.dataset.camera = camera.mode;
+    bg.toggleAttribute('data-stage-instant', instant);
+  }
+  if(!stageCameraResizeObserver && typeof ResizeObserver === 'function'){
+    stageCameraResizeObserver = new ResizeObserver(()=>refreshStageCamera());
+    stageCameraResizeObserver.observe(root);
+  }
+  stageSurface = root.dataset.stageSurface = 'vn';
+  root.classList.toggle('stage-instant', instant);
+  if(cut || instant) $('css-portraits').innerHTML = '';
+  if(cut) resetStageSlot($('p-fourth'));
+  const bySeat = Object.entries(next.actors).sort(([,a],[,b])=>STAGE_SEATS.indexOf(a.seat)-STAGE_SEATS.indexOf(b.seat));
+  stage = bySeat.map(([id,a])=>({ id, emo:a.emo, slot:a.seat, active:id === next.focusId }));
+  for(const seat of STAGE_SEATS){
+    const el = $('p-' + seat);
+    if(!el) continue;
+    el.style.left = STAGE_ANCHORS[seat] + '%';
+    const want = bySeat.find(([,a])=>a.seat === seat);
+    const bound = el.dataset.char;
+    if(cut || instant && bound !== want?.[0]) resetStageSlot(el);
+    if(!cut && !instant && bound && bound !== want?.[0] && !el.classList.contains('hidden') && !el.classList.contains('ps-leave')){
+      const from = stageMotionFrame(el);
+      el.classList.add('ps-leave');
+      el._stageRequest = null;
+      const leaving = animateStageSlot(el, seat, false, from);
+      leaving.onfinish = ()=>{
+        if(el._stageMotion !== leaving) return;
+        resetStageSlot(el);
+        if(want && stageState === next) bindStagePortrait(el, ...want, next, false);
+      };
+      continue;
+    }
+    if(el.classList.contains('ps-leave') && bound !== want?.[0]) resetStageSlot(el);
+    if(!want) { resetStageSlot(el); continue; }
+    if(instant){
+      el._stageMotion?.cancel();
+      el._stageMotion = null;
+      el.querySelector('.stage-expression-outgoing')?.remove();
+      el.querySelector('img').getAnimations().forEach(animation=>animation.cancel());
+    }
+    bindStagePortrait(el, ...want, next, instant);
+    if(!instant && !cut && next.speakerId === want[0] && next.focusId === want[0] &&
+        next.speakerId !== previous.speakerId && performance.now() - stagePulseAt >= 220 &&
+        !document.body.classList.contains('roam') && !el.classList.contains('hidden')){
+      stagePulseAt = performance.now();
+      const lift = -2 * Math.min(innerWidth / 1920, innerHeight / 1080);
+      el.querySelector('img').animate([{ translate:'0 0' }, { translate:'0 ' + lift + 'px' }, { translate:'0 0' }], 120);
     }
   }
-  // 2) 记录新 stage
-  stage = next.map(w=>({ id:w.id, emo:w.emo, active: w.active!==false }));
-  layoutPortraits();
+  refreshStageCamera();
 }
+function commitStage(next, instant){
+  const previous = stageState;
+  stageState = next;
+  renderStageDiff(previous, next, instant);
+}
+function setStageExpression(id, emo, expected=stageState){
+  if(expected.sceneInstance !== stageState.sceneInstance || expected.shotId !== stageState.shotId) return false;
+  if(stageSurface === 'roam'){
+    const p = stage.find(actor=>actor.id === id);
+    if(!p) return false;
+    showRoamPortrait(id, emo, p.slot, true);
+    p.emo = emo;
+    return true;
+  }
+  if(!Object.hasOwn(stageState.actors, id)) return false;
+  commitStage(reduceStage(stageState, { pose:{ [id]:emo } }));
+  rememberStageExpression();
+  return true;
+}
+function applyStage(roster){
+  const entries = Array.isArray(roster) ? roster.filter(Boolean) : [];
+  // The AI bridge captures legacy roster requests as expression-only updates.
+  if(stageAIContext){
+    const actor = entries.find(p=>p.id === stageAIContext.id);
+    if(actor && stageAIContext.current) setStageExpression(actor.id, actor.emo);
+    return;
+  }
+  const focus = entries.find(p=>p.active !== false)?.id || null;
+  commitStage(reduceStage(stageState, { clear:!entries.length, enter:entries, focus }));
+}
+function showPortrait(id, emo='normal'){
+  if(!stageAIContext || stageAIContext.current) setStageExpression(id, emo);
+}
+function installStageAIBridge(){
+  const branching = window.BranchingDirector;
+  if(!branching?.applyAIOutcome) return;
+  const applyOutcome = branching.applyAIOutcome;
+  const capture = (event)=>{
+    const target = event.target;
+    const send = $('aid-send');
+    if(!send || send.disabled || !$('aid-input')?.value.trim()) return;
+    const click = event.type === 'click' && target.closest?.('#aid-send');
+    const hotkey = event.type === 'keydown' && target.id === 'aid-input' &&
+      event.ctrlKey && event.key === 'Enter' && !event.isComposing;
+    if(click || hotkey) stageAIRequest = { id:$('aid-target')?.value, stage:stageState };
+  };
+  document.addEventListener('click', capture, true);
+  document.addEventListener('keydown', capture, true);
+  branching.applyAIOutcome = function(id, outcome, opts){
+    const request = opts === undefined && stageAIRequest?.id === id ? stageAIRequest : null;
+    if(request) stageAIRequest = null;
+    const expected = request?.stage || stageState;
+    stageAIContext = {
+      id, current:expected.sceneInstance === stageState.sceneInstance && expected.shotId === stageState.shotId
+    };
+    try { return applyOutcome.call(this, id, outcome, opts); }
+    finally {
+      stageAIContext = null;
+      // The legacy callback also updates badge attributes. Reconcile them from the current shot.
+      const emo = stage.find(p=>p.id === id)?.emo;
+      if(emo) for(const slot of PORTRAIT_SLOTS){
+        const el = $(slot);
+        if(el?.dataset.char === id && !el.classList.contains('ps-leave')) branching.syncStageEmotionBadge(el, id, emo);
+      }
+    }
+  };
+}
+
 function attachPortraitFallback(img, el, charId, emotion, active, onMissingAll){
   img.onerror = ()=>{
     const failedSrc = img.getAttribute('src') || '';
@@ -2587,34 +3018,7 @@ function attachPortraitFallback(img, el, charId, emotion, active, onMissingAll){
     if(typeof onMissingAll === 'function') onMissingAll();
   };
 }
-function setPortrait(el, charId, emotion, active){
-  clearPortraitLeaveTimer(el);
-  if(charId==='sylvia' && !sylviaPortraitUnlocked()){
-    el.classList.add('hidden');
-    el.classList.remove('active','dim','ps-enter','ps-leave');
-    return;
-  }
-  const emo = emotion || 'normal';
-  const file = (typeof resolvePortrait==='function') ? resolvePortrait(charId, emo) : (PORTRAIT_FILES[charId+'_'+emo]||PORTRAIT_FILES[charId+'_normal']);
-  if(!file){ el.classList.add('hidden'); addCssPortrait(charId, active); return; }
-  const img = el.querySelector('img'); const nm = el.querySelector('.p-name');
-  attachPortraitFallback(img, el, charId, emo, active, ()=>{
-    el.classList.add('hidden');
-    addCssPortrait(charId, active);
-  });
-  img.src = file;
-  el.setAttribute('data-char', charId||'');
-  el.setAttribute('data-emo', emo);
-  el.classList.remove('hidden');
-  nm.textContent = (charId==='sylvia' && !flag('named') && !S.alias) ? '？？？' : (CHARS[charId]?.short || charId);
-  el.classList.toggle('active', active); el.classList.toggle('dim', !active);
-  if(typeof BranchingDirector !== 'undefined' && BranchingDirector.syncStageEmotionBadge){
-    BranchingDirector.syncStageEmotionBadge(el, charId, emo);
-  }
-}
-// 自适应立绘排布：按实际在场人数 N 分布（1/2/3/4 人各自居中/均匀），
-// 避免「固定槽位填空」的机械感。人数越多越向两侧展开，人数少则更居中。
-function layoutPortraits(){
+function layoutRoamPortraits(){
   // 以 stage 为基准（在场人数决定排布），避免淡出中的立绘仍被计导致错位
   const N = stage.length;
   if(N === 0) return;
@@ -2629,7 +3033,7 @@ function layoutPortraits(){
     el.style.left = (PRESET[i] ?? 50) + '%';
   }
 }
-function showPortrait(charId, emotion='normal', slot='center', active=true){
+function showRoamPortrait(charId, emotion='normal', slot='center', active=true){
   const emo = emotion || 'normal';
   const file = (typeof resolvePortrait==='function') ? resolvePortrait(charId, emo) : (PORTRAIT_FILES[charId+'_'+emo]||PORTRAIT_FILES[charId+'_normal']);
   const el = $(slot==='left'?'p-left':slot==='right'?'p-right':slot==='fourth'?'p-fourth':'p-center');
@@ -2708,7 +3112,8 @@ function setSpeaker(name, charId){
     }
     const trimName = String(name).trim();
     const isMystery = /^[？?]+$/.test(trimName) || trimName === '???';
-    let onStage = false;
+    let onStage = stageSurface === 'vn' && id && Object.hasOwn(stageState.actors,id) &&
+      (id !== 'sylvia' || sylviaPortraitUnlocked());
     try{
       const visibleSlots = document.querySelectorAll('#portraits .p-slot:not(.hidden):not(.ps-leave)');
       if(id){
@@ -2746,6 +3151,7 @@ var roamPromptDone = null; // 自由探索提示由右下角三角关闭后执�
 // 自由探索提示与剧情打字机共用一个对话框；每次切换模式必须清掉旧推进状态，
 // 否则右下角三角会被残留的 lineCB 当成普通剧情点击，季度剧情门控就不会执行。
 function resetDialogAdvanceState(){
+  if(stagePause?.phase !== 'covered') cancelStagePause();
   clearInterval(typeTimer);
   typing = false;
   lineCB = null;
@@ -2973,17 +3379,9 @@ function collectNextVoicePrefetch(list, startIdx, sceneId){
       continue;
     }
     if(typeof item === 'object' && typeof item.text === 'string' && item.text){
-      let pChar = item.ch || null;
-      if(!pChar && Array.isArray(item.portraits) && item.portraits.length){
-        const act = item.portraits.find(p => p && p.active !== false);
-        if(act) pChar = act.id;
-      }
-      const isMono = !item.ch && !item.speaker && Array.isArray(item.portraits)
-        && item.portraits.length === 1 && item.portraits[0] && item.portraits[0].active === true;
-      const hasSpk = !!(item.ch || item.speaker || item.voice);
       out.push({
         sceneId,
-        charId: hasSpk ? pChar : (isMono ? item.portraits[0].id : null),
+        charId: legacyVoiceActor(item),
         speaker: item.speaker || null,
         text: item.text,
         explicitVoice: item.voice || null
@@ -3010,9 +3408,7 @@ function triggerLineVoice(L, list, nextIdx){
   const scId = currentScene || 'roam';
   const isObj = !!(L && typeof L === 'object');
   const hasSpk = isObj && !!(L.ch || L.speaker || L.voice);
-  const isMono = isObj && !L.ch && !L.speaker && Array.isArray(L.portraits)
-    && L.portraits.length === 1 && L.portraits[0] && L.portraits[0].active === true;
-  const rawChar = hasSpk ? (L.ch || curSpeakerId || null) : (isMono ? (L.portraits[0].id || null) : null);
+  const rawChar = isObj ? L.voiceActor ?? legacyVoiceActor(L) ?? (hasSpk ? curSpeakerId : null) : null;
   const rawSpk = isObj ? (L.speaker || null) : null;
   const resolved = ve.resolveCharId ? ve.resolveCharId(rawChar, rawSpk, scId) : (rawChar || '');
   const explicitVoice = isObj && L.voice ? L.voice : null;
@@ -3051,27 +3447,8 @@ function triggerLineVoice(L, list, nextIdx){
 }
 
 function applyLineEffects(L){
-  if(!L || typeof L === 'string') return;
-  if(L.bg) setBG(L.bg);
-  if(L.loc){ S.loc = L.loc; updateLocBar({ skipBg: !!L.bg }); }
-  // 行级 bgm：在场景内切换地点/背景时可强制指定并锁定 BGM，防止引擎误判为自由探索而切回 peaceful
-  if(L.bgm){ bgmSceneStart(L.bgm); }
-  // 记录当前说话人 id（用于对话框左侧小胸像）：单人说=L.ch；DUO/portraits=active 者
-  curSpeakerId = L.ch || null;
-  if(Array.isArray(L.portraits) && L.portraits.length){ const act=L.portraits.find(p=>p && p.active!==false); if(act) curSpeakerId = act.id; }
-  if(Array.isArray(L.portraits)){
-    const arr = L.portraits.filter(Boolean).map(p=>({ id:p.id, emo:p.emo||'normal', active:p.active!==false }));
-    // 单角色旁白(N)：视为「本段聚焦该人」，替换舞台为该人（vignette 段切换）；
-    // 若需在多人对话中特写某动作同时保留主导者，剧情数据应写成 2 元素数组（聚焦人+主导者）。
-    applyStage(arr);
-  } else if(L.ch){
-    // 单人说：保留当前在场立绘（非说话人置暗，不消除），说话人高亮；若说话人不在场则加入
-    applyStage(appendSpeaker(L.ch, L.emo||'normal'));
-    if(!L.speaker && CHARS[L.ch]) L.speaker = CHARS[L.ch].short;
-  } else if(L.bg && stage.length){
-    // 切换了背景但本行没有显式立绘指令（纯旁白/事件转换）：视为进入新场景事件，回收立绘
-    applyStage([]);
-  }
+  // BGM and gameplay effects run only on live beats.
+  if(L.bgm) bgmSceneStart(L.bgm);
   if(L.sfx) sfx(L.sfx);
   if(L.flag) flag(L.flag, L.flagV !== undefined ? L.flagV : true);
   if(L.love) love(L.love, L.loveD||1);
@@ -3107,12 +3484,19 @@ function clearRoamDialogForTransition(){
 }
 
 function playLines(lines, done, opts){
+  if(stagePause?.phase !== 'covered') cancelStagePause();
   const gen = ++lineGen;
   const list = Array.isArray(lines) ? lines : [];
   const startIdx = (opts && Number.isFinite(opts.startIdx)) ? Math.max(0, Math.min(Math.floor(opts.startIdx), list.length)) : 0;
   const baseIdx = (opts && Number.isFinite(opts.baseIdx)) ? Math.max(0, Math.floor(opts.baseIdx)) : 0;
   const trackSceneIdx = !!(opts && opts.trackSceneIdx);
+  const route = opts?.route ?? (trackSceneIdx ? [] : null);
+  const continuation = opts?.continuation || (!route && !done ? captureStageContinuation(list) : null);
+  const restored = opts?.restored;
+  let instant = !!opts?.instantFirst || !!restored;
+  let pendingStage = stageState;
   let i = startIdx;
+  let pausedIdx = -1;
   const keepRoamStage = !!(((opts && opts.roamDialog) || S.freeRoam || roamDialogActive) && !currentScene && !storyChain);
   S.freeRoam = false;
   roamDialogActive = keepRoamStage;
@@ -3138,9 +3522,24 @@ function playLines(lines, done, opts){
     $('portraits')?.classList.remove('roam-npc');
   }
   const ch = $('choices'); if(ch) ch.innerHTML = '';
+  if(stageSurface === 'roam'){
+    const next = createStageState({
+      sceneInstance:'roam-dialog:' + ++stageInstance, bgKey:S.bg, loc:S.loc, mode:'subjective'
+    });
+    const actors = keepRoamStage ? stage.slice(0, 3).map(p=>({ ...p, slot:undefined })) : [];
+    commitStage(reduceStage(next, { enter:actors }), true);
+    pendingStage = stageState;
+  }
   syncStageChromeMode();
   syncRaisingHubSafe();
   lineCB = null;
+
+  function flushStage(){
+    if(pendingStage === stageState) return;
+    const previous = stageState;
+    commitStage(pendingStage, instant);
+    stageVisualState(previous, pendingStage, instant || !!stagePause);
+  }
 
   function finish(){
     if(gen !== lineGen) return;
@@ -3155,205 +3554,244 @@ function playLines(lines, done, opts){
     }
   }
 
-  function next(){
+  function next(cues=[]){
     if(gen !== lineGen) return;
+    pendingStage = stageState;
     lineCB = null;
     awaitingChoice = false;
     setAwaitingChoiceUI(false);
+    const applyCues = (speakerId=null, displayed=false)=>{
+      let camera;
+      for(const cue of cues){
+        const command = normalizeStageLine(cue, pendingStage, currentScene);
+        const shot = pendingStage.shotId;
+        pendingStage = reduceStage(pendingStage, { ...command, protectedSpeakerId:speakerId,
+          entryBeat:pendingStage.beat + Number(displayed) });
+        if(pendingStage.shotId !== shot || command.clear) camera = undefined;
+        if(command.camera !== undefined) camera = command.camera;
+      }
+      cues.length = 0;
+      return camera;
+    };
 
     while(i < list.length){
       const curIdx = i;
       let L = list[i++];
-      if(trackSceneIdx && currentScene && S) S._lineIdx = baseIdx + curIdx;
 
-      // 防御：只要本场景仍是「视角」场景，每渲染一行都重新确保 HUD/地点标隐藏
-      // （避免某些渲染/刷新路径中途把 pov 状态清掉，导致「实际游玩不隐藏 UI」）
-      const sc0 = SCENES[currentScene];
-      if(sc0 && sc0.pov) setPov(true);
-
-      // plain string
-      if(typeof L === 'string'){
-        setSpeaker(null);
-        const voiceId = triggerLineVoice(L, list, i);
-        if(typeof VNUx!=='undefined'&&VNUx.recordLine) VNUx.recordLine({ speaker: null, text: L, voiceId });
-        typeText(L, ()=>{ if(gen===lineGen) next(); });
-        return;
-      }
+      if(typeof L === 'string') L = { text:L };
       if(!L || typeof L !== 'object') continue;
 
-      // 若此前处于 CG 演出、但本行不是 CG 行，则自动退出 CG 模式
-      if(cgActive && L.cg === undefined && !L.choices && !L.freeRoam && !L.card){
-        cgHide();
-      }
-
-      // 条件行：不满足则跳过
-      if(typeof L.if === 'function'){
+      const replay = !!restored && curIdx === startIdx;
+      const applyEffects = !replay && !(opts?.skipFirstEffects && curIdx === startIdx);
+      if(!replay && pausedIdx !== curIdx && typeof L.if === 'function'){
         let ok = true;
         try { ok = !!L.if(); } catch(e){ console.error('line.if', e); }
         if(!ok) continue;
       }
-
-      // run do first
-      if(typeof L.do === 'function'){
-        try { L.do(); } catch(e){ console.error('line.do', e); }
-      }
-
-      // 动态文本
-      if(typeof L.text === 'function'){
-        let t = '';
-        try { t = L.text(); } catch(e){ console.error('line.text', e); }
-        L = Object.assign({}, L, {text: t});
-      }
-
-      applyLineEffects(L);
-
-      // ===== CG 演出：全屏图 + 彩色台词 + 点击推进 =====
-      if(L.cg){
-        if(L.cg === 'end'){
-          cgHide();                          // cg:'end' 退出 CG，继续渲染本行的普通文本（fall through）
-        } else {
-          clearRoamDialogForTransition();
-          cgShow(L.cg);                          // 显示对应 CG 图
-          // 台词：ch 为说话人（彩色），否则为旁白（白色），逐字快速打出
-          const isNarr = !L.ch;
-          const spk = L.speaker || (L.ch ? CHARS[L.ch]?.short : null);
-          const cgVoiceId = triggerLineVoice(L, list, i);
-          if(typeof VNUx!=='undefined'&&VNUx.recordLine) VNUx.recordLine({ speaker: spk, charId: L.ch || curSpeakerId, text: L.text || '', kind: 'cg', voiceId: cgVoiceId });
-          const goNextAfterCg = ()=>{
-            if(typeof window !== 'undefined' && window.VoiceEngine && typeof window.VoiceEngine.shouldInterruptOnAdvance === 'function' && window.VoiceEngine.shouldInterruptOnAdvance()){
-              window.VoiceEngine.stop({ reason: 'advance' });
-            }
-            if(gen===lineGen) next();
-          };
-          cgTextType(spk, L.text || '', isNarr, ()=>{   // 打字完成后的回调
-            if(gen!==lineGen) return;
-            $('cg-screen').onclick = ()=>{ $('cg-screen').onclick=null; goNextAfterCg(); };
+      const isCue = L.stage && Object.keys(L).every(key=>key === 'stage' || key === 'kind' || key === 'if');
+      if(!replay && !instant && !stageInstant() && !stagePause && pausedIdx !== curIdx){
+        const preview = cues.reduce((state, cue)=>reduceStage(state, normalizeStageLine(cue, state, currentScene)), pendingStage);
+        const pov = normalizeStageLine(L, preview, currentScene).povId;
+        const pause = stagePauseSpec(L, pov !== pendingStage.povId, pov, list[i]);
+        if(pause){
+          const queued = cues.slice();
+          pausedIdx = curIdx;
+          beginStagePause(pause, ()=>{
+            if(gen !== lineGen) { cancelStagePause(); return; }
+            i = curIdx;
+            next(queued);
           });
-          // 打字过程中点击：立刻补全整句（不推进、不停语音），等再次点击才推进
-          const cgAdvance = ()=>{
-            if(cgTyping){
-              cgTyping=false;
-              $('cg-screen').onclick = null;
-              // 立即显示完整台词并进入“点一下推进”状态
-              const box=$('cg-text');
-              box.innerHTML = cgSpeakerHtml + cgLineHtml;
-              $('cg-screen').onclick = ()=>{ $('cg-screen').onclick=null; goNextAfterCg(); };
-              return;
-            }
-            $('cg-screen').onclick = null;
-            goNextAfterCg();
-          };
-          $('cg-screen').onclick = cgAdvance;
           return;
         }
       }
-      // cg:'end' 时继续走下面的普通文本渲染
-
-      // chapter card — pause then continue this line's text or next
-      if(L.card){
-        const nextIdxAfterCard = i;
-        showCard(L.card.vol, L.card.t, L.card.s, ()=>{
+      if(!replay && isCue){
+        cues.push(L);
+        continue;
+      }
+      if(replay){
+        L = { ...L, ...restored, text:restored.text };
+      } else {
+        // Legacy imperative cues run before this line's declarative stage command.
+        if(applyEffects && typeof L.do === 'function'){
+          applyCues();
+          flushStage();
+          try { L.do(); } catch(e){ console.error('line.do', e); }
           if(gen !== lineGen) return;
-          if(L.text){
-            setSpeaker(L.speaker||null, curSpeakerId);
-            const cardVoiceId = triggerLineVoice(L, list, nextIdxAfterCard);
-            if(typeof VNUx!=='undefined'&&VNUx.recordLine) VNUx.recordLine({ speaker: L.speaker||null, charId: (L.ch || L.speaker) ? (L.ch || curSpeakerId) : null, text: L.text, voiceId: cardVoiceId });
-            typeText(L.text, ()=>{ if(gen===lineGen) next(); });
-          } else next();
-        });
-        return;
-      }
-
-      if(L.choices){
-        awaitingChoice = true;
-        setAwaitingChoiceUI(true);
-        setSpeaker(L.speaker||null, curSpeakerId);
-        const choiceVoiceId = L.text ? triggerLineVoice(L, list, i) : null;
-        if(typeof VNUx!=='undefined'&&VNUx.recordLine&&L.text) VNUx.recordLine({ speaker: L.speaker||null, charId: (L.ch || L.speaker) ? (L.ch || curSpeakerId) : null, text: L.text, voiceId: choiceVoiceId });
-        clearInterval(typeTimer);
-        typing = false;
-        typeDoneCB = null;
-        lineCB = null;
-        fullText = String(L.text || '请选择：');
-        setDialogRows(fullText);
-        $('text').innerHTML = escapeText(fullText);
-        const rest = list.slice(i);
-        const restBaseIdx = baseIdx + i;
-        const resumeRest = (rest.length || done) ? ()=>{
-          if(rest.length) playLines(rest, done, { baseIdx: restBaseIdx, trackSceneIdx });
-          else if(done) done();
-        } : null;
-        const rawChoices = typeof L.choices === 'function' ? L.choices() : (L.choices || []);
-        const wrappedChoices = (Array.isArray(rawChoices) ? rawChoices : []).map(c=>{
-          if(!c || c.goto || c.done || !resumeRest) return c;
-          if(c.lines) return Object.assign({}, c, { done: resumeRest });
-          return Object.assign({}, c, {
-            done: ()=>{
-              if(S.freeRoam || typing || lineCB || awaitingChoice) return;
-              if($('pick-screen') && !$('pick-screen').classList.contains('hidden')) return;
-              if($('battle-screen') && !$('battle-screen').classList.contains('hidden')) return;
-              if($('duel-screen') && !$('duel-screen').classList.contains('hidden')) return;
-              resumeRest();
-            }
-          });
-        });
-        showChoices(wrappedChoices, resumeRest || (()=>{}));
-        return;
-      }
-
-      if(L.goto){ runScene(L.goto); return; }
-
-      if(L.freeRoam){
-        if(L.text){
-          setSpeaker(L.speaker||null, curSpeakerId);
-          const roamVoiceId = triggerLineVoice(L, list, i);
-          if(typeof VNUx!=='undefined'&&VNUx.recordLine) VNUx.recordLine({ speaker: L.speaker||null, charId: curSpeakerId, text: L.text, voiceId: roamVoiceId });
-          typeText(L.text, ()=>{
-            if(gen !== lineGen) return;
-            enterFreeRoam({ deferGreeting: true });
-          });
-        } else {
-          enterFreeRoam({ deferGreeting: true });
+          pendingStage = stageState;
         }
+        if(typeof L.text === 'function'){
+          let t = '';
+          try { t = L.text(); } catch(e){ console.error('line.text', e); }
+          L = { ...L, text:t };
+        }
+        let cueCg = null;
+        let cueCamera;
+        if(cues.length){
+          const dialogue = normalizeStageLine(L, pendingStage, currentScene);
+          const previousCg = pendingStage.cgKey;
+          cueCamera = applyCues(dialogue.speakerId, dialogue.displayed);
+          if(pendingStage.cgKey !== previousCg) cueCg = pendingStage.cgKey;
+        }
+        const command = normalizeStageLine(L, pendingStage, currentScene, !!cueCg);
+        const shot = pendingStage.shotId;
+        pendingStage = reduceStage(pendingStage, command);
+        if(command.camera === undefined && cueCamera !== undefined && pendingStage.shotId === shot && !command.clear){
+          pendingStage = reduceStage(pendingStage, { camera:cueCamera });
+        }
+        if(L.ch && !L.speaker && CHARS[L.ch] && !(command.legacy && Array.isArray(L.portraits))){
+          L = { ...L, speaker:CHARS[L.ch].short };
+        }
+        if(L.kind === 'talk' && !L.speaker && command.speakerId){
+          L = { ...L, speaker:CHARS[command.speakerId]?.short || command.speakerId };
+        }
+      }
+      const display = !!(L.text || L.choices || L.battle || L.freeRoam || L.goto || L.pickTier != null ||
+        L.cg && L.cg !== 'end' || pendingStage.cgKey && L.stage?.cg);
+      if(display){
+        flushStage();
+        instant = false;
+        curSpeakerId = stageState.speakerId;
+        rememberStageBeat(L, baseIdx + curIdx, route, continuation);
+      }
+      if(display && stagePause?.phase === 'covered' && !L.goto){
+        revealStagePause(()=>{
+          if(gen === lineGen && !present(L, curIdx, applyEffects)) next();
+        });
         return;
       }
-
-      if(L.pickTier != null){
-        // 该等阶的「勇者之赐」已经选过：直接跳过，不要卡住剧情
-        if(S.picksDone.includes(L.pickTier)) continue;
-        clearRoamDialogForTransition();
-        flag('resume_after_pick', 1);
-        // 选卡结束后，继续播放本场景剩下的台词
-        afterPick = { rest: list.slice(i), done: done, baseIdx: baseIdx + i, trackSceneIdx };
-        triggerBraveGift(L.pickTier);
-        return;
-      }
-
-      if(L.battle){
-        clearRoamDialogForTransition();
-        startBattle(Object.assign({ fullRestore: true }, L.battle), ()=>{ if(gen===lineGen) next(); }); // 主线剧情战默认回满（显式 fullRestore:false 可覆盖）
-        return;
-      }
-
-      if(L.wait){
-        setTimeout(()=>{ if(gen===lineGen) next(); }, L.wait);
-        return;
-      }
-
-      // text line
-      if(L.text){
-        setSpeaker(L.speaker||null, curSpeakerId);
-        const lineVoiceId = triggerLineVoice(L, list, i);
-        if(typeof VNUx!=='undefined'&&VNUx.recordLine) VNUx.recordLine({ speaker: L.speaker||null, charId: curSpeakerId, text: L.text, voiceId: lineVoiceId });
-        typeText(L.text, ()=>{ if(gen===lineGen) next(); });
-        return;
-      }
-
-      // do-only / effect-only line → fall through while loop
+      if(present(L, curIdx, applyEffects)) return;
     }
 
-    // exhausted
-    finish();
+    applyCues();
+    flushStage();
+    if(stagePause?.phase === 'covered') revealStagePause(finish);
+    else finish();
+  }
+
+  function present(L, curIdx, applyEffects){
+    if(applyEffects) applyLineEffects(L);
+
+    // ===== CG 演出：全屏图 + 彩色台词 + 点击推进 =====
+    {
+      const cg = L.stage?.cg ?? L.cg;
+      if((cg && cg !== 'end') || stageState.cgKey && !L.choices && !L.card && !L.freeRoam && !!L.text && !L.cg){
+        clearRoamDialogForTransition();
+        const isNarr = !stageState.speakerId && !L.speaker;
+        const spk = L.speaker || (curSpeakerId ? CHARS[curSpeakerId]?.short : null);
+        const cgVoiceId = triggerLineVoice(L, list, i);
+        if(typeof VNUx!=='undefined'&&VNUx.recordLine) VNUx.recordLine({ speaker: spk, charId: L.ch || curSpeakerId, text: L.text || '', kind: 'cg', voiceId: cgVoiceId });
+        const goNextAfterCg = ()=>{
+          if(typeof window !== 'undefined' && window.VoiceEngine && typeof window.VoiceEngine.shouldInterruptOnAdvance === 'function' && window.VoiceEngine.shouldInterruptOnAdvance()){
+            window.VoiceEngine.stop({ reason: 'advance' });
+          }
+          if(gen===lineGen) next();
+        };
+        cgTextType(spk, L.text || '', isNarr, ()=>{   // 打字完成后的回调
+          if(gen!==lineGen) return;
+          $('cg-screen').onclick = ()=>{ $('cg-screen').onclick=null; goNextAfterCg(); };
+        });
+        // 打字过程中点击：立刻补全整句（不推进、不停语音），等再次点击才推进
+        const cgAdvance = ()=>{
+          if(cgTyping){
+            cgTyping=false;
+            $('cg-screen').onclick = null;
+            // 立即显示完整台词并进入“点一下推进”状态
+            const box=$('cg-text');
+            box.innerHTML = cgSpeakerHtml + cgLineHtml;
+            $('cg-screen').onclick = ()=>{ $('cg-screen').onclick=null; goNextAfterCg(); };
+            return;
+          }
+          $('cg-screen').onclick = null;
+          goNextAfterCg();
+        };
+        $('cg-screen').onclick = cgAdvance;
+        return true;
+      }
+    }
+    // cg:'end' 时继续走下面的普通文本渲染
+
+    if(L.choices){
+      awaitingChoice = true;
+      setAwaitingChoiceUI(true);
+      setSpeaker(L.speaker||null, curSpeakerId);
+      const choiceVoiceId = L.text ? triggerLineVoice(L, list, i) : null;
+      if(typeof VNUx!=='undefined'&&VNUx.recordLine&&L.text) VNUx.recordLine({ speaker: L.speaker||null, charId: (L.ch || L.speaker) ? (L.ch || curSpeakerId) : null, text: L.text, voiceId: choiceVoiceId });
+      clearInterval(typeTimer);
+      typing = false;
+      typeDoneCB = null;
+      lineCB = null;
+      fullText = String(L.text || '请选择：');
+      setDialogRows(fullText);
+      $('text').innerHTML = escapeText(fullText);
+      const rest = list.slice(i);
+      const restBaseIdx = baseIdx + i;
+      const resumeRest = (rest.length || done) ? ()=>{
+        if(rest.length) playLines(rest, done, { baseIdx:restBaseIdx, trackSceneIdx, route });
+        else if(done) done();
+      } : null;
+      const rawChoices = typeof L.choices === 'function' ? L.choices() : (L.choices || []);
+      const wrappedChoices = (Array.isArray(rawChoices) ? rawChoices : []).map((c, choice)=>{
+        if(!c || c.goto) return c;
+        if(c.lines) return { ...c, done:c.done || resumeRest, stageRoute:route && [...route, { line:baseIdx + curIdx, choice }] };
+        if(c.done || !resumeRest) return c;
+        return Object.assign({}, c, {
+          done: ()=>{
+            if(S.freeRoam || typing || lineCB || awaitingChoice) return;
+            if($('pick-screen') && !$('pick-screen').classList.contains('hidden')) return;
+            if($('battle-screen') && !$('battle-screen').classList.contains('hidden')) return;
+            if($('duel-screen') && !$('duel-screen').classList.contains('hidden')) return;
+            resumeRest();
+          }
+        });
+      });
+      showChoices(wrappedChoices, resumeRest || (()=>{}));
+      return true;
+    }
+
+    if(L.goto){ runScene(L.goto); return true; }
+
+    if(L.freeRoam){
+      if(L.text){
+        setSpeaker(L.speaker||null, curSpeakerId);
+        const roamVoiceId = triggerLineVoice(L, list, i);
+        if(typeof VNUx!=='undefined'&&VNUx.recordLine) VNUx.recordLine({ speaker: L.speaker||null, charId: curSpeakerId, text: L.text, voiceId: roamVoiceId });
+        typeText(L.text, ()=>{
+          if(gen !== lineGen) return;
+          enterFreeRoam({ deferGreeting: true });
+        });
+      } else {
+        enterFreeRoam({ deferGreeting: true });
+      }
+      return true;
+    }
+
+    if(L.pickTier != null){
+      // 该等阶的「勇者之赐」已经选过：直接跳过，不要卡住剧情
+      if(S.picksDone.includes(L.pickTier)) return false;
+      clearRoamDialogForTransition();
+      flag('resume_after_pick', 1);
+      // 选卡结束后，继续播放本场景剩下的台词
+      afterPick = { rest:list.slice(i), done, baseIdx:baseIdx + i, trackSceneIdx, route };
+      triggerBraveGift(L.pickTier);
+      return true;
+    }
+
+    if(L.battle){
+      clearRoamDialogForTransition();
+      startBattle(Object.assign({ fullRestore: true }, L.battle), ()=>{ if(gen===lineGen) next(); }); // 主线剧情战默认回满（显式 fullRestore:false 可覆盖）
+      return true;
+    }
+
+    // text line
+    if(L.text){
+      setSpeaker(L.speaker||null, curSpeakerId);
+      const lineVoiceId = triggerLineVoice(L, list, i);
+      if(typeof VNUx!=='undefined'&&VNUx.recordLine) VNUx.recordLine({ speaker: L.speaker||null, charId: curSpeakerId, text: L.text, voiceId: lineVoiceId });
+      typeText(L.text, ()=>{ if(gen===lineGen) next(); });
+      return true;
+    }
+
+    return false;
   }
 
   next();
@@ -3396,7 +3834,7 @@ function showChoices(choices, onEmpty){
       setAwaitingChoiceUI(false);
       box.innerHTML = '';
       try {
-        if(c.lines){ if(c.do) c.do(); playLines(c.lines, c.done); return; }
+        if(c.lines){ if(c.do) c.do(); playLines(c.lines, c.done, { route:c.stageRoute }); return; }
         if(c.goto){ if(c.do) c.do(); runScene(c.goto); return; }
         if(c.do) c.do();
         if(c.done){ c.done(); return; }
@@ -3568,16 +4006,105 @@ function spawnCardExitVeil(){
   veil.addEventListener('animationend', cleanup, { once: true });
   setTimeout(cleanup, 450);
 }
-function showCard(vol, t, s, cb){
-  $('card-vol').textContent=vol||'';
-  $('card-t').textContent=t||'';
-  $('card-s').textContent=s||'';
-  show('card',1); sfx('page');
-  let done=false;
-  const finish=()=>{ if(done) return; done=true; sfx('glass_tap', { gain: 0.58 }); show('card',0); spawnCardExitVeil(); if(cb) cb(); };
-  const card=$('card');
-  card.onclick=()=>{ finish(); card.onclick=null; };
+function stagePauseSpec(line, changedPov=false, povId, following){
+  const cue = line.stage || line;
+  const cut = cue.povCut ?? line.povCut;
+  const wait = cue.beatPause ?? line.beatPause ?? line.wait;
+  const hasWait = Number.isFinite(wait) && wait > 0;
+  const nextCard = hasWait && !following?.if ? following?.card : null;
+  const card = line.card || nextCard;
+  if(!cut && !hasWait && !card && !changedPov) return null;
+  const isPov = !!cut || changedPov;
+  const perspective = CHARS[povId]?.short;
+  const holdMs = cut?.holdMs ?? (hasWait ? wait : null);
+  return {
+    vol:card?.vol,
+    label:cut?.label ?? card?.t ?? card?.title ?? (isPov && perspective ? perspective + '视角' : ''),
+    sub:cut?.sub ?? card?.s,
+    tone:cut?.tone === 'dark' || (!isPov && !card) ? 'dark' : 'snow',
+    holdMs:isPov ? clamp(Number(holdMs) || 900, 750, 1100)
+      : card ? (holdMs ?? (line.lines ? null : 900)) : holdMs,
+    clear:!!(cut || changedPov || card)
+  };
 }
+function cancelStagePause(){
+  if(!stagePause) return;
+  const { card, timer, motion } = stagePause;
+  stagePause = null;
+  clearTimeout(timer);
+  motion?.cancel();
+  card.onclick = null;
+  card.classList.remove('stage-pause');
+  delete card.dataset.tone;
+  delete card.dataset.phase;
+  document.body.classList.remove('stage-pause-covered');
+  show(card, 0);
+}
+function beginStagePause(spec, ready, outgoing=true){
+  cancelStagePause();
+  const card = $('card');
+  const pause = stagePause = { card, phase:'cover', timer:null, motion:null };
+  card.classList.add('stage-pause');
+  card.dataset.tone = spec.tone;
+  card.dataset.phase = 'cover';
+  $('card-vol').textContent = spec.vol || '';
+  $('card-t').textContent = spec.label || '';
+  $('card-s').textContent = spec.sub || '';
+  card.querySelector('.card-tip').hidden = !spec.label;
+  show(card, 1);
+  const advance = ()=>{
+    if(stagePause !== pause || pause.phase !== 'hold') return;
+    clearTimeout(pause.timer);
+    const voice = window.VoiceEngine;
+    if(voice?.isPlaying?.() && voice.shouldInterruptOnAdvance?.() === false && voice.onEndedOnce){
+      if(!pause.waitingForVoice){
+        pause.waitingForVoice = true;
+        voice.onEndedOnce(()=>{
+          pause.waitingForVoice = false;
+          advance();
+        });
+      }
+      return;
+    }
+    card.dataset.phase = pause.phase = 'covered';
+    ready();
+  };
+  const hold = ()=>{
+    if(stagePause !== pause) return;
+    card.dataset.phase = pause.phase = 'hold';
+    document.body.classList.add('stage-pause-covered');
+    if(spec.clear){
+      const previous = stageState;
+      commitStage(reduceStage(previous, { cut:true, cgKey:null, mode:'ensemble' }), true);
+      stageVisualState(previous, stageState, true);
+    }
+    card.onclick = advance;
+    if(spec.holdMs !== null) pause.timer = setTimeout(advance, spec.holdMs);
+  };
+  if(outgoing && typeof card.animate === 'function'){
+    pause.motion = card.animate([{ opacity:0 }, { opacity:1 }], {
+      duration:450, easing:'cubic-bezier(.4,0,.2,1)'
+    });
+    pause.motion.onfinish = hold;
+  } else hold();
+}
+function revealStagePause(done){
+  const pause = stagePause;
+  if(!pause) { done(); return; }
+  pause.card.dataset.phase = pause.phase = 'reveal';
+  const finish = ()=>{
+    if(stagePause !== pause) return;
+    cancelStagePause();
+    done();
+  };
+  if(typeof pause.card.animate === 'function' && !stageInstant()){
+    pause.motion = pause.card.animate([{ opacity:1 }, { opacity:0 }], {
+      duration:420, easing:'cubic-bezier(.22,1,.36,1)'
+    });
+    pause.motion.onfinish = finish;
+  } else finish();
+}
+
 
 // ========== CG 演出（情绪爆点：全屏图 + 彩色台词 + 点击推进） ==========
 // 说话人 → CSS 配色类
@@ -3598,7 +4125,11 @@ function cgCharClass(ch){
 const CG_FALLBACK_BG = {};
 let cgImage = null;   // 当前 CG 图（避免连续同图时重复设 background 导致闪烁）
 let _cgHideTimer = null;
-function cgShow(name){
+let cgPaintRevision = 0;
+function cgShow(name, options={}){
+  if(!options.stageApplied && stageState.cgKey !== name){
+    commitStage(reduceStage(stageState, { cgKey:name, mode:'cg' }), true);
+  }
   // 隐藏全部 UI，显示全屏 CG
   cgActive = true;
   if(_cgHideTimer){ clearTimeout(_cgHideTimer); _cgHideTimer = null; }
@@ -3611,23 +4142,40 @@ function cgShow(name){
       try { VNUx.markCgUnlocked(name); } catch(e){}
     }
   }
-  if(name !== cgImage){                 // 仅当图片变化时才重设背景，杜绝连续点击时的闪烁
-    cgImage = name;
-    // 若新 CG 尚未回流磁盘（标记在 CG_FALLBACK_BG 中），直接使用对应高清场景底图，避免浏览器 404 报错与黑屏裂图
-    const targetUrl = CG_FALLBACK_BG[name] || `assets/cg/${name}`;
-    $('cg-bg').style.backgroundImage = `url(${targetUrl})`;
-  }
-  $('cg-bg').classList.remove('noimg');
+  const backdrop = $('cg-bg');
   const cs=$('cg-screen');
+  const instant = options.instant || stageInstant();
   if(cs){
     cs.style.pointerEvents = '';
-    if(cs.classList.contains('hidden')){  // 首次进入 CG：淡入
-      cs.classList.add('faded');           // 从透明开始
+    cs.style.transitionDuration = instant ? '0ms' : '240ms';
+    if(cs.classList.contains('hidden')){
+      cs.classList.add('faded');
       show(cs, 1);
-      requestAnimationFrame(()=>{ requestAnimationFrame(()=>{ cs.classList.remove('faded'); }); });
-    } else {
-      cs.classList.remove('faded');
     }
+  }
+  if(name !== cgImage){
+    cgImage = name;
+    const targetUrl = CG_FALLBACK_BG[name] || `assets/cg/${name}`;
+    const revision = ++cgPaintRevision;
+    decodeStageImage(targetUrl).then(ok=>{
+      if(revision !== cgPaintRevision || !cgActive) return;
+      const oldImage = backdrop.style.backgroundImage;
+      const newImage = ok ? `url("${targetUrl}")` : '';
+      backdrop.querySelector('.cg-outgoing')?.remove();
+      if(oldImage && newImage && oldImage !== newImage && !instant && !stageInstant() && !cs.classList.contains('faded')){
+        const outgoing = document.createElement('div');
+        outgoing.className = 'cg-outgoing';
+        Object.assign(outgoing.style, {
+          position:'absolute', inset:'0', pointerEvents:'none',
+          backgroundImage:oldImage, backgroundSize:'cover', backgroundPosition:'center'
+        });
+        backdrop.appendChild(outgoing);
+        outgoing.animate([{ opacity:1 }, { opacity:0 }], { duration:240 }).onfinish = ()=>outgoing.remove();
+      }
+      backdrop.style.backgroundImage = newImage;
+      backdrop.classList.toggle('noimg', !ok);
+      cs.classList.remove('faded');
+    });
   }
   if(!document.body.classList.contains('cg-mode')) document.body.classList.add('cg-mode');
 }
@@ -3670,7 +4218,12 @@ function cgText(speaker, text, isNarrator){
   box.innerHTML = spk + line;
 }
 let cgActive = false;
-function cgHide(immediate){
+function cgHide(immediate, stageApplied=false){
+  if(!stageApplied && stageState.cgKey){
+    commitStage(reduceStage(stageState, { cgKey:null, mode:'ensemble' }), true);
+  }
+  immediate = immediate || stageInstant();
+  cgPaintRevision++;
   cgActive = false;
   cgImage = null;
   cgTyping = false;
@@ -3684,16 +4237,25 @@ function cgHide(immediate){
       cs.classList.remove('faded');
       cs.style.pointerEvents = '';
     } else if(!cs.classList.contains('hidden')){
+      cs.style.transitionDuration = '240ms';
       cs.classList.add('faded');           // 淡出再隐藏
       _cgHideTimer = setTimeout(()=>{
         _cgHideTimer = null;
-        if(!cgActive){ show(cs, 0); cs.classList.remove('faded'); cs.style.pointerEvents = ''; }
-      }, 400);
+        if(!cgActive){
+          show(cs, 0); cs.classList.remove('faded'); cs.style.pointerEvents = '';
+          $('cg-bg').querySelector('.cg-outgoing')?.remove();
+          $('cg-bg').style.backgroundImage = '';
+          $('cg-text').innerHTML = '';
+        }
+      }, 240);
     }
   }
   document.body.classList.remove('cg-mode');
-  if($('cg-bg')) $('cg-bg').style.backgroundImage = '';
-  if($('cg-text')) $('cg-text').innerHTML = '';
+  if(!_cgHideTimer){
+    $('cg-bg')?.querySelector('.cg-outgoing')?.remove();
+    if($('cg-bg')) $('cg-bg').style.backgroundImage = '';
+    if($('cg-text')) $('cg-text').innerHTML = '';
+  }
 }
 
 // ========== FREE ROAM ==========
@@ -3959,7 +4521,16 @@ function renderHotspots(){
   const peeps = whoIsHere();
   const targetPeeps = peeps.slice(0, 4);
   const pRoot = $('portraits');
-  if(pRoot) pRoot.classList.add('roam-npc');
+  const fromStory = stageSurface !== 'roam';
+  if(pRoot){
+    pRoot.classList.add('roam-npc');
+    pRoot.dataset.stageSurface = 'roam';
+  }
+  if(fromStory || stageState.loc !== S.loc){
+    clearPortraits();
+    stageState = { ...createStageState({ sceneInstance:'roam:' + ++stageInstance, loc:S.loc, bgKey:S.bg }), surface:'roam' };
+  }
+  stageSurface = 'roam';
   const slots = ['left','center','right','fourth'];
   const bindRoamPortraitClick = (el, id)=>{
     if(!el) return;
@@ -4028,7 +4599,7 @@ function renderHotspots(){
           BranchingDirector.syncStageEmotionBadge(el, id, 'normal');
         }
       } else {
-        showPortrait(id, 'normal', slots[i] || 'center', true);
+        showRoamPortrait(id, 'normal', slots[i] || 'center', true);
       }
       bindRoamPortraitClick(el, id);
     });
@@ -4037,13 +4608,13 @@ function renderHotspots(){
     clearPortraits();
     targetPeeps.forEach((id,i)=>{
       const slot = slots[i] || 'center';
-      showPortrait(id, 'normal', slot, true);
+      showRoamPortrait(id, 'normal', slot, true);
       const el = $(slot==='left'?'p-left':slot==='right'?'p-right':slot==='fourth'?'p-fourth':'p-center');
       bindRoamPortraitClick(el, id);
     });
   }
-  stage = targetPeeps.map(id=>({id, emo:'normal', active:true})); // 供 layout 排布
-  layoutPortraits();
+  stage = targetPeeps.map((id,i)=>({ id, emo:'normal', slot:slots[i], active:true }));
+  layoutRoamPortraits();
   if(!usable.length && !peeps.length){
     show(box,0);
     if(typeof BranchingDirector !== 'undefined' && BranchingDirector.renderVignetteHotspots) BranchingDirector.renderVignetteHotspots();
@@ -4243,10 +4814,13 @@ function enterFreeRoam(options={}){
   if(storyChain && storyChain.idx < storyChain.queue.length){ stepChain(); return; }
   if(storyChain && storyChain.idx >= storyChain.queue.length) storyChain=null;
   S.storyPending=[];
+  stageLoadPending = false;
+  delete S._stageSave;
   S._lineIdx=0;
   delete S._resumeLineIdx;
   delete S._resumeSceneId;
   currentScene=null;
+  cancelStagePause();
   resetDialogAdvanceState();
   // 「视角」与瞬态覆盖层结束：恢复顶部 HUD，清理未退出 CG/报幕卡
   setPov(false);
@@ -4334,7 +4908,10 @@ function updateLocBar(opts){
   show('loc-bar',1);
   $('loc-name').textContent = L.name;
   $('loc-desc').textContent = L.desc||'';
-  if(!(opts && opts.skipBg)) setBG(L.bg||'bg-room');
+  if(!opts?.skipStage && !S.freeRoam && stageSurface === 'vn' && stageState.loc !== S.loc){
+    commitStage(reduceStage(stageState, { loc:S.loc, bgKey:opts?.skipBg ? stageState.bgKey : L.bg || 'bg-room' }));
+  }
+  if(!opts?.skipBg) setBG(L.bg||'bg-room', { stageApplied:true });
   bgmFreeRoam(L.bg||'bg-room', S.phase, S.loc); // 自由探索才按背景切音乐
   if(S.freeRoam) syncActionBarAvailability();
 }
@@ -5478,7 +6055,7 @@ function pickSigilSVG(id, isStar, idx){
 let _pickPrevBg = null;
 function restoreBgAfterPick(){
   const bgEl = $('bg');
-  const curCls = _bgTarget || (bgEl && bgEl.getAttribute('data-cls')) || '';
+  const curCls = (bgEl && bgEl.getAttribute('data-cls')) || '';
   if(_pickPrevBg === null && curCls !== 'bg-pick') return;
   const saved = _pickPrevBg;
   _pickPrevBg = null;
@@ -5495,7 +6072,7 @@ function dismissPickScreen(){
   sfx('modal_close');
   const ap = afterPick; afterPick = null;
   if(ap && ap.rest && ap.rest.length){
-    playLines(ap.rest, ap.done, { baseIdx: ap.baseIdx || 0, trackSceneIdx: !!ap.trackSceneIdx });
+    playLines(ap.rest, ap.done, { baseIdx:ap.baseIdx || 0, trackSceneIdx:!!ap.trackSceneIdx, route:ap.route });
   } else if(ap && typeof ap.done === 'function'){
     ap.done();
   } else if(!S.freeRoam && !typing && !lineCB && !awaitingChoice){
@@ -5518,7 +6095,7 @@ function triggerBraveGift(tier){
   if(star){ picks = picks.filter(p=>p.id!==star); const s=ALL_PICKS[star]; if(s) picks.unshift(s); }
   picks = picks.slice(0,7);
   const bgEl = $('bg');
-  const curBgCls = _bgTarget || (bgEl && bgEl.getAttribute('data-cls')) || '';
+  const curBgCls = (bgEl && bgEl.getAttribute('data-cls')) || '';
   if(curBgCls === 'bg-pick'){
     const prevBg = (S.bg && S.bg !== 'bg-pick') ? S.bg : ((LOCS[S.loc] && LOCS[S.loc].bg) || 'bg-img-hallway bg-hall');
     _pickPrevBg = prevBg;
@@ -5601,7 +6178,7 @@ function selectPick(p, tier){
   if(ap && ap.rest && ap.rest.length){
     // 剧情场景中的选卡：弹出习得面板，然后接着往下演
     sysPopup('✧ 勇者之赐 ✧', `你选择了：<b>${p.name}</b>（${p.tag||'赋技能'}）<br><br>技能已习得！<br><span style="color:#526078">${p.desc||''}</span>`);
-    playLines(ap.rest, ap.done, { baseIdx: ap.baseIdx || 0, trackSceneIdx: !!ap.trackSceneIdx });
+    playLines(ap.rest, ap.done, { baseIdx:ap.baseIdx || 0, trackSceneIdx:!!ap.trackSceneIdx, route:ap.route });
     return;
   }
   playLines([
@@ -6515,6 +7092,7 @@ function loadFromManualSlot(slotId){
   if(!entry || !rawState){ toast('该槽位尚无记录'); return; }
   const raw = migrateStorySave(rawState);
   S = Object.assign(baseState(), raw);
+  stageLoadPending = true;
   if(typeof window !== 'undefined') window.S = S;
   if(typeof BranchingDirector !== 'undefined' && BranchingDirector.ensureCausalState){
     BranchingDirector.ensureCausalState(S);
@@ -7844,66 +8422,152 @@ function runSceneQueue(queue, idx){
   stepChain();
   return true;
 }
-function consumeSceneResumeIdx(id, lines){
-  const arr = Array.isArray(lines) ? lines : [];
-  const rawIdx = (S && typeof S._resumeLineIdx === 'number') ? S._resumeLineIdx : 0;
-  const matched = !!(S && rawIdx > 0 && S._resumeSceneId === id);
-  if(S){
-    delete S._resumeLineIdx;
-    delete S._resumeSceneId;
+function stageVisualState(previous, next, instant=false){
+  if(next.loc && next.loc !== previous.loc){
+    S.loc = next.loc;
+    updateLocBar({ skipBg:true, skipStage:true });
   }
-  if(!matched || !arr.length) return 0;
-  return Math.max(0, Math.min(Math.floor(rawIdx), arr.length - 1));
+  if(next.bgKey && (next.bgKey !== previous.bgKey || instant)) setBG(next.bgKey, { stageApplied:true, instant });
+  if(next.povId !== previous.povId) setPov(!!next.povId && next.povId !== 'sylvia');
+  if(next.cgKey !== previous.cgKey || (next.cgKey && !cgActive)){
+    if(next.cgKey) cgShow(next.cgKey, { stageApplied:true, instant });
+    else if(cgActive) cgHide(instant, true);
+  }
+}
+function captureStageContinuation(lines){
+  if(!currentScene || S._stageSave?.sceneId !== currentScene || !lines.length) return null;
+  // Choice callbacks can hand off a plain-data continuation (including AI vignettes).
+  // A closure can't be reconstructed from a save. Keep the preceding choice checkpoint in that case.
+  try {
+    const source = JSON.stringify(lines, (key,value)=>{
+      if(typeof value === 'function') throw new TypeError('Script callback');
+      return value;
+    });
+    return { index:S._lineIdx, lines:JSON.parse(source) };
+  } catch(e) { return null; }
+}
+function rememberStageBeat(line, index, route, continuation){
+  if(!currentScene || (!route && !continuation)) return;
+  const dialogue = {};
+  for(const key of ['kind','text','speaker','speakerId','thinkerId','ch','emo','voice','_voiceKind']){
+    if(typeof line[key] === 'string') dialogue[key] = line[key];
+  }
+  dialogue.voiceActor = legacyVoiceActor(line);
+  S._lineIdx = continuation?.index ?? route?.[0]?.line ?? index;
+  S._stageSave = {
+    version:1, sceneId:currentScene, beatId:index, branchPath:route || [],
+    state:stageState, dialogue, bgm:line.bgm || sceneBgmType, continuation
+  };
+}
+function rememberStageExpression(){
+  const frame = S._stageSave;
+  if(frame?.sceneId === currentScene && frame.state.beat === stageState.beat &&
+      frame.state.shotId === stageState.shotId && frame.state.sceneInstance === stageState.sceneInstance){
+    S._stageSave = { ...frame, state:stageState };
+  }
+}
+function legacyVoiceActor(line){
+  const mono = !line.ch && !line.speaker && line.portraits?.length === 1 && line.portraits[0]?.active === true;
+  return line.ch || line.speakerId || line.thinkerId || (mono ? line.portraits[0].id : null) ||
+    (line.speaker ? line.portraits?.find(p=>p && p.active !== false)?.id || speakerIdFromName(line.speaker) : null);
+}
+function stageScenePov(id, sc){
+  if(Object.hasOwn(sc, 'povId')) return sc.povId;
+  return (typeof sc.pov === 'string' ? sc.pov : STAGE_POV[id]) ?? 'sylvia';
+}
+function beginStageScene(id, sc){
+  const state = createStageState({
+    sceneInstance:id + ':' + ++stageInstance,
+    bgKey:sc.bg || (sc.loc ? LOCS[sc.loc]?.bg : null) || $('bg')?.dataset.cls,
+    loc:sc.loc || S.loc,
+    povId:stageScenePov(id, sc),
+    mode:sc.mode || 'ensemble',
+    look:sc.useOriginalSylvia ? 'original' : 'auto'
+  });
+  stagePulseAt = -Infinity;
+  commitStage(state, true);
+}
+
+let stageLoadPending = false;
+function validStageSnapshot(state){
+  if(!state || state.surface !== 'vn' || !STAGE_MODES.has(state.mode) ||
+      !Number.isInteger(state.shotId) || !Number.isInteger(state.beat) ||
+      typeof state.bgKey !== 'string' || !state.actors || !state.seatsByActor || !state.departed) return false;
+  const actors = Object.entries(state.actors);
+  return actors.every(([id,a])=>Object.hasOwn(CHARS,id) && STAGE_SEATS.includes(a?.seat)) &&
+    new Set(actors.map(([,a])=>a.seat)).size === actors.length &&
+    (!(state.cgKey || state.mode === 'empty') || !actors.length);
+}
+function consumeStageResume(id, lines){
+  const loading = stageLoadPending || S._resumeSceneId === id;
+  stageLoadPending = false;
+  const frame = S._stageSave;
+  const saved = loading && frame?.version === 1 && frame.sceneId === id && validStageSnapshot(frame.state) &&
+    Array.isArray(frame.branchPath) && Number.isInteger(frame.beatId) ? frame : null;
+  const rawIndex = loading ? S._resumeLineIdx ?? S._lineIdx : 0;
+  const index = lines.length ? clamp(Math.floor(Number(rawIndex) || 0), 0, lines.length - 1) : 0;
+  delete S._resumeLineIdx;
+  delete S._resumeSceneId;
+  delete S._stageSave;
+  return { loading, index, saved };
 }
 function restoreVisualStateBeforeLine(lines, targetIdx){
-  if(!Array.isArray(lines) || targetIdx <= 0) return;
-  let lastBg = null;
-  let lastLoc = null;
-  let lastBgm = null;
-  let lastCg = null;
-  let virtualStage = [];
-  const limit = Math.min(targetIdx, lines.length);
-  for(let k = 0; k < limit; k++){
-    const ln = lines[k];
-    if(!ln || typeof ln !== 'object') continue;
-    if(ln.loc){
-      lastLoc = ln.loc;
-      if(!ln.bg && LOCS[ln.loc] && LOCS[ln.loc].bg) lastBg = LOCS[ln.loc].bg;
-    }
-    if(ln.bg){
-      lastBg = ln.bg;
-      if(!Array.isArray(ln.portraits) && !ln.ch) virtualStage = [];
-    }
-    if(ln.bgm) lastBgm = ln.bgm;
-    if(ln.cg){
-      lastCg = (ln.cg === 'end') ? null : ln.cg;
-    } else if(lastCg && !ln.choices && !ln.freeRoam && !ln.card){
-      lastCg = null;
-    }
-    if(Array.isArray(ln.portraits)){
-      virtualStage = ln.portraits.filter(Boolean).map(p=>({ id:p.id, emo:p.emo||'normal', active:p.active!==false }));
-    } else if(ln.ch){
-      const emo = ln.emo || 'normal';
-      const idx = virtualStage.findIndex(p => p.id === ln.ch);
-      if(idx >= 0){
-        virtualStage = virtualStage.map((p, j) => j === idx ? { id: p.id, emo, active: true } : { id: p.id, emo: p.emo, active: false });
-      } else {
-        const nextStage = virtualStage.map(p => ({ id: p.id, emo: p.emo, active: false }));
-        nextStage.push({ id: ln.ch, emo, active: true });
-        if(nextStage.length > 4) nextStage.shift();
-        virtualStage = nextStage;
-      }
-    }
+  const previous = stageState;
+  let result = previous;
+  let bgm = null;
+  for(const row of lines.slice(0, targetIdx)){
+    if(!row || row.if) continue;
+    const command = normalizeStageLine(row, result, currentScene);
+    result = reduceStage(result, command);
+    if(row.bgm) bgm = row.bgm;
+    if(row.goto || row.freeRoam) break;
   }
-  if(lastLoc){
-    S.loc = lastLoc;
-    updateLocBar({ skipBg: !!lastBg });
-  }
-  if(lastBg) setBG(lastBg);
-  if(lastBgm) bgmSceneStart(lastBgm);
-  if(virtualStage.length) applyStage(virtualStage);
-  if(lastCg) cgShow(lastCg);
+  commitStage(result, true);
+  stageVisualState(previous, result, true);
+  if(bgm) bgmSceneStart(bgm);
 }
+function resumeStagePlayback(lines, done, resume){
+  const rootOptions = { trackSceneIdx:true, route:[] };
+  const frame = resume.saved;
+  if(frame){
+    const continuation = frame.continuation;
+    let list = Array.isArray(continuation?.lines) ? continuation.lines : lines;
+    let finish = list === lines ? done : null;
+    const route = [];
+    for(const step of frame.branchPath){
+      const parent = list, parentDone = finish, path = route.slice();
+      const choices = parent[step.line]?.choices;
+      let options;
+      try { options = typeof choices === 'function' ? choices() : choices; }
+      catch(e) { break; }
+      const choice = options?.[step.choice];
+      if(!Array.isArray(choice?.lines)) break;
+      route.push(step);
+      list = choice.lines;
+      finish = choice.done || (()=>playLines(parent, parentDone, {
+        startIdx:step.line + 1, trackSceneIdx:!path.length, route:path
+      }));
+    }
+    if(route.length === frame.branchPath.length && list[frame.beatId] != null){
+      const previous = stageState;
+      const camera = frame.state.camera;
+      const restored = { ...frame.state, sceneInstance:previous.sceneInstance,
+        camera:STAGE_CAMERAS.has(camera?.mode) && Object.hasOwn(frame.state.actors, camera.target)
+          ? camera : STAGE_FULL_CAMERA };
+      commitStage(restored, true);
+      stageVisualState(previous, restored, true);
+      if(frame.bgm && frame.bgm !== sceneBgmType) bgmSceneStart(frame.bgm);
+      playLines(list, finish, {
+        startIdx:frame.beatId, trackSceneIdx:!route.length && !continuation,
+        route:continuation ? null : route, continuation, restored:frame.dialogue
+      });
+      return;
+    }
+  }
+  if(resume.index > 0) restoreVisualStateBeforeLine(lines, resume.index);
+  playLines(lines, done, { ...rootOptions, startIdx:resume.index, instantFirst:resume.loading, skipFirstEffects:resume.index > 0 });
+}
+
 function stepChain(){
   if(!storyChain) return;
   if(storyChain.idx >= storyChain.queue.length){
@@ -7921,50 +8585,60 @@ function stepChain(){
     else recoverBlockedNorthernVow();
     return;
   }
-  currentScene = id;
-  if(typeof window!=='undefined'&&window.VoiceEngine&&typeof window.VoiceEngine.stop==='function') window.VoiceEngine.stop({ reason: 'scene_change', clearCurrent: true });
-  if(typeof VNUx!=='undefined'&&VNUx.onSceneStart) VNUx.onSceneStart(id);
   S.storyPending=storyChain.queue.slice(currentIdx);
-  resetDialogAdvanceState();
-  S.freeRoam = false;
-  roamDialogActive = false;
-  awaitingChoice = false;
-  setAwaitingChoiceUI(false);
-  setDialogHidden(false);
-  show('action-bar', 0);
-  show('hotspots', 0);
-  document.body.classList.remove('roam', 'roam-dialog');
-  $('portraits')?.classList.remove('roam-npc');
-  if(cgActive || isOverlayVisible('cg-screen')) cgHide(true);
-  const prevCard = $('card');
-  if(prevCard && !prevCard.classList.contains('hidden')){ prevCard.onclick = null; show(prevCard, 0); }
-  const box = $('choices'); if(box) box.innerHTML = '';
-  show('game-screen', 1);
-  clearPortraits();          // 场景切换：重置立绘舞台
-  if(sc.bg) setBG(sc.bg);
-  if(id === 's_start') delete bgmGroupIdx.peaceful;
-  bgmSceneStart(sc.bgm); // 记录并播放场景 bgm，贯穿整个场景
-  if(sc.phase) S.phase = sc.phase;
-  if(sc.loc){ S.loc = sc.loc; updateLocBar({ skipBg: !!sc.bg }); }
-  else { show('loc-bar', 0); }
-  updateHUD();
-  syncStageChromeMode();
-  syncRaisingHubSafe();
-  // 「视角」演出：pov 场景隐藏顶部 HUD，非 pov 场景务必恢复
-  setPov(!!sc.pov);
-  const scLines = sc.lines || [];
-  const resumeIdx = consumeSceneResumeIdx(id, scLines);
-  S._lineIdx = resumeIdx;
-  if(resumeIdx > 0) restoreVisualStateBeforeLine(scLines, resumeIdx);
-  const go = ()=> playLines(scLines, ()=>{
-    // 只有场景确实播放结束，才写入对应的“已完成”门控标记。
+  openStageScene(id, sc, ()=>{
     markStoryGateCompleted(id);
-    if(storyChain && storyChain.idx < storyChain.queue.length){ stepChain(); }
-    else { storyChain = null; enterFreeRoam({ deferGreeting: true }); }
-  }, { startIdx: resumeIdx, trackSceneIdx: true });
-  if(sc.card && resumeIdx === 0) showCard(sc.card.vol, sc.card.t, sc.card.s, go);
-  else go();
-  save();
+    if(storyChain && storyChain.idx < storyChain.queue.length) stepChain();
+    else { storyChain = null; enterFreeRoam({ deferGreeting:true }); }
+  });
+}
+
+function openStageScene(id, sc, done){
+  const pov = stageScenePov(id, sc);
+  const outgoing = (stageState.beat > 0 || S.freeRoam) && isOverlayVisible('game-screen') &&
+    !isOverlayVisible('title-screen');
+  const pause = stagePauseSpec(sc, outgoing && stageState.povId !== pov, pov);
+  const loading = stageLoadPending || S._resumeSceneId === id;
+  const open = ()=>{
+    currentScene = id;
+    if(typeof window!=='undefined'&&window.VoiceEngine&&typeof window.VoiceEngine.stop==='function') window.VoiceEngine.stop({ reason: 'scene_change', clearCurrent: true });
+    if(typeof VNUx!=='undefined'&&VNUx.onSceneStart) VNUx.onSceneStart(id);
+    resetDialogAdvanceState();
+    S.freeRoam = false;
+    roamDialogActive = false;
+    awaitingChoice = false;
+    setAwaitingChoiceUI(false);
+    setDialogHidden(false);
+    show('action-bar', 0);
+    show('hotspots', 0);
+    document.body.classList.remove('roam', 'roam-dialog');
+    $('portraits')?.classList.remove('roam-npc');
+    if(cgActive || isOverlayVisible('cg-screen')) cgHide(true);
+    const box = $('choices'); if(box) box.innerHTML = '';
+    show('game-screen', 1);
+    beginStageScene(id, sc);
+    if(sc.bg) setBG(sc.bg, { stageApplied:true, instant:stageLoadPending });
+    if(id === 's_start') delete bgmGroupIdx.peaceful;
+    bgmSceneStart(sc.bgm); // 记录并播放场景 bgm，贯穿整个场景
+    if(sc.phase) S.phase = sc.phase;
+    if(sc.loc){ S.loc = sc.loc; updateLocBar({ skipBg:!!sc.bg, skipStage:true }); }
+    else { show('loc-bar', 0); }
+    updateHUD();
+    syncStageChromeMode();
+    syncRaisingHubSafe();
+    // 「视角」演出：pov 场景隐藏顶部 HUD，非 pov 场景务必恢复
+    setPov(stageState.povId !== 'sylvia' && stageState.povId !== null);
+    const scLines = sc.lines || [];
+    const resume = consumeStageResume(id, scLines);
+    S._lineIdx = resume.index;
+    resumeStagePlayback(scLines, done, resume);
+    save();
+  };
+  if(pause && !loading && !stageInstant() && !stagePause){
+    ++lineGen;
+    resetDialogAdvanceState();
+    beginStagePause(pause, open, outgoing);
+  } else open();
 }
 
 // ========== SCENES ==========
@@ -7989,44 +8663,7 @@ function runScene(id){
   S.storyPending=[id];
   const sc = SCENES[id];
   if(!sc){ console.warn('missing scene', id); toast('前路迷雾未散，暂且折返歇脚。'); enterFreeRoam({ deferGreeting: true }); return; }
-  currentScene = id;
-  if(typeof window!=='undefined'&&window.VoiceEngine&&typeof window.VoiceEngine.stop==='function') window.VoiceEngine.stop({ reason: 'scene_change', clearCurrent: true });
-  if(typeof VNUx!=='undefined'&&VNUx.onSceneStart) VNUx.onSceneStart(id);
-  resetDialogAdvanceState();
-  S.freeRoam = false;
-  roamDialogActive = false;
-  awaitingChoice = false;
-  setAwaitingChoiceUI(false);
-  setDialogHidden(false);
-  show('action-bar', 0);
-  show('hotspots', 0);
-  document.body.classList.remove('roam', 'roam-dialog');
-  $('portraits')?.classList.remove('roam-npc');
-  if(cgActive || isOverlayVisible('cg-screen')) cgHide(true);
-  const prevCard = $('card');
-  if(prevCard && !prevCard.classList.contains('hidden')){ prevCard.onclick = null; show(prevCard, 0); }
-  const box = $('choices'); if(box) box.innerHTML = '';
-  show('game-screen', 1);
-  clearPortraits();          // 场景切换：重置立绘舞台
-  if(sc.bg) setBG(sc.bg);
-  if(id === 's_start') delete bgmGroupIdx.peaceful;
-  bgmSceneStart(sc.bgm); // 记录并播放场景 bgm，贯穿整个场景
-  if(sc.phase) S.phase = sc.phase;
-  if(sc.loc){ S.loc = sc.loc; updateLocBar({ skipBg: !!sc.bg }); }
-  else { show('loc-bar', 0); }
-  updateHUD();
-  syncStageChromeMode();
-  syncRaisingHubSafe();
-  // 「视角」演出：pov 场景隐藏顶部 HUD，非 pov 场景务必恢复
-  setPov(!!sc.pov);
-  const scLines = sc.lines || [];
-  const resumeIdx = consumeSceneResumeIdx(id, scLines);
-  S._lineIdx = resumeIdx;
-  if(resumeIdx > 0) restoreVisualStateBeforeLine(scLines, resumeIdx);
-  const go = ()=> playLines(scLines, sc.done, { startIdx: resumeIdx, trackSceneIdx: true });
-  if(sc.card && resumeIdx === 0) showCard(sc.card.vol, sc.card.t, sc.card.s, go);
-  else go();
-  save();
+  openStageScene(id, sc, sc.done);
 }
 
 // ----- PROLOGUE -----
@@ -8250,71 +8887,7 @@ SCENES.s_huke = {
 };
 
 // ----- JOURNEY -----
-SCENES.s_turnpoint = {
-  bgm:'sad', bg:'bg-img-dining', phase:'finale',
-  card:{vol:'第二卷', t:'转折点（一）', s:'——'},
-  lines:[
-    {do:()=>{ syncStatsToAge(); }},
-    {bgm:'peaceful', text:'十四岁的冬天。寒假。公爵府。\n雷纳德叔叔背着大包风尘仆仆出现在餐厅门口，靴子上全是泥，笑得像没心没肺的大孩子。'},
-    {ch:'reno', speaker:'雷纳德', text:'惊喜！我回来啦！'},
-    {text:'父亲扶额，母亲笑着摇头，贝蒂冲上去给了他一拳（没打中）。'},
-    {text:'六个人坐在一张桌子上。姐姐的论文改完了——「十八遍！贝阿特丽丝大人的旷世巨著！」\n一切都很好。'},
-    {bg:'bg-img-ownroom bg-night', text:'我躺在床上。枕头很软。'},
-    {bgm:'battle', sfx:'bad', text:'碎裂声。不是玻璃——是石头。从大门方向。', portraits: []},
-    {ch:'claude', speaker:'克劳德', text:'穿鞋。'},
-    {text:'父亲的脸上是一种我从没见过的东西。把所有情绪削掉后的骨架。'},
-    {ch:'sophia', speaker:'索菲亚', text:'（白色法杖。霜杉木簪。看了我一眼。点头。）'},
-    {text:'密道。储藏室第三排砖。墙壁裂开。'},
-    {speaker:'克劳德', text:'直走，不拐弯，不停。出去往东。不要回学院。不要去认识你的人那里。'},
-    {speaker:'希尔维亚', text:'你们——'},
-    {speaker:'克劳德', text:'我们随后来。'},
-    {text:'他在说谎。我知道。他知道我知道。'},
-    {ch:'sophia', speaker:'索菲亚', text:'长高了。'},
-    {text:'母亲把我额前的碎发拨到耳后。和小时候一模一样。'},
-    {speaker:'索菲亚', text:'走。'},
-    {text:'墙壁合上。暗红与银白的光在缝隙里交织。最后一眼——很快，不盯着就会错过。'},
-    // ===== 以下，希尔维亚·维斯特利亚无从知晓。 =====
-    // —— 西翼：父母迎战 ——
-    {cg:'parents_battle.webp', text:'以下，希尔维亚·维斯特利亚无从知晓。'},
-    {cg:'parents_battle.webp', text:'公爵府西翼。克劳德·维斯特利亚看着墙壁合拢的最后一刻，确认女儿的身影消失在黑暗中。他没有回头。'},
-    {cg:'parents_battle.webp', ch:'sophia', speaker:'索菲亚', text:'多少人？'},
-    {cg:'parents_battle.webp', ch:'claude', speaker:'克劳德', text:'前厅方向至少三队。东翼方向也有。是分头来的。'},
-    {cg:'parents_battle.webp', ch:'sophia', speaker:'索菲亚', text:'雷纳德那边——'},
-    {cg:'parents_battle.webp', ch:'claude', speaker:'克劳德', text:'他撑得住。'},
-    {cg:'parents_battle.webp', text:'克劳德踏出一步。短杖不是杖。是武器。走廊炸开了。'},
-    {cg:'parents_battle.webp', text:'战斗持续了很长时间。西翼的走廊被打得面目全非。两个人守住一条线，给女儿多争一点时间。'},
-    // —— 东翼：贝蒂带爱丽丝逃入死路 ——
-    {cg:'beatrice_battle.webp', text:'公爵府东翼。贝阿特丽丝冲向爱丽丝的房间。'},
-    {cg:'beatrice_battle.webp', text:'前面封了。后面在追。十七岁的贝阿特丽丝·维斯特利亚站在仆人通道里，前后都是死路。'},
-    {cg:'beatrice_battle.webp', ch:'beatrice', speaker:'贝阿特丽丝', text:'我带你们走。仆人道尽头有排水渠口，钻过去能出城。'},
-    {cg:'beatrice_battle.webp', ch:'beatrice', speaker:'贝阿特丽丝', text:'我在这里挡一下。'},
-    // —— 贝蒂与爱丽丝死别 ——
-    {cg:'parting.webp', bgm:'sad', ch:'alice', speaker:'爱丽丝', text:'不要。'},
-    {cg:'parting.webp', ch:'beatrice', speaker:'贝阿特丽丝', text:'没事。上个月突破高级了。挡一会儿还是能挡的。'},
-    {cg:'parting.webp', ch:'alice', speaker:'爱丽丝', text:'你骗人——'},
-    {cg:'parting.webp', ch:'beatrice', speaker:'贝阿特丽丝', text:'我的妹妹才是真正的天才，爱丽丝。你比我聪明。你更值得——'},
-    {cg:'parting.webp', ch:'beatrice', speaker:'贝阿特丽丝', text:'听好了。听贝阿特丽丝大人的话。'},
-    {cg:'parting.webp', ch:'beatrice', speaker:'贝阿特丽丝', text:'你不要管我。你跑。跑得越远越好。然后——找到希尔维亚。'},
-    {cg:'parting.webp', text:'火焰从她的右手倾泻而出。整条通道化作了一道灼热的咽喉。贝阿特丽丝站在火焰最中心，金色的头发在火光中像太阳。'},
-    // —— 十字路口：雷纳德地形拖敌 ——
-    {cg:'reno_battle.webp', text:'东翼和主走廊之间的十字路口。雷纳德·维斯特利亚站在路口正中间。一个人。没有武器。'},
-    {cg:'reno_battle.webp', text:'地面开始变形。石板翘起、碎裂、重组。四条走廊在几秒钟之内变成了一座简陋但有效的迷宫。'},
-    {cg:'reno_battle.webp', text:'他不是在杀人。是在绊脚、困人、拖延。每多撑一分钟，侄女们就多跑出一段。'},
-    // —— 帝级 ——
-    {cg:'reno_diji.webp', text:'墙被一拳打穿了。一个帝级。'},
-    {cg:'reno_diji.webp', ch:'reno', speaker:'雷纳德', text:'……贝尔蒙家的私军。'},
-    {cg:'reno_diji.webp', text:'帝级的拳头穿透石墙，碎石擦过他的太阳穴。第二拳到了。胸口。'},
-    {cg:'reno_diji.webp', text:'他滑坐在地上，嘴里有铁锈味。他在数。从第一声碎响到现在——大概二十五分钟。应该够了。'},
-    {cg:'reno_diji.webp', text:'雷纳德·维斯特利亚靠在墙根，闭上了眼。'},
-    // ===== 以上，希尔维亚·维斯特利亚无从知晓。 =====
-    {cg:'end', bg:'bg-img-forest bg-forest', text:'以上，希尔维亚·维斯特利亚无从知晓。'},
-    {text:'我在跑。密道很长。出口是冬夜的林地。'},
-    {text:'回头。公爵府方向的天空有一片不正常的橘色。\n是火光。', task:'survive_night', ach:'black_hair'},
-    {text:'往东。不拐弯。不停。先活下来。'},
-    {do:()=>{ S.alias='眷寒渔'; S.phase='journey'; ['road','jikan','chenglan_guild','northforest'].forEach(id=>{if(LOCS[id])LOCS[id].unlock=true;}); S.loc='road'; }},
-    {text:'（第三卷 旅途篇。以「眷寒渔」之名前行。可前往澄岚镇霁馆。）', freeRoam:true}
-  ]
-};
+// ※ 旧版 s_turnpoint 已删除（与 js/story.js 中的新版重复，新版会覆盖旧版）
 
 // ※ 旧版 s_jikan_arrive 已删除（与 js/story.js 中的新版重复，新版会覆盖旧版）
 
@@ -8443,28 +9016,7 @@ SCENES.s_beach = {
   ]
 };
 
-SCENES.s_star_festival = {
-  bgm:'relax', bg:'bg-night', phase:'academy',
-  card:{vol:'第二卷', t:'第九章', s:'并肩的树 · 星辰祭'},
-  lines:[
-    {text:'星辰祭。六年一次。家长开放日。'},
-    {text:'广场上——深蓝色粗布外套，扣到最上一颗。霜杉木簪。'},
-    {ch:'beatrice', emo:'normal', speaker:'贝阿特丽丝', text:'是爸妈吧？！'},
-    {text:'姐姐一头撞进父亲怀里。母亲理了理爱丽丝额前的碎发。'},
-    {text:'她的睫毛颤了一下。手在裙子侧面攥紧又松开。'},
-    {ch:'sophia', speaker:'索菲亚', text:'长高了。'},
-    {text:'银杏林。不到两个小时。歪歪扭扭的银杏叶被母亲夹进袖口。'},
-    {text:'上街。套圈。歪眼兔子。烟花在钟楼露台炸开。'},
-    {text:'冰系那一发碎成雪。妹妹在笑。真的在笑。'},
-    {ch:'beatrice', emo:'normal', speaker:'贝阿特丽丝', text:'我打算五年级毕业。外交官换届……我想自己来。'},
-    {text:'雨。杂货铺。夏洛特独自坐在角落。'},
-    {ch:'charlotte', speaker:'夏洛特', text:'你父母来了。便装。偷偷来。'},
-    {text:'该来的人没来。来的是外务管事。'},
-    {speaker:'希尔维亚', text:'你母亲种的那棵树，在你的照顾下真的长得很好。'},
-    {ch:'charlotte', speaker:'夏洛特', text:'别跟任何人说。下次浇水别漫到我那边。'},
-    {text:'「滚。」她说。但薄荷茶是热的。', know:'charlotte', knowD:15, love:'charlotte', loveD:1, flag:'ch_star', freeRoam:true}
-  ]
-};
+// ※ 旧版 s_star_festival 已删除（与 js/story.js 中的新版重复，新版会覆盖旧版）
 
 // ※ 旧版 s_tree 已删除（与 js/story.js 中的新版重复，新版会覆盖旧版）
 
@@ -8593,6 +9145,7 @@ function bindLetterDemo(){
 bindLetterDemo();
 
 function newGame(){
+  stageLoadPending = false;
   S=baseState();
   if(typeof window !== 'undefined') window.S = S;
   roamDialogActive = false;
@@ -8722,6 +9275,9 @@ if($('btn-title-settings')){
 }
 function returnToTitle(opts){
   opts = opts || {};
+  cancelStagePause();
+  ++lineGen;
+  resetDialogAdvanceState();
   if(typeof window!=='undefined'&&window.VoiceEngine&&typeof window.VoiceEngine.stop==='function') window.VoiceEngine.stop({ reason: 'return_title', clearCurrent: true });
   save();
   roamDialogActive = false;
@@ -8763,6 +9319,7 @@ function returnToTitle(opts){
   if($('backlog-overlay')) show('backlog-overlay',0);
   uiShow();
   show('title-screen',1);
+  commitStage(createStageState({ sceneInstance:'title:' + ++stageInstance }), true);
   setBG('bg-title');
   if(typeof VNUx !== 'undefined'){
     if(VNUx.setAutoMode) VNUx.setAutoMode(false);
@@ -8982,6 +9539,11 @@ document.addEventListener('keydown', e=>{
     if(isOverlayVisible('sys-popup')){
       if(typeof e.preventDefault === 'function') e.preventDefault();
       show('sys-popup',0); sfx('modal_close'); return;
+    }
+    if(stagePause){
+      e.preventDefault();
+      if(!e.repeat) stagePause.card.onclick?.();
+      return;
     }
     // CG 演出：空格/回车也能推进下一句
     if(cgActive && isOverlayVisible('cg-screen')){
@@ -9429,6 +9991,12 @@ if(typeof window !== 'undefined'){
   window.cgHide = cgHide;
   window.clearPortraits = clearPortraits;
   window.applyStage = applyStage;
+  document.addEventListener('DOMContentLoaded', installStageAIBridge, { once:true });
+  Object.assign(window, { SCENE_CUT, ENTER, EXIT, TALK, THINK, NARR });
+  window.StageDirector = Object.freeze({
+    getState:()=>JSON.parse(JSON.stringify(stageState)),
+    setExpression:setStageExpression
+  });
   window.syncLocUnlocksForState = syncLocUnlocksForState;
   window.renderHotspots = renderHotspots;
   window.layoutRoamSkyBandHotspots = layoutRoamSkyBandHotspots;
@@ -9436,6 +10004,8 @@ if(typeof window !== 'undefined'){
   window.__STORY_CHAPTERS = window.STORY_CHAPTERS;
   window.STORY_GATE_BY_SCENE = STORY_GATE_BY_SCENE;
   window.__vnApplyLoadedState = function(restored, curSc, curChain){
+    cancelStagePause();
+    stageLoadPending = true;
     S = restored;
     window.S = S;
     currentScene = curSc || null;

@@ -164,31 +164,12 @@ body.cg-mode .causal-ripple-stack {
   display: none !important;
 }
 
-/* 舞台立绘情绪微位移（克制中性定向影，无彩色晕光） */
-.p-slot img {
-  transition: transform 0.28s ease, filter 0.28s ease;
+/* 表情仅调整投影柔度，席位与话轮动画由舞台管理。 */
+#portraits[data-stage-surface="vn"] > .p-slot:is([data-emo="shy"], [data-emo="happy"], [data-emo="smile"], [data-emo="wink"], [data-emo="sad"], [data-emo="teary"]) > img {
+  --stage-shadow: 0 6px 16px rgba(18, 24, 34, 0.16);
 }
-.p-slot.active[data-emo="shy"] img {
-  filter: drop-shadow(0 6px 16px rgba(18, 24, 34, 0.16));
-  transform: translateY(1px);
-}
-.p-slot.active[data-emo="happy"] img,
-.p-slot.active[data-emo="smile"] img,
-.p-slot.active[data-emo="wink"] img {
-  filter: drop-shadow(0 6px 16px rgba(18, 24, 34, 0.16));
-  transform: translateY(-3px);
-}
-.p-slot.active[data-emo="serious"] img {
-  filter: drop-shadow(0 6px 16px rgba(18, 24, 34, 0.18));
-}
-.p-slot.active[data-emo="sad"] img,
-.p-slot.active[data-emo="teary"] img {
-  filter: brightness(0.96) drop-shadow(0 6px 14px rgba(18, 24, 34, 0.16));
-  transform: translateY(2px);
-}
-.p-slot.active[data-emo="surprised"] img {
-  filter: drop-shadow(0 6px 18px rgba(18, 24, 34, 0.18));
-  transform: translateY(-4px);
+#portraits[data-stage-surface="vn"] > .p-slot:is([data-emo="serious"], [data-emo="surprised"]) > img {
+  --stage-shadow: 0 6px 18px rgba(18, 24, 34, 0.18);
 }
 
 /* 命运暗流实时涟漪浮动签（暖雪瓷细线书签，贴靠右上 HUD 之下，与底栏养成条零冲突，抽屉展开时自动左移避让） */

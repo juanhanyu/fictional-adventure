@@ -848,12 +848,10 @@
   transition:
     transform 0.28s var(--v3-ease),
     color 0.22s ease;
-  border: 1px solid transparent;
-  --ice-control-radius: var(--ice-button-radius);
-  border-radius: var(--ice-button-radius);
-  corner-shape: bevel;
-  clip-path: var(--ice-button-clip);
   background: transparent;
+  border: none;
+  border-radius: 0;
+  clip-path: none;
 }
 
 #title-screen .title-menu .tbtn.tbtn-editorial.hidden {
@@ -933,13 +931,13 @@
   display: none;
 }
 
-/* 默认激活焦点态：首项或当前悬停/键选行立刻呈现深海蓝宝石菱形与延展前导细线 */
+/* 默认激活焦点态：首项或当前悬停/键选行立刻呈现深海蓝宝石菱形与延展前导细线（纯无框书志排印） */
 #title-screen .title-menu .tbtn.tbtn-editorial.is-focus {
+  background: transparent;
+  border: none;
   box-shadow: none;
   color: var(--v3-sapphire);
   transform: translate3d(4px, 0, 0);
-  border: 1px solid var(--ice-button-hover-edge);
-  background: var(--ice-button-sheen);
 }
 
 #title-screen .title-menu .tbtn.tbtn-editorial.is-focus::before {
@@ -959,11 +957,11 @@
 
 #title-screen .title-menu .tbtn.tbtn-editorial:hover,
 #title-screen .title-menu .tbtn.tbtn-editorial:focus-visible {
+  background: transparent;
+  border: none;
   box-shadow: none;
   color: var(--v3-sapphire);
   transform: translate3d(6px, 0, 0);
-  border: 1px solid var(--ice-button-hover-edge);
-  background: var(--ice-button-sheen);
 }
 
 #title-screen .title-menu .tbtn.tbtn-editorial:hover::before,
@@ -1455,13 +1453,9 @@
   flex-shrink: 0;
   cursor: pointer;
   transition: color 0.22s ease;
-  border: 1px solid transparent;
-  --ice-control-radius: var(--ice-button-radius);
-  border-radius: var(--ice-button-radius);
-  corner-shape: bevel;
-  clip-path: var(--ice-button-clip);
+  padding: 4px 0 8px;
+  border: none;
   background: transparent;
-  padding: 4px 8px 8px;
 }
 
 #title-screen .v3-set-tab .v3-tab-zh {
@@ -1481,17 +1475,23 @@
   transition: transform 0.24s var(--v3-ease);
 }
 
-#title-screen .v3-set-tab.is-active {
-  color: var(--v3-sapphire);
-  border-color: rgba(69, 115, 186, 0.36);
-  background: var(--ice-button-sheen);
+#title-screen .v3-set-tab::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: var(--v3-sapphire);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.28s var(--v3-ease);
 }
+
+#title-screen .v3-set-tab.is-active { color: var(--v3-sapphire); }
 #title-screen .v3-set-tab.is-active::before { transform: rotate(45deg) scale(1); }
-#title-screen .v3-set-tab:hover {
-  color: var(--v3-sapphire);
-  border-color: rgba(69, 115, 186, 0.36);
-  background: var(--ice-button-sheen);
-}
+#title-screen .v3-set-tab.is-active::after { transform: scaleX(1); }
+#title-screen .v3-set-tab:hover { color: var(--v3-sapphire); }
 
 /* The title director injects the switch layout. Apply the shared face here. */
 #title-screen #v3-view-settings button.v3-combat-toggle {
@@ -1843,22 +1843,23 @@
   letter-spacing: 0.04em;
   cursor: pointer;
   transition: color 0.22s ease, border-color 0.22s ease;
-  border: 1px solid transparent;
-  --ice-control-radius: var(--ice-button-radius);
-  border-radius: var(--ice-button-radius);
-  corner-shape: bevel;
-  clip-path: var(--ice-button-clip);
+  border: none;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
   background: transparent;
 }
 
 #title-screen #btn-letter-test.v3-edge-link {
-  padding-left: 8px;
+  padding-left: 14px;
+  border-left: 1px solid var(--v3-line);
 }
 
 #title-screen .v3-edge-link:hover {
   color: var(--v3-sapphire);
-  border-color: var(--ice-button-hover-edge);
-  background: var(--ice-button-sheen);
+}
+
+#title-screen #btn-letter-test.v3-edge-link:hover {
+  border-bottom-color: rgba(28, 76, 184, 0.42);
 }
 
 #title-screen .v3-bgm-toggle .v3-bgm-label {

@@ -886,7 +886,7 @@
     balcony: 'assets/bg/balcony.jpg',
     chapel: 'assets/bg/chapel.jpg',
     cellar: 'assets/bg/cellar.jpg',
-    secret: 'assets/bg_night.jpg',
+    secret: 'assets/bg/manor_secret_passage_night.webp',
     town: 'assets/bg_town.jpg',
     market: 'assets/bg_town.jpg',
     beach: 'assets/bg/beach.jpg',

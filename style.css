@@ -270,6 +270,14 @@ body:has(#btn-vn-skip.active) #bg { transition: none; }
 .bg-img-glow-sheep-hill { background-image: url(assets/bg/glow_sheep_hill.jpg); background-size: cover; background-position: center; }
 .bg-img-northwind-tavern { background-image: url(assets/bg/northwind_tavern.jpg); background-size: cover; background-position: center; }
 .bg-img-border-snowroad { background-image: url(assets/bg/border_snowroad.jpg); background-size: cover; background-position: center; }
+.bg-img-manor-ownroom-night { background-image: url(assets/bg/manor_ownroom_night.webp); background-size: cover; background-position: center; }
+.bg-img-manor-hallway-fire-night { background-image: url(assets/bg/manor_hallway_fire_night.webp); background-size: cover; background-position: center; }
+.bg-img-manor-secret-passage-night { background-image: url(assets/bg/manor_secret_passage_night.webp); background-size: cover; background-position: center; }
+.bg-img-manor-escape-snow-night { background-image: url(assets/bg/manor_escape_snow_night.webp); background-size: cover; background-position: center; }
+.bg-img-academy-gate-court { background-image: url(assets/bg/academy_gate_court.webp); background-size: cover; background-position: center; }
+.bg-img-academy-teaching-cloister { background-image: url(assets/bg/academy_teaching_cloister.webp); background-size: cover; background-position: center; }
+.bg-img-capital-old-belltower-night { background-image: url(assets/bg/capital_old_belltower_night.webp); background-size: cover; background-position: center; }
+.bg-img-capital-old-lane-rain-night { background-image: url(assets/bg/capital_old_lane_rain_night.webp); background-size: cover; background-position: center; }
 
 /* CRITICAL: z-index: auto dissolves stacking context trap so #toast/#sys-popup/#letter-demo/#cg-screen layer above body-mounted modals */
 #app {

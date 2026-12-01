@@ -1330,10 +1330,10 @@
     // 6) 学院日落长廊：海伦娜的神殿心事与信笺约定
     VS.v_helena_corridor = {
       bgm: 'romantic',
-      bg: 'bg-img-auditorium bg-hall',
+      bg: 'bg-img-academy-teaching-cloister bg-school',
       loc: 'auditorium',
       lines: [
-        { text: '傍晚的礼堂外廊被落日染成一片暖橙色。海伦娜趴在石栏边看远山，金发在晚风里轻晃。', loc: 'auditorium', bg: 'bg-img-auditorium bg-hall', portraits: [] },
+        { text: '傍晚的礼堂外廊被落日染成一片暖橙色。海伦娜趴在石栏边看远山，金发在晚风里轻晃。', loc: 'auditorium', bg: 'bg-img-academy-teaching-cloister bg-school', portraits: [] },
         duoLine(['sylvia', '希尔维亚', 'normal'], ['helena', '海伦娜', 'smile'], 'helena', '希尔维亚！你看西边的云，像刚出炉的蜂蜜面包一样暖融融的！'),
         { text: '提到即将回希里昂神圣国复命时，她嘴角的弧度淡了一格，十指在白色神官袖口边绞在一起。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'helena', slot: 'right', emo: 'sad', active: false }] },
         duoLine(['sylvia', '希尔维亚', 'normal'], ['helena', '海伦娜', 'sad'], 'helena', '使团领队催大家提前整装，说阿斯拉边境驿站盘查突然变严了……一想到回去又要背神殿仪轨，心里就有点闷呢。'),
@@ -1376,7 +1376,7 @@
 
     VS.v_helena_corridor_r2 = {
       bgm: 'romantic',
-      bg: 'bg-img-auditorium bg-hall',
+      bg: 'bg-img-academy-teaching-cloister bg-school',
       loc: 'auditorium',
       lines: [
         { text: '海伦娜眼里的暖灯重新亮了起来，从袖袋摸出一张折得整整齐齐的信纸递到我手里，角落画着三颗并排的小星星。', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'helena', slot: 'right', emo: 'happy', active: false }] },
@@ -2029,7 +2029,7 @@
       var rivalGraceBlock = [
         {
           if: function () { return getCharlotteArcMode() === 'candor'; },
-          bg: 'bg-img-forest bg-forest',
+          bg: 'bg-img-manor-escape-snow-night bg-night',
           portraits: [{ id: 'sylvia', slot: 'center', emo: 'serious', active: true }],
           text: function () {
             var q = getEchoFor('charlotte', '贝尔蒙家从不欠人情。');
@@ -2049,13 +2049,13 @@
         },
         {
           if: function () { return getCharlotteArcMode() === 'candor'; },
-          bg: 'bg-img-forest bg-forest',
+          bg: 'bg-img-manor-escape-snow-night bg-night',
           portraits: [{ id: 'sylvia', slot: 'center', emo: 'normal', active: true }],
           text: '借着那份时间表标出的半小时换岗空窗，我贴着枯草水渠悄然穿过封锁线，随身盘缠分毫未损。'
         },
         {
           if: function () { return getCharlotteArcMode() === 'rivalry'; },
-          bg: 'bg-img-forest bg-forest',
+          bg: 'bg-img-manor-escape-snow-night bg-night',
           portraits: [{ id: 'sylvia', slot: 'center', emo: 'serious', active: true }],
           text: function () {
             var q = getEchoFor('charlotte', '除了我夏洛特·贝尔蒙，谁也没资格赢过你。');

@@ -197,7 +197,7 @@
       MONO('sylvia', 'normal', '每一条线都落在马尔科身上。只是按照传闻布置，做出的案件也只是像传闻而已——我将推理与搜查方向一条条写下来折好，准备以公爵千金的名义送去调查组驻地。'),
 
       T('那是正午，随行的侍卫仍是罗文、塞姆和卡尔三人。前面有运货车堵住了路，我不想继续等，便下车步行过去——刚走到街心，天突然黑了！', { bg: 'bg-img-town bg-town', loc: 'town', portraits: [] }),
-      T('天上没有云，太阳却像被什么东西一口咬掉，光从街道两端迅速退去！魔法灯还没来得及亮，尖叫声、推车翻倒声与玻璃碎裂声一起撞进耳朵里。', { bg: 'bg-void', bgm: 'battle', sfx: 'bad', portraits: [] }),
+      T('天上没有云，太阳却像被什么东西一口咬掉，光从街道两端迅速退去！魔法灯还没来得及亮，尖叫声、推车翻倒声与玻璃碎裂声一起撞进耳朵里。', { bg: 'bg-void', bgm: 'upset', sfx: 'bad', portraits: [] }),
       MONO('sylvia', 'surprised', '后颈先凉了一片——日蚀！卡萨天文台今晨的公告明明写着晴、无风、午后可能有薄云，今天本不该有日蚀！'),
       T('念头刚闪过去，屋顶上便落下一道人影：苍白、瘦削，嘴角沾着暗红血迹，两颗犬齿异常尖长，眼里没有焦点，落地后径直朝我扑了过来！', { portraits: [] }),
       { portraits: [{ id: 'sylvia', slot: 'left', emo: 'surprised', active: false }], speaker: '罗文', text: '低头！' },
@@ -213,7 +213,7 @@
       T('父亲亲自向罗文道谢。府里府外都在议论，往后我出门与其带一群反应不及的人，不如只带罗文一个——这话成了众人的共识，连白天的我也暂时放下了心。'),
 
       // —— 第四幕：冰晶宫殿推演板 · 月影迟滞与「静止的日蚀」 ——
-      T('直到当天晚上，我坐在床边，把准备交给调查组的那张纸重新展开。', { bg: 'bg-img-ownroom bg-night', loc: 'ownroom', bgm: 'suspense', portraits: [] }),
+      T('直到当天晚上，我坐在床边，把准备交给调查组的那张纸重新展开。', { bg: 'bg-img-manor-ownroom-night bg-night', loc: 'ownroom', bgm: 'suspense', portraits: [] }),
       MONO('sylvia', 'serious', '杀老板那会儿，马尔科还得靠冲子压出两个孔；到了今天正午，獠牙却长在他自己嘴里，徒手撞折了塞姆的剑——这中间，有人咬了他。'),
       MONO('sylvia', 'serious', '何况他绝无可能知道我会在正午走哪条路，也不知道我刚查清真相。知道路线、又全程看我在皮具店查案的，只有三位随行侍卫——死去的塞姆、昏迷的卡尔，还有罗文。'),
       T('我闭上眼，进入冰晶宫殿。新冻结的四段记忆，正并排停在长廊尽头。', {
@@ -273,7 +273,7 @@
       MONO('sylvia', 'serious', '那一页记了两条。其一：能将少量魔力作用于月亮的人，可以借它挪动月影与天光，让本不在此地的日蚀降临并停驻。杖不会替人把魔力送上月亮，它只会挪动已经落在那里的那一点魔力。'),
       MONO('sylvia', 'normal', '其二：凡经此杖施展的魔法，造成的伤害一律转化为无视防御的真实伤害。像我这样不能把魔力送到月亮的人，就算日后握着它也无法唤来日蚀。而书页末尾，还有一行被前人用红墨圈出的字——'),
       T('「借月影者，月影亦借其身。自借影之时起，其影迟于其身半拍，直至下一次月升。」'),
-      T('我退出冰晶宫殿。窗外已经入夜，月亮正从东边升起来，罗文的影子此刻大概已经恢复正常了。影子不会站上证人席，冻结的记忆也搬不进审判庭。', { bg: 'bg-img-ownroom bg-night', loc: 'ownroom', portraits: [] }),
+      T('我退出冰晶宫殿。窗外已经入夜，月亮正从东边升起来，罗文的影子此刻大概已经恢复正常了。影子不会站上证人席，冻结的记忆也搬不进审判庭。', { bg: 'bg-img-manor-ownroom-night bg-night', loc: 'ownroom', portraits: [] }),
       MONO('sylvia', 'serious', '马尔科的尸体下午已被验出真獠牙，傍晚拉去西郊乱葬岗埋了。惊动的人越多，罗文跑得越快、或者杀得越多——所以我需要一个能把他按在地上的人，然后让他自己开口，顺序不能反。'),
       T('门缝底下，不知什么时候多了一张折好的纸条，上面只有一行字：「今夜，马尔科坟前」。没有落款，也用不着落款——我会想到哪一步，他比谁都清楚。他想谈，那就谈。', { bgm: 'upset' }),
 
@@ -297,7 +297,7 @@
       { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: true }], speaker: '希尔维亚', text: '可你为了证明自己值得信任，先让信任你的人去死。为了证明自己不可替代，先毁掉所有可以替代你的人。' },
       T('薄冰从我脚下无声地铺开，冰刃在月光下成形。', { sfx: 'magic', portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: true }] }),
       { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: true }], speaker: '希尔维亚', text: '这样的守护，我承担不起。守护，当不了杀人的免罪符。' },
-      T('三道冰刃破雾射出！罗文侧身避开，速度比白天快得多，几乎在月光里拖出残影。我在他掠过的间隙里瞥见图鉴上终于填上的等阶一栏——圣级。整个王国数得过来的人物，替我拉了两年的车帘。', { bgm: 'battle', sfx: 'bad', portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: false }] }),
+      T('三道冰刃破雾射出！罗文侧身避开，速度比白天快得多，几乎在月光里拖出残影。我在他掠过的间隙里瞥见图鉴上终于填上的等阶一栏——圣级。整个王国数得过来的人物，替我拉了两年的车帘。', { bgm: 'upset', sfx: 'bad', portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: false }] }),
       { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: false }], speaker: '罗文', text: '您不该一个人来。' },
       { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: true }], speaker: '希尔维亚', text: '我知道。' },
       T('一面冰墙在他身后合拢，却被他反手用短杖敲碎！他穿过裂口欺至跟前，我向后退到脚跟撞上墓碑，退无可退，他的手停在我喉咙前。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: false }] }),
@@ -330,7 +330,7 @@
           },
         ],
       },
-      DUO(['sylvia', '希尔维亚'], ['reno', '雷纳德'], 'reno', '挺客气。', { bgm: 'emotional' }),
+      DUO(['sylvia', '希尔维亚'], ['reno', '雷纳德'], 'reno', '挺客气。', { bgm: 'relax1' }),
       DUO(['sylvia', '希尔维亚'], ['reno', '雷纳德'], 'sylvia', '留着问话。'),
       T('罗文挣了一下，石棱纹丝不动。得知我出门前便经由府中其他侍卫联系了雷纳德叔叔，他终于闭了闭眼——这大概是整件事里，他头一回真正算错。', { bg: 'bg-img-night bg-night', portraits: [] }),
       DIM(['sylvia', '希尔维亚'], ['reno', '雷纳德'], '叔叔蹲下来，把那根短杖从碎冰里捡起，翻来覆去看了看。'),
@@ -342,14 +342,14 @@
       DUO(['sylvia', '希尔维亚', 'smile'], ['reno', '雷纳德'], 'sylvia', '你不还是来了吗？'),
       DUO(['sylvia', '希尔维亚', 'smile'], ['reno', '雷纳德'], 'reno', '谁让你是我侄女。'),
       T('他把杖往肩上一扛站起身，什么也没有再追问。远处传来马蹄声，叔叔事先安排的人到了。罗文被带走时经过我身边，脚步停了一下。', { portraits: [] }),
-      { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }], speaker: '罗文', text: '二小姐，如果当初我先告诉您，结果会不一样吗？' },
+      { bgm: 'emotional1', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }], speaker: '罗文', text: '二小姐，如果当初我先告诉您，结果会不一样吗？' },
       { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: true }], speaker: '希尔维亚', text: '会。' },
       { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }], speaker: '罗文', text: '您会留下我？' },
       { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: true }], speaker: '希尔维亚', text: '不知道。但塞姆会活着。' },
       T('罗文没有再说话，任由押解的队列没入夜雾。', { portraits: [] }),
 
       // —— 第六幕：尾声·拆卷结案与移交保管「静止的日蚀」 ——
-      T('四桩案子后来被重新拆开：前三桩归罗文，第四桩归马尔科。文书官按我那张纸翻了半宿，在料箱最底找到了双齿冲子，又在老板卧室床板底下找出了马尔科甚至没翻到的真账本。', { bg: 'bg-img-study bg-study', loc: 'study', bgm: 'relax', portraits: [] }),
+      T('四桩案子后来被重新拆开：前三桩归罗文，第四桩归马尔科。文书官按我那张纸翻了半宿，在料箱最底找到了双齿冲子，又在老板卧室床板底下找出了马尔科甚至没翻到的真账本。', { bg: 'bg-img-study bg-study', loc: 'study', bgm: 'relax1', portraits: [] }),
       T('被带走的更夫放了出来。卡尔保住了手臂，塞姆的名字被深深刻进公爵府护卫厅纪念墙，他兜里剩下的饴糖由卡尔分给了新来的年轻人。真相公开后，蒜和银器的价钱总算慢慢落了回去。'),
       T('书房里，父亲问我为什么擅自夜里出城。我说，是叔叔带我去的。叔叔在旁边看了我一眼，面不改色地点头。'),
       DUO(['claude', '父亲'], ['reno', '雷纳德'], 'reno', '对，我带的。'),

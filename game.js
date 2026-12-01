@@ -293,6 +293,8 @@ const BGM_GROUPS = {
   victory:  ['victory1'],
   duel:     ['duel1','duel2'],
   cheerful: ['cheerful1','cheerful2'],
+  cheerful_market: ['cheerful1'],
+  cheerful_noble:  ['cheerful2'],
   academy:  ['academy1','academy2'],
   peaceful: ['peaceful1','peaceful2'],
   relax:    ['relax1','relax2'],
@@ -593,37 +595,46 @@ function bgmBindGlobalUnlock(){
 const BG_CLASS_TYPE = {
   // 特殊/氛围类
   'bg-battle':'battle', 'bg-pick':'sacred', 'bg-duel':'duel', 'bg-title':'peaceful',
-  'bg-void':'sad', 'bg-night':'relax', 'bg-snow':'relax', 'bg-forest':'sad',
+  'bg-void':'sad', 'bg-night':'relax', 'bg-snow':'relax', 'bg-forest':'suspense',
   'bg-beach':'cheerful', 'bg-plain':'peaceful', 'bg-room':'peaceful', 'bg-hall':'peaceful',
-  'bg-school':'academy', 'bg-garden':'cheerful', 'bg-study':'peaceful', 'bg-town':'cheerful',
+  'bg-school':'academy', 'bg-garden':'cheerful2', 'bg-study':'peaceful', 'bg-town':'cheerful',
   'bg-ending':'emotional',
   // 背景图类（地点/场景）
   'bg-img-title':'peaceful',
   'bg-img-nursery':'peaceful', 'bg-img-ownroom':'peaceful', 'bg-img-hallway':'peaceful', 'bg-img-parlor':'peaceful',
-  'bg-img-garden':'cheerful', 'bg-img-study':'peaceful', 'bg-img-dining':'cheerful',
-  'bg-img-kitchen':'cheerful', 'bg-img-training':'academy', 'bg-img-balcony':'relax',
-  'bg-img-chapel':'sacred', 'bg-img-cellar':'upset', 'bg-img-town':'cheerful',
-  'bg-img-beach':'cheerful', 'bg-img-dorm':'relax', 'bg-img-classroom':'academy',
+  'bg-img-garden':'cheerful2', 'bg-img-study':'peaceful', 'bg-img-dining':'cheerful2',
+  'bg-img-kitchen':'cheerful2', 'bg-img-training':'academy', 'bg-img-balcony':'relax2',
+  'bg-img-chapel':'sacred2', 'bg-img-cellar':'upset', 'bg-img-town':'cheerful',
+  'bg-img-beach':'cheerful', 'bg-img-dorm':'relax1', 'bg-img-classroom':'academy',
   'bg-img-ice-classroom':'academy', 'bg-img-library':'academy', 'bg-img-cafeteria':'academy',
-  'bg-img-clocktower':'academy', 'bg-img-flowerhouse':'relax', 'bg-img-memorial':'emotional',
-  'bg-img-auditorium':'sacred', 'bg-img-forest':'sad', 'bg-img-jikan':'peaceful',
+  'bg-img-clocktower':'academy', 'bg-img-flowerhouse':'relax2', 'bg-img-memorial':'emotional',
+  'bg-img-auditorium':'sacred1', 'bg-img-forest':'suspense', 'bg-img-jikan':'peaceful2',
   'bg-img-uni':'academy', 'bg-img-plain':'journey',
   'bg-img-crosswalk-accident':'sad',
   'bg-img-classroom-locust':'upset',
   'bg-img-ice-canyon':'upset',
   'bg-img-chenglan-guild':'cheerful',
-  'bg-img-north-forest':'sad',
-  'bg-img-glow-sheep-hill':'relax',
-  'bg-img-northwind-tavern':'relax',
+  'bg-img-north-forest':'suspense',
+  'bg-img-glow-sheep-hill':'relax2',
+  'bg-img-northwind-tavern':'relax1',
   'bg-img-border-snowroad':'journey',
+  'bg-img-manor-ownroom-night':'relax1',
+  'bg-img-manor-hallway-fire-night':'upset',
+  'bg-img-manor-secret-passage-night':'upset',
+  'bg-img-manor-escape-snow-night':'sad1',
+  'bg-img-academy-gate-court':'academy1',
+  'bg-img-academy-teaching-cloister':'academy2',
+  'bg-img-capital-old-belltower-night':'relax2',
+  'bg-img-capital-old-lane-rain-night':'relax1',
   'bg-img-night':'relax',
 };
-// 依据 bg 类 / phase 决定情境【类型】（而非固定单曲）。兜底 peaceful，保证全覆盖。
+// 依据 bg 类 / phase / loc 决定情境类型或单曲 key。兜底 peaceful，保证全覆盖。
 function bgmTypeForBg(cls, phase, loc){
   const c = cls || '';
-  // 逐类查映射表，返回首个命中的类型
+  // 逐类查映射表，返回首个命中的类型或单曲 key
   const tokens = c.split(/\s+/);
   for(const t of tokens){
+    if(t === 'bg-img-training' && (loc === 'training' || phase === 'childhood' || phase === 'youth')) return 'peaceful2';
     const typ = BG_CLASS_TYPE[t];
     if(typ) return typ;
   }
@@ -631,52 +642,86 @@ function bgmTypeForBg(cls, phase, loc){
   if(phase==='journey' || phase==='finale') return 'sacred';
   return 'peaceful';
 }
-// 按类型播放：同类型不打断；支持可选 opts.key 锁定首播曲与自定义 fadeOutMs/fadeInMs；切换类型时在同组曲目间顺序轮换
-function bgmPlayType(type, opts){
+// 按类型或单曲 key 播放：同类型/同曲不打断；支持 'none'/'silence' 静默留白、单曲 key 精准直锁、opts.key 锁定首播曲与自定义 fadeOutMs/fadeInMs；切换类型时在同组曲目间顺序轮换
+function bgmPlayType(typeOrKey, opts){
   opts = opts || {};
   const force = !!opts.force;
   const fade = opts.fade !== undefined ? !!opts.fade : true;
-  const preferKey = (opts.key && BGM_FILES[opts.key]) ? opts.key : null;
-  const group = BGM_GROUPS[type];
-  if(!group || !group.length) return;
-  const playOpts = { fade, type };
+  if(typeOrKey === 'none' || typeOrKey === 'silence'){
+    const fadeOutMs = (typeof opts.fadeOutMs === 'number' && Number.isFinite(opts.fadeOutMs)) ? Math.max(0, opts.fadeOutMs) : 450;
+    bgmStop(fade, { preserveContext: true, fadeOutMs });
+    return;
+  }
+  const directKey = (!opts.key && BGM_FILES[typeOrKey]) ? typeOrKey : null;
+  const preferKey = (opts.key && BGM_FILES[opts.key]) ? opts.key : directKey;
+  const resolvedType = BGM_GROUPS[typeOrKey] ? typeOrKey : (preferKey ? bgmResolveTypeForKey(preferKey) : null);
+  const group = resolvedType ? BGM_GROUPS[resolvedType] : null;
+  if(!preferKey && (!group || !group.length)) return;
+  const playOpts = { fade, type: resolvedType || typeOrKey };
   if(opts.fadeOutMs !== undefined) playOpts.fadeOutMs = opts.fadeOutMs;
   if(opts.fadeInMs !== undefined) playOpts.fadeInMs = opts.fadeInMs;
   if(preferKey){
     if(!force && bgmKey === preferKey && bgmEl){
-      bgmCurType = type;
+      bgmCurType = resolvedType || typeOrKey;
       return;
     }
-    const ki = group.indexOf(preferKey);
-    if(ki >= 0) bgmGroupIdx[type] = ki;
-    bgmCurType = type;
+    if(group){
+      const ki = group.indexOf(preferKey);
+      if(ki >= 0) bgmGroupIdx[resolvedType] = ki;
+    }
+    bgmCurType = resolvedType || typeOrKey;
     bgmPlay(preferKey, playOpts);
     return;
   }
-  if(!force && bgmCurType === type && bgmEl) return; // 同类型继续，不打断（不看 paused，避免同类型地点误切换曲）
-  const idx = ((bgmGroupIdx[type] ?? -1) + 1) % group.length;
-  bgmGroupIdx[type] = idx;
-  bgmCurType = type;
+  if(!force && bgmEl && (bgmCurType === resolvedType || (group.length === 1 && bgmKey === group[0]))){
+    bgmCurType = resolvedType;
+    return; // 同类型或同曲继续，不打断（不看 paused，避免同类型地点/续接分支误切换曲）
+  }
+  const idx = ((bgmGroupIdx[resolvedType] ?? -1) + 1) % group.length;
+  bgmGroupIdx[resolvedType] = idx;
+  bgmCurType = resolvedType;
   bgmPlay(group[idx], playOpts);
 }
-// 场景开始：记录场景 bgm 并强制播放，贯穿整个场景
-function bgmSceneStart(type){
-  sceneBgmType = type || null;
+// 场景开始/切曲：记录场景 bgm 并播放，贯穿整个场景；支持 'none'/'silence' 静默留白与单曲 key 直锁，默认同类型/同曲不强行断音换歌
+function bgmSceneStart(typeOrKey, opts){
+  opts = opts || {};
   bgmLoc = null; // 场景开始时重置地点跟踪，场景结束后自由探索会按当前地点切回音乐
-  if(type) bgmPlayType(type, {force:true});
+  if(typeOrKey === 'none' || typeOrKey === 'silence'){
+    sceneBgmType = 'none';
+    const fadeOutMs = (typeof opts.fadeOutMs === 'number' && Number.isFinite(opts.fadeOutMs)) ? Math.max(0, opts.fadeOutMs) : 450;
+    bgmStop(opts.fade !== undefined ? !!opts.fade : true, { preserveContext: true, fadeOutMs });
+    return;
+  }
+  sceneBgmType = typeOrKey || null;
+  if(typeOrKey){
+    const playOpts = { force: !!opts.force };
+    if(opts.fade !== undefined) playOpts.fade = !!opts.fade;
+    if(opts.fadeOutMs !== undefined) playOpts.fadeOutMs = opts.fadeOutMs;
+    if(opts.fadeInMs !== undefined) playOpts.fadeInMs = opts.fadeInMs;
+    if(opts.key !== undefined) playOpts.key = opts.key;
+    bgmPlayType(typeOrKey, playOpts);
+  }
 }
 // 场景续播：恢复当前剧情场景配乐，若已处自由探索/标题页则交由上下文恢复
 function bgmSceneResume(){
+  if(sceneBgmType === 'none' || sceneBgmType === 'silence'){
+    bgmStop(true, { preserveContext: true, fadeOutMs: 450 });
+    return;
+  }
   if(sceneBgmType){
-    bgmPlayType(sceneBgmType, {force:true});
+    bgmPlayType(sceneBgmType, { force: false });
     return;
   }
   bgmRestoreContext();
 }
 // 特殊状态结束后恢复到场景 bgm（自由探索或标题态亦自动回正，避免战乐/仪式乐残留）
 function bgmRestoreScene(){
+  if(sceneBgmType === 'none' || sceneBgmType === 'silence'){
+    bgmStop(true, { preserveContext: true, fadeOutMs: 450 });
+    return;
+  }
   if(sceneBgmType){
-    bgmPlayType(sceneBgmType, {force:true});
+    bgmPlayType(sceneBgmType, { force: false });
     return;
   }
   bgmRestoreContext();
@@ -752,6 +797,10 @@ function bgmRestoreContext(){
         return;
       }
       if(curB && curB.over && curB.won){
+        if(curB.bgmType === 'none' || curB.bgmType === 'silence'){
+          if(bgmKey || bgmCurType) bgmStop(true, { preserveContext: true, fadeOutMs: 220 });
+          return;
+        }
         const winKey = (curB.bgmKey && BGM_FILES[curB.bgmKey]) ? curB.bgmKey : 'victory1';
         const winType = (curB.bgmType && BGM_GROUPS[curB.bgmType]) ? curB.bgmType : (bgmResolveTypeForKey(winKey) || 'victory');
         bgmPlayType(winType, { force: false, fade: true, key: winKey });
@@ -800,8 +849,12 @@ function bgmRestoreContext(){
     }
     return;
   }
+  if((sceneBgmType === 'none' || sceneBgmType === 'silence') && !(typeof S === 'object' && S && S.freeRoam)){
+    if(bgmKey || bgmCurType) bgmStop(true, { preserveContext: true, fadeOutMs: 450 });
+    return;
+  }
   if(sceneBgmType && !(typeof S === 'object' && S && S.freeRoam)){
-    bgmPlayType(sceneBgmType, { force: true });
+    bgmPlayType(sceneBgmType, { force: false });
     return;
   }
   if(typeof S === 'object' && S && S.freeRoam){
@@ -870,11 +923,12 @@ function bgmFreeRoam(cls, phase, loc){
   if(!S.freeRoam) return;          // 剧情中保持场景 bgm
   const type = bgmTypeForBg(cls, phase, loc);
   if(!type) return;
-  // 只有在「确实切换到了新地点」或「当前乐曲类型已偏离本房间氛围（例如刚退出战斗/演武）」时才切曲
-  if(bgmLoc === loc && bgmCurType === type && bgmEl) return;
+  // 只有在「确实切换到了新地点」或「当前乐曲类型/单曲已偏离本房间氛围（例如刚退出战斗/演武）」时才切曲
+  const matchesCur = BGM_FILES[type] ? (bgmKey === type) : (bgmCurType === type);
+  if(bgmLoc === loc && matchesCur && bgmEl) return;
   bgmLoc = loc;
-  // 不带 force：同类型地点之间（如育婴室→起居室，都是 peaceful）不换曲、继续播；
-  // 切换到不同类型地点时才切曲（由 bgmPlayType 内部「同类型不打断」逻辑决定）
+  // 不带 force：同类型/同曲地点之间（如育婴室→起居室，花园→餐厅）不换曲、继续播；
+  // 切换到不同类型/不同单曲地点时才切曲（由 bgmPlayType 内部不打断逻辑决定）
   bgmPlayType(type);
 }
 function bgmSyncFromBG(cls, phase, loc){
@@ -1341,7 +1395,7 @@ const LOCS = {
   balcony:{id:'balcony', name:'露台', icon:'moon', area:'公爵府', desc:'可眺望庭院的露台', bg:'bg-img-balcony bg-night', unlock:false, st:1, tags:['egg']},
   chapel:{id:'chapel', name:'小礼拜堂', icon:'chapel', area:'公爵府', desc:'安静的家庭礼拜堂', bg:'bg-img-chapel bg-hall', unlock:false, st:1, tags:['egg']},
   cellar:{id:'cellar', name:'酒窖', icon:'cellar', area:'公爵府', desc:'阴凉的地下酒窖', bg:'bg-img-cellar bg-void', unlock:false, st:2, tags:['egg']},
-  secret:{id:'secret', name:'密道入口', icon:'key', area:'公爵府', desc:'储藏室第三排砖', bg:'bg-void', unlock:false, st:1, tags:['egg']},
+  secret:{id:'secret', name:'密道入口', icon:'key', area:'公爵府', desc:'储藏室第三排砖', bg:'bg-img-manor-secret-passage-night bg-night', unlock:false, st:1, tags:['egg']},
   // 外部
   town:{id:'town', name:'利维莫尔镇', icon:'town', area:'领地', desc:'公爵领地的小镇', bg:'bg-img-town bg-town', unlock:false, st:3},
   market:{id:'market', name:'材料市场', icon:'market', area:'王都', desc:'王都中央材料市场（与公爵小镇不互通，从学院出发）', bg:'bg-img-town bg-town', unlock:false, st:4, tags:['egg']},
@@ -3543,7 +3597,11 @@ function triggerLineVoice(L, list, nextIdx){
 
 function applyLineEffects(L){
   // BGM and gameplay effects run only on live beats.
-  if(L.bgm) bgmSceneStart(L.bgm);
+  if(L.bgm === 'none' || L.bgm === 'silence'){
+    bgmSceneStart('none', { fadeOutMs: 450 });
+  } else if(L.bgm){
+    bgmSceneStart(L.bgm);
+  }
   if(L.sfx) sfx(L.sfx);
   if(L.flag) flag(L.flag, L.flagV !== undefined ? L.flagV : true);
   if(L.love) love(L.love, L.loveD||1);
@@ -8807,7 +8865,7 @@ function runScene(id){
 
 // ===== 遇见雷纳德叔叔 (6岁) =====
 SCENES.s_reno_arrive = {
-  bgm:'cheerful', bg:'bg-img-dining bg-hall', loc:'dining', phase:'youth',
+  bgm:'cheerful2', bg:'bg-img-dining bg-hall', loc:'dining', phase:'youth',
   card:{vol:'第一卷', t:'第四章', s:'浪人叔叔'},
   lines:[
     // —— 开场：旁白，餐厅 ——
@@ -8866,7 +8924,7 @@ SCENES.s_beatrice_leaves = {
 // ※ 旧版 s_charlotte_meet 已删除（与 js/story.js 中的新版重复，新版会覆盖旧版）
 
 SCENES.s_huke = {
-  bgm:'cheerful', bg:'bg-img-town bg-town', phase:'academy',
+  bgm:'cheerful1', bg:'bg-img-town bg-town', phase:'academy',
   lines:[
     {text:'王都中央材料市场占了整整三条街。干草药的苦味、矿石粉尘的涩味，再加上不知哪个摊位在熬魔物骨汤的膻味，三种气味在半空打架，谁也没赢。', task:'market_walk'},
     {text:'摊位一个挨一个，从低级药草到珍稀矿石应有尽有。有穿公会马甲的冒险者在讨价还价，也有小贩蹲在路边，面前铺一块布，摆几把草和几块灰扑扑的石头。'},
@@ -8897,7 +8955,7 @@ SCENES.s_huke = {
     {speaker:'希尔维亚', text:'东西。'},
     {text:'三个人弯着腰（脚还冻着，姿势相当别扭）把散在地上的银丝草一株一株捡起来，恭恭敬敬递到男孩面前。我这才把冰化了。'},
     {text:'他们跑得比刚才抢东西的时候利索多了。'},
-    {text:'巷子里安静下来。'},
+    {bgm:'peaceful2', text:'巷子里安静下来。'},
     {text:'男孩还蹲在地上，抱着布包，膝盖磕破了一块。他抬起头看我。棕色短发，琥珀色的眼睛，长得挺清秀——'},
     {text:'等一下，这个眼睛的颜色。'},
     {speaker:'希尔维亚', text:'没事吧？疼不疼？'},
@@ -8931,7 +8989,7 @@ SCENES.s_huke = {
     {text:'睡得够吗——一天三四个小时，不够。'},
     {text:'有没有朋友——应该有。至少我觉得我们算。'},
     {speaker:'希尔维亚', text:'她过得挺好的，成绩第一名，比第二名高不少。'},
-    {ch:'huke', speaker:'虎克', text:'那就好。姐姐从来不说。每次写信都说一切都好，让我们别担心。妈妈老觉得她报喜不报忧……'},
+    {bgm:'emotional1', ch:'huke', speaker:'虎克', text:'那就好。姐姐从来不说。每次写信都说一切都好，让我们别担心。妈妈老觉得她报喜不报忧……'},
     {ch:'huke', speaker:'虎克', text:'不过姐姐每次写信都会画画！画学校里的东西！画过一个很高很高的钟塔，画过食堂的提拉什么——'},
     {speaker:'希尔维亚', text:'提拉米苏。'},
     {ch:'huke', speaker:'虎克', text:'对对对提拉米苏！还画过晚上会发光的草！画得可好了，我都收着呢！'},

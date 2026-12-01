@@ -14,15 +14,16 @@ win.newGame();
 
 // 直接验证每个地点的类型推断 + 对应曲目文件存在（跳过 fade/interval 依赖）
 const locs = { nursery:'peaceful', parlor:'peaceful', study:'peaceful', library:'academy',
-  garden:'cheerful', dining:'cheerful', auditorium:'sacred', beach:'cheerful', northforest:'sad',
-  ice_class:'academy', cafeteria:'academy', balcony:'relax', chapel:'sacred' };
+  garden:'cheerful2', dining:'cheerful2', auditorium:'sacred1', beach:'cheerful', northforest:'suspense',
+  ice_class:'academy', cafeteria:'academy', balcony:'relax2', chapel:'sacred2' };
 let fail=0;
 Object.entries(locs).forEach(([loc,expected])=>{
   const L = win.__LOCS[loc];
   const t = win.bgmTypeForBg(L.bg||'', 'academy', loc);
   const group = win.BGM_GROUPS[t];
-  const file = win.BGM_FILES[group[0]];
-  const exists = require('fs').existsSync(require('path').join(__dirname,'..',file));
+  const key = win.BGM_FILES[t] ? t : (group && group[0]);
+  const file = key && win.BGM_FILES[key];
+  const exists = !!file && require('fs').existsSync(require('path').join(__dirname,'..',file));
   const ok = t===expected && exists;
   if(!ok){ console.log(`  ✗ ${loc}: 类型=${t}(期望${expected}) 文件存在=${exists}`); fail++; }
 });

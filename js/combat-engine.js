@@ -1348,6 +1348,8 @@
       bg: 'bg-img-night bg-night',
       bgmType: 'battle',
       mainline: true,
+      somberVictory: true,
+      somberVictoryMode: 'silence',
       tags: ['8岁童年配装', '王级雷纳德主攻', '冰履岩棱合围', '冰盾拦飞旋掷杖'],
       summary: '王级雷纳德立于前排以火土风三系压制强敌，你须在后排以冰履铺场配合岩棱合围，并在飞旋掷杖袭心回合立起冰盾反制活捉。',
       sealRule: true,
@@ -1755,6 +1757,8 @@
       bgmKey: 'battle1',
       phase2BgmKey: 'battle2',
       mainline: true,
+      somberVictory: true,
+      somberVictoryMode: 'keep',
       bossWaveRetry: true,
       tags: ['14岁东翼突围', '红莲铁幕二阶段', '水克火断锁火', '晦轮杖穿魔盾'],
       summary: '政变火夜东翼长廊！前波速破守卫与赤炎术士夹击；后波面对红莲铁幕半血觉醒变阵，以激流涌克火截断封廊锁火并适时催动晦轮杖穿透魔盾。',
@@ -8871,13 +8875,32 @@
 
     if (won) {
       saveArenaRecord(b.id, b.grade, b.turn, !!b.casualMode);
-      b.bgmType = 'victory';
-      b.bgmKey = 'victory1';
-      if (!b.headless) {
-        if (typeof global.bgmPlayType === 'function') {
-          global.bgmPlayType('victory', { key: 'victory1', force: true, fade: true, fadeOutMs: 100, fadeInMs: 0 });
+      const sc = b.stageCfg || STAGE_CONFIGS[b.id] || null;
+      const isSomberVictory = !b.fromArena && !!(sc && sc.somberVictory);
+      if (isSomberVictory) {
+        const somberMode = sc.somberVictoryMode || 'silence';
+        if (somberMode === 'keep') {
+          b.bgmType = 'upset';
+          b.bgmKey = 'upset';
+          if (!b.headless && typeof global.bgmPlayType === 'function') {
+            global.bgmPlayType('upset', { key: 'upset', force: false, fade: true, fadeOutMs: 350, fadeInMs: 350 });
+          }
+        } else {
+          b.bgmType = 'none';
+          b.bgmKey = null;
+          if (!b.headless && typeof global.bgmStop === 'function') {
+            global.bgmStop(true, { preserveContext: true, fadeOutMs: 450 });
+          }
         }
-        safeSfx(b.grade === 'S' ? 'grade_s' : 'ok');
+      } else {
+        b.bgmType = 'victory';
+        b.bgmKey = 'victory1';
+        if (!b.headless) {
+          if (typeof global.bgmPlayType === 'function') {
+            global.bgmPlayType('victory', { key: 'victory1', force: true, fade: true, fadeOutMs: 100, fadeInMs: 0 });
+          }
+          safeSfx(b.grade === 'S' ? 'grade_s' : 'ok');
+        }
       }
       const winCue = b.grade === 'S' ? 'victory_s' : 'victory';
       const isSurrenderWin = reason === 'three_hits' || !!(b.metrics && b.metrics.manaFizzleWin);

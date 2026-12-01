@@ -74,7 +74,7 @@ const vol3Indices = VOL3_NEW_SCENES.map((id) => chapterIds.indexOf(id));
 for (const id of VOL3_NEW_SCENES) {
   const sc = win.SCENES[id];
   ok(`场景 ${id} 已注册且在章节目录中`, !!sc && chapterIds.includes(id));
-  ok(`场景 ${id} 显式配置了合法 bgm (${sc && sc.bgm})`, !!(sc && sc.bgm && win.BGM_GROUPS[sc.bgm]));
+  ok(`场景 ${id} 显式配置了合法 bgm (${sc && sc.bgm})`, !!(sc && sc.bgm && (win.BGM_GROUPS[sc.bgm] || win.BGM_FILES[sc.bgm])));
 }
 ok('main 分支不包含额外原创草稿场景 s_distant_wind_2 / s_vol4_frost_watch / s_vol4_wind_echo',
   !win.SCENES.s_distant_wind_2 && !win.SCENES.s_vol4_frost_watch && !win.SCENES.s_vol4_wind_echo

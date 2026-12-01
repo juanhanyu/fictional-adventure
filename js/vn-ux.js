@@ -2907,6 +2907,8 @@
     peaceful: '悠然日常 · Peaceful',
     relax: '静谧夜色 · Relaxing',
     cheerful: '明朗欢歌 · Cheerful',
+    cheerful_market: '阳光集市 · Cheerful Market',
+    cheerful_noble: '庭院嬉游 · Cheerful Noble',
     academy: '魔法学府 · Academy',
     sacred: '星霜圣域 · Sacred',
     emotional: '深情余韵 · Emotional',
@@ -3705,11 +3707,18 @@
       groupKeys.splice(titleIdx, 1);
       groupKeys.unshift('title');
     }
+    var seenTracks = {};
+    var visibleGroups = [];
     var flatTracks = [];
     groupKeys.forEach(function (g) {
-      if (Array.isArray(groups[g])) {
-        groups[g].forEach(function (tk) { flatTracks.push(tk); });
-      }
+      if (!Array.isArray(groups[g])) return;
+      var uniq = groups[g].filter(function (tk) {
+        if (seenTracks[tk]) return false;
+        seenTracks[tk] = true;
+        flatTracks.push(tk);
+        return true;
+      });
+      if (uniq.length) visibleGroups.push({ key: g, tracks: uniq });
     });
     var totalTracks = flatTracks.length;
     var activeIdx = codexPlayingTrack ? flatTracks.indexOf(codexPlayingTrack) : -1;
@@ -3721,8 +3730,9 @@
         '<i></i><i></i><i></i><i></i><i></i>' +
       '</span>';
 
-    var groupsHtml = groupKeys.map(function (gk) {
-      var tracks = Array.isArray(groups[gk]) ? groups[gk] : [];
+    var groupsHtml = visibleGroups.map(function (grp) {
+      var gk = grp.key;
+      var tracks = grp.tracks;
       var rows = tracks.map(function (tk) {
         var playing = codexPlayingTrack === tk;
         var title = getTrackTitle(tk, files);

@@ -448,7 +448,8 @@ const boxDrawingRe = /[┌┐└┘├┤┬┴┼─═║╔╗╚╝]/;
 const staticIssues = [];
 for (const sid of VOL4_SCENES) {
   const sc = win.SCENES[sid];
-  if (!sc.bgm || !win.BGM_GROUPS[sc.bgm]) staticIssues.push(`${sid}:bad-bgm(${sc.bgm})`);
+  const isValidBgm = (v) => !!(v && (win.BGM_GROUPS[v] || win.BGM_FILES[v] || v === 'none' || v === 'silence'));
+  if (!isValidBgm(sc.bgm)) staticIssues.push(`${sid}:bad-bgm(${sc.bgm})`);
   if (!sc.loc || !win.__LOCS[sc.loc]) staticIssues.push(`${sid}:bad-loc(${sc.loc})`);
   if (!sc.bg || !sc.bg.split(/\s+/).every((cls) => styleCss.includes('.' + cls))) staticIssues.push(`${sid}:bad-bg(${sc.bg})`);
   const walkLines = (arr) => {
@@ -456,7 +457,7 @@ for (const sid of VOL4_SCENES) {
       if (!ln) continue;
       if (ln.text && boxDrawingRe.test(ln.text)) staticIssues.push(`${sid}:box-char`);
       if (ln.loc && !win.__LOCS[ln.loc]) staticIssues.push(`${sid}:line-bad-loc(${ln.loc})`);
-      if (ln.bgm && !win.BGM_GROUPS[ln.bgm]) staticIssues.push(`${sid}:line-bad-bgm(${ln.bgm})`);
+      if (ln.bgm && !isValidBgm(ln.bgm)) staticIssues.push(`${sid}:line-bad-bgm(${ln.bgm})`);
       if (ln.bg && !ln.bg.split(/\s+/).every((cls) => styleCss.includes('.' + cls))) staticIssues.push(`${sid}:line-bad-bg(${ln.bg})`);
       if (Array.isArray(ln.choices)) ln.choices.forEach((ch) => walkLines(ch.lines));
     }

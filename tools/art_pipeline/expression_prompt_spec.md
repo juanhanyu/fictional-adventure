@@ -28,10 +28,13 @@ CRITICAL ANTI-EXAGGERATION CONSTRAINTS (MUST OBEY):
 
 ### 各情绪单点微动配方（每次仅允许 1 个主微动 + 最多 1 个极微辅助）
 
-1. **`smile`（冰山微融 / 极浅淡笑）**
-   - `MOUTH`: Keep the mouth TINY, closed, delicate, and nearly the exact same short width as the neutral reference — ONLY lift the very corners by **1–2 pixels** (a whisper-faint softening of her neutral lips, NOT a curved U-smile, NOT teeth, NOT wider mouth).
-   - `EYES & BROWS`: Keep eyes half-lidded, calm, and cool with the EXACT neutral brow height — only soften the lower eyelid/gaze warmth by ~5% (zero happy squinting).
-   - `CHEEKS`: Zero blush (or completely imperceptible warmth). Overall impression: snow barely beginning to thaw on a still-cool poker face.
+> **⚠️ 视觉红线（实测教训）：凡画 `smile`（任何幅度微笑），绝对禁止写 `half-lidded`（半垂眼）或压低上眼睑！** 上眼睑下压叠加嘴角上扬会产生极其油腻违和的**“邪魅反派冷笑 / smug smirk”**。微笑必须严格锁定原图的**纯净自然睁眼高度**（仅靠下眼睑微柔与唇角微调传达暖意）。
+
+1. **`smile`（冰山轻度微融笑 · 区别于「中度浅笑」）**
+   - `EYES & BROWS (STRICT ANTI-SMUG LOCK)`: **KEEP EXACT ORIGINAL EYE OPENING HEIGHT AND UPPER EYELID POSITION 100% IDENTICAL TO THE REFERENCE!** DO NOT lower or droop the upper eyelids! DO NOT draw half-lidded, sleepy, squinting, or smug/villainous bedroom-eyes! Keep her gaze completely clean, pure, clear, and innocent-cool — ONLY soften the lower lash line by 3–5% at most. Eyebrows stay 100% calm and natural (zero tilted/cocky brow).
+   - `MOUTH`: Keep her mouth TINY, closed, delicate, and narrow (nearly the same short width as the neutral reference) — ONLY lift the outer tips softly by **1–2 pixels** into a pure, quiet, gentle thaw (not a wide smile, and NEVER an asymmetric or cocky smirk!).
+   - `CHEEKS`: Zero blush (or barely perceptible warmth). Overall impression: a pure, quiet, restrained ice-girl whose frost barely softens — zero smugness, zero villainous vibe.
+   - *(注：如需更明显一档的「中度浅笑」，保持同样纯净睁眼高度，允许唇线自然展宽成柔和闭口微笑弧度，绝不压眼皮。)*
 
 2. **`serious`（冷峻警戒 / 极微沉静）**
    - `BROWS`: Keep eyebrows almost horizontal and calm — ONLY draw the inner tips down/inward by **1–2 millimeters** (barely perceptible focus, NEVER furrowed angry V-brows or frowning glare!).

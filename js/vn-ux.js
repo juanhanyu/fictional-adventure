@@ -474,6 +474,10 @@
      ========================================================================= */
   function buildMeta(st, scId, ts) {
     var safeSt = st && typeof st === 'object' ? st : {};
+    if (!safeSt.economy) {
+      safeSt = Object.assign({}, safeSt);
+      root.WalletEconomy.migrateState(safeSt);
+    }
     return {
       name: (!safeSt.flags || !safeSt.flags.named) ? '？？？' : (safeSt.alias || safeSt.name || '希尔维亚'),
       ageStr: getAgeLabel(safeSt),
@@ -481,7 +485,7 @@
       locName: getLocName(safeSt),
       chapterTitle: getChapterTitleForState(safeSt, scId),
       lv: safeSt.lv || 1,
-      gold: safeSt.gold || 0,
+      money: root.WalletEconomy.total(safeSt),
       savedAt: formatTimestamp(ts)
     };
   }
@@ -502,7 +506,7 @@
         locName: rawMeta.locName != null ? String(rawMeta.locName) : fallbackMeta.locName,
         chapterTitle: dedupChapterTitle(rawMeta.chapterTitle != null ? String(rawMeta.chapterTitle) : fallbackMeta.chapterTitle),
         lv: rawMeta.lv != null ? Number(rawMeta.lv) || 1 : fallbackMeta.lv,
-        gold: rawMeta.gold != null ? Number(rawMeta.gold) || 0 : fallbackMeta.gold,
+        money: fallbackMeta.money,
         savedAt: rawMeta.savedAt != null ? String(rawMeta.savedAt) : fallbackMeta.savedAt
       };
       return {
@@ -548,10 +552,21 @@
     try {
       var raw = JSON.parse(localStorage.getItem(MANUAL_SLOTS_KEY) || '{}');
       if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        var changed = false;
         Object.keys(raw).forEach(function (k) {
+          var entry = raw[k];
+          var st = entry && (entry.state || entry.data);
+          if (st && typeof st === 'object' && root.WalletEconomy.migrateState(st)) {
+            changed = true;
+            if (entry.meta && typeof entry.meta === 'object') {
+              entry.meta.money = root.WalletEconomy.total(st);
+              delete entry.meta.gold;
+            }
+          }
           var item = normalizeManualSlot(raw[k], k);
           if (item) normalized[String(k)] = item;
         });
+        if (changed) writeManualSlots(raw);
       }
     } catch (e) {
       return {};
@@ -778,6 +793,11 @@
         var autoRaw = localStorage.getItem(typeof SAVE_KEY !== 'undefined' ? SAVE_KEY : 'ojousama_save_v1');
         if (!autoRaw) return { ok: false, reason: 'empty' };
         var parsedAuto = JSON.parse(autoRaw);
+        if (!parsedAuto || typeof parsedAuto !== 'object') return { ok: false, reason: 'corrupt' };
+        if (root.WalletEconomy.migrateState(parsedAuto)) {
+          onAutoSave(parsedAuto);
+          try { localStorage.setItem(typeof SAVE_KEY !== 'undefined' ? SAVE_KEY : 'ojousama_save_v1', JSON.stringify(parsedAuto)); } catch (e) {}
+        }
         applyRestoredPayload(parsedAuto, null, null, null, 0);
         playSfx('page_open');
         showToast('已读取自动存档');
@@ -819,12 +839,13 @@
         autoExists = true;
         var mRaw = localStorage.getItem(AUTO_META_KEY);
         if (mRaw) autoMeta = JSON.parse(mRaw);
-        if (!autoMeta || !autoMeta.name) {
-          var parsed = JSON.parse(rawAuto);
-          autoMeta = buildMeta(parsed, null, Date.now());
-        } else if (autoMeta.chapterTitle) {
-          autoMeta.chapterTitle = dedupChapterTitle(autoMeta.chapterTitle);
+        if (!autoMeta || !autoMeta.name || autoMeta.money == null || Object.hasOwn(autoMeta, 'gold')) {
+          var rebuilt = buildMeta(JSON.parse(rawAuto), null, Date.now());
+          autoMeta = autoMeta && autoMeta.name ? Object.assign(autoMeta, { money: rebuilt.money }) : rebuilt;
+          delete autoMeta.gold;
+          localStorage.setItem(AUTO_META_KEY, JSON.stringify(autoMeta));
         }
+        if (autoMeta.chapterTitle) autoMeta.chapterTitle = dedupChapterTitle(autoMeta.chapterTitle);
       }
     } catch (e) {}
     list.push({ slotId: 0, isAuto: true, empty: !autoExists, meta: autoMeta });
@@ -1051,7 +1072,7 @@
       st.phase = 'youth';
       st.tier = 0;
       st.lv = 12; st.mhp = 90; st.hp = 90; st.mmp = 130; st.mp = 130;
-      st.atk = 10; st.mag = 40; st.pdef = 10; st.mdef = 12; st.gold = 20;
+      st.atk = 10; st.mag = 40; st.pdef = 10; st.mdef = 12; st.economy.wallet = root.WalletEconomy.legacy(20);
       st.skills = ['virtual_duel', 'ice_palace', 'water_ball', 'ice_crystal'];
       st.loc = 'garden';
       Object.values(locs).forEach(function (L) {
@@ -1067,7 +1088,7 @@
       st.phase = 'journey';
       st.tier = 3;
       st.lv = 36; st.mhp = 240; st.hp = 240; st.mmp = 385; st.mp = 385;
-      st.atk = 42; st.mag = 128; st.pdef = 38; st.mdef = 44; st.gold = 35;
+      st.atk = 42; st.mag = 128; st.pdef = 38; st.mdef = 44; st.economy.wallet = root.WalletEconomy.legacy(35);
       st.skills = ['virtual_duel', 'ice_palace', 'mana_cycle', 'water_ball', 'ice_crystal', 'root_step', 'soft_cut'];
       st.loc = (sceneId === 's_words_to_wind' || sceneId === 's_eye_of_storm' || sceneId === 's_leaky_cup') ? 'road' : 'jikan';
       ['road', 'jikan', 'chenglan_guild', 'northforest'].forEach(function (k) { if (locs[k]) locs[k].unlock = true; });
@@ -1083,7 +1104,7 @@
       st.tier = lateAcad ? 2 : 1;
       st.lv = lateAcad ? 34 : 28;
       st.mhp = 190; st.hp = 190; st.mmp = 320; st.mp = 320;
-      st.atk = 22; st.mag = 95; st.pdef = 24; st.mdef = 28; st.gold = 40;
+      st.atk = 22; st.mag = 95; st.pdef = 24; st.mdef = 28; st.economy.wallet = root.WalletEconomy.legacy(40);
       st.skills = ['virtual_duel', 'ice_palace', 'water_ball', 'ice_crystal'];
       if (lateAcad) st.skills.push('mana_cycle');
       st.loc = 'dorm';
@@ -1108,6 +1129,7 @@
       });
     }
 
+    st.economy.backpackUnlocked = !!st.flags.ch_sisters_grow || st.ageY > 5;
     if (typeof syncStatsToAge === 'function') {
       var prevS = root.S;
       root.S = st;

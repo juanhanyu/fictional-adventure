@@ -1031,64 +1031,22 @@ function bgmToggleMute(){
 const PORTRAIT_FILES = {
   // ==== 希尔维亚（主角）三阶段 ====
   sylvia_child_normal:'assets/portraits/sylvia_child_normal.webp',
-  sylvia_child_sad:'assets/portraits/sylvia_child_sad.webp',
-  sylvia_child_serious:'assets/portraits/sylvia_child_serious.webp',
-  sylvia_child_shy:'assets/portraits/sylvia_child_shy.webp',
-  sylvia_child_surprised:'assets/portraits/sylvia_child_surprised.webp',
-  sylvia_child_teary:'assets/portraits/sylvia_child_teary.webp',
-  sylvia_child_wink:'assets/portraits/sylvia_child_wink.webp',
-  sylvia_child_happy:'assets/portraits/sylvia_child_happy.webp',
-  sylvia_child_smile:'assets/portraits/sylvia_child_smile.webp',
   sylvia_young_normal:'assets/portraits/sylvia_young_normal.webp',
-  sylvia_young_sad:'assets/portraits/sylvia_young_sad.webp',
-  sylvia_young_serious:'assets/portraits/sylvia_young_serious.webp',
-  sylvia_young_shy:'assets/portraits/sylvia_young_shy.webp',
-  sylvia_young_surprised:'assets/portraits/sylvia_young_surprised.webp',
-  sylvia_young_teary:'assets/portraits/sylvia_young_teary.webp',
-  sylvia_young_wink:'assets/portraits/sylvia_young_wink.webp',
-  sylvia_young_happy:'assets/portraits/sylvia_young_happy.webp',
-  sylvia_young_smile:'assets/portraits/sylvia_young_smile.webp',
   sylvia_teenage_normal:'assets/portraits/sylvia_teenage_normal.webp',
-  sylvia_teenage_sad:'assets/portraits/sylvia_teenage_sad.webp',
-  sylvia_teenage_serious:'assets/portraits/sylvia_teenage_serious.webp',
-  sylvia_teenage_sleepy:'assets/portraits/sylvia_teenage_sleepy.webp',
-  sylvia_teenage_surprised:'assets/portraits/sylvia_teenage_surprised.webp',
-  sylvia_teenage_teary:'assets/portraits/sylvia_teenage_teary.webp',
-  sylvia_teenage_wink:'assets/portraits/sylvia_teenage_wink.webp',
-  sylvia_teenage_happy:'assets/portraits/sylvia_teenage_happy.webp',
-  sylvia_teenage_smile:'assets/portraits/sylvia_teenage_smile.webp',
   // 兜底：缺表情落到该档 normal
   sylvia_child:'assets/portraits/sylvia_child_normal.webp',
   sylvia_normal:'assets/portraits/sylvia_young_normal.webp',
   // ==== 贝阿特丽丝（姐姐=主角+2岁）三阶段 ====
   beatrice_child_normal:'assets/portraits/beatrice_child_normal.webp',
   beatrice_young_normal:'assets/portraits/beatrice_young_normal.webp',
-  beatrice_young_sad:'assets/portraits/beatrice_young_sad.webp',
-  beatrice_young_serious:'assets/portraits/beatrice_young_serious.webp',
-  beatrice_young_surprised:'assets/portraits/beatrice_young_surprised.webp',
-  beatrice_young_teary:'assets/portraits/beatrice_young_teary.webp',
-  beatrice_young_wink:'assets/portraits/beatrice_young_wink.webp',
   beatrice_teenage_normal:'assets/portraits/beatrice_teenage_normal.webp',
-  beatrice_teenage_calm:'assets/portraits/beatrice_teenage_calm.webp',
-  beatrice_teenage_sad:'assets/portraits/beatrice_teenage_sad.webp',
-  beatrice_teenage_teary:'assets/portraits/beatrice_teenage_teary.webp',
   // 兜底：缺表情落到该档 normal
   beatrice_child:'assets/portraits/beatrice_child_normal.webp',
   beatrice_normal:'assets/portraits/beatrice_young_normal.webp',
   // ==== 爱丽丝（妹妹=主角-2岁）三阶段 ====
   alice_child_normal:'assets/portraits/alice_child_normal.webp',
-  alice_child_happy:'assets/portraits/alice_child_happy.webp',
-  alice_child_shy:'assets/portraits/alice_child_shy.webp',
   alice_young_normal:'assets/portraits/alice_young_normal.webp',
-  alice_young_happy:'assets/portraits/alice_young_happy.webp',
-  alice_young_shy:'assets/portraits/alice_young_shy.webp',
   alice_teenage_normal:'assets/portraits/alice_teenage_normal.webp',
-  alice_teenage_happy:'assets/portraits/alice_teenage_happy.webp',
-  alice_teenage_sad:'assets/portraits/alice_teenage_sad.webp',
-  alice_teenage_serious:'assets/portraits/alice_teenage_serious.webp',
-  alice_teenage_shy:'assets/portraits/alice_teenage_shy.webp',
-  alice_teenage_teary:'assets/portraits/alice_teenage_teary.webp',
-  alice_teenage_wink:'assets/portraits/alice_teenage_wink.webp',
   // 兜底：缺表情落到该档 normal
   alice_child:'assets/portraits/alice_child_normal.webp',
   alice_normal:'assets/portraits/alice_young_normal.webp',
@@ -1126,34 +1084,15 @@ const PORTRAIT_FILES = {
   moshen_normal:'assets/portraits/moshen_normal.webp',
   // ==== 希尔维亚（伪装·眷寒渔：黑发墨绿眼深绿发带） ====
   sylvia_disguise_normal:'assets/portraits/sylvia_disguise_normal.webp',
-  sylvia_disguise_sad:'assets/portraits/sylvia_disguise_sad.png',
-  sylvia_disguise_serious:'assets/portraits/sylvia_disguise_serious.png',
-  sylvia_disguise_sleepy:'assets/portraits/sylvia_disguise_sleepy.png',
-  sylvia_disguise_surprised:'assets/portraits/sylvia_disguise_surprised.png',
-  sylvia_disguise_teary:'assets/portraits/sylvia_disguise_teary.png',
-  sylvia_disguise_wink:'assets/portraits/sylvia_disguise_wink.png',
-  sylvia_disguise_happy:'assets/portraits/sylvia_disguise_happy.png',
-  sylvia_disguise_smile:'assets/portraits/sylvia_disguise_smile.png',
   // ==== 第三卷新增配角 ====
   masha_normal:'assets/portraits/masha_normal.webp',
   kyle_normal:'assets/portraits/kyle_normal.webp',
   mage_aurora_normal:'assets/portraits/mage_aurora_normal.webp',
   axu_normal:'assets/portraits/axu_normal.webp',
-  musa_normal:'assets/portraits/musa_normal.png',
   jiqing_normal:'assets/portraits/jiqing_normal.webp',
   servant_a_normal:'assets/portraits/servant_a_normal.webp',
   lein_normal:'assets/portraits/lein_normal.webp',
   peilin_normal:'assets/portraits/peilin_normal.webp',
-  // ==== 关键配角表情差分（全部已落盘验图） ====
-  aino_serious:'assets/portraits/aino_serious.webp',
-  aino_smile:'assets/portraits/aino_smile.webp',
-  aino_shy:'assets/portraits/aino_shy.webp',
-  jilan_serious:'assets/portraits/jilan_serious.webp',
-  jilan_shy:'assets/portraits/jilan_shy.webp',
-  jilan_teary:'assets/portraits/jilan_teary.webp',
-  charlotte_shy:'assets/portraits/charlotte_shy.webp',
-  charlotte_smile:'assets/portraits/charlotte_smile.webp',
-  noelle_smile:'assets/portraits/noelle_smile.webp',
 };
 // 各角色相对主角的年龄差：姐姐=+2，妹妹=-2，其余角色=0（父母/师长等一律用成年档）
 function charAgeDelta(charId){
@@ -1183,24 +1122,10 @@ function portraitAgeTierFor(charId){
   if(charId==='sylvia') return portraitAgeTier();
   return portraitTierForAge(charAgeY(charId));
 }
-// 阶段名：用于拼立绘文件名 <id>_<阶段>_<表情>（如 alice_child_shy、sylvia_young_normal）
+// 阶段名：用于拼立绘文件名 <id>_<阶段>_<表情>（如 alice_child_normal、sylvia_young_normal）
 function portraitTierName(tier){
   return tier===1 ? 'child' : tier===2 ? 'young' : 'teenage';
 }
-// 即将回流的 2 位新角色 + 9 张表情差分协议（独立于磁盘已校验的 PORTRAIT_FILES，避免裂图且零配置无缝启用）
-const PORTRAIT_DIFF_PROTOCOL = {
-  lein_normal: 'assets/portraits/lein_normal.webp',
-  peilin_normal: 'assets/portraits/peilin_normal.webp',
-  aino_serious: 'assets/portraits/aino_serious.webp',
-  aino_smile: 'assets/portraits/aino_smile.webp',
-  aino_shy: 'assets/portraits/aino_shy.webp',
-  jilan_serious: 'assets/portraits/jilan_serious.webp',
-  jilan_shy: 'assets/portraits/jilan_shy.webp',
-  jilan_teary: 'assets/portraits/jilan_teary.webp',
-  charlotte_shy: 'assets/portraits/charlotte_shy.webp',
-  charlotte_smile: 'assets/portraits/charlotte_smile.webp',
-  noelle_smile: 'assets/portraits/noelle_smile.webp',
-};
 const FAILED_PORTRAIT_URLS = new Set();
 
 function resolvePortraitFallback(charId, emotion, look='auto'){
@@ -1230,22 +1155,18 @@ function resolvePortrait(charId, emotion, look='auto'){
   }
   const tier = portraitAgeTierFor(charId);
   const tn = portraitTierName(tier);
-  // 优先：<id>_<阶段>_<表情>（如 alice_child_shy、sylvia_youth_normal）
+  // 优先：<id>_<阶段>_<表情>（如 alice_child_happy、sylvia_young_normal）
   const tiered = PORTRAIT_FILES[`${charId}_${tn}_${emo}`];
   if(tiered && !FAILED_PORTRAIT_URLS.has(tiered)) return tiered;
   // 其次：<id>_<阶段>_normal
   const tieredN = PORTRAIT_FILES[`${charId}_${tn}_normal`];
   if(tieredN && !FAILED_PORTRAIT_URLS.has(tieredN)) return tieredN;
-  // 再次：<id>_<表情>（先查磁盘已知，再查差分协议表）
+  // 再次：<id>_<表情>
   const plain = PORTRAIT_FILES[`${charId}_${emo}`];
   if(plain && !FAILED_PORTRAIT_URLS.has(plain)) return plain;
-  const proto = PORTRAIT_DIFF_PROTOCOL[`${charId}_${emo}`];
-  if(proto && !FAILED_PORTRAIT_URLS.has(proto)) return proto;
-  // 最后：<id>_normal 或协议 normal 或 child 兜底
+  // 最后：<id>_normal 或 child 兜底
   const norm = PORTRAIT_FILES[`${charId}_normal`];
   if(norm && !FAILED_PORTRAIT_URLS.has(norm)) return norm;
-  const protoNorm = PORTRAIT_DIFF_PROTOCOL[`${charId}_normal`];
-  if(protoNorm && !FAILED_PORTRAIT_URLS.has(protoNorm)) return protoNorm;
   return PORTRAIT_FILES[`${charId}_child`] || null;
 }
 
@@ -1263,7 +1184,7 @@ const CSS_CHARS = {
   merchant_jewel:['首饰店老板','💎'], jianshen:['剑神','⚔️'],
   wanshen:['万神','🏹'], shengnu:['圣女','✨'], moshen:['魔神','🌑'],
   masha:['玛莎','📋'], kyle:['凯尔','🗡️'], mage_aurora:['女法师','🔮'],
-  axu:['阿蓿','🐑'], musa:['穆萨','🌿'], jiqing:['霁清','✉️'], servant_a:['侍从','🕯️'],
+  axu:['阿蓿','🐑'], jiqing:['霁清','✉️'], servant_a:['侍从','🕯️'],
 };
 
 // ========== CHARACTERS META ==========
@@ -1305,7 +1226,6 @@ const CHARS = {
   kyle:{name:'凯尔', short:'凯尔', css:'kyle', role:'极光队长'},
   mage_aurora:{name:'极光女法师', short:'女法师', css:'mage_aurora', role:'银级冒险者'},
   axu:{name:'阿蓿', short:'阿蓿', css:'axu', role:'牧羊女孩'},
-  musa:{name:'穆萨', short:'穆萨', css:'musa', role:'随军老药师'},
   jiqing:{name:'霁清', short:'霁清', css:'jiqing', role:'送信少年'},
   servant_a:{name:'侍从', short:'侍从', css:'servant_a', role:'公爵府侍从'},
 };
@@ -2364,6 +2284,11 @@ function migrateStorySave(raw){
   if(!raw || typeof raw!=='object') raw={};
   WalletEconomy.migrateState(raw);
   raw.flags=Object.assign({},raw.flags||{});
+  // 清理旧存档中的穆萨关系与当季赠礼记录。
+  delete raw.know?.musa;
+  delete raw.love?.musa;
+  for(const gifts of Object.values(raw.giftedSeason || {})) delete gifts?.musa;
+  for(const schedule of Object.values(raw.seasonChars || {})) delete schedule?.musa;
   if((raw.storyGateVersion||0) < STORY_GATE_VERSION){
     const ph=raw.phase||'prologue';
     const repairKeys=(ph==='journey'||ph==='finale')
@@ -3522,7 +3447,7 @@ function collectNextVoicePrefetch(list, startIdx, sceneId){
   if(!Array.isArray(list)) return out;
   for(let k = startIdx; k < list.length && out.length < 2; k++){
     const item = list[k];
-    if(!item) continue;
+    if(!item || item.voice === false) continue;
     if(typeof item === 'string'){
       out.push({ sceneId, charId: null, speaker: null, text: item });
       continue;
@@ -3541,6 +3466,7 @@ function collectNextVoicePrefetch(list, startIdx, sceneId){
 }
 
 function triggerLineVoice(L, list, nextIdx){
+  if(L?.voice === false) return null;
   const ve = (typeof window !== 'undefined' && window.VoiceEngine) ? window.VoiceEngine : null;
   if(!ve) return null;
   const text = typeof L === 'string' ? L : (L && typeof L.text === 'string' ? L.text : '');
@@ -5361,7 +5287,7 @@ function whoIsHere(){
     if(loc==='chenglan_guild'){ placeChar('masha',['chenglan_guild']); }
     if(loc==='northforest'){ /* monsters */ }
     if(loc==='road'){ /* travelers */ }
-    if(loc==='ice_canyon' && flag('ch_distant_wind_1')){ placeChar('aino',['ice_canyon']); placeChar('musa',['ice_canyon']); }
+    if(loc==='ice_canyon' && flag('ch_distant_wind_1')) placeChar('aino',['ice_canyon']);
   }
   return list;
 }
@@ -5529,11 +5455,6 @@ function talkLines(id){
       [{ch:'masha',speaker:'玛莎',text:'北林深处最近不太平，看见带霜脊的影豺脚印就赶紧撤，别硬撑。'}, {text:'她啪嗒啪嗒拨着算盘，头也不抬地叮嘱了一句。', know:'masha', knowD:3}],
       [{ch:'masha',speaker:'玛莎',text:'你交上来的战利品切口倒是利索，一点没损品相，省了我不少核验工夫。'}, {text:'她麻利地数出几枚银币推过柜台。', know:'masha', knowD:3}],
       [{ch:'masha',speaker:'玛莎',text:'霁馆那爷俩人不错，就是霁馆主做饭的动静，隔着两条街都能闻见糊味。'}, {text:'玛莎摇着头笑了一声，在登记册上打了个勾。', know:'masha', knowD:2}],
-    ],
-    musa: [
-      [{ch:'musa',speaker:'穆萨',text:'渔姑娘来得正好！这批刚采来的北境白藓最怕冻过头，劳烦再给箱沿覆一层薄冰膜！'}, {text:'老药师搓着冻红的手，眼角笑出细密的褶子。', love:'musa', loveD:1, know:'musa', knowD:3}],
-      [{ch:'musa',speaker:'穆萨',text:'防卫队的小伙子们嘴上不说，其实都在念叨那晚尾车边稳如磐石的冰剑护卫呢。'}, {text:'他顺手往我手里塞了小半袋晒干的温脾果脯。', love:'musa', loveD:1, know:'musa', knowD:3}],
-      [{ch:'musa',speaker:'穆萨',text:'听说东崖哨卡的巡逻兵昨晚又瞧见雪狼群影，巡墙时记得护好手背旧伤呀。'}, {text:'他身上总带着一股苦甘交织的草木气，让人莫名踏实。', know:'musa', knowD:2}],
     ],
     lein: [
       [{ch:'lein',speaker:'莱恩',text:'哟，渔！走商这阵子我可摸熟了好几家便宜又干净的驿站——师父说我总算不至于迷路了！'}, {text:'他笑得眉眼舒展，指间不知何时又折好一只草叶小船。', love:'lein', loveD:1, know:'lein', knowD:3}],
@@ -8634,6 +8555,7 @@ function rememberStageBeat(line, index, route, continuation){
   for(const key of ['kind','text','speaker','speakerId','thinkerId','ch','emo','voice','_voiceKind']){
     if(typeof line[key] === 'string') dialogue[key] = line[key];
   }
+  if(line.voice === false) dialogue.voice = false;
   dialogue.voiceActor = legacyVoiceActor(line);
   S._lineIdx = continuation?.index ?? route?.[0]?.line ?? index;
   S._stageSave = {
@@ -10118,7 +10040,6 @@ if(typeof window !== 'undefined'){
   window.ACH = ACH;
   window.codex = codex;
   window.saveCodex = saveCodex;
-  window.PORTRAIT_DIFF_PROTOCOL = PORTRAIT_DIFF_PROTOCOL;
   window.FAILED_PORTRAIT_URLS = FAILED_PORTRAIT_URLS;
   window.resolvePortrait = resolvePortrait;
   window.resolvePortraitFallback = resolvePortraitFallback;

@@ -45,8 +45,10 @@ ok('妹妹2岁(4-2)→child', r.alice.includes('alice_child'));
   (function(){ const t=win.__getS(); t.ageY=14; win.__setS(t); })(); // 恢复14岁
   ok('teenage 档解析到 sylvia_teenage_normal', win.resolvePortrait('sylvia','normal').includes('sylvia_teenage_normal'));
   ok('sylvia_teenage_normal 键存在', !!win.__PORTRAIT_FILES['sylvia_teenage_normal']);
-  ok('alice_child_shy 键存在', !!win.__PORTRAIT_FILES['alice_child_shy']);
-  ok('beatrice_young_wink 键存在', !!win.__PORTRAIT_FILES['beatrice_young_wink']);
+  s.ageY=3;
+  ok('爱丽丝幼年害羞回到幼年基准立绘', win.resolvePortrait('alice','shy') === win.__PORTRAIT_FILES.alice_child_normal);
+  s.ageY=8;
+  ok('贝阿特丽丝少年眨眼回到少年基准立绘', win.resolvePortrait('beatrice','wink') === win.__PORTRAIT_FILES.beatrice_young_normal);
   console.log(fail===0?'\n  ✓ 全部通过':'\n  ✗ '+fail+' 处失败');
   process.exit(fail?1:0);
 })();

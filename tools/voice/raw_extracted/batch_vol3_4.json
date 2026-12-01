@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "batchId": "batch_vol3_4",
   "description": "第三卷旅途篇 + 间章《白昼里的夜》全部主线对话",
-  "count": 238,
+  "count": 236,
   "items": [
     {
       "voiceId": "s_black_name__sylvia__9d8ffcd8",
@@ -1848,36 +1848,6 @@
       "zh_text": "得了吧爸！上回喝醉明明说的是淋了两天雨，再多喝两盅就要吹成半个月啦！",
       "context_prev": "旁白: 老霁拍开红泥封口，给浅碗斟了陈酒。两碗下肚，他耳根微红，又拍着膝盖吹起当年为了追霁岚她妈在倾盆大雨里站了三天三夜的旧事。",
       "audioRelPath": "story/s_distant_wind_1/s_distant_wind_1__jilan__f996519c.mp3"
-    },
-    {
-      "voiceId": "s_distant_wind_1__musa__dd141e32",
-      "audioPath": "assets/voice/story/s_distant_wind_1/s_distant_wind_1__musa__dd141e32.mp3",
-      "volume": "vol3",
-      "sceneId": "s_distant_wind_1",
-      "lineIdx": "66",
-      "charId": "musa",
-      "profileId": "npc_scholar_m",
-      "speaker": "穆萨",
-      "emo": "normal",
-      "tier": "main",
-      "zh_text": "这丫头控温的手艺比我见过的专职冰法师还匀！",
-      "context_prev": "旁白: 旁边一名留着山羊胡、巴依口音的随军老药师穆萨眼睛一亮，连忙招呼军需官将我记入随队名册。",
-      "audioRelPath": "story/s_distant_wind_1/s_distant_wind_1__musa__dd141e32.mp3"
-    },
-    {
-      "voiceId": "s_distant_wind_1__musa__773de933",
-      "audioPath": "assets/voice/story/s_distant_wind_1/s_distant_wind_1__musa__773de933.mp3",
-      "volume": "vol3",
-      "sceneId": "s_distant_wind_1",
-      "lineIdx": "67",
-      "charId": "musa",
-      "profileId": "npc_scholar_m",
-      "speaker": "穆萨",
-      "emo": "normal",
-      "tier": "main",
-      "zh_text": "我是随队药师穆萨，这一路的止血鲜草与温养药箱，就交由渔姑娘看管了！",
-      "context_prev": "穆萨: 这丫头控温的手艺比我见过的专职冰法师还匀！",
-      "audioRelPath": "story/s_distant_wind_1/s_distant_wind_1__musa__773de933.mp3"
     },
     {
       "voiceId": "s_words_to_wind__servant_a__ab520165",

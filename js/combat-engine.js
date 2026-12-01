@@ -8986,7 +8986,7 @@
     }
     if (typeof global.resolvePortrait === 'function') {
       if (charId === 'sylvia' && pMap) {
-        return global.resolvePortrait('sylvia', emo || 'serious') || pMap.sylvia_teenage_serious || pMap.sylvia_young_normal;
+        return global.resolvePortrait('sylvia', emo || 'serious') || pMap.sylvia_teenage_normal || pMap.sylvia_young_normal;
       }
       return global.resolvePortrait(charId, emotion);
     }

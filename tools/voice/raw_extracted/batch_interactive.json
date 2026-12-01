@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "batchId": "batch_interactive",
   "description": "全部立绘点触 + 送礼 + 自由探索问候/交谈 + 因果支线对话",
-  "count": 290,
+  "count": 284,
   "items": [
     {
       "voiceId": "inter__roam_greet__beatrice__ced7bcde",
@@ -1316,45 +1316,6 @@
       "zh_text": "霁馆那爷俩人不错，就是霁馆主做饭的动静，隔着两条街都能闻见糊味。",
       "context_prev": "自由探索交谈（玛莎）",
       "audioRelPath": "interactive/roam_talk/inter__roam_talk__masha__a278272c.mp3"
-    },
-    {
-      "voiceId": "inter__roam_talk__musa__ca9b20b4",
-      "audioPath": "assets/voice/interactive/roam_talk/inter__roam_talk__musa__ca9b20b4.mp3",
-      "tier": "interactive",
-      "kind": "roam_talk",
-      "charId": "musa",
-      "profileId": "npc_scholar_m",
-      "speaker": "穆萨",
-      "emo": "normal",
-      "zh_text": "渔姑娘来得正好！这批刚采来的北境白藓最怕冻过头，劳烦再给箱沿覆一层薄冰膜！",
-      "context_prev": "自由探索交谈（穆萨）",
-      "audioRelPath": "interactive/roam_talk/inter__roam_talk__musa__ca9b20b4.mp3"
-    },
-    {
-      "voiceId": "inter__roam_talk__musa__7e7bbda4",
-      "audioPath": "assets/voice/interactive/roam_talk/inter__roam_talk__musa__7e7bbda4.mp3",
-      "tier": "interactive",
-      "kind": "roam_talk",
-      "charId": "musa",
-      "profileId": "npc_scholar_m",
-      "speaker": "穆萨",
-      "emo": "normal",
-      "zh_text": "防卫队的小伙子们嘴上不说，其实都在念叨那晚尾车边稳如磐石的冰剑护卫呢。",
-      "context_prev": "自由探索交谈（穆萨）",
-      "audioRelPath": "interactive/roam_talk/inter__roam_talk__musa__7e7bbda4.mp3"
-    },
-    {
-      "voiceId": "inter__roam_talk__musa__8465b5da",
-      "audioPath": "assets/voice/interactive/roam_talk/inter__roam_talk__musa__8465b5da.mp3",
-      "tier": "interactive",
-      "kind": "roam_talk",
-      "charId": "musa",
-      "profileId": "npc_scholar_m",
-      "speaker": "穆萨",
-      "emo": "normal",
-      "zh_text": "听说东崖哨卡的巡逻兵昨晚又瞧见雪狼群影，巡墙时记得护好手背旧伤呀。",
-      "context_prev": "自由探索交谈（穆萨）",
-      "audioRelPath": "interactive/roam_talk/inter__roam_talk__musa__8465b5da.mp3"
     },
     {
       "voiceId": "inter__tap__sylvia__29f5b25c",
@@ -3934,21 +3895,6 @@
       "audioRelPath": "interactive/branch/inter__branch__sylvia__d0e1cd9b.mp3"
     },
     {
-      "voiceId": "inter__branch__musa__facc1721",
-      "audioPath": "assets/voice/interactive/branch/inter__branch__musa__facc1721.mp3",
-      "tier": "interactive",
-      "kind": "branch",
-      "sceneId": "s_jikan_north_vow",
-      "lineIdx": "16",
-      "charId": "musa",
-      "profileId": "npc_scholar_m",
-      "speaker": "巴依随军药师",
-      "emo": "normal",
-      "zh_text": "南线水路被卡死，绕道北风堡昼夜温差太烈，止血鲜草一旦冻裂叶脉，前线伤兵根本熬不过这周！",
-      "context_prev": "旁白: 结满黑霜的石砌关墙下挤满受阻的车马，几名披着巴依纹章斗篷的随军药师正围着十几只木箱焦急踱步。",
-      "audioRelPath": "interactive/branch/inter__branch__musa__facc1721.mp3"
-    },
-    {
       "voiceId": "inter__branch__sylvia__c82c038e",
       "audioPath": "assets/voice/interactive/branch/inter__branch__sylvia__c82c038e.mp3",
       "tier": "interactive",
@@ -3962,21 +3908,6 @@
       "zh_text": "若信得过我，让我试试箱壁控温。照看北方寒地花草的手法，可以把箱内锁在零度边缘。",
       "context_prev": "巴依随军药师: 南线水路被卡死，绕道北风堡昼夜温差太烈，止血鲜草一旦冻裂叶脉，前线伤兵根本熬不过这周！",
       "audioRelPath": "interactive/branch/inter__branch__sylvia__c82c038e.mp3"
-    },
-    {
-      "voiceId": "inter__branch__musa__57706ea9",
-      "audioPath": "assets/voice/interactive/branch/inter__branch__musa__57706ea9.mp3",
-      "tier": "interactive",
-      "kind": "branch",
-      "sceneId": "s_jikan_north_vow",
-      "lineIdx": "20",
-      "charId": "musa",
-      "profileId": "npc_scholar_m",
-      "speaker": "巴依随军药师",
-      "emo": "normal",
-      "zh_text": "奇技啊！箱内寒气均匀得像恒温地窖！姑娘既然北上赫兰，通关木牌与护送盘缠全包在商队身上！",
-      "context_prev": "旁白: 零冰碴、零气泡——霍尔老师铺设冻土白霜的耐性与艾诺亲手交接的手感，在千里外的风雪边关稳住了整队药箱。",
-      "audioRelPath": "interactive/branch/inter__branch__musa__57706ea9.mp3"
     },
     {
       "voiceId": "inter__branch__aino__a4f65746",
@@ -4112,21 +4043,6 @@
       "zh_text": "……连使团礼宾官也在摸府里的侧门？好敏锐的判断，希尔维亚。我这就让雷纳德守住东翼岔口，收好这枚暗记。",
       "context_prev": "旁白: 冰晶宫殿里两页线索瞬间咬合——阿琼本子上被人打探的客房换班动线，加上王都贝尔蒙私军的异常调防！",
       "audioRelPath": "interactive/branch/inter__branch__claude__cb88cd2e.mp3"
-    },
-    {
-      "voiceId": "inter__branch__musa__506b954f",
-      "audioPath": "assets/voice/interactive/branch/inter__branch__musa__506b954f.mp3",
-      "tier": "interactive",
-      "kind": "branch",
-      "sceneId": "s_distant_wind_1",
-      "lineIdx": "payoff.3",
-      "charId": "musa",
-      "profileId": "npc_scholar_m",
-      "speaker": "穆萨",
-      "emo": "normal",
-      "zh_text": "零冰碴、零气泡，这控温手艺堪比恒温地窖！这枚北风堡通关木牌你收好，沿途关卡畅通无阻。",
-      "context_prev": "霁岚: 「只要霁馆的灯还亮着，走再远我也会回来喝这碗热粥。」木架第三排第四个空位我天天擦，敢在北边出事你就死定了！",
-      "audioRelPath": "interactive/branch/inter__branch__musa__506b954f.mp3"
     }
   ]
 }

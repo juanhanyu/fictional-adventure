@@ -3,7 +3,7 @@
  * M1 / M3.1 / M5 UI 精修与商业化 Galgame 体验回归防火墙
  * 覆盖：#cg-bg cover、index.html 资产与零重复 ID、标题按钮对齐、9 大弹窗 Esc 全关闭、
  *       Auto/Skip(未读刹车)/打字机速度/BGM&SFX 独立音量持久化、四合一典藏图鉴馆 & Lightbox、
- *       PORTRAIT_DIFF_PROTOCOL 优雅降级、EXITS.jikan 防遮挡。
+ *       缺失表情回退到基准立绘、EXITS.jikan 防遮挡。
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -251,34 +251,18 @@ ok('M5 典藏图鉴馆第 5 分栏 [data-codex-tab="endings"] 结局图鉴完整
   endingsRenderedCleanly && codexClosedAfterEndings,
   `btn=${!!endingsTabBtn}, active=${endingsTabActive}, len=${endingsListText.length}, closed=${codexClosedAfterEndings}`);
 
-// 7) M3.1 PORTRAIT_DIFF_PROTOCOL 完整性与缺失差分优雅降级至 _normal
-const proto = win.PORTRAIT_DIFF_PROTOCOL || {};
-const expectedDiffKeys = [
-  'lein_normal', 'peilin_normal',
-  'aino_serious', 'aino_smile', 'aino_shy',
-  'jilan_serious', 'jilan_shy', 'jilan_teary',
-  'charlotte_shy', 'charlotte_smile', 'noelle_smile',
-];
-ok('PORTRAIT_DIFF_PROTOCOL 完整登记 lein/peilin 与全部 9 张表情差分协议',
-  expectedDiffKeys.every((k) => typeof proto[k] === 'string' && /\.(png|webp)$/.test(proto[k])),
-  'keys=' + Object.keys(proto).join(','));
-
+// 7) 未注册表情直接使用基准立绘
 win.FAILED_PORTRAIT_URLS.clear();
 win.show('game-screen', 1);
-win.applyLineEffects({ portraits: [{ id: 'aino', slot: 'center', emo: 'serious', active: true }] });
+win.showRoamPortrait('aino', 'serious');
 const ainoSlot = doc.querySelector('.p-slot[data-char="aino"]');
 const ainoImg = ainoSlot && ainoSlot.querySelector('img');
 const initialSrc = ainoImg ? ainoImg.getAttribute('src') : '';
-if (ainoImg && typeof ainoImg.onerror === 'function') ainoImg.onerror();
-const fallbackSrc = ainoImg ? ainoImg.getAttribute('src') : '';
-const resolvedAfterFail = win.resolvePortrait('aino', 'serious');
-ok('M3.1 缺失表情差分触发 onerror 后优雅回落至 _normal 且记忆失败 URL（无崩溃无破图）',
-  initialSrc === 'assets/portraits/aino_serious.webp'
-  && fallbackSrc === 'assets/portraits/aino_normal.webp'
+ok('艾诺的凝重表情直接加载基准图，无失败 URL',
+  initialSrc === win.__PORTRAIT_FILES.aino_normal
   && !ainoSlot.classList.contains('hidden')
-  && win.FAILED_PORTRAIT_URLS.has('assets/portraits/aino_serious.webp')
-  && resolvedAfterFail === 'assets/portraits/aino_normal.webp',
-  `init=${initialSrc}, fb=${fallbackSrc}, next=${resolvedAfterFail}`);
+  && win.FAILED_PORTRAIT_URLS.size === 0,
+  `src=${initialSrc}`);
 
 // 8) EXITS.jikan 热点避开人物面部且全部 y <= 66
 const jikanExits = (win.__EXITS && win.__EXITS.jikan) || [];

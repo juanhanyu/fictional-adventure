@@ -991,8 +991,6 @@
         gateTag.textContent = '冰封峡谷 · 化名「渔」隐踪中';
       } else if (gate.isChenglanDisguise && (cid === 'lein' || cid === 'peilin')) {
         gateTag.textContent = '塞北商路 · 世人唯识「渔」';
-      } else if (gate.isChenglanDisguise && cid === 'musa') {
-        gateTag.textContent = '北风堡 · 世人唯识冰剑士「渔」';
       } else if (gate.isChenglanDisguise && (cid === 'jilan' || cid === 'ji' || cid === 'masha' || cid === 'kyle' || cid === 'mage_aurora')) {
         gateTag.textContent = '澄岚镇 · 世人唯识「渔」';
       } else {
@@ -1388,15 +1386,6 @@
         '「多谢沛霖先生，这茶苦归苦，回甘倒挺清神。」',
         '「前面岑水关的两道边境盘查，最近查得严吗？」',
         '「莱恩要是知道又多了学徒补贴，怕是又要找您抗议了。」'
-      ];
-    } else if (charId === 'musa') {
-      out.emotion = 'smile';
-      out.action = '穆萨拍净旧羊皮袄上的硬雪粒，护了护怀里的药草油布包，从棉袖里掏出半张带孜然香的圆馕递过来。';
-      out.greeting = '渔姑娘，手冷了吧？先垫口干粮！这几箱白苔和止血青藓全靠你那层无气泡恒温冰膜保鲜，一片叶子都没冻裂，真是帮了前线大忙！';
-      out.starters = [
-        '「我再去检查一遍药箱四角的冰膜，免得颠簸裂缝。」',
-        '「老人家，怀里的黄铜手炉怎么连半块炭也没点？」',
-        '「冰封峡谷伤兵营那边，最急缺的是止血青藓还是白藓膏？」'
       ];
     } else if (charId === 'sophia') {
       out.emotion = 'smile';

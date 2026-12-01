@@ -1049,7 +1049,6 @@ body:has(#btn-vn-skip.active) #portraits[data-stage-surface="vn"] > .p-slot > :i
 .css-p.kyle { background: linear-gradient(180deg, #a8b8c8, #4a5868); }
 .css-p.mage_aurora { background: linear-gradient(180deg, #88a0c8, #384868); }
 .css-p.axu { background: linear-gradient(180deg, #d8c878, #6a5a30); }
-.css-p.musa { background: linear-gradient(180deg, #b89868, #584428); }
 .css-p.jiqing { background: linear-gradient(180deg, #88a880, #3a5038); }
 .css-p.servant_a { background: linear-gradient(180deg, #686870, #2a2a32); }
 .css-p.dim { filter: brightness(0.5); }

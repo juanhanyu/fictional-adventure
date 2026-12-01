@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.0.0",
-  "totalRetakes": 722,
+  "totalRetakes": 715,
   "takesPerLine": 2,
   "textFixesAppliedCount": 36,
   "entries": {
@@ -5395,20 +5395,6 @@
       ],
       "reason": "语境演绎严重不足：三个感叹句及「fast / exasperated, cheerful, loud」导演提示完全未体现，句间停顿呆板、情绪过于冷漠。"
     },
-    "s_distant_wind_1__musa__773de933": {
-      "voiceId": "s_distant_wind_1__musa__773de933",
-      "profileId": "npc_scholar_m",
-      "tts_text": "ワシは、じゅうぐんやくしのムサだ。どうちゅうの止血草と、ほおん、くすりばこの管理は、ぜひユーお嬢ちゃんにお願いしたい。",
-      "slot_take1": "calm",
-      "slot_take2": "warm",
-      "expressive": false,
-      "auditVerdict": "bad",
-      "auditScore": 2,
-      "defectTags": [
-        "mispronunciation"
-      ],
-      "reason": "明显正音错误：「保温薬箱」误读为不存在的「ほおんやくばこ」（应读「ほおんくすりばこ」）；「従軍薬師」混读为「じゅうぐんくすし」（应读「じゅうぐんやくし」）。"
-    },
     "s_words_to_wind__servant_a__f71fcb3d": {
       "voiceId": "s_words_to_wind__servant_a__f71fcb3d",
       "profileId": "npc_knight_m",
@@ -8566,49 +8552,6 @@
       ],
       "reason": "语音将「館主さん（かんしゅさん）」吞掉拗音误读成「かんしさん」；同时「二通り先」被读作「ふたとおりさき（两种方式前）」而非「ふたどおりさき」，文本本身用「二通り先」译“两条街”亦较生硬。"
     },
-    "inter__roam_talk__musa__ca9b20b4": {
-      "voiceId": "inter__roam_talk__musa__ca9b20b4",
-      "profileId": "npc_scholar_m",
-      "tts_text": "ユーお嬢ちゃん、ちょうどいいところへ。つみたてのほっきょうはくせんは、凍りすぎが一番のきんもつなんだ。悪いが箱のふちにもういちまい、薄いこおりのまくを張ってくれんか？",
-      "slot_take1": "calm",
-      "slot_take2": "warm",
-      "expressive": false,
-      "auditVerdict": "bad",
-      "auditScore": 1,
-      "defectTags": [
-        "mispronunciation",
-        "attention_collapse_or_glitch"
-      ],
-      "reason": "疑似直接按生汉字合成造成三处严重错音：①「摘みたて（つみたて）」误读为「つまみたて」；②「北境白蘚（ほっきょうはくせん）」严重崩坏读成「きたざかいしろ・にいうえ/りいうえ」不可辨认；③「箱の縁（はこのふち）」误读为「はこのえん」。"
-    },
-    "inter__roam_talk__musa__7e7bbda4": {
-      "voiceId": "inter__roam_talk__musa__7e7bbda4",
-      "profileId": "npc_scholar_m",
-      "tts_text": "ぼうえいたいのわかいしゅうも口には出さんがね、あの晩、しんがりのにばしゃを守り抜いたばんじゃくのひょうけんの護衛を、みんなかげでかたりぐさにしているんだよ。",
-      "slot_take1": "calm",
-      "slot_take2": "warm",
-      "expressive": false,
-      "auditVerdict": "bad",
-      "auditScore": 1,
-      "defectTags": [
-        "mispronunciation"
-      ],
-      "reason": "连续三处严重汉字误读：①「口には出さんがね（ださんがね）」灾难性误读为「くちにはしゅっさんがね（出産）」；②「荷馬車（にばしゃ）」误读成「にうましゃ」；③「氷剣（ひょうけん）」读成了不自然的「こおりけん」。"
-    },
-    "inter__roam_talk__musa__8465b5da": {
-      "voiceId": "inter__roam_talk__musa__8465b5da",
-      "profileId": "npc_scholar_m",
-      "tts_text": "ひがしがけのしょうかいへいがさくやもゆきおおかみの群れを見かけたそうだ。壁の見回りの際は、どうかてのこうのふるきずを大事にしてくれよな。",
-      "slot_take1": "calm",
-      "slot_take2": "warm",
-      "expressive": false,
-      "auditVerdict": "bad",
-      "auditScore": 3,
-      "defectTags": [
-        "mispronunciation"
-      ],
-      "reason": "将地名「東崖（ひがしがけ）」误按音读念成「とうがい」，在听觉上直接与高频词「当該」冲突导致地名失效；文本写作「東の崖」亦可避免歧义。"
-    },
     "inter__tap__sylvia__29f5b25c": {
       "voiceId": "inter__tap__sylvia__29f5b25c",
       "profileId": "sylvia",
@@ -10318,20 +10261,6 @@
       ],
       "reason": "开头肯定词「うん」错念成上扬疑问「んー？」；整体声龄低幼、唱腔拖长（「こーの」「まーもるから」）严重出戏；且「房飾り」误读为「ぼうかざり」。"
     },
-    "inter__branch__musa__facc1721": {
-      "voiceId": "inter__branch__musa__facc1721",
-      "profileId": "npc_scholar_m",
-      "tts_text": "南の水路がふうさされて、きたかぜとりでへうかいしたら、ちゅうやのかんだんさが激しすぎるんだ！しけつようのなまやくそうがようみゃくまで凍り割れたら、前線の、ふしょうへいたちは今週を乗り切れん！",
-      "slot_take1": "serious",
-      "slot_take2": "playful",
-      "expressive": true,
-      "auditVerdict": "bad",
-      "auditScore": 3,
-      "defectTags": [
-        "context_underacted"
-      ],
-      "reason": "导演提示为 [serious, concerned, urgent] 且含双感叹句（「激しすぎるんだ！」「乗り切れん！」），但实听语调平直松弛、句尾下沉，属明显演绎不足（context_underacted）。"
-    },
     "inter__branch__sylvia__c82c038e": {
       "voiceId": "inter__branch__sylvia__c82c038e",
       "profileId": "sylvia",
@@ -10347,21 +10276,6 @@
         "truncated_or_missing"
       ],
       "reason": "长句触发严重注意力崩坏与连环误读：「試させて」变「かめさせて」、「北の」变「きおかの」、「育てる要領で」错切为「そうたて・るいおりょうで」、「氷点すれすれ」吞读成「ひょうていすれ」，尾音畸形拉长。"
-    },
-    "inter__branch__musa__57706ea9": {
-      "voiceId": "inter__branch__musa__57706ea9",
-      "profileId": "npc_scholar_m",
-      "tts_text": "なんというかみわざだ！箱の中の冷気がていおんのちょぞうこさながらにきんいつではないか！お嬢さんがへらんへほくじょうするなら、つうこうてがたも護衛のりょひもすべてたいしょうが引き受けよう！",
-      "slot_take1": "playful",
-      "slot_take2": "serious",
-      "expressive": true,
-      "auditVerdict": "bad",
-      "auditScore": 2,
-      "defectTags": [
-        "context_underacted",
-        "mispronunciation"
-      ],
-      "reason": "情绪标注 [amazed, hearty, overjoyed] 与三处感叹号均被读成平直陈述句（严重 context_underacted）；同时「ヘランへ」误读为「エランへ」。"
     },
     "inter__branch__aino__a4f65746": {
       "voiceId": "inter__branch__aino__a4f65746",
@@ -10494,21 +10408,6 @@
         "mispronunciation"
       ],
       "reason": "关键战术地名「東翼（とうよく）」在句中发生错切误读，实际听感为「すぐレナードにと、うよくの分岐を押さえさせる」（听似「和右翼」），造成方位信息错误。"
-    },
-    "inter__branch__musa__506b954f": {
-      "voiceId": "inter__branch__musa__506b954f",
-      "profileId": "npc_scholar_m",
-      "tts_text": "こおりのつぶも、気泡もひとつもない。この温度制御の、しゅわんは、ていおんのちょぞうこさながらだ！この、北風砦のつうこうてがたを持っていきな。どうちゅうのせきしょは、すべてとどこおりなくとおれるぞ！",
-      "slot_take1": "calm",
-      "slot_take2": "warm",
-      "expressive": false,
-      "auditVerdict": "bad",
-      "auditScore": 3,
-      "defectTags": [
-        "text_mistranslation",
-        "text_anachronism"
-      ],
-      "reason": "日文译文「顔パスで通れるぞ」存在双重语境硬伤：一是现代片假名俚语破坏西幻世界观，二是「顔パス」意为凭刷脸无需凭证，与前文刚赠予「通行手形（通关木牌）」自相矛盾。"
     }
   }
 }

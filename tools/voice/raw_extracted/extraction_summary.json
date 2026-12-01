@@ -3,8 +3,8 @@
   "generatedAt": "2026-11-26T13:14:09.076Z",
   "mainlineSceneCount": 41,
   "branchSceneCount": 17,
-  "totalUniqueLines": 1276,
-  "totalRawLines": 1283,
+  "totalUniqueLines": 1268,
+  "totalRawLines": 1275,
   "duplicatesCollapsed": 7,
   "unmappedWarningCount": 0,
   "unmappedWarnings": [],
@@ -171,20 +171,20 @@
     "batch_vol1a": 183,
     "batch_vol1b": 179,
     "batch_vol2": 246,
-    "batch_vol3_4": 238,
+    "batch_vol3_4": 236,
     "batch_combat_mono": 140,
-    "batch_interactive": 290
+    "batch_interactive": 284
   },
   "byTier": {
-    "main": 846,
+    "main": 844,
     "mono": 86,
     "combat": 54,
-    "interactive": 290
+    "interactive": 284
   },
   "byCategory": {
     "main": {
-      "raw": 850,
-      "unique": 846,
+      "raw": 848,
+      "unique": 844,
       "collapsed": 4
     },
     "mono": {
@@ -198,8 +198,8 @@
       "collapsed": 0
     },
     "interactive_roam_talk": {
-      "raw": 81,
-      "unique": 81,
+      "raw": 78,
+      "unique": 78,
       "collapsed": 0
     },
     "interactive_tap": {
@@ -213,8 +213,8 @@
       "collapsed": 0
     },
     "interactive_branch": {
-      "raw": 123,
-      "unique": 120,
+      "raw": 120,
+      "unique": 117,
       "collapsed": 3
     },
     "combat": {
@@ -233,7 +233,7 @@
     "yaoshen": 15,
     "reno": 20,
     "npc_knight_m": 18,
-    "npc_scholar_m": 28,
+    "npc_scholar_m": 20,
     "emma": 13,
     "noelle": 32,
     "hol": 11,
@@ -280,7 +280,6 @@
     "axu": 10,
     "kyle": 6,
     "mage_aurora": 2,
-    "musa": 8,
     "fengshen": 26,
     "jiqing": 5,
     "rowan": 23,

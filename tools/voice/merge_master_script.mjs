@@ -41,7 +41,7 @@ const ORDERED_BATCH_FILES = [
   'batch_interactive.json',
 ];
 
-const EXPECTED_TOTAL_LINES = 1276;
+const EXPECTED_TOTAL_LINES = 1268;
 const EXPECTED_PROFILE_COUNT = 25;
 const MIN_AUDITIONS_PER_PROFILE = 2;
 const MODEL_TARGET = 'fishaudio/drama-3';
@@ -218,7 +218,7 @@ function parseArgs(argv) {
         '  --casting <path>         Path to casting_fish_audio.json',
         '  --batches-dir <path>     Path to translated_batches directory',
         '  --out <path>             Output path for script_jp_master.json',
-        '  --allow-count-mismatch   Do not fail if merged totalLines differs from 1276',
+        '  --allow-count-mismatch   Do not fail if merged totalLines differs from 1268',
       ].join('\n'));
       process.exit(0);
     } else {

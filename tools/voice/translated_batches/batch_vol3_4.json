@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "batchId": "batch_vol3_4",
   "description": "第三卷旅途篇 + 间章《白昼里的夜》全部主线对话",
-  "count": 238,
+  "count": 236,
   "items": [
     {
       "voiceId": "s_black_name__sylvia__9d8ffcd8",
@@ -2216,42 +2216,6 @@
       "audioRelPath": "story/s_distant_wind_1/s_distant_wind_1__jilan__f996519c.mp3",
       "jp_text": "もういいって父さん！この前酔っ払ったときは二日って言ってたじゃん！あと二杯飲んだら半月になっちゃうよ！",
       "drama3_input": "[exasperated, cheerful, loud] <fast>もういいって父さん！</fast>この前酔っ払ったときは二日って言ってたじゃん！あと二杯飲んだらはんつきになっちゃうよ！",
-      "audition": false
-    },
-    {
-      "voiceId": "s_distant_wind_1__musa__dd141e32",
-      "audioPath": "assets/voice/story/s_distant_wind_1/s_distant_wind_1__musa__dd141e32.mp3",
-      "volume": "vol3",
-      "sceneId": "s_distant_wind_1",
-      "lineIdx": "66",
-      "charId": "musa",
-      "profileId": "npc_scholar_m",
-      "speaker": "穆萨",
-      "emo": "normal",
-      "tier": "main",
-      "zh_text": "这丫头控温的手艺比我见过的专职冰法师还匀！",
-      "context_prev": "旁白: 旁边一名留着山羊胡、巴依口音的随军老药师穆萨眼睛一亮，连忙招呼军需官将我记入随队名册。",
-      "audioRelPath": "story/s_distant_wind_1/s_distant_wind_1__musa__dd141e32.mp3",
-      "jp_text": "おおっ、このお嬢ちゃんの温度調節の腕、ワシが今まで見てきた専任の氷魔導士よりずっと均一じゃないか！",
-      "drama3_input": "[impressed, lively, warm] おおっ、このお嬢ちゃんの温度調節の腕、ワシが今まで見てきたせんにんのこおりまどうしよりずっときんいつじゃないか！",
-      "audition": false
-    },
-    {
-      "voiceId": "s_distant_wind_1__musa__773de933",
-      "audioPath": "assets/voice/story/s_distant_wind_1/s_distant_wind_1__musa__773de933.mp3",
-      "volume": "vol3",
-      "sceneId": "s_distant_wind_1",
-      "lineIdx": "67",
-      "charId": "musa",
-      "profileId": "npc_scholar_m",
-      "speaker": "穆萨",
-      "emo": "normal",
-      "tier": "main",
-      "zh_text": "我是随队药师穆萨，这一路的止血鲜草与温养药箱，就交由渔姑娘看管了！",
-      "context_prev": "穆萨: 这丫头控温的手艺比我见过的专职冰法师还匀！",
-      "audioRelPath": "story/s_distant_wind_1/s_distant_wind_1__musa__773de933.mp3",
-      "jp_text": "ワシは従軍薬師のムサだ。道中の止血草と保温薬箱の管理は、ぜひユーお嬢ちゃんにお願いしたい！",
-      "drama3_input": "[warm, calm, sincere] ワシは、じゅうぐんやくしのムサだ。どうちゅうの止血草と、ほおん、くすりばこの管理は、ぜひユーお嬢ちゃんにお願いしたい。",
       "audition": false
     },
     {

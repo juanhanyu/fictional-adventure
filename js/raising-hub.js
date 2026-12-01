@@ -1148,11 +1148,6 @@
         id: 'aino',
         cond: function (st) { return flagSafe('ch_distant_wind_1', st); },
         locs: function () { return ['ice_canyon']; }
-      },
-      {
-        id: 'musa',
-        cond: function (st) { return flagSafe('ch_distant_wind_1', st); },
-        locs: function () { return ['ice_canyon']; }
       }
     ]
   };
@@ -4627,15 +4622,6 @@
       isUnlocked: function (st) { return flagSafe('arrived_jikan', st) || ((st.know && st.know.masha) || 0) > 0; },
       text: function () {
         return '拨着算盘守在澄岚冒险者公会柜台后，每当新人吹嘘魔核切工，她总要抬眼念一句从前那位名叫眷寒渔的姑娘切得才叫利索。';
-      }
-    },
-    {
-      charId: 'musa',
-      name: '穆萨',
-      role: '北境随军老药师',
-      isUnlocked: function (st) { return flagSafe('ch_distant_wind_1', st) || ((st.know && st.know.musa) || 0) > 0; },
-      text: function () {
-        return '在赫兰前线医帐里把恒温薄冰保鲜药草的窍门传给了新来的学徒，逢人便夸那位从苏秦北上的渔姑娘手稳心细，救活了不少伤兵。';
       }
     }
   ];

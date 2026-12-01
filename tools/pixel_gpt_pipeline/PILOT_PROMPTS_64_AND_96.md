@@ -20,7 +20,7 @@
 ## Tier 1 · 64×64 人形 / 96×64 魔兽（经典日式 Q 版，3× = 192px）
 
 ### `tier64` · 希尔维亚（银发本尊） — `IDLE`（1024x1024 → `64×64`）
-- **参考图**：`IMAGE 1`: `assets/portraits/sylvia_teenage_normal.png`
+- **参考图**：`IMAGE 1`: `assets/portraits/sylvia_teenage_normal.webp`
 - **建议命名**：`tier64_sylvia_silver_idle.png`
 
 ```text
@@ -39,7 +39,7 @@
 ```
 
 ### `tier64` · 希尔维亚（银发本尊） — `STRIKE`（1024x1024 → `64×64`）
-- **参考图**：`IMAGE 1`: 本档位刚生成的 `sylvia_silver_idle_gpt.png`（锁身份与颗粒） ； `IMAGE 2`: `assets/portraits/sylvia_teenage_normal.png`（防外貌漂移）
+- **参考图**：`IMAGE 1`: 本档位刚生成的 `sylvia_silver_idle_gpt.png`（锁身份与颗粒） ； `IMAGE 2`: `assets/portraits/sylvia_teenage_normal.webp`（防外貌漂移）
 - **建议命名**：`tier64_sylvia_silver_strike.png`
 
 ```text
@@ -58,7 +58,7 @@
 ```
 
 ### `tier64` · 贝阿特丽丝 — `IDLE`（1024x1024 → `64×64`）
-- **参考图**：`IMAGE 1`: `assets/portraits/beatrice_teenage_normal.png` ； `IMAGE 2`: 本档位刚生成的 `sylvia_silver_idle_gpt.png`（锁颗粒与高度）
+- **参考图**：`IMAGE 1`: `assets/portraits/beatrice_teenage_normal.webp` ； `IMAGE 2`: 本档位刚生成的 `sylvia_silver_idle_gpt.png`（锁颗粒与高度）
 - **建议命名**：`tier64_beatrice_idle.png`
 
 ```text
@@ -77,7 +77,7 @@
 ```
 
 ### `tier64` · 贝阿特丽丝 — `STRIKE`（1024x1024 → `64×64`）
-- **参考图**：`IMAGE 1`: 本档位刚生成的 `beatrice_idle_gpt.png`（锁身份与颗粒） ； `IMAGE 2`: `assets/portraits/beatrice_teenage_normal.png`（防外貌漂移）
+- **参考图**：`IMAGE 1`: 本档位刚生成的 `beatrice_idle_gpt.png`（锁身份与颗粒） ； `IMAGE 2`: `assets/portraits/beatrice_teenage_normal.webp`（防外貌漂移）
 - **建议命名**：`tier64_beatrice_strike.png`
 
 ```text
@@ -137,7 +137,7 @@
 ## Tier 3 · 96×96 人形 / 128×96 魔兽（高精日系像素，2× = 192px）
 
 ### `tier96` · 希尔维亚（银发本尊） — `IDLE`（1024x1024 → `96×96`）
-- **参考图**：`IMAGE 1`: `assets/portraits/sylvia_teenage_normal.png`
+- **参考图**：`IMAGE 1`: `assets/portraits/sylvia_teenage_normal.webp`
 - **建议命名**：`tier96_sylvia_silver_idle.png`
 
 ```text
@@ -156,7 +156,7 @@
 ```
 
 ### `tier96` · 希尔维亚（银发本尊） — `STRIKE`（1024x1024 → `96×96`）
-- **参考图**：`IMAGE 1`: 本档位刚生成的 `sylvia_silver_idle_gpt.png`（锁身份与颗粒） ； `IMAGE 2`: `assets/portraits/sylvia_teenage_normal.png`（防外貌漂移）
+- **参考图**：`IMAGE 1`: 本档位刚生成的 `sylvia_silver_idle_gpt.png`（锁身份与颗粒） ； `IMAGE 2`: `assets/portraits/sylvia_teenage_normal.webp`（防外貌漂移）
 - **建议命名**：`tier96_sylvia_silver_strike.png`
 
 ```text
@@ -175,7 +175,7 @@
 ```
 
 ### `tier96` · 贝阿特丽丝 — `IDLE`（1024x1024 → `96×96`）
-- **参考图**：`IMAGE 1`: `assets/portraits/beatrice_teenage_normal.png` ； `IMAGE 2`: 本档位刚生成的 `sylvia_silver_idle_gpt.png`（锁颗粒与高度）
+- **参考图**：`IMAGE 1`: `assets/portraits/beatrice_teenage_normal.webp` ； `IMAGE 2`: 本档位刚生成的 `sylvia_silver_idle_gpt.png`（锁颗粒与高度）
 - **建议命名**：`tier96_beatrice_idle.png`
 
 ```text
@@ -194,7 +194,7 @@
 ```
 
 ### `tier96` · 贝阿特丽丝 — `STRIKE`（1024x1024 → `96×96`）
-- **参考图**：`IMAGE 1`: 本档位刚生成的 `beatrice_idle_gpt.png`（锁身份与颗粒） ； `IMAGE 2`: `assets/portraits/beatrice_teenage_normal.png`（防外貌漂移）
+- **参考图**：`IMAGE 1`: 本档位刚生成的 `beatrice_idle_gpt.png`（锁身份与颗粒） ； `IMAGE 2`: `assets/portraits/beatrice_teenage_normal.webp`（防外貌漂移）
 - **建议命名**：`tier96_beatrice_strike.png`
 
 ```text

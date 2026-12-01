@@ -24,6 +24,35 @@ const dom = new JSDOM(html, {
 });
 
 const win = dom.window;
+
+// Keep rendering APIs available in jsdom while exercising game state without visual effects.
+win.matchMedia ??= function(query){
+  const result = new win.EventTarget();
+  result.media = query;
+  result.matches = query === '(prefers-reduced-motion: reduce)';
+  result.addListener = listener=>result.addEventListener('change', listener);
+  result.removeListener = listener=>result.removeEventListener('change', listener);
+  return result;
+};
+win.HTMLMediaElement.prototype.play = function(){ return win.Promise.resolve(); };
+win.HTMLMediaElement.prototype.pause = function(){};
+win.HTMLImageElement.prototype.decode ??= function(){
+  const url = new URL(this.src, win.location.href);
+  const file = path.join(ROOT, decodeURIComponent(url.pathname));
+  return url.origin === win.location.origin && fs.statSync(file, { throwIfNoEntry:false })?.isFile()
+    ? win.Promise.resolve()
+    : win.Promise.reject(new win.DOMException('Image could not be loaded', 'EncodingError'));
+};
+win.Element.prototype.getAnimations ??= function(){ return []; };
+win.Element.prototype.animate ??= function(_frames, options){
+  const animation = {
+    onfinish: null,
+    cancel(){ win.clearTimeout(finishTimer); },
+  };
+  const duration = typeof options === 'number' ? options : options?.duration;
+  const finishTimer = win.setTimeout(()=>animation.onfinish?.(), duration || 0);
+  return animation;
+};
 if (!win.AudioContext) {
   const mkParam = (v = 0) => ({
     value: v,
@@ -140,6 +169,8 @@ const scriptFiles = [
   'js/story-vol4.js',
   'js/ai-personas.js',
   'js/item-art-registry.js',
+  'js/growth-system.js',
+  'js/wallet-economy.js',
   'game.js',
   'js/sfx-suite.js',
   'js/voice-manifest.js',

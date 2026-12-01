@@ -53,7 +53,7 @@ ROSTER: dict[str, dict] = {
         "name": "希尔维亚（银发本尊）",
         "kind": "humanoid",
         "facing": "right",
-        "ref": "assets/portraits/sylvia_teenage_normal.png",
+        "ref": "assets/portraits/sylvia_teenage_normal.webp",
         "pilot": True,
         "design": (
             "14岁银白长发蓝宝石眼眸的贵族少女剑士希尔维亚（严格还原IMAGE 1外貌）。"
@@ -76,7 +76,7 @@ ROSTER: dict[str, dict] = {
         "name": "贝阿特丽丝",
         "kind": "humanoid",
         "facing": "left",
-        "ref": "assets/portraits/beatrice_teenage_normal.png",
+        "ref": "assets/portraits/beatrice_teenage_normal.webp",
         "pilot": True,
         "design": (
             "16岁金发蓝眸元气阳光少女剑士贝阿特丽丝（严格还原IMAGE 1外貌）。"

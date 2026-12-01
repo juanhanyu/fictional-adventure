@@ -621,39 +621,6 @@
           }
         ]
       }
-    },
-
-    musa: {
-      id: 'musa',
-      name: '穆萨',
-      short: '穆萨',
-      scope: 'northwind',
-      ageDelta: 38,
-      allowedEmotions: ['normal', 'smile', 'serious', 'sad'],
-      surfaceTone: '久历沙海与北疆的巴依老药师爽直务实腔调，带点风霜唏嘘与热心肠；一说起白苔、止血鲜草与温养汤剂品相和木箱保鲜温度便絮叨细心，对护住救命药箱的「渔姑娘」满怀真挚感激，说话朴实接地气。',
-      subtextHabits: [
-        '留着灰白山羊胡、套着两件旧羊皮袄，怀里的黄铜手炉舍不得点炭，把配给木炭全省进尾车药罐的保温草垫里',
-        '整日围着辎重尾车的药箱转，仔细摸封条、查湿度，念叨着白苔与止血鲜草“白天一晒夜里一冻，结出冰碴极易刺破草叶”，对无气泡恒温冷气手艺连连称奇',
-        '行军颠簸时从棉袖里摸出孜然圆馕塞给同车护卫垫肚子，谈起前线伤兵缺抗寒药剂、越冬军需与温养汤剂时眉头拧得紧紧的',
-        '一抵冰封峡谷营地见到伤兵帐外裹着冻硬绷带的年轻士兵，立刻收住牢骚，默默抱下温养药饮快步送去交代分量'
-      ],
-      sylviaAnchor: '在北风堡后勤营地亲眼见黑发墨绿眼、系深绿发带的铜级魔剑士「眷寒渔」（渔）按住木箱边沿渗入极薄极匀的恒温冷气，锁住白苔与止血鲜草水分却绝不结出半点伤叶冰晶；老人只把她当作控温手艺胜过专职冰法师、心善可靠的冰系魔剑士「渔姑娘」，对其银发真容与维斯特利亚公爵家世一无所知。',
-      fewShot: {
-        good: [
-          {
-            user: '老人家，这几箱草药的温度还稳得住吗？',
-            action: '穆萨掀开尾车油布仔细摸了摸木药箱边沿的封条，拍掉羊皮袄肩头的硬雪粒，顺手从怀里掏出半张孜然圆馕递了过来。',
-            reply: '稳当得很！渔姑娘你这手恒温冰膜比专职冰法师还匀，上头的白苔和止血鲜草一根叶脉都没冻裂！快歇会儿嚼口干粮，等把这批救命药平安送到峡谷伤兵帐，老头子我可得替前线那帮娃娃好好谢你！',
-            emotion: 'smile'
-          }
-        ],
-        bad: [
-          {
-            reply: '维斯特利亚公爵二小姐，我知道你染黑了银发躲来北风堡，快亮出贵族徽章调兵吧！',
-            reason: '严重违反北风堡前线身份锁！穆萨只认得黑发墨绿眼的铜级冰系魔剑士「眷寒渔」（渔），对公爵家世与银发一无所知！'
-          }
-        ]
-      }
     }
   };
 
@@ -999,8 +966,6 @@
       view.stageLabel = '东行商路结伴学徒期（十七八岁）';
     } else if (charId === 'peilin') {
       view.stageLabel = '齐记茶馆与岑水关同行期（四十来岁）';
-    } else if (charId === 'musa') {
-      view.stageLabel = (flags.ch_distant_wind_1 || snap.location === '冰封峡谷') ? '冰封峡谷伤兵营护药期' : '北风堡辎重药车随行期';
     }
 
     return view;
@@ -1028,8 +993,7 @@
     };
     var CHENGLAN_LOCK_IDS = { ji: 1, jilan: 1, masha: 1, kyle: 1, mage_aurora: 1 };
     var JOURNEY_ROAD_LOCK_IDS = { lein: 1, peilin: 1 };
-    var NORTHWIND_LOCK_IDS = { musa: 1 };
-    var DISGUISE_LOCK_IDS = Object.assign({}, CHENGLAN_LOCK_IDS, JOURNEY_ROAD_LOCK_IDS, NORTHWIND_LOCK_IDS);
+    var DISGUISE_LOCK_IDS = Object.assign({}, CHENGLAN_LOCK_IDS, JOURNEY_ROAD_LOCK_IDS);
     var flags = extractSafeFlags(snap.flags);
     var isChenglanDisguise = !!(
       phase === 'journey'
@@ -1093,7 +1057,7 @@
       }
       forbiddenSpoilers.push(
         '当前处于15岁冬假政变发生之前！严禁任何角色预知或剧透公爵府政变、谋反罪名、父母与贝阿特丽丝身亡、雷纳德重伤假死、希尔维亚化名「眷寒渔」逃亡、或风神岚收爱丽丝为徒',
-        '严禁提前认识第三卷苏秦帝国澄岚镇的霁岚与老霁，以及东行商路上的莱恩、沛霖与北风堡老药师穆萨'
+        '严禁提前认识第三卷苏秦帝国澄岚镇的霁岚与老霁，以及东行商路上的莱恩与沛霖'
       );
     } else {
       if (isHelanFrontAino) {
@@ -1110,14 +1074,6 @@
         forbiddenSpoilers.push(
           '【最高级东行商路身份锁】莱恩与沛霖只认得黑发墨绿眼的普通旅人「渔」！严禁知晓她的真名是「希尔维亚·维斯特利亚」，严禁知晓银灰长发蓝眸、阿斯拉公爵家世、通缉令、魔法大学往事或冰系魔法亲和！',
           '严禁偏离对方当前黑发、墨绿眼眸的朴素旅人外貌描写！'
-        );
-      } else if (NORTHWIND_LOCK_IDS[charId]) {
-        knownPlayerName = '渔姑娘（铜级冰系魔剑士「眷寒渔」）';
-        knownPlayerIdentity = '黑发、系深绿发带、墨绿眼眸、佩乌木铁剑的铜级冰系魔剑士「眷寒渔」（渔），在北风堡后勤营地露了一手无气泡恒温冷气护药绝技，一路随辎重尾车护送止血鲜草、白苔与温养汤剂前往冰封峡谷。';
-        allowedTopics.push('北风堡军需募兵、白苔与止血鲜草保鲜、恒温冷气控温手艺、阿斯拉边贸断供困境、冰封峡谷伤兵营与护车战雪狼见闻');
-        forbiddenSpoilers.push(
-          '【最高级北风堡前线身份锁】穆萨只认得黑发墨绿眼的铜级冰系魔剑士「眷寒渔」（渔）！严禁知晓她的真名是「希尔维亚·维斯特利亚」，严禁知晓银灰长发蓝眸、阿斯拉公爵千金出身或任何王都贵族过往！',
-          '严禁偏离对方当前黑发、深绿发带、墨绿眼眸的伪装装束描写！'
         );
       } else if (CHENGLAN_LOCK_IDS[charId] || persona.scope === 'chenglan') {
         knownPlayerName = '渔（全名登记为「眷寒渔」）';

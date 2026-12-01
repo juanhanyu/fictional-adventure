@@ -239,7 +239,7 @@ function driveUntilFree(maxSteps = 20000) {
   ok('点击 btn-title 返回标题页彻底关闭 AI 抽屉并清理活跃战斗状态',
     vis('title-screen') && !vis('game-screen') && !vis('ai-drawer') && !vis('battle-screen') && !vis('arena-overlay') && win.CombatEngine.getState() === null);
 
-  // 6.3) 第三卷 AI 灵魂卡身份锁（玛莎/穆萨等伪装期 NPC）+ 冰封峡谷前线艾诺档位与保密锁
+  // 6.3) 第三卷 AI 灵魂卡身份锁（玛莎等伪装期 NPC）+ 冰封峡谷前线艾诺档位与保密锁
   const mashaSnap = {
     playing: true,
     scene: 'free-roam',

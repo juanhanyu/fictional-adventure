@@ -50,7 +50,7 @@ export function buildPrompt(snapshot, characterId, history, text) {
   });
   const soulCard = Personas ? `\n\n${Personas.buildPersonaCardBlock(characterId, snapshot, snapshot.causal)}` : '';
   const gate = Personas ? Personas.getTemporalGate(characterId, snapshot, snapshot.causal) : null;
-  const disguisedIds = new Set(['jilan', 'ji', 'masha', 'kyle', 'mage_aurora', 'musa', 'axu']);
+  const disguisedIds = new Set(['jilan', 'ji', 'masha', 'kyle', 'mage_aurora', 'axu']);
   let targetLabel = person.name;
   if (gate?.isChenglanDisguise) {
     if (characterId === 'aino' && (snapshot.location === '冰封峡谷' || snapshot.flags?.ch_distant_wind_1)) {

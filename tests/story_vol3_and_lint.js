@@ -83,13 +83,13 @@ const strictlyIncreasing = vol3Indices.every((idx, i) => idx >= 0 && (i === 0 ||
 ok('STORY_CHAPTERS 中第三卷 6 章原著剧本保持严格正序排列（零倒序）', strictlyIncreasing);
 
 // 2) 新增配角与「眷寒渔」伪装立绘资产及解析校验
-const NEW_NPCS = ['masha', 'kyle', 'mage_aurora', 'axu', 'musa', 'jiqing', 'servant_a'];
+const NEW_NPCS = ['masha', 'kyle', 'mage_aurora', 'axu', 'jiqing', 'servant_a'];
 const DISGUISE_EMOS = ['normal', 'smile', 'happy', 'serious', 'sad', 'surprised', 'sleepy', 'teary', 'wink'];
 
 for (const npc of NEW_NPCS) {
   const rel = win.resolvePortrait(npc, 'normal');
   const abs = rel ? path.join(ROOT, rel) : '';
-  ok(`新配角 ${npc} 拥有真实 PNG 立绘且已注册 (${rel})`, !!rel && fs.existsSync(abs) && fs.statSync(abs).size > 20000);
+  ok(`新配角 ${npc} 拥有真实 WebP 立绘且已注册 (${rel})`, !!rel && fs.existsSync(abs) && fs.statSync(abs).size > 20000);
 }
 
 win.__resetS();
@@ -104,9 +104,19 @@ win.updateHUD();
 const allDisguiseValid = DISGUISE_EMOS.every((emo) => {
   const rel = win.resolvePortrait('sylvia', emo);
   const abs = rel ? path.join(ROOT, rel) : '';
-  return new RegExp('^assets/portraits/sylvia_disguise_' + emo + '\\.(webp|png)$').test(rel || '') && fs.existsSync(abs) && fs.statSync(abs).size > 20000;
+  return rel === 'assets/portraits/sylvia_disguise_normal.webp' && fs.existsSync(abs) && fs.statSync(abs).size > 20000;
 });
-ok('伪装身份「眷寒渔」全部 9 种表情均解析为黑发墨绿眼伪装立绘', allDisguiseValid);
+ok('伪装身份「眷寒渔」全部 9 种表情均解析为新版黑发墨绿眼基准立绘', allDisguiseValid);
+ok('穆萨旧存档中的关系和当季赠礼记录被移除，其余角色保留', (() => {
+  const migrated = win.migrateStorySave({
+    know: { musa: 95, masha: 45 }, love: { musa: 3, masha: 2 },
+    giftedSeason: { '1-0': { musa: true, masha: true } }
+  });
+  return win.resolvePortrait('musa', 'normal') === null
+    && migrated.know.musa === undefined && migrated.know.masha === 45
+    && migrated.love.musa === undefined && migrated.love.masha === 2
+    && migrated.giftedSeason['1-0'].musa === undefined && migrated.giftedSeason['1-0'].masha;
+})());
 ok('HUD 头像同步切换为黑发墨绿眼伪装立绘', ($('hud-face-img').getAttribute('src') || '').includes('sylvia_disguise_normal.webp'));
 
 win.setSpeaker('渔', 'sylvia');

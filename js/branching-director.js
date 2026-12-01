@@ -1687,7 +1687,7 @@
         { text: '结满黑霜的石砌关墙下挤满受阻的车马，几名披着巴依纹章斗篷的随军药师正围着十几只木箱焦急踱步。', portraits: [{ id: 'sylvia', slot: 'center', emo: 'serious', active: false }] },
         {
           portraits: [{ id: 'sylvia', slot: 'center', emo: 'normal', active: false }],
-          speaker: '巴依随军药师',
+          speaker: '巴依随军药师', voice: false,
           text: '南线水路被卡死，绕道北风堡昼夜温差太烈，止血鲜草一旦冻裂叶脉，前线伤兵根本熬不过这周！'
         },
         {
@@ -1709,7 +1709,7 @@
         {
           if: function () { return !!ensureCausalState().clues.polar_lily_bond; },
           portraits: [{ id: 'sylvia', slot: 'center', emo: 'normal', active: false }],
-          speaker: '巴依随军药师',
+          speaker: '巴依随军药师', voice: false,
           text: '奇技啊！箱内寒气均匀得像恒温地窖！姑娘既然北上赫兰，通关木牌与护送盘缠全包在商队身上！'
         },
         {
@@ -2142,15 +2142,15 @@
         dw1.lines.splice.apply(dw1.lines, [swordIdx + 1, 0].concat(farewellPayoffBlock));
       }
 
-      var musaFilmIdx = dw1.lines.findIndex(function (L) {
+      var medicineFilmIdx = dw1.lines.findIndex(function (L) {
         return L && typeof L.text === 'string' && L.text.indexOf('无气泡冰膜') !== -1;
       });
-      if (musaFilmIdx >= 0) {
+      if (medicineFilmIdx >= 0) {
         var northPassBlock = [
           {
             if: function () { return !!ensureCausalState().clues.polar_lily_bond && !ensureCausalState().payoffsTriggered.northern_vow; },
-            portraits: [{ id: 'sylvia', slot: 'left', emo: 'smile', active: false }, { id: 'musa', slot: 'right', emo: 'normal', active: true }],
-            speaker: '穆萨',
+            portraits: [{ id: 'sylvia', slot: 'left', emo: 'smile', active: false }],
+            speaker: '穆萨', voice: false,
             text: '零冰碴、零气泡，这控温手艺堪比恒温地窖！这枚北风堡通关木牌你收好，沿途关卡畅通无阻。',
             do: function () {
               var c = ensureCausalState();
@@ -2167,7 +2167,7 @@
             }
           }
         ];
-        dw1.lines.splice.apply(dw1.lines, [musaFilmIdx + 1, 0].concat(northPassBlock));
+        dw1.lines.splice.apply(dw1.lines, [medicineFilmIdx + 1, 0].concat(northPassBlock));
       }
 
       var dw1EndIdx = dw1.lines.findIndex(function (L) { return L && L.flag === 'ch_distant_wind_1'; });
@@ -2628,7 +2628,7 @@
     } else if (sc === 's_jikan_arrive' || sc === 's_distant_wind_1' || sc === 's_jikan_north_vow') {
       pushAxisHook('jilan', '霁馆暖灯与第三排第四个空竹剑架，替远行之人守住随时可回的归处。', '乌木剑上系着的亮紫蝶穗，承载着塞北风雪重逢的剑客远行之约。');
       pushClueHook('wind_god_echo', 'ji', '院角修剪整齐的老树与「岚」之旧名，隐隐牵连着远方高天上的风。');
-      pushClueHook('polar_lily_bond', 'musa', '无气泡恒温冰膜稳稳护住白苔与止血青藓药箱，赢得北风堡通关木牌。');
+      pushClueHook('polar_lily_bond', null, '无气泡恒温冰膜稳稳护住白苔与止血青藓药箱，赢得北风堡通关木牌。');
     } else if (sc === 's_words_to_wind' || sc === 's_eye_of_storm' || sc === 's_leaky_cup') {
       pushAxisHook('alice', '风神门下沉静听风的爱丽丝，稳步将姐姐教过的“引导风”淬成大风格局。', '摩挲碎贝壳手绳的爱丽丝，以不容动摇的执念穿越风暴寻找姐姐大人。');
       pushClueHook('wind_god_echo', 'alice', '高天风暴眼与澄岚院角老树隔着疆界呼应同一缕自由之风。');

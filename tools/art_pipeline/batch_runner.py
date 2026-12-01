@@ -96,13 +96,13 @@ def atomic_write_json(path: Path, data: dict) -> None:
 def build_default_items() -> list[dict]:
     bg_ref_warm = str(REPO_ROOT / "assets/bg/jikan.jpg")
     bg_ref_cool = str(REPO_ROOT / "assets/bg/memorial.jpg")
-    p_sylvia = str(REPO_ROOT / "assets/portraits/sylvia_teenage_normal.png")
-    p_noelle = str(REPO_ROOT / "assets/portraits/noelle_normal.png")
-    p_helena = str(REPO_ROOT / "assets/portraits/helena_normal.png")
-    p_aino = str(REPO_ROOT / "assets/portraits/aino_normal.png")
-    p_charlotte = str(REPO_ROOT / "assets/portraits/charlotte_normal.png")
-    p_jilan = str(REPO_ROOT / "assets/portraits/jilan_normal.png")
-    p_ajun = str(REPO_ROOT / "assets/portraits/ajun_normal.png")
+    p_sylvia = str(REPO_ROOT / "assets/portraits/sylvia_teenage_normal.webp")
+    p_noelle = str(REPO_ROOT / "assets/portraits/noelle_normal.webp")
+    p_helena = str(REPO_ROOT / "assets/portraits/helena_normal.webp")
+    p_aino = str(REPO_ROOT / "assets/portraits/aino_normal.webp")
+    p_charlotte = str(REPO_ROOT / "assets/portraits/charlotte_normal.webp")
+    p_ajun = str(REPO_ROOT / "assets/portraits/ajun_normal.webp")
+    p_jilan = str(REPO_ROOT / "assets/portraits/jilan_normal.webp")
 
     bg_rule = "严格要求：3:2横版(1536x1024)；画面绝不出现任何人物、绝不出现任何文字/招牌字/水印/边框；底部25%留出干净沉稳空间便于叠加Galgame对话框；严格继承参考图细腻日系轻小说厚涂光影与空气透视质感。"
     tachie_rule = "严格Galgame立绘防截断规范：2:3竖版(1024x1536)，纯白(#FFFFFF)无杂物背景，人物居中正面半身至大腿构图，头顶上方留白10%，人物双肩、双臂、衣袖与全部飘逸长发必须完整收束在画面内部，左右两侧距画布边缘严格保留至少12%纯白安全留白（严禁任何头发或衣袖触碰左右边缘被裁断！），日系精品轻小说厚涂立绘画风，禁止任何文字水印。"
@@ -209,7 +209,7 @@ def build_default_items() -> list[dict]:
             "phase": "vol2_3_portraits",
             "kind": "portrait",
             "title": "莱恩·药商学徒立绘（无截断）",
-            "game_relpath": "assets/portraits/lein_normal.png",
+            "game_relpath": "assets/portraits/lein_normal.webp",
             "refs": [p_noelle],
             "prompt": f"绘制二次元异世界轻小说Galgame角色立绘【莱恩】（药材商学徒旅伴，17岁爽朗朴实少年，继承IMAGE 1细腻日系线稿与厚涂上色风格）。微乱温暖亚麻棕色短发、清澈明亮茶色眼眸、阳光真诚微微笑容；身穿实用卡其灰亚麻旅行外套、浅米色立领衬衫与棕色皮质斜挎药囊皮带，双手自然微扶肩带（不背过宽突出左右边框的大包）。{tachie_rule}",
         },
@@ -218,7 +218,7 @@ def build_default_items() -> list[dict]:
             "phase": "vol2_3_portraits",
             "kind": "portrait",
             "title": "沛霖·沉稳药商师父立绘（无截断）",
-            "game_relpath": "assets/portraits/peilin_normal.png",
+            "game_relpath": "assets/portraits/peilin_normal.webp",
             "refs": [p_noelle],
             "prompt": f"绘制二次元异世界轻小说Galgame角色立绘【沛霖】（走南闯北、爱泡茶馆的沉稳药材商师父，38岁温润精明中年男性，继承IMAGE 1细腻日系二次元插画质感）。微带几缕银丝的深褐整齐短发、细长洞察世事的温和深褐眼眸、下颌留极淡整洁胡茬与从容淡笑；身穿深青灰东方行商立领长袍外搭暗棕皮毛滚边短褂，腰悬小药葫芦与铜算盘坠，一手自然轻垂一手微托茶盏式手势，体态收束。{tachie_rule}",
         },
@@ -227,7 +227,7 @@ def build_default_items() -> list[dict]:
             "phase": "vol2_3_portraits",
             "kind": "portrait",
             "title": "海伦娜·无截断重构立绘",
-            "game_relpath": "assets/portraits/helena_normal.png",
+            "game_relpath": "assets/portraits/helena_normal.webp",
             "refs": [p_helena, p_sylvia],
             "prompt": f"严格还原IMAGE 1金发金瞳圣女交换生【海伦娜】的五官、温暖明亮笑容、浅金长发、白金滚边圣洁头纱（带十字金饰）与白金刺绣高领圣女长袍（胸前金色十字吊坠、双手合十祈祷姿态），画风精度与构图留白完全对齐IMAGE 2。重要修复：拉远镜头至大腿半身构图，完整画出她两侧肩膀、飘落的头纱边缘、宽袖与金色长发末梢，让所有头纱与发丝柔和向内收束，彻底解决原图左右被画布切掉的问题！{tachie_rule}",
         },
@@ -236,7 +236,7 @@ def build_default_items() -> list[dict]:
             "phase": "vol2_3_portraits",
             "kind": "portrait",
             "title": "艾诺·无截断重构立绘",
-            "game_relpath": "assets/portraits/aino_normal.png",
+            "game_relpath": "assets/portraits/aino_normal.webp",
             "refs": [p_aino, p_sylvia],
             "prompt": f"严格还原IMAGE 1清冷银发冰蓝瞳少女【艾诺】的精致冷淡五官、眼下极淡柔雾腮红、银白长发、左耳侧编发配冰晶雪花发夹与深蓝丝带、高领银蓝雪花徽记深蓝学院礼服外套，画风精度与留白对齐IMAGE 2。重要修复：拉远镜头至半身至大腿构图，完整呈现她双肩与深蓝衣袖，所有银白长发优雅垂落于身侧内收，绝不向左右飞散触碰画布边缘，彻底消除左右截断！{tachie_rule}",
         },
@@ -245,7 +245,7 @@ def build_default_items() -> list[dict]:
             "phase": "vol2_3_portraits",
             "kind": "portrait",
             "title": "夏洛特·单人无截断重构立绘",
-            "game_relpath": "assets/portraits/charlotte_normal.png",
+            "game_relpath": "assets/portraits/charlotte_normal.webp",
             "refs": [p_charlotte, p_sylvia],
             "prompt": f"严格还原IMAGE 1中央傲娇贵族千金【夏洛特】的精致五官、略带骄傲微扬下巴神态、蓝宝石皇冠、波浪金长发与蓝金丝带、深蓝金绣宫廷礼服与双臂环抱姿态，画风与构图对齐IMAGE 2。重要修复：1）只画夏洛特单人，彻底移除原图背景左右两名女仆！2）拉远镜头至大腿半身，完整画出双肩、蓬松公主袖与向内柔顺垂落的金色卷发，左右留足纯白安全边距零截断！{tachie_rule}",
         },
@@ -254,102 +254,11 @@ def build_default_items() -> list[dict]:
             "phase": "vol2_3_portraits",
             "kind": "portrait",
             "title": "阿琼·无截断重构立绘",
-            "game_relpath": "assets/portraits/ajun_normal.png",
+            "game_relpath": "assets/portraits/ajun_normal.webp",
             "refs": [p_ajun, p_sylvia],
             "prompt": f"严格还原IMAGE 1角色【阿琼】的五官、发型发色、气质与服饰细节，构图比例与画风对齐IMAGE 2。重要修复：拉远镜头至半身至大腿构图，完整补全被原图切掉的左侧与右侧肩膀、袖口与衣摆，所有轮廓收束在画布安全区内零左右截断！{tachie_rule}",
         },
 
-        # ===== Phase 3: 核心角色高频表情差分 (9 张，以重构后的无截断底板为锚点) =====
-        {
-            "id": "portrait_aino_serious",
-            "phase": "vol2_3_diffs",
-            "kind": "diff",
-            "title": "艾诺·凝重表情差分",
-            "game_relpath": "assets/portraits/aino_serious.png",
-            "base_item": "portrait_aino_normal",
-            "refs": [p_aino],
-            "prompt": f"严格锁定参考图IMAGE 1角色艾诺的发型、头饰、姿势、肩膀与深蓝校服 100% 不变（零位移），仅微调面部表情为【凝重戒备】：微蹙银色眉尖、冰蓝眼眸眼神锐利冷静专注、唇线抿紧，眼下保留微淡冷感肌肤质感，其余全部严格一致。{tachie_rule}",
-        },
-        {
-            "id": "portrait_aino_smile",
-            "phase": "vol2_3_diffs",
-            "kind": "diff",
-            "title": "艾诺·浅笑表情差分",
-            "game_relpath": "assets/portraits/aino_smile.png",
-            "base_item": "portrait_aino_normal",
-            "refs": [p_aino],
-            "prompt": f"严格锁定参考图IMAGE 1角色艾诺的发型、头饰、姿势、肩膀与深蓝校服 100% 不变（零位移），仅微调面部表情为【克制柔和的浅笑】：冰蓝眼眸微微放柔带一丝融雪般暖意、唇角极轻地上扬一点点弧度、脸颊带极淡自然红晕，符合高冷少女罕见卸防的温柔感。{tachie_rule}",
-        },
-        {
-            "id": "portrait_aino_shy",
-            "phase": "vol2_3_diffs",
-            "kind": "diff",
-            "title": "艾诺·微赧表情差分",
-            "game_relpath": "assets/portraits/aino_shy.png",
-            "base_item": "portrait_aino_normal",
-            "refs": [p_aino],
-            "prompt": f"严格锁定参考图IMAGE 1角色艾诺的发型、头饰、姿势、肩膀与深蓝校服 100% 不变（零位移），仅微调面部表情为【略显局促微赧】：视线微微侧移回避、双颊与耳尖浮起柔和淡粉腮红、嘴角微抿略带窘迫，保留高冷底色下的可爱反差。{tachie_rule}",
-        },
-        {
-            "id": "portrait_jilan_serious",
-            "phase": "vol2_3_diffs",
-            "kind": "diff",
-            "title": "霁岚·认真练剑表情差分",
-            "game_relpath": "assets/portraits/jilan_serious.png",
-            "base_item": None,
-            "refs": [p_jilan],
-            "prompt": f"严格锁定参考图IMAGE 1紫蝴蝶发饰黑马尾少女霁岚的发型、发饰、淡灰紫练功道服与姿势，脸颊灰尘略少、表情切换为【认真专注】：睁开明亮深紫黑眼眸直视前方、眉头微敛眼神坚定干练、唇线收起不露齿笑，保持清爽无截断留白。{tachie_rule}",
-        },
-        {
-            "id": "portrait_jilan_shy",
-            "phase": "vol2_3_diffs",
-            "kind": "diff",
-            "title": "霁岚·害羞脸红表情差分",
-            "game_relpath": "assets/portraits/jilan_shy.png",
-            "base_item": None,
-            "refs": [p_jilan],
-            "prompt": f"严格锁定参考图IMAGE 1紫蝴蝶发饰黑马尾少女霁岚的发型、发饰、练功道服与姿势，将面部表情切换为【不好意思的害羞微赧】：睁开清亮眼眸微微飘向一侧、双颊明显泛起柔和红晕、嘴角微抿略带腼腆笑意，干净清爽无截断留白。{tachie_rule}",
-        },
-        {
-            "id": "portrait_jilan_teary",
-            "phase": "vol2_3_diffs",
-            "kind": "diff",
-            "title": "霁岚·离别含泪表情差分",
-            "game_relpath": "assets/portraits/jilan_teary.png",
-            "base_item": None,
-            "refs": [p_jilan],
-            "prompt": f"严格锁定参考图IMAGE 1紫蝴蝶发饰黑马尾少女霁岚的发型、发饰、练功道服与姿势，将面部表情切换为【强忍不舍的含泪浅笑】：眼眶微红蓄着晶莹泪光却努力弯起嘴角逞强微笑、眉尾轻轻下垂，情绪真挚动人，干净无截断留白。{tachie_rule}",
-        },
-        {
-            "id": "portrait_charlotte_shy",
-            "phase": "vol2_3_diffs",
-            "kind": "diff",
-            "title": "夏洛特·傲娇微赧表情差分",
-            "game_relpath": "assets/portraits/charlotte_shy.png",
-            "base_item": "portrait_charlotte_normal",
-            "refs": [p_charlotte],
-            "prompt": f"严格锁定参考图IMAGE 1单人金发蓝眸贵族千金夏洛特的皇冠、卷发、蓝金礼服与环抱双臂姿态（绝无女仆），仅将面部表情切换为【傲娇耳根泛红】：蓝眸微微斜睨回避视线、双颊与耳尖浮起明晰柔雾红晕、唇瓣微噘略显嘴硬心软。{tachie_rule}",
-        },
-        {
-            "id": "portrait_charlotte_smile",
-            "phase": "vol2_3_diffs",
-            "kind": "diff",
-            "title": "夏洛特·坦诚浅笑表情差分",
-            "game_relpath": "assets/portraits/charlotte_smile.png",
-            "base_item": "portrait_charlotte_normal",
-            "refs": [p_charlotte],
-            "prompt": f"严格锁定参考图IMAGE 1单人金发蓝眸贵族千金夏洛特的皇冠、卷发、蓝金礼服与姿态（绝无女仆），仅将面部表情切换为【卸下防备的优雅浅笑】：蓝眸眉眼舒展柔和、嘴角勾起矜持而真诚的淡笑、高贵柔和。{tachie_rule}",
-        },
-        {
-            "id": "portrait_noelle_smile",
-            "phase": "vol2_3_diffs",
-            "kind": "diff",
-            "title": "诺艾儿·放松浅笑表情差分",
-            "game_relpath": "assets/portraits/noelle_smile.png",
-            "base_item": None,
-            "refs": [p_noelle],
-            "prompt": f"严格锁定参考图IMAGE 1棕色短发琥珀眼眸深蓝兜帽学院袍少女诺艾儿的发型、服饰与姿势 100% 不变，仅将原本严肃绷紧的表情切换为【罕见放松的温柔浅笑】：紧锁的眉头舒展开来、琥珀色眼眸微微弯起透出明亮神采、唇角浮现自然轻笑与微淡腮红。{tachie_rule}",
-        },
     ]
 
 
@@ -835,7 +744,7 @@ def generate_one(item: dict, manifest: dict) -> bool:
 def main() -> None:
     ap = argparse.ArgumentParser(description="《转生千金》1.5 卷跨平台防关机断点续传美术量产执行器")
     ap.add_argument("--init-only", action="store_true", help="仅初始化台账并同步云盘")
-    ap.add_argument("--phase", default="", help="只跑指定阶段 (vol3_bg | vol3_cg | vol2_3_portraits | vol2_3_diffs)")
+    ap.add_argument("--phase", default="", help="只跑指定阶段 (vol3_bg | vol3_cg | vol2_3_portraits)")
     ap.add_argument("--shard", default="", help="多开 Colab 并行分片，例如 1/3、2/3、3/3（按待做序号取模拆分）")
     ap.add_argument("--limit", type=int, default=0, help="本次最多生成 N 张（0 表示跑完该阶段/全部待做项）")
     ap.add_argument("--resume", action="store_true", help="断点续传（默认即跳过已完成项）")

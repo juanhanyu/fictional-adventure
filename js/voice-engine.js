@@ -168,10 +168,6 @@
     axu: 'axu',
     '阿蓿': 'axu',
 
-    musa: 'musa',
-    '穆萨': 'musa',
-    '巴依随军药师': 'musa',
-    '随军老药师': 'musa',
 
     teacher: 'teacher',
     '家庭教师': 'teacher',

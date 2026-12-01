@@ -539,6 +539,8 @@ function main() {
     'js/story-vol3.js',
     'js/story-vol4.js',
     'js/ai-personas.js',
+    'js/growth-system.js',
+    'js/wallet-economy.js',
     'game.js',
   ]) {
     loadScript(rel);
@@ -662,7 +664,7 @@ function main() {
       const rawText = typeof L.text === 'function' ? String(L.text() || '') : (typeof L.text === 'string' ? L.text : '');
       const trimmed = rawText.trim();
 
-      if (trimmed) {
+      if (trimmed && L.voice !== false) {
         if (L.speaker || L.ch) {
           if (PURE_PAREN_ACTION_RE.test(trimmed)) {
             skippedParenthesized.push({
@@ -945,7 +947,7 @@ function main() {
       }
       const trimmed = rawText.trim();
 
-      if (trimmed) {
+      if (trimmed && L.voice !== false) {
         if (L.speaker || L.ch) {
           if (PURE_PAREN_ACTION_RE.test(trimmed)) {
             skippedParenthesized.push({

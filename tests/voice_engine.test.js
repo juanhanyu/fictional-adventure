@@ -109,7 +109,7 @@ async function run() {
     [VE.resolveCharId('', '魔法师'), 'servant_a'],
     [VE.resolveCharId('', '侍卫'), 'servant_a'],
     [VE.resolveCharId('', '侍从'), 'servant_a'],
-    [VE.resolveCharId('', '巴依随军药师'), 'musa'],
+    [VE.resolveCharId('', '巴依随军药师'), ''],
     [VE.resolveCharId('ji', '霁清', 's_eye_of_storm'), 'ji'],
     [VE.resolveCharId('jiqing', '霁清', 's_eye_of_storm'), 'jiqing'],
     [VE.resolveCharId('lecturer', '家庭教师', 's_sisters_grow'), 'teacher'],

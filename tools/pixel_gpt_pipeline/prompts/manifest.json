@@ -90,7 +90,7 @@
       "sylvia_silver": {
         "idle": {
           "name": "希尔维亚（银发本尊）",
-          "ref": "assets/portraits/sylvia_teenage_normal.png",
+          "ref": "assets/portraits/sylvia_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -98,7 +98,7 @@
         },
         "strike": {
           "name": "希尔维亚（银发本尊）",
-          "ref": "assets/portraits/sylvia_teenage_normal.png",
+          "ref": "assets/portraits/sylvia_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -108,7 +108,7 @@
       "sylvia_disguise": {
         "idle": {
           "name": "希尔维亚（眷寒渔·黑发伪装）",
-          "ref": "assets/portraits/sylvia_disguise_normal.png",
+          "ref": "assets/portraits/sylvia_disguise_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -116,7 +116,7 @@
         },
         "strike": {
           "name": "希尔维亚（眷寒渔·黑发伪装）",
-          "ref": "assets/portraits/sylvia_disguise_normal.png",
+          "ref": "assets/portraits/sylvia_disguise_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -126,7 +126,7 @@
       "beatrice": {
         "idle": {
           "name": "贝阿特丽丝",
-          "ref": "assets/portraits/beatrice_teenage_normal.png",
+          "ref": "assets/portraits/beatrice_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -134,7 +134,7 @@
         },
         "strike": {
           "name": "贝阿特丽丝",
-          "ref": "assets/portraits/beatrice_teenage_normal.png",
+          "ref": "assets/portraits/beatrice_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -144,7 +144,7 @@
       "alice": {
         "idle": {
           "name": "爱丽丝",
-          "ref": "assets/portraits/alice_teenage_normal.png",
+          "ref": "assets/portraits/alice_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -152,7 +152,7 @@
         },
         "strike": {
           "name": "爱丽丝",
-          "ref": "assets/portraits/alice_teenage_normal.png",
+          "ref": "assets/portraits/alice_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -162,7 +162,7 @@
       "aino": {
         "idle": {
           "name": "艾诺",
-          "ref": "assets/portraits/aino_normal.png",
+          "ref": "assets/portraits/aino_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -170,7 +170,7 @@
         },
         "strike": {
           "name": "艾诺",
-          "ref": "assets/portraits/aino_normal.png",
+          "ref": "assets/portraits/aino_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -180,7 +180,7 @@
       "noelle": {
         "idle": {
           "name": "诺艾儿",
-          "ref": "assets/portraits/noelle_normal.png",
+          "ref": "assets/portraits/noelle_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -188,7 +188,7 @@
         },
         "strike": {
           "name": "诺艾儿",
-          "ref": "assets/portraits/noelle_normal.png",
+          "ref": "assets/portraits/noelle_normal.webp",
           "kind": "humanoid",
           "grid": "64x64",
           "gpt_size": "1024x1024",
@@ -344,7 +344,7 @@
       "sylvia_silver": {
         "idle": {
           "name": "希尔维亚（银发本尊）",
-          "ref": "assets/portraits/sylvia_teenage_normal.png",
+          "ref": "assets/portraits/sylvia_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -352,7 +352,7 @@
         },
         "strike": {
           "name": "希尔维亚（银发本尊）",
-          "ref": "assets/portraits/sylvia_teenage_normal.png",
+          "ref": "assets/portraits/sylvia_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -362,7 +362,7 @@
       "sylvia_disguise": {
         "idle": {
           "name": "希尔维亚（眷寒渔·黑发伪装）",
-          "ref": "assets/portraits/sylvia_disguise_normal.png",
+          "ref": "assets/portraits/sylvia_disguise_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -370,7 +370,7 @@
         },
         "strike": {
           "name": "希尔维亚（眷寒渔·黑发伪装）",
-          "ref": "assets/portraits/sylvia_disguise_normal.png",
+          "ref": "assets/portraits/sylvia_disguise_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -380,7 +380,7 @@
       "beatrice": {
         "idle": {
           "name": "贝阿特丽丝",
-          "ref": "assets/portraits/beatrice_teenage_normal.png",
+          "ref": "assets/portraits/beatrice_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -388,7 +388,7 @@
         },
         "strike": {
           "name": "贝阿特丽丝",
-          "ref": "assets/portraits/beatrice_teenage_normal.png",
+          "ref": "assets/portraits/beatrice_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -398,7 +398,7 @@
       "alice": {
         "idle": {
           "name": "爱丽丝",
-          "ref": "assets/portraits/alice_teenage_normal.png",
+          "ref": "assets/portraits/alice_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -406,7 +406,7 @@
         },
         "strike": {
           "name": "爱丽丝",
-          "ref": "assets/portraits/alice_teenage_normal.png",
+          "ref": "assets/portraits/alice_teenage_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -416,7 +416,7 @@
       "aino": {
         "idle": {
           "name": "艾诺",
-          "ref": "assets/portraits/aino_normal.png",
+          "ref": "assets/portraits/aino_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -424,7 +424,7 @@
         },
         "strike": {
           "name": "艾诺",
-          "ref": "assets/portraits/aino_normal.png",
+          "ref": "assets/portraits/aino_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -434,7 +434,7 @@
       "noelle": {
         "idle": {
           "name": "诺艾儿",
-          "ref": "assets/portraits/noelle_normal.png",
+          "ref": "assets/portraits/noelle_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",
@@ -442,7 +442,7 @@
         },
         "strike": {
           "name": "诺艾儿",
-          "ref": "assets/portraits/noelle_normal.png",
+          "ref": "assets/portraits/noelle_normal.webp",
           "kind": "humanoid",
           "grid": "96x96",
           "gpt_size": "1024x1024",

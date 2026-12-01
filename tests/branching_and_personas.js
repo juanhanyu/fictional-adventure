@@ -645,30 +645,28 @@ function ok(label, cond) {
   }
 
   console.log('\n===== 7. M4 深化校验：旅途灵魂卡、4 阶记忆档、主动开场白、星轨趋向与 504 超时 =====');
-  // 7.1) 新旅途灵魂卡 (lein / peilin / musa) + 深化 ji / jilan / ajun + 澄岚/商路/北境伪装身份锁
-  const journeyNewIds = ['lein', 'peilin', 'musa'];
-  ok('新增第三卷/旅途灵魂卡 lein / peilin / musa 全部具备完整语调、小动作与正反例',
+  // 7.1) 新旅途灵魂卡 (lein / peilin) + 深化 ji / jilan / ajun + 澄岚/商路伪装身份锁
+  const journeyNewIds = ['lein', 'peilin'];
+  ok('新增第三卷/旅途灵魂卡 lein / peilin 全部具备完整语调、小动作与正反例',
     journeyNewIds.every(id => {
       const p = Personas.PERSONAS[id];
       return p && p.surfaceTone && Array.isArray(p.subtextHabits) && p.subtextHabits.length >= 3
         && p.sylviaAnchor && p.fewShot && p.fewShot.good.length >= 1 && p.fewShot.bad.length >= 1;
     }));
-  ok('莱恩/沛霖/穆萨与深化版老霁/霁岚/阿琼保留原著专属标志细节',
+  ok('莱恩/沛霖与深化版老霁/霁岚/阿琼保留原著专属标志细节',
     /草叶船/.test(Personas.PERSONAS.lein.subtextHabits.join(''))
     && /皮水囊/.test(Personas.PERSONAS.lein.subtextHabits.join(''))
     && /珞叶青/.test(Personas.PERSONAS.peilin.subtextHabits.join(''))
     && /学徒补贴/.test(Personas.PERSONAS.peilin.surfaceTone + Personas.PERSONAS.peilin.subtextHabits.join(''))
-    && /白苔/.test(Personas.PERSONAS.musa.subtextHabits.join(''))
-    && /孜然圆馕/.test(Personas.PERSONAS.musa.subtextHabits.join(''))
     && /爆炒火焰鼠尾/.test(Personas.PERSONAS.ji.surfaceTone)
     && /生根步/.test(Personas.PERSONAS.ji.subtextHabits.join(''))
     && /亮紫色蝴蝶发饰/.test(Personas.PERSONAS.jilan.subtextHabits.join(''))
     && /粉红碎花围裙/.test(Personas.PERSONAS.ajun.subtextHabits.join('')));
 
-  const disguiseLockIds = ['lein', 'peilin', 'musa', 'jilan', 'ji'];
+  const disguiseLockIds = ['lein', 'peilin', 'jilan', 'ji'];
   const disguiseChecks = disguiseLockIds.every(cid => {
     const g = Personas.getTemporalGate(cid, {
-      playing: true, phase: 'journey', location: cid === 'musa' ? '冰封峡谷' : '澄岚官道',
+      playing: true, phase: 'journey', location: '澄岚官道',
       player: { name: '眷寒渔', age: 16, year: 16, month: 11 },
       flags: { named: true, arrived_jikan: true, ch_distant_wind_1: true }
     });
@@ -677,7 +675,7 @@ function ok(label, cond) {
       && g.knownPlayerIdentity.includes('黑发') && g.knownPlayerIdentity.includes('墨绿眼')
       && noIdentityLeak && g.forbiddenSpoilers.some(s => /身份/.test(s));
   });
-  ok('澄岚/东行商路/北风堡 5 人身份锁严守黑发墨绿眼「眷寒渔/渔」，零公爵/银发剧透', disguiseChecks);
+  ok('澄岚/东行商路 4 人身份锁严守黑发墨绿眼「眷寒渔/渔」，零公爵/银发剧透', disguiseChecks);
 
   // 7.2) 艾诺 & 爱丽丝 4 阶记忆档位验证
   const ainoStages = [

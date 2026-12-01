@@ -379,7 +379,7 @@ print(
     + "=" * 72 + "\n"
     f"  • 计算设备     : {gpu_desc}\n"
     f"  • 总耗时       : {elapsed_min:.1f} 分钟\n"
-    f"  • 台词完成数   : {mp3_archived} / 1276 条 MP3 (模型切换仅 {qa_stats.get('weightSwaps', 1)} 次)\n"
+    f"  • 台词完成数   : {mp3_archived} / 1268 条 MP3 (模型切换仅 {qa_stats.get('weightSwaps', 1)} 次)\n"
     f"  • 压缩包体积   : {zip_size_mb:.2f} MB (共 {total_archived} 个文件，含 assets/voice/** + js/voice-manifest.js)\n"
     f"  • 本地成品路径 : {LOCAL_ZIP_PATH}\n"
     f"  • 云盘双备份   : {', '.join(drive_saved_paths) if drive_saved_paths else '(未挂载云盘)'}\n"

@@ -2507,7 +2507,7 @@
           get moneyReward() { return root.WalletEconomy.legacy(16); },
           label: '照料北极铃兰的手法替药罐贴上恒温冰膜，先保住伤兵急用药膏',
           costBadge: '体力 -1 · MP -28',
-          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · 生命回满 · 穆萨了解 +8 · 开启后续调查'; },
+          get rewardBadge() { return formatMoneyDelta(this.moneyReward) + ' · 生命回满 · 开启后续调查'; },
           canChoose: function (st) {
             if (st.st < 1) return { ok: false, reason: '需要体力 1' };
             if (st.mp < 28) return { ok: false, reason: '魔力不足' };
@@ -2518,7 +2518,6 @@
             st.mp = Math.max(0, st.mp - 28);
             root.WalletEconomy.earn(this.moneyReward, this.id);
             st.hp = st.mhp;
-            knowAddSafe('musa', 8);
             expAddSafe(65);
             shiftCausalSafe('aino', 'kinship', 1, st);
             markChainProgress(st, 'white_moss', 1, 'white_moss_branch', 'save_medicine');
@@ -2620,7 +2619,6 @@
             root.WalletEconomy.earn(moneyGain, this.id);
             shiftCausalSafe('aino', 'austere_mentor', 2, st);
             knowAddSafe('aino', 8);
-            knowAddSafe('musa', 8);
             expAddSafe(expGain);
             unlockRelic('aino_frost_shard', st);
             markChainProgress(st, 'white_moss', 2, 'white_moss_ending', 'exposed');
@@ -2641,7 +2639,7 @@
           }
         },
         {
-          id: 'quiet_reroute_musa',
+          id: 'quiet_reroute_medicine',
           label: '先稳住前线配给与穆萨的名声，暗中截断走私线并重签药房封签',
           costBadge: '体力 -1',
           rewardBadge: 'HP上限 +10 · 艾诺【极北知己】+2 · 解锁【北风堡木牌】',
@@ -2655,7 +2653,6 @@
             var expGain = hasProof ? 86 : 74;
             shiftCausalSafe('aino', 'kinship', 2, st);
             loveAddSafe('aino', 1);
-            knowAddSafe('musa', 10);
             expAddSafe(expGain);
             unlockRelic('northwind_pass', st);
             markChainProgress(st, 'white_moss', 2, 'white_moss_ending', 'protected');

@@ -88,8 +88,6 @@
     "凯尔": "kyle",
     "莱恩": "lein",
     "沛霖": "peilin",
-    "穆萨": "musa",
-    "巴依随军药师": "musa",
     "虎克": "huke",
     "问询骑士": "servant_a",
     "侍卫": "servant_a",
@@ -196,7 +194,6 @@
     "merchant_bakery": "npc_scholar_m",
     "merchant_jewel": "npc_scholar_m",
     "instructor": "npc_scholar_m",
-    "musa": "npc_scholar_m",
     "lecturer": "npc_scholar_m",
     "teacher": "npc_mature_f",
     "anna": "npc_mature_f",
@@ -885,7 +882,6 @@
         "点心店老板",
         "首饰店老板",
         "剑术教官",
-        "穆萨",
         "巴依随军药师"
       ],
       "charIds": [
@@ -894,7 +890,6 @@
         "merchant_bakery",
         "merchant_jewel",
         "instructor",
-        "musa",
         "lecturer"
       ],
       "primary": {
@@ -915,7 +910,7 @@
         "animeRef": "温和知性男声",
         "seiyuuRef": "原生温和知性男声"
       },
-      "voiceDirection": "字正腔圆、儒雅从容的中年男性声线；适配学院讲师、药商沛霖、巴依老药师穆萨与王都商贩，随身份在严谨与热络之间自然微调。",
+      "voiceDirection": "字正腔圆、儒雅从容的中年男性声线；适配学院讲师、药商沛霖与王都商贩，随身份在严谨与热络之间自然微调。",
       "defaultDrama3Tag": "(calm)",
       "refPreferences": {
         "minSec": 8,

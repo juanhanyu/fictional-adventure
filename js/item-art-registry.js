@@ -1,6 +1,6 @@
 /* =========================================================================
    转生千金 · 道具实绘资产统一注册表 (ItemArtRegistry)
-   收录板 A 定稿全部 31 件高画质透明 WebP（assets/items/{id}.webp）
+   收录道具与货币的高画质透明 WebP（assets/items/{id}.webp）
    零外部依赖 · 纯 IIFE · 同步兼容浏览器 window 与 Node/JSDOM module.exports
    ========================================================================= */
 (function (root) {
@@ -39,7 +39,10 @@
     'shop_magic_theory_notes',
     'shop_warming_frost_stone',
     'alice_letter',
-    'peilin_note'
+    'peilin_note',
+    'coin_gold',
+    'coin_silver',
+    'coin_copper'
   ];
 
   var ITEMS = {
@@ -321,6 +324,33 @@
       src: BASE_PATH + 'peilin_note.webp',
       desc: '苏秦商路药商沛霖留下的便笺，载有止血青藓护运诀窍与北风堡问讯凭据。',
       lore: '裁得工整的粗纹便笺，纸角带着微苦的干草药与温茶余韵。'
+    },
+    coin_gold: {
+      id: 'coin_gold',
+      name: '金币',
+      category: 'currency',
+      rarity: 'common',
+      src: BASE_PATH + 'coin_gold.webp',
+      desc: '暖金铸币，正面压有雪晶纹章。',
+      lore: '维斯特利亚公爵领通用铸币。'
+    },
+    coin_silver: {
+      id: 'coin_silver',
+      name: '银币',
+      category: 'currency',
+      rarity: 'common',
+      src: BASE_PATH + 'coin_silver.webp',
+      desc: '冷银铸币，雪晶纹章泛着冰青光泽。',
+      lore: '维斯特利亚公爵领通用铸币。'
+    },
+    coin_copper: {
+      id: 'coin_copper',
+      name: '铜币',
+      category: 'currency',
+      rarity: 'common',
+      src: BASE_PATH + 'coin_copper.webp',
+      desc: '红铜铸币，正面压有雪晶纹章。',
+      lore: '维斯特利亚公爵领通用铸币。'
     }
   };
 
@@ -409,6 +439,9 @@
 
   // 中文名精确映射表
   var CN_EXACT_MAP = {
+    '金币': 'coin_gold',
+    '银币': 'coin_silver',
+    '铜币': 'coin_copper',
     '晦轮杖': 'eclipse_wand',
     '晦轮法杖': 'eclipse_wand',
     '极北圣晶杖': 'north_saint_staff',
@@ -596,7 +629,7 @@
   }
 
   /**
-   * 归一化道具键、别名、路径、中文名或道具对象为标准 31 项 ID；无对应实图返回 null
+   * 归一化道具键、别名、路径、中文名或道具对象为标准 ID；无对应实图返回 null
    */
   function resolveItemId(keyOrName) {
     if (keyOrName == null) return null;
@@ -695,7 +728,7 @@
   }
 
   /**
-   * 返回全部 31 个相对 URL 数组（供 AssetPreloader 空闲后台预热）
+   * 返回全部相对 URL 数组（供 AssetPreloader 空闲后台预热）
    */
   function listAllUrls() {
     var urls = [];

@@ -10,6 +10,8 @@
   const backgroundFiles = new Map([['pixel', 'raising-anim-bg-pixel.js']]);
   const providerLoads = new Map();
   const failedProviders = new Set();
+  // Tiny pixel canvases are read back for sprite bounds; keep their backing stores CPU-side.
+  const pixelContext = { willReadFrequently: true };
   const alphabet = '.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&()_+-=<>?[]{}|~';
   const attempted = new Map();
   const spriteCache = new Map();
@@ -19,6 +21,8 @@
   const propLayers = new Map();
   const propImages = new Map();
   const propLoads = new Map();
+  const familyFallbacks = new Map();
+  const frameBounds = new WeakMap();
   let propManifestLoad, propRevision = 0;
   const blue = '#1658eb', white = '#fffdf4', gold = '#e8bd72';
   const navy = '#344f79', wood = '#976c57', lightWood = '#dfb787';
@@ -50,12 +54,17 @@
     bottleneck: ['等级瓶颈', 'wild'],
     breakthrough: ['等阶突破', 'terrace']
   }));
+  const sceneIds = new Set([...scenes.values()].map(([,sceneId]) => sceneId));
+  sceneIds.add('bedroom');
+  const skipDelayMs = 350;
+  const assetWaitMs = 400;
   const generic = ['成长收获', 'terrace'];
   let enabledInMemory = true;
   let storageWriteFailed = false;
   let backgroundInMemory = 'pixel';
   let backgroundWriteFailed = false;
   let active = null;
+  let queuedPreload, preloadedAdjacentLook = false;
 
   function isEnabled() {
     if (storageWriteFailed) return enabledInMemory;
@@ -117,31 +126,13 @@
     return providerLoads.get(id);
   }
 
-  function prepareBackground(id, sceneId, done) {
-    if (id === 'classic' || failedProviders.has(id)) {
-      done(null);
-      return;
-    }
-    const start = g.performance.now();
-    let settled = false;
-    const timer = g.setTimeout(() => finish(null), 400);
-    function finish(provider) {
-      if (settled) return;
-      settled = true;
-      g.clearTimeout(timer);
-      if (!provider) failedProviders.add(id);
-      done(provider);
-    }
-    loadProvider(id).then(async provider => {
-      if (settled || failedProviders.has(id)) return null;
-      if (!provider || typeof provider.ready !== 'function' || typeof provider.draw !== 'function') return null;
-      await provider.ready(sceneId);
-      return !failedProviders.has(id) && g.performance.now() - start < 400 ? provider : null;
-    }).then(finish, () => finish(null));
-    return () => {
-      settled = true;
-      g.clearTimeout(timer);
-    };
+  async function prepareBackground(background) {
+    const { id, sceneId } = background;
+    if (id === 'classic' || failedProviders.has(id)) return;
+    const provider = await loadProvider(id);
+    if (!provider || typeof provider.ready !== 'function' || typeof provider.draw !== 'function') return;
+    await provider.ready(sceneId);
+    if (!failedProviders.has(id)) background.provider = provider;
   }
 
   function lookFor(age) {
@@ -168,8 +159,27 @@
     return attempted.get(look);
   }
 
+  function preloadOnIdle(age, fallbackLook) {
+    if (queuedPreload) {
+      queuedPreload = { age, fallbackLook };
+      return;
+    }
+    queuedPreload = { age, fallbackLook };
+    const preload = () => {
+      const currentAge = queuedPreload.age ?? g.S?.ageY;
+      const nextLook = Number.isFinite(currentAge) ? lookFor(currentAge) : queuedPreload.fallbackLook;
+      queuedPreload = null;
+      if (nextLook) loadLook(nextLook);
+      if (Number.isFinite(currentAge) && currentAge < 12) prepareProps('family', nextLook);
+      else loadPropManifest();
+    };
+    if (typeof g.requestIdleCallback === 'function') g.requestIdleCallback(preload);
+    else g.setTimeout(preload, 0);
+  }
+
   function loadPropManifest() {
     if (g.RAISING_PROPS) return Promise.resolve(g.RAISING_PROPS);
+    if (!propRoot) return Promise.resolve(null);
     if (!propManifestLoad) {
       propManifestLoad = new Promise(resolve => {
         const tag = doc.createElement('script');
@@ -192,8 +202,9 @@
       const image = new g.Image();
       image.onload = () => {
         if (image.naturalWidth === entry.w && image.naturalHeight === entry.h) {
-          propImages.set(name, { image, anchor: entry.anchor });
+          propImages.set(name, { image, anchor: entry.anchor, top: entry.top });
           propRevision++;
+          active?.refresh?.();
         }
         resolve();
       };
@@ -204,12 +215,39 @@
     return loaded;
   }
 
-  function prepareProps(id) {
+  function familyMembers(look) {
+    const parents = ['family_claude', 'family_sophia'];
+    return look === 'toddler'
+      ? [...parents, 'family_beatrice_child']
+      : [...parents, 'family_beatrice_young', 'family_alice_child'];
+  }
+
+  const familyLegacyProps = { family_claude: 'father', family_sophia: 'mother' };
+
+  function prepareProps(id, look, bedroom) {
+    if (!propRoot) return;
     const names = new Set((propPlacements.get(id) || []).map(([name]) => name));
     for (const name of extraProps.get(id) || []) names.add(name);
-    if (!propRoot || !names.size) return;
+    if (id === 'family') for (const name of familyMembers(look)) names.add(name);
+    if (!names.size) return;
     return loadPropManifest().then(manifest => {
-      if (manifest) return Promise.all(Array.from(names, name => loadProp(name, manifest[name])));
+      if (!manifest) return;
+      if (bedroom) {
+        names.add('sleep_' + look);
+        const bed = manifest.bed;
+        if (bed && Number.isFinite(bed.top) && bed.top >= 0 && bed.top < bed.h &&
+            manifest.bed_quilt?.overlay === true) {
+          names.add('bed');
+          names.add('bed_quilt');
+        }
+      }
+      return Promise.allSettled(Array.from(names, name => {
+        const loading = loadProp(name, manifest[name]);
+        const legacy = familyLegacyProps[name];
+        return legacy ? Promise.resolve(loading).then(() => {
+          if (!propImages.has(name)) return loadProp(legacy, manifest[legacy]);
+        }) : loading;
+      }));
     });
   }
 
@@ -224,10 +262,64 @@
     const canvas = doc.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
-    const c = canvas.getContext('2d');
+    const c = canvas.getContext('2d', pixelContext);
     c.imageSmoothingEnabled = false;
     if (paint) paint(c);
     return canvas;
+  }
+
+  function opaqueBounds({data, width, height}, fromY = 0) {
+    let left = width, top = height, right = 0, bottom = 0;
+    for (let y = fromY; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!data[(y * width + x) * 4 + 3]) continue;
+        left = Math.min(left, x);
+        right = Math.max(right, x + 1);
+        top = Math.min(top, y);
+        bottom = y + 1;
+      }
+    }
+    return { left, top, right, bottom };
+  }
+
+  function boundsFor(image) {
+    if (!frameBounds.has(image)) {
+      const canvas = image instanceof g.Image
+        ? surface(image.width,image.height,c => c.drawImage(image,0,0)) : image;
+      const pixels = canvas.getContext('2d').getImageData(0,0,image.width,image.height);
+      frameBounds.set(image,opaqueBounds(pixels));
+    }
+    return frameBounds.get(image);
+  }
+
+  const seatContacts = new WeakMap();
+  function seatContact(frame) {
+    if (seatContacts.has(frame)) return seatContacts.get(frame);
+    const pixels = frame.getContext('2d').getImageData(0, 0, frame.width, frame.height);
+    const {left, top, right, bottom} = opaqueBounds(pixels);
+    const width = right - left;
+    let contact = [64, 96];
+    if (width > 0) {
+      // The right-facing reading poses extend their boots past the rear hem.
+      const feetTop = bottom - Math.ceil((bottom - top) * .14);
+      const feetLeft = opaqueBounds(pixels, feetTop).left;
+      const rear = Math.max(left + Math.ceil(width * .32), feetLeft - Math.ceil(width * .09));
+      const minWidth = Math.ceil(width * .16);
+      for (let y = bottom - 1; y >= top; y--) {
+        let count = 0, sum = 0;
+        for (let x = left; x < rear; x++) {
+          if (!pixels.data[(y * frame.width + x) * 4 + 3]) continue;
+          sum += x;
+          count++;
+        }
+        if (count >= minWidth) {
+          contact = [round(sum / count), y + 1];
+          break;
+        }
+      }
+    }
+    seatContacts.set(frame, contact);
+    return contact;
   }
 
   function rect(c, x, y, w, h, color) {
@@ -301,6 +393,7 @@
       surface(128, 128, target => target.drawImage(canvas,
       64 - round(footX * scale), 124 - round(footY * scale), 128, 128));
     if (top < h) crownToFeet.set(frame, round(footY * scale) - top * scale);
+    if (frame === canvas) frameBounds.set(frame, opaqueBounds(pixels));
     return frame;
   }
 
@@ -502,14 +595,14 @@
     }
   }
 
-  const studyProps = [['chair',121,149], ['desk',197,149]];
+  const studyChair = ['chair',121,149];
+  const studyProps = [studyChair, ['desk',197,149]];
   const studyBooks = [...studyProps, ['books_small',213,104]];
   const propPlacements = new Map([
     ['read', studyBooks],
     ['lecture', studyBooks],
     ['cram', [...studyProps, ['books_tall',213,104]]],
     ['tea_party', [['tea_table',206,149], ['teapot',205,104], ['teacup',177,104], ['teacup',235,104]]],
-    ['family', [['father',207,148], ['mother',250,148]]],
     ['sword', [['dummy',223,149]]],
     ['footwork', Array.from({ length:7 }, (_,i) => ['step_mark',64+i*34,149-(i%2)*4])],
     ['etiquette', [['candelabra',78,146], ['candelabra',240,146]]],
@@ -518,7 +611,8 @@
   ]);
 
   function backdrop(id,kind) {
-    if (backdrops.has(id)) return backdrops.get(id);
+    const key = id + ':' + kind;
+    if (backdrops.has(key)) return backdrops.get(key);
     const canvas = surface(320,180,c => {
       set(c,kind);
       if (id === 'lecture') {
@@ -531,7 +625,7 @@
         rect(c,264,79,8,2,white);
       }
     });
-    backdrops.set(id,canvas);
+    backdrops.set(key,canvas);
     return canvas;
   }
 
@@ -574,18 +668,6 @@
         rect(c,5,-6,3,1,gold);
         rect(c,6,-5,2,2,gold);
         break;
-      case 'father':
-      case 'mother': {
-        const father = name === 'father';
-        const y = father ? -84 : -99;
-        poly(c,'#aab5c0',[[-10,y+8],[-4,y],[5,y],[11,y+9],[9,y+28],[-8,y+26]]);
-        poly(c,'#f2d5c0',[[-8,y+8],[0,y+9],[4,y+7],[6,y+18],[-2,y+23],[-8,y+18]]);
-        rect(c,-7,y+12,3,1,navy);
-        poly(c,father?'#86a4ab':'#788da6',[[-5,y+22],[7,y+21],[11,y+36],[10,-32],[18,-3],[-17,-3],[-8,-34]]);
-        rect(c,-7,-36,17,2,gold);
-        poly(c,white,[[-5,y+22],[7,y+21],[2,y+30]]);
-        break;
-      }
       case 'dummy':
         rect(c,-2,-67,7,64,wood);
         rect(c,0,-61,1,54,lightWood);
@@ -612,6 +694,36 @@
         for (let x=-74;x<68;x+=4) rect(c,x,3,1,2,white);
         break;
     }
+  }
+
+  const familyFallbackStyles = {
+    family_claude: [36, 112, '#86a4ab', '#aab5c0'],
+    family_sophia: [36, 104, '#788da6', '#aab5c0'],
+    family_beatrice_child: [25, 71, '#658da3', '#d3af78'],
+    family_beatrice_young: [32, 92, '#658da3', '#d3af78'],
+    family_alice_child: [24, 64, '#927f9c', '#e4c800']
+  };
+
+  function familySprite(name) {
+    const prop = propImages.get(name) || propImages.get(familyLegacyProps[name]);
+    if (prop) return prop;
+    if (!familyFallbacks.has(name)) {
+      const [w,h,cloth,hair] = familyFallbackStyles[name];
+      const image = surface(36,100,c => {
+        c.translate(18,100);
+        poly(c,hair,[[-10,-92],[-4,-100],[5,-100],[11,-91],[9,-72],[-8,-74]]);
+        poly(c,'#f2d5c0',[[-8,-92],[0,-91],[4,-93],[6,-82],[-2,-77],[-8,-82]]);
+        rect(c,-7,-88,3,1,navy);
+        poly(c,cloth,[[-5,-78],[7,-79],[11,-64],[10,-32],[18,-3],[-17,-3],[-8,-34]]);
+        rect(c,-7,-36,17,2,gold);
+        poly(c,white,[[-5,-78],[7,-79],[2,-70]]);
+        rect(c,-10,-3,7,3,navy);
+        rect(c,4,-3,7,3,navy);
+      });
+      const fitted = surface(w,h,c => c.drawImage(image,0,0,w,h));
+      familyFallbacks.set(name,{ image:fitted, anchor:[round(w/2),h] });
+    }
+    return familyFallbacks.get(name);
   }
 
   function propLayer(id) {
@@ -871,12 +983,14 @@
     });
   }
 
-  function renderer(canvas, id, sceneId, tier, look, duration, reduced, backgroundId, provider) {
-    const c = canvas.getContext('2d');
+  function renderer(canvas, id, tier, look, duration, reduced, fallbackBackground, bedroom) {
+    const c = canvas.getContext('2d', pixelContext);
     c.imageSmoothingEnabled = false;
     makeTiles();
-    const classic = backdrop(id, sceneId);
     const running = ['run','footwork','field','errand'].includes(id);
+    const family = id === 'family' ? familyMembers(look) : null;
+    const sleepProp = 'sleep_' + look;
+    const bedX = 166, bedY = 149;
     const power = tier + 1;
     const height = costumes[look][0];
     const ground = 148, actorX = 159;
@@ -884,7 +998,7 @@
     const reach = round(height * .36);
     const cycle = tau * (1 + power * .5);
     const info = { w:320, h:180, ground, actorX, action:id, tier:tiers[tier], progress:0, reducedMotion:reduced };
-    let sprites, gait;
+    let sprites, gait, familyLayout, bedPose;
 
     function stamp(name,x,y,scale=1,alpha=1) {
       const img = tiles.get(name);
@@ -915,6 +1029,44 @@
     function actor(pose,x,y=ground) {
       stamp('shadow',x-26,ground-4);
       c.drawImage(frameFor(pose),round(x)-64,round(y)-124);
+    }
+    function seatedActor() {
+      const [name,x,y] = studyChair;
+      const chair = propImages.get(name);
+      // The PNG cushion slopes down to the right. Use the top center of its seating area.
+      const seatX = x + (chair ? 28 - chair.anchor[0] : 7);
+      const seatY = y + (chair ? 35 - chair.anchor[1] : -29);
+      const [hipX,hipY] = seatContact(frameFor('sit_read'));
+      actor('sit_read',seatX + 64 - hipX,seatY + 124 - hipY);
+    }
+    function layoutFamily() {
+      const members = family.map(name => {
+        const { image,anchor } = familySprite(name);
+        const { left,top,right,bottom } = boundsFor(image);
+        return { image,left,top,width:right-left,height:bottom-top,feet:anchor[1]-top };
+      }).sort((a,b) => a.feet - b.feet);
+      let left = 64, right = 64;
+      for (const pose of ['stand', ...gait]) {
+        const bounds = boundsFor(frameFor(pose));
+        left = Math.min(left,bounds.left);
+        right = Math.max(right,bounds.right);
+      }
+      const margin = 10, gap = 7, walk = 22;
+      const actorRoom = right - left + walk + gap * members.length;
+      const familyWidth = members.reduce((sum,member) => sum + member.width,0);
+      const scale = Math.min(1,(info.w - 2 * margin - actorRoom) / familyWidth,
+        (ground - margin) / members[members.length - 1].feet);
+      const widths = members.map(({width}) => Math.max(1,Math.floor(width * scale)));
+      const total = actorRoom + widths.reduce((sum,w) => sum + w,0);
+      const edge = Math.floor((info.w - total) / 2);
+      let nextX = edge + right - left + walk + gap;
+      const placements = members.map(({image,left,top,width,height,feet},i) => {
+        const w = widths[i], h = Math.max(1,Math.floor(height * scale));
+        const x = nextX, y = ground - round(feet * h / height);
+        nextX += w + gap;
+        return { image,left,top,width,height,x,y,w,h };
+      });
+      return { revision:propRevision, startX:edge + 64 - left, walk, placements };
     }
     function motes(name,x,y,t,spread,rise,count,scale=.63) {
       for (let i=0;i<count;i++) {
@@ -968,25 +1120,31 @@
         if(!chip) particle('glint',px-Math.cos(angle)*4,py-Math.sin(angle)*3,.23,(1-p)*.65);
       }
     }
-    function drawBackground(t) {
-      if (provider) {
+    function drawBackground(t, background, hasBed) {
+      const { id: backgroundId, sceneId } = background;
+      if (background.provider) {
         info.progress = t;
         c.save();
         try {
-          provider.draw(c,sceneId,reduced ? 0 : t*duration,info);
+          background.provider.draw(c,sceneId,reduced ? 0 : t*duration,info);
         } catch (_) {
           failedProviders.add(backgroundId);
-          provider = null;
+          background.provider = null;
         } finally {
           c.restore();
         }
       }
-      if (!provider) c.drawImage(classic,0,0);
-      const props = propLayer(id);
-      if (props) c.drawImage(props,0,0);
+      if (!background.provider) c.drawImage(backdrop(id,sceneId),0,0);
+      if (!hasBed) {
+        const props = propLayer(id);
+        if (props) c.drawImage(props,0,0);
+      }
     }
     function draw(t) {
-      drawBackground(t);
+      const sleeper = bedroom?.provider && propImages.get(sleepProp);
+      const bed = bedroom?.provider && !sleeper && propImages.has('bed_quilt') && propImages.get('bed');
+      const hasBed = Boolean(sleeper || bed);
+      drawBackground(t, hasBed ? bedroom : fallbackBackground, hasBed);
       const wave=Math.sin(t*cycle), bob=round(wave*3);
       switch(id) {
         case 'meditate':
@@ -1057,14 +1215,14 @@
           glow('goldGlow',166,102,43,25,.25);
           stamp('page',156+easeOut(turn)*9,97-Math.sin(turn*Math.PI)*8,.88,.7+.3*fade(turn));
           motes('gold',168,106,t*.85,14,19,3,.43);
-          actor('sit_read',123);
+          seatedActor();
           break;
         }
         case 'lecture':
           glow('iceGlow',203+t*65,50+bob,27,18,.23);
           particle('blue',203+t*65,50+bob,.56,.79);
           stamp('page',157,92,.85);
-          actor('sit_read',123);
+          seatedActor();
           break;
         case 'cram':
           glow('goldGlow',178,88,79,59,.46+.12*wave);
@@ -1074,7 +1232,7 @@
             stamp('page',143+turn*22,99-Math.sin(turn*Math.PI)*12,.72,fade(turn));
           }
           motes('gold',177,91,t*.9,21,21,3,.37);
-          actor('sit_read',123);
+          seatedActor();
           break;
         case 'etiquette':
           motes('petal',169,151,t,58,25,3+power,.53);
@@ -1091,13 +1249,64 @@
           motes('petal',204,144,t*.66,55,20,3,.58);
           actor('stand',124);
           break;
-        case 'family':
-          glow('goldGlow',192,119,70,58,.24);
-          motes('petal',180,129,t*.74,17,29,4+power,.57);
-          motes('gold',194,123,t*.83,13,26,3,.45);
-          actor('stand',128+Math.min(1,t*2)*13);
+        case 'family': {
+          if (!familyLayout || familyLayout.revision !== propRevision) familyLayout = layoutFamily();
+          const { startX,walk,placements } = familyLayout;
+          const approach = reduced ? 1 : clamp(t / .48);
+          const step = Math.floor(t * duration / (runFrameMs * 1.5));
+          const pose = approach < 1 ? gait[step % gait.length] : 'stand';
+          const x = startX + approach * walk;
+          const warmthX = (x + placements[0].x) / 2;
+          glow('goldGlow',warmthX,123,63,42,.17);
+          motes('gold',warmthX,132,t*.74,18,28,3,.42);
+          for (const { image,left,top,width,height,x,y,w,h } of placements) {
+            c.drawImage(image,left,top,width,height,x,y,w,h);
+          }
+          actor(pose,x);
           break;
+        }
         case 'rest':
+          if (sleeper) {
+            drawProp(c,sleepProp,bedX,bedY);
+            const x = round(bedX - sleeper.anchor[0]);
+            const y = round(bedY - sleeper.anchor[1]);
+            const elapsed = reduced ? 540 : t * duration;
+            const breath = .5 - .5 * Math.cos(elapsed / 1600 * tau);
+            glow('iceGlow',x+49,y+27,15,8,.10*breath);
+            for (let i=0;i<2;i++) {
+              const p = (elapsed / 1400 + i*.38) % 1;
+              particle('sleep',x+27-p*4,y+8-p*11,.44+p*.17,fade(p)*.65);
+            }
+            break;
+          }
+          if (bed) {
+            const mattressY = round(bedY - bed.image.height + bed.top);
+            const pillowInset = round(bed.image.width / 12);
+            const headX = round(bedX - bed.anchor[0]) + pillowInset;
+            const frame = frameFor('lie');
+            if (bedPose?.frame !== frame) {
+              const { left, top, right, bottom } = boundsFor(frame);
+              const width = right - left, height = bottom - top;
+              const available = Math.max(1, bed.image.width - 2 * pillowInset);
+              let image = frame;
+              if (width > available) {
+                const fittedHeight = Math.max(1, round(height * available / width));
+                image = surface(available, fittedHeight, target => {
+                  target.drawImage(frame,left,top,width,height,0,0,available,fittedHeight);
+                });
+              }
+              // Nearest-neighbor resizing can drop edge pixels. Align the raster we draw.
+              bedPose = { frame, image, bounds: boundsFor(image) };
+            }
+            const { left, top, bottom } = bedPose.bounds;
+            const y = mattressY - bottom + 1;
+            drawProp(c,'bed',bedX,bedY);
+            c.drawImage(bedPose.image,headX-left,y);
+            drawProp(c,'bed_quilt',bedX,bedY);
+            const p = t % 1;
+            particle('sleep',headX+5-p*5,y+top-5-p*11,.6,fade(p)*.55);
+            break;
+          }
           glow('goldGlow',126,124,116,66,.24);
           for(let i=0;i<3;i++) {
             const p=(t*.74+i/3)%1;
@@ -1177,8 +1386,9 @@
     }
     function useBank(bank) {
       sprites = cacheFor(look, bank);
+      familyLayout = null;
       gait = legacyRunPoses;
-      if (running && runPoses.every(pose => bank?.poses?.[pose])) {
+      if ((running || family) && runPoses.every(pose => bank?.poses?.[pose])) {
         for (const pose of runPoses) {
           sprites.frames[pose] ||= decode(bank, pose);
           if (!sprites.frames[pose]) return;
@@ -1204,12 +1414,21 @@
   function play(actionId, opts = {}) {
     skip();
     if (!isEnabled()) return Promise.resolve();
+    const waitStartedAt = g.performance.now();
     const scene = scenes.get(actionId) || generic;
     const known = scene !== generic;
     const id = known ? actionId : 'generic';
     const tier = Math.max(0, tiers.indexOf(opts.tier));
-    const look = lookFor(opts.age);
-    const backgroundId = getBackground();
+    const age = opts.age ?? g.S?.ageY;
+    const look = lookFor(age);
+    if (Number.isFinite(age)) preloadOnIdle(opts.age);
+    else if (known && !preloadedAdjacentLook) {
+      preloadedAdjacentLook = true;
+      preloadOnIdle(undefined, 'child');
+    }
+    const sceneId = sceneIds.has(opts.scene) ? opts.scene : scene[1];
+    const bedroom = id === 'rest' && sceneId === 'bedroom' ? { id: 'pixel', sceneId, provider: null } : null;
+    const background = { id: getBackground(), sceneId: bedroom ? scene[1] : sceneId, provider: null };
     const duration = known ? [900,1400,2000][tier] + (id==='breakthrough' ? [150,350,600][tier] : 0) : 760;
     const reduced = g.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const overlay = element('div','raising-anim-overlay');
@@ -1245,10 +1464,9 @@
     overlay.append(card);
 
     const previousFocus = doc.activeElement;
-    const pendingLook = known && !(g.RAISING_PIXEL_SPRITES || {})[look] ? loadLook(look) : null;
-    const pendingProps = prepareProps(id);
     return new Promise(resolve => {
-      let raf = 0, timer = 0, cancelBackground;
+      let raf = 0, timer = 0, readyTimer = 0;
+      let shownAt = Infinity;
       function resize() {
         const scale = Math.max(1,Math.floor(Math.min(g.innerWidth/1920,g.innerHeight/1080)*3));
         overlay.style.setProperty('--scene-width',320*scale+'px');
@@ -1256,9 +1474,9 @@
       function finish() {
         if (active !== session) return;
         active = null;
-        if (cancelBackground) cancelBackground();
         g.cancelAnimationFrame(raf);
         g.clearTimeout(timer);
+        g.clearTimeout(readyTimer);
         g.removeEventListener('keydown',onKey,true);
         g.removeEventListener('resize',resize);
         overlay.removeEventListener('click',onClick);
@@ -1269,9 +1487,12 @@
         }
         resolve();
       }
+      function canSkip() {
+        return g.performance.now() - shownAt >= skipDelayMs;
+      }
       function onClick(event) {
         event.stopPropagation();
-        finish();
+        if (close.contains(event.target) || canSkip()) finish();
       }
       function onKey(event) {
         if (event.key === 'Tab' && overlay.isConnected) {
@@ -1282,44 +1503,60 @@
         if ([' ', 'Space', 'Spacebar', 'Enter', 'Escape', 'Esc'].includes(event.key) || event.code === 'Space') {
           event.preventDefault();
           event.stopImmediatePropagation();
-          finish();
+          if (canSkip()) finish();
         }
       }
       const session = { finish };
       active = session;
       g.addEventListener('keydown',onKey,true);
-      cancelBackground = prepareBackground(backgroundId,scene[1],provider => {
-        if (active !== session) return;
-        const painter = renderer(canvas,id,scene[1],tier,look,duration,reduced,backgroundId,provider);
+      const timeout = new Promise(done => {
+        readyTimer = g.setTimeout(done, Math.max(0, assetWaitMs - (g.performance.now() - waitStartedAt)));
+      });
+      const pendingLook = known ? loadLook(look) : null;
+      const pendingProps = prepareProps(id, look, bedroom);
+      const pendingBackgrounds = (bedroom ? [background, bedroom] : [background]).map(async candidate => {
+        await prepareBackground(candidate);
+        session.refresh?.();
+      });
+      function show() {
+        if (active !== session || shownAt !== Infinity) return;
+        g.clearTimeout(readyTimer);
+        const needsLook = pendingLook && !(g.RAISING_PIXEL_SPRITES || {})[look];
+        const painter = renderer(canvas,id,tier,look,duration,reduced,background,bedroom);
+        if (reduced) session.refresh = () => {
+          if (active === session) painter.draw(.62);
+        };
         painter.draw(reduced ? .62 : 0);
         resize();
         g.addEventListener('resize',resize);
         (opts.mount || doc.body).append(overlay);
+        shownAt = g.performance.now();
         overlay.addEventListener('click',onClick);
         close.focus({preventScroll:true});
         if (active !== session) return;
-        const start = g.performance.now();
         function frame(now) {
           if (active !== session) return;
-          const t = (now-start)/duration;
+          const t = (now-shownAt)/duration;
           if (t >= 1) { finish(); return; }
           painter.draw(Math.max(0,t));
           raf = g.requestAnimationFrame(frame);
         }
         timer = g.setTimeout(finish,duration);
         if (!reduced) raf = g.requestAnimationFrame(frame);
-        if (pendingLook) pendingLook.then(bank => {
+        if (needsLook) pendingLook.then(bank => {
           if (bank && active === session) {
             painter.useBank(bank);
-            if (reduced) painter.draw(.62);
+            session.refresh?.();
           }
         });
-        if (reduced && pendingProps) pendingProps.then(() => {
-          if (active === session) painter.draw(.62);
-        });
-      });
+      }
+      Promise.race([Promise.allSettled([pendingLook, pendingProps, ...pendingBackgrounds]), timeout]).then(show);
     });
   }
 
   g.RaisingPixelAnim = { play, skip, isEnabled, setEnabled, setBackground, getBackground };
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', () => {
+    if (!queuedPreload) preloadOnIdle();
+  }, { once: true });
+  else if (!queuedPreload) preloadOnIdle();
 })(window, document);

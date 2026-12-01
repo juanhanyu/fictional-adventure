@@ -3,7 +3,7 @@
   'use strict';
 
   const scriptUrl = document.currentScript && document.currentScript.src;
-  const scenes = new Set(['garden', 'terrace', 'wild', 'village', 'study', 'night', 'classroom', 'salon']);
+  const scenes = new Set(['garden', 'terrace', 'wild', 'village', 'study', 'night', 'classroom', 'salon', 'bedroom']);
   const pending = new Map();
   const images = new Map();
 
@@ -20,7 +20,7 @@
         image.onerror = () => reject(new Error('Could not load pixel background: ' + sceneId));
         image.src = new URL('../assets/raising-anim/bg/' + sceneId + '.png', scriptUrl).href;
       }).catch(error => {
-        pending.delete(sceneId);
+        if (sceneId !== 'bedroom') pending.delete(sceneId);
         throw error;
       });
       pending.set(sceneId, loading);

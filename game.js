@@ -1860,6 +1860,14 @@ function addExp(n, opts){
   updateHUD();
   return res.gained;
 }
+const RAISING_GROWTH_CLIPS = [
+  { id: 'level_up', tier: 'small' },
+  { id: 'bottleneck', tier: 'medium' },
+  { id: 'breakthrough', tier: 'large' }
+];
+function growthAnimationClips(events){
+  return RAISING_GROWTH_CLIPS.filter(clip=>events.has(clip.id));
+}
 // 等阶突破：等级到达瓶颈且年龄满足原著节点时自动突破，积存经验一并结算
 function checkTierUp(opts, lvBefore = S.lv){
   if(typeof Growth === 'undefined') return [];
@@ -1872,28 +1880,37 @@ function checkTierUp(opts, lvBefore = S.lv){
 
   let animation;
   if(!opts?.noAnim){
-    if(leveled) animation = playRaisingAnimation('level_up', 'small');
-    if(done.length) animation = playRaisingAnimation('breakthrough', 'large') || animation;
-    if(newBottleneck) animation = playRaisingAnimation('bottleneck') || animation;
+    const events = opts?.growthEvents || new Set();
+    if(leveled) events.add('level_up');
+    if(newBottleneck) events.add('bottleneck');
+    if(done.length) events.add('breakthrough');
+    if(!opts?.growthEvents){
+      for(const {id, tier} of growthAnimationClips(events)){
+        animation = playRaisingAnimation(id, tier) || animation;
+      }
+    }
   }
 
-  if(leveled || (done.length && !opts?.silent)) sfx('level');
+  const notify = opts?.growthFeedback
+    ? show=>opts.growthFeedback.push(show)
+    : show=>afterRaisingAnimation(animation, show);
+  if(leveled || (done.length && !opts?.silent)) notify(()=>sfx('level'));
   if(!opts?.silent){
     let message;
     if(newBottleneck) message = `已达 Lv.${S.lv} 瓶颈：经验会继续积存，突破至${TIERS[(S.tier||0)+1]||'下一阶'}后一并结算`;
     else if(done.length) message = `突破！晋升${TIERS[S.tier] || ''}${S.lv > lvBeforeBreakthrough ? ` · Lv.${S.lv}` : ''}`;
     else if(leveled) message = `升级！Lv.${S.lv}`;
-    if(message) afterRaisingAnimation(animation, ()=>toast(message));
+    if(message) notify(()=>toast(message));
   }
   return done;
 }
 // 季度成长：年龄带来的四维自然成长 + 本季历练经验（均受偏离系数影响）
-function growthSeasonTick(){
+function growthSeasonTick(growth){
   if(typeof Growth === 'undefined') return;
   Growth.applyDims(S, Growth.naturalSeasonGains(S));
   const g = Growth.seasonExpGrant(S);
-  if(g > 0) addExp(g, { silent: true });
-  checkTierUp();
+  if(g > 0) addExp(g, { ...growth, silent: true });
+  else checkTierUp(growth);
   Growth.recompute(S);
 }
 const STACKABLE_ITEM_IDS = { cookie: 1 };
@@ -2058,7 +2075,9 @@ function nextSeasonDate(){
   return [year, month, 1];
 }
 
-function advanceSeason(n=1){
+function advanceSeason(n=1, growth){
+  const playGrowthHere = !growth;
+  growth ||= { growthEvents: new Set(), growthFeedback: [] };
   let changedSeason = false;
   for(let i=0;i<n;i++){
     const previousSeason = seasonOf(S.month);
@@ -2068,7 +2087,7 @@ function advanceSeason(n=1){
     if(S.season === previousSeason) continue;
     changedSeason = true;
     S.restThisSeason = 0;
-    growthSeasonTick();
+    growthSeasonTick(growth);
     // restore
     S.st = S.mst; // 换季体力回满
     S.hp = clamp(S.hp + Math.floor(S.mhp*0.5), 0, S.mhp);
@@ -2088,7 +2107,7 @@ function advanceSeason(n=1){
   if(S.sickUntil && S.dayCount >= S.sickUntil){
     S.sickUntil = 0;
   }
-  syncStatsToAge();
+  syncStatsToAge(growth);
   if(changedSeason){
     S.giftedSeason = {};
     if(S.seasonCharsMeta) S.seasonChars = {};
@@ -2103,6 +2122,13 @@ function advanceSeason(n=1){
   updateHUD();
   save();
   renderHotspots();
+  if(playGrowthHere) return playSeasonGrowth(growth);
+}
+
+function playSeasonGrowth({growthEvents, growthFeedback}){
+  return afterRaisingAnimation(playRaisingAnimationSequence(growthAnimationClips(growthEvents)), ()=>{
+    growthFeedback.forEach(show=>show());
+  });
 }
 
 function spendST(n, opts){
@@ -2111,18 +2137,29 @@ function spendST(n, opts){
   if(S.st<=0 && !opts?.deferExhaustion) onStaminaExhausted();
   return true;
 }
-function onStaminaExhausted(){
+function onStaminaExhausted(done){
   toast('体力耗尽……强制休息');
-  forceRest();
+  forceRest(done);
 }
-function forceRest(){
+function forceRest(done){
   const fromRoam = !!(S.freeRoam || roamDialogActive || (!currentScene && !storyChain));
   playLines([
     {text:'眼前一黑……体力已经到极限了。'},
     {text:'不知被谁扶回了房间。'},
-    {do:()=>{ S.st=Math.floor(S.mst*0.5); S.loc=S.lastSafe||'nursery'; updateLocBar(); },
-     text:'休息之后，体力恢复了一些。', freeRoam:true}
-  ], null, fromRoam ? { roamDialog: true } : undefined);
+    {loc:S.lastSafe||'nursery', do:()=>{ S.st=Math.floor(S.mst*0.5); },
+     text:'休息之后，体力恢复了一些。'}
+  ], ()=>{
+    enterFreeRoam({ deferGreeting: true });
+    done?.();
+  }, fromRoam ? { roamDialog: true } : undefined);
+}
+function playStaminaActionLines(lines){
+  playLines(lines, ()=>{
+    afterRaisingAnimation(raisingAnimationPending, ()=>{
+      if(S.st <= 0) onStaminaExhausted();
+      else enterFreeRoam({ deferGreeting: true });
+    });
+  });
 }
 function checkAgeEvents(){
   // handled by phase scenes mostly
@@ -2139,12 +2176,12 @@ const AGE_FLOOR_V3 = {
 };
 const AGE_FLOOR_V3_KEYS = [7, 8, 9, 11, 12, 14, 15, 16];
 
-function syncStatsToAge(){
+function syncStatsToAge(opts){
   // 体力上限：初始5，每2岁+1，最多额外+10（20岁时封顶15）
   S.mst = Math.max(S.mst, 5 + Math.min(10, Math.floor(S.ageY / 2)));
   S.st = Math.min(S.st, S.mst);
   // 战斗属性一律由成长系统推导（年龄 + 等级 + 四维 + 奇遇加成），面板显示值 = 实战值；不再有年龄保底表
-  if(typeof Growth !== 'undefined'){ checkTierUp(); Growth.recompute(S); }
+  if(typeof Growth !== 'undefined'){ checkTierUp(opts); Growth.recompute(S); }
   if(S.ageY>=8){ if(S.phase==='prologue'||S.phase==='childhood') S.phase='youth'; }
   // 长大（年龄增长）时回满生命 / 魔力 / 体力；同一岁内反复同步只做上限夹取
   if(S._barsRefillAge == null || S.ageY > S._barsRefillAge){
@@ -2336,6 +2373,10 @@ function setAwaitingChoiceUI(on){
   const tb = $('text-box');
   if(tb) tb.classList.toggle('awaiting-choice', !!on);
 }
+function renderGoldCoinIcon(fallbackSVG, size, cls=''){
+  return `<img class="${cls}" src="assets/items/coin_gold.webp" width="${size}" height="${size}" alt="" style="object-fit:contain" onerror="this.nextElementSibling.style.removeProperty('display');this.remove()">` +
+    fallbackSVG.replace('<svg ', '<svg style="display:none" ');
+}
 function updateHUD(){
   syncHudChipLabels();
   syncStageChromeMode();
@@ -2344,8 +2385,18 @@ function updateHUD(){
   $('hud-name').textContent = !named ? (S.alias || '？？？') : (S.alias || '希尔维亚');
   $('hud-age').textContent = ageStr();
   $('hud-tier').textContent = tierName();
-  if($('hud-gold-val')) $('hud-gold-val').textContent = S.gold;
-  else $('hud-gold').textContent = S.gold;
+  const goldValue = $('hud-gold-val');
+  if(goldValue){
+    const goldHud = $('hud-gold');
+    if(goldHud && !goldHud.dataset.coinArt){
+      const originalIcon = goldHud.querySelector('svg');
+      if(originalIcon){
+        goldHud.dataset.coinArt = 'true';
+        originalIcon.outerHTML = renderGoldCoinIcon(originalIcon.outerHTML, 12);
+      }
+    }
+    goldValue.textContent = S.gold;
+  } else $('hud-gold').textContent = S.gold;
   $('hud-date').textContent = dateStr();
   $('hud-tod').textContent = phaseName();
   const hpP=S.mhp?S.hp/S.mhp*100:0, mpP=S.mmp?S.mp/S.mmp*100:0, stP=S.mst?S.st/S.mst*100:0;
@@ -3686,16 +3737,16 @@ function canUseExit(ex){
 }
 
 function doBabyFuss(toId, stCost){
-  if(stCost>0 && !spendST(stCost)) return;
+  if(stCost>0 && !spendST(stCost, { deferExhaustion: true })) return;
   const dest = LOCS[toId]?.name || toId;
   // 短暂被抱出去，再抱回育婴室
   const carrier = Math.random()<0.5 ? 'sophia' : 'beatrice';
   const cname = CHARS[carrier]?.short || '家人';
-  playLines([
+  playStaminaActionLines([
     {ch:carrier, speaker:cname, text: carrier==='beatrice' ? '欸——妹妹想出去？那、那姐姐抱你去看看！不能太久哦！' : '想看看外面吗？好，妈妈抱你出去一会儿。'},
     {text:`被${cname}抱出了育婴室。视野晃动，走廊的画像与窗外的光一晃而过。`, loc:toId, bg: LOCS[toId]?.bg},
     {ch:carrier, speaker:cname, text: carrier==='beatrice' ? '好了好了！看完了！姐姐胳膊酸了——回床上！' : '风有点凉。我们回去吧，小希尔维亚。'},
-    {text:'又被稳稳抱回育婴室。纱帐、熟悉的天花板。外面的世界，只好等自己会走路。', loc:'nursery', bg:LOCS.nursery?.bg, freeRoam:true}
+    {text:'又被稳稳抱回育婴室。纱帐、熟悉的天花板。外面的世界，只好等自己会走路。', loc:'nursery', bg:LOCS.nursery?.bg}
   ]);
 }
 const portraitAlphaCache = new WeakMap();
@@ -3768,6 +3819,10 @@ function syncActionBarAvailability(){
   const canTrain = trainList.length > 0;
   const canStudy = studyList.length > 0;
   const canCourse = courseList.length > 0;
+  const raisingLocked = (S.ageY || 0) < 1;
+  const raisingHub = window.RaisingHub;
+  const sheetUnavailable = !raisingLocked && raisingHub?.hasRaisingActions &&
+    !canTrain && !canStudy && !canCourse && !raisingHub.hasRaisingActions(S);
   const rested = (S.restThisSeason || 0) >= 1;
   const trainCosts = trainList.map(a => trainTierSt(a.tier));
   const studyCosts = studyList.map(a => trainTierSt(a.tier));
@@ -3775,7 +3830,6 @@ function syncActionBarAvailability(){
   const trainRange = formatStCostRange(trainCosts);
   const studyRange = formatStCostRange(studyCosts);
   const courseRange = formatStCostRange(courseCosts);
-  const ageLow = (S.ageY || 0) < 1;
   const quietBonusSt = hasSkill('quiet_mind') ? 1 : 0;
   const hasLullaby = hasSkill('lullaby');
   const restStGain = Math.floor((S.mst || 5) / 3) + quietBonusSt;
@@ -3798,7 +3852,7 @@ function syncActionBarAvailability(){
       canTrain,
       canTrain
         ? `当前地点可进行 ${trainList.length} 项修行（${trainRange}），点击展开研习手札`
-        : (ageLow ? '尚在襁褓之中，待一岁后再行修行' : '此处暂不适合修行，点击查看可前往的修行地点'),
+        : '此处暂不适合修行',
       canTrain ? trainRange : '—',
       !canTrain
     ],
@@ -3807,7 +3861,7 @@ function syncActionBarAvailability(){
       canStudy,
       canStudy
         ? `当前地点可进行 ${studyList.length} 项研读（${studyRange}），点击展开研习手札`
-        : (ageLow ? '尚在襁褓之中，待两岁后可开始读书' : '此处无书可读，点击查看可前往的书房或图书馆'),
+        : '此处无书可读',
       canStudy ? studyRange : '—',
       !canStudy
     ],
@@ -3833,6 +3887,17 @@ function syncActionBarAvailability(){
   rules.forEach(([act, ok, tip, costTxt, hideBolt])=>{
     const btn = bar.querySelector(`[data-act="${act}"]`);
     if(!btn) return;
+    if(act !== 'rest'){
+      btn.disabled = !!sheetUnavailable;
+      if(raisingLocked){
+        btn.classList.remove('is-unavailable');
+        btn.removeAttribute('aria-disabled');
+        btn.removeAttribute('data-indie-tip');
+        btn.removeAttribute('title');
+        return;
+      }
+      if(sheetUnavailable) tip = '此处暂无可安排的研习活动。';
+    }
     btn.classList.toggle('is-unavailable', !ok);
     btn.setAttribute('aria-disabled', ok ? 'false' : 'true');
     if(btn.hasAttribute('title')) btn.removeAttribute('title');
@@ -4195,7 +4260,13 @@ function enterFreeRoam(options={}){
   roamDialogActive = false;
   document.body.classList.remove('roam-dialog');
   document.body.classList.add('roam');
-  S.freeRoam=true; awaitingChoice=false; setAwaitingChoiceUI(false); show('action-bar',1); syncActionBarHeight(); updateHUD(); syncStageChromeMode(); updateLocBar(); syncActionBarAvailability(); save();
+  S.freeRoam=true;
+  if(S.st <= 0){
+    updateLocBar();
+    onStaminaExhausted();
+    return;
+  }
+  awaitingChoice=false; setAwaitingChoiceUI(false); show('action-bar',1); syncActionBarHeight(); updateHUD(); syncStageChromeMode(); updateLocBar(); syncActionBarAvailability(); save();
   if(options.restoreLoc){
     const targetBg = (LOCS[S.loc] && LOCS[S.loc].bg) || S.bg;
     if(targetBg) setBG(targetBg);
@@ -4590,7 +4661,7 @@ function talkTo(id){
     playLines([{ch:id, text:`（和${CHARS[id].short}暂时没什么新话题了。下个季度再来吧。）`, freeRoam:true}]);
     return;
   }
-  if(!spendST(1)){ return; } // 交谈消耗1体力
+  if(!spendST(1, { deferExhaustion: true })) return; // 交谈消耗1体力
   S.lastAction = 'talk';
   talked = Object.assign({}, talked, {[id]: cnt+1});
   flag('talked_today', talked);
@@ -4605,11 +4676,9 @@ function talkTo(id){
   // 小幅气质/社交成长
   if(S.stats) addStat('charm', 1);
   const lines = talkLines(id);
-  if(!lines || !lines.length){
-    playLines([{text:`（${CHARS[id].short}看了看你，什么也没说。空气有点微妙。）`, freeRoam:true}]);
-    return;
-  }
-  playLines(lines, ()=>enterFreeRoam({ deferGreeting: true }));
+  playStaminaActionLines(lines?.length ? lines : [
+    {text:`（${CHARS[id].short}看了看你，什么也没说。空气有点微妙。）`}
+  ]);
 }
 
 function talkLines(id){
@@ -4878,24 +4947,37 @@ function buildTrainResultTags(a, pre, extraBonus){
 let raisingAnimationPending = null;
 function isRaisingAnimationPending(){ return !!raisingAnimationPending; }
 
-function playRaisingAnimation(id, tier = 'medium', gains = {}){
+function getEnabledRaisingAnimationEngine(){
   const engine = typeof window !== 'undefined' && window.RaisingPixelAnim;
-  if(typeof engine?.play !== 'function') return null;
-  try { if(!engine.isEnabled()) return null; } catch(e){ return null; }
+  try { return typeof engine?.play === 'function' && engine.isEnabled() ? engine : null; }
+  catch(e){ return null; }
+}
+function raisingRestScene(loc = S.loc){
+  const place = LOCS[loc];
+  if(place?.tags?.includes('rest') && place.bg?.split(' ').includes('bg-room')) return 'bedroom';
+}
+function playRaisingAnimation(id, tier = 'medium', gains = {}, {mount, signal, scene} = {}){
+  const engine = getEnabledRaisingAnimationEngine();
+  if(!engine || signal?.aborted) return null;
   const state = S;
-  const options = { tier, age:S.ageY, gains };
+  const options = { tier, age:S.ageY, gains, mount };
+  if(scene) options.scene = scene;
 
   const play = ()=>{
-    if(S !== state) return;
-    let timer;
+    if(S !== state || signal?.aborted) return;
+    let timer, stop;
     const skip = ()=>{ try { engine.skip(); } catch(e){} };
     try {
-      return Promise.race([
-        engine.play(id, options),
-        new Promise(resolve=>{
-          timer = setTimeout(()=>{ skip(); resolve(); }, 4000);
-        })
-      ]).catch(skip).finally(()=>clearTimeout(timer));
+      const playback = engine.play(id, options);
+      const deadline = new Promise(resolve=>{
+        stop = ()=>{ skip(); resolve(); };
+        timer = setTimeout(stop, 4000);
+        signal?.addEventListener('abort', stop, { once:true });
+      });
+      return Promise.race([playback, deadline]).catch(skip).finally(()=>{
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', stop);
+      });
     } catch(e){
       skip();
     }
@@ -4908,6 +4990,58 @@ function playRaisingAnimation(id, tier = 'medium', gains = {}){
     if(raisingAnimationPending === animation) raisingAnimationPending = null;
   });
   return animation;
+}
+
+function playRaisingAnimationSequence(clips, cancelSignal){
+  if(!clips.length || cancelSignal?.aborted || !getEnabledRaisingAnimationEngine()) return null;
+  const state = S;
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const skipAll = ()=>controller.abort();
+  const mount = document.createElement('div');
+  const allButton = document.createElement('button');
+  allButton.type = 'button';
+  allButton.className = 'raising-anim-skip';
+  allButton.textContent = '全部跳过';
+  allButton.onclick = event=>{
+    event.stopPropagation();
+    skipAll();
+  };
+  const observer = new MutationObserver(()=>{
+    const footer = mount.querySelector('.raising-anim-footer');
+    if(footer && !footer.contains(allButton)) footer.append(allButton);
+  });
+  function onKey(event){
+    if(event.key === 'Tab' && mount.contains(allButton)){
+      const singleButton = mount.querySelector('.raising-anim-skip');
+      (document.activeElement === allButton ? singleButton : allButton).focus({preventScroll:true});
+    } else if(event.target === allButton && (event.key === 'Enter' || event.code === 'Space' || event.key === ' ')){
+      skipAll();
+    } else {
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  document.body.append(mount);
+  observer.observe(mount, {childList:true, subtree:true});
+  window.addEventListener('keydown', onKey, true);
+  cancelSignal?.addEventListener('abort', skipAll, {once:true});
+  return (async ()=>{
+    try {
+      for(const {id, tier, gains, scene} of clips){
+        if(signal.aborted || S !== state) break;
+        const animation = playRaisingAnimation(id, tier, gains, {mount, signal, scene});
+        if(animation) await animation;
+      }
+    } finally {
+      cancelSignal?.removeEventListener('abort', skipAll);
+      window.removeEventListener('keydown', onKey, true);
+      observer.disconnect();
+      mount.remove();
+    }
+  })();
 }
 
 function afterRaisingAnimation(animation, done){
@@ -4946,7 +5080,6 @@ function runTrainAction(id){
   const a = TRAIN_ACTIONS[id]; if(!a) return;
   const stCost = trainTierSt(a.tier);
   if(!spendST(stCost, { deferExhaustion: true })) return;
-  const exhausted = S.st <= 0;
   S.lastAction = a.cat === 'mind' ? 'study' : 'train';
   const lines = [{text:a.desc}];
   // 魔力初感（与原著一致：3 岁后首次修行魔力时觉醒）
@@ -4964,7 +5097,6 @@ function runTrainAction(id){
   if(a.id==='read' && S.loc==='library' && whoIsHere().includes('noelle')) know('noelle', 2);
   const r = applyTrainAction(a);
   return afterRaisingAnimation(r.animation, ()=>{
-    if(exhausted) onStaminaExhausted();
     if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.showRaisingResultToast === 'function'){
       const iconByCat = { magic: 'crystal', body: 'sword', mind: 'book', social: 'ribbon' };
       try {
@@ -4977,8 +5109,7 @@ function runTrainAction(id){
         });
       } catch(e){}
     }
-    lines[lines.length - 1].freeRoam = true;
-    playLines(lines);
+    playStaminaActionLines(lines);
   });
 }
 function openTrainMenu(cats, emptyText, prompt){
@@ -4995,7 +5126,7 @@ function openTrainMenu(cats, emptyText, prompt){
   choices.push({text:'取消', do:()=>enterFreeRoam({ deferGreeting: true })});
   playLines([{text:prompt || '要进行哪一项研习？', choices}]);
 }
-function courseProgress(id, exp, animation){
+function courseProgress(id, exp, notify = show=>show()){
   if(!S.courses) S.courses = {};
   const c = COURSES[id]; if(!c) return;
   const raw = S.courses[id];
@@ -5008,15 +5139,15 @@ function courseProgress(id, exp, animation){
     st.lv++;
     leveled = true;
     const level = st.lv;
-    afterRaisingAnimation(animation, ()=>toast(`课程进阶：${c.name} Lv.${level}`));
+    notify(()=>toast(`课程进阶：${c.name} Lv.${level}`));
     if(c.skill && st.lv >= (c.skillAt||3) && !hasSkill(c.skill.id) && !(S.skillsLearned||[]).includes(c.skill.id)){
       addSkill(c.skill.id);
       S.skillsLearned = S.skillsLearned || [];
       S.skillsLearned.push(c.skill.id);
-      afterRaisingAnimation(animation, ()=>sysPopup('学会技能', `「${c.skill.name}」<br>${c.skill.desc}`));
+      notify(()=>sysPopup('学会技能', `「${c.skill.name}」<br>${c.skill.desc}`));
     }
   }
-  if(leveled) afterRaisingAnimation(animation, ()=>sfx('level'));
+  if(leveled) notify(()=>sfx('level'));
   S.courses[id] = st;
 }
 function availableCourses(){
@@ -5072,13 +5203,11 @@ function takeCourse(id){
   const a = courseAction(c);
   const stCost = trainTierSt(a.tier);
   if(!spendST(stCost, { deferExhaustion: true })) return;
-  const exhausted = S.st <= 0;
   S.lastAction = 'course';
   const beforeLv = (S.courses && S.courses[id] && S.courses[id].lv) || 0;
   const r = applyTrainAction(a, 1.2);
-  courseProgress(id, 5 + Math.floor(statInt(S.stats.mind)/20), r.animation);
+  courseProgress(id, 5 + Math.floor(statInt(S.stats.mind)/20), show=>afterRaisingAnimation(r.animation, show));
   return afterRaisingAnimation(r.animation, ()=>{
-    if(exhausted) onStaminaExhausted();
     const cState = (S.courses && S.courses[id]) || { lv: 0, exp: 0 };
     const lv = cState.lv || 0;
     const need = 10 + lv * 5;
@@ -5097,11 +5226,11 @@ function takeCourse(id){
     const teacherCharId = courseTeacherCharId(c.teacher);
     const lines = [];
     if(teacherCharId){
-      lines.push({ch:teacherCharId, speaker:c.teacher, text:`「${c.name}」——${c.desc}`, freeRoam:true});
+      lines.push({ch:teacherCharId, speaker:c.teacher, text:`「${c.name}」——${c.desc}`});
     } else {
-      lines.push({text:`在${c.teacher}的研习中反复揣摩「${c.name}」：${c.desc}`, freeRoam:true});
+      lines.push({text:`在${c.teacher}的研习中反复揣摩「${c.name}」：${c.desc}`});
     }
-    playLines(lines);
+    playStaminaActionLines(lines);
     updateHUD();
   });
 }
@@ -5118,7 +5247,7 @@ function doTrain(){
   }
   if(S.sickUntil > S.dayCount){
     playLines([{text:'你还在生病状态中，是否继续修行？', choices:[
-      {text:'继续修行', do:()=>{ if(!spendST(3)) return; S.lastAction = 'train'; triggerSickPlot(); }},
+      {text:'继续修行', do:()=>{ if(!spendST(3, { deferExhaustion: true })) return; S.lastAction = 'train'; triggerSickPlot(); }},
       {text:'取消', do:()=>enterFreeRoam({ deferGreeting: true })}
     ]}]);
     return;
@@ -5130,10 +5259,10 @@ function triggerSickPlot(){
   S.sickUntil = (S.dayCount || 0) + 365; // one year
   S.mst = Math.max(3, (S.mst||5) - 1);
   S.st = Math.min(S.st, S.mst);
-  playLines([
+  playStaminaActionLines([
     {text:'你强行继续修行，魔力逆流，身体出现异常。'},
     {text:'一年内体力上限减少1点。', do:()=>{ S.st = Math.min(S.st, S.mst); }},
-    {text:'这一年里，还是得多加休养才行。', freeRoam:true}
+    {text:'这一年里，还是得多加休养才行。'}
   ]);
 }
 
@@ -5152,7 +5281,7 @@ function doRest(){
     sfx('bad');
     return;
   }
-  const isBed = LOCS[S.loc]?.tags?.includes('rest') || S.loc==='nursery'||S.loc==='dorm'||S.loc==='jikan' || S.loc==='ownroom';
+  const scene = raisingRestScene();
   S.restThisSeason = 1;
   S.lastAction = 'rest';
   const quietBonusSt = hasSkill('quiet_mind') ? 1 : 0;
@@ -5164,7 +5293,7 @@ function doRest(){
   if(hasLullaby) restTags.push({ tone: 'bonus', label: '摇篮曲 · 魔力与心境增益' });
   const lines = [
     {
-      text: isBed ? '躺到床上，拉紧薄被闭上了眼睛。片刻小憩过后，疲意悄然退去。' : '找了个安静角落靠坐下来，闭目养神片刻，气息重新平稳了下来。',
+      text: scene ? '躺到床上，拉紧薄被闭上了眼睛。片刻小憩过后，疲意悄然退去。' : '找了个安静角落靠坐下来，闭目养神片刻，气息重新平稳了下来。',
       do:()=>{
         const bonus = hasSkill('quiet_mind') ? 10 : 0;
         const lullabyMp = hasLullaby ? Math.max(1, Math.round((S.mmp || 0) * 0.1)) : 0;
@@ -5201,17 +5330,14 @@ function doRest(){
       freeRoam:true
     }
   ];
-  return afterRaisingAnimation(playRaisingAnimation('rest'), ()=>{
-    spendST(0);
-    playLines(lines);
-  });
+  return afterRaisingAnimation(playRaisingAnimation('rest', undefined, undefined, {scene}), ()=>playLines(lines));
 }
 
 function doNextTime(){
-  // default: open season menu via override
-  advanceSeason(1);
-  if(checkStoryGates()) return;
-  playLines([{text:`时间来到 ${dateStr()}。`, freeRoam:true}]);
+  return afterRaisingAnimation(advanceSeason(1), ()=>{
+    if(checkStoryGates()) return;
+    playLines([{text:`时间来到 ${dateStr()}。`, freeRoam:true}]);
+  });
 }
 
 function maybeDreamDuel(){
@@ -8529,6 +8655,11 @@ function continueGame(){
   syncRaisingHubSafe();
   // 先恢复被刷新中断的剧情；旧存档则重新检查并补播已到期剧情。
   if(resumePendingStories()) return;
+  if(S.st <= 0){
+    updateLocBar();
+    onStaminaExhausted();
+    return;
+  }
   if(checkStoryGates()) return;
   if(S.freeRoam) enterFreeRoam({ restoreLoc: true, deferGreeting: true });
   else {
@@ -8720,22 +8851,25 @@ $('btn-codex-close').onclick=()=>{ show('codex',0); sfx('modal_close'); };
 
 // 自由探索底部按钮直接推进季度，不再弹出二次选择或换季提示对话框
 doNextTime = function(){
-  /* direct season advance -> showSeasonFlavor */
+  if(isRaisingAnimationPending()) return;
+  const growth = { growthEvents: new Set(), growthFeedback: [] };
   do {
-    advanceSeason(1);
+    advanceSeason(1, growth);
   } while(S.ageY < 1);
-  enterFreeRoam({deferGreeting:true});
-  // 无论本季度是否有剧情，风物提示都要显示；有剧情时延后到全部剧情结束。
-  S.seasonFlavorPending=true;
-  save();
-  if(checkStoryGates()) return;
-  S.seasonFlavorPending=false;
-  showSeasonFlavor(()=>{
+  return afterRaisingAnimation(playSeasonGrowth(growth), ()=>{
+    enterFreeRoam({deferGreeting:true});
+    // 有剧情时，等剧情结束再显示本季度风物。
+    S.seasonFlavorPending=true;
+    save();
+    if(checkStoryGates()) return;
+    S.seasonFlavorPending=false;
+    showSeasonFlavor(()=>{
+      updateHUD();
+      renderHotspots();
+    });
     updateHUD();
     renderHotspots();
   });
-  updateHUD();
-  renderHotspots();
 };
 
 

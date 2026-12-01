@@ -17,4 +17,15 @@
   g.RAISING_PROPS["hare_1"] = { file: "hare_1.png", w: 26, h: 20, anchor: [13, 20] };
   g.RAISING_PROPS["hare_2"] = { file: "hare_2.png", w: 26, h: 20, anchor: [13, 20] };
   g.RAISING_PROPS["step_mark"] = { file: "step_mark.png", w: 20, h: 7, anchor: [10, 3] };
+  g.RAISING_PROPS["family_claude"] = { file: "family_claude.png", w: 51, h: 128, anchor: [23, 128] };
+  g.RAISING_PROPS["family_sophia"] = { file: "family_sophia.png", w: 76, h: 120, anchor: [41, 120] };
+  g.RAISING_PROPS["family_beatrice_child"] = { file: "family_beatrice_child.png", w: 39, h: 74, anchor: [18, 74] };
+  g.RAISING_PROPS["family_beatrice_young"] = { file: "family_beatrice_young.png", w: 50, h: 104, anchor: [23, 104] };
+  g.RAISING_PROPS["family_alice_child"] = { file: "family_alice_child.png", w: 35, h: 64, anchor: [16, 64] };
+  g.RAISING_PROPS["family_alice_young"] = { file: "family_alice_young.png", w: 45, h: 94, anchor: [20, 94] };
+  g.RAISING_PROPS["bed"] = { file: "bed.png", w: 124, h: 52, anchor: [62, 52], top: 30 };
+  g.RAISING_PROPS["bed_quilt"] = { file: "bed_quilt.png", w: 124, h: 52, anchor: [62, 52], overlay: true };
+  g.RAISING_PROPS["sleep_toddler"] = { file: "sleep_toddler.png", w: 124, h: 52, anchor: [62, 52], top: 30 };
+  g.RAISING_PROPS["sleep_child"] = { file: "sleep_child.png", w: 124, h: 52, anchor: [62, 52], top: 30 };
+  g.RAISING_PROPS["sleep_academy"] = { file: "sleep_academy.png", w: 124, h: 52, anchor: [62, 52], top: 30 };
 })(window);

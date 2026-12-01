@@ -1461,7 +1461,7 @@
       dateStr: formatDateSafe(st),
       phase: st.phase || 'prologue',
       stats: Object.assign({ body: 5, mind: 15, mana: 10, charm: 8 }, st.stats || {}),
-      gold: Number(st.gold || 0),
+      money: root.WalletEconomy.total(),
       lv: Number(st.lv || 1),
       leisure: Number(st.leisure || 75),
       love: Object.assign({}, st.love || {}),
@@ -1699,7 +1699,7 @@
         desc: c.desc,
         stCost: plannerTierSt(ca.tier),
         stGain: 0,
-        goldDelta: 0,
+        moneyDelta: 0,
         leisureDelta: Number(ca.leisure) || 0,
         trainAction: ca,
         trainBonus: 1.2,
@@ -1728,7 +1728,7 @@
         desc: a.desc || '',
         stCost: plannerTierSt(a.tier),
         stGain: 0,
-        goldDelta: 0,
+        moneyDelta: 0,
         leisureDelta: Number(a.leisure) || 0,
         trainAction: a,
         trainBonus: 1,
@@ -1745,7 +1745,7 @@
       desc: '烹一壶清茶配些许点心，让紧绷的思绪彻底舒展放松。',
       stCost: 0,
       stGain: 2,
-      goldDelta: 0,
+      moneyDelta: 0,
       leisureDelta: 18,
       statDelta: {},
       mpGain: 15,
@@ -1771,7 +1771,7 @@
         desc: '抽一段悠闲时光与' + cm.short + '散步叙旧，增进默契与了解。',
         stCost: 1,
         stGain: 0,
-        goldDelta: 0,
+        moneyDelta: 0,
         leisureDelta: 6,
         statDelta: { charm: 1 },
         loveChar: cid,
@@ -1797,10 +1797,10 @@
         cat: 'errand',
         name: '公会魔核核验',
         sub: '澄岚支部委托',
-        desc: '协助玛莎核验北林上交的魔核切口与品相，结算悬赏金币。',
+        desc: '协助玛莎核验北林上交的魔核切口与品相，结算悬赏报酬。',
         stCost: 2,
         stGain: 0,
-        goldDelta: 22,
+        moneyDelta: root.WalletEconomy.legacy(22),
         leisureDelta: -6,
         statDelta: { body: 1 },
         icon: 'coin'
@@ -1814,7 +1814,7 @@
       desc: '替北境药箱内沿覆上均匀薄冰保鲜草药，稳赚一笔路费。',
       stCost: 2,
       stGain: 0,
-      goldDelta: 26,
+      moneyDelta: root.WalletEconomy.legacy(26),
       leisureDelta: -7,
       statDelta: { mana: 1 },
       icon: 'coin'
@@ -1893,7 +1893,7 @@
     var minStNeeded = 0;
     var curVirtualSt = Number((st && st.st) || 0);
     var mst = Number((st && st.mst) || 5);
-    var gold = 0;
+    var money = 0;
     var leisure = 0;
     var stats = { body: 0, mind: 0, mana: 0, charm: 0 };
     var dimTiers = {};
@@ -1912,7 +1912,7 @@
         curVirtualSt = Math.min(mst, curVirtualSt + act.stGain);
         netSt -= act.stGain;
       }
-      gold += act.goldDelta || 0;
+      money += act.moneyDelta || 0;
       leisure += act.leisureDelta || 0;
       Object.keys(act.statDelta || {}).forEach(function (k) {
         stats[k] = (stats[k] || 0) + (act.statDelta[k] || 0);
@@ -1942,7 +1942,7 @@
       netSt: netSt,
       stShortfall: minStNeeded,
       feasible: filled > 0 && minStNeeded === 0,
-      gold: gold,
+      money: money,
       leisure: leisure,
       nextLeisure: clampNum(((st && st.leisure) || 75) + leisure, 0, 100),
       stats: stats,
@@ -2021,7 +2021,7 @@
                   '<div class="rh-slot-name">' + ico(act.icon) + '<span>' + escapeHtml(act.name) + '</span></div>' +
                   '<div class="rh-slot-meta">' +
                     (act.stCost > 0 ? '<span class="rh-tag-st">体力 -' + act.stCost + '</span>' : (act.stGain > 0 ? '<span class="rh-tag-ok">体力 +' + act.stGain + '</span>' : '')) +
-                    (act.goldDelta > 0 ? '<span class="rh-tag-coin">金币 +' + act.goldDelta + '</span>' : '') +
+                    (act.moneyDelta > 0 ? '<span class="rh-tag-coin">报酬 +' + root.WalletEconomy.format(act.moneyDelta) + '</span>' : '') +
                     '<span class="rh-tag-mood">悠闲 ' + (act.leisureDelta >= 0 ? '+' : '') + act.leisureDelta + '</span>' +
                   '</div>' +
                 '</div>'
@@ -2090,7 +2090,7 @@
             '<div class="rh-act-tags">' +
               statTags +
               factorsHtml +
-              (a.goldDelta > 0 ? '<span class="rh-mini-tag coin">金币 +' + a.goldDelta + '</span>' : '') +
+              (a.moneyDelta > 0 ? '<span class="rh-mini-tag coin">报酬 +' + root.WalletEconomy.format(a.moneyDelta) + '</span>' : '') +
               leisureTag +
             '</div>' +
           '</button>'
@@ -2131,7 +2131,7 @@
               '<div class="rh-plan-preview' + (prev.stShortfall > 0 ? ' is-warn' : '') + '">' +
                 '<div class="rh-prev-item">' + ico('stamina') + '<span>可用体力 <b>' + st.st + '/' + st.mst + '</b>' + (prev.stShortfall > 0 ? ('（尚缺 ' + prev.stShortfall + ' 点，请调入茶歇闲憩）') : (' · 净耗 ' + prev.netSt)) + '</span></div>' +
                 '<div class="rh-prev-item" data-indie-tip="' + escapeHtml(moodEff.tip) + '">' + ico('spark') + '<span>悠闲度 <b>' + st.leisure + ' → ' + prev.nextLeisure + '</b><em class="rh-eff-inline is-' + moodEff.tone + '">' + escapeHtml(moodEff.label + ' · ' + moodEff.shortBadge) + '</em></span></div>' +
-                (prev.gold > 0 ? '<div class="rh-prev-item">' + ico('coin') + '<span>预计金币 <b>+' + prev.gold + '</b></span></div>' : '') +
+                (prev.money > 0 ? '<div class="rh-prev-item">' + ico('coin') + '<span>预计报酬 <b>+' + root.WalletEconomy.format(prev.money) + '</b></span></div>' : '') +
                 (statPreviewParts.length ? '<div class="rh-prev-item">' + ico('crystal') + '<span>四维增益 <b>' + escapeHtml(statPreviewParts.join(' · ')) + '</b></span></div>' : '') +
               '</div>' +
             '</div>' +
@@ -2270,9 +2270,9 @@
       report.statDeltas[k] = round1((report.statDeltas[k] || 0) + got);
     });
 
-    if (act.goldDelta) {
-      st.gold = Math.max(0, (st.gold || 0) + act.goldDelta);
-      report.goldDelta += act.goldDelta;
+    if (act.moneyDelta) {
+      root.WalletEconomy.earn(act.moneyDelta, act.id);
+      report.moneyDelta += act.moneyDelta;
     }
 
     report.leisureDelta += ((st.leisure != null ? st.leisure : 75) - prevL);
@@ -2322,7 +2322,7 @@
 
   function runErrand(st, act) {
     if (st !== getS() || !canTakeErrands(st) || st.st < act.stCost || root.isRaisingAnimationPending()) return;
-    var report = { statDeltas: {}, goldDelta: 0, leisureDelta: 0, steps: [] };
+    var report = { statDeltas: {}, moneyDelta: 0, leisureDelta: 0, steps: [] };
     var gains = executeSingleScheduledActivity(st, act, report);
     st.lastAction = 'errand';
     updateHudSafe();
@@ -2339,7 +2339,7 @@
         stDelta: -act.stCost,
         applied: applied,
         tags: [
-          { tone: 'pos', label: '金币 +' + report.goldDelta },
+          { tone: 'pos', label: '报酬 +' + root.WalletEconomy.format(report.moneyDelta) },
           { tone: 'flat', label: '悠闲 ' + report.leisureDelta }
         ]
       });
@@ -2423,7 +2423,7 @@
       dateStr: formatDateSafe(st),
       phaseName: formatPhaseSafe(st),
       statDeltas: { body: 0, mind: 0, mana: 0, charm: 0 },
-      goldDelta: 0,
+      moneyDelta: 0,
       leisureDelta: 0,
       lvDelta: 0,
       courseUps: [],
@@ -2448,7 +2448,7 @@
     report.lvDelta = Math.max(0, (st.lv || 1) - beforeLv);
     report.statsAfter = Object.assign({ body: 5, mind: 15, mana: 10, charm: 8 }, st.stats || {});
     report.leisureAfter = st.leisure;
-    report.goldAfter = st.gold;
+    report.moneyAfter = root.WalletEconomy.total();
 
     var diary = pickSeasonalDiaryEntry(st);
     report.diaryText = diary.text;
@@ -2507,9 +2507,13 @@
     }
     ov.classList.add('overlay', 'rh-overlay');
 
+    var wallet = root.WalletEconomy;
     var data = sampleData;
     if (!data) {
       var led = st.seasonLedger || snapshotSeasonLedger(st);
+      var balance = wallet.total();
+      // 旧档的季度快照仍以旧点数保存。
+      var openingBalance = led.money ?? wallet.legacy(led.gold || 0);
       var statD = {};
       ['body', 'mind', 'mana', 'charm'].forEach(function (k) {
         statD[k] = round1(((st.stats && st.stats[k]) || 0) - ((led && led.stats && led.stats[k]) || 0));
@@ -2520,8 +2524,8 @@
         phaseName: formatPhaseSafe(st),
         statDeltas: statD,
         statsAfter: Object.assign({ body: 5, mind: 15, mana: 10, charm: 8 }, st.stats || {}),
-        goldDelta: (st.gold || 0) - ((led && led.gold) || 0),
-        goldAfter: st.gold || 0,
+        moneyDelta: balance - openingBalance,
+        moneyAfter: balance,
         leisureDelta: (st.leisure || 75) - ((led && led.leisure) || 75),
         leisureAfter: st.leisure || 75,
         lvDelta: Math.max(0, (st.lv || 1) - ((led && led.lv) || 1)),
@@ -2614,7 +2618,7 @@
             '<div class="rh-rep-summary">' +
               '<div class="rh-rep-stamps">' +
                 '<span class="rh-mood-stamp mood-' + mood.key + '">' + ico('spark') + '<span>心境 · ' + mood.label + '（' + mood.score + '）</span></span>' +
-                '<span class="rh-meta-stamp">' + ico('coin') + '<span>金币 ' + (data.goldAfter != null ? data.goldAfter : (st.gold || 0)) + (data.goldDelta ? (' (' + (data.goldDelta > 0 ? '+' : '') + data.goldDelta + ')') : '') + '</span></span>' +
+                '<span class="rh-meta-stamp">' + ico('coin') + '<span>余额 ' + wallet.format(data.moneyAfter ?? wallet.total()) + (data.moneyDelta ? (' (' + (data.moneyDelta > 0 ? '+' : '') + wallet.format(data.moneyDelta) + ')') : '') + '</span></span>' +
                 (data.lvDelta > 0 ? '<span class="rh-meta-stamp pos">等级 +' + data.lvDelta + '</span>' : '') +
               '</div>' +
               stepsHtml +
@@ -2856,7 +2860,7 @@
               '<div class="rh-do-main">' +
                 '<div class="rh-do-head"><strong>' + escapeHtml(act.name) + '</strong><span class="rh-do-teacher">' + escapeHtml(act.sub) + '</span></div>' +
                 '<p class="rh-do-desc">' + escapeHtml(act.desc) + '</p>' +
-                '<div class="rh-do-meta"><span class="rh-dim-focus">金币 +' + act.goldDelta + '</span></div>' +
+                '<div class="rh-do-meta"><span class="rh-dim-focus">报酬 +' + root.WalletEconomy.format(act.moneyDelta) + '</span></div>' +
               '</div>' +
               '<div class="rh-do-cost">' +
                 (lacksSt ? '<span class="rh-cost-st is-lack">体力不足</span>' : '<span class="rh-cost-st">' + ico('stamina') + '<span>-' + act.stCost + '</span></span>') +
@@ -2879,7 +2883,7 @@
             : '';
           var factorsHtml = renderFactorsHTML(getActionExplicitFactors(st, a.id, a, 1));
           var fieldHtml = a.id === 'field'
-            ? '<span class="rh-factor-tag is-extra" data-indie-tip="演练同时清剿魔物，额外获得实战经验与金币">附带实战经验与金币</span>'
+            ? '<span class="rh-factor-tag is-extra" data-indie-tip="演练同时清剿魔物，额外获得实战经验与报酬">附带实战经验与报酬</span>'
             : '';
           var leisureVal = Number(a.leisure) || 0;
           var leisureHtml = leisureVal > 0
@@ -3124,11 +3128,12 @@
   /* =========================================================================
      四、Pillar 4：温馨小铺 (#shop-overlay)、九人赠礼与火漆信匣 (#mailbox-overlay)
      ========================================================================= */
+  // price 单位为铜。先按旧价每点 10 铜换算，再用设计稿第 5 节的品类价位校准。
   var COZY_SHOP_CATALOG = [
     {
       id: 'shop_caramel_cookie',
       name: '焦糖黄油曲奇',
-      price: 4,
+      price: 3, // 单份手工点心，参照《微服出行》酥皮点心 3 铜。
       tag: '茶点',
       icon: 'cookie',
       phases: ['prologue', 'childhood', 'youth', 'academy', 'journey', 'finale'],
@@ -3139,7 +3144,7 @@
     {
       id: 'shop_mint_tea',
       name: '冰镇薄荷叶茶',
-      price: 6,
+      price: 5, // 单包饮品，参照学院食堂提拉米苏每份 5 铜。
       tag: '饮品',
       icon: 'tea',
       phases: ['prologue', 'childhood', 'youth', 'academy', 'journey', 'finale'],
@@ -3150,7 +3155,7 @@
     {
       id: 'shop_honey_pancake',
       name: '蜂蜜松饼礼盒',
-      price: 7,
+      price: 20, // 成盒茶点，按茶点类上沿 2 银。
       tag: '茶点',
       icon: 'cookie',
       phases: ['prologue', 'childhood', 'youth', 'academy'],
@@ -3161,7 +3166,7 @@
     {
       id: 'shop_osmanthus_cake',
       name: '澄岚桂花米糕',
-      price: 8,
+      price: 5, // 单份现蒸地方点心，参照学院食堂点心 5 铜。
       tag: '风物',
       icon: 'cookie',
       phases: ['journey', 'finale'],
@@ -3172,7 +3177,7 @@
     {
       id: 'shop_parchment_journal',
       name: '羊皮抄录本',
-      price: 10,
+      price: 100, // 厚页手账属书与文具（3–25 银），保留旧价换算。
       tag: '文具',
       icon: 'book',
       phases: ['prologue', 'childhood', 'youth', 'academy', 'journey', 'finale'],
@@ -3183,7 +3188,7 @@
     {
       id: 'shop_ice_bookmark',
       name: '雪晶雕花书签',
-      price: 12,
+      price: 30, // 雕花金属小饰，略高于原著 2 银的青金石银链。
       tag: '饰物',
       icon: 'crystal',
       phases: ['childhood', 'youth', 'academy', 'journey', 'finale'],
@@ -3194,7 +3199,7 @@
     {
       id: 'shop_sword_tassel_oil',
       name: '乌木护刃清油',
-      price: 12,
+      price: 30, // 专用刀剑养护耗材，按旅途补给上沿 3 银。
       tag: '养护',
       icon: 'blade',
       phases: ['youth', 'academy', 'journey', 'finale'],
@@ -3205,7 +3210,7 @@
     {
       id: 'shop_polar_lily_dried',
       name: '北极铃兰干花',
-      price: 14,
+      price: 140, // 带玻璃夹片、寒气封存的花礼，旧价换算接近 1 金 5 银的礼盒档。
       tag: '花礼',
       icon: 'flower',
       phases: ['academy', 'journey', 'finale'],
@@ -3216,7 +3221,7 @@
     {
       id: 'shop_frost_cedar_sachet',
       name: '霜杉干叶香囊',
-      price: 14,
+      price: 30, // 普通细麻手作香囊，按购买力示例的 3 银小礼。
       tag: '香礼',
       icon: 'flower',
       phases: ['prologue', 'childhood', 'youth', 'academy', 'journey', 'finale'],
@@ -3227,7 +3232,7 @@
     {
       id: 'shop_silver_moon_clip',
       name: '银月蓝晶发夹',
-      price: 15,
+      price: 25, // 银枝镶小晶石，参照原著 2 银的青金石银链并计入发夹工艺。
       tag: '饰物',
       icon: 'crystal',
       phases: ['childhood', 'youth', 'academy', 'journey', 'finale'],
@@ -3238,7 +3243,7 @@
     {
       id: 'shop_magic_theory_notes',
       name: '梅林阻率批注集',
-      price: 16,
+      price: 160, // 高阶勘误抄本居原著 5 银基础教材与 25 银专书之间，保留旧价换算。
       tag: '典籍',
       icon: 'book',
       phases: ['academy', 'journey', 'finale'],
@@ -3249,7 +3254,7 @@
     {
       id: 'shop_warming_frost_stone',
       name: '温霜护手怀石',
-      price: 18,
+      price: 180, // 持续发热的工艺暖石，按普通魔法材料档（5 银–3 金）保留旧价换算。
       tag: '奇物',
       icon: 'crystal',
       phases: ['academy', 'journey', 'finale'],
@@ -3432,32 +3437,64 @@
     });
   }
 
+  function changeCozyBagCount(st, itemId, delta) {
+    var count = (Number(st.cozyBag[itemId]) || 0) + delta;
+    if (count > 0) st.cozyBag[itemId] = count;
+    else delete st.cozyBag[itemId];
+    if (st === getS() && typeof document !== 'undefined') {
+      document.dispatchEvent(new CustomEvent('wallet:change'));
+    }
+    return count;
+  }
+
   function buyCozyItem(itemId, targetS) {
     var st = ensureRaisingState(targetS);
     var item = getShopItem(itemId);
-    if (!st || !item) return { ok: false, reason: 'invalid' };
+    if (!st || st !== getS() || !item) return { ok: false, reason: 'invalid' };
     var venue = getShopVenueAtLoc(st.loc, st);
     if (!venue || !Array.isArray(venue.items) || venue.items.indexOf(item.id) === -1) {
       sfxSafe('bad');
       toastSafe(venue ? (venue.name + '并未陈列「' + item.name + '」') : '此处并无集市货摊，请前往各地商铺选购');
       return { ok: false, reason: 'not_sold_here' };
     }
+    var wallet = root.WalletEconomy;
     var price = getShopPrice(item, st);
-    if ((st.gold || 0) < price) {
+    var priceText = wallet.format(price);
+    var unlocked = wallet.isBackpackUnlocked();
+    var full = unlocked && !wallet.hasRoom();
+    var canSendHome = wallet.beforeTurnpoint();
+    if (full && !canSendHome) {
       sfxSafe('bad');
-      toastSafe('金币不足，需要 ' + price + ' 枚金币');
+      toastSafe('背包已满，请先腾出一格再购买');
+      return { ok: false, reason: 'bag_full', price: price };
+    }
+    var walletBefore = wallet.walletCopper();
+    if (!wallet.pay(price, item.id)) {
+      sfxSafe('bad');
+      toastSafe('余额不足，需要 ' + priceText);
       return { ok: false, reason: 'no_gold', price: price };
     }
-    st.gold -= price;
-    st.cozyBag[item.id] = (st.cozyBag[item.id] || 0) + 1;
+    var change = wallet.walletCopper() - Math.max(0, walletBefore - price);
+    var sentHome = canSendHome && (!unlocked || full);
+    var delivery = '';
+    var count = st.cozyBag[item.id] || 0;
+    if (sentHome) {
+      wallet.sendHome(item.id);
+      delivery = (full ? '背包已满，' : '') + (st.phase === 'academy' ? '已送回宿舍' : '已送回府邸');
+    } else {
+      count = changeCozyBagCount(st, item.id, 1);
+    }
     syncDeskCharms(st);
-    recordSeasonAction('于' + venue.shortBadge + '购入「' + item.name + '」', '花费 ' + price + ' 金币', st);
+    var purchaseDetails = ['花费 ' + priceText];
+    if (change > 0) purchaseDetails.push('找零 ' + wallet.format(change));
+    if (delivery) purchaseDetails.push(delivery);
+    recordSeasonAction('于' + venue.shortBadge + '购入「' + item.name + '」', purchaseDetails.join(' · '), st);
     saveSafe();
     updateHudSafe();
     syncSylviaHub(st);
     sfxSafe('ok');
-    toastSafe('已于' + venue.shortBadge + '购入「' + item.name + '」');
-    return { ok: true, item: item, price: price, count: st.cozyBag[item.id], venue: venue.id };
+    toastSafe('已于' + venue.shortBadge + '购入「' + item.name + '」 · ' + purchaseDetails.join(' · '));
+    return { ok: true, item: item, price: price, count: count, venue: venue.id, sentHome: sentHome };
   }
 
   function useCozyItem(itemId, targetS) {
@@ -3467,8 +3504,7 @@
     if (!((st.cozyBag[item.id] || 0) > 0)) {
       return { ok: false, reason: 'empty' };
     }
-    st.cozyBag[item.id] -= 1;
-    if (st.cozyBag[item.id] <= 0) delete st.cozyBag[item.id];
+    changeCozyBagCount(st, item.id, -1);
 
     var ef = item.selfEffect || {};
     if (ef.st) st.st = clampNum((st.st || 0) + ef.st, 0, st.mst || 5);
@@ -3508,8 +3544,7 @@
       return { ok: false, reason: 'already_gifted' };
     }
 
-    st.cozyBag[item.id] -= 1;
-    if (st.cozyBag[item.id] <= 0) delete st.cozyBag[item.id];
+    changeCozyBagCount(st, item.id, -1);
     st.giftedSeason[sk][charId] = true;
 
     var isAinoFrontline = charId === 'aino' && (st.loc === 'ice_canyon' || flagSafe('ch_distant_wind_1', st) || st.phase === 'journey' || st.phase === 'finale');
@@ -3613,6 +3648,7 @@
       if (hasVenue) ov.setAttribute('data-shop-venue', venue.id);
       else ov.removeAttribute('data-shop-venue');
 
+      var wallet = root.WalletEconomy;
       var discountOn = ((st.stats && st.stats.charm) || 0) >= 50;
       var stock = hasVenue ? getAvailableShopItems(st, venue.id) : [];
       var giftChars = getGiftableChars(st);
@@ -3631,7 +3667,7 @@
         var cards = stock.map(function (it) {
           var price = getShopPrice(it, st);
           var owned = (st.cozyBag && st.cozyBag[it.id]) || 0;
-          var canAfford = (st.gold || 0) >= price;
+          var canAfford = wallet.canAfford(price);
           var hasArt = hasRaisingItemArt(it.id);
           var isSpec = venueSpecs.indexOf(it.id) !== -1;
           return (
@@ -3648,7 +3684,7 @@
               '<p class="rh-sc-desc">' + escapeHtml(it.desc) + '</p>' +
               '<div class="rh-sc-eff">' + escapeHtml(it.effectDesc) + '</div>' +
               '<div class="rh-sc-foot">' +
-                '<span class="rh-sc-price">' + ico('coin') + '<b>' + price + '</b>' + (discountOn && price < it.price ? '<s class="rh-old-price">原' + it.price + '</s>' : '') + '</span>' +
+                '<span class="rh-sc-price">' + ico('coin') + '<b>' + wallet.format(price) + '</b>' + (discountOn && price < it.price ? '<s class="rh-old-price">原' + wallet.format(it.price) + '</s>' : '') + '</span>' +
                 '<div class="rh-sc-actions">' +
                   (owned > 0 ? '<button type="button" class="rh-btn rh-sc-btn is-use" data-use-item="' + escapeHtml(it.id) + '">自用</button>' : '') +
                   (owned > 0 && giftChars.length ? '<button type="button" class="rh-btn rh-sc-btn is-gift" data-goto-gift="' + escapeHtml(it.id) + '">赠礼</button>' : '') +
@@ -3728,7 +3764,7 @@
         ? '<div class="rh-venue-specialty">' + ico('spark') + '<span>' + escapeHtml(venue.specialty) + '</span></div>'
         : '';
       var headRightHtml = hasVenue
-        ? '<span class="rh-gold-pill">' + ico('coin') + '<b>' + (st.gold || 0) + '</b> 金币</span>' +
+        ? '<span class="rh-gold-pill">' + ico('coin') + '<b>' + wallet.format(wallet.total()) + '</b></span>' +
           (discountOn ? '<span class="rh-discount-pill">气质优待 · 九折</span>' : '') +
           '<button type="button" class="modal-close-x rh-close-x" id="rh-shop-close" aria-label="关闭商铺">×</button>'
         : '<span class="rh-pouch-pill">' + ico('gift') + '<span>礼囊 <b>' + ownedTotal + '</b> 件</span></span>' +
@@ -3979,13 +4015,15 @@
       heading: '澄岚公会回执函',
       salutation: '眷寒渔 阁下：',
       paragraphs: [
-        '此前你交付的那批北林魔核已经过商行复验，切口工整毫无碎裂，特补发尾款补贴金币十二枚。',
+        '此前你交付的那批北林魔核已经过商行复验，切口工整毫无碎裂，特补发一笔尾款。',
         '近日北林深处偶有影豺群迁徙的回报，若途经荒林哨道请务必结伴同行，切莫孤身久留。',
         '日后折返澄岚镇，凭铜级名册随时可来柜台优先挑选清净护卫差事。'
       ],
       sign: '澄岚公会接待 玛莎',
-      bonusText: '首读奖励：金币 +12 · 玛莎了解度 +6',
-      bonus: { gold: 12, know: ['masha', 6] },
+      get bonusText() {
+        return '首读奖励：+' + root.WalletEconomy.format(this.bonus.money) + ' · 玛莎了解度 +6';
+      },
+      bonus: { money: 120, know: ['masha', 6] }, // 旧奖励 12 点 × 10 铜
       canUnlock: function (st) { return flagSafe('arrived_jikan', st) || st.phase === 'journey' || st.phase === 'finale'; }
     }
   ];
@@ -4109,7 +4147,7 @@
     var b = mail.bonus;
     if (b.leisure) adjustLeisure(b.leisure, st);
     if (b.mp) st.mp = clampNum((st.mp || 0) + b.mp, 0, st.mmp || 12);
-    if (b.gold) st.gold = (st.gold || 0) + b.gold;
+    if (b.money) root.WalletEconomy.earn(b.money, mail.id);
     if (b.stat) {
       Object.keys(b.stat).forEach(function (k) { addStatSafe(k, b.stat[k], st); });
     }
@@ -4123,7 +4161,7 @@
     for (var i = 0; i < MAILBOX_CATALOG.length; i++) {
       if (MAILBOX_CATALOG[i].id === mailId) { mail = MAILBOX_CATALOG[i]; break; }
     }
-    if (!st || !mail) return false;
+    if (!st || !mail || (mail.bonus?.money && st !== getS())) return false;
 
     captureDefaultLetterSnapshot();
 

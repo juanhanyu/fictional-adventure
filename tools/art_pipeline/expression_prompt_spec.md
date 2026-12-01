@@ -1,64 +1,65 @@
-# 立绘微表情差分提示词与两档控幅宪法（内置 `image-generator` 专用）
+# 立绘微表情差分提示词与控幅宪法（内置 `image-generator` 专用 · 正向零粉色大象版）
 
-> **永久结论**：角色微表情差分一律由内置 `image-generator` 生成，配合 **路径 A（仅对齐融合原图人脸纯不透明区，严禁 AI 抠图，100% 沿用用户原手抠 Alpha）**，保证画风/线稿/睫毛清晰度与底图一致、零轮廓抖动。
+> **永久结论**：角色微表情差分一律由内置 `image-generator` 生成，配合 **路径 A（对齐融合原图纯不透明内部区域，严禁 AI 抠图，100% 沿用用户原手抠 Alpha）**。
 
-## 一、角色性格两档控幅分类
+---
 
-| 档位 | 适用角色 | 核心控幅目标 |
+## 一、核心避坑铁律：严禁「粉色大象效应（Pink Elephant Ban）」
+
+实测教训表明：在给多模态生图模型写提示词时，如果堆砌大量否定词（例如 `DO NOT draw smug / villainous smirk / droopy half-closed eyelids / angry V-brows`），模型注意力会被这些负面关键词直接吸走，反而画出邪魅冷笑、下压眼皮或怒眉！
+
+因此所有差分提示词必须严格遵守 **三项铁律**：
+1. **100% 正向极简描述（Zero Negative-Emotion Words）**：只描述你**想要看到的 1–2 处正面微变化**，全文绝不出现 `smug`、`smirk`、`half-lidded`、`droopy`、`angry`、`frown`、`grin`、`blush`、`squint` 等任何禁止表情词（哪怕前面加了 `NO`/`DO NOT` 也绝对禁止出现！）。
+2. **明确声明未提及部位保持原样**：用简短中性句锁定其余区域（`Keep her exact original eyes, eyelashes, eyebrows, hair, pose, outfit, lighting, and solid white background unchanged.`）。
+3. **路径 A 局部精准 ROI 融合 + 必过逐像素验眼**：
+   - 对于**仅唇角微动的面瘫极轻度表情**（如艾诺「冰山轻度微融笑」），路径 A 支持使用**下脸/口部精准羽化 ROI**，从像素级物理锁死原图 100.00% 原始眉眼零变形；
+   - 凡涉及眉眼变动的差分，融合前必须由主代理亲眼放大 `2.5×` 与原图叠看眼睑线高度，严禁走过场放行。
+
+---
+
+## 二、角色两档分级与正向提示词配方
+
+| 档位 | 适用角色 | 控幅策略 |
 |---|---|---|
-| **Tier 1 · 常规情绪角色** | 贝阿特丽丝、诺艾儿、海伦娜、阿琼、易容希尔维亚（眷寒渔）、克劳德、索菲亚、雷纳德、药神、风神等 | 沿用标准「表情幅度小」自然微表情约束：拒绝欧美/二次元搞笑大表情，保留温和优雅、符合西幻轻小说质感的真实眉眼嘴微调。 |
-| **Tier 2 · 面瘫 / 冰山 / 极克制角色** | **艾诺（Aino）、常态希尔维亚（幼年/少年）、爱丽丝（Alice）、夏洛特（Charlotte）、法神（Fashen）** | **必须注入「超克制面瘫微动（Ultra-Deadpan Micro-Shift）」强约束**：远看 95%+ 仍维持原图冷淡扑克脸，仅在近景/推镜下察觉 **1–2px 像素级极微肌肉松动**，彻底压制内置生图工具爱把眉眼画太夸张的惯性。 |
+| **Tier 1 · 常规情绪角色** | 贝阿特丽丝、诺艾儿、海伦娜、阿琼、易容希尔维亚（眷寒渔）、克劳德、索菲亚、雷纳德、药神、风神 | 自然温和微表情，允许眼眉唇轻度联动，保持优雅西幻轻小说质感。 |
+| **Tier 2 · 面瘫 / 冰山 / 极克制角色** | **艾诺（Aino）、常态希尔维亚、爱丽丝（Alice）、夏洛特（Charlotte）、法神（Fashen）** | **单点正向极简微调**：远看仍保持清冷克制感，只给极轻柔的 1 处微变化，绝不堆砌负面禁词。 |
+
+### Tier 2 面瘫角色正向提示词模板（纯净零负向词）
+
+1. **`smile`（冰山轻度微融笑）**
+   ```text
+   Exact pixel-locked portrait edit of the reference anime character on a pure solid white background.
+   Keep her exact original clear open eyes, eyelashes, gaze, calm eyebrows, silver hair, head angle, navy snowflake outfit, hand pose, lighting, and lineart style completely identical to the reference image.
+   Make only one delicate, minimal edit to her closed mouth: gently soften her tiny neutral mouth into a very faint, quiet, peaceful closed-lip smile, symmetrical and serene.
+   ```
+   *(若需要「中度浅笑」，将末尾改为 `a gentle, warm, soft closed-lip smile, serene and clear-eyed` 即可。)*
+
+2. **`serious`（清冷警戒 / 专注）**
+   ```text
+   Exact pixel-locked portrait edit of the reference anime character on a pure solid white background.
+   Keep her exact original hair, face contour, head angle, outfit, hand pose, lighting, and crisp lineart identical to the reference image.
+   Make only a subtle, calm composure shift: give her clear icy eyes a slightly sharper, steady forward focus, bring the inner tips of her eyebrows subtly closer by a tiny fraction for quiet concentration, and keep her tiny closed mouth calm, straight, and composed.
+   ```
+
+3. **`shy`（克制微移目 / 极淡耳颊粉意）**
+   ```text
+   Exact pixel-locked portrait edit of the reference anime character on a pure solid white background.
+   Keep her exact original calm eyebrows, tiny closed neutral mouth, hair, outfit, lighting, and crisp lineart identical to the reference image.
+   Make only two delicate micro-edits: shift her clear irises gently a tiny step to one side in a quiet averted glance, and add a whisper-faint touch of soft pastel rose warmth along her outer cheekbones.
+   ```
+
+4. **`sad`（清冷微垂 / 静默失落）**
+   ```text
+   Exact pixel-locked portrait edit of the reference anime character on a pure solid white background.
+   Keep her exact original hair, outfit, hand pose, lighting, and crisp lineart identical to the reference image.
+   Make only a subtle, quiet expression shift: soften her gaze slightly downward in peaceful melancholy, lift the very inner ends of her eyebrows by a tiny fraction, and keep her small closed mouth still and quiet.
+   ```
 
 ---
 
-## 二、Tier 2 面瘫角色「超克制微动」硬提示词模板（必须整段注入）
-
-### 通用硬锁头（每次必带）
-```text
-EXACT PIXEL-LOCKED MICRO-EXPRESSION EDIT of the reference anime portrait.
-STRICT ULTRA-DEADPAN KUUDERE RULE: This character is an extremely stoic, poker-faced ice-beauty. Keep 96% of her exact neutral facial structure, head pose, hair strands, lighting, outfit, and pure white/clean framing IDENTICAL to the reference image.
-CRITICAL ANTI-EXAGGERATION CONSTRAINTS (MUST OBEY):
-- DO NOT draw big emotional anime expressions.
-- DO NOT angle eyebrows sharply into an angry V-shape or troubled arc.
-- DO NOT widen the mouth into a U-shaped smile, grin, open mouth, or downturned frown.
-- DO NOT squint eyes into happy arcs or widen eyes dramatically.
-- DO NOT add heavy cheek blush, sweat drops, anime symbols, or extra dramatic face shadows.
-- At normal viewing distance, she MUST still look cool, composed, and nearly poker-faced; only upon careful inspection should the subtle 1-2 millimeter micro-shift be noticeable.
-```
-
-### 各情绪单点微动配方（每次仅允许 1 个主微动 + 最多 1 个极微辅助）
-
-> **⚠️ 视觉红线（实测教训）：凡画 `smile`（任何幅度微笑），绝对禁止写 `half-lidded`（半垂眼）或压低上眼睑！** 上眼睑下压叠加嘴角上扬会产生极其油腻违和的**“邪魅反派冷笑 / smug smirk”**。微笑必须严格锁定原图的**纯净自然睁眼高度**（仅靠下眼睑微柔与唇角微调传达暖意）。
-
-1. **`smile`（冰山轻度微融笑 · 区别于「中度浅笑」）**
-   - `EYES & BROWS (STRICT ANTI-SMUG LOCK)`: **KEEP EXACT ORIGINAL EYE OPENING HEIGHT AND UPPER EYELID POSITION 100% IDENTICAL TO THE REFERENCE!** DO NOT lower or droop the upper eyelids! DO NOT draw half-lidded, sleepy, squinting, or smug/villainous bedroom-eyes! Keep her gaze completely clean, pure, clear, and innocent-cool — ONLY soften the lower lash line by 3–5% at most. Eyebrows stay 100% calm and natural (zero tilted/cocky brow).
-   - `MOUTH`: Keep her mouth TINY, closed, delicate, and narrow (nearly the same short width as the neutral reference) — ONLY lift the outer tips softly by **1–2 pixels** into a pure, quiet, gentle thaw (not a wide smile, and NEVER an asymmetric or cocky smirk!).
-   - `CHEEKS`: Zero blush (or barely perceptible warmth). Overall impression: a pure, quiet, restrained ice-girl whose frost barely softens — zero smugness, zero villainous vibe.
-   - *(注：如需更明显一档的「中度浅笑」，保持同样纯净睁眼高度，允许唇线自然展宽成柔和闭口微笑弧度，绝不压眼皮。)*
-
-2. **`serious`（冷峻警戒 / 极微沉静）**
-   - `BROWS`: Keep eyebrows almost horizontal and calm — ONLY draw the inner tips down/inward by **1–2 millimeters** (barely perceptible focus, NEVER furrowed angry V-brows or frowning glare!).
-   - `EYES`: Keep the exact eye shape — sharpen pupil focus slightly straight ahead, upper eyelid lowered by at most 1–2 pixels for quiet composure (NOT angry squinting!).
-   - `MOUTH`: Keep the exact tiny neutral closed mouth (same short width, flat and firm — NEVER stretched wider or pulled downward into an angry grimace!). Overall impression: silent, icy, unshakeable alertness, NOT anger.
-
-3. **`shy`（极微移目 / 极淡耳颊粉晕）**
-   - `MOUTH & BROWS`: Keep her tiny closed mouth and flat calm eyebrows **99% identical** to neutral (NO flustered mouth, NO troubled/curved brows!).
-   - `EYES`: Shift only the irises/pupils **2–3 pixels slightly to one side** (subtle guarded averted gaze while keeping the exact cool half-lidded eye shape).
-   - `BLUSH`: Add ONLY a whisper-faint, translucent pastel-pink tint (`10–15%` opacity max) near the outer upper cheeks / ear edge — NEVER heavy blush streaks or flustered anime blushing. Overall impression: she is trying hard to hide any reaction behind her poker face.
-
-4. **`sad`（冷寂微垂 / 极克制失落）**
-   - `EYES & BROWS`: Lower the upper eyelid by **2–3 pixels** (slightly more downcast cool gaze) with barely a 1-millimeter lift at the very inner brow tip (NO dramatic crying brows, NO tears unless specifically scripted!).
-   - `MOUTH`: Keep her tiny closed mouth completely calm and slightly still (zero dramatic quiver or exaggerated frown). Overall impression: quiet, hollow, restrained solitude.
-
----
-
-## 三、Tier 1 常规角色微表情提示词摘要
-- 保持 `EXACT PIXEL-LOCKED MICRO-EXPRESSION EDIT`，锁定头身姿态、发型、光影与衣装 100% 一致；
-- 维持当前已验证有效的自然微幅标准：嘴角/眉眼可做轻柔自然的优雅微调（闭口浅笑、轻蹙眉、自然柔和淡颊红），严禁二次元搞笑夸张五官、大嘴露齿或破坏原图线条清晰度。
-
----
-
-## 四、零 AI 抠图后处理（路径 A 强制流程）
+## 三、零 AI 抠图后处理（路径 A 强制流程）
 1. 严禁对生图结果运行任何自动抠图脚本；
-2. 以用户手抠的原图 `assets/portraits/<id>_normal.webp` 为原始画布，将 `image-generator` 输出做高精度五官特征对齐后，**仅把脸部内部纯不透明区（`base.alpha == 255` 且位于眼眉嘴颊软羽化 ROI 内）融合进底图**；
-3. 校验 `alpha_exact == True`（Alpha 通道逐像素等于原手抠图）及边缘抖动 `= 0` 后，无损导出 `.webp` 入库。
+2. 以用户手抠原图 `assets/portraits/<id>_normal.webp` 为画布，高精度平移对齐后，按表情类型选择：
+   - **嘴部单点微动型**（如面瘫 `micro_smile`）：仅在鼻底至下巴纯不透明内部做软羽化融合，100% 物理锁死原始眼眉；
+   - **眼眉口联动型**（如 `serious` / `shy` / `sad` / 常规 `smile`）：在脸部内部纯不透明区域（`base.alpha == 255`）软羽化融合；
+3. 校验 `alpha_exact == True` 并亲眼放大 `2.5×` 逐像素复核眼睑、眉峰、嘴角均无崩坏后，无损导出 `.webp` 入库。

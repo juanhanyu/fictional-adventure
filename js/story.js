@@ -32,9 +32,9 @@
     { id: 's_beach', vol: '第二卷', title: '海与贝壳（13岁暑假）', phase: 'academy' },
     { id: 's_ice_melt_1', vol: '第二卷', title: '第八章 冰融之际·上（13岁秋）', phase: 'academy' },
     { id: 's_ice_melt_2', vol: '第二卷', title: '第八章 冰融之际·下（14岁春）', phase: 'academy' },
-    { id: 's_tree', vol: '第二卷', title: '并肩的树（14岁秋）', phase: 'academy' },
-    { id: 's_star_festival', vol: '第二卷', title: '星辰祭（14岁秋）', phase: 'academy' },
-    { id: 's_turnpoint', vol: '第二卷', title: '转折点一（14岁冬）', phase: 'academy' },
+    { id: 's_tree', vol: '第二卷', title: '第九章 并肩的树（上）', phase: 'academy' },
+    { id: 's_star_festival', vol: '第二卷', title: '第九章 并肩的树（下）', phase: 'academy' },
+    { id: 's_turnpoint', vol: '第二卷', title: '第十章 转折点（一）', phase: 'academy' },
     { id: 's_black_name', vol: '第三卷 旅途篇', title: '第一章 黑与墨', phase: 'journey' },
     { id: 's_jikan_arrive', vol: '第三卷', title: '第二章 草叶船·霁馆', phase: 'journey' },
     { id: 's_ending_menu', vol: '—', title: '结局分岔', phase: 'any' },
@@ -2014,87 +2014,843 @@
 
   SCENES.s_tree = {
     bgm: 'peaceful',
-    bg: 'bg-img-memorial bg-garden',
-    loc: 'memorial',
+    bg: 'bg-img-uni bg-school',
     phase: 'academy',
     card: { vol: '第二卷', t: '第九章', s: '并肩的树（上）' },
     lines: [
-      T('阿斯拉的秋天是个慢性子。\n这和赫兰不一样。据艾诺说，赫兰的秋天是某天早上推开窗户突然「砰」地一下砸在你脸上的——前一晚还是深绿，隔夜就满地金红。'),
-      T('阿斯拉不是。这里的树换衣服换得犹犹豫豫，这棵树黄了一半，那棵树还是绿的，中间几棵半黄不绿，像是在纠结今天要穿哪件外套。'),
-      T('妹妹入学半年多了。她适应得很好。第一周她就记住了所有课程的教室位置、食堂的菜品轮换规律、以及图书馆哪排书架在下午三点会被阳光晒到。第二周她交到了朋友——那个叫艾诺蒂的黑短发女孩，据说每天午休都和妹妹坐在草坪上，一个讲个不停一个安静听着。'),
-      {
-        ch: 'beatrice',
-        emo: 'normal',
-        speaker: '贝阿特丽丝',
-        text: '贝阿特丽丝大人要种树！要比六年级的所有人都先种！',
-      },
-      T('「你才五年级啊。」「我知道呀。」「那树种不是要到六年级才能领吗？」「这我也知道啦！」她双手叉腰，下巴高高扬起，「但贝阿特丽丝大人决定了，要比六年级的所有人都先种！」\n好吧。跟她讲逻辑是我的错。'),
-      T('后来我才知道，她为了搞到那颗种子，去帮纪念林管理员搬了整整三天的花肥。\n二十公斤一袋的粗麻布袋。她每天搬到天黑。我问她手上的茧子怎么回事，她说「练剑蹭的」。\n一个火系法师练剑练出了搬砖的手感，真是个奇迹。'),
-      T('纪念林一百多年来的历史里，火系毕业生面对这个传统时的标准操作是：浇普通的水。\n规矩说「用自己的魔法」，但这只是传统，不是硬性规定，没人会因为一个火系学生用水壶浇树就嘲笑他。'),
+      T('阿斯拉的秋天来得慢，昨天下过小雨，今天沿路还有半绿的叶子贴在石阶上。', { portraits: [], bg: 'bg-img-uni bg-school' }),
+      T('艾诺说，赫兰人在入秋前得把冬衣找齐，免得推开窗户才发现整座山都换了颜色。', { portraits: [] }),
+      T('我从图书馆抄近路回宿舍，训练场已经空了，远处的沙地上还站着一个人。', { portraits: [], bg: 'bg-img-training bg-plain' }),
+      T('白色长发在暮色里很好认。我把手按在门扇上，刚准备喊她，就看见她抬起左手。', { portraits: [] }),
 
-      T('毕竟火和植物这两样东西放在一起，在大多数情况下只会产生一个结果。\n但姐姐显然不想走寻常路。'),
-      {
-        ch: 'beatrice',
-        emo: 'normal',
-        speaker: '贝阿特丽丝',
-        text: '贝阿特丽丝大人的树，必须用火系魔法来浇！希尔维亚，爱丽丝，明天下午一起来纪念林。我需要帮忙。',
-      },
-      T('能让贝阿特丽丝说出「我需要帮忙」，这事儿大概比让她考理论满分还难。'),
-      T('第二天下午，纪念林。\n坑已经挖好了，大小深度堪称完美。就是坑边的草地上有几块明显的焦痕。大的像脸盆，小的像指甲盖。'),
-      T('「你试过了？」我指着那些焦痕。\n姐姐的脸罕见地红了一下：「那叫……测试！测试懂不懂！」'),
-      T('「懂，烤焦了好几次的测试。」'),
-      {
-        ch: 'alice',
-        speaker: '爱丽丝',
-        text: '这种树种发芽需要恒温，十八到二十二度。火系不能直接烧，要像冬天用的手炉一样，把热量渗进土里。姐姐大人负责用冰融水浇灌，渗透慢，不伤根。我负责用风控制表层透气。',
-      },
-      T('分配得很合理。\n真正的难题在姐姐那里。她把手贴在土丘侧面，闭上眼，开始输送热量。\n这对火系法师来说，相当于让一个打鼓的去绣花。她的眉心拧成了疙瘩，额头上全是汗。'),
-      {
-        ch: 'beatrice',
-        emo: 'normal',
-        speaker: '贝阿特丽丝',
-        text: '怎么样？我是不是给多了？',
-      },
-      { speaker: '希尔维亚', text: '我怎么知道。我又不是温度计。' },
-      T('我叹了口气。「我来吧。你继续输送，我来盯着温度。」\n「你怎么盯？」「我有温度感知的技能，能精确到小数点后一位。」\n姐姐和妹妹同时转头看我。「什么时候学的？」「……大概也是十二岁？」我随口胡诌。'),
-      T('「十九度，再高点……停。过了，二十二点五了，收一点……好，稳住，现在二十度整。保持这个节奏。」'),
+      T('她面前立着一面几乎透明的风墙。浮尘擦过去，只在两侧卷起细细的边缘。', { portraits: [{ id: 'alice', slot: 'center', emo: 'normal' }] }),
+      T('一道压得极薄的风从墙里透出去，围墙应声掉下一撮砖粉，别处连灰都没动。', { portraits: [{ id: 'alice', slot: 'center', emo: 'normal' }] }),
+      T('她找的是练习场尽头的死角。要是我今天按时从正门回去，谁也不会看见。', { portraits: [{ id: 'alice', slot: 'center', emo: 'normal' }] }),
 
-      T('姐姐像个被教官盯着的新兵，大气不敢出，手都在抖。\n「呼吸，贝阿特丽丝，」我无奈道，「你把自己憋死，树也活不了。」'),
-      T('之后的日子里，我们形成了一种诡异的默契。\n每天傍晚，三个人陆陆续续地到。不约时间，到了就干活。姐姐当热源，我当温控器兼洒水车，妹妹当排风扇。'),
-      T('第十一天。\n「姐姐大人。」妹妹来敲门的时候，呼吸比平时稍微急促了那么一点点，「发芽了。」'),
+      T('我轻轻把门带上，沿原路绕了一大圈。晚饭迟到这件事，瞒起来容易得多。', { portraits: [] }),
+      T('隔日傍晚，爱丽丝来还笔记，连那张折了一角的书签也夹回了原来的地方。', { portraits: [], bg: 'bg-img-dorm bg-room', loc: 'dorm' }),
 
-      T('我们冲到林子里。\n那个小小的、淡绿色的嫩芽，正顶着一点棕色的土屑，颤巍巍地立在那里。'),
-      T('姐姐直接一屁股坐在地上，靠着身后的大树，仰头看着树冠缝隙漏下来的阳光。\n「挺好的。」\n她说得很轻。这大概是我见过她最安静的笑容。'),
-      T('妹妹提议立个牌子。\n我用冰刃在一块石板上刻字。'),
-      T('贝阿特丽丝·维斯特利亚\n希尔维亚·维斯特利亚\n爱丽丝·维斯特利亚'),
-      T('三个名字，竖排。\n妹妹把石板插在树苗旁边，歪了一点，她伸手扶正，然后退后一步，满意地点点头。', {
-        task: 'plant_tree',
-        love: 'beatrice',
-        loveD: 1,
-      }),
+      say('alice', '姐姐大人有空吗？我读完了笔记。还有一件与功课无关的事，想向你请教。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('她的手指停在书脊上。我本来还想问她与艾诺蒂相处得怎样，就等着她先开口。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('alice', '姐姐大人升到高级的时候，多大？我想找个参照，书上写的年龄都太宽泛了。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '十二岁。再往前一点，我连升阶时会有什么感觉都没弄懂，怕记差了。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('她轻轻把这个年纪念了一遍，指尖离开书脊，站在原地等了一会儿。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('alice', '谢谢。我记住了。借阅台那边还有一本书没还，明早可以来向姐姐大人借下一册吗。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('她最后也没提那面风墙。我听着楼梯上略快的脚步，决定等她愿意开口。', { portraits: [] }),
+      T('我原想问问她是不是怕我介意，转念想起自己第一次学会藏拙时，也没跟谁商量过。', { portraits: [] }),
+      T('她来学院前，母亲担心她太习惯跟在我们身边。如今午休，她已经有了自己爱去的地方。', { portraits: [] }),
+      T('我路过草坪时，看见艾诺蒂仰躺在树下说话。爱丽丝坐在旁边，替她按着被风揭开的书。', { portraits: [] }),
+
+      T('学院纪念林的树种按惯例在毕业前发下去，六年级学生要用自己的魔法浇它一次。', { portraits: [], bg: 'bg-img-cafeteria bg-hall', loc: 'cafeteria' }),
+
+      say('beatrice', '贝阿特丽丝大人要种树！我要在那群排着队领种子的学长前头，先把树种出来。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'right', emo: 'normal' }] }),
+      T('她一手拍在桌上，汤匙跳起来磕着碗沿。我赶紧扶住碗，免得她顺手再来一下。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '你还有一年才轮得到。管理员连借水壶都要记名字，你打算拿什么打动他？', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'right', emo: 'normal', active: false }] }),
+      say('beatrice', '我已经问过了。明天下午在纪念林等我，叫上爱丽丝，我需要你们两个帮忙。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'right', emo: 'normal' }] }),
+      T('她把手缩进袖子。后来我才知道，她连做了三日杂活，把花肥从库房搬进了林子。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'right', emo: 'normal' }] }),
+
+      T('隔日姐姐挖好了坑，深浅很讲究。旁边的草皮却焦了几块，新泥怎么也盖不严。', { portraits: [], bg: 'bg-img-memorial bg-garden', loc: 'memorial' }),
+
+      say('sylvia', '你已经试过了？从林子另一头都能闻见焦味，管理员居然还肯把种子交给你。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('beatrice', '那几处都是试出来的结果。有了结果才知道用多少火，写论文也是这个道理。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('爱丽丝摊开挟在臂弯里的树种手册，几个薄纸书签从书口露出来，都是她新裁的。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('alice', '土只要暖着就行。贝蒂姐姐从侧面慢慢给热，姐姐大人用融水浇，我来通风。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('火系毕业生通常借一把水壶。姐姐却把两只手都贴到土侧，额角很快冒了汗。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      say('beatrice', '你们帮我看一下。要是又冒烟了就先喊停，种子埋下去之前，我还能试一回。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('sylvia', '再缓一些。你摸不到深处的热，我来盯着。爱丽丝，先别把松土上的水吹跑。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm', active: false }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('水沿着细缝往下渗，泥面动了动，露出来的一块小石头又被爱丽丝的风埋回去。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('爱丽丝用手背试了一下土，忽然把手册挪远了些。姐姐的眼睛还闭着，没看见。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('旁边那块草皮渐渐卷了边。我说往回收，姐姐便停在那儿，等我叫她才敢动。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '原来你平时就能察觉这些细微变化？你小时候还跟我说，练冰和练火差不了多少。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('sylvia', '你采一桶冰回来，我从里面挑一块两块给你融。那时候你可从没问我要融到多暖。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm', active: false }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('姐姐憋得脸颊发红，掌根在抖。她握剑打完整套练习的时候都没有这么紧张。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '可以呼吸了，贝蒂。先放开手，等这层热渗进去。我们明天还能来看一回。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm', active: false }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+
+      T('接下来每天黄昏，我们各自下了课便往林子里走，谁先到就先蹲下松一圈土。', { portraits: [] }),
+      T('碰到姐姐没来，我和爱丽丝就等。她赶到了也不解释，只把余温贴进那一点泥下。', { portraits: [] }),
+      T('第十一天，爱丽丝跑来敲我的门。她仍旧很轻地喊了一声，尾音却有点跟不上呼吸。', { portraits: [], bg: 'bg-img-dorm bg-room', loc: 'dorm' }),
+
+      say('alice', '姐姐大人，发芽了。贝蒂姐姐还不知道，我想等你一起过去，走这边近一些。', { speaker: '爱丽丝', portraits: [{ id: 'alice', slot: 'center', emo: 'happy' }] }),
+
+      T('我们跑到林子里，一点新绿从泥里站起来，顶端托着片土屑，在风里摇了两下。', { portraits: [], bg: 'bg-img-memorial bg-garden', loc: 'memorial' }),
+
+      T('姐姐背靠旁边的老树坐下。她摊开一双沾土的手，仰头看叶子缝里的天光。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'happy' }] }),
+      say('beatrice', '挺好的。真挺好的。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'happy', active: false }] }),
+      T('爱丽丝找了块石板来。我沿直边划出三道浅线，把三个人的名字一笔笔刻下去。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'happy' }] }),
+
+      T('贝阿特丽丝·维斯特利亚、希尔维亚·维斯特利亚、爱丽丝·维斯特利亚。', { portraits: [] }),
+      T('妹妹扶正石牌，退开一步。斜光把三个名字的末笔照出来，最下那行还带着冰屑。', { portraits: [], task: 'plant_tree', love: 'beatrice', loveD: 1 }),
       { do: () => love('alice', 1) },
-      T('旁边那棵旧树的木牌上，有人用刀补了新痕。新痕里能认出最后几个字母。\n——mond。'),
-      T('有一次我去得比较早，刚走进纪念林就看到那棵旧树下面有个人。\n蹲着。穿了一件深色的旧外套，袖子卷到肘部。手上沾着泥。'),
-      T('金色的头发。也是金发，却比姐姐的头发更暗沉，梳理得一丝不苟——但现在散了一些下来，有一缕垂在脸侧，被汗粘在了颊骨上。'),
-      {
-        ch: 'charlotte',
-        speaker: '夏洛特',
-        text: '维斯特利亚。你那棵树苗，水浇多了。根还没扎深，水浇多了会烂根。以后四天浇一次。',
-        know: 'charlotte',
-        knowD: 25,
-      },
-      { speaker: '希尔维亚', text: '谢谢。' },
-      {
-        ch: 'charlotte',
-        speaker: '夏洛特',
-        text: '别谢我。那是怕你把树养死了，光秃秃的离我母亲的树太近，碍眼。',
-        love: 'charlotte',
-        loveD: 1,
-      },
-      T('之后我发现，她母亲那棵树的木牌角度变了，背面对着我们的树苗。\n大概是风吹的。', {
-        flag: 'ch_tree',
-        freeRoam: true,
-      }),
+      T('我站直活动膝盖时，看见姐姐刚倚过的旧树根边一丛杂草也无，土被翻得很深。', { portraits: [] }),
+      T('树干有块木牌，雨水泡得木纹起了毛。有些笔画却是新的，深浅不一，末尾能认出——mond。', { portraits: [] }),
+      T('那几处补笔倒和我们新刻的字一样，站远一点就看不清了。得走到近处才读得到。', { portraits: [] }),
+      T('刻那几个名字时，爱丽丝一直用两手扶着板角。我不由得想，补字的人是怎么把木牌扶住的。', { portraits: [] }),
+      T('有一天我来得早，看见有人蹲在树根旁培土，外套袖口卷了起来，头发散了一缕。', { portraits: [] }),
+
+      T('夏洛特察觉到脚步，猛地抬头。她捡起手边的小铲，拍了拍裤膝，站到树牌前。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('charlotte', '维斯特利亚，你那棵树苗水浇得太勤。根还浅，湿气散不出去，它撑不过这个秋天。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }], know: 'charlotte', knowD: 25 }),
+      say('sylvia', '我隔几天才来一趟。也许上次那阵雨把土浸透了，我今天少倒一点试试。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal', active: false }] }),
+      say('charlotte', '改成四天一回。养死了光秃秃的，就在我母亲的树旁边，给人看了多碍眼。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }], love: 'charlotte', loveD: 1 }),
+
+      T('她夹着铲子离开。此后木牌背朝我们的树苗，两棵树间还多了一道引水的浅沟。', { portraits: [] }),
+      T('把浇下去的水引到哪里去，她事先看得很准。那道沟正好绕过两边的根。', { portraits: [] }),
+      T('入秋后的风系考核是公开的。爱丽丝让射来的魔力弹绕过自己，台上好一会儿没人提笔。', { portraits: [], bg: 'bg-img-training bg-plain', loc: 'training_field' }),
+      T('到走出结界时，她衣角动都没动。人群里有人听见教授说了声高级，食堂转眼就传开了。', { portraits: [] }),
+
+      say('alice', '第一枚过来的时候，我手都抬起来了。风自己沿着更省力的方向走，我就跟上了。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '你教会了手怎么做。下次也照自己的办法来，教授会有比竖风盾更难的题给你。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+
+      T('她问我看考核时吃惊没有。我想起那面风墙，还是按那天晚上想好的，对她摇了摇头。', { portraits: [] }),
+      T('她看了我一会儿，慢慢把手放松了。操场上的喝彩传到这里，已经听不清都在叫谁。', { portraits: [] }),
+      T('她低头碰了碰腕上的碎贝壳，转身去了自己教室。她已经答应教授去上进阶课。', { portraits: [] }),
+      T('过几日阿琼端着有盖的陶碗来找我们。他把碗稳稳搁下，才坐第四把椅子。', { portraits: [], bg: 'bg-img-cafeteria bg-hall', loc: 'cafeteria' }),
+
+      say('ajun', '浓汤帕亚萨，巴依甜汤！我放了椰浆、腰果和牛奶。上次辣哭艾玛的东西可不在里头。', { speaker: '阿琼', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'center', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+      T('爱丽丝小口尝过，认出了瓤红花。阿琼高兴得立即从衣袋里摸出纸笔，要记她尝到的味道。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'center', emo: 'normal' }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '我父亲接待巴依的使者，要在花厅备棕榈酒。冬天进了正厅，还会用银杯盛热葡萄酒。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'center', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'normal', active: false }] }),
+      say('ajun', '我表叔来信问宴会吃些什么。各地饮食不一样，喝下同一种药，效用也会有差别。', { speaker: '阿琼', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'center', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+      T('她一边给爱丽丝舀汤，一边讲到杯底的小纹章。那套银杯是初代公爵分家时带出来的。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'center', emo: 'normal' }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '他第一次出使巴依，在棋盘边待到天亮。白天没讲明白的事，对方落下一子，还肯接着讲。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'center', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'normal', active: false }] }),
+      say('ajun', '那你父亲也会找客人下棋吗？我只见表叔跟人下过，一输就说自己得回去看药炉。', { speaker: '阿琼', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'center', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '他会先问客人住得舒服不舒服。住得近的使团在使馆歇，熟悉的也会留在府里过夜。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'center', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'normal', active: false }] }),
+      T('桌上剩下半碗汤，姐姐只把高兴写在脸上。她能复述父亲遇到冷场时问的第一句话。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'center', emo: 'normal' }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+      T('我记得马车开进府时是什么时辰，姐姐却记得客人放下酒杯后，父亲还同他谈了多久。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'center', emo: 'normal' }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+      T('阿琼翻了一页，把宴饮和客房一同记下。爱丽丝接着给他讲风怎样托开迎面来的力。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'center', emo: 'normal' }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+
+      T('午饭散了，阿琼拿着本子去给表叔回信。姐姐伸勺去够最后一口甜汤，被妹妹敲了手背。', { portraits: [] }),
+
+      say('alice', '饼可以分，汤也可以分。下回贝蒂姐姐早一点说，我给你留一勺就行。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '那下回我早一点来。你别把窗边那把椅子让出去，我吃完陪你去还书。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('爱丽丝把碗沿转过来，露出底下一点未沾过勺子的甜汤。姐姐又有了继续坐的理由。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('把碗送回去以前，我把阿琼落下的一小页食谱压在桌角。小本子里大约还有一张同样的纸。', { portraits: [] }),
+      T('贝蒂站到走廊上还在回想父亲宴客的次序。她食指动了动，好像在数进门该先叫谁。', { portraits: [] }),
+      T('星辰祭的告示就贴在食堂外。学院庆典之后是家长开放日，有些学生已经替家人留好座。', { portraits: [] }),
+
+      T('姐姐念了一遍开放的时辰，抬手把被风揭起来的纸角压了回去，什么也没有说。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '要是林子里有人来参观，记得指给他们看那块石牌。歪一点也行，别把刻的字挡住。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+
+      T('临走我去林子看了看。新叶伸过石牌的边沿，旧木牌在另一棵树上，被风推得轻轻一碰。', { portraits: [], bg: 'bg-img-memorial bg-garden', loc: 'memorial', flag: 'ch_tree', freeRoam: true }),
+    ],
+  };
+
+  SCENES.s_star_festival = {
+    bgm: 'relax',
+    bg: 'bg-img-auditorium bg-hall',
+    phase: 'academy',
+    card: { vol: '第二卷', t: '第九章', s: '并肩的树（下）' },
+    lines: [
+      T('昨天的学院庆典闹到天快黑，最后一拨观众散去时，礼堂门里还飘着金纸。', { portraits: [], bg: 'bg-img-auditorium bg-hall' }),
+      T('星辰祭六年才有一次。昨天归学生，今天是家长开放日，之后还有一日可以自己安排。', { portraits: [] }),
+      T('走廊上挂起请家长参观课堂的牌子，学院为此把几间最大的教室特意腾了出来。', { portraits: [] }),
+      T('靠窗的桌子往边上挪了挪，好让坐轮椅的家长经过。昨日的节目单没人收，还贴在窗上。', { portraits: [] }),
+      T('有母亲靠在墙边给孩子理领口，孩子嫌人多，旁边的父亲便把身子移过来挡了一挡。', { portraits: [], bg: 'bg-img-uni bg-school' }),
+      T('骑士和男爵的家人可以这样来，手里的参观册和别人一样，坐的也是食堂长凳。', { portraits: [] }),
+      T('若是侯爵来了，光护卫就能占半条走廊。老师得出来迎接，旁人连招呼都得斟酌。', { portraits: [] }),
+      T('位分越高，到场越难。我们的父母若要问课程，平日一封信就有人仔细回覆。', { portraits: [] }),
+      T('昨晚姐姐提起六年才这一回，用叉子戳了戳土豆，片刻之后又自己说了声算了。', { portraits: [] }),
+      T('爱丽丝坐在旁边看书，页角夹着她用来记时间的细纸条。直到收餐盘才翻过去。', { portraits: [] }),
+      T('我准备去图书馆。过了石阶，阳光从旗帜的空隙落下来，照到广场东侧的花圃。', { portraits: [] }),
+      T('花圃旁有个男人，深蓝粗布外套扣到了顶。明明穿着便衣，背却挺得像要受礼。', { portraits: [] }),
+      T('他旁边的人用一根霜杉木簪挽着发。帽子遮住她大半张脸，鬓角仍透出一点银灰。', { portraits: [] }),
+
+      say('beatrice', '希尔维亚，你看看花圃边上。穿蓝外套那个，你看他站着的样子，是不是爸爸？', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'surprised', active: false }, { id: 'beatrice', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '他就算把帽檐再往下拉一点，也改不了扣衣服的手法。你小点声，他还没发现我们。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'surprised' }, { id: 'beatrice', slot: 'right', emo: 'normal', active: false }] }),
+      T('姐姐没听到后半句。金马尾拐过一个抱着仪器的男生，几步便到了石阶下。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'surprised' }, { id: 'beatrice', slot: 'right', emo: 'normal' }] }),
+
+      T('父亲被她一头撞退半步。母亲伸手扶住他胳膊，顺手把他滑下来的帽檐抬高一点。', { portraits: [] }),
+
+      say('claude', '贝阿特丽丝，有人在看。先扶我站稳，我这件外套的袖子恐怕不如家里那件结实。', { speaker: '克劳德', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('beatrice', '让他们看！你们怎么不说一声，我昨天还让她们今天早点起来，没人肯听我的。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('sophia', '告诉了你，你就该去校门口等到天亮。袖口先松一松，让你父亲自己站一会儿。', { speaker: '索菲亚', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('姐姐松开一只手，很快又换到父亲另一边。她说自己早就过了等家长的年纪。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('父亲在帽檐底下看着我，仿佛还没习惯这里没有站在我们之间行礼的其他人。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '父亲，母亲。正门那边在发参观手册，今天怎么从花圃这边过来了？', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('sophia', '正门碰见了熟人，绕了一小段路。让我好好看看你，站过来些。好像又长高了。', { speaker: '索菲亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('我低头看了看鞋，和早晨出门时的一样。母亲把目光从我的头顶移到了衣领。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('爱丽丝恰好从教学区侧门出来。她走得和往常一样快慢，沿途避开了抱花的人。', { portraits: [] }),
+
+      say('alice', '父亲大人，母亲大人。路上辛苦了。教学区的台阶有些滑，请从这边下来。', { speaker: '爱丽丝', portraits: [{ id: 'alice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      T('母亲用指尖把她额前一缕碎发拨到耳后。妹妹的睫毛动了一下，身子没有避开。', { portraits: [{ id: 'alice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('她行完礼，手垂回身侧，在裙边攥出一小片褶皱。过了一会儿，布料才平下来。', { portraits: [{ id: 'alice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('claude', '只能待两个小时。你们想带我们看的地方多吗？若得排队，恐怕只能看上一处。', { speaker: '克劳德', portraits: [{ id: 'alice', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('sophia', '也可以哪儿都不去。挑个能坐的地方，你们告诉我，换了教室以后怎样过的。', { speaker: '索菲亚', portraits: [{ id: 'alice', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('最后没去看教室。广场西边的银杏比学院里别处更老，秋叶从远处一直铺到石凳脚下。', { portraits: [], bg: 'bg-img-garden bg-garden', bgm: 'peaceful' }),
+      T('林间空着，家长们都在看课堂。我和爱丽丝坐一处，她的斗篷边角挨在我的袖子上。', { portraits: [] }),
+
+      say('beatrice', '有个同学把火球掉在走廊上，自己一脚踩滑了，爬起来还朝大家行了个礼。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('claude', '火落了地还能留住？他大约把练习用的松脂掺多了。后来有人去叫教授吗？', { speaker: '克劳德', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('beatrice', '我本来打算去，可他往前挪了两步，又踩回同一个火球上。那一回我没忍住。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      T('父亲咳了一声，拿拳头压着嘴角。母亲在听姐姐说话，眼睛却落在她摊开的手上。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('枯叶从石凳边吹过。爱丽丝往旁边让了让，姐姐追着叶子跑出去又折回来。', { portraits: [] }),
+
+      say('beatrice', '爱丽丝，那个把魔力弹送到一边的风，能不能让爸爸妈妈看看？这里又没有靶子。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('alice', '可以试试落叶。姐姐大人，能把你那边的书拿起来吗？纸页可能会被风碰到。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('她抬起手，地上的叶子先在边缘掀了一个角，接着顺着同一条弧线升到膝高。', { portraits: [], sfx: 'glass_tap' }),
+      T('一片叶子险些贴到父亲袖上。风轻轻改了方向，带着它从我们之间的空当穿过去。', { portraits: [] }),
+      T('最后一片落下时，母亲双手碰了一下，响声轻得几乎听不见。爱丽丝却立刻回头。', { portraits: [] }),
+
+      say('claude', '了不起。刚才那片离我很近，你连我的袖子会往哪里动，都算到了吧？', { speaker: '克劳德', portraits: [{ id: 'alice', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('alice', '是风带它过去的。我只改了一点方向，姐姐大人教我，沿着原来的力走会省些。', { speaker: '爱丽丝', portraits: [{ id: 'alice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      T('她的手去摸腕上的碎贝壳。父亲点头时，神情同听人把一件要紧公事讲完一样郑重。', { portraits: [{ id: 'alice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('姐姐去挑落叶了。父亲在母亲身旁坐下，隔着能放一只手的距离，一同朝她那边看。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('sophia', '你姐姐的手好些了。她上封信还说指根磨破了，今天看见的那些印子都是旧的。', { speaker: '索菲亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('我以为她只顾着听火球的事。那手在桌上是怎么伤的，母亲大概从信里就想过了。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('sophia', '希尔维亚，你站得比以前近了。方才爱丽丝让风过来，你一步都没有往后退。', { speaker: '索菲亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '我没注意到。平时只有上实战课才会看自己站得稳不稳，刚才只顾着看她的手。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('sophia', '站得住很好。冷的时候也记得添衣，你这件斗篷，袖缝比我想的还要薄。', { speaker: '索菲亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('我去捏袖缝。那时父亲垂眼看了一下怀表，掀盖合盖的声响前后都很轻。', { portraits: [] }),
+      T('在挑叶子的姐姐停下了步子。爱丽丝从石凳上坐直，好让挨着她的我也能起来。', { portraits: [] }),
+
+      say('beatrice', '这些给你们。挑的是我自己喜欢的，我把一半给妈妈，另一半要放到书房去。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      T('她捡叶子的时候谁也没问过她在挑什么。拿到父亲手上的，大半边缘都有小小的缺口。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('父亲接过去，正好有一片缺了角。姐姐见他把它挑出来，又特地用指头按回去。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '这一片也放书房。你批公文的时候可以拿来夹在页里，省得老让人给你找看到哪儿。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('claude', '好，我自己带回去。你若还认得它，放冬假回来的时候，可以到书房里找找看。', { speaker: '克劳德', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      T('母亲把分到的叶子夹进袖里，向外折了一点袖边，免得坐车时压到叶脉。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('她依次抱了我们。到爱丽丝那里，妹妹的肩头僵了一下，终于贴着母亲放松了。', { portraits: [] }),
+      T('我排在她们两个之间，抱过以后才发现，母亲换了平日不大用的一种衣料，有些粗。', { portraits: [] }),
+      T('小时候我牵着她走路，最爱在下台阶时捏住她的袖口。刚才那一下，手还是记得位置。', { portraits: [] }),
+      T('父亲拍了姐姐的头，按了一下我的肩，朝爱丽丝点点头。他最后只说照顾好自己。', { portraits: [] }),
+      T('两人穿过银杏林。走到树影薄的地方，母亲回头看了一眼，那时三个女儿都没有走。', { portraits: [] }),
+
+      say('beatrice', '下次要多攒些叶子。我把他的书房铺满，让他开门的时候连往哪儿下脚都得想想。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('sylvia', '父亲会按大小归档。等你去检查，他说不定已经把最大的那张压在文书下面了。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('beatrice', '那我全挑一样大的歪叶子。大小分不出来，他就得承认我挑的片片都比他挑的好。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('爱丽丝指尖拢过额前的发，笑了一下。等我们坐回去，她把斗篷往自己身上收了收。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('姐姐去取来一只布包，说要上街。里面三身便装已经叠好，连斗篷的系带都理顺了。', { portraits: [], bg: 'bg-img-dorm bg-room' }),
+
+      say('sylvia', '你准备多久了？父亲母亲早上才来，我们在石阶上看见他们的时候，你还没回宿舍。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('beatrice', '一周前。就算上午得待在学院，也总能找个空带你们出去。记得把银发都塞进帽子。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('她给自己挑了暖棕色短外套，给我留了大兜帽，爱丽丝那件的领口刚好能围住头发。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('她带的全是铜银小钱。想起小时候拿金币买点心那回事，我还是看了爱丽丝一眼。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('姐姐扯了扯自己膝头的布料，似乎还想为这份准备说些什么，最后只问我靴子合不合脚。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('我把换下来的衣服叠进她拿来的布包，塞到床边，三个人这才一起往后门走。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('爱丽丝从斗篷底下摸了一下自己的钱袋，朝我点头，姐姐便把那几枚钱收回去。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('从学院后门穿出去，一路的灯笼缀着纸星。烤面粉和焦糖的香气从巷口涌过来。', { portraits: [], bg: 'bg-img-town bg-town', bgm: 'cheerful' }),
+      T('有人在路中央卖漆成金色的木鸟，姐姐挤过去看它能不能叫，末了却买了烤红薯。', { portraits: [] }),
+      T('人一多，爱丽丝便轻轻碰我的袖口。每次刚够我回头，她就收回手，继续跟着走。', { portraits: [] }),
+
+      T('我买了三包栗子。爱丽丝等热气散了些才伸手，剥下来的壳收在一只手心里。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '让我尝一颗你那包的。我刚才那颗剥开就碎了，还是你手里的几个看着好吃。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('alice', '贝蒂姐姐那包也是我挑的。要拿就拿左边这一颗，右边的还烫，先让它晾一晾。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('姐姐已经从她掌心捞走一颗完整的。妹妹把纸袋开口朝她那边转过去，没再出声。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('街角有套圈，姐姐把一个圈丢进隔壁摊的帘子，摊主还以为谁在买他的木勺。', { portraits: [] }),
+      T('轮到最后一个，爱丽丝在投掷线后歪了歪头，手腕一翻，木圈落在最远的桩上。', { portraits: [] }),
+
+      T('奖品是白布兔子，一只眼睛缝得偏高，耳朵也歪。爱丽丝看完，把它递给了姐姐。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'happy' }] }),
+      say('alice', '给贝蒂姐姐。刚拿到自己套中的那块糖时，你眼睛也这样，一边弯得更厉害。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'happy' }] }),
+      say('beatrice', '你倒是看得仔细。我有那么得意吗？算了，等会儿看烟花，我替它占个好位置。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'happy', active: false }] }),
+
+      T('日头低下去，白日里失色的灯笼一盏接一盏亮起来。看烟花的人都在往广场涌。', { portraits: [], bg: 'bg-img-night bg-night' }),
+      T('爱丽丝提醒我们往高处走。姐姐立刻看向老城区的小丘，钟楼可以从侧巷上去。', { portraits: [] }),
+      T('我们逆着人流跑，姐姐抱着兔子挑缝钻。爱丽丝略侧过身，就越过了走成一排的人。', { portraits: [] }),
+      T('上坡的碎石换成了长苔的石阶。星辰祭期间钟楼开着，石墙上贴着请扶栏杆的字。', { portraits: [] }),
+      T('一路旋转向上，姐姐的靴声在高处回荡，我差点以为小时候厨房的窗帘又被她点着了。', { portraits: [] }),
+      T('出楼梯时我们都在喘。露台向西，余晖贴着城墙过去，把屋脊一条条镶上细金边。', { portraits: [], bg: 'bg-img-clocktower bg-night', bgm: 'relax' }),
+
+      T('姐姐说这趟跑得值，先把兔子搁到栏杆上。风揭开妹妹的兜帽，白发散在晚光里。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('我站在她们中间。手边那一小段石栏刚够三个人扶，稍一转身就能碰到彼此。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('太阳沉下去，剩下的光从山脊褪尽。城里亮起来的已是各家窗子里的寻常灯火。', { portraits: [] }),
+      T('广场的号角鸣了一声，连楼下往台阶上赶的人也住了脚。接着塔顶升起一线金光。', { portraits: [] }),
+      T('金光直直拔高，在最高处一顿，忽然分成许多倒垂的枝条，末端还有细亮的分杈。', { portraits: [], sfx: 'shatter' }),
+      T('金色尚未散尽，一朵蓝花展开了。从花瓣间抖出来的银屑缓慢下沉，落一半就化开。', { portraits: [] }),
+      T('继而是火狮。它在屋顶上方跑过去，身体先散了，鬃毛还兀自旋转，照出一圈红边。', { portraits: [] }),
+
+      T('姐姐把布兔举起来，嘴里喊我们快看。她腾不出手指，兔耳朵便跟着光乱晃。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('两团亮色在更高处交错。金与银之间有一瞬暖光，照得我们面前这截石头也有了颜色。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('蓝白的冰柱升上去，在天顶凝作六角。每一面都映回来先前没散干净的光。', { portraits: [] }),
+      T('冰结晶转得很慢，金、蓝与银色沿棱面一重重折下去，一直铺到钟楼上方。', { portraits: [] }),
+      T('它从中心开始碎裂。细小的冰片由风托着飘下来，落到城里以前大多已经融了。', { portraits: [], sfx: 'ice_shatter' }),
+
+      T('爱丽丝伸出手。一小片冰就在她掌心变成水。她笑得眼睛弯了起来，自己全没察觉。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'happy' }] }),
+      T('姐姐已经不作声了。她抱着兔子，偏头看妹妹笑，连天上剩了什么颜色也顾不上。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'happy' }] }),
+      T('我望过去，她也朝我笑了一下，嘴角抬得很高，像在纪念林里看见种子刚发芽那天。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'happy' }] }),
+
+      T('最后一发只剩白光。三条人影从我们脚下并着伸出去，朝同一个方向，很快又收回黑处。', { portraits: [], sfx: 'glass_tap' }),
+      T('白光过去以后，爱丽丝把手放回栏杆上。我才发现刚才不知是谁往我这里挨近了一点。', { portraits: [] }),
+      T('栏杆外看不见广场的脸，那里的人也看不见我们。整座城亮过一回，又各自沉进夜里。', { portraits: [] }),
+      T('隔了半晌，广场的掌声才传过来。隔得远了，一阵一阵碎在风里，像薄雨擦过窗子。', { portraits: [] }),
+
+      say('alice', '结束了吗？手心有一点凉。刚才那朵冰花要是飘到地上，小孩子一定会追着捡。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '城里明早有人要找雪了。下来吧，石头贴着胳膊都凉了，你把帽子重新戴好。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+
+      T('我们下楼时已经没有人往上跑。旋梯里只剩自己的足音，越往下，广场的声音越远。', { portraits: [] }),
+      T('出了钟楼，烟火散去的地方还有淡淡焦味。姐姐说她知道一条能避开人群的侧巷。', { portraits: [], bg: 'bg-img-night bg-night', bgm: 'emotional' }),
+
+      say('beatrice', '我打算五年级毕业。下一回外交官换届在我十八岁那年，再等一个学期就要赶不上了。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('步子慢了下来。她把布兔搂在臂弯里，空出来的一只手沿途摸过几扇关着的木窗。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '提前出去一年，才有空跟着使团多见些人。到换届那天，我总得知道自己能做什么。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('sylvia', '父亲已经带过不少使团。等学院写好推荐信，找他商量，也许能安排一次随行。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm', active: false }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('beatrice', '我知道。我想自己来，得先把学院这边的事办完，才知道要向父亲讨哪一步的教。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('她没回头，讲到学分才把背挺直了。实践课早已跟着高年级在修，只等春季考核。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('alice', '六年级的课程难吗？贝蒂姐姐去练地火那几天，食堂的人总说你已经吃过晚饭了。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'calm', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '有的难。毕业论文要写阿斯拉与驰驽帝国边境贸易，还有一场综合实战要考。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('她说得一个字一个字的。我们跟着她走，直到下一盏巷灯照见她肩上的兔子耳朵。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '所以纪念林那边，你非要赶在毕业班之前种下去。靠在树上那天你已经算好了？', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm', active: false }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('beatrice', '想给你们留个念想。以后若是想姐姐了，就去看看。要记得，浇水还得你们两个来。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('sylvia', '那我去看看水壶还在不在。秋天走了，恐怕也没几个给树苗浇水的人会来和我抢。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm', active: false }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('alice', '会看的。石牌上有三个人的名字，贝蒂姐姐出去见人回来，还可以自己去看一遍。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'calm', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('姐姐转身，手臂一左一右揽住我们，收得很紧。她很快就松开，怕我们看清她的脸。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'calm' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('我本来想问她定下哪一日去交申请。她已经往前走了两步，还把兜帽抖给妹妹看。', { portraits: [] }),
+      say('alice', '你出去以前，再一起去看一次那棵树好了。等春天泥松了，我把旁边杂草再清一清。', { speaker: '爱丽丝' }),
+      say('beatrice', '好。要是我到时还没考完，你们先去也行。留一小块地方，我考完了自己补上。', { speaker: '贝阿特丽丝' }),
+
+      T('第一滴雨落在她手背上。等我们辨出招牌上的约恩杂货几个字，巷子已经湿透了。', { portraits: [], bg: 'bg-img-town bg-night', bgm: 'relax' }),
+      T('布棚底下有几张旧桌。我进去买热饮，门铃轻响，老板从柜台后把书页扣上。', { portraits: [], sfx: 'glass_tap' }),
+      T('我给姐姐和妹妹各要了热可可，又要了一杯薄荷茶。罐子里的干叶倒出来，香味很清。', { portraits: [] }),
+      T('等水沸时，我听着窗外的雨，想起刚才经过学院后门时，纪念林里只剩一盏低灯。', { portraits: [] }),
+      T('我们沿着后墙找地方躲雨。隔着半开的栅门，庆典旗子已经湿透，旧树下还有一个人。', { portraits: [], bg: 'bg-img-memorial bg-garden' }),
+      T('夏洛特独自坐在枝叶下，雨点从枝梢掉到她肩上。她用袖口擦去木牌表面蓄的水。', { portraits: [] }),
+      T('林外尽是归家避雨的人，她几次把头转向亮处。隔着树干，我没看见谁走过去找她。', { portraits: [] }),
+      T('我追上姐姐时，那根铲子还倚在树根边。我们绕去找亮灯的铺面，再看不见栅门。', { portraits: [] }),
+      T('老板把杯子往前推了一点，我才看清柜台尽头有个拐角，那里还摆着两张小桌。', { portraits: [], bg: 'bg-img-jikan bg-room' }),
+      T('夏洛特外套深灰，头发散着。离开人多的地方以后，她连坐着的姿势都和平日不同。', { portraits: [] }),
+      T('老板说她有时来买东西，有时坐坐。今天比平时来得早。他说完就低头擦柜台。', { portraits: [] }),
+      T('我把两杯热可可拿给姐姐，说一会儿就出来。回头往里走时，门铃余音已经被雨盖过。', { portraits: [] }),
+
+      T('夏洛特看了我一眼，未动下巴，只把指尖贴在杯上，慢慢沿壁划了半圈。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('charlotte', '你怎么会在这里？前一阵我在街口看见你们往人堆里跑，还以为你们早回学院了。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '躲雨。姐姐和妹妹在棚下。原想顺着巷子早点回去，刚转过来雨就落了这么大。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal', active: false }] }),
+      T('她问是不是一家人出来逛街。我说父母先回去了，说到这里她的指尖停了一下。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('charlotte', '你父母来了？我上午从楼上瞧见一个人，穿着蓝外套，站得和你父亲很像。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '他们穿便装进来的，连姓名都没登记。不到两个小时就走了，我们跟着送到林子外。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal', active: false }] }),
+      T('我说完就后悔了。夏洛特端起杯子，茶已经凉了，她喝了一口，皱眉把杯子放回去。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('charlotte', '外务管事来了。衣服很体面，还见了几个教授。他走的时候说家族对我很满意。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('charlotte', '我问他要不要去看看新修的实战场，他没时间。学校门口还有几位教授等着送他出去。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+
+      T('外间的布棚响起来，落在瓦上的雨聚到棚角才落地，听起来跟散场的掌声不大一样。', { portraits: [] }),
+
+      say('sylvia', '我在纪念林也看见你了。后来从你母亲那棵树边走过，根土松过，连枯枝也捡净了。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal', active: false }] }),
+      say('charlotte', '你在那片林子里待了多久？我以为你每天过去只惦记自己的树，走的时候不看两边。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '有几道新刻痕很显眼。你每一刀都刻得很深，有一笔是沿着旧的木纹补回去的。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal', active: false }] }),
+      say('charlotte', '我母亲毕业的时候种下它，后来就没回来过。木牌再不刻，那几个字也要看不见了。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '那天你在树边坐着，手上没有铲子。管事来之前，你就在等她也过去看看吗？', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal', active: false }] }),
+
+      T('她低下头，散开的金发遮住了半张脸。杯沿下落了一滴水，在桌面摊开。', { portraits: [] }),
+      T('隔墙有人挪动一只木箱。箱角刮过地板一声很响，接着就只剩外面的雨声。', { portraits: [] }),
+
+      say('charlotte', '她很忙。我是贝尔蒙家的嫡女，又是王后的外甥女，她到这里，一定得有人接待。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('charlotte', '我知道这些规矩。今天在广场上看到你们，我先看的人其实是索菲亚夫人。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('charlotte', '她连侍从都没带。她替爱丽丝理头发的时候，旁边那一家人根本没认出她是谁。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      T('桌下有水从外套沿滴下来。她察觉以后把衣角拢起，这才发现袖子也湿了大半。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      T('她习惯把话说完。这一次说到一半，她端起杯子又放下，已经想不起是第几回这么做了。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+
+      T('我把手从桌面收回来。再问下去，她大约也只能把刚才那句规矩再说一遍。', { portraits: [] }),
+      T('门外的灯笼在风里摆动，内侧贴的纸星透过湿纸，还能看出几个歪斜的角。', { portraits: [] }),
+      T('我去柜台又要了一杯热薄荷茶。老板没有问换给谁，用一张干净的布垫在杯底。', { portraits: [] }),
+
+      T('杯子放上桌时她的手指缩了一下。一会儿之后，她两手都挪过来，沿着杯壁拢住。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('charlotte', '维斯特利亚，你今天话很多。到了平时，你已经把该说的说完，起身走了。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '外面还在下雨。还有，你照顾的那棵树长得很好，我隔着两棵树的距离也看得见。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal', active: false }] }),
+      T('热气升起来，隔在我们中间。夏洛特没答我，喝了一口茶，眼睛仍停在杯沿上。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('charlotte', '今天的事别告诉任何人。我来这里坐坐，老板都不问缘故。你出去也别提。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '上次在纪念林里我没说，这次也一样。茶是老板刚泡的，你等稍凉一点再喝。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal', active: false }] }),
+      say('charlotte', '还有，下次浇水别漫过来。沟挖到一半碰到树根，余下的水都得往右边引。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '我看到了。那条沟你挖得很稳，昨天的雨冲了一夜，水还沿着你给它留的地方走。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal', active: false }] }),
+      say('charlotte', '滚吧。薄荷茶我自己会喝。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+
+      T('推门出去，热可可已经去了一大半。姐姐问怎么去了这么久，我说里面有人排队。', { portraits: [], bg: 'bg-img-town bg-night' }),
+
+      T('妹妹看了我一眼，没有问队排在哪儿。雨小下来，姐姐抖抖外套，把兔子藏进怀里。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('我们沿着湿石板回去，姐姐在前头领路，爱丽丝一下下踩在我踏过的地方。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('alice', '姐姐大人，今天很开心。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('她轻轻一拉我的袖口，放开以后仍旧在我旁边。雨水顺着她斗篷上的接缝滴下去。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('走到宿舍门前，雨已经停下了。几颗星隔着淡云慢慢露出来，贝蒂抱着兔子等我们上楼。', { portraits: [], bg: 'bg-img-dorm bg-night', loc: 'dorm', know: 'charlotte', knowD: 15, love: 'charlotte', loveD: 1, flag: 'ch_star', freeRoam: true }),
+    ],
+  };
+
+  SCENES.s_turnpoint = {
+    bgm: 'sad',
+    bg: 'bg-img-uni bg-school',
+    phase: 'finale',
+    card: { vol: '第二卷', t: '第十章', s: '转折点（一）' },
+    lines: [
+      { do: () => syncStatsToAge() },
+      // 离校回报由暗流系统插入，定位到返家段开头。
+      T('窗外的石板一夜之间覆了薄霜。期末榜贴上墙时，先到的人在门口跺了好久的脚。', { portraits: [], bg: 'bg-img-uni bg-school' }),
+      T('诺艾儿依旧排在最上方，夏洛特把我压在下面。我们两人的名字之间只差一点分。', { portraits: [] }),
+
+      T('她从榜前经过，故意放慢了脚步。我低头整书带，直到她自己先把排名提起来。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('charlotte', '你今早一定没有细看。若是看了还站在这里整理东西，也该把书带系得认真些。', { speaker: '夏洛特', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '看过了。你的名字在我上面，榜上写得很清楚。现在我得看看这几本书是不是我的。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal', active: false }] }),
+      T('她本来准备好了一句长话，抬起下巴又作罢。走远以前，她提醒我春季回来再比。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'charlotte', slot: 'right', emo: 'normal' }] }),
+
+      T('走到宿舍，艾玛正在门口向隔壁的伯爵千金道别，还帮人扶了一下装行李的木箱。', { portraits: [], bg: 'bg-img-dorm bg-room', loc: 'dorm' }),
+
+      T('她一关上门就趴倒在床上，靴子都没脱。枕头闷着声音，我只听见她说了两遍假期。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'emma', slot: 'right', emo: 'normal' }] }),
+      say('emma', '我爸要我跟他去走亲戚。好几天呢，我得一直坐直了笑，还不能问他们什么时候走。', { speaker: '艾玛', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'emma', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '你刚才笑得连我都信了。箱角是你先伸手扶的，对面那位应该真心想请你去喝茶。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'emma', slot: 'right', emo: 'normal', active: false }] }),
+      say('emma', '她这时候请我喝茶，我肯定去。她有几件事情还没讲完，说到一半她家马车就来了。', { speaker: '艾玛', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'emma', slot: 'right', emo: 'normal' }] }),
+      T('她翻了个身，腾出一截床沿让我放书。衣服已经装好，书比出门时足足多了一叠。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'emma', slot: 'right', emo: 'normal' }] }),
+
+      T('诺艾儿给的书单还夹在最上面。理论书旁都有批注，末尾却只写着一本旧侦探小说。', { portraits: [], bg: 'bg-img-library bg-study', loc: 'library' }),
+
+      T('我拿着清单去借阅台还书，恰好遇见她把假期读物捆在一起，结打到一半。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'noelle', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '前面这些书的用处你都写了。最下面这本空着，我也该抄一份什么回来给你吗？', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'noelle', slot: 'right', emo: 'normal', active: false }] }),
+      say('noelle', '那本没什么用，我自己喜欢。结尾还挺有意思，你读了以后可以看自己猜中了没有。', { speaker: '诺艾儿', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'noelle', slot: 'right', emo: 'normal' }] }),
+      T('她重新拉紧书带，像是这么长一句话说得有些难为情。清单折起来，小说压在了最里头。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'noelle', slot: 'right', emo: 'normal' }] }),
+      say('noelle', '你不必全看完。天冷，灯开得太晚会头疼。要是看了那一本，回来先告诉我你猜的是谁。', { speaker: '诺艾儿', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'noelle', slot: 'right', emo: 'normal' }] }),
+
+      T('走廊尽头有人喊我的名字。阿琼追过来，怀里的茶罐被一路颠得轻轻作响。', { portraits: [], bg: 'bg-img-uni bg-school' }),
+
+      say('ajun', '红叶茶得用滚水冲。还有护手脂，你和诺艾儿都记得擦，我瞧见你们的手背裂了。', { speaker: '阿琼', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+      T('他掀开盒子给我看，指给我哪盒用了巴依的油脂，才放心把盖子重新按回去。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+      say('ajun', '茶煮久些会甜一点。你家里要是有人觉得苦，就别把茶叶一直泡着，先倒出来。', { speaker: '阿琼', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'ajun', slot: 'right', emo: 'normal' }] }),
+
+      T('我把东西收好。往回走时，教学楼的门已经一扇扇落了锁，来往的学生渐渐少了。', { portraits: [] }),
+      T('出发前我去了纪念林。枝条在白天里显出深色，石牌还端端正正立在冻土上。', { portraits: [], bg: 'bg-img-memorial bg-garden', loc: 'memorial' }),
+      T('树苗比秋天粗了一点，不知谁添了根支架。绕着木棍的绳结歪得一眼就能认出。', { portraits: [] }),
+      T('我把松开的绳头重新系好，拍去膝盖上的泥。隔壁那块旧木牌已经被风吹得很干。', { portraits: [] }),
+      T('我以为十五岁的冬天还会经过这里，到了那时候，树苗大概就用不着这根支架了。', { portraits: [], bg: 'bg-img-memorial bg-garden', loc: 'memorial' }),
+      T('马车驶过学院外的银杏大道。贝蒂抢到靠窗的地方，把快改完的论文摊开在膝头。', { portraits: [], bg: 'bg-img-plain bg-plain', bgm: 'peaceful' }),
+
+      say('beatrice', '这张表引用的是旧条款。换成修订以后的，底下那段话又要重写，偏偏我刚把它抄好。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('sylvia', '那就先在页边画个圈。马车好不容易避开了那几段石头路，你还有些时候能改。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('姐姐拍了一下自己的稿纸，拍完立即抚平。爱丽丝抱着歪眼的白布兔子，没笑出声。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '爱丽丝，你评评理。要是你的功课变成这样，你还打算留到马车停下以后再改吗？', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('alice', '我会把旧稿也留下。贝蒂姐姐刚才划掉的那几句，其实到了下一页还用得着。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('车轮从田间小道上碾过。过了一阵，贝蒂的笔滑了下去，我伸手接住，夹到稿子里。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('爱丽丝靠过来一点，大约怕颠到布兔。我维持着原来的姿势，直到路比先前平了。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('府门开时闻见熟悉的白蜡木香。马车里紧了一路的肩膀，到这时才慢慢松下来。', { portraits: [], bg: 'bg-img-hallway bg-hall', loc: 'hallway' }),
+
+      T('母亲从楼上的栏杆边探出头来，头发散着，手里还掀着一本看到一半的书。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '妈妈，我们到家了。父亲在书房吗？我把他上次叫我找的那本边境旧刊也带回来了。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('sophia', '他在书房。上楼的时候慢些，你手里抱这么多东西，先把箱子留在门边好了。', { speaker: '索菲亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('姐姐转身去了，脚步一直响到廊尾。母亲才从台阶下来，问我们在学院是不是瘦了。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('爱丽丝本来要摇头，抬眼碰上母亲的目光，低头把兔子扶正，到底没有作声。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('alice', '姐姐大人，我们回来了。窗台的花盆已经搬下去，布偶也有地方可以重新摆好。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('sylvia', '嗯，回来了。你先去放好，我把从学院拿回来的东西搬进去，晚点过来找你。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+
+      T('妹妹先一步进屋。走廊到门边的距离很短，我却直到那扇门开了才觉得真的到家。', { portraits: [] }),
+      T('有天爱丽丝来敲门，理由是请我到厨房去。还没推门，就闻见蜂蜜和烤面粉的甜味。', { portraits: [], bg: 'bg-img-kitchen bg-room', loc: 'kitchen' }),
+
+      T('她白发上沾着面粉，手边碟子里分好了晒干的花瓣。烤盘里那张饼边缘焦了一圈。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('alice', '第一次照食谱做，边上烤过了一点。姐姐大人，你可以先尝没有变色的地方。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('她把花瓣按成一张歪的笑脸，左眼比右眼大。我想起钟楼上跟姐姐看烟花的那只兔子。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      say('sylvia', '舍不得现在吃。我把它包起来吧，等我把书整理完了，再拿出来慢慢尝。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'shy', active: false }] }),
+      T('爱丽丝低下头去收量勺，收了两次才没把勺子落在台面上。烤盘还留着一点余热。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'shy' }] }),
+
+      T('我把纸折紧，连同她给的饼一块儿收好。想着放两天再吃，蜂蜜的味道应该还在。', { portraits: [] }),
+      T('书房旁的小厅被姐姐占了。书页压着地图，茶杯挨着边境条文，腾不出完整一块桌面。', { portraits: [], bg: 'bg-img-study bg-study', loc: 'study' }),
+
+      T('父亲就在桌旁，手里拿着她先交过去的几页。新添的批注挤到了缝里，字比平日小。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'calm' }, { id: 'claude', slot: 'right', emo: 'normal' }] }),
+      say('claude', '你用的两份商税簿差了一季。把河水封冻的时段标上，再看这些商队改往了哪里。', { speaker: '克劳德', portraits: [{ id: 'beatrice', slot: 'left', emo: 'calm', active: false }, { id: 'claude', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '原来还得算封河。我把集市移过去，运费就会变动，那段写给小镇的条款还要再算。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'calm' }, { id: 'claude', slot: 'right', emo: 'normal', active: false }] }),
+      T('父亲用笔抵住地图角，等她从新的一处往下讲。她越说越快，他始终没把话接过去。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'calm' }, { id: 'claude', slot: 'right', emo: 'normal' }] }),
+
+      T('我把红叶茶搁到门边。那阵子父亲的灯大多亮到深夜，这回他特意留了一截蜡烛给姐姐。', { portraits: [] }),
+      T('第二天桌上多了一份重新编好的册子。她一路抱进餐厅，告诉我们这回真的定稿了。', { portraits: [], bg: 'bg-img-dining bg-hall', loc: 'dining' }),
+
+      say('beatrice', '十八遍，贝阿特丽丝大人的旷世巨著。桌上还有一份底稿，谁也别替我扔掉。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      say('alice', '了不起。你昨天说这一遍读完便睡，后来小厅的灯比我窗台上的还晚熄。', { speaker: '爱丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'center', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('贝蒂揽住妹妹就晃，摇散了她才束好的头发。爱丽丝耳朵发红，手努力护着自己的叉子。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('前厅恰好开门了。一个懒洋洋的声音沿走廊飘进来，问他是不是赶上了吃饭。', { portraits: [] }),
+
+      T('叔叔肩上的旧皮包磨得发白，外袍全是泥点，看见我们时还倚在门上没站直。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'reno', slot: 'center', emo: 'normal' }, { id: 'claude', slot: 'right', emo: 'normal' }] }),
+      say('reno', '路上啃了一点干粮，嘴里到现在还都是面渣。这里有没有什么东西是刚出锅的？', { speaker: '雷纳德', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'reno', slot: 'center', emo: 'normal' }, { id: 'claude', slot: 'right', emo: 'normal', active: false }] }),
+      say('claude', '可以添一副餐具。先把皮包放下，出去这么久，再背一会儿也不会长到身上。', { speaker: '克劳德', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'reno', slot: 'center', emo: 'normal', active: false }, { id: 'claude', slot: 'right', emo: 'normal' }] }),
+      T('姐姐的叉子还在盘里响，人已经跑到门边。母亲让人给叔叔添汤，这才问起他从哪来。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'reno', slot: 'center', emo: 'normal' }, { id: 'claude', slot: 'right', emo: 'normal' }] }),
+      T('叔叔说更北边。暴风雪把他留在一处山洞，靠偷干粮的岩鼠才找着背风的角落。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'reno', slot: 'center', emo: 'normal' }, { id: 'claude', slot: 'right', emo: 'normal' }] }),
+
+      T('他给爱丽丝一块冬晶石，石头转到光里才透出冰蓝。妹妹叫得出产地，让他愣了一下。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }, { id: 'reno', slot: 'fourth', emo: 'normal' }] }),
+      T('给贝蒂的是一颗驰驽边境带来的红石子。贝蒂立刻决定把它拿去压自己那叠论文。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }, { id: 'reno', slot: 'fourth', emo: 'normal' }] }),
+      T('我拿到的是一只海水磨光的贝壳，内侧泛着蓝紫。叔叔说第一眼就想到了我的冰。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }, { id: 'reno', slot: 'fourth', emo: 'normal' }] }),
+
+      T('父亲问过北方关口的驻军，叔叔只说沿途查得比往年严。兄弟两人饭后关起了书房门。', { portraits: [] }),
+      T('隔着走廊听不清内容，只在路过时听见父亲提高过一次声音，后面又立刻低下去。', { portraits: [] }),
+      T('出来时两人都和平日差不多。叔叔把旧包留在住惯了的房间，说今夜在家里睡。', { portraits: [] }),
+
+      T('母亲把我叫到起居室。火还没烧透，她让了离炉子近的地方，问我以后想做什么。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }], bg: 'bg-img-parlor bg-study', loc: 'parlor' }),
+      say('sylvia', '我一直顺着课程读下来。姐姐已经选好了题，我还没想明白自己会在什么地方做事。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('sophia', '可以慢些。先多过一过自己的日子，等你真碰上喜欢做的事，再想怎么把它留下来。', { speaker: '索菲亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('她看了我一会儿，伸手把壁炉边的书卷拿起来，叫我去问姐姐要不要先下来吃饭。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('姐姐地图册还翻在巴依那页，说等拿到薪水，想自己买一路上的香料回来试做甜汤。', { portraits: [], bg: 'bg-img-study bg-study', loc: 'study' }),
+
+      say('beatrice', '我真想去巴依看看。跟人交朋友，最快还是先坐下来一块吃饭，这是父亲讲的。', { speaker: '贝阿特丽丝', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'beatrice', slot: 'right', emo: 'normal' }] }),
+      T('门外有人轻轻拽了一下我的袖子。爱丽丝早在等着，问今天的晚饭有没有苹果派。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'beatrice', slot: 'right', emo: 'normal' }] }),
+
+      T('六个人难得都在。姐姐把册子推到桌中央，红石子方才拿下来，稿角仍微微卷着。', { portraits: [], bg: 'bg-img-dining bg-hall', loc: 'dining' }),
+
+      say('beatrice', '我觉得该让边境两边的城镇都从商路上获利。商旅敢走，守住和平的人就多一些。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'reno', slot: 'right', emo: 'normal', active: false }] }),
+      say('reno', '若有人把刀剑混在货里运过去，商镇的长官能不能扣下？扣了以后又该交给谁？', { speaker: '雷纳德', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'reno', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '两边可以共同派人查验，账目也给对方看。各查各的，商人连东西丢在哪里都不知道。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'reno', slot: 'right', emo: 'normal', active: false }] }),
+      say('claude', '共同查验会牵涉主权，要让两边都肯让人进来，得先说清谁有权开第一只箱子。', { speaker: '克劳德', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'reno', slot: 'right', emo: 'normal', active: false }] }),
+      T('她翻到最后加进来的那几页。父亲放下刀叉，沿着她所指的地方从头读了一遍。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'reno', slot: 'right', emo: 'normal' }] }),
+      say('claude', '里面还有几处要改。可你把两座小镇的处境都写清楚了，这个方向值得继续做。', { speaker: '克劳德', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'reno', slot: 'right', emo: 'normal', active: false }] }),
+      T('贝蒂双手握着水杯。她说自己也这么想，一开始想得太响，后面几个字却几乎没出来。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'reno', slot: 'right', emo: 'normal' }] }),
+
+      T('叔叔笑她，被她抓住反问游历有何成果。母亲叫他们先吃，爱丽丝把胡萝卜推给姐姐。', { portraits: [] }),
+      T('我以为这样的晚饭还可以吃许多回。父亲和母亲仍旧坐在那里，听我们说些别处的事。', { portraits: [] }),
+
+      T('父亲原说晚些有巴依使团到访，只需去花厅问候。茶尚未饮尽，管事进来说车队没到。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('城外添了临时盘查，对方今夜进不了城。父亲握着杯沿没动，半晌才叫我们先休息。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('父亲把目光从管事身上收回来，先看了看我们。等贝蒂问明早什么时候出来，他才开口。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('他说不必特地早起。他还看得见姐姐的封皮压在茶托下，便叫她把辛苦写的东西收好。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('母亲伸手替他把歪掉的茶托推正。那只杯子停在她刚推过的地方，等茶凉了也没被碰。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('桌边还留着一小碟苹果派。爱丽丝吃完了自己的那块，把碟子又往火炉边挪了挪。', { portraits: [] }),
+      T('我喝完阿琼送的红叶茶，走过小厅时叫姐姐早点睡。她说读完一段，头也没抬。', { portraits: [] }),
+      T('过爱丽丝房门时，里面还有翻页声。我扶着门框等她读完手边的一页，才回自己屋。', { portraits: [] }),
+
+      T('我躺在床上，望着家里熟悉的天花板。窗帘留着一道缝，本来想着明早还要给艾诺回信。', { portraits: [], bg: 'bg-img-ownroom bg-night', loc: 'ownroom', bgm: 'peaceful' }),
+      T('长廊上的足音渐远了。叔叔回来，姐姐写完了论文。今天确实是个好日子。', { portraits: [] }),
+      T('宅邸深处传来碎裂声。', { portraits: [], bgm: 'battle', sfx: 'bad' }),
+      T('墙跟着一震，有重物从门那边滚过。窗缝里早看不见光，挂在椅背上的外套滑了下来。', { portraits: [] }),
+
+      T('房门猛地开了。父亲站在门边，领口扯开，拿着那根多年锁在书房柜子里的旧短杖。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'right', emo: 'normal' }] }),
+      say('claude', '穿鞋。外套也拿上。', { speaker: '克劳德', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'right', emo: 'normal' }] }),
+      T('我俯下身系鞋，带子从手里脱了出去。走廊尽头有人叫了一声，声音忽然断掉。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'right', emo: 'normal' }] }),
+
+      T('母亲在父亲身后，发尾用霜杉木簪束着。她手里的白杖，我很久没见她从柜里取出来。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '贝蒂和爱丽丝呢？刚才我走过小厅的时候，姐姐还在那里。爱丽丝那边也一直没睡。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('claude', '在另一侧。雷纳德在那边，我知道他会去找她们。你起来，跟紧我的步子。', { speaker: '克劳德', portraits: [{ id: 'sylvia', slot: 'left', emo: 'normal', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+
+      T('走廊上的壁灯灭了大半。母亲走在我身后，前厅传来兵器碰在石柱上的声响。', { portraits: [], bg: 'bg-img-hallway bg-night', loc: 'hallway' }),
+      T('有个女仆靠在楼梯脚下，血从指缝渗出来，打翻的烛台躺在一阶台阶旁边。', { portraits: [] }),
+
+      T('母亲替她撑起护盾，指给她通往厨房的侧门。女仆起身时踉跄了一下，回头望向父亲。', { portraits: [{ id: 'sophia', slot: 'center', emo: 'normal' }] }),
+      say('sophia', '去地下储藏间。先把门关好，等楼上的动静过去。你能走，扶着这面墙就行。', { speaker: '索菲亚', portraits: [{ id: 'sophia', slot: 'center', emo: 'normal' }] }),
+
+      T('母亲等到她进门才走。经过初代公爵的像时，我还下意识把歪了的画框扶了一把。', { portraits: [] }),
+      T('上面有个地方空着，往常应当站着夜班守卫。我朝楼上望了望，没人从那里下来。', { portraits: [] }),
+      T('主楼有人喊发现了目标。父亲带着我们转入回廊，杖尖发出的暗红光把后面脚步逼退。', { portraits: [] }),
+
+      T('母亲的护盾从背后铺过来。有东西落在上面弹开，她用空下的手将我往前推了一点。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('侧廊尽头也有人举起兵器。父亲回身护住母亲和楼梯口，东翼回廊那头有一队人，我离他们最近。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('我往前踏了两步，截住他们与主廊之间那段窄路。背后有人喊我，声音被一声闷响盖住。', { portraits: [] }),
+      // 在西翼撤入暗门之前接入现有主线战斗，希尔维亚视角内完成。
+      { battle: { stageId: 'turning_point_corridor', fullRestore: true } },
+
+      T('回廊终于腾出一截。父亲沿墙带我们往旧储藏室走，母亲的银光紧贴在身后。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }], bg: 'bg-img-hallway bg-night', bgm: 'upset' }),
+      T('我几次想回头看另一侧。父亲没有折向那边，母亲只按着我的肩，把我送回原来的方向。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('门后堆着过季的帐幔。父亲掀开第三排砖前那张布，把掌心按进墙面一处浅凹。', { portraits: [], bg: 'bg-img-cellar bg-night' }),
+      T('砖缝往两边退开，露出一段向下的石梯。没有灯照得到底，裸露的岩壁上有潮气。', { portraits: [] }),
+
+      say('claude', '直走到底，出口在城墙外的林地。出去后往东，别回学院，也别去找熟悉的人。', { speaker: '克劳德', portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('sylvia', '为什么连学院也不能回去？我们都在那里上课，他们明早就会知道我们没回去。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('claude', '他们既敢进公爵府，也敢去找认得你的人。在弄清楚情况前，先沿我给的路走。', { speaker: '克劳德', portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      T('父亲把旧杖换到另一只手上。我问了句是谁，他喉头动了一下，没有说出名字。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('claude', '先活下来，再查。眼下知道了，等门关上你还要想从哪里回来，回去又找谁。', { speaker: '克劳德', portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+
+      T('楼下传来一声更近的巨响，灰落在帐幔上。母亲从袖里拿出小钱袋，塞进我外套。', { portraits: [] }),
+
+      say('sophia', '这些都是寻常钱币。别拿家里的东西去换钱，头发遮住，天亮以后避开官道。', { speaker: '索菲亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: false }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '你们呢？这条路可以一起走，我们进去了，外面的人也未必知道门在哪里。', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('claude', '我们随后就来。你只管把石阶走完，路上听见声响，也别站住等我们。', { speaker: '克劳德', portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      T('他说的时候眼睛在看门口。我盯着杖柄上突起的花纹，一直等不到他转回来。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('母亲拨开我额前的碎头发，把它掖进耳后。她在银杏林也这样替爱丽丝理过。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'serious' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      say('sophia', '长高了。让我再看一眼。', { speaker: '索菲亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'teary', active: false }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      T('她退开一点，借着斜照进来的灯看我。我这才看清，她眼里含着很薄的一层泪。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'teary' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+      say('sylvia', '爱丽丝和贝蒂还在那边。等她们出来，沿着这条路也能找到我，是不是？', { speaker: '希尔维亚', portraits: [{ id: 'sylvia', slot: 'left', emo: 'teary' }, { id: 'claude', slot: 'center', emo: 'normal', active: false }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      say('claude', '雷纳德会带她们走。希尔维亚，你站稳，手沿着墙往下摸，先过了第一级。', { speaker: '克劳德', portraits: [{ id: 'sylvia', slot: 'left', emo: 'teary', active: false }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal', active: false }] }),
+      T('我本来想说的很多，最后只叫了一声爸。他回了头，嘴角和平时一样松了一点。', { portraits: [{ id: 'sylvia', slot: 'left', emo: 'teary' }, { id: 'claude', slot: 'center', emo: 'normal' }, { id: 'sophia', slot: 'right', emo: 'normal' }] }),
+
+      T('黑甲从转角撞出来。暗红的光往前一冲，母亲的银光从父亲肩旁越过，照亮了门框。', { portraits: [] }),
+      T('母亲将我向里推了一步。脚踩到下面那一级时，我听见她的手按在机关上。', { portraits: [] }),
+
+      say('sophia', '走。听见了就往前走。', { speaker: '索菲亚', portraits: [{ id: 'sophia', slot: 'center', emo: 'normal' }] }),
+
+      T('缝里的红和银越来越窄。父亲挡在前面，母亲侧着脸看我，最后一寸光从她眼里退了出去。', { portraits: [] }),
+      T('石壁合拢，外面的声音变得很远。我摸索着凝出一点光，手指抖得光也跟着忽明忽灭。', { portraits: [] }),
+      T('石阶往下一直有水。我踩了几阶，忽然站住了，还以为身后会响起父亲的脚步。', { portraits: [] }),
+      T('头顶掉下来一点石屑。我扶住墙，想过转身去砸开那道门，墙上连一条缝也看不见。', { portraits: [] }),
+      T('他们已经替我把门合上了。我把手从冷得发疼的墙上抬起来，重新往看不见的地方跑。', { portraits: [] }),
+      { card: { vol: '同一夜 · 公爵府', t: '暗门的另一侧', s: '以下是希尔维亚无从知晓的事' }, portraits: [] },
+
+      T('石壁另一边，克劳德仍望着方才的门缝，直到密道里最后一声足音也听不见。', { cg: 'parents_battle.webp', bgm: 'battle' }),
+      T('索菲亚的手从机关上收回来。黑甲士兵补齐了刚才的空缺，又涌到储藏室外。', { cg: 'parents_battle.webp' }),
+      say('claude', '东翼也有人。主楼离这里更近，我先把前面压下去，你看看那间房的门有没有关严。', { speaker: '克劳德', cg: 'parents_battle.webp' }),
+      say('sophia', '雷纳德守着东翼。密道虽然长，希尔维亚跑得快。你手里那根杖还使得顺么？', { speaker: '索菲亚', cg: 'parents_battle.webp' }),
+      T('克劳德把碍事的外套脱掉，旧短杖在惯用的掌心里转了一下。杖柄贴合得和从前一样。', { cg: 'parents_battle.webp' }),
+      say('claude', '用着顺手。索菲亚，这些年辛苦你了。午饭时我本来想等他们离席再对你说。', { speaker: '克劳德', cg: 'parents_battle.webp' }),
+      say('sophia', '现在说这个，稍微晚了些。你往前走，我守你左边，别让人绕到跟前来。', { speaker: '索菲亚', cg: 'parents_battle.webp' }),
+      T('这句话说完以后，索菲亚顺手把床帐从门框边拢起来。门刚才能合上，她还是多挪了一点。', { cg: 'parents_battle.webp' }),
+      T('她看了一眼两人站着的位置，把向外的一侧交给丈夫，就像许多年前出门时一样。', { cg: 'parents_battle.webp' }),
+      T('他踏出去时走廊猛地亮起，前排的盾仰翻下去。银光从他肩侧穿过，牵住两道黑影。', { cg: 'parents_battle.webp' }),
+      T('早年在赫兰边境，他们曾一同守过废哨塔。后来常争谁先失手，却都记得对方怎么起杖。', { cg: 'parents_battle.webp' }),
+      T('眼下她仍替他看着侧后。他的腿慢下来，她便把银盾又送出去一点，好让他转身。', { cg: 'parents_battle.webp' }),
+      T('一柄剑越过倾倒的壁柜，她来不及收杖。克劳德挨了一下，才把那人撞离她身边。', { cg: 'parents_battle.webp' }),
+      say('sophia', '当年你还说我走得太靠前。你挨着盾一点，这屋子的门我一个人也守得住。', { speaker: '索菲亚', cg: 'parents_battle.webp' }),
+      say('claude', '出去再吵。你先看右边，那里有个会用风的人，还没被刚才的乱石挡住。', { speaker: '克劳德', cg: 'parents_battle.webp' }),
+      T('两人挪过刚才那张壁柜，肩背已经近得碰在一处。损毁的地面让他们谁都腾不出脚。', { cg: 'parents_battle.webp' }),
+      T('前面有人的靴子踩进碎瓷，一声很脆。索菲亚还认得那只瓶，从前她插过女儿送的花。', { cg: 'parents_battle.webp' }),
+      T('人一批批进来，地上两盏摔破的灯已经熄了。克劳德的杖从尖端开始露出细细的红线。', { cg: 'parents_battle.webp' }),
+      T('他逼退最先上来的几个人，又沿侧墙轰了一道，碎砖轰然塌下来，把走廊隔成两截。', { cg: 'parents_battle.webp', sfx: 'shatter' }),
+      T('索菲亚把他扶回门框边。破墙后还有人在搬砖，落地的声响一刻也没有停。', { cg: 'parents_battle.webp' }),
+      say('claude', '她应该到了外面。她平时下楼很轻，这一回跑得急，连最后几声脚步我都听见了。', { speaker: '克劳德', cg: 'parents_battle.webp' }),
+      say('sophia', '方才那句辛苦，我也一样。你把手搭过来，站稳些，鞋下那几块砖都松了。', { speaker: '索菲亚', cg: 'parents_battle.webp' }),
+      T('烟尘分开处又有人逼近。短杖在碰撞里折断，克劳德手里剩下暗红的半截。', { cg: 'parents_battle.webp' }),
+      T('索菲亚紧握白杖，护盾上也现出裂痕。她靠近一点，两个人的影子贴在同一扇门上。', { cg: 'parents_battle.webp' }),
+      say('sophia', '你后悔留在这儿吗？', { speaker: '索菲亚', cg: 'parents_battle.webp' }),
+      say('claude', '她们能出去就够了。', { speaker: '克劳德', cg: 'parents_battle.webp' }),
+      T('两个握杖的人牵了一下手。索菲亚先松开，断杖与银光一起照亮了被踏破的地砖。', { cg: 'parents_battle.webp' }),
+
+      { cg: 'end', bg: 'bg-img-study bg-night', card: { vol: '同一夜 · 公爵府', t: '东翼', s: '贝阿特丽丝和爱丽丝' }, portraits: [] },
+
+      T('第一声碎响传来时，贝阿特丽丝还在小厅改论文。笔尖歪出去，在结论页划了一道墨。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+      T('第二声让壁灯暗下一截。她撑住桌沿，等腿不再打颤，才抓住门把往外推。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+
+      T('雷纳德刚从客房出来，外袍都没来得及穿。他看过主楼那一侧，回头时已经没了笑容。', { cg: 'beatrice_battle.webp' }),
+      say('reno', '去找爱丽丝，带她往后院走。别经过主楼，你父亲知道有人在你们这一边。', { speaker: '雷纳德', cg: 'beatrice_battle.webp' }),
+      T('贝阿特丽丝问不出第二句。她沿熟悉的路跑，离妹妹的房间还隔一扇门，已经先伸出手。', { cg: 'beatrice_battle.webp' }),
+
+      T('推开门时爱丽丝早穿好了鞋，白发束起来，桌上还有一本摊开没来得及合的笔记。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }], bg: 'bg-img-ownroom bg-night' }),
+      say('alice', '姐姐。刚才有人在楼梯边喊了一声，后来经过门口的脚步，跟夜班守卫的都不一样。', { speaker: '爱丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal', active: false }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      say('beatrice', '跟我来。他们不在后院就从后院出去，要是过不去，你还有小时候走过的路。', { speaker: '贝阿特丽丝', portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal', active: false }] }),
+      T('爱丽丝把桌上一件小东西收进衣袋。她转身跟出去时，自己的脚步一点也不乱。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('贝阿特丽丝领她折进仆人通道。途中掉下来一幅画，玻璃碎屑滚过两人脚下。', { cg: 'beatrice_battle.webp', bg: 'bg-img-hallway bg-night' }),
+      T('两名年轻侍从迎面过来，脸上都是灰。他们说后院门口堵着士兵，一个也没放过去。', { cg: 'beatrice_battle.webp' }),
+      T('爱丽丝贴着角落送出一线风。风探出去很快折返，带回皮革和烟灰的味道。', { cg: 'beatrice_battle.webp' }),
+      say('alice', '后院有陌生人。主走廊也有人在往这儿来。我可以用风托住两个人，从屋顶出去。', { speaker: '爱丽丝', cg: 'beatrice_battle.webp' }),
+      say('beatrice', '外面有魔法师，屋顶太显眼了。你再听听杂物间，小时候我们藏过东西的那一头。', { speaker: '贝阿特丽丝', cg: 'beatrice_battle.webp' }),
+      T('那里曾有道废弃的排水口。贝阿特丽丝当年自己钻进去，被蛛网缠住，喊来了半座宅邸。', { cg: 'beatrice_battle.webp' }),
+      T('父亲罚她抄家规。希尔维亚忍着不笑，爱丽丝倒把渠边的石子捡回去，当宝藏收好。', { cg: 'beatrice_battle.webp' }),
+      say('beatrice', '挪开旧铁架，底下就是渠口。卡扣我以前掰坏过，朝上提能打开。冬天水很浅。', { speaker: '贝阿特丽丝', cg: 'beatrice_battle.webp' }),
+      T('她取下带着家徽的手链递给侍从，让他们带爱丽丝沿渠往南，出去别再往城里走。', { cg: 'beatrice_battle.webp' }),
+      T('有个侍从想留下。贝阿特丽丝摇头，外面离城墙还有路，两个人都走才好给妹妹指方向。', { cg: 'beatrice_battle.webp' }),
+      T('她让侍从收好手链，路上有能托付的人才拿出来。说完想了一会儿，又把出口复述了一遍。', { cg: 'beatrice_battle.webp' }),
+      T('那个年轻人终于点头。他从她面前走过去，扶着另一人的肩，挪开了倒在道上的木凳。', { cg: 'beatrice_battle.webp' }),
+      T('那人攥紧手链，又回头看了看她。爱丽丝站在原地，右手已经牢牢抓住姐姐的手指。', { cg: 'beatrice_battle.webp' }),
+
+      say('alice', '你也走。只要我们走在一起，我听得见后面有多少人，也能对付冲在前面的那几个。', { speaker: '爱丽丝', cg: 'parting.webp', bgm: 'sad' }),
+      say('beatrice', '一起挤在那洞口，谁也转不了身。我留一会儿，等你们绕过去，就能找空隙跟上。', { speaker: '贝阿特丽丝', cg: 'parting.webp' }),
+      say('alice', '你明明在骗我。', { speaker: '爱丽丝', cg: 'parting.webp' }),
+      T('贝阿特丽丝试着笑，抬手给她擦脸。起初只有一滴，很快又有一滴落到她手背上。', { cg: 'parting.webp' }),
+      say('beatrice', '我上月就升到高级了。爱丽丝，你比我聪明得多，你能去到我们都还没去过的地方。', { speaker: '贝阿特丽丝', cg: 'parting.webp' }),
+      say('alice', '你说过自己要去巴依。你说等你做了外交官，带回来的东西每个人都有一份。', { speaker: '爱丽丝', cg: 'parting.webp' }),
+      T('那时候她甚至想过该带哪种食谱。回到学院如果已经是春天，还可以把树根再松一圈。', { cg: 'parting.webp' }),
+      say('beatrice', '我记得。你先替我看一眼吧，哪天去了，再告诉我阿琼说的棕榈酒究竟甜不甜。', { speaker: '贝阿特丽丝', cg: 'parting.webp' }),
+      say('alice', '我不要替你。', { speaker: '爱丽丝', cg: 'parting.webp' }),
+      T('贝阿特丽丝抱住妹妹。他们都在等她把手松开，她还是多抱了一会儿才侧过脸说话。', { cg: 'parting.webp' }),
+      say('beatrice', '听贝阿特丽丝大人的话。出去记得吃饭，休息好了再找人。活下来从来不叫拖累。', { speaker: '贝阿特丽丝', cg: 'parting.webp' }),
+      say('beatrice', '找到希尔维亚以后告诉她，我的论文写得很好。这回她得听人读完，认真夸我一次。', { speaker: '贝阿特丽丝', cg: 'parting.webp' }),
+      T('爱丽丝抓住她衣袖的那只手还没松。姐姐把她的指头轻轻掰开，交给身旁的侍从。', { cg: 'parting.webp' }),
+      say('beatrice', '跑远一点。然后去找希尔维亚。', { speaker: '贝阿特丽丝', cg: 'parting.webp' }),
+      T('她转身，火光从右手指间涌出来。墙很近，烤热后返过来的气流吹起了她的金发。', { cg: 'parting.webp', sfx: 'bad' }),
+      T('爱丽丝的哭声退向通道深处。她没去看。只怕看见妹妹回头，她就再也舍不得留在这里。', { cg: 'parting.webp' }),
+
+      T('最先冲进来的几个人在火里退了回去。贝阿特丽丝趁那一刻朝排水口挪了一步。', { cg: 'beatrice_battle.webp' }),
+      T('水从对面撞进来，缺口刚亮，盾已经到了。她把火重新补上，肩头被过路的风割了一下。', { cg: 'beatrice_battle.webp' }),
+      T('她还想等侍从把爱丽丝带远一点，再往出口撤。可那头已经有人接上了下一道魔法。', { cg: 'beatrice_battle.webp' }),
+      T('火从顶壁卷下来，把通道隔成两边。贝阿特丽丝站在最亮的地方，身后只剩水声。', { cg: 'beatrice_battle.webp' }),
+
+      { cg: 'end', bg: 'bg-img-hallway bg-night', card: { vol: '同一夜 · 公爵府', t: '主廊岔口', s: '雷纳德' }, portraits: [] },
+
+      T('雷纳德望见贝阿特丽丝往爱丽丝房间跑，才转去岔口。兄长那边的暗门，他不清楚通向哪里。', { cg: 'reno_battle.webp' }),
+      T('自己该去哪里却很清楚。他在东翼转过一个弯，最后看了一眼墙边倒了的灯，没来得及扶。', { cg: 'reno_battle.webp' }),
+      T('他独自停在主廊与侧翼交会的地方，把衬衣袖口卷起来。连件外袍也没有。', { cg: 'reno_battle.webp', bgm: 'upset' }),
+      T('他向来不爱动手，年轻时连学院的切磋也要找借口逃走。如今在兄长家里一步都不能让。', { cg: 'reno_battle.webp' }),
+      T('平整的石板接连竖起，走廊失了模样。脚步刚到拐角，就被前头的同伴堵在原地。', { cg: 'reno_battle.webp' }),
+      T('火照出的影子斜斜压下来，雷纳德从烟尘另一边闪出，把扑空的人拦在断墙之间。', { cg: 'reno_battle.webp' }),
+      T('这条路他走过很多年，知道砖后都是什么。眼下每多留人在这儿一会儿，孩子就能多走一段。', { cg: 'reno_battle.webp' }),
+      T('后来的队伍懂得停在转角外，隔着墙向里面试探。雷纳德身上的伤也渐渐多起来。', { cg: 'reno_battle.webp' }),
+      T('忽然安静时，他撕下一截衣角，单手勉强系在伤处。还没打紧，碎墙另一头又有人过来。', { cg: 'reno_battle.webp' }),
+      T('他有好几回可以从一旁退走，最后都站回原来的岔口。出去的孩子没有给他一个准信。', { cg: 'reno_battle.webp' }),
+      T('他从兵刃和那些人换位的动作认出了来路。府里本该守着东翼的人，至今一个也没过来。', { cg: 'reno_battle.webp' }),
+
+      T('有人一拳撞穿了临时竖起的石壁，增幅术裹着他的手，一路亮到走廊这头。', { cg: 'reno_diji.webp', sfx: 'shatter' }),
+      say('reno', '贝尔蒙的私军，连帝级也来了。难怪你们肯在这条过道里费这么久。', { speaker: '雷纳德', cg: 'reno_diji.webp' }),
+      T('雷纳德抬手抢出一面土墙，碎石擦过他额角。第二下落在胸口，他滑坐到墙根。', { cg: 'reno_diji.webp' }),
+      T('他估过自第一声响过去的时间。在这条路上拖了这么久，孩子们大约能摸到渠口了。', { cg: 'reno_diji.webp' }),
+      T('他闭上眼等那人过来，却听见外边爆开一声，熟悉的魔力穿过墙，朝这里涌过来。', { cg: 'reno_diji.webp' }),
+
+      { cg: 'end', bg: 'bg-img-cellar bg-night', bgm: 'sad', portraits: [] },
+      T('有人在身边检查他的伤势，问他能不能呼吸。雷纳德听出来了，是随巴依使团来的药神。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('再有人说话时，外面的兵渐渐退开去。法神的声音压得很低，他问的却只有几个孩子。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('她说希尔维亚和爱丽丝都出去了。雷纳德等了一会儿，余下那个名字谁也没说出口。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('他在酒窖暗室醒来，隔着石顶听见靴声。有人在清点木架上的东西，说它们已是王室的了。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      { card: { vol: '同一夜 · 城墙外', t: '回到希尔维亚视角', s: '密道出口' }, bg: 'bg-img-forest bg-forest', portraits: [] },
+      T('快到甬道尽头时，墙上伸出来一小截树根。我扶着它绕过积水，闻到了冬土的气味。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('石门推出去，风把零星的雪粒吹到我脸上。往后看，通道里仍旧听不见任何人。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('城墙上方映着一片橙红色。雪比刚才大了一点，落到地上，亮处也染着同样的颜色。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('我才明白，府里起火了。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }], task: 'survive_night' }),
+      T('我在原地站了片刻。门沿那道薄白本来还在，手按上去，雪就一点一点化光了。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('往东。不拐弯。父亲这么说过。我认得城墙那边是哪一头，把石门推回原处，走进林子。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'serious' }] }),
+
+      T('我把领子拉起来，沿着林间踩实的地面继续走。树冠稀疏处，雪很快落满了肩头。', { portraits: [] }),
+      T('再往前，那片橙色终于被黑黝黝的树干挡住。我还会不自觉回头去找，直到脚下没了落叶。', { portraits: [] }),
+      T('一整夜下来，林地过去，东边铺开一片片农田。我从田埂下去，在结冰的渠旁坐下。', { portraits: [], bg: 'bg-img-plain bg-snow', loc: 'road' }),
+      T('呼出的白气一出嘴就散了。平时冬天走这点路，手脚也不会一直冷到不听使唤。', { portraits: [] }),
+      T('庄子里升起炊烟。隔着田还能听见有大人在催孩子起床，说早饭再不吃就要凉了。', { portraits: [] }),
+      T('我记起要确认方向。把地图收起来前，公爵府原来那一点还亮着，连位置都没有挪。', { portraits: [] }),
+
+      T('袋里有爱丽丝烤的花饼，外边那圈焦得硬了。我把纸剥开，小心避着花瓣咬了一口。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'sad' }] }),
+      T('蜂蜜还剩一点甜味。妹妹做饼时连量勺都要摆好，她把它交给我时，还记得让我先尝不焦的那边。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'sad' }] }),
+      T('父亲说叔叔会带她们走。我把饼咬碎了，咽下去时心里还在一遍又一遍念他的话。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'sad' }] }),
+
+      T('远处官道有骑兵经过，披风上是王室的颜色。我伏在枯草后，直到蹄声走远才起来。', { portraits: [] }),
+      T('坡上的风把雪吹进衣领。夜里跑过的路已经耗去不少魔力，我把外套勒得更紧一些。', { portraits: [] }),
+      T('那天夜里，我钻进一所废农棚。棚板漏着风，几根旧稻草从上面落到我的肩头。', { portraits: [], bg: 'bg-img-night bg-night' }),
+      T('我闭上眼就会看见门缝里最后那点光，于是背靠木板坐着，听风反复敲同一处。', { portraits: [] }),
+      T('树外有枯枝断了。我握着一截小冰刃等了好久，等到天蒙蒙亮，也没有谁推门进来。', { portraits: [] }),
+      T('雪把棚口的脚印填浅了。我走前再回头看过一眼，稻草上还留着我坐过的凹痕。', { portraits: [] }),
+
+      T('暮色又降下来，田尽头有座小镇。那儿的灯一点点点亮，我在矮坡外站到井边没人。', { portraits: [], bg: 'bg-img-town bg-town' }),
+      T('我只剩一点水，得补一点带走。镇上铺面都不大，街中间的泥被车轮压成一道坑。', { portraits: [] }),
+      T('有杂货铺还开着，柜台旁剩几排黑面包。老板接过铜币，看了看我袖子干掉的泥。', { portraits: [] }),
+
+      T('我把帽檐压低一些，拿到水和面包就出了门。雪没停，街边还有人聚在告示栏下。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'serious' }] }),
+      T('栏上贴了张新纸，红印很深，浆糊没干透。胶了两层的纸边压着去年一张货价表。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'serious' }] }),
+      T('余光里闪过一个姓氏。我往前已经走出几步，又沿原路退回到告示栏下面。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'serious' }] }),
+
+      T('王室称维斯特利亚家勾结外国，意图颠覆王权。册封时的全名被印在罪状最前面。', { portraits: [], bg: 'bg-img-town bg-night', bgm: 'sad' }),
+      T('公爵与夫人拒捕身亡。公爵家长女已殁，其余成员下落不明，王国境内一律通缉。', { portraits: [] }),
+      T('纸边又贴着画像。那人有银发蓝瞳，眉眼比我的凶得多，陌生人只要记住颜色就够了。', { portraits: [] }),
+      T('我把告示重读一遍。这上面连姐姐的名字都没有，头衔过去，还未换行便到了句末。', { portraits: [] }),
+      { wait: 850 },
+      T('白蜡木味道很轻。每次马车回来，都要进了门才闻得到。现在站在这里，忽然也闻见了。', { portraits: [] }),
+      T('雪粒从告示右上角擦过去。我看着它们碰到沾了浆的砖，一点一点堆到纸上。', { portraits: [] }),
+      T('有路人说公爵平日看来忠心，暗地里居然做这些事。同行的人庆幸火没烧到镇上。', { portraits: [] }),
+      T('他们聊完就走了。有个女孩牵着母亲慢慢走过，说脚冻得疼，手里还捏着一块新买的糖。', { portraits: [] }),
+      T('母亲嘴里催她，在路边仍蹲下来把她抱了起来。那孩子手上的糖一点也没有落。', { portraits: [] }),
+
+      T('我一直盯着那张纸，等眼前变清楚一些再看。手按在砖上，指尖被粗糙的地方擦了一下。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'teary' }] }),
+      T('有人问我是不是不舒服。是杂货铺的老板，他探出门，身上那件围裙还没换。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'teary' }] }),
+      T('我说旅途有些累。他指了指镇外旧驿棚，说要歇脚就去那里，夜里总比露天暖一些。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'teary' }] }),
+      T('我向他道谢。没想到自己的声音听上去还很平稳，说完了也能把水和面包提起来。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'teary' }] }),
+
+      T('石板路好像歪着，我每一步都踩不稳。再往前，最后一家窗口的光也照不到脚边了。', { portraits: [], bg: 'bg-img-night bg-night' }),
+      T('出了镇子我才敢抬手捂嘴。声音还是从指缝漏出去，夜里一阵风就把它吹散了。', { portraits: [] }),
+
+      T('姐姐还有地图摊在小厅里。她想去巴依，想做外交官，工钱还没拿到就盘算着拿来买什么。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'teary' }] }),
+      T('我总嫌她说话太响。那天她对着稿子皱眉，我只在门口叫她早睡，连那一段都没听完。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'teary' }] }),
+      T('她说想她了就去看树。树边那根新支架还是她绑的。我把它系紧以后，从未跟她提起过。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'teary' }] }),
+
+      T('我又想起父亲那件领子扣到底的外套。那天他在银杏林里没说出多少话，临走按了按我的肩。', { portraits: [] }),
+      T('母亲把歪叶子小心夹进袖口，在暗门前却从同一个地方取出钱袋。拿出来的时候手一点没抖。', { portraits: [] }),
+      T('我怎么就只说了一个字。暗门合拢之前，母亲还回头看了我一眼，来得及说一句的。', { portraits: [] }),
+      T('我原想明早再去叫她吃饭，有些话可以晚一点讲。家里的门总是开着，我没想过会找不到她。', { portraits: [] }),
+      { wait: 1100 },
+      T('路旁的冻土比雪硬，坐下去后，膝盖又开始发疼。我把裹黑面包的纸摊在两腿上。', { portraits: [], bg: 'bg-img-plain bg-night' }),
+      T('手上使不上力，掰开时掉下几粒碎屑。面包贴着脸颊才到了嘴边，吃进去有一股咸味。', { portraits: [] }),
+
+      T('我喝了一口水，把那一口咽下去。停了片刻，又掰一小块，吃到手里的水快暖了。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'sad' }] }),
+      T('告示上写的是下落不明。爱丽丝还在某个地方，叔叔当时是在她们那边。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'sad' }] }),
+      T('我重又把告示上的话想了一遍。余下的人还没找到，贴告示的人也没有多添一个字。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'sad' }] }),
+      T('远处还有一点马车灯。我坐到那点灯也走过了，才用手背按了一下自己的眼眶。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'sad' }] }),
+      T('风从东边吹过来，有一点隔夜的湿气。我可以顺着田走，等太阳出来以后再找能避人的地方。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'sad' }] }),
+      T('我把袋子裹紧，用干净一点的袖口擦过眼睛。雪还沿着风往来时那条路上落。', { portraits: [{ id: 'sylvia', slot: 'center', emo: 'sad' }] }),
+
+      T('从冻土上起来，先把一只脚踩稳，再挪另一只。父亲给我留下的那个方向还在。', { portraits: [], bg: 'bg-img-forest bg-forest' }),
+      T('路上偶尔有断开的车辙，起头还能顺着走。到了野地里，留下来的只剩我自己的脚印。', { portraits: [] }),
+      T('我沿着小路向东走，走到回头也看不见故乡城墙上的那片火光。', { portraits: [] }),
+      { goto: 's_beatrice_answer' },
+    ],
+  };
+
+  SCENES.s_beatrice_answer = {
+    bgm: 'sad',
+    bg: 'bg-img-hallway bg-night',
+    phase: 'journey',
+    pov: true,
+    card: { vol: '第二卷 · 第10.1章', t: '间章·永远不会大声讲出的答案', s: '回到公爵府遇袭当夜 · 贝阿特丽丝视角' },
+    lines: [
+
+      T('火快漫过肩头的时候，我想到那篇改了十八遍的论文。父亲还没看见完整的结论。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }], bg: 'bg-img-hallway bg-night' }),
+      T('那张纸搁在小厅里，墨迹大约没干。就算有人从桌子旁走过去，也不会想到去把它翻过来。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+      T('我叫贝阿特丽丝·维斯特利亚。认识我的人，多半听我大声说过自己毕业以后要做什么。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+      T('现在走廊里没有谁能听见，刚好可以把还没说完的话，从头讲一遍。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+
+      T('父亲的书房有很高的窗，小时候我踮着脚，才能看见书桌上摊开的外交文书。', { portraits: [], bg: 'bg-img-study bg-study' }),
+
+      T('王国的长女可以承袭爵位。我还不认识冠冕上刻的字，父亲就开始教我看那些条约。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'normal' }] }),
+      T('他读到难处会等着我，有时等到烛芯结了灰，也不替我答。我知道他盼着我有一日坐到那儿。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'normal' }] }),
+      T('我起初只想练剑。把欠揍的人打飞，手里的剑用完擦干净，第二日还可以接着用。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'normal' }] }),
+      T('条约可麻烦多了。明明只想借一条路，两边坐下先要谈好沿途的店该给谁交钱。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'normal' }] }),
+
+      T('后来母亲把希尔维亚抱给我看。那团小小的银灰色挤在丝绸被里，连鼻子也没露全。', { portraits: [], bg: 'bg-img-nursery bg-room', bgm: 'emotional' }),
+      T('我本来伸手去戳她的脸。就在快碰到的地方，她睁开了那双和我们一样蓝的眼睛。', { portraits: [] }),
+      T('我那时什么都想摸一下，摸坏了还能再找一个。可我看着她，把自己的手慢慢缩了回来。', { portraits: [] }),
+      T('母亲没拦我。我把手背在身后，等她重新闭上眼睛，才蹑手蹑脚地爬下凳子。', { portraits: [] }),
+      T('等爱丽丝生下来，我又趴在摇篮边看了一次。她比希尔维亚还安静，我老怕她没在呼吸。', { portraits: [] }),
+
+      T('有一回我给她梳头，晨光晒热了镜子的铜边，我握着梳子，手心烫得怕碰到她。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }], bg: 'bg-img-ownroom bg-room' }),
+      T('梳齿到打结的地方就停。我练剑用力惯了，头一回用得上力气的地方，偏要把力都收好。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+      T('她就坐着，等我自己理出来。到最后一绺也过去了，她照了一下镜子，往我手里递过发带。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+      T('我问她有没有弄疼。她说没有，还把脑袋往后仰了仰，让我把那根带子也替她扎好。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+      T('后来纪念林里给土送热，我总觉得那片土也在等。掌心用力一点，还得再多等片刻。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+
+      T('父亲的书房又亮起来时，我便进去问从前没听懂的话。他把文书往我这里转，让我自己读。', { portraits: [], bg: 'bg-img-study bg-night' }),
+      T('他告诉我，一笔通行税没谈好，晚几日才运到的粮就不够冬天吃。那时拳头也派不上用场。', { portraits: [] }),
+      T('那天我把剑搁在门边。等我回头想去拿它，才想起本来只打算进书房坐一会儿。', { portraits: [] }),
+      T('我想让妹妹们还可以在窗边坐着读自己的书。至于谁守路，谁管那些印章，我可以学。', { portraits: [] }),
+
+      T('真正把提前毕业这件事在心里定下来的，是那顿帕亚萨。阿琼带来了满满一碗金黄甜汤。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'normal' }], bg: 'bg-img-cafeteria bg-hall', bgm: 'peaceful' }),
+      T('爱丽丝舀了一口，尝出了瓤红花。那天她才在实战考核里让好几位教授合不上嘴。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'normal' }] }),
+      T('她举着勺子跟阿琼讲风怎么转向，讲到自己最喜欢的地方，连汤凉了都忘记喝。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'normal' }] }),
+      T('希尔维亚捧杯坐在旁边。她看东西的时候很安静，我大多看不懂她什么时候已经想完了。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'normal' }] }),
+
+      T('我听着爱丽丝讲完，才想起手里的勺也没动。夸她的时候声音太大，她的耳朵都红了。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'calm' }, { id: 'sylvia', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('妹妹平日很少抢着说话。我见她难得乐成那样，便想让阿琼再问一个和风有关的问题。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'calm' }, { id: 'sylvia', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('阿琼拿出抄食谱的小本子，问起巴依使者来到府里喝什么。我们一边分汤，一边给他说。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'calm' }, { id: 'sylvia', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+      T('我记得银杯的刻印，也记得父亲接待客人有多耐心。他总让远道来的人先睡个好觉。', { portraits: [{ id: 'beatrice', slot: 'left', emo: 'calm' }, { id: 'sylvia', slot: 'center', emo: 'normal' }, { id: 'alice', slot: 'right', emo: 'normal' }] }),
+
+      T('那些事我从小看在眼里。长桌同一头，有人放过酒，也有人谈完事，把桌布捏得皱起一角。', { portraits: [], bg: 'bg-img-dining bg-night' }),
+      T('巴依使团有了新消息，父亲书房的灯却熄得越来越晚。我伏案看母国同驰驽递过的协议。', { portraits: [] }),
+      T('有些词满页都在写，翻了半天，却找不到肯担保事情能照着做下去的人的名字。', { portraits: [] }),
+      T('我认得父亲批注里的一种写法。他先用笔在页边点上一点，等其余人都走了，才回头补字。', { portraits: [] }),
+      T('那样的点越来越多。我在餐桌旁仍照样讲笑话，讲完以后，去敲书房的门总要轻一些。', { portraits: [] }),
+      T('贝尔蒙、王后、换届，这几个词常被大人分开来说。我在废稿背面把它们写过一遍。', { portraits: [] }),
+
+      T('我得尽快修完那一年。能在使团中有个位置，遇到事情才有资格开口，也知道该去找谁。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }], bg: 'bg-img-study bg-study' }),
+      T('要是有人来敲公爵府的门，我想自己就站在外边。最好事情在门外就讲完，妹妹连响都没听见。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+      T('所以我继续改。讲石桥，讲两国的税单，讲一个掌柜的账算不平以后还能到什么地方买粮。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+      T('我去问过导师六年级考什么，又去试着修那些课。头几次在实战场没站稳，回去也得接着写稿。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+      T('姐姐总能先去问一问。我十五岁时这么想，十七岁了，也还是这样想。', { portraits: [{ id: 'beatrice', slot: 'center', emo: 'calm' }] }),
+
+      T('第一声碎响让我划坏了结论页。雷纳德叔叔就在门外，等我放下笔，他便叫我带走妹妹。', { portraits: [], bg: 'bg-img-hallway bg-night', bgm: 'upset' }),
+      T('爱丽丝的手很冷。小时候我嫌她什么都依着希尔维亚，那天她抓住我，却说自己也能战斗。', { portraits: [] }),
+      T('我信她。她能带人乘风往上走，也能听见很远的脚步，我和她一样清楚她的本事。', { portraits: [] }),
+
+      T('那时我试过把她的手攥暖一些。她却哭得厉害，泪落在我手背上，把那儿烫了一下。', { cg: 'parting.webp', bgm: 'sad' }),
+      T('我让她找希尔维亚。要说的话还有很多，到嘴边只剩嘱咐，叫她好好吃饭，多睡一觉。', { cg: 'parting.webp' }),
+      T('没有人管的时候，她们多半会各忙各的，忙到晚上还想不起该吃点热的。', { cg: 'parting.webp' }),
+      T('我在学院宿舍藏过一件便衣。倘若要带她们出门，我原想等走到街上再告诉她们去哪里。', { cg: 'parting.webp' }),
+      T('我真想把这话对两个人都说一遍。可那时水已经过去了很远，孩子的哭声也听不清了。', { cg: 'parting.webp' }),
+
+      T('我转向火。火扑到石顶再落下来，把我和那些人一块儿照亮，通道里忽然看得见每一块砖。', { cg: 'beatrice_battle.webp' }),
+      T('只要把这一会儿再撑长一点，爱丽丝就能在水里多走几步，希尔维亚也会离家远一些。', { cg: 'beatrice_battle.webp' }),
+      T('那会儿我还想过等人退开，就也钻进那条渠。后来火压了回来，我没再腾出一只手去摸墙。', { cg: 'beatrice_battle.webp' }),
+      T('我已经看不见她们了。想着火快灭的时候，忽然又看见马车里那个靠在窗边发呆的人。', { cg: 'beatrice_battle.webp' }),
+
+      { cg: 'end', bg: 'bg-img-clocktower bg-night', bgm: 'emotional', portraits: [] },
+      T('还有钟楼的地面。最后那道白光落下来的时候，我们三条影子紧紧挨在一起。', { portraits: [] }),
+      T('谁都没开口，谁也没往外挪。真想让那一刻再多留一会儿，就和现在一样。', { portraits: [] }),
+      T('我把有些话留到了最后。要是有人问我为什么那样着急，为什么还肯再改一遍论文。', { portraits: [] }),
+      T('这就是我的答案。', { portraits: [] }),
+      T('她们是我的妹妹。', { portraits: [] }),
+      { wait: 850 },
+      T('贝阿特丽丝大人，提前毕业了。', { portraits: [] }),
+      { goto: 's_black_name', unlock: ['road', 'jikan', 'chenglan_guild', 'northforest'], loc: 'road', portraits: [] },
     ],
   };
 

@@ -998,6 +998,12 @@ body.roam #portraits .p-slot {
   min-height: 100px;
 }
 
+/* Match the Magic God's painted height to the other portraits without moving the bottom anchor. */
+#game-screen #stage #portraits > .p-slot[data-char="fashen"] > img {
+  height: calc(var(--vn-portrait-height, var(--ph)) * 1.15);
+  max-width: 50vw;
+}
+
 /* Desktop VN staging: let the viewport crop the lower edge of the artwork. */
 @media (min-width: 1121px) and (min-height: 640px) and (orientation: landscape) {
   #game-screen #stage {

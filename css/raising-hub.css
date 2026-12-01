@@ -1929,6 +1929,32 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   object-position: top center;
 }
 
+.rh-act-chibi {
+  width: 48px;
+  height: 48px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border: 1px solid rgba(28, 76, 184, 0.14);
+  padding: 2px;
+}
+
+.rh-act-chibi img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.rh-do-row .rh-act-chibi {
+  width: 46px;
+  height: 46px;
+}
+
 .rh-act-titles {
   flex: 1;
   min-width: 0;

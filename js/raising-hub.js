@@ -1665,6 +1665,49 @@
 
   var PLANNER_ACT_ICON = { magic: 'crystal', body: 'sword', mind: 'book', social: 'ribbon' };
 
+  var SCHEDULE_CHIBI_MANIFEST = {
+    child: {
+      tea: 1, meditate: 1, read: 1, shape: 1, run: 1, sword: 1, etiquette: 1, family: 1
+    },
+    young: {
+      tea: 1, meditate: 1, read: 1, shape: 1, control: 1, run: 1, sword: 1,
+      etiquette: 1, family: 1, cram: 1, tea_party: 1
+    },
+    teenage: {
+      tea: 1, meditate: 1, read: 1, shape: 1, control: 1, run: 1, sword: 1,
+      etiquette: 1, family: 1, cram: 1, tea_party: 1, footwork: 1, field: 1
+    },
+    disguise: {
+      tea: 1, meditate: 1, read: 1, shape: 1, control: 1, run: 1, sword: 1,
+      footwork: 1, field: 1
+    }
+  };
+
+  function scheduleChibiEra(st) {
+    st = st || getS();
+    if (st && st.alias === '眷寒渔') return 'disguise';
+    var ageY = Number(st && st.ageY) || 0;
+    if (ageY <= 5) return 'child';
+    if (ageY <= 11) return 'young';
+    return 'teenage';
+  }
+
+  function resolveScheduleChibiIcon(actKey, st) {
+    if (!actKey) return '';
+    var key = String(actKey).replace(/^(?:train:|self:)/, '');
+    var era = scheduleChibiEra(st);
+    if (SCHEDULE_CHIBI_MANIFEST[era] && SCHEDULE_CHIBI_MANIFEST[era][key]) {
+      return 'assets/icons/schedule/' + era + '/' + key + '.webp';
+    }
+    if (era === 'child' && SCHEDULE_CHIBI_MANIFEST.young && SCHEDULE_CHIBI_MANIFEST.young[key]) {
+      return 'assets/icons/schedule/young/' + key + '.webp';
+    }
+    if (SCHEDULE_CHIBI_MANIFEST.teenage && SCHEDULE_CHIBI_MANIFEST.teenage[key]) {
+      return 'assets/icons/schedule/teenage/' + key + '.webp';
+    }
+    return '';
+  }
+
   function buildPlannerActivities(st) {
     var courses = getUnlockedCoursesForPlanner(st);
     var charsObj = getCHARS();
@@ -1734,6 +1777,7 @@
         trainBonus: 1,
         tier: a.tier,
         dims: Object.assign({}, a.dims || {}),
+        chibiIcon: resolveScheduleChibiIcon(a.id, st),
         icon: PLANNER_ACT_ICON[a.cat] || 'spark'
       });
     });
@@ -1749,6 +1793,7 @@
       leisureDelta: 18,
       statDelta: {},
       mpGain: 15,
+      chibiIcon: resolveScheduleChibiIcon('tea', st),
       icon: 'cup'
     });
 
@@ -2076,9 +2121,11 @@
         return (
           '<button type="button" class="rh-act-card" data-pick-act="' + escapeHtml(a.id) + '">' +
             '<div class="rh-act-top">' +
-              (a.portrait
-                ? '<span class="rh-act-av"><img src="' + escapeHtml(a.portrait) + '" alt=""/></span>'
-                : '<span class="rh-act-ico">' + ico(a.icon) + '</span>') +
+              (a.chibiIcon
+                ? '<span class="rh-act-chibi"><img src="' + escapeHtml(a.chibiIcon) + '" alt=""/></span>'
+                : (a.portrait
+                    ? '<span class="rh-act-av"><img src="' + escapeHtml(a.portrait) + '" alt=""/></span>'
+                    : '<span class="rh-act-ico">' + ico(a.icon) + '</span>')) +
               '<div class="rh-act-titles">' +
                 '<strong>' + escapeHtml(a.name) + '</strong>' +
                 '<small>' + escapeHtml(a.sub) + '</small>' +
@@ -2897,10 +2944,13 @@
                 ? '需要 ' + cost + ' 点体力，当前仅余 ' + curSt + ' 点；可先休息或推进季度恢复'
                 : '消耗 ' + cost + ' 点体力' + (leisureVal > 0 ? '，恢复 ' + leisureVal + ' 点悠闲度' : (leisureVal < 0 ? '，消耗 ' + Math.abs(leisureVal) + ' 点悠闲度' : '，不影响悠闲度')));
 
+          var chibiSrc = resolveScheduleChibiIcon(a.id, st);
           return (
             '<button type="button" class="rh-do-row' + (disabled ? ' is-lacking-st' : '') + '" data-run-train="' + escapeHtml(a.id) + '"' + (disabled ? ' disabled' : '') + '>' +
               '<div class="rh-do-lead">' +
-                '<span class="rh-act-ico">' + ico(PLANNER_ACT_ICON[a.cat] || 'spark') + '</span>' +
+                (chibiSrc
+                  ? '<span class="rh-act-chibi"><img src="' + escapeHtml(chibiSrc) + '" alt=""/></span>'
+                  : '<span class="rh-act-ico">' + ico(PLANNER_ACT_ICON[a.cat] || 'spark') + '</span>') +
               '</div>' +
               '<div class="rh-do-main">' +
                 '<div class="rh-do-head">' +

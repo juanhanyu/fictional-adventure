@@ -53,13 +53,14 @@ jobs:
             --exclude='desktop' \
             --exclude='server' \
             --exclude='fictional-adventure-cloud-sandbox-pack.zip' \
-            --exclude='转生千金_1_87.txt' \
+            --exclude='转生千金_*.txt' \
             --exclude='终章_索尔希里奥多_修改版.txt' \
             _src_main/ _site/
 
           # Copy standalone interactive demos from preview/demos into /demos/
           rsync -a \
             --exclude='.git' \
+            --exclude='转生千金_*.txt' \
             _src_demos/ _site/demos/
 
           # Bypass Jekyll processing

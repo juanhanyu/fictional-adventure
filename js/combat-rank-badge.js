@@ -136,7 +136,7 @@
 
   /**
    * 演武预设模式：主角希尔维亚各幕原著真实阶位
-   * 严格核对《转生千金_1_87.txt》与 js/combat-engine.js STAGE_CONFIGS 预设岁数：
+   * 严格核对《转生千金_1_92.txt》与 js/combat-engine.js STAGE_CONFIGS 预设岁数：
    * - 第 1 幕 beatrice_11（9岁，已达中级并携冰晶宫殿）→ 中级
    * - 第 2 幕 rowan_graveyard（8岁间章，刚升中级得冰晶宫殿）→ 中级
    * - 第 3 幕 alice_9（11岁，Lv.22 中级）→ 中级

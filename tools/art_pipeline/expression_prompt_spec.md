@@ -1,19 +1,28 @@
-# 立绘微表情差分提示词与控幅宪法（内置 `image-generator` 专用 · 正向零粉色大象版）
+# 立绘微表情差分提示词与控幅宪法（内置 `image-generator` 专用 · 精细多词后缀 · 最低腮红零粉色大象版）
 
 > **永久结论**：角色微表情差分一律由内置 `image-generator` 生成，配合 **路径 A（对齐融合原图纯不透明内部区域，严禁 AI 抠图，100% 沿用用户原手抠 Alpha）**。
 
 ---
 
-## 一、核心避坑铁律：严禁「粉色大象效应（Pink Elephant Ban）」
+## 一、四项永久红线（精细后缀 · 最低腮红 · 全员克制 · 零粉色大象）
 
-实测教训表明：在给多模态生图模型写提示词时，如果堆砌大量否定词（例如 `DO NOT draw smug / villainous smirk / droopy half-closed eyelids / angry V-brows`），模型注意力会被这些负面关键词直接吸走，反而画出邪魅冷笑、下压眼皮或怒眉！
+实测教训表明：
+1. 粗粒度单后缀（如 `_happy`、`_sad`、`_serious`、`_shy`）完全无法区分具体场景中的真实微情绪（例如同样是笑，逗趣浅笑、姐系柔笑、劫后释然笑、强撑窄笑完全不同）；
+2. 内置生图工具极容易过度渲染大块厚重二次元腮红；
+3. 提示词堆砌否定词（如 `DO NOT draw smug / frown / blush`）会触发「粉色大象效应」，反向画出禁止表情。
 
-因此所有差分提示词必须严格遵守 **三项铁律**：
-1. **100% 正向极简描述（Zero Negative-Emotion Words）**：只描述你**想要看到的 1–2 处正面微变化**，全文绝不出现 `smug`、`smirk`、`half-lidded`、`droopy`、`angry`、`frown`、`grin`、`blush`、`squint` 等任何禁止表情词（哪怕前面加了 `NO`/`DO NOT` 也绝对禁止出现！）。
-2. **明确声明未提及部位保持原样**：用简短中性句锁定其余区域（`Keep her exact original eyes, eyelashes, eyebrows, hair, pose, outfit, lighting, and solid white background unchanged.`）。
-3. **路径 A 局部精准 ROI 融合 + 必过逐像素验眼**：
-   - 对于**仅唇角微动的面瘫极轻度表情**（如艾诺「冰山轻度微融笑」），路径 A 支持使用**下脸/口部精准羽化 ROI**，从像素级物理锁死原图 100.00% 原始眉眼零变形；
-   - 凡涉及眉眼变动的差分，融合前必须由主代理亲眼放大 `2.5×` 与原图叠看眼睑线高度，严禁走过场放行。
+因此所有新建与返修差分必须严格遵守 **四项铁律**：
+1. **强制 2–4 词场景精细语义后缀（废除单词粗后缀）**：
+   - 命名统一采用 `<底图前缀>_<2~4词英文场景微表情后缀>`（如 `sylvia_teenage_quiet_amused_smile`、`beatrice_teenage_brave_held_narrow_smile`、`alice_teenage_silent_grief_tears_glint`），每枚差分必须先绑定真实剧本行号与原著情绪语境，绝不再笼统命名为 `_happy` / `_sad` / `_serious` / `_shy`。
+2. **腮红压至最低程度（仅两档）**：
+   - **常规情绪（85%–90%+，含所有笑、严肃、悲伤、含泪、决意）**：**零腮红锁原肤**——严禁出现 `blush`、`flushed`、`rosy`、`red cheeks`、`pink cheeks`、`peach warmth` 等任何词，并显式锁定：`Keep her/his cheeks completely clean, pale, and even-toned, matching the exact natural skin tone of the reference image.`
+   - **极少数微窘移目镜头**：**极微弱 5% 最低档**——以「轻微移目 + 微收唇角」为主表达窘意，同样禁用 `blush / flushed / rosy / pink / red`，颊面仅用中性极微描述：`Maintain clean, natural porcelain skin almost identical to the reference image, with at most an ultra-faint, barely perceptible veil of pale warm undertone on the upper outer cheekbones.`
+3. **全员整体极克制 + 100% 正向极简描述（Zero Negative-Emotion Words）**：
+   - 全员表情拒绝夸张变形（闭唇微笑控制在 1–3mm、警戒眉心轻收 1–2px、含泪仅下睑缘一线细清光、3/4 侧脸严格像素锁死原头角与下颌轮廓及两眼坐标）；
+   - 提示词全文只描述要画的 1–2 处细微正向肌肉/目光变化，绝不出现任何负向情绪词或 `do not / don't / without / avoid / never` 等否定触发句式。
+4. **路径 A 局部精准 ROI 融合 + 必过 `2.5×` 逐像素验眼**：
+   - 仅唇角微动表情（如面瘫浅笑、`sylvia_teenage` 三种闭唇浅笑）强制走 **`mouth` 模式**，物理锁死 100.00% 原始眉眼与下颌线；
+   - 涉及眉眼变动的差分走 **`face` 模式**（仅开放纯不透明内部区域），融合前必须亲眼放大 `2.5×` 叠看原图眼睑、眉峰、下颌与唇角，核验 `alpha_diff == 0`。
 
 ---
 
@@ -24,35 +33,38 @@
 | **Tier 1 · 常规情绪角色** | 贝阿特丽丝、诺艾儿、海伦娜、阿琼、易容希尔维亚（眷寒渔）、克劳德、索菲亚、雷纳德、药神、风神 | 自然温和微表情，允许眼眉唇轻度联动，保持优雅西幻轻小说质感。 |
 | **Tier 2 · 面瘫 / 冰山 / 极克制角色** | **艾诺（Aino）、常态希尔维亚、爱丽丝（Alice）、夏洛特（Charlotte）、法神（Fashen）** | **单点正向极简微调**：远看仍保持清冷克制感，只给极轻柔的 1 处微变化，绝不堆砌负面禁词。 |
 
-### Tier 2 面瘫角色正向提示词模板（纯净零负向词）
+### Tier 2 面瘫角色正向提示词模板（精细多词后缀 · 零重腮红 · 纯净零负向词）
 
-1. **`smile`（冰山轻度微融笑）**
+1. **`quiet_micro_smile`（冰山轻度微融笑 · `mouth` 模式 · 零腮红锁原肤）**
    ```text
-   Exact pixel-locked portrait edit of the reference anime character on a pure solid white background.
-   Keep her exact original clear open eyes, eyelashes, gaze, calm eyebrows, silver hair, head angle, navy snowflake outfit, hand pose, lighting, and lineart style completely identical to the reference image.
-   Make only one delicate, minimal edit to her closed mouth: gently soften her tiny neutral mouth into a very faint, quiet, peaceful closed-lip smile, symmetrical and serene.
-   ```
-   *(若需要「中度浅笑」，将末尾改为 `a gentle, warm, soft closed-lip smile, serene and clear-eyed` 即可。)*
-
-2. **`serious`（清冷警戒 / 专注）**
-   ```text
-   Exact pixel-locked portrait edit of the reference anime character on a pure solid white background.
-   Keep her exact original hair, face contour, head angle, outfit, hand pose, lighting, and crisp lineart identical to the reference image.
-   Make only a subtle, calm composure shift: give her clear icy eyes a slightly sharper, steady forward focus, bring the inner tips of her eyebrows subtly closer by a tiny fraction for quiet concentration, and keep her tiny closed mouth calm, straight, and composed.
+   Make a precise local expression edit of this anime portrait using the full 3:4 reference image as the canvas. Keep the exact framing, scale, placement, pure white background, hair, accessories, outfit, pose, lighting, and linework.
+   Preserve her exact original head angle, jawline silhouette, nose bridge, and both eye coordinates pixel for pixel.
+   Edit only her closed mouth: lift the corners of her closed lips by about one pixel into a faint, quiet, peaceful closed-lip curve, preserving the original lip width.
+   Keep her cheeks completely clean, pale, and even-toned, matching the exact natural skin tone of the reference image.
    ```
 
-3. **`shy`（克制微移目 / 极淡耳颊粉意）**
+2. **`cold_guarded_focus`（清冷警戒 / 专注 · `face` 模式 · 零腮红锁原肤）**
    ```text
-   Exact pixel-locked portrait edit of the reference anime character on a pure solid white background.
-   Keep her exact original calm eyebrows, tiny closed neutral mouth, hair, outfit, lighting, and crisp lineart identical to the reference image.
-   Make only two delicate micro-edits: shift her clear irises gently a tiny step to one side in a quiet averted glance, and add a whisper-faint touch of soft pastel rose warmth along her outer cheekbones.
+   Make a precise local expression edit of this anime portrait using the full 3:4 reference image as the canvas. Keep the exact framing, scale, placement, pure white background, hair, accessories, outfit, pose, lighting, and linework.
+   Preserve her exact head angle, nose bridge, jawline silhouette, facial proportions, and eye placement.
+   Give her gaze a steady single-point focus at eye level, draw the inner brow tips inward by one pixel for quiet concentration, and hold her small closed mouth level and composed.
+   Keep her cheeks completely clean, pale, and even-toned, matching the exact natural skin tone of the reference image.
    ```
 
-4. **`sad`（清冷微垂 / 静默失落）**
+3. **`subtle_averted_glance`（克制移目微窘 · `face` 模式 · 极微弱 5% 最低档）**
    ```text
-   Exact pixel-locked portrait edit of the reference anime character on a pure solid white background.
-   Keep her exact original hair, outfit, hand pose, lighting, and crisp lineart identical to the reference image.
-   Make only a subtle, quiet expression shift: soften her gaze slightly downward in peaceful melancholy, lift the very inner ends of her eyebrows by a tiny fraction, and keep her small closed mouth still and quiet.
+   Make a precise local expression edit of this anime portrait using the full 3:4 reference image as the canvas. Keep the exact framing, scale, placement, pure white background, hair, accessories, outfit, pose, lighting, and linework.
+   Preserve her exact head angle, nose bridge, jawline silhouette, facial proportions, and eye placement.
+   Shift her irises gently one pixel down and aside in a quiet averted glance, and draw one closed lip corner inward by a single pixel, keeping her brows calm and steady.
+   Maintain clean, natural porcelain skin almost identical to the reference image, with at most an ultra-faint, barely perceptible veil of pale warm undertone on the upper outer cheekbones.
+   ```
+
+4. **`quiet_downcast_melancholy`（清冷微垂 / 静默失落 · `face` 模式 · 零腮红锁原肤）**
+   ```text
+   Make a precise local expression edit of this anime portrait using the full 3:4 reference image as the canvas. Keep the exact framing, scale, placement, pure white background, hair, accessories, outfit, pose, lighting, and linework.
+   Preserve her exact head angle, nose bridge, jawline silhouette, facial proportions, and eye placement.
+   Settle her irises one pixel lower within the original eye openings, lift the inner brow tips by a tiny fraction, and keep her small closed mouth still and quiet.
+   Keep her cheeks completely clean, pale, and even-toned, matching the exact natural skin tone of the reference image.
    ```
 
 ---

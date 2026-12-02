@@ -60,9 +60,12 @@ const VOL3_NEW_SCENES = [
   's_north_forest',
   's_glow_sheep',
   's_distant_wind_1',
+  's_distant_wind_2',
   's_words_to_wind',
   's_eye_of_storm',
   's_leaky_cup',
+  's_hearth_and_snow',
+  's_unseal_winter',
 ];
 
 // 1) index.html 引入与场景/章节表正序检查
@@ -76,11 +79,11 @@ for (const id of VOL3_NEW_SCENES) {
   ok(`场景 ${id} 已注册且在章节目录中`, !!sc && chapterIds.includes(id));
   ok(`场景 ${id} 显式配置了合法 bgm (${sc && sc.bgm})`, !!(sc && sc.bgm && (win.BGM_GROUPS[sc.bgm] || win.BGM_FILES[sc.bgm])));
 }
-ok('main 分支不包含额外原创草稿场景 s_distant_wind_2 / s_vol4_frost_watch / s_vol4_wind_echo',
-  !win.SCENES.s_distant_wind_2 && !win.SCENES.s_vol4_frost_watch && !win.SCENES.s_vol4_wind_echo
-  && !chapterIds.includes('s_distant_wind_2') && !chapterIds.includes('s_vol4_frost_watch') && !chapterIds.includes('s_vol4_wind_echo'));
+ok('main 分支不包含额外原创草稿场景 s_vol4_frost_watch / s_vol4_wind_echo',
+  !win.SCENES.s_vol4_frost_watch && !win.SCENES.s_vol4_wind_echo
+  && !chapterIds.includes('s_vol4_frost_watch') && !chapterIds.includes('s_vol4_wind_echo'));
 const strictlyIncreasing = vol3Indices.every((idx, i) => idx >= 0 && (i === 0 || idx === vol3Indices[i - 1] + 1));
-ok('STORY_CHAPTERS 中第三卷 6 章原著剧本保持严格正序排列（零倒序）', strictlyIncreasing);
+ok('STORY_CHAPTERS 中第三卷 9 章原著剧本保持严格正序排列（零倒序）', strictlyIncreasing);
 
 // 2) 新增配角与「眷寒渔」伪装立绘资产及解析校验
 const NEW_NPCS = ['masha', 'kyle', 'mage_aurora', 'axu', 'jiqing', 'servant_a'];
@@ -129,9 +132,12 @@ const MIN_BEATS = {
   s_north_forest: 115,
   s_glow_sheep: 65,
   s_distant_wind_1: 65,
+  s_distant_wind_2: 80,
   s_words_to_wind: 45,
   s_eye_of_storm: 50,
   s_leaky_cup: 35,
+  s_hearth_and_snow: 110,
+  s_unseal_winter: 135,
 };
 let boxBorderLeaks = 0;
 let slotFlipIssues = 0;

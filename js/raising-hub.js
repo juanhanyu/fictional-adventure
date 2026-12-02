@@ -1780,7 +1780,7 @@
       id: 'self:tea',
       cat: 'self',
       name: '茶歇闲憩',
-      sub: '舒缓心神恢复体力',
+      sub: '本季限一次，与平日休整共用次数，需有剩余体力',
       desc: '烹一壶清茶配些许点心，让紧绷的思绪彻底舒展放松。',
       stCost: 0,
       stGain: 2,
@@ -1921,16 +1921,21 @@
     } else if (presetKey === 'social') {
       seq = [firstOuting || teaId, secondOuting || firstErrand || teaId, teaId, firstErrand || readId];
     }
-    var out = [];
-    for (var s = 0; s < slotCount; s++) {
-      out.push(seq[s] || teaId);
-    }
-    return out;
+    var teaUsed = false;
+    return Array.from({ length: slotCount }, function (_, idx) {
+      var id = seq[idx] || null;
+      if (id !== teaId) return id;
+      if (teaUsed) return null;
+      teaUsed = true;
+      return id;
+    });
   }
 
   function computePlanPreview(slots, actMap, st) {
     var netSt = 0;
     var minStNeeded = 0;
+    var restUsed = st.restThisSeason >= 1;
+    var restBlocked = false;
     var curVirtualSt = Number((st && st.st) || 0);
     var mst = Number((st && st.mst) || 5);
     var money = 0;
@@ -1948,9 +1953,15 @@
         netSt += act.stCost;
         if (curVirtualSt < 0) minStNeeded = Math.max(minStNeeded, -curVirtualSt);
       }
-      if (act.stGain > 0) {
-        curVirtualSt = Math.min(mst, curVirtualSt + act.stGain);
-        netSt -= act.stGain;
+      if (act.id === 'self:tea') {
+        if (restUsed || curVirtualSt <= 0) {
+          restBlocked = true;
+        } else {
+          var recovered = Math.min(act.stGain, mst - curVirtualSt);
+          curVirtualSt += recovered;
+          netSt -= recovered;
+          restUsed = true;
+        }
       }
       money += act.moneyDelta || 0;
       leisure += act.leisureDelta || 0;
@@ -1981,7 +1992,8 @@
       filled: filled,
       netSt: netSt,
       stShortfall: minStNeeded,
-      feasible: filled > 0 && minStNeeded === 0,
+      restBlocked: restBlocked,
+      feasible: filled > 0 && minStNeeded === 0 && !restBlocked,
       money: money,
       leisure: leisure,
       nextLeisure: clampNum(((st && st.leisure) || 75) + leisure, 0, 100),
@@ -2141,12 +2153,13 @@
 
       var statPreviewParts = prev.gainParts || [];
 
-      var slotNumWord = ({ 1: '一', 2: '二', 3: '三', 4: '四', 5: '五' })[slotLabels.length] || String(slotLabels.length);
       var runBtnHtml = prev.feasible
         ? (ico('check') + '<span>执行本季排程</span>')
-        : (prev.stShortfall > 0
-            ? '<span>体力不足 · 请调入茶歇</span>'
-            : '<span>请先排满' + slotNumWord + '旬</span>');
+        : prev.restBlocked
+          ? '<span>请在有剩余体力时安排一次休整</span>'
+          : prev.stShortfall > 0
+            ? '<span>体力不足 · 请调整日程或推进季度</span>'
+            : '<span>请先安排日程</span>';
 
       // 排班会重绘弹窗内容，保持按钮位置稳定，避免入场动画反复移动点击目标。
       ov.innerHTML =
@@ -2171,7 +2184,7 @@
                 '<button type="button" class="rh-preset-btn" data-preset="social">人情交游</button>' +
               '</div>' +
               '<div class="rh-plan-preview' + (prev.stShortfall > 0 ? ' is-warn' : '') + '">' +
-                '<div class="rh-prev-item">' + ico('stamina') + '<span>可用体力 <b>' + st.st + '/' + st.mst + '</b>' + (prev.stShortfall > 0 ? ('（尚缺 ' + prev.stShortfall + ' 点，请调入茶歇闲憩）') : (' · 净耗 ' + prev.netSt)) + '</span></div>' +
+                '<div class="rh-prev-item">' + ico('stamina') + '<span>可用体力 <b>' + st.st + '/' + st.mst + '</b>' + (prev.stShortfall > 0 ? ('（尚缺 ' + prev.stShortfall + ' 点，请调整日程）') : (' · 净耗 ' + prev.netSt)) + '</span></div>' +
                 '<div class="rh-prev-item" data-indie-tip="' + escapeHtml(moodEff.tip) + '">' + ico('spark') + '<span>悠闲度 <b>' + st.leisure + ' → ' + prev.nextLeisure + '</b><em class="rh-eff-inline is-' + moodEff.tone + '">' + escapeHtml(moodEff.label + ' · ' + moodEff.shortBadge) + '</em></span></div>' +
                 (prev.money > 0 ? '<div class="rh-prev-item">' + ico('coin') + '<span>预计报酬 <b>+' + root.WalletEconomy.format(prev.money) + '</b></span></div>' : '') +
                 (statPreviewParts.length ? '<div class="rh-prev-item">' + ico('crystal') + '<span>四维增益 <b>' + escapeHtml(statPreviewParts.join(' · ')) + '</b></span></div>' : '') +
@@ -2281,9 +2294,10 @@
     if (!act) return;
     var prevL = st.leisure != null ? st.leisure : 75;
     if (act.stCost > 0) st.st = clampNum((st.st || 0) - act.stCost, 0, st.mst || 5);
-    if (act.stGain > 0) st.st = clampNum((st.st || 0) + act.stGain, 0, st.mst || 5);
     if (act.mpGain > 0) st.mp = clampNum((st.mp || 0) + act.mpGain, 0, st.mmp || 12);
-    if (act.cat === 'self' && act.id === 'self:tea') {
+    if (act.id === 'self:tea') {
+      st.restThisSeason = 1;
+      st.st = clampNum((st.st || 0) + act.stGain, 0, st.mst || 5);
       st.hp = clampNum((st.hp || 0) + Math.ceil((st.mhp || 8) * 0.35), 0, st.mhp || 8);
     }
 
@@ -2363,7 +2377,11 @@
   }
 
   function runErrand(st, act) {
-    if (st !== getS() || !canTakeErrands(st) || st.st < act.stCost || root.isRaisingAnimationPending()) return;
+    if (st !== getS() || !canTakeErrands(st) || root.isRaisingAnimationPending()) return;
+    if (st.st < act.stCost) {
+      root.spendST(act.stCost);
+      return;
+    }
     var report = { statDeltas: {}, moneyDelta: 0, leisureDelta: 0, steps: [] };
     var gains = executeSingleScheduledActivity(st, act, report);
     st.lastAction = 'errand';
@@ -2374,7 +2392,7 @@
       applied[key] = { delta: report.statDeltas[key], to: st.stats[key] };
     });
     var animation = root.playRaisingAnimation('errand', act.tier, gains);
-    root.afterRaisingAnimation(animation, function () {
+    return root.afterRaisingAnimation(animation, function () {
       showRaisingResultToast({
         title: act.name,
         icon: act.icon,
@@ -2457,6 +2475,12 @@
       return act && (act.cat !== 'errand' || canTakeErrands(st));
     });
     if (!chosen.length) return;
+    var preview = computePlanPreview(chosen.map(function (act) { return act.id; }), actMap, st);
+    if (!preview.feasible) {
+      if (st.st <= 0) root.onStaminaExhausted();
+      else toastSafe('请检查体力和本季休整次数');
+      return;
+    }
 
     var run = new AbortController();
     _plannerState.running = run;
@@ -2516,11 +2540,8 @@
       if (st !== getS()) return;
       sfxSafe('stat_gain');
       courseFeedback.forEach(function (show) { show(); });
-      if (st.st <= 0) {
-        root.onStaminaExhausted(function () { openSeasonReport(report); });
-      } else {
-        openSeasonReport(report);
-      }
+      openSeasonReport(report);
+      if (st.st <= 0) root.onStaminaExhausted();
     };
     try {
       var playback = root.playRaisingAnimationSequence?.(clips, run.signal);
@@ -2762,9 +2783,13 @@
   }
 
   function openRaisingActionSheet(mode) {
-    if (typeof document === 'undefined') return null;
+    if (typeof document === 'undefined' || root.isRaisingAnimationPending()) return null;
     var st = ensureRaisingState();
     if (!st) return null;
+    if (st.st <= 0) {
+      root.onStaminaExhausted();
+      return null;
+    }
     var tabs = getActionSheetTabs(st);
     if (!tabs.length) {
       closeRaisingActionSheet();
@@ -2854,7 +2879,7 @@
                 : '<span class="rh-cp-skill" data-indie-tip="' + escapeHtml(c.skill.desc || '') + '">Lv.' + (c.skillAt || 3) + ' 领悟「' + escapeHtml(c.skill.name) + '」</span>')
             : '';
           var costTip = lacksSt
-            ? '需要 ' + cost + ' 点体力，当前仅余 ' + curSt + ' 点；可先休息或推进季度恢复'
+            ? '需要 ' + cost + ' 点体力，当前仅余 ' + curSt + ' 点；可在耗尽前休整一次，或推进季度'
             : '消耗 ' + cost + ' 点体力，并消耗 6 点悠闲度';
 
           return (
@@ -2936,7 +2961,7 @@
           var costTip = lockedBySick
             ? '当前处于调养期，请查看上方警示'
             : (lacksSt
-                ? '需要 ' + cost + ' 点体力，当前仅余 ' + curSt + ' 点；可先休息或推进季度恢复'
+                ? '需要 ' + cost + ' 点体力，当前仅余 ' + curSt + ' 点；可在耗尽前休整一次，或推进季度'
                 : '消耗 ' + cost + ' 点体力' + (leisureVal > 0 ? '，恢复 ' + leisureVal + ' 点悠闲度' : (leisureVal < 0 ? '，消耗 ' + Math.abs(leisureVal) + ' 点悠闲度' : '，不影响悠闲度')));
 
           var chibiSrc = resolveScheduleChibiIcon(a.id, st);
@@ -2984,7 +3009,7 @@
               '</div>' +
             '</div>' +
             '<div class="rh-sheet-status">' +
-              '<span class="rh-ss-item" data-indie-tip="本季剩余可用体力，休息或换季可恢复">' + ico('stamina') + '<span>体力 <b>' + curSt + '/' + maxSt + '</b></span></span>' +
+              '<span class="rh-ss-item" data-indie-tip="本季剩余可用体力，耗尽后请推进下个季度">' + ico('stamina') + '<span>体力 <b>' + curSt + '/' + maxSt + '</b></span></span>' +
               '<span class="rh-ss-sep" aria-hidden="true"></span>' +
               '<span class="rh-ss-item is-' + moodEff.tone + '" data-indie-tip="' + escapeHtml(moodEff.tip) + '">' + ico('spark') + '<span>' + escapeHtml(moodEff.label) + ' · <b>' + escapeHtml(moodEff.shortBadge) + '</b></span></span>' +
             '</div>' +
@@ -3549,9 +3574,12 @@
     if (!((st.cozyBag[item.id] || 0) > 0)) {
       return { ok: false, reason: 'empty' };
     }
-    changeCozyBagCount(st, item.id, -1);
-
     var ef = item.selfEffect || {};
+    if (ef.st > 0 && st.st <= 0) {
+      root.onStaminaExhausted();
+      return { ok: false, reason: 'no_stamina' };
+    }
+    changeCozyBagCount(st, item.id, -1);
     if (ef.st) st.st = clampNum((st.st || 0) + ef.st, 0, st.mst || 5);
     if (ef.mp) st.mp = clampNum((st.mp || 0) + ef.mp, 0, st.mmp || 12);
     if (ef.atk) st.atk = (st.atk || 1) + ef.atk;

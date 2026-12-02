@@ -16,6 +16,9 @@
   var AUTO_META_KEY = 'ojousama_auto_meta_v1';
   var UNLOCKED_CHAPTERS_KEY = 'ojousama_unlocked_chapters_v1';
   var VN_PREFS_KEY = 'ojousama_vn_prefs_v1';
+  var SKIP_UNREAD_KEY = 'vn_skip_unread';
+  var skipUnreadInMemory = false;
+  var skipUnreadWriteFailed = false;
   var READ_LINES_KEY = 'ojousama_read_lines_v1';
   var CG_UNLOCKED_KEY = 'ojousama_cg_unlocked_v1';
   var CODEX_ARCHIVE_KEY = 'ojousama_codex_archive_v1';
@@ -251,6 +254,9 @@
     var st = getS();
     var spk = entry.speaker ? String(entry.speaker).trim() : '';
     var kind = entry.kind || 'line';
+    if (kind !== 'choice') {
+      handleLineRecorded(entry.sceneId || getCurrentSceneId() || 'roam', rawText);
+    }
     var last = backlogList.length ? backlogList[backlogList.length - 1] : null;
     if (last && last.text === rawText && last.speaker === spk && last.kind === kind) {
       if (entry.voiceId && !last.voiceId) last.voiceId = String(entry.voiceId);
@@ -273,14 +279,12 @@
     if (kind === 'cg') {
       captureCurrentCgUnlock();
     }
-    if (kind !== 'choice') {
-      handleLineRecorded(entry.sceneId || getCurrentSceneId() || 'roam', rawText);
-    }
     return true;
   }
 
   function recordChoice(choiceText) {
     if (skipMode) setSkipMode(false);
+    onLineAdvance();
     var clean = String(choiceText || '').replace(/<[^>]+>/g, '').trim();
     if (!clean) return false;
     return recordLine({
@@ -1789,6 +1793,7 @@
   }
 
   function resetPrefs() {
+    setSkipUnread(false);
     vnPrefs = Object.assign({}, DEFAULT_PREFS);
     persistPrefs();
     var prevSync = inExternalAudioSync;
@@ -1881,8 +1886,10 @@
 
   function buildLineKey(sceneId, text) {
     var sc = sceneId || getCurrentSceneId() || 'roam';
-    var txt = String(text == null ? '' : text);
-    return sc + ':' + txt.slice(0, 32);
+    var txt = String(text == null ? '' : text).trim();
+    var hash = 2166136261;
+    for (var i = 0; i < txt.length; i++) hash = Math.imul(hash ^ txt.charCodeAt(i), 16777619);
+    return sc + ':#' + txt.length + ':' + (hash >>> 0).toString(36);
   }
 
   function normalizeReadKey(keyOrScene, optText) {
@@ -1911,7 +1918,10 @@
     var k = normalizeReadKey(keyOrScene, optText);
     if (!k) return false;
     var map = loadReadLines();
-    return !!map[k];
+    if (map[k]) return true;
+    if (optText === undefined) return false;
+    // Earlier builds kept a scene ID and the first 32 characters.
+    return !!map[(keyOrScene || getCurrentSceneId() || 'roam') + ':' + String(optText).trim().slice(0, 32)];
   }
 
   function isModalVisible(el) {
@@ -1943,7 +1953,7 @@
     return false;
   }
 
-  function isAnyBlockingOverlayOpen() {
+  function isAnyBlockingOverlayOpen(forSkip) {
     if (typeof document === 'undefined') return false;
     var ids = [
       'cg-lightbox', 'letter-demo', 'sys-popup', 'vn-prefs-modal',
@@ -1953,9 +1963,10 @@
       'mailbox-overlay', 'ice-deduction-modal', 'panel', 'stats-overlay',
       'map-overlay', 'codex', 'backlog-overlay', 'help-screen',
       'pick-screen', 'arena-overlay', 'duel-screen', 'battle-screen',
-      'ai-drawer', 'card'
+      'ai-drawer', 'raising-action-overlay', 'card'
     ];
     for (var i = 0; i < ids.length; i++) {
+      if (forSkip && (ids[i] === 'sys-popup' || ids[i] === 'card')) continue;
       if (isModalVisible(document.getElementById(ids[i]))) return true;
     }
     if (isHudDrawerVisible(document.getElementById('hud-drawer'))) return true;
@@ -1969,7 +1980,7 @@
     var st = getS();
     if (st && st.freeRoam) return false;
     if (isAwaitingChoice()) return false;
-    if (isAnyBlockingOverlayOpen()) return false;
+    if (isAnyBlockingOverlayOpen(skipMode)) return false;
     var cs = document.getElementById('cg-screen');
     if (cs && !cs.classList.contains('hidden') && typeof cs.onclick === 'function') return true;
     var tb = document.getElementById('text-box');
@@ -2050,7 +2061,7 @@
 
   function stopSkipAtUnread() {
     setSkipMode(false);
-    showToast('已抵达未读台词，快进已自动停止');
+    showToast('已到达未读台词，自动暂停快进');
   }
 
   function resumeAutoIfActive() {
@@ -2102,33 +2113,47 @@
     }, delay);
   }
 
+  function isSkipDecisionOpen() {
+    return isAwaitingChoice() || ['pick-screen', 'battle-screen', 'duel-screen', 'ending-screen'].some(function (id) {
+      return isModalVisible(document.getElementById(id));
+    });
+  }
+
+  function canSkipCurrentLine() {
+    return !currentLineMeta || getSkipUnread() || isLineRead(currentLineMeta.sceneId, currentLineMeta.text);
+  }
+
   function scheduleSkipStep() {
     clearSkipTimer();
     if (!skipMode) return;
     skipTimer = setTimeout(function () {
       skipTimer = null;
-      if (!skipMode) return;
-      if (isAwaitingChoice()) {
+      var game = document.getElementById('game-screen');
+      if (!isModalVisible(game) || isSkipDecisionOpen() || isAnyBlockingOverlayOpen(true)) {
         setSkipMode(false);
         return;
       }
-      if (!canAdvanceReading()) {
-        var st = getS();
-        if (st && st.freeRoam) setSkipMode(false);
-        return;
-      }
-      if (currentLineMeta && !currentLineMeta.wasRead && !isLineRead(currentLineMeta.key)) {
+      if (!canSkipCurrentLine()) {
         stopSkipAtUnread();
         return;
       }
-      if (isDialogTyping()) {
-        performAdvance();
-        if (skipMode && canAdvanceReading()) {
-          performAdvance();
-        }
+      var popup = document.getElementById('sys-popup');
+      var card = document.getElementById('card');
+      if (isModalVisible(popup)) {
+        popup.querySelector('.sp-close')?.click();
+      } else if (isModalVisible(card)) {
+        // The stage card becomes clickable once its cover reaches the hold phase.
+        if (typeof card.onclick === 'function') card.click();
+      } else if (!canAdvanceReading() || (!isDialogTyping() && typeof lineCB !== 'undefined' && !lineCB &&
+                 typeof document.getElementById('cg-screen')?.onclick !== 'function')) {
+        setSkipMode(false);
+        return;
       } else {
+        var wasTyping = isDialogTyping();
         performAdvance();
+        if (wasTyping && skipMode && canAdvanceReading()) performAdvance();
       }
+      if (skipMode && !skipTimer) scheduleSkipStep();
     }, 85);
   }
 
@@ -2160,26 +2185,13 @@
     clearSkipTimer();
     updateReadControlUI();
     if (skipMode) {
-      if (root && root.VoiceEngine && typeof root.VoiceEngine.stop === 'function') {
-        try { root.VoiceEngine.stop({ reason: 'skip' }); } catch (e) {}
-      }
-      if (isAwaitingChoice()) {
-        skipMode = false;
-        updateReadControlUI();
+      if (isSkipDecisionOpen()) return setSkipMode(false);
+      if (!canSkipCurrentLine()) {
+        stopSkipAtUnread();
         return false;
       }
-      if (currentLineMeta) {
-        var curRead = !!(currentLineMeta.wasRead || isLineRead(currentLineMeta.key));
-        if (!curRead) {
-          skipMode = false;
-          updateReadControlUI();
-          showToast('已抵达未读台词，快进已自动停止');
-          return false;
-        }
-        if (canAdvanceReading()) {
-          scheduleSkipStep();
-        }
-      }
+      try { root.VoiceEngine?.stop?.({ reason: 'skip' }); } catch (e) {}
+      scheduleSkipStep();
     }
     return skipMode;
   }
@@ -2193,98 +2205,81 @@
     return !!skipMode;
   }
 
+  function clearCurrentLine() {
+    currentLineMeta = null;
+  }
+
+  function onLineAdvance() {
+    if (!skipMode && currentLineMeta) markLineRead(currentLineMeta.sceneId, currentLineMeta.text);
+    clearCurrentLine();
+  }
+
   function handleLineRecorded(sceneId, rawText) {
-    if (currentLineMeta && currentLineMeta.key) {
-      markLineRead(currentLineMeta.key);
-    }
-    var sig = buildLineKey(sceneId, rawText);
-    var already = isLineRead(sig);
-    currentLineMeta = {
-      key: sig,
-      wasRead: already,
-      sceneId: sceneId,
-      text: rawText
-    };
-    if (skipMode) {
-      if (isAwaitingChoice()) {
-        setSkipMode(false);
-        return;
-      }
-      if (!already) {
-        stopSkipAtUnread();
-        return;
-      }
-      scheduleSkipStep();
+    currentLineMeta = { sceneId: sceneId, text: rawText };
+    if (isAwaitingChoice()) {
+      clearAutoTimer();
+      if (skipMode) setSkipMode(false);
+    } else if (skipMode) {
+      if (!canSkipCurrentLine()) stopSkipAtUnread();
+      else scheduleSkipStep();
     } else if (autoMode) {
       scheduleAutoStep();
     }
   }
 
-  function onLineComplete(arg1, arg2) {
-    if (arg1 && typeof arg1 === 'object' && arg1.isChoice) {
-      clearAutoTimer();
-      if (skipMode) setSkipMode(false);
-      return;
-    }
-    var hasExplicit = arg1 !== undefined;
-    var sig = '';
-    if (hasExplicit) {
-      if (typeof arg1 === 'string' && arg2 === undefined) {
-        if (currentLineMeta && currentLineMeta.text === arg1) {
-          sig = currentLineMeta.key;
-        } else if (arg1.indexOf(':') > 0 && /^s_[a-z0-9_]+:/i.test(arg1)) {
-          sig = arg1;
-        } else {
-          sig = buildLineKey(null, arg1);
-        }
-      } else {
-        sig = normalizeReadKey(arg1, arg2);
-      }
-    } else if (currentLineMeta && currentLineMeta.key) {
-      sig = currentLineMeta.key;
-    } else if (typeof document !== 'undefined') {
-      var tEl = document.getElementById('text');
-      if (tEl && tEl.textContent) {
-        sig = buildLineKey(null, tEl.textContent.trim());
-      }
-    }
+  function onLineComplete() {
+    if (skipMode) scheduleSkipStep();
+    else if (autoMode && canAdvanceReading()) scheduleAutoStep();
+  }
 
-    var wasAlreadyRead = false;
-    if (sig) {
-      if (currentLineMeta && currentLineMeta.key === sig) {
-        wasAlreadyRead = !!currentLineMeta.wasRead;
-      } else {
-        wasAlreadyRead = isLineRead(sig);
+  function getSkipUnread() {
+    if (!skipUnreadWriteFailed) {
+      try { return localStorage.getItem(SKIP_UNREAD_KEY) === '1'; } catch (e) {}
+    }
+    return skipUnreadInMemory;
+  }
+
+  function setSkipUnread(on) {
+    skipUnreadInMemory = !!on;
+    try {
+      localStorage.setItem(SKIP_UNREAD_KEY, on ? '1' : '0');
+      skipUnreadWriteFailed = false;
+    } catch (e) { skipUnreadWriteFailed = true; }
+    syncSkipUnreadSetting();
+    if (skipMode && !canSkipCurrentLine()) stopSkipAtUnread();
+  }
+
+  function skipUnreadSettingHTML(rowClass) {
+    return '<div class="vn-skip-setting ' + rowClass + '">' +
+      '<div><b>SKIP 跳过未读内容</b><small>关闭时仅快进已读台词，遇到未读内容自动暂停。</small></div>' +
+      '<button type="button" data-vn-skip-unread aria-label="SKIP 跳过未读内容"></button></div>';
+  }
+
+  function syncSkipUnreadSetting() {
+    var on = getSkipUnread();
+    document.querySelectorAll('[data-vn-skip-unread]').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', String(on));
+      btn.textContent = on ? '已开启' : '已关闭';
+    });
+  }
+
+  function bindSkipUnreadSetting() {
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest?.('[data-vn-skip-unread]')) return;
+      playSfx('glass_tap');
+      setSkipUnread(!getSkipUnread());
+    });
+    var titleSettings = document.getElementById('v3-view-settings');
+    if (!titleSettings) return;
+    var mount = function () {
+      var anchor = titleSettings.querySelector('#v3-speed-val')?.closest('.v3-switch-row');
+      if (anchor && !titleSettings.querySelector('[data-vn-skip-unread]')) {
+        anchor.insertAdjacentHTML('afterend', skipUnreadSettingHTML('v3-switch-row'));
+        syncSkipUnreadSetting();
       }
-    }
-
-    if (isAwaitingChoice()) {
-      clearAutoTimer();
-      if (skipMode) setSkipMode(false);
-      if (sig) markLineRead(sig);
-      return;
-    }
-
-    if (skipMode) {
-      if (!wasAlreadyRead) {
-        stopSkipAtUnread();
-        if (sig) {
-          markLineRead(sig);
-          if (currentLineMeta && currentLineMeta.key === sig) currentLineMeta.wasRead = true;
-        }
-        return;
-      }
-      scheduleSkipStep();
-      return;
-    }
-
-    if (sig) {
-      markLineRead(sig);
-      if (currentLineMeta && currentLineMeta.key === sig) currentLineMeta.wasRead = true;
-    }
-    if (autoMode && canAdvanceReading()) {
-      scheduleAutoStep();
-    }
+    };
+    new MutationObserver(mount).observe(titleSettings, { childList: true });
+    mount();
   }
 
   function syncPrefsModalDOM() {
@@ -2409,6 +2404,7 @@
         '</div>' +
         '<div class="vn-modal-scroll prefs-body">' +
           '<div class="prefs-group">' +
+            skipUnreadSettingHTML('prefs-row') +
             '<div class="prefs-row">' +
               '<div class="prefs-label"><b>Auto 停顿速度</b><span>自动推进每句台词之间的阅读停顿</span></div>' +
               '<div class="prefs-seg">' +
@@ -2511,6 +2507,7 @@
     ov.onclick = function (e) {
       if (e.target === ov) closePrefsModal();
     };
+    syncSkipUnreadSetting();
     ov.querySelector('#pref-close').onclick = closePrefsModal;
     ov.querySelector('#pref-reset').onclick = function () {
       resetPrefs();
@@ -4354,7 +4351,7 @@
         btnSkip.type = 'button';
         btnSkip.id = 'btn-vn-skip';
         btnSkip.className = 'vn-ctrl-btn';
-        btnSkip.title = '已读台词快进（遇未读台词自动停止）';
+        btnSkip.setAttribute('data-indie-tip', '快进剧情');
         btnSkip.setAttribute('aria-pressed', 'false');
         btnSkip.textContent = 'SKIP';
         btnSkip.onclick = function (e) {
@@ -4708,6 +4705,7 @@
     }
     syncSavedPrefsToEngine();
     ensureVNUIButtons();
+    bindSkipUnreadSetting();
     bindHotkeys();
     updateVoiceReplayButton();
   }
@@ -4761,6 +4759,12 @@
     markLineRead: markLineRead,
     isLineRead: isLineRead,
     onLineComplete: onLineComplete,
+    onLineAdvance: onLineAdvance,
+    clearCurrentLine: clearCurrentLine,
+    getSkipUnread: getSkipUnread,
+    setSkipUnread: setSkipUnread,
+    skipUnreadSettingHTML: skipUnreadSettingHTML,
+    syncSkipUnreadSetting: syncSkipUnreadSetting,
     openPrefsModal: openPrefsModal,
     closePrefsModal: closePrefsModal,
     togglePrefsModal: togglePrefsModal,

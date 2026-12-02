@@ -1391,6 +1391,8 @@
     return new Promise((resolve, reject) => {
       let raf = 0, timer = 0, readyTimer = 0;
       let shownAt = Infinity;
+      let lastFrameAt = null;
+      let elapsed = 0;
       function resize() {
         const scale = Math.max(1,Math.floor(Math.min(g.innerWidth/1920,g.innerHeight/1080)*3));
         overlay.style.setProperty('--scene-width',320*scale+'px');
@@ -1421,6 +1423,7 @@
       }
       function onClick(event) {
         event.stopPropagation();
+        if (!canSkip()) return;
         if (all?.contains(event.target)) opts.skipAll();
         else if (close.contains(event.target)) finish();
       }
@@ -1464,23 +1467,31 @@
         resize();
         g.addEventListener('resize',resize);
         (opts.mount || doc.body).append(overlay);
-        shownAt = g.performance.now();
         overlay.addEventListener('click',onClick);
         close.focus({preventScroll:true});
         if (active !== session) return;
         function frame(now) {
           if (active !== session) return;
-          const t = (now-shownAt)/duration;
-          if (t >= 1) { finish(); return; }
+          if (lastFrameAt === null) {
+            shownAt = g.performance.now();
+            if (reduced) {
+              timer = g.setTimeout(finish,duration);
+              return;
+            }
+          } else {
+            // Let a slow first paint or a suspended tab resume without swallowing the clip.
+            elapsed += Math.min(now - lastFrameAt, 100);
+          }
+          lastFrameAt = now;
+          if (elapsed >= duration) { finish(); return; }
           try {
-            painter.draw(Math.max(0,t));
+            painter.draw(elapsed / duration);
             raf = g.requestAnimationFrame(frame);
           } catch (error) {
             finish(error);
           }
         }
-        timer = g.setTimeout(finish,duration);
-        if (!reduced) raf = g.requestAnimationFrame(frame);
+        raf = g.requestAnimationFrame(frame);
         if (needsLook) pendingLook.then(bank => {
           if (bank && active === session) {
             painter.useBank(bank);

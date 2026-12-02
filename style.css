@@ -1294,6 +1294,9 @@ body.roam #text-box {
   padding-top: 24px;
   padding-bottom: 20px;
 }
+body.roam #text-box[data-roam-prompt]:not(.dialog-hidden) {
+  pointer-events: auto;
+}
 body.roam #text-box.season-flavor {
   padding-left: 56px;
   padding-right: 56px;
@@ -3331,4 +3334,34 @@ body section#vn-saveload-modal.overlay .end-card.vn-modal-card .sl-grid .sl-card
     animation-duration: 0.01ms;
     animation-delay: 0s;
   }
+}
+
+/* Shared reading preference across the title, game and reading settings. */
+.vn-skip-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.vn-skip-setting small {
+  display: block;
+  margin-top: 3px;
+  color: #526078;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.vn-skip-setting [data-vn-skip-unread] {
+  flex: none;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 0;
+  background: #eaf1fd;
+  color: #334462;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.vn-skip-setting [data-vn-skip-unread][aria-pressed="true"] {
+  background: #1658eb;
+  color: #fbfdff;
 }

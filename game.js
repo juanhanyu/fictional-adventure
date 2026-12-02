@@ -1916,6 +1916,7 @@ function useItem(id){
   if(idx<0) return;
   const it = S.inv[idx];
   if(it.id==='cookie'){
+    if(S.st <= 0){ onStaminaExhausted(); return; }
     const previousSlots = WalletEconomy.slotsUsed();
     S.st = clamp(S.st + 1, 0, S.mst);
     if(Number(it.qty) > 1){
@@ -1926,6 +1927,7 @@ function useItem(id){
     notifyWalletSlotsChanged(previousSlots);
     sfx('ok');
     updateHUD();
+    save();
     openPanel('inv');
     toast(`吃掉了热饼干，体力 +1（当前 ${S.st}/${S.mst}）`);
   }
@@ -2147,33 +2149,23 @@ function showSeasonGrowth({growthFeedback}){
 }
 
 function spendST(n, opts){
-  if(S.st < n){ toast('体力不足，先休息吧'); sfx('bad'); return false; }
+  if(S.st < n){
+    if(S.st <= 0) onStaminaExhausted();
+    else toast('体力不足，请休息或推进下个季度');
+    sfx('bad');
+    return false;
+  }
   S.st -= n; updateHUD();
   if(S.st<=0 && !opts?.deferExhaustion) onStaminaExhausted();
   return true;
 }
-function onStaminaExhausted(done){
-  toast('体力耗尽……强制休息');
-  forceRest(done);
-}
-function forceRest(done){
-  const fromRoam = !!(S.freeRoam || roamDialogActive || (!currentScene && !storyChain));
-  playLines([
-    {text:'眼前一黑……体力已经到极限了。'},
-    {text:'不知被谁扶回了房间。'},
-    {loc:S.lastSafe||'nursery', do:()=>{ S.st=Math.floor(S.mst*0.5); },
-     text:'休息之后，体力恢复了一些。'}
-  ], ()=>{
-    enterFreeRoam({ deferGreeting: true });
-    done?.();
-  }, fromRoam ? { roamDialog: true } : undefined);
+function onStaminaExhausted(){
+  toast('本季体力已耗尽，请点击「下个季度」推进时间');
 }
 function playStaminaActionLines(lines){
   playLines(lines, ()=>{
-    afterRaisingAnimation(raisingAnimationPending, ()=>{
-      if(S.st <= 0) onStaminaExhausted();
-      else enterFreeRoam({ deferGreeting: true });
-    });
+    enterFreeRoam({ deferGreeting: true });
+    if(S.st <= 0) onStaminaExhausted();
   });
 }
 function checkAgeEvents(){
@@ -3291,7 +3283,7 @@ var typeDoneCB = null;
 var lineGen = 0;
 var awaitingChoice = false;
 var afterPick = null; // 勇者之赐选卡后，继续播放的剩余台词 {rest, done}
-var roamPromptDone = null; // 自由探索提示由右下角三角关闭后执行
+var roamPromptDone = null; // 自由探索提示关闭后执行
 
 // 自由探索提示与剧情打字机共用一个对话框；每次切换模式必须清掉旧推进状态，
 // 否则右下角三角会被残留的 lineCB 当成普通剧情点击，季度剧情门控就不会执行。
@@ -3303,6 +3295,7 @@ function resetDialogAdvanceState(){
   typeDoneCB = null;
   fullText = '';
   textIdx = 0;
+  window.VNUx?.clearCurrentLine?.();
 }
 
 // 按完整文本估算实际显示行数；无底部 UI 时依 1—3 行垂直居中
@@ -3507,6 +3500,7 @@ function advanceDialog(){
       window.VoiceEngine.stop({ reason: 'advance' });
     }
     if(!isAutoOrSkip) sfx('ui_tick', { gain: 0.46 });
+    window.VNUx?.onLineAdvance?.();
     const fn = lineCB;
     lineCB = null;
     try { fn(); } catch(err){ console.error('lineCB error', err); enterFreeRoam({ deferGreeting: true }); }
@@ -3741,7 +3735,8 @@ function playLines(lines, done, opts){
         if(!ok) continue;
       }
       const isCue = L.stage && Object.keys(L).every(key=>key === 'stage' || key === 'kind' || key === 'if');
-      if(!replay && !instant && !stageInstant() && !stagePause && pausedIdx !== curIdx){
+      const skipChapterCard = !!L.card && window.VNUx?.isSkipMode?.();
+      if(!replay && !instant && (!stageInstant() || skipChapterCard) && !stagePause && pausedIdx !== curIdx){
         const preview = cues.reduce((state, cue)=>reduceStage(state, normalizeStageLine(cue, state, currentScene)), pendingStage);
         const pov = normalizeStageLine(L, preview, currentScene).povId;
         const pause = stagePauseSpec(L, pov !== pendingStage.povId, pov, list[i]);
@@ -3836,7 +3831,10 @@ function playLines(lines, done, opts){
           if(typeof window !== 'undefined' && window.VoiceEngine && typeof window.VoiceEngine.shouldInterruptOnAdvance === 'function' && window.VoiceEngine.shouldInterruptOnAdvance()){
             window.VoiceEngine.stop({ reason: 'advance' });
           }
-          if(gen===lineGen) next();
+          if(gen===lineGen){
+            window.VNUx?.onLineAdvance?.();
+            next();
+          }
         };
         cgTextType(spk, L.text || '', isNarr, ()=>{   // 打字完成后的回调
           if(gen!==lineGen) return;
@@ -4070,34 +4068,13 @@ function stagePointHitsOpaquePortrait(clientX, clientY){
 function bindAdvance(){
   const tb=$('text-box');
   if(!tb) return;
-  const more=$('more');
-  if(more){
-    more.onclick=e=>{
-      if(S.freeRoam && tb.hasAttribute('data-roam-prompt')){
-        if(e && typeof e.stopPropagation==='function') e.stopPropagation();
-        dismissRoamPrompt();
-      }
-    };
-  }
+  tb.addEventListener('click', e=>{
+    if(!dismissRoamPrompt()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   tb.onclick=e=>{
-    if(e && e.target && e.target.closest && e.target.closest('button')) return;
-    if(S.freeRoam && tb.hasAttribute('data-roam-prompt') && !typing && !awaitingChoice){
-      const promptKind = tb.getAttribute('data-roam-prompt');
-      const hitMore = !!(e && e.target && e.target.closest && e.target.closest('#more'));
-      if(promptKind === 'greeting'){
-        dismissRoamPrompt();
-        return;
-      }
-      if(promptKind === 'season'){
-        const isCoarseTouch = !!(typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-          && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
-        const touchTap = isCoarseTouch && e && e.isTrusted === true;
-        if(hitMore || touchTap) dismissRoamPrompt();
-        return;
-      }
-      if(hitMore) dismissRoamPrompt();
-      return;
-    }
+    if(e?.target?.closest?.('button')) return;
     advanceDialog();
   };
   const gameScreenEl=$('game-screen') || $('stage');
@@ -4210,7 +4187,7 @@ function beginStagePause(spec, ready, outgoing=true){
     if(stagePause !== pause || pause.phase !== 'hold') return;
     clearTimeout(pause.timer);
     const voice = window.VoiceEngine;
-    if(voice?.isPlaying?.() && voice.shouldInterruptOnAdvance?.() === false && voice.onEndedOnce){
+    if(!window.VNUx?.isSkipMode?.() && voice?.isPlaying?.() && voice.shouldInterruptOnAdvance?.() === false && voice.onEndedOnce){
       if(!pause.waitingForVoice){
         pause.waitingForVoice = true;
         voice.onEndedOnce(()=>{
@@ -4597,8 +4574,8 @@ function syncActionBarAvailability(){
     ],
     [
       'rest',
-      !rested,
-      rested
+      !rested && S.st > 0,
+      S.st <= 0 ? '本季体力已耗尽，请推进下个季度' : rested
         ? '本季度已经休息过一次，推进至下个季度可再次休整'
         : `本季限 1 次 · 回满生命、回复 50% 魔力、体力 +${restStGain}、悠闲 +${restLeisureGain}`,
       rested ? '已休' : '恢复',
@@ -4953,11 +4930,6 @@ function enterFreeRoam(options={}){
   document.body.classList.remove('roam-dialog');
   document.body.classList.add('roam');
   S.freeRoam=true;
-  if(S.st <= 0){
-    updateLocBar();
-    onStaminaExhausted();
-    return;
-  }
   awaitingChoice=false; setAwaitingChoiceUI(false); show('action-bar',1); syncActionBarHeight(); updateHUD(); syncStageChromeMode(); updateLocBar(); syncActionBarAvailability(); save();
   if(options.restoreLoc){
     const targetBg = (LOCS[S.loc] && LOCS[S.loc].bg) || S.bg;
@@ -5186,7 +5158,12 @@ document.getElementById('action-bar').onclick = e=>{
   const btn = e.target.closest('[data-act]'); if(!btn||!S.freeRoam||isRaisingAnimationPending()) return;
   const tb = $('text-box');
   if(tb && tb.getAttribute('data-roam-prompt') === 'greeting') dismissRoamPrompt();
-  const act = btn.dataset.act; sfx('click');
+  const act = btn.dataset.act;
+  if(S.st <= 0 && ['talk','train','study','course','rest'].includes(act)){
+    onStaminaExhausted();
+    return;
+  }
+  sfx('click');
   if(act==='explore') openMap();
   else if(act==='talk') doTalk();
   else if(act==='train') doTrain();
@@ -5895,11 +5872,11 @@ function triggerSickPlot(){
   S.sickUntil = (S.dayCount || 0) + 365; // one year
   S.mst = Math.max(3, (S.mst||5) - 1);
   S.st = Math.min(S.st, S.mst);
-  playStaminaActionLines([
+  return afterRaisingAnimation(playRaisingAnimation('control', 'large'), ()=>playStaminaActionLines([
     {text:'你强行继续修行，魔力逆流，身体出现异常。'},
     {text:'一年内体力上限减少1点。', do:()=>{ S.st = Math.min(S.st, S.mst); }},
     {text:'这一年里，还是得多加休养才行。'}
-  ]);
+  ]));
 }
 
 function doStudy(){
@@ -5912,6 +5889,7 @@ function doStudy(){
 
 function doRest(){
   if(isRaisingAnimationPending()) return;
+  if(S.st <= 0){ onStaminaExhausted(); return; }
   if(S.restThisSeason >= 1){
     toast('本季度已经休息过一次了，下个季度可再次休整');
     sfx('bad');
@@ -5962,6 +5940,7 @@ function doRest(){
         }
         // dream duel opportunity
         maybeDreamDuel();
+        save();
       },
       freeRoam:true
     }
@@ -7966,6 +7945,7 @@ function openPanel(tab, opts){
       <div class="set-toggle-item">
         <div class="set-row-head"><b id="set-raising-anim-label">养成过场动画</b><button type="button" id="set-raising-anim" aria-labelledby="set-raising-anim-label" aria-pressed="${raisingAnimOn}" style="${toggleBtnStyle(raisingAnimOn, 0)}"${raisingAnim ? '' : ' disabled'}>${raisingAnimOn ? '已开启' : '已关闭'}</button></div>
       </div>
+      ${window.VNUx?.skipUnreadSettingHTML('set-toggle-item') || ''}
       <div class="set-combat-section">
         <div class="set-combat-ring-block">
           <div class="set-row-head"><b>精准施放与格挡护手</b><span id="set-ring-assist-val" class="set-val">${assistLabel}</span></div>
@@ -8022,6 +8002,7 @@ function openPanel(tab, opts){
     };
     const rs=$('set-reset'); if(rs) rs.onclick=()=>{ resetSettings(); openPanel('settings'); toast('已恢复默认设置'); };
   }
+  window.VNUx?.syncSkipUnreadSetting?.();
   const scrollWrap = body && body.parentElement;
   if(scrollWrap && scrollWrap.classList && scrollWrap.classList.contains('modal-scroll')){
     const syncScrollFade = ()=>{
@@ -8372,6 +8353,7 @@ function resetSettings(){
   setCombatCasualMode(false, { source: 'game-reset' });
   setCombatAutoEndTurn(true, { source: 'game-reset' });
   window.RaisingPixelAnim?.setEnabled(true);
+  window.VNUx?.setSkipUnread(false);
   try {
     const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
     if(raw && typeof raw === 'object'){
@@ -8725,7 +8707,7 @@ function openStageScene(id, sc, done){
     resumeStagePlayback(scLines, done, resume);
     save();
   };
-  if(pause && !loading && !stageInstant() && !stagePause){
+  if(pause && !loading && (!stageInstant() || (pause.chapter && window.VNUx?.isSkipMode?.())) && !stagePause){
     ++lineGen;
     resetDialogAdvanceState();
     beginStagePause(pause, open, outgoing);
@@ -9660,11 +9642,6 @@ function continueGame(){
   syncRaisingHubSafe();
   // 先恢复被刷新中断的剧情；旧存档则重新检查并补播已到期剧情。
   if(resumePendingStories()) return;
-  if(S.st <= 0){
-    updateLocBar();
-    onStaminaExhausted();
-    return;
-  }
   if(checkStoryGates()) return;
   if(S.freeRoam) enterFreeRoam({ restoreLoc: true, deferGreeting: true });
   else {

@@ -1,0 +1,2474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, initial-scale=1.0" />
+<title>方案 A：冰晶画卷剧场版 · Snow-Porcelain Theater Card</title>
+<style>
+  /* =========================================================================
+     方案 A：冰晶画卷剧场版 · Snow-Porcelain Theater Card
+     - 原生桌面端 1920×1080 构图（不做移动端适配）
+     - 雪瓷冰白 (#f6faff / #ffffff) + 皇家蓝 (#1658eb) + 冰青 (#7dd3fc) + 香槟金 (#c8a665)
+     - 严格零圆框套圆框 (border-radius: 0)，以切角、双细线、1px 分隔线、留白字重建立层级
+     - 全站禁原生 title 系统灰框，使用雪瓷自定义提示（本 Demo 交互直观无多余浮框）
+     ========================================================================= */
+
+  :root {
+    --sp-bg-porcelain: #f6faff;
+    --sp-bg-pure: #ffffff;
+    --sp-bg-frost: #edf4fd;
+    --sp-bg-tint: rgba(22, 88, 235, 0.045);
+    --sp-bg-hover: rgba(22, 88, 235, 0.085);
+
+    --sp-ink: #1a2436;
+    --sp-ink-mid: #3a4b66;
+    --sp-ink-muted: #657894;
+    --sp-ink-faint: #8fa0b8;
+
+    --sp-blue: #1658eb;
+    --sp-blue-hi: #2e77f8;
+    --sp-blue-deep: #0e2b78;
+    --sp-cyan: #7dd3fc;
+    --sp-cyan-soft: #d9f3ff;
+    --sp-gold: #c8a665;
+    --sp-gold-deep: #8f6d31;
+    --sp-gold-pale: #eadab8;
+
+    --sp-emerald: #0d825f;
+    --sp-cost: #946248;
+
+    --sp-line-blue: rgba(22, 88, 235, 0.22);
+    --sp-line-soft: rgba(58, 75, 102, 0.14);
+    --sp-line-gold: rgba(200, 166, 101, 0.56);
+
+    --sp-serif: 'Source Han Serif SC', 'Noto Serif SC', 'STZhongsong', 'Songti SC', Georgia, serif;
+    --sp-sans: 'Microsoft YaHei UI', 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif;
+    --sp-mono: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', ui-monospace, monospace;
+    --sp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    border-radius: 0;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #dbe8f7;
+    color: var(--sp-ink);
+    font-family: var(--sp-sans);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  /* ==================== 1. 柔和虚化实景背景层 ==================== */
+  .stage-viewport {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    min-width: 1280px;
+    min-height: 720px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #world-bg-canvas {
+    position: absolute;
+    inset: -24px;
+    width: calc(100% + 48px);
+    height: calc(100% + 48px);
+    display: block;
+    filter: blur(8px) saturate(1.06);
+    transform: scale(1.03);
+    transition: opacity 420ms var(--sp-ease);
+  }
+
+  /* 轻霜柔光幕布：保持明亮通透，杜绝暗黑压抑 */
+  .world-frost-scrim {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 68% 64% at 50% 48%, rgba(246, 250, 255, 0.24) 0%, rgba(196, 218, 244, 0.44) 68%, rgba(44, 70, 112, 0.34) 100%),
+      linear-gradient(180deg, rgba(246, 250, 255, 0.26) 0%, rgba(226, 238, 252, 0.14) 50%, rgba(28, 52, 92, 0.22) 100%);
+    pointer-events: none;
+  }
+
+  /* 远景虚化游戏原 HUD 剪影（极淡，暗示置身实时游戏画面之上） */
+  .ghost-hud-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.42;
+    filter: blur(2.2px);
+  }
+
+  .ghost-hud-top-left {
+    position: absolute;
+    top: 26px;
+    left: 34px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 22px 10px 18px;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.88), rgba(238, 246, 255, 0.78));
+    border-left: 3px solid var(--sp-blue);
+    border-bottom: 1px solid rgba(200, 166, 101, 0.45);
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  }
+
+  .ghost-hud-title {
+    font-family: var(--sp-serif);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--sp-ink);
+    letter-spacing: 0.08em;
+  }
+
+  .ghost-hud-sub {
+    font-size: 12px;
+    color: var(--sp-ink-muted);
+    letter-spacing: 0.04em;
+  }
+
+  .ghost-hud-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--sp-line-blue);
+  }
+
+  .ghost-hud-bottom-left {
+    position: absolute;
+    bottom: 28px;
+    left: 34px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 9px 22px;
+    background: rgba(250, 253, 255, 0.78);
+    border-top: 1px solid rgba(22, 88, 235, 0.25);
+    font-size: 12px;
+    color: var(--sp-ink-mid);
+    letter-spacing: 0.06em;
+  }
+
+  #ambient-snow-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* ==================== 2. 审阅控制细轨（右上角，严格无圆框套壳） ==================== */
+  .review-bar {
+    position: fixed;
+    top: 24px;
+    right: 32px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    height: 40px;
+    padding: 0 16px;
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.94), rgba(242, 248, 255, 0.90));
+    border: 1px solid rgba(22, 88, 235, 0.24);
+    border-top: 2px solid var(--sp-blue);
+    box-shadow: 0 10px 28px rgba(18, 42, 88, 0.11);
+    backdrop-filter: blur(10px);
+  }
+
+  .review-tag {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: var(--sp-ink-muted);
+    padding-right: 14px;
+  }
+
+  .review-tag-dia {
+    width: 6px;
+    height: 6px;
+    background: var(--sp-gold);
+    transform: rotate(45deg);
+    flex: none;
+  }
+
+  .review-vsep {
+    width: 1px;
+    height: 18px;
+    background: var(--sp-line-blue);
+    margin: 0 10px;
+    flex: none;
+  }
+
+  .review-mode-group {
+    display: flex;
+    align-items: stretch;
+    height: 100%;
+    gap: 4px;
+  }
+
+  .review-tab {
+    position: relative;
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 0 12px;
+    height: 100%;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--sp-ink-muted);
+    cursor: pointer;
+    transition: color 180ms var(--sp-ease), background-color 180ms var(--sp-ease);
+  }
+
+  .review-tab:hover {
+    color: var(--sp-blue);
+    background: var(--sp-bg-tint);
+  }
+
+  .review-tab.is-active {
+    color: var(--sp-blue);
+    font-weight: 700;
+  }
+
+  .review-tab.is-active::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 0;
+    height: 2px;
+    background: var(--sp-blue);
+  }
+
+  .review-ctrl-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 5px 10px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--sp-ink-mid);
+    cursor: pointer;
+    transition: color 160ms var(--sp-ease), background-color 160ms var(--sp-ease);
+  }
+
+  .review-ctrl-btn:hover {
+    color: var(--sp-blue);
+    background: var(--sp-bg-tint);
+  }
+
+  .review-tab:focus-visible,
+  .review-ctrl-btn:focus-visible {
+    outline: 1.5px solid var(--sp-blue);
+    outline-offset: -2px;
+  }
+
+  /* ==================== 3. 中央主卡：冰晶画卷剧场卡 (760px 宽) ==================== */
+  .theater-shell {
+    position: relative;
+    z-index: 20;
+    width: 760px;
+    /* 外投影挂在非 clip-path 外壳上，保留切角立体折射光影 */
+    filter:
+      drop-shadow(0 28px 54px rgba(14, 38, 84, 0.22))
+      drop-shadow(0 6px 16px rgba(22, 88, 235, 0.09));
+    animation: card-enter 240ms var(--sp-ease) both;
+  }
+
+  @keyframes card-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* 切角雪瓷主体（14px 四角微切，无圆角） */
+  .theater-card {
+    position: relative;
+    width: 760px;
+    background:
+      linear-gradient(116deg,
+        transparent 8%,
+        rgba(255, 255, 255, 0.72) 22%,
+        rgba(125, 211, 252, 0.13) 29%,
+        transparent 44%,
+        rgba(234, 218, 184, 0.13) 76%,
+        transparent 90%),
+      linear-gradient(164deg,
+        rgba(255, 255, 255, 0.975) 0%,
+        rgba(246, 250, 255, 0.96) 58%,
+        rgba(236, 245, 255, 0.955) 100%);
+    clip-path: polygon(
+      14px 0, calc(100% - 14px) 0,
+      100% 14px, 100% calc(100% - 14px),
+      calc(100% - 14px) 100%, 14px 100%,
+      0 calc(100% - 14px), 0 14px
+    );
+    padding: 0;
+  }
+
+  /* 贴合切角轮廓的双细线外框：外 1px 皇家蓝冰棱线 + 内 1px 淡香槟金细线 */
+  .card-frame-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* 顶部居中微冰晶饰章 */
+  .card-top-crest {
+    position: absolute;
+    top: -1px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 12;
+    width: 148px;
+    height: 16px;
+    pointer-events: none;
+  }
+
+  /* 内版心：左右各 42px 雪瓷装裱留白（内宽 676px，确保 4–5 项属性收益与双操作键永不碰撞；640px 像素画布居中镶嵌） */
+  .card-inner {
+    position: relative;
+    z-index: 2;
+    padding: 24px 42px 18px;
+  }
+
+  /* -------------------- 3A. 顶部元信息行 -------------------- */
+  .card-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--sp-line-soft);
+  }
+
+  .meta-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .meta-diamond {
+    position: relative;
+    width: 8px;
+    height: 8px;
+    background: var(--sp-blue);
+    transform: rotate(45deg);
+    flex: none;
+    box-shadow: 0 0 0 2px rgba(125, 211, 252, 0.45);
+  }
+
+  .meta-season {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--sp-blue);
+  }
+
+  .meta-dot-sep {
+    width: 1px;
+    height: 11px;
+    background: var(--sp-line-gold);
+  }
+
+  .meta-loc {
+    font-size: 12px;
+    color: var(--sp-ink-muted);
+    letter-spacing: 0.06em;
+  }
+
+  .meta-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 幅度徽标（无圆框套壳：纯菱形刻度 + 纤细字重表达） */
+  .tier-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--sp-gold-deep);
+  }
+
+  .tier-pips {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .tier-pip {
+    width: 5px;
+    height: 5px;
+    transform: rotate(45deg);
+    background: rgba(200, 166, 101, 0.24);
+    transition: background-color 220ms var(--sp-ease), transform 220ms var(--sp-ease);
+  }
+
+  .tier-pip.is-lit {
+    background: var(--sp-gold);
+  }
+
+  .meta-counter {
+    font-family: var(--sp-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--sp-ink-mid);
+    letter-spacing: 0.04em;
+  }
+
+  .meta-counter strong {
+    color: var(--sp-blue);
+    font-weight: 700;
+  }
+
+  /* -------------------- 3B-1. 多段日程模式：极简线性日程进度轨 -------------------- */
+  .schedule-rail {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 15px 0 14px;
+    gap: 0;
+  }
+
+  /* 贯通 4 节点的 1px 淡蓝基准轨道线 */
+  .schedule-rail::before {
+    content: '';
+    position: absolute;
+    left: 12.5%;
+    right: 12.5%;
+    top: 23px;
+    height: 1px;
+    background: rgba(22, 88, 235, 0.18);
+    z-index: 0;
+  }
+
+  /* 已完成进度段皇家蓝细轨 */
+  .schedule-rail-fill {
+    position: absolute;
+    left: 12.5%;
+    top: 23px;
+    height: 1px;
+    width: 0%;
+    background: linear-gradient(90deg, rgba(22, 88, 235, 0.72), var(--sp-blue));
+    z-index: 1;
+    transition: width 360ms var(--sp-ease);
+  }
+
+  .rail-step {
+    position: relative;
+    z-index: 2;
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 0 6px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font: inherit;
+    text-align: center;
+    transition: background-color 180ms var(--sp-ease);
+  }
+
+  .rail-step:hover {
+    background: linear-gradient(180deg, rgba(22, 88, 235, 0.035), rgba(22, 88, 235, 0.01));
+  }
+
+  .rail-step:focus-visible {
+    outline: 1.5px solid var(--sp-blue);
+    outline-offset: -2px;
+  }
+
+  /* 节点槽位 */
+  .rail-node-wrap {
+    position: relative;
+    width: 17px;
+    height: 17px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--sp-bg-porcelain);
+  }
+
+  /* 默认待播：极细空心小菱形 */
+  .rail-node-diamond {
+    width: 7px;
+    height: 7px;
+    border: 1px solid rgba(101, 120, 148, 0.45);
+    background: #ffffff;
+    transform: rotate(45deg);
+    transition: all 240ms var(--sp-ease);
+  }
+
+  /* 当前播放：发光皇家蓝菱形冰晶节点 */
+  .rail-step.is-active .rail-node-diamond {
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid var(--sp-blue);
+    background: linear-gradient(135deg, #ffffff 0%, var(--sp-cyan) 42%, var(--sp-blue) 100%);
+    box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.45), 0 0 12px rgba(22, 88, 235, 0.35);
+  }
+
+  /* 已完成项：柔和勾标（替代菱形） */
+  .rail-node-check {
+    display: none;
+    width: 14px;
+    height: 14px;
+    color: var(--sp-blue);
+    opacity: 0.78;
+  }
+
+  .rail-step.is-done .rail-node-diamond {
+    display: none;
+  }
+
+  .rail-step.is-done .rail-node-check {
+    display: block;
+  }
+
+  .rail-step-label {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .rail-step-num {
+    font-family: var(--sp-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--sp-ink-faint);
+    transition: color 200ms var(--sp-ease);
+  }
+
+  .rail-step-name {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--sp-ink-muted);
+    transition: color 200ms var(--sp-ease);
+  }
+
+  .rail-step.is-done .rail-step-num {
+    color: rgba(22, 88, 235, 0.52);
+  }
+
+  .rail-step.is-done .rail-step-name {
+    color: var(--sp-ink-mid);
+  }
+
+  .rail-step.is-active .rail-step-num {
+    color: var(--sp-blue);
+    font-weight: 700;
+  }
+
+  .rail-step.is-active .rail-step-name {
+    color: var(--sp-ink);
+    font-weight: 700;
+  }
+
+  /* 当前播放项专属：底部 2px 皇家蓝细底线高亮 */
+  .rail-step::after {
+    content: '';
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 0;
+    height: 2px;
+    background: var(--sp-blue);
+    transform: scaleX(0);
+    transform-origin: center;
+    transition: transform 280ms var(--sp-ease);
+  }
+
+  .rail-step.is-active::after {
+    transform: scaleX(1);
+  }
+
+  /* -------------------- 3B-2. 单次行动模式：极简标题单栏 -------------------- */
+  .single-header {
+    display: none;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 16px 0 15px;
+  }
+
+  .single-title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+  }
+
+  .single-action-title {
+    margin: 0;
+    font-family: var(--sp-serif);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--sp-ink);
+    line-height: 1.2;
+  }
+
+  .single-action-en {
+    font-family: var(--sp-mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--sp-gold-deep);
+    opacity: 0.85;
+  }
+
+  .single-tier-emblem {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid var(--sp-line-gold);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: var(--sp-blue);
+  }
+
+  /* 模式显隐切换（含全部跳过完成态自动收起“全部跳过”键，给 5 项累计汇总留足呼吸空间） */
+  .theater-shell[data-mode="single"] .schedule-rail,
+  .theater-shell[data-mode="single"] .meta-counter,
+  .theater-shell[data-mode="single"] .meta-tier-schedule,
+  .theater-shell[data-mode="single"] #btn-skip-all,
+  .theater-shell[data-mode="single"] .action-vsep,
+  .theater-shell[data-complete="true"] #btn-skip-all,
+  .theater-shell[data-complete="true"] .action-vsep {
+    display: none;
+  }
+
+  .theater-shell[data-mode="single"] .single-header {
+    display: flex;
+  }
+
+  /* -------------------- 3C. 中部像素剧场画布区（640×360 整数倍 2×） -------------------- */
+  .canvas-stage-mat {
+    position: relative;
+    width: 640px;
+    height: 360px;
+    margin: 2px auto 0;
+    background: #eef6ff;
+    /* 极淡香槟金 1px 内框 + 外侧 4px 雪瓷呼吸与淡蓝细线，绝无圆角 */
+    outline: 1px solid rgba(200, 166, 101, 0.62);
+    outline-offset: 0px;
+    box-shadow:
+      0 0 0 5px rgba(255, 255, 255, 0.92),
+      0 0 0 6px rgba(22, 88, 235, 0.14),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  }
+
+  #pixel-scene-canvas {
+    display: block;
+    width: 640px;
+    height: 360px;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: -webkit-crisp-edges;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* 柔和四角冰花角饰（贴合画布装裱四角，轻巧克制不遮画面主体） */
+  .corner-frost {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0.92;
+  }
+
+  .corner-frost.tl { top: -8px; left: -8px; }
+  .corner-frost.tr { top: -8px; right: -8px; transform: scaleX(-1); }
+  .corner-frost.bl { bottom: -8px; left: -8px; transform: scaleY(-1); }
+  .corner-frost.br { bottom: -8px; right: -8px; transform: scale(-1, -1); }
+
+  /* 切换段落时的瞬时冰雾溶镜 */
+  .canvas-veil-flash {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.82), rgba(217, 243, 255, 0.55));
+    opacity: 0;
+    pointer-events: none;
+    z-index: 5;
+    transition: opacity 200ms ease-out;
+  }
+
+  .canvas-veil-flash.is-flashing {
+    opacity: 1;
+  }
+
+  /* 画布左下角柔和雪瓷雾带注脚（无边框无黑条，明暗场景皆清晰可读） */
+  .canvas-whisper {
+    position: absolute;
+    left: 0;
+    bottom: 10px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 28px 4px 12px;
+    background: linear-gradient(90deg, rgba(248, 251, 255, 0.90) 0%, rgba(248, 251, 255, 0.78) 72%, rgba(248, 251, 255, 0) 100%);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: #21375a;
+    pointer-events: none;
+  }
+
+  .canvas-whisper-bar {
+    width: 10px;
+    height: 1.5px;
+    background: var(--sp-blue);
+  }
+
+  /* 全部跳过后的优雅完成叠加提示（雪瓷半透明画卷帘，仅在全部跳过时浮现） */
+  .complete-curtain {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: linear-gradient(155deg, rgba(250, 253, 255, 0.90), rgba(235, 245, 255, 0.88));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 260ms var(--sp-ease);
+  }
+
+  .complete-curtain.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .complete-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    color: var(--sp-gold-deep);
+  }
+
+  .complete-title {
+    font-family: var(--sp-serif);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--sp-ink);
+  }
+
+  .complete-rule {
+    width: 120px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--sp-blue), transparent);
+    margin: 2px 0;
+  }
+
+  .complete-replay-btn {
+    margin-top: 6px;
+    appearance: none;
+    border: 0;
+    border-bottom: 1.5px solid var(--sp-blue);
+    background: rgba(22, 88, 235, 0.06);
+    padding: 8px 22px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--sp-blue);
+    cursor: pointer;
+    transition: background-color 160ms var(--sp-ease);
+  }
+
+  .complete-replay-btn:hover {
+    background: rgba(22, 88, 235, 0.13);
+  }
+
+  /* -------------------- 3D. 画布下方：无边框数据横栏 + 直角细线操作键 -------------------- */
+  .card-footer-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 62px;
+    padding: 15px 0 14px;
+    margin-top: 12px;
+    border-top: 1px solid var(--sp-line-soft);
+  }
+
+  /* 左侧无边框属性收益横栏：以 1px 淡蓝竖线分隔 */
+  .gains-strip {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .gain-cell {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 2px 11px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(6px);
+    animation: gain-reveal 260ms var(--sp-ease) var(--gain-delay, 0ms) forwards;
+  }
+
+  .gain-cell:first-child {
+    padding-left: 0;
+  }
+
+  .gain-cell + .gain-cell {
+    border-left: 1px solid rgba(22, 88, 235, 0.22);
+  }
+
+  @keyframes gain-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .gain-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--sp-ink-muted);
+  }
+
+  .gain-value {
+    font-family: var(--sp-sans);
+    font-size: 17px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    line-height: 1.1;
+    color: var(--sp-blue);
+  }
+
+  .gain-value.is-relax {
+    color: var(--sp-emerald);
+  }
+
+  .gain-value.is-cost {
+    color: var(--sp-cost);
+  }
+
+  /* 右侧直角细线操作键组（无圆框套壳） */
+  .actions-strip {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    padding-left: 14px;
+    border-left: 1px solid var(--sp-line-gold);
+  }
+
+  .action-key-btn {
+    position: relative;
+    appearance: none;
+    border: 0;
+    border-bottom: 1px solid rgba(22, 88, 235, 0.28);
+    background: transparent;
+    padding: 5px 7px 6px;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--sp-ink-mid);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 160ms var(--sp-ease), background-color 160ms var(--sp-ease), border-color 160ms var(--sp-ease);
+  }
+
+  .action-key-btn:hover {
+    color: var(--sp-blue);
+    background: var(--sp-bg-hover);
+    border-bottom-color: var(--sp-blue);
+  }
+
+  .action-key-btn:active {
+    background: rgba(22, 88, 235, 0.14);
+  }
+
+  .action-key-btn:focus-visible {
+    outline: 1.5px solid var(--sp-blue);
+    outline-offset: 2px;
+  }
+
+  .action-key-btn.is-primary {
+    color: var(--sp-blue);
+    border-bottom-color: rgba(22, 88, 235, 0.55);
+  }
+
+  .key-hint {
+    font-family: var(--sp-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--sp-ink-faint);
+    letter-spacing: 0.01em;
+  }
+
+  .action-key-btn:hover .key-hint {
+    color: var(--sp-blue-hi);
+  }
+
+  .action-vsep {
+    width: 1px;
+    height: 14px;
+    background: var(--sp-line-soft);
+    margin: 0 5px;
+  }
+
+  /* -------------------- 3E. 底部极细 2px 皇家蓝播放进度条（齐平内版心，永不被切角裁切） -------------------- */
+  .playback-track {
+    position: relative;
+    width: 100%;
+    height: 2px;
+    background: rgba(22, 88, 235, 0.14);
+    overflow: hidden;
+  }
+
+  .playback-fill {
+    position: relative;
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--sp-blue-deep) 0%, var(--sp-blue) 70%, var(--sp-cyan) 100%);
+    will-change: width;
+  }
+
+  .playback-fill::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: -1px;
+    width: 22px;
+    height: 4px;
+    background: linear-gradient(90deg, transparent, #ffffff);
+  }
+
+  /* ==================== 4. 底部极淡键位脚注（不抢戏） ==================== */
+  .stage-footnote {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 6px 20px;
+    background: rgba(248, 251, 255, 0.72);
+    border-top: 1px solid rgba(200, 166, 101, 0.35);
+    backdrop-filter: blur(6px);
+    font-size: 12px;
+    color: var(--sp-ink-mid);
+    letter-spacing: 0.05em;
+  }
+
+  .stage-footnote kbd {
+    font-family: var(--sp-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--sp-blue);
+    margin-right: 4px;
+  }
+
+  .stage-footnote-sep {
+    width: 1px;
+    height: 11px;
+    background: var(--sp-line-blue);
+  }
+</style>
+</head>
+<body>
+<div class="stage-viewport">
+  <!-- 实时绘制并柔和虚化的西幻公爵府场景背景 -->
+  <canvas id="world-bg-canvas" width="960" height="540" aria-hidden="true"></canvas>
+  <div class="world-frost-scrim" aria-hidden="true"></div>
+
+  <!-- 虚化远景游戏 HUD 轮廓，营造真实叠层质感 -->
+  <div class="ghost-hud-layer" aria-hidden="true">
+    <div class="ghost-hud-top-left">
+      <span class="ghost-hud-title">埃尔德里奇公爵邸</span>
+      <span class="ghost-hud-sep"></span>
+      <span class="ghost-hud-sub">历 412 年 · 霜霁之春</span>
+      <span class="ghost-hud-sep"></span>
+      <span class="ghost-hud-sub">希尔维亚 · 9 岁</span>
+    </div>
+    <div class="ghost-hud-bottom-left">
+      <span>魔力适性 64.5</span>
+      <span>心智 58.2</span>
+      <span>体能 49.0</span>
+      <span>气质 71.4</span>
+      <span>悠闲 82 / 100</span>
+    </div>
+  </div>
+
+  <!-- 轻盈冰晶浮尘层 -->
+  <canvas id="ambient-snow-canvas" aria-hidden="true"></canvas>
+
+  <!-- 审阅模式切换与播放控制细轨 -->
+  <nav class="review-bar" aria-label="方案审阅切换">
+    <span class="review-tag">
+      <span class="review-tag-dia" aria-hidden="true"></span>
+      <span>方案 A · 冰晶画卷剧场版</span>
+    </span>
+    <span class="review-vsep" aria-hidden="true"></span>
+    <div class="review-mode-group" role="tablist" aria-label="预览模式">
+      <button id="mode-schedule" class="review-tab is-active" type="button" role="tab" aria-selected="true">季度日程 4 连播</button>
+      <button id="mode-single" class="review-tab" type="button" role="tab" aria-selected="false">单次修行</button>
+    </div>
+    <span class="review-vsep" aria-hidden="true"></span>
+    <button id="btn-play-pause" class="review-ctrl-btn" type="button">暂停</button>
+    <button id="btn-replay" class="review-ctrl-btn" type="button">重播</button>
+  </nav>
+
+  <!-- 中央主卡：冰晶画卷剧场卡 (760px) -->
+  <main id="theater-shell" class="theater-shell" data-mode="schedule">
+    <section class="theater-card" role="dialog" aria-modal="true" aria-label="养成行动剧场">
+      <!-- 外框贴合微切角的 1px 皇家蓝 + 1px 香槟金双细线（由 ResizeObserver 动态贴合实际高度） -->
+      <svg id="card-frame-svg" class="card-frame-svg" viewBox="0 0 760 584" aria-hidden="true">
+        <defs>
+          <linearGradient id="spBlueRim" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.95" />
+            <stop offset="28%" stop-color="#1658eb" stop-opacity="0.88" />
+            <stop offset="52%" stop-color="#ffffff" stop-opacity="0.98" />
+            <stop offset="78%" stop-color="#c8a665" stop-opacity="0.85" />
+            <stop offset="100%" stop-color="#1658eb" stop-opacity="0.90" />
+          </linearGradient>
+          <linearGradient id="spGoldInner" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#c8a665" stop-opacity="0.34" />
+            <stop offset="50%" stop-color="#c8a665" stop-opacity="0.68" />
+            <stop offset="100%" stop-color="#c8a665" stop-opacity="0.34" />
+          </linearGradient>
+        </defs>
+        <!-- 外 1px 冰晶皇家蓝切角线 -->
+        <polygon id="card-frame-outer"
+          points="14.5,0.5 745.5,0.5 759.5,14.5 759.5,569.5 745.5,583.5 14.5,583.5 0.5,569.5 0.5,14.5"
+          fill="none" stroke="url(#spBlueRim)" stroke-width="1.2" />
+        <!-- 内 1px 淡香槟金细线（内缩 5px） -->
+        <polygon id="card-frame-inner"
+          points="17,5.5 743,5.5 754.5,17 754.5,567 743,578.5 17,578.5 5.5,567 5.5,17"
+          fill="none" stroke="url(#spGoldInner)" stroke-width="1" />
+      </svg>
+
+      <!-- 顶部中央冰晶菱形纹章 -->
+      <svg class="card-top-crest" viewBox="0 0 148 16" fill="none" aria-hidden="true">
+        <line x1="6" y1="6" x2="60" y2="6" stroke="#1658eb" stroke-opacity="0.45" stroke-width="1" />
+        <line x1="88" y1="6" x2="142" y2="6" stroke="#1658eb" stroke-opacity="0.45" stroke-width="1" />
+        <polygon points="74,1 81,6 74,11 67,6" fill="#ffffff" stroke="#1658eb" stroke-width="1.2" />
+        <polygon points="74,3.3 77.2,6 74,8.7 70.8,6" fill="#7dd3fc" />
+        <polygon points="56,6 59,4.2 62,6 59,7.8" fill="#c8a665" />
+        <polygon points="86,6 89,4.2 92,6 89,7.8" fill="#c8a665" />
+      </svg>
+
+      <div class="card-inner">
+        <!-- 顶部细线元信息栏 -->
+        <header class="card-meta-row">
+          <div class="meta-left">
+            <span class="meta-diamond" aria-hidden="true"></span>
+            <span id="meta-season-label" class="meta-season">春季日程 · 行动回放</span>
+            <span class="meta-dot-sep" aria-hidden="true"></span>
+            <span id="meta-location-label" class="meta-loc">公爵府书房 · 希尔维亚</span>
+          </div>
+          <div class="meta-right">
+            <span id="meta-tier-schedule" class="tier-indicator meta-tier-schedule">
+              <span id="meta-tier-text">中幅收益</span>
+              <span id="meta-tier-pips" class="tier-pips" aria-hidden="true">
+                <span class="tier-pip is-lit"></span>
+                <span class="tier-pip is-lit"></span>
+                <span class="tier-pip"></span>
+              </span>
+            </span>
+            <span id="meta-counter" class="meta-counter"><strong>01</strong> / 04</span>
+          </div>
+        </header>
+
+        <!-- 顶部：极简线性日程进度轨（4 连播模式显示） -->
+        <div id="schedule-rail" class="schedule-rail" role="list" aria-label="季度日程进度">
+          <div id="schedule-rail-fill" class="schedule-rail-fill" aria-hidden="true"></div>
+          <!-- 4 个日程节点由 JS 渲染并绑定切换 -->
+        </div>
+
+        <!-- 顶部：单次修行专属极简标题行（单次模式自动替换进度轨） -->
+        <div id="single-header" class="single-header">
+          <div class="single-title-wrap">
+            <h1 id="single-action-title" class="single-action-title">魔力冥想</h1>
+            <span id="single-action-en" class="single-action-en">MANA MEDITATION</span>
+          </div>
+          <div class="single-tier-emblem">
+            <span id="single-tier-text">大幅修行</span>
+            <span id="single-tier-pips" class="tier-pips" aria-hidden="true">
+              <span class="tier-pip is-lit"></span>
+              <span class="tier-pip is-lit"></span>
+              <span class="tier-pip is-lit"></span>
+            </span>
+          </div>
+        </div>
+
+        <!-- 中部：640×360 (320×180 2×整数倍) 像素剧场画布区 + 极淡金线内框 + 四角冰花角饰 -->
+        <div class="canvas-stage-mat">
+          <!-- 四角冰花角饰 -->
+          <svg class="corner-frost tl" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M1 14 V1 H14" stroke="#c8a665" stroke-width="1.2" />
+            <path d="M4.5 10 V4.5 H10" stroke="#1658eb" stroke-opacity="0.55" stroke-width="1" />
+            <polygon points="4.5,1.5 6.8,4.5 4.5,7.5 2.2,4.5" fill="#d9f3ff" stroke="#1658eb" stroke-width="0.9" />
+            <line x1="1" y1="1" x2="8.5" y2="8.5" stroke="#7dd3fc" stroke-width="0.9" />
+          </svg>
+          <svg class="corner-frost tr" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M1 14 V1 H14" stroke="#c8a665" stroke-width="1.2" />
+            <path d="M4.5 10 V4.5 H10" stroke="#1658eb" stroke-opacity="0.55" stroke-width="1" />
+            <polygon points="4.5,1.5 6.8,4.5 4.5,7.5 2.2,4.5" fill="#d9f3ff" stroke="#1658eb" stroke-width="0.9" />
+            <line x1="1" y1="1" x2="8.5" y2="8.5" stroke="#7dd3fc" stroke-width="0.9" />
+          </svg>
+          <svg class="corner-frost bl" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M1 14 V1 H14" stroke="#c8a665" stroke-width="1.2" />
+            <path d="M4.5 10 V4.5 H10" stroke="#1658eb" stroke-opacity="0.55" stroke-width="1" />
+            <polygon points="4.5,1.5 6.8,4.5 4.5,7.5 2.2,4.5" fill="#d9f3ff" stroke="#1658eb" stroke-width="0.9" />
+            <line x1="1" y1="1" x2="8.5" y2="8.5" stroke="#7dd3fc" stroke-width="0.9" />
+          </svg>
+          <svg class="corner-frost br" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M1 14 V1 H14" stroke="#c8a665" stroke-width="1.2" />
+            <path d="M4.5 10 V4.5 H10" stroke="#1658eb" stroke-opacity="0.55" stroke-width="1" />
+            <polygon points="4.5,1.5 6.8,4.5 4.5,7.5 2.2,4.5" fill="#d9f3ff" stroke="#1658eb" stroke-width="0.9" />
+            <line x1="1" y1="1" x2="8.5" y2="8.5" stroke="#7dd3fc" stroke-width="0.9" />
+          </svg>
+
+          <!-- 原生 320×180 像素画布（CSS 严格 640×360 2× 整数放大） -->
+          <canvas id="pixel-scene-canvas" width="320" height="180" aria-hidden="true"></canvas>
+
+          <!-- 画布左下角柔和注脚 -->
+          <div class="canvas-whisper" aria-hidden="true">
+            <span class="canvas-whisper-bar"></span>
+            <span id="canvas-whisper-text">庭院喷泉旁 · 凝神感应冰晶魔力</span>
+          </div>
+
+          <!-- 切幕冰雾溶镜 -->
+          <div id="canvas-veil-flash" class="canvas-veil-flash" aria-hidden="true"></div>
+
+          <!-- 全部跳过完成遮罩 -->
+          <div id="complete-curtain" class="complete-curtain" aria-live="polite">
+            <span class="complete-eyebrow">SEASON SCHEDULE COMPLETE</span>
+            <div class="complete-title">本季四项日程已尽数演练完毕</div>
+            <div class="complete-rule"></div>
+            <button id="btn-curtain-replay" class="complete-replay-btn" type="button">重新播放本季画卷 (R)</button>
+          </div>
+        </div>
+
+        <!-- 下方：无边框数据横栏 + 平齐直角细线操作键 -->
+        <footer class="card-footer-strip">
+          <div id="gains-strip" class="gains-strip" aria-live="polite">
+            <!-- 属性收益由 JS 按当前活动渲染 -->
+          </div>
+          <div class="actions-strip">
+            <button id="btn-skip-step" class="action-key-btn is-primary" type="button">
+              <span id="btn-skip-label">跳过本段</span>
+              <span class="key-hint">(Space)</span>
+            </button>
+            <span class="action-vsep" aria-hidden="true"></span>
+            <button id="btn-skip-all" class="action-key-btn" type="button">
+              <span>全部跳过</span>
+              <span class="key-hint">(Shift+Space)</span>
+            </button>
+          </div>
+        </footer>
+        <!-- 底部极细 2px 皇家蓝播放进度条（与内版心严齐平，完整落于香槟金内框之内） -->
+        <div class="playback-track" aria-hidden="true">
+          <div id="playback-fill" class="playback-fill"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部极轻键位提示 -->
+  <aside class="stage-footnote" aria-label="快捷键提示">
+    <span><kbd>Space</kbd>跳过本段</span>
+    <span class="stage-footnote-sep" aria-hidden="true"></span>
+    <span><kbd>Shift+Space</kbd>全部跳过</span>
+    <span class="stage-footnote-sep" aria-hidden="true"></span>
+    <span><kbd>1–4</kbd>切换行动场景</span>
+    <span class="stage-footnote-sep" aria-hidden="true"></span>
+    <span><kbd>M</kbd>切换单次 / 4 连播</span>
+    <span class="stage-footnote-sep" aria-hidden="true"></span>
+    <span><kbd>P</kbd>暂停画面</span>
+  </aside>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================================
+     一、四个典型养成日程定义（数据与像素场景联动）
+     ========================================================================= */
+  const ACTIVITIES = [
+    {
+      id: 'meditate',
+      num: '01',
+      name: '魔力冥想',
+      en: 'MANA MEDITATION',
+      location: '公爵府庭院 · 晨露喷泉',
+      whisper: '庭院晨雾中 · 凝神编织冰晶魔力环',
+      tier: 3,
+      tierLabel: '大幅收益',
+      durationMs: 4400,
+      bgPalette: { skyTop: '#8cc6eb', skyMid: '#d9effc', skyLow: '#f8f2e2', arch: '#dde7f3', foliage: '#6c9c95', accent: '#62b8f5' },
+      gains: [
+        { label: '魔力', text: '+3.2', tone: 'blue' },
+        { label: '心智', text: '+0.8', tone: 'blue' },
+        { label: '悠闲', text: '-4', tone: 'cost' }
+      ]
+    },
+    {
+      id: 'read',
+      num: '02',
+      name: '窗边读书',
+      en: 'WINDOWSIDE STUDY',
+      location: '公爵府书房 · 拱窗长案',
+      whisper: '高窗晨光倾落 · 翻阅古王国魔导典籍',
+      tier: 2,
+      tierLabel: '中幅收益',
+      durationMs: 4400,
+      bgPalette: { skyTop: '#a6c7e2', skyMid: '#e8dfc9', skyLow: '#f5e8cf', arch: '#cbb394', foliage: '#8a6c55', accent: '#e5be74' },
+      gains: [
+        { label: '心智', text: '+2.6', tone: 'blue' },
+        { label: '魔力', text: '+1.1', tone: 'blue' },
+        { label: '气质', text: '+0.5', tone: 'blue' },
+        { label: '悠闲', text: '-3', tone: 'cost' }
+      ]
+    },
+    {
+      id: 'sword',
+      num: '03',
+      name: '剑术基础',
+      en: 'SWORD FUNDAMENTALS',
+      location: '东翼演武露台 · 晴空石阶',
+      whisper: '露台清风拂面 · 挥剑斩落霜刃弧光',
+      tier: 2,
+      tierLabel: '中幅收益',
+      durationMs: 4400,
+      bgPalette: { skyTop: '#76b6e8', skyMid: '#c6e5fb', skyLow: '#f4f6ee', arch: '#d7e0eb', foliage: '#6f99a3', accent: '#7dd3fc' },
+      gains: [
+        { label: '体能', text: '+2.8', tone: 'blue' },
+        { label: '剑术', text: '+1.4', tone: 'blue' },
+        { label: '悠闲', text: '-5', tone: 'cost' }
+      ]
+    },
+    {
+      id: 'tea',
+      num: '04',
+      name: '喝茶休憩',
+      en: 'AFTERNOON TEA REST',
+      location: '绣球花凉亭 · 午后茶席',
+      whisper: '花影茶香袅袅 · 悠然小憩恢复心神',
+      tier: 3,
+      tierLabel: '舒缓恢复',
+      durationMs: 4400,
+      bgPalette: { skyTop: '#9fc5e8', skyMid: '#f2e0d4', skyLow: '#fcefdc', arch: '#ece2d8', foliage: '#79a690', accent: '#f0b8c4' },
+      gains: [
+        { label: '悠闲', text: '+14', tone: 'relax' },
+        { label: '气质', text: '+1.6', tone: 'blue' },
+        { label: '心智', text: '+0.6', tone: 'blue' }
+      ]
+    }
+  ];
+
+  const TOTAL_GAINS_SUMMARY = [
+    { label: '魔力', text: '+4.3', tone: 'blue' },
+    { label: '心智', text: '+4.0', tone: 'blue' },
+    { label: '体能', text: '+2.8', tone: 'blue' },
+    { label: '气质', text: '+2.1', tone: 'blue' },
+    { label: '悠闲', text: '+2', tone: 'relax' }
+  ];
+
+  /* =========================================================================
+     二、DOM 索引与状态管理
+     ========================================================================= */
+  const shellEl = document.getElementById('theater-shell');
+  const cardEl = shellEl.querySelector('.theater-card');
+  const frameSvgEl = document.getElementById('card-frame-svg');
+  const frameOuterEl = document.getElementById('card-frame-outer');
+  const frameInnerEl = document.getElementById('card-frame-inner');
+  const railEl = document.getElementById('schedule-rail');
+  const railFillEl = document.getElementById('schedule-rail-fill');
+  const metaSeasonEl = document.getElementById('meta-season-label');
+  const metaLocationEl = document.getElementById('meta-location-label');
+  const metaTierTextEl = document.getElementById('meta-tier-text');
+  const metaTierPipsEl = document.getElementById('meta-tier-pips');
+  const metaCounterEl = document.getElementById('meta-counter');
+  const singleTitleEl = document.getElementById('single-action-title');
+  const singleEnEl = document.getElementById('single-action-en');
+  const singleTierTextEl = document.getElementById('single-tier-text');
+  const singleTierPipsEl = document.getElementById('single-tier-pips');
+  const whisperEl = document.getElementById('canvas-whisper-text');
+  const veilFlashEl = document.getElementById('canvas-veil-flash');
+  const curtainEl = document.getElementById('complete-curtain');
+  const gainsStripEl = document.getElementById('gains-strip');
+  const playbackFillEl = document.getElementById('playback-fill');
+  const btnModeSchedule = document.getElementById('mode-schedule');
+  const btnModeSingle = document.getElementById('mode-single');
+  const btnPlayPause = document.getElementById('btn-play-pause');
+  const btnReplay = document.getElementById('btn-replay');
+  const btnSkipStep = document.getElementById('btn-skip-step');
+  const btnSkipLabel = document.getElementById('btn-skip-label');
+  const btnSkipAll = document.getElementById('btn-skip-all');
+  const btnCurtainReplay = document.getElementById('btn-curtain-replay');
+
+  const pixelCanvas = document.getElementById('pixel-scene-canvas');
+  const pctx = pixelCanvas.getContext('2d');
+  pctx.imageSmoothingEnabled = false;
+
+  const worldCanvas = document.getElementById('world-bg-canvas');
+  const wctx = worldCanvas.getContext('2d');
+
+  const snowCanvas = document.getElementById('ambient-snow-canvas');
+  const sctx = snowCanvas.getContext('2d');
+
+  // 支持 URL 查询参数控制初始审阅态（便于截图和定向预览）
+  const params = new URLSearchParams(window.location.search);
+  const initMode = params.get('mode') === 'single' ? 'single' : 'schedule';
+  const initStepParam = Number.parseInt(params.get('step') || '', 10);
+  const initStep = Number.isFinite(initStepParam) && initStepParam >= 1 && initStepParam <= 4
+    ? initStepParam - 1
+    : (initMode === 'schedule' ? 1 : 0); // 默认 4 连播展示第 2 项进行中（同时可见已完成勾标 + 当前高亮 + 待播节点）
+
+  const state = {
+    mode: initMode,       // 'schedule' | 'single'
+    stepIndex: initStep,  // 0..3
+    completedAll: false,
+    paused: false,
+    elapsedMs: 1450,      // 默认进入画面时进度适中且收益已优雅淡入
+    animClockMs: 1450,
+    lastRafTime: 0
+  };
+
+  /* =========================================================================
+     三、构建 4 步线性日程进度轨
+     ========================================================================= */
+  const railButtons = [];
+
+  function buildScheduleRail() {
+    ACTIVITIES.forEach((act, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rail-step';
+      btn.setAttribute('role', 'listitem');
+      btn.dataset.index = String(idx);
+      btn.innerHTML =
+        '<span class="rail-node-wrap" aria-hidden="true">' +
+          '<span class="rail-node-diamond"></span>' +
+          '<svg class="rail-node-check" viewBox="0 0 14 14" fill="none">' +
+            '<path d="M2.5 7.4L5.6 10.4L11.5 3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" />' +
+          '</svg>' +
+        '</span>' +
+        '<span class="rail-step-label">' +
+          '<span class="rail-step-num">' + act.num + '</span>' +
+          '<span class="rail-step-name">' + act.name + '</span>' +
+        '</span>';
+      btn.addEventListener('click', () => {
+        jumpToStep(idx, true);
+      });
+      railEl.appendChild(btn);
+      railButtons.push(btn);
+    });
+  }
+
+  function renderTierPips(container, tier) {
+    container.innerHTML = '';
+    for (let i = 0; i < 3; i++) {
+      const pip = document.createElement('span');
+      pip.className = 'tier-pip' + (i < tier ? ' is-lit' : '');
+      container.appendChild(pip);
+    }
+  }
+
+  function renderGains(list, immediate) {
+    gainsStripEl.innerHTML = '';
+    list.forEach((item, idx) => {
+      const cell = document.createElement('div');
+      cell.className = 'gain-cell';
+      const delayMs = immediate ? 0 : (140 + idx * 90);
+      cell.style.setProperty('--gain-delay', delayMs + 'ms');
+
+      const lbl = document.createElement('span');
+      lbl.className = 'gain-label';
+      lbl.textContent = item.label;
+
+      const val = document.createElement('strong');
+      val.className = 'gain-value' + (item.tone === 'cost' ? ' is-cost' : item.tone === 'relax' ? ' is-relax' : '');
+      val.textContent = item.text;
+
+      cell.append(lbl, val);
+      gainsStripEl.appendChild(cell);
+    });
+  }
+
+  function triggerVeilFlash() {
+    veilFlashEl.classList.add('is-flashing');
+    window.setTimeout(() => {
+      veilFlashEl.classList.remove('is-flashing');
+    }, 170);
+  }
+
+  function syncUI(opts = {}) {
+    const act = ACTIVITIES[state.stepIndex];
+    shellEl.dataset.mode = state.mode;
+    shellEl.dataset.complete = state.completedAll && state.mode === 'schedule' ? 'true' : 'false';
+
+    // 审阅栏高亮
+    btnModeSchedule.classList.toggle('is-active', state.mode === 'schedule');
+    btnModeSchedule.setAttribute('aria-selected', state.mode === 'schedule' ? 'true' : 'false');
+    btnModeSingle.classList.toggle('is-active', state.mode === 'single');
+    btnModeSingle.setAttribute('aria-selected', state.mode === 'single' ? 'true' : 'false');
+    btnPlayPause.textContent = state.paused ? '继续' : '暂停';
+
+    // 顶部元信息
+    metaSeasonEl.textContent = state.mode === 'schedule' ? '春季日程 · 行动回放' : '个人修行 · 即时演练';
+    metaLocationEl.textContent = act.location;
+    metaTierTextEl.textContent = act.tierLabel;
+    renderTierPips(metaTierPipsEl, act.tier);
+    metaCounterEl.innerHTML = state.completedAll
+      ? '<strong>04</strong> / 04'
+      : '<strong>' + act.num + '</strong> / 04';
+
+    // 单次模式标题与幅度徽标
+    singleTitleEl.textContent = act.name;
+    singleEnEl.textContent = act.en;
+    singleTierTextEl.textContent = act.tierLabel;
+    renderTierPips(singleTierPipsEl, act.tier);
+
+    // 进度轨节点状态
+    railButtons.forEach((btn, idx) => {
+      const done = state.completedAll || idx < state.stepIndex;
+      const active = !state.completedAll && idx === state.stepIndex;
+      btn.classList.toggle('is-done', done);
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-current', active ? 'step' : 'false');
+    });
+
+    // 进度轨连线填充：4 个等宽列中心位于 12.5%, 37.5%, 62.5%, 87.5%，跨度 75%
+    const fillRatio = state.completedAll ? 1 : (state.stepIndex / 3);
+    railFillEl.style.width = (fillRatio * 75).toFixed(2) + '%';
+
+    // 画布注脚与完成态
+    whisperEl.textContent = act.whisper;
+    curtainEl.classList.toggle('is-visible', state.completedAll && state.mode === 'schedule');
+
+    // 按钮文案
+    const skipHintEl = btnSkipStep.querySelector('.key-hint');
+    if (state.completedAll && state.mode === 'schedule') {
+      btnSkipLabel.textContent = '重播本季';
+      if (skipHintEl) skipHintEl.textContent = '(R)';
+    } else {
+      btnSkipLabel.textContent = state.mode === 'schedule' ? '跳过本段' : '跳过';
+      if (skipHintEl) skipHintEl.textContent = '(Space)';
+    }
+
+    // 收益横栏
+    if (state.completedAll && state.mode === 'schedule') {
+      renderGains(TOTAL_GAINS_SUMMARY, true);
+    } else if (opts.refreshGains !== false) {
+      renderGains(act.gains, Boolean(opts.immediateGains));
+    }
+
+    // 柔和虚化背景色温同步
+    paintBlurredWorld(act.bgPalette);
+  }
+
+  function jumpToStep(idx, withFlash) {
+    state.completedAll = false;
+    state.stepIndex = (idx + ACTIVITIES.length) % ACTIVITIES.length;
+    state.elapsedMs = 0;
+    if (withFlash) triggerVeilFlash();
+    syncUI({ refreshGains: true, immediateGains: false });
+  }
+
+  function setMode(nextMode) {
+    if (state.mode === nextMode) return;
+    state.mode = nextMode;
+    state.completedAll = false;
+    // 切至单次修行时优先展示最具代表性的魔力冥想，切至 4 连播展示第 2 项进行中
+    state.stepIndex = nextMode === 'single' ? 0 : 1;
+    state.elapsedMs = 0;
+    triggerVeilFlash();
+    syncUI({ refreshGains: true, immediateGains: false });
+  }
+
+  function skipCurrentSegment() {
+    if (state.mode === 'single') {
+      // 单次模式跳过：短暂冰雾溶镜后重播当前动作，便于审阅体验反馈
+      state.elapsedMs = 0;
+      triggerVeilFlash();
+      syncUI({ refreshGains: true, immediateGains: false });
+      return;
+    }
+    if (state.completedAll) {
+      jumpToStep(0, true);
+      return;
+    }
+    if (state.stepIndex < ACTIVITIES.length - 1) {
+      jumpToStep(state.stepIndex + 1, true);
+    } else {
+      state.completedAll = true;
+      state.elapsedMs = ACTIVITIES[state.stepIndex].durationMs;
+      playbackFillEl.style.width = '100%';
+      syncUI({ refreshGains: true, immediateGains: true });
+    }
+  }
+
+  function skipAllSegments() {
+    if (state.mode !== 'schedule') {
+      skipCurrentSegment();
+      return;
+    }
+    state.completedAll = true;
+    state.stepIndex = ACTIVITIES.length - 1;
+    state.elapsedMs = ACTIVITIES[state.stepIndex].durationMs;
+    playbackFillEl.style.width = '100%';
+    syncUI({ refreshGains: true, immediateGains: true });
+  }
+
+  /* =========================================================================
+     四、柔和虚化西幻公爵邸远景绘制（全屏 960×540 + CSS 高斯虚化）
+     ========================================================================= */
+  function paintBlurredWorld(pal) {
+    const W = worldCanvas.width;
+    const H = worldCanvas.height;
+    const c = wctx;
+
+    // 渐变晨空
+    const sky = c.createLinearGradient(0, 0, 0, H * 0.72);
+    sky.addColorStop(0, pal.skyTop);
+    sky.addColorStop(0.58, pal.skyMid);
+    sky.addColorStop(1, pal.skyLow);
+    c.fillStyle = sky;
+    c.fillRect(0, 0, W, H);
+
+    // 柔和日光光晕
+    const sun = c.createRadialGradient(W * 0.76, H * 0.24, 14, W * 0.76, H * 0.24, 340);
+    sun.addColorStop(0, 'rgba(255, 252, 238, 0.92)');
+    sun.addColorStop(0.35, 'rgba(255, 244, 214, 0.42)');
+    sun.addColorStop(1, 'rgba(255, 244, 214, 0)');
+    c.fillStyle = sun;
+    c.fillRect(0, 0, W, H);
+
+    // 远山雪峰剪影
+    c.fillStyle = 'rgba(136, 172, 212, 0.46)';
+    c.beginPath();
+    c.moveTo(0, H * 0.62);
+    c.lineTo(140, H * 0.36);
+    c.lineTo(270, H * 0.49);
+    c.lineTo(430, H * 0.27);
+    c.lineTo(590, H * 0.46);
+    c.lineTo(750, H * 0.31);
+    c.lineTo(960, H * 0.50);
+    c.lineTo(960, H);
+    c.lineTo(0, H);
+    c.closePath();
+    c.fill();
+
+    // 庄园林带与前景石阶
+    c.fillStyle = pal.foliage;
+    c.globalAlpha = 0.48;
+    for (let i = 0; i < 14; i++) {
+      const cx = i * 78 - 20;
+      const cy = H * 0.66 + (i % 3) * 18;
+      c.beginPath();
+      c.arc(cx, cy, 68 + (i % 4) * 14, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+
+    // 左右哥特式石拱柱框（营造立身公爵府回廊之感）
+    c.fillStyle = pal.arch;
+    c.globalAlpha = 0.78;
+    c.fillRect(0, 0, 128, H);
+    c.fillRect(W - 128, 0, 128, H);
+    c.beginPath();
+    c.moveTo(128, 0);
+    c.lineTo(240, 0);
+    c.quadraticCurveTo(132, 40, 128, 175);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(W - 128, 0);
+    c.lineTo(W - 240, 0);
+    c.quadraticCurveTo(W - 132, 40, W - 128, 175);
+    c.closePath();
+    c.fill();
+
+    // 地面浅石砖反光
+    const floor = c.createLinearGradient(0, H * 0.68, 0, H);
+    floor.addColorStop(0, 'rgba(232, 240, 248, 0.72)');
+    floor.addColorStop(1, 'rgba(176, 198, 224, 0.88)');
+    c.fillStyle = floor;
+    c.fillRect(0, H * 0.72, W, H * 0.28);
+
+    // 斜射柔光束
+    c.save();
+    c.globalAlpha = 0.22;
+    c.fillStyle = '#ffffff';
+    c.beginPath();
+    c.moveTo(560, 0);
+    c.lineTo(790, 0);
+    c.lineTo(440, H);
+    c.lineTo(220, H);
+    c.closePath();
+    c.fill();
+    c.restore();
+
+    // 柔焦光斑
+    for (let i = 0; i < 16; i++) {
+      const bx = (i * 137 + 70) % W;
+      const by = (i * 89 + 45) % (H * 0.85);
+      const r = 12 + (i % 5) * 9;
+      c.fillStyle = i % 3 === 0 ? pal.accent : '#ffffff';
+      c.globalAlpha = 0.16;
+      c.beginPath();
+      c.arc(bx, by, r, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+
+  /* =========================================================================
+     五、背景轻盈冰晶浮尘粒子
+     ========================================================================= */
+  const ambientMotes = Array.from({ length: 34 }, (_, i) => ({
+    x: ((i * 197) % 1920),
+    y: ((i * 113) % 1080),
+    size: 2.2 + (i % 4) * 1.1,
+    vx: 6 + (i % 5) * 2.2,
+    vy: -8 - (i % 4) * 3.5,
+    phase: i * 0.7,
+    isGold: i % 5 === 0
+  }));
+
+  function resizeSnowCanvas() {
+    snowCanvas.width = window.innerWidth;
+    snowCanvas.height = window.innerHeight;
+  }
+
+  function drawAmbientSnow(dtSec, clockSec) {
+    const W = snowCanvas.width;
+    const H = snowCanvas.height;
+    sctx.clearRect(0, 0, W, H);
+    for (const m of ambientMotes) {
+      m.x = (m.x + m.vx * dtSec + W) % W;
+      m.y = (m.y + m.vy * dtSec + H) % H;
+      const pulse = 0.32 + 0.45 * (0.5 + 0.5 * Math.sin(clockSec * 1.8 + m.phase));
+      sctx.save();
+      sctx.translate(m.x, m.y);
+      sctx.rotate(Math.PI / 4);
+      sctx.fillStyle = m.isGold
+        ? 'rgba(200, 166, 101, ' + (pulse * 0.55).toFixed(3) + ')'
+        : 'rgba(255, 255, 255, ' + (pulse * 0.78).toFixed(3) + ')';
+      sctx.fillRect(-m.size / 2, -m.size / 2, m.size, m.size);
+      sctx.restore();
+    }
+  }
+
+  /* =========================================================================
+     六、原生 320×180 实时像素剧场引擎（4 个完全不同的场景 + 希尔维亚动作循环）
+     ========================================================================= */
+  const R = Math.round;
+
+  function px(c, x, y, w, h, col) {
+    c.fillStyle = col;
+    c.fillRect(R(x), R(y), R(w), R(h));
+  }
+
+  function poly(c, col, pts) {
+    c.fillStyle = col;
+    c.beginPath();
+    pts.forEach(([x, y], i) => {
+      if (i === 0) c.moveTo(R(x), R(y));
+      else c.lineTo(R(x), R(y));
+    });
+    c.closePath();
+    c.fill();
+  }
+
+  function pixelStar(c, cx, cy, r, coreCol, rimCol) {
+    const x = R(cx), y = R(cy), s = R(r);
+    px(c, x - s, y, s * 2 + 1, 1, rimCol);
+    px(c, x, y - s, 1, s * 2 + 1, rimCol);
+    if (s >= 2) {
+      px(c, x - 1, y - 1, 3, 3, rimCol);
+    }
+    px(c, x, y, 1, 1, coreCol);
+  }
+
+  function pixelCrystal(c, cx, cy, scale) {
+    const x = R(cx), y = R(cy);
+    const w = Math.max(2, R(3 * scale));
+    const h = Math.max(4, R(6 * scale));
+    poly(c, '#3d79cc', [[x, y - h], [x + w, y], [x, y + h], [x - w, y]]);
+    poly(c, '#7dd3fc', [[x, y - h + 1], [x, y + h - 1], [x - w + 1, y]]);
+    px(c, x - 1, y - Math.max(1, R(h * 0.45)), 1, Math.max(2, R(h * 0.5)), '#f4fdff');
+  }
+
+  // ---------- 希尔维亚原生像素小人绘制器（银白长发 + 冰蓝双瞳 + 蓝金公爵礼服） ----------
+  function drawSylvia(c, x, feetY, pose, tSec) {
+    const blink = (tSec % 3.1) > 2.94;
+    const breath = Math.sin(tSec * 3.2) > 0.2 ? -1 : 0;
+
+    // 脚下柔和像素投影
+    px(c, x - 13, feetY - 2, 26, 4, 'rgba(32, 56, 94, 0.22)');
+    px(c, x - 9, feetY - 1, 18, 2, 'rgba(32, 56, 94, 0.16)');
+
+    let dx = 0;
+    let dy = breath;
+    let facing = 1; // 1 向右
+
+    if (pose === 'meditate') {
+      dy = R(Math.sin(tSec * 2.4) * 2.2) - 4;
+    } else if (pose === 'read') {
+      dy = R(Math.sin(tSec * 1.8) * 0.6);
+    } else if (pose === 'sword_windup') {
+      dx = -4;
+      dy = -1;
+    } else if (pose === 'sword_strike') {
+      dx = 12;
+      dy = 1;
+    } else if (pose === 'tea_sip') {
+      dy = 0;
+    }
+
+    const bx = R(x + dx);
+    const by = R(feetY + dy);
+
+    // 预先计算躯干基线与头顶锚点，确保所有姿态下银白长发完美贴合头部轮廓
+    const torsoBaseY = pose === 'meditate'
+      ? by - 14
+      : (pose === 'read' || pose === 'tea' || pose === 'tea_sip' ? by - 26 : by - 28);
+    const headY = torsoBaseY - 31;
+
+    // 1. 银白长发后披层（随头部锚点与动作自然飘动）
+    const hairSway = pose === 'meditate' ? R(Math.sin(tSec * 3.4) * 2) : (pose === 'sword_strike' ? -5 : 0);
+    const hairTop = headY + 1;
+    const hairBottom = pose === 'meditate' ? by - 7 : by - 16;
+    poly(c, '#8ea4c4', [
+      [bx - 10, hairTop + 2], [bx - 4, hairTop - 2], [bx + 5, hairTop - 2], [bx + 10, hairTop + 2],
+      [bx + 12 + hairSway, hairBottom], [bx - 13 + hairSway, hairBottom + 2]
+    ]);
+    poly(c, '#cfdcf0', [
+      [bx - 9, hairTop + 3], [bx - 3, hairTop - 1], [bx + 4, hairTop - 1], [bx + 8, hairTop + 3],
+      [bx + 9 + hairSway, hairBottom - 2], [bx - 10 + hairSway, hairBottom]
+    ]);
+    px(c, bx - 8 + hairSway, hairBottom - 4, 5, 4, '#eef5ff');
+
+    // 2. 双腿与靴子（坐姿 / 盘坐 / 站姿 / 剑步）
+    if (pose === 'meditate') {
+      // 端庄盘坐裙摆
+      poly(c, '#1c4498', [[bx - 15, by - 14], [bx + 15, by - 14], [bx + 18, by - 4], [bx - 18, by - 4]]);
+      poly(c, '#2d63cb', [[bx - 12, by - 14], [bx + 11, by - 14], [bx + 13, by - 6], [bx - 13, by - 6]]);
+      px(c, bx - 15, by - 5, 30, 2, '#f5f9ff');
+      px(c, bx - 14, by - 7, 28, 1, '#e4be73');
+    } else if (pose === 'read' || pose === 'tea' || pose === 'tea_sip') {
+      // 坐姿双脚垂放
+      px(c, bx + 2, by - 14, 4, 10, '#dce8f6');
+      px(c, bx + 8, by - 14, 4, 10, '#eef5ff');
+      px(c, bx + 2, by - 4, 6, 4, '#243c69');
+      px(c, bx + 8, by - 4, 7, 4, '#243c69');
+      px(c, bx + 3, by - 3, 2, 1, '#c8a665');
+      // 坐姿裙摆
+      poly(c, '#1c4498', [[bx - 10, by - 26], [bx + 10, by - 26], [bx + 14, by - 11], [bx - 12, by - 11]]);
+      poly(c, '#2e65ce', [[bx - 8, by - 26], [bx + 8, by - 26], [bx + 10, by - 13], [bx - 8, by - 13]]);
+      px(c, bx - 11, by - 12, 24, 2, '#f7fbff');
+      px(c, bx - 10, by - 14, 22, 1, '#e5be74');
+    } else {
+      // 剑术站姿/弓步双腿
+      const leftFoot = pose === 'sword_strike' ? -11 : -6;
+      const rightFoot = pose === 'sword_strike' ? 11 : 6;
+      px(c, bx + leftFoot, by - 14, 4, 11, '#d6e4f4');
+      px(c, bx + rightFoot - 2, by - 14, 4, 11, '#eef5ff');
+      px(c, bx + leftFoot - 1, by - 4, 6, 4, '#243c69');
+      px(c, bx + rightFoot - 2, by - 4, 7, 4, '#243c69');
+      // 飘逸裙摆
+      const flare = pose === 'sword_strike' ? 4 : 0;
+      poly(c, '#1c4498', [[bx - 9, by - 28], [bx + 8, by - 28], [bx + 14 + flare, by - 11], [bx - 14 - flare, by - 11]]);
+      poly(c, '#2f66d0', [[bx - 7, by - 28], [bx + 6, by - 28], [bx + 10 + flare, by - 13], [bx - 10 - flare, by - 13]]);
+      px(c, bx - 13 - flare, by - 12, 26 + flare * 2, 2, '#f8fbff');
+      px(c, bx - 12 - flare, by - 14, 24 + flare * 2, 1, '#e4be73');
+    }
+
+    // 3. 上身皇家蓝礼服与雪瓷白领结
+    poly(c, '#214da8', [[bx - 7, torsoBaseY - 14], [bx + 7, torsoBaseY - 14], [bx + 9, torsoBaseY], [bx - 9, torsoBaseY]]);
+    px(c, bx - 5, torsoBaseY - 14, 10, 12, '#2f66d0');
+    // 雪白蕾丝披肩领
+    poly(c, '#f8fbff', [[bx - 8, torsoBaseY - 14], [bx + 8, torsoBaseY - 14], [bx + 5, torsoBaseY - 9], [bx, torsoBaseY - 7], [bx - 5, torsoBaseY - 9]]);
+    px(c, bx - 1, torsoBaseY - 10, 3, 3, '#1658eb'); // 蓝宝石领扣
+    px(c, bx, torsoBaseY - 9, 1, 1, '#9be3ff');
+    // 香槟金腰带
+    px(c, bx - 8, torsoBaseY - 2, 16, 2, '#e4be73');
+    px(c, bx - 2, torsoBaseY - 3, 4, 3, '#fff3cd');
+
+    // 4. 头部、五官与银白发冠
+    // 颈部与脸庞
+    px(c, bx - 2, torsoBaseY - 16, 4, 3, '#ecc0ab');
+    poly(c, '#fce2d2', [
+      [bx - 7, headY + 3], [bx + 7, headY + 3],
+      [bx + 8, headY + 11], [bx + 5, headY + 15],
+      [bx - 4, headY + 15], [bx - 7, headY + 11]
+    ]);
+    // 柔和脸颊红晕
+    px(c, bx + 3, headY + 11, 2, 1, '#f4b5b0');
+    px(c, bx - 4, headY + 11, 2, 1, '#f4b5b0');
+
+    // 眼睛（冥想轻阖 / 眨眼 / 明亮冰蓝瞳）
+    if (pose === 'meditate' || blink) {
+      px(c, bx - 4, headY + 9, 3, 1, '#314b78');
+      px(c, bx + 2, headY + 9, 3, 1, '#314b78');
+    } else {
+      // 左眼
+      px(c, bx - 4, headY + 8, 3, 3, '#1a3f87');
+      px(c, bx - 3, headY + 9, 2, 2, '#4ebef2');
+      px(c, bx - 4, headY + 8, 1, 1, '#ffffff');
+      // 右眼
+      px(c, bx + 2, headY + 8, 3, 3, '#1a3f87');
+      px(c, bx + 3, headY + 9, 2, 2, '#4ebef2');
+      px(c, bx + 2, headY + 8, 1, 1, '#ffffff');
+    }
+
+    // 银白前发、头顶弧度与发饰
+    poly(c, '#eef5ff', [
+      [bx - 9, headY + 6], [bx - 8, headY], [bx - 3, headY - 3],
+      [bx + 4, headY - 3], [bx + 9, headY + 1], [bx + 9, headY + 6],
+      [bx + 5, headY + 4], [bx + 1, headY + 7], [bx - 3, headY + 4], [bx - 6, headY + 7]
+    ]);
+    // 左侧垂发
+    px(c, bx - 9, headY + 4, 3, 13, '#d7e3f4');
+    px(c, bx + 6, headY + 4, 3, 11, '#d7e3f4');
+    // 天使光环般的一像素银白高光
+    px(c, bx - 5, headY - 1, 9, 1, '#ffffff');
+    px(c, bx - 3, headY - 2, 5, 1, '#ffffff');
+    // 皇家蓝 + 香槟金侧发带
+    px(c, bx - 8, headY + 1, 4, 3, '#1658eb');
+    px(c, bx - 7, headY + 2, 2, 1, '#e5be74');
+
+    // 5. 手臂与专属手持道具
+    if (pose === 'meditate') {
+      // 双手轻合胸前凝聚冰蓝魔核
+      px(c, bx - 6, torsoBaseY - 9, 4, 4, '#f8fbff');
+      px(c, bx + 2, torsoBaseY - 9, 4, 4, '#f8fbff');
+      px(c, bx - 3, torsoBaseY - 7, 6, 3, '#fce2d2');
+      // 掌心冰晶光核
+      const orbPulse = Math.sin(tSec * 6) > 0 ? 1 : 0;
+      px(c, bx - 2 - orbPulse, torsoBaseY - 12 - orbPulse, 4 + orbPulse * 2, 4 + orbPulse * 2, '#7dd3fc');
+      px(c, bx - 1, torsoBaseY - 11, 2, 2, '#ffffff');
+    } else if (pose === 'read') {
+      // 捧持摊开的皇家蓝金边魔导书
+      px(c, bx + 3, torsoBaseY - 10, 7, 3, '#f8fbff');
+      px(c, bx + 9, torsoBaseY - 9, 3, 3, '#fce2d2');
+      // 展开书封与雪白书页
+      poly(c, '#1658eb', [[bx + 8, torsoBaseY - 12], [bx + 21, torsoBaseY - 15], [bx + 22, torsoBaseY - 6], [bx + 9, torsoBaseY - 4]]);
+      poly(c, '#fffcf2', [[bx + 9, torsoBaseY - 11], [bx + 20, torsoBaseY - 14], [bx + 20, torsoBaseY - 7], [bx + 10, torsoBaseY - 5]]);
+      px(c, bx + 14, torsoBaseY - 12, 1, 6, '#c8a665'); // 书脊金线
+      // 定时翻页小动画
+      const pageCycle = tSec % 1.9;
+      if (pageCycle < 0.35) {
+        const flipX = bx + 18 - R((pageCycle / 0.35) * 7);
+        poly(c, '#ffffff', [[bx + 14, torsoBaseY - 11], [flipX, torsoBaseY - 16], [flipX, torsoBaseY - 10], [bx + 14, torsoBaseY - 6]]);
+      }
+    } else if (pose === 'sword_ready' || pose === 'sword_windup' || pose === 'sword_strike') {
+      // 手持细刃训练剑
+      if (pose === 'sword_windup') {
+        px(c, bx - 4, torsoBaseY - 15, 4, 6, '#f8fbff');
+        px(c, bx - 5, torsoBaseY - 17, 3, 3, '#fce2d2');
+        // 高举蓄势剑身（向后上方斜扬）
+        poly(c, '#c8a665', [[bx - 6, torsoBaseY - 16], [bx - 2, torsoBaseY - 19], [bx - 1, torsoBaseY - 17], [bx - 5, torsoBaseY - 14]]);
+        poly(c, '#e8f4ff', [[bx - 5, torsoBaseY - 18], [bx - 22, torsoBaseY - 34], [bx - 20, torsoBaseY - 36], [bx - 3, torsoBaseY - 20]]);
+        poly(c, '#7dd3fc', [[bx - 5, torsoBaseY - 19], [bx - 21, torsoBaseY - 34], [bx - 21, torsoBaseY - 33], [bx - 6, torsoBaseY - 18]]);
+      } else if (pose === 'sword_strike') {
+        px(c, bx + 5, torsoBaseY - 11, 9, 3, '#f8fbff');
+        px(c, bx + 14, torsoBaseY - 11, 3, 3, '#fce2d2');
+        // 凌厉前斩剑身
+        px(c, bx + 16, torsoBaseY - 13, 2, 6, '#c8a665');
+        px(c, bx + 18, torsoBaseY - 11, 24, 2, '#f0f8ff');
+        px(c, bx + 18, torsoBaseY - 9, 22, 1, '#7dd3fc');
+      } else {
+        // 标准持剑架势
+        px(c, bx + 4, torsoBaseY - 10, 7, 3, '#f8fbff');
+        px(c, bx + 11, torsoBaseY - 10, 3, 3, '#fce2d2');
+        px(c, bx + 12, torsoBaseY - 12, 2, 5, '#c8a665');
+        poly(c, '#e8f4ff', [[bx + 14, torsoBaseY - 11], [bx + 29, torsoBaseY - 21], [bx + 30, torsoBaseY - 19], [bx + 14, torsoBaseY - 9]]);
+      }
+    } else if (pose === 'tea' || pose === 'tea_sip') {
+      const lift = pose === 'tea_sip' ? -5 : 0;
+      px(c, bx + 4, torsoBaseY - 10 + lift, 7, 3, '#f8fbff');
+      px(c, bx + 10, torsoBaseY - 10 + lift, 3, 3, '#fce2d2');
+      // 精致瓷茶杯
+      px(c, bx + 11, torsoBaseY - 12 + lift, 6, 4, '#ffffff');
+      px(c, bx + 12, torsoBaseY - 12 + lift, 4, 1, '#c8a665');
+      px(c, bx + 17, torsoBaseY - 11 + lift, 1, 2, '#c8a665');
+    }
+  }
+
+  // ---------- 场景 01：魔力冥想（公爵府庭院喷泉） ----------
+  function drawSceneMeditate(c, tSec) {
+    // 阶梯晨空
+    const skyBands = ['#8dc8ed', '#a8d7f3', '#c8e7f9', '#e5f2fa', '#f9f3e2'];
+    skyBands.forEach((col, i) => px(c, 0, i * 18, 320, 19, col));
+
+    // 淡白云朵
+    px(c, 22, 18, 44, 4, '#f8fcff'); px(c, 30, 14, 24, 4, '#ffffff');
+    px(c, 214, 22, 56, 4, '#f8fcff'); px(c, 228, 18, 28, 4, '#ffffff');
+
+    // 远景雪山
+    poly(c, '#aecce0', [[0, 96], [42, 62], [84, 82], [148, 46], [204, 79], [268, 52], [320, 76], [320, 114], [0, 114]]);
+    poly(c, '#edf6fb', [[128, 60], [148, 46], [168, 59], [156, 56], [148, 61], [140, 56]]);
+    poly(c, '#e8f3fa', [[252, 63], [268, 52], [285, 62], [272, 59]]);
+
+    // 庭院修剪绿篱与松柏
+    px(c, 0, 92, 320, 26, '#7ba99a');
+    px(c, 0, 92, 320, 4, '#9cc4b1');
+    for (const tx of [24, 58, 264, 294]) {
+      poly(c, '#5f8f84', [[tx, 52], [tx + 14, 96], [tx - 14, 96]]);
+      poly(c, '#83b2a1', [[tx, 52], [tx + 2, 96], [tx - 14, 96]]);
+    }
+
+    // 白色大理石庭院围栏
+    px(c, 0, 108, 320, 3, '#eef4fa');
+    px(c, 0, 111, 320, 11, '#cad9e8');
+    for (let x = 8; x < 320; x += 14) {
+      px(c, x, 111, 5, 10, '#f4f8fc');
+      px(c, x + 5, 111, 2, 10, '#a6bcd4');
+    }
+    px(c, 0, 121, 320, 3, '#b8cadc');
+
+    // 背景大理石喷泉（右侧呼应）
+    px(c, 226, 114, 46, 12, '#dce7f2');
+    px(c, 222, 112, 54, 3, '#f7fbff');
+    px(c, 245, 92, 8, 22, '#dce7f2');
+    px(c, 237, 94, 24, 3, '#f7fbff');
+    // 动态喷泉水花
+    const sp = Math.sin(tSec * 7) * 2;
+    px(c, 248, 82 + R(sp), 2, 12, '#9fe4ff');
+    px(c, 242, 86, 2, 8, '#bceeff');
+    px(c, 254, 86, 2, 8, '#bceeff');
+    px(c, 232, 115, 34, 2, '#83d6fa');
+
+    // 庭院米白石砖地
+    px(c, 0, 124, 320, 56, '#dce6f0');
+    px(c, 0, 124, 320, 2, '#eef5fc');
+    for (let row = 0; row < 4; row++) {
+      const y = 132 + row * 12;
+      px(c, 0, y, 320, 1, '#c6d5e4');
+      for (let x = (row % 2) * 22; x < 320; x += 44) {
+        px(c, x, y, 1, 12, '#c6d5e4');
+      }
+    }
+
+    // 脚下编织冥想毯 + 旋转冰晶魔导阵
+    px(c, 108, 145, 104, 8, '#7faec2');
+    px(c, 110, 146, 100, 6, '#96c2d4');
+    px(c, 112, 147, 96, 1, '#f4ebd4');
+    px(c, 112, 150, 96, 1, '#f4ebd4');
+
+    // 像素魔法阵椭圆环（脉动）
+    const pulse = 0.65 + 0.35 * Math.sin(tSec * 3.5);
+    c.save();
+    c.strokeStyle = 'rgba(22, 88, 235, ' + (0.55 * pulse).toFixed(2) + ')';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.ellipse(160, 148, 44, 9, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = 'rgba(125, 211, 252, ' + (0.85 * pulse).toFixed(2) + ')';
+    c.beginPath();
+    c.ellipse(160, 148, 30, 6, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+
+    // 后环轨道冰晶
+    for (let i = 0; i < 6; i++) {
+      const a = tSec * 1.35 + (i * Math.PI * 2) / 6;
+      if (Math.sin(a) >= 0) continue;
+      const cx = 160 + Math.cos(a) * 52;
+      const cy = 104 + Math.sin(a) * 14 + Math.sin(tSec * 2.5 + i) * 3;
+      pixelCrystal(c, cx, cy, 0.85);
+    }
+
+    // 希尔维亚冥想主体
+    drawSylvia(c, 160, 148, 'meditate', tSec);
+
+    // 前环轨道冰晶
+    for (let i = 0; i < 6; i++) {
+      const a = tSec * 1.35 + (i * Math.PI * 2) / 6;
+      if (Math.sin(a) < 0) continue;
+      const cx = 160 + Math.cos(a) * 56;
+      const cy = 108 + Math.sin(a) * 15 + Math.sin(tSec * 2.5 + i) * 3;
+      pixelCrystal(c, cx, cy, 1.15);
+    }
+
+    // 升腾的冰蓝与香槟金魔力星尘
+    for (let i = 0; i < 14; i++) {
+      const prog = ((tSec * 0.42 + i * 0.13) % 1);
+      const mx = 114 + ((i * 37) % 92) + Math.sin(tSec * 2 + i) * 4;
+      const my = 148 - prog * 102;
+      const isGold = i % 3 === 0;
+      pixelStar(c, mx, my, prog > 0.25 && prog < 0.78 ? 2 : 1, '#ffffff', isGold ? '#e8c47a' : '#7dd3fc');
+    }
+  }
+
+  // ---------- 场景 02：窗边读书（公爵府书房） ----------
+  function drawSceneRead(c, tSec) {
+    // 书房奶白灰蓝护墙板
+    px(c, 0, 0, 320, 126, '#e2ebe8');
+    px(c, 0, 0, 320, 12, '#cbd7d6');
+    px(c, 0, 96, 320, 30, '#d2c2ae');
+    px(c, 0, 96, 320, 2, '#f5eee0');
+
+    // 左侧高大橡木书架（满排多彩典籍）
+    px(c, 14, 16, 78, 108, '#7b5542');
+    px(c, 18, 20, 70, 100, '#5a3d30');
+    const bookColors = ['#1f50a8', '#3c7a89', '#a64d5d', '#b88f52', '#4c6d99', '#6d8a78', '#2a4b7c', '#c79f62'];
+    for (let shelf = 0; shelf < 4; shelf++) {
+      const sy = 22 + shelf * 24;
+      px(c, 18, sy + 18, 70, 4, '#8b634d');
+      px(c, 18, sy + 18, 70, 1, '#b89070');
+      let bx = 20;
+      for (let b = 0; b < 11 && bx < 84; b++) {
+        const bw = 4 + ((shelf * 3 + b) % 3);
+        const bh = 13 + ((shelf + b * 2) % 5);
+        const col = bookColors[(shelf * 5 + b) % bookColors.length];
+        px(c, bx, sy + 18 - bh, bw, bh, col);
+        px(c, bx + 1, sy + 20 - bh, Math.max(1, bw - 2), 1, '#f0d79c');
+        bx += bw + 1;
+      }
+    }
+
+    // 中央大型哥特拱窗（外见晴雪松林）
+    poly(c, '#9baab8', [[118, 100], [118, 36], [128, 20], [148, 12], [172, 12], [192, 20], [202, 36], [202, 100]]);
+    poly(c, '#a9d9f2', [[123, 96], [123, 38], [131, 24], [149, 17], [171, 17], [189, 24], [197, 38], [197, 96]]);
+    // 窗外远雪树梢
+    poly(c, '#eef7fb', [[123, 80], [145, 62], [166, 73], [186, 58], [197, 68], [197, 96], [123, 96]]);
+    poly(c, '#8cb8ad', [[123, 86], [138, 72], [156, 82], [176, 68], [197, 81], [197, 96], [123, 96]]);
+    // 雪白窗棂
+    px(c, 159, 17, 2, 79, '#ffffff');
+    px(c, 123, 46, 74, 2, '#ffffff');
+    px(c, 123, 72, 74, 2, '#ffffff');
+    px(c, 112, 98, 96, 5, '#fbf4e4');
+    // 窗帘垂幔（淡皇家蓝）
+    poly(c, '#4f76b5', [[110, 12], [127, 12], [125, 102], [108, 102]]);
+    poly(c, '#6c92ce', [[114, 12], [122, 12], [120, 102], [113, 102]]);
+    poly(c, '#4f76b5', [[193, 12], [210, 12], [212, 102], [195, 102]]);
+    poly(c, '#6c92ce', [[198, 12], [205, 12], [207, 102], [200, 102]]);
+
+    // 右侧挂画与小书柜
+    px(c, 232, 26, 66, 46, '#c8a665');
+    px(c, 235, 29, 60, 40, '#dceaf5');
+    poly(c, '#88b3d4', [[235, 69], [255, 45], [274, 57], [295, 42], [295, 69]]);
+    px(c, 224, 84, 82, 42, '#8b634d');
+    px(c, 228, 88, 74, 34, '#6a4838');
+    px(c, 234, 76, 14, 8, '#ffffff'); // 小花瓶
+    px(c, 239, 71, 4, 5, '#7dd3fc');
+
+    // 温润人字木地板与波斯纹地毯
+    px(c, 0, 126, 320, 54, '#c69e76');
+    for (let y = 132; y < 180; y += 8) px(c, 0, y, 320, 1, '#b18760');
+    px(c, 68, 142, 184, 24, '#335a9c');
+    px(c, 72, 145, 176, 18, '#4a74ba');
+    px(c, 74, 147, 172, 1, '#e8ca86');
+    px(c, 74, 160, 172, 1, '#e8ca86');
+
+    // 靠背木椅（希尔维亚身后）
+    px(c, 120, 106, 5, 44, '#7a523e');
+    px(c, 122, 106, 2, 42, '#a87c5d');
+    px(c, 122, 131, 24, 4, '#7a523e');
+    px(c, 141, 134, 4, 16, '#7a523e');
+    px(c, 124, 129, 20, 3, '#c94c62'); // 椅垫
+
+    // 希尔维亚窗边读书
+    drawSylvia(c, 138, 148, 'read', tSec);
+
+    // 右前方橡木书案、叠书与烛台
+    px(c, 166, 119, 86, 5, '#9d7053');
+    px(c, 166, 118, 86, 2, '#d9b184');
+    px(c, 171, 124, 5, 28, '#7a523e');
+    px(c, 242, 124, 5, 28, '#7a523e');
+    px(c, 176, 124, 66, 8, '#855c43');
+    // 桌面叠书
+    px(c, 202, 113, 20, 5, '#1f50a8');
+    px(c, 204, 109, 17, 4, '#a64d5d');
+    px(c, 205, 110, 14, 1, '#f2d99b');
+    // 桌角黄铜烛台与摇曳暖焰
+    px(c, 232, 108, 2, 10, '#c8a665');
+    px(c, 229, 116, 8, 2, '#c8a665');
+    px(c, 231, 102, 4, 6, '#fffdf4');
+    const flameShift = Math.sin(tSec * 12) > 0 ? 1 : 0;
+    px(c, 232 + flameShift, 98, 2, 4, '#ffcf6e');
+    px(c, 232, 100, 2, 2, '#ffffff');
+
+    // 斜射暖金阳光束 + 漂浮光尘
+    c.save();
+    c.fillStyle = 'rgba(255, 248, 214, 0.17)';
+    poly(c, 'rgba(255, 248, 214, 0.16)', [[130, 22], [192, 22], [250, 164], [148, 164]]);
+    c.restore();
+
+    // 浮尘与领悟星点
+    for (let i = 0; i < 10; i++) {
+      const mx = 148 + ((i * 23 + R(tSec * 6)) % 76);
+      const my = 46 + ((i * 19 + R(Math.sin(tSec + i) * 5)) % 92);
+      px(c, mx, my, 1, 1, '#fff9db');
+    }
+    // 书页上方领悟冰蓝星芒
+    for (let i = 0; i < 4; i++) {
+      const p = (tSec * 0.5 + i * 0.25) % 1;
+      const sx = 152 + i * 7 + Math.sin(tSec * 3 + i) * 3;
+      const sy = 112 - p * 36;
+      pixelStar(c, sx, sy, p < 0.7 ? 2 : 1, '#ffffff', i % 2 ? '#e5be74' : '#7dd3fc');
+    }
+  }
+
+  // ---------- 场景 03：剑术基础（演武露台） ----------
+  function drawSceneSword(c, tSec) {
+    // 澄澈高空
+    const bands = ['#6fb2e8', '#8cc7f0', '#b2dbf7', '#d8eefc', '#f3f5ec'];
+    bands.forEach((col, i) => px(c, 0, i * 20, 320, 21, col));
+
+    // 远景高山与尖塔城堡剪影
+    poly(c, '#a5c5df', [[0, 104], [58, 60], [116, 86], [190, 44], [254, 78], [320, 56], [320, 120], [0, 120]]);
+    poly(c, '#eef6fb', [[174, 56], [190, 44], [206, 56], [193, 52]]);
+    // 远方白城尖塔
+    px(c, 74, 62, 10, 26, '#d9e7f4');
+    poly(c, '#4674b8', [[72, 62], [79, 50], [86, 62]]);
+    px(c, 88, 68, 8, 20, '#e5eff8');
+    poly(c, '#4674b8', [[86, 68], [92, 58], [98, 68]]);
+
+    // 演武露台白石护栏与旗杆
+    px(c, 0, 106, 320, 4, '#f6faff');
+    px(c, 0, 110, 320, 12, '#ccd9e8');
+    for (let x = 10; x < 320; x += 18) {
+      px(c, x, 110, 6, 12, '#eef4fa');
+    }
+    // 迎风飘扬的皇家蓝家徽竖旗
+    const wave = R(Math.sin(tSec * 6.5) * 2);
+    for (const fx of [36, 282]) {
+      px(c, fx, 44, 2, 78, '#c8a665');
+      px(c, fx - 1, 42, 4, 3, '#f2d99b');
+      poly(c, '#1658eb', [[fx + 2, 47], [fx + 20 + wave, 50], [fx + 17 + wave, 64], [fx + 2, 62]]);
+      px(c, fx + 7 + R(wave * 0.5), 53, 4, 4, '#e8c47a');
+    }
+
+    // 石板露台地面
+    px(c, 0, 122, 320, 58, '#d7e1ec');
+    px(c, 0, 122, 320, 2, '#f5f9ff');
+    for (let r = 0; r < 5; r++) {
+      const y = 130 + r * 11;
+      px(c, 0, y, 320, 1, '#bfcede');
+      for (let x = (r % 2) * 26; x < 320; x += 52) px(c, x, y, 1, 11, '#bfcede');
+    }
+
+    // 剑术周期：0~0.38 架势 -> 0.38~0.66 高举蓄力 -> 0.66~1.00 突刺挥斩
+    const cycle = (tSec * 0.72) % 1;
+    let pose = 'sword_ready';
+    let dummyShake = 0;
+    if (cycle >= 0.38 && cycle < 0.66) pose = 'sword_windup';
+    else if (cycle >= 0.66) {
+      pose = 'sword_strike';
+      dummyShake = cycle < 0.80 ? R(Math.sin(cycle * 90) * 3) : 0;
+    }
+
+    // 右侧木质稻草练剑假人
+    const dx = 204 + dummyShake;
+    px(c, dx - 14, 146, 28, 4, '#8b624b');
+    px(c, dx - 2, 92, 5, 54, '#8b624b');
+    px(c, dx - 1, 94, 1, 50, '#c89b72');
+    // 横木臂
+    px(c, dx - 19, 108, 39, 5, '#8b624b');
+    px(c, dx - 18, 108, 37, 1, '#cfa47c');
+    // 稻草靶头与躯干
+    px(c, dx - 8, 84, 17, 18, '#dfb983');
+    px(c, dx - 7, 89, 15, 1, '#b98b5b');
+    px(c, dx - 7, 94, 15, 1, '#b98b5b');
+    px(c, dx - 7, 104, 15, 24, '#d9b17c');
+    px(c, dx - 7, 112, 15, 2, '#1658eb'); // 靶心蓝环
+    px(c, dx - 7, 118, 15, 1, '#b98b5b');
+
+    // 希尔维亚挥剑
+    drawSylvia(c, 134, 148, pose, tSec);
+
+    // 挥斩瞬间：凌厉冰蓝新月剑气弧 + 溅射火花与木屑
+    if (pose === 'sword_strike') {
+      const sp = (cycle - 0.66) / 0.34;
+      if (sp < 0.75) {
+        c.save();
+        c.strokeStyle = '#7dd3fc';
+        c.lineWidth = 4;
+        c.beginPath();
+        c.arc(178, 116, 28, -1.1, 0.75);
+        c.stroke();
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(180, 116, 27, -0.95, 0.6);
+        c.stroke();
+        c.restore();
+
+        // 命中星芒与飞溅霜晶
+        pixelStar(c, dx - 8, 112, 5, '#ffffff', '#7dd3fc');
+        pixelStar(c, dx - 12, 106, 3, '#fff9db', '#e5be74');
+        for (let i = 0; i < 6; i++) {
+          const sx = dx - 4 + R(Math.cos(i * 1.1) * sp * 26);
+          const sy = 110 + R(Math.sin(i * 1.1) * sp * 20);
+          px(c, sx, sy, 2, 2, i % 2 ? '#c6f3ff' : '#e4be73');
+        }
+      }
+    }
+  }
+
+  // ---------- 场景 04：喝茶休憩（绣球花庭院茶席） ----------
+  function drawSceneTea(c, tSec) {
+    // 暖煦午后天色
+    const bands = ['#97c4e8', '#bfd8ee', '#e3e4ea', '#f7e5d6', '#fdf0dc'];
+    bands.forEach((col, i) => px(c, 0, i * 18, 320, 19, col));
+
+    // 暖阳
+    poly(c, '#fff6d8', [[248, 16], [262, 16], [268, 22], [268, 34], [262, 40], [248, 40], [242, 34], [242, 22]]);
+
+    // 远景草坪与花树
+    px(c, 0, 92, 320, 36, '#8ab79f');
+    px(c, 0, 114, 320, 66, '#a3cbb0');
+    px(c, 0, 128, 320, 52, '#d8e3da');
+    px(c, 0, 132, 320, 48, '#e3e8e5');
+
+    // 白大理石花园凉亭柱与花架
+    px(c, 42, 16, 236, 8, '#f6f9fd');
+    px(c, 42, 24, 236, 3, '#cad7e6');
+    px(c, 52, 24, 10, 112, '#eef4fa');
+    px(c, 60, 24, 2, 112, '#c0cfe0');
+    px(c, 258, 24, 10, 112, '#eef4fa');
+    px(c, 266, 24, 2, 112, '#c0cfe0');
+
+    // 垂坠冰蓝绣球与淡粉蔷薇花簇
+    const clusters = [
+      [56, 28, '#87c5f4'], [78, 24, '#b5dffa'], [114, 26, '#f2b8c6'],
+      [162, 24, '#87c5f4'], [206, 26, '#f2b8c6'], [246, 25, '#9ed4f8'], [264, 32, '#73b3ec']
+    ];
+    clusters.forEach(([fx, fy, col]) => {
+      px(c, fx - 10, fy - 4, 20, 9, '#6d9e87');
+      px(c, fx - 7, fy - 2, 14, 7, col);
+      px(c, fx - 4, fy - 1, 5, 3, '#ffffff');
+    });
+
+    // 优雅花园圆椅
+    px(c, 102, 114, 3, 35, '#c8a665');
+    px(c, 104, 130, 22, 3, '#c8a665');
+    px(c, 122, 133, 3, 16, '#c8a665');
+
+    // 希尔维亚优雅品茶（周期轻举茶杯）
+    const sip = Math.sin(tSec * 2.0) > 0.35;
+    drawSylvia(c, 122, 148, sip ? 'tea_sip' : 'tea', tSec);
+
+    // 蕾丝桌布茶桌（右侧）
+    px(c, 152, 122, 68, 28, '#8b634b');
+    // 雪白花边桌布
+    poly(c, '#fffdf7', [[148, 120], [224, 120], [224, 135], [214, 131], [202, 137], [188, 131], [174, 137], [160, 131], [148, 135]]);
+    px(c, 148, 120, 76, 2, '#e8d7b6');
+    // 青瓷金边茶壶
+    px(c, 164, 109, 14, 11, '#a7d6e6');
+    px(c, 166, 111, 5, 5, '#e8f9ff');
+    px(c, 160, 111, 4, 3, '#83b8cb'); // 壶嘴
+    px(c, 178, 111, 3, 6, '#c8a665'); // 壶把
+    px(c, 167, 107, 8, 2, '#c8a665'); // 壶盖
+    // 双层甜点架与马卡龙
+    px(c, 198, 100, 2, 20, '#c8a665');
+    px(c, 189, 112, 20, 2, '#ffffff');
+    px(c, 192, 103, 14, 2, '#ffffff');
+    px(c, 193, 109, 5, 3, '#f2a8b8');
+    px(c, 200, 109, 5, 3, '#f5d996');
+    px(c, 196, 100, 6, 3, '#9bd8f5');
+
+    // 袅袅像素茶烟
+    for (let i = 0; i < 3; i++) {
+      const p = (tSec * 0.55 + i * 0.33) % 1;
+      const sx = 162 + i * 5 + Math.sin(tSec * 3.5 + i * 2) * 2.5;
+      const sy = 105 - p * 22;
+      px(c, sx, sy, 2, 2, p < 0.65 ? '#ffffff' : 'rgba(255,255,255,0.55)');
+    }
+
+    // 缓缓飘落的绣球花瓣与柔金暖光
+    for (let i = 0; i < 12; i++) {
+      const p = (tSec * 0.24 + i * 0.17) % 1;
+      const pxX = ((i * 39 + tSec * 14 + Math.sin(tSec * 2 + i) * 10) % 316) + 2;
+      const pxY = 26 + p * 142;
+      px(c, pxX, pxY, 3, 2, i % 2 === 0 ? '#a9dcf8' : '#f4c2ce');
+      px(c, pxX, pxY, 1, 1, '#ffffff');
+    }
+  }
+
+  function renderPixelScene(activityId, tSec) {
+    pctx.clearRect(0, 0, 320, 180);
+    if (activityId === 'meditate') drawSceneMeditate(pctx, tSec);
+    else if (activityId === 'read') drawSceneRead(pctx, tSec);
+    else if (activityId === 'sword') drawSceneSword(pctx, tSec);
+    else drawSceneTea(pctx, tSec);
+  }
+
+  /* =========================================================================
+     七、主动画循环与交互事件
+     ========================================================================= */
+  function tick(now) {
+    if (!state.lastRafTime) state.lastRafTime = now;
+    const rawDt = Math.min(64, Math.max(0, now - state.lastRafTime));
+    state.lastRafTime = now;
+
+    if (!state.paused) {
+      state.animClockMs += rawDt;
+      if (!state.completedAll) {
+        const act = ACTIVITIES[state.stepIndex];
+        state.elapsedMs += rawDt;
+        if (state.elapsedMs >= act.durationMs) {
+          if (state.mode === 'schedule') {
+            // 4 连播自动推进并在 04 完成后循环演示，保证审阅过程流畅不卡死
+            const nextIdx = (state.stepIndex + 1) % ACTIVITIES.length;
+            jumpToStep(nextIdx, true);
+          } else {
+            state.elapsedMs = 0;
+          }
+        }
+      }
+    }
+
+    const activeAct = ACTIVITIES[state.stepIndex];
+    const progress = state.completedAll
+      ? 1
+      : Math.max(0, Math.min(1, state.elapsedMs / activeAct.durationMs));
+    playbackFillEl.style.width = (progress * 100).toFixed(2) + '%';
+
+    renderPixelScene(activeAct.id, state.animClockMs / 1000);
+    drawAmbientSnow(state.paused ? 0 : rawDt / 1000, state.animClockMs / 1000);
+
+    window.requestAnimationFrame(tick);
+  }
+
+  // 事件绑定
+  btnModeSchedule.addEventListener('click', () => setMode('schedule'));
+  btnModeSingle.addEventListener('click', () => setMode('single'));
+  btnPlayPause.addEventListener('click', () => {
+    state.paused = !state.paused;
+    syncUI({ refreshGains: false });
+  });
+  btnReplay.addEventListener('click', () => {
+    state.paused = false;
+    jumpToStep(state.mode === 'schedule' ? 0 : state.stepIndex, true);
+  });
+  btnSkipStep.addEventListener('click', skipCurrentSegment);
+  btnSkipAll.addEventListener('click', skipAllSegments);
+  btnCurtainReplay.addEventListener('click', () => {
+    state.paused = false;
+    jumpToStep(0, true);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (e.shiftKey) skipAllSegments();
+      else skipCurrentSegment();
+    } else if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+      jumpToStep(Number(e.key) - 1, true);
+    } else if (e.key === 'm' || e.key === 'M') {
+      setMode(state.mode === 'schedule' ? 'single' : 'schedule');
+    } else if (e.key === 'p' || e.key === 'P') {
+      state.paused = !state.paused;
+      syncUI({ refreshGains: false });
+    } else if (e.key === 'r' || e.key === 'R') {
+      state.paused = false;
+      jumpToStep(0, true);
+    }
+  });
+
+  window.addEventListener('resize', resizeSnowCanvas);
+
+  function syncCardFrame() {
+    const w = cardEl.offsetWidth || 760;
+    const h = cardEl.offsetHeight || 584;
+    frameSvgEl.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    const c = 14;
+    const o = 0.6;
+    const outerPts = [
+      [c + 0.3, o], [w - c - 0.3, o], [w - o, c + 0.3], [w - o, h - c - 0.3],
+      [w - c - 0.3, h - o], [c + 0.3, h - o], [o, h - c - 0.3], [o, c + 0.3]
+    ].map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    frameOuterEl.setAttribute('points', outerPts);
+
+    const inset = 5.5;
+    const ic = 11.5;
+    const innerPts = [
+      [inset + ic, inset], [w - inset - ic, inset], [w - inset, inset + ic], [w - inset, h - inset - ic],
+      [w - inset - ic, h - inset], [inset + ic, h - inset], [inset, h - inset - ic], [inset, inset + ic]
+    ].map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    frameInnerEl.setAttribute('points', innerPts);
+  }
+
+  // 初始化启动
+  buildScheduleRail();
+  resizeSnowCanvas();
+  syncUI({ refreshGains: true, immediateGains: true });
+  syncCardFrame();
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(syncCardFrame).observe(cardEl);
+  }
+  renderPixelScene(ACTIVITIES[state.stepIndex].id, state.animClockMs / 1000);
+  window.requestAnimationFrame(tick);
+
+  // 暴露轻量调试钩子，供自动化审图脚本精确定帧
+  window.__DEMO_A__ = {
+    setMode,
+    jumpToStep,
+    setPaused(v) { state.paused = Boolean(v); syncUI({ refreshGains: false }); },
+    setClockSec(sec) {
+      state.animClockMs = Math.max(0, sec) * 1000;
+      renderPixelScene(ACTIVITIES[state.stepIndex].id, state.animClockMs / 1000);
+    },
+    setProgress(p) {
+      const act = ACTIVITIES[state.stepIndex];
+      state.elapsedMs = Math.max(0, Math.min(1, p)) * act.durationMs;
+      playbackFillEl.style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(2) + '%';
+    },
+    getState: () => ({ ...state })
+  };
+})();
+</script>
+</body>
+</html>

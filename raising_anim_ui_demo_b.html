@@ -1,0 +1,2462 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>方案 B · 浮空手札画框版（Floating Atelier Vignette）— 转生千金</title>
+<style>
+  :root {
+    --porcelain: #f7faff;
+    --paper: #ffffff;
+    --paper-soft: #f2f6fe;
+    --royal: #1658eb;
+    --royal-deep: #0f3fb3;
+    --royal-mid: #1c4cb8;
+    --ice: #7dd3fc;
+    --ice-pale: #dbeeff;
+    --gold: #c8a665;
+    --gold-bright: #e0c385;
+    --gold-soft: rgba(200, 166, 101, 0.28);
+    --ink: #1b2842;
+    --ink-body: #344766;
+    --ink-muted: #647692;
+    --ink-faint: #92a2ba;
+    --hairline: rgba(27, 40, 66, 0.12);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --sans: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+    --serif: "Songti SC", "STSong", "Noto Serif SC", "SimSun", Georgia, serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    border-radius: 0;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #dce9f9;
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    cursor: default;
+  }
+
+  button {
+    font-family: inherit;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  :focus-visible {
+    outline: 1.5px solid var(--royal);
+    outline-offset: 2px;
+  }
+
+  /* =====================================================================
+     1. 底层模拟游戏场景（1920×1080 公爵府露台 × 雪瓷养成中枢退远远景）
+     ===================================================================== */
+  .game-backdrop {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 90% 65% at 68% 18%, rgba(255, 255, 255, 0.94) 0%, rgba(232, 243, 255, 0.65) 45%, rgba(195, 220, 248, 0.42) 100%),
+      linear-gradient(180deg, #b8d8f8 0%, #d8ecfe 36%, #eef6ff 66%, #dbe7f4 100%);
+  }
+
+  .backdrop-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    filter: blur(1.4px);
+    transform: scale(1.015);
+    opacity: 0.92;
+  }
+
+  /* 背后隐约可见的养成中枢雪瓷排印，营造真实叠加语境 */
+  .bg-hub-ghost {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    filter: blur(1.2px);
+    opacity: 0.56;
+  }
+
+  .bg-hub-header {
+    position: absolute;
+    top: 34px;
+    right: 54px;
+    text-align: right;
+    border-right: 2px solid rgba(22, 88, 235, 0.35);
+    padding-right: 16px;
+  }
+
+  .bg-hub-season {
+    font-family: var(--serif);
+    font-size: 22px;
+    letter-spacing: 0.14em;
+    color: #20375c;
+    font-weight: 600;
+  }
+
+  .bg-hub-loc {
+    margin-top: 4px;
+    font-size: 13px;
+    letter-spacing: 0.18em;
+    color: #546987;
+  }
+
+  .bg-hub-stats {
+    position: absolute;
+    left: 56px;
+    bottom: 48px;
+    width: 280px;
+    border-top: 1px solid rgba(200, 166, 101, 0.55);
+    padding-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px 24px;
+  }
+
+  .bg-stat-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 13px;
+    color: #3d5272;
+    border-bottom: 1px solid rgba(27, 40, 66, 0.08);
+    padding-bottom: 5px;
+  }
+
+  .bg-stat-item strong {
+    font-size: 16px;
+    font-weight: 700;
+    color: #1a3b78;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bg-hub-actions {
+    position: absolute;
+    right: 54px;
+    bottom: 48px;
+    display: flex;
+    gap: 28px;
+    border-top: 1px solid rgba(27, 40, 66, 0.14);
+    padding-top: 12px;
+    font-size: 14px;
+    letter-spacing: 0.12em;
+    color: #31486b;
+  }
+
+  /* =====================================================================
+     2. 极轻透雪雾遮罩（保留画面空气感，无暗黑压迫）
+     ===================================================================== */
+  .snow-mist-veil {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background:
+      radial-gradient(ellipse 68% 66% at 49% 49%,
+        rgba(247, 250, 255, 0.78) 0%,
+        rgba(241, 247, 255, 0.58) 54%,
+        rgba(218, 232, 250, 0.34) 100%);
+    backdrop-filter: blur(4.5px) saturate(1.06);
+    pointer-events: none;
+  }
+
+  /* 细微飘雪装饰光尘（极克制，增强冰晶空气感） */
+  .ambient-motes {
+    position: fixed;
+    inset: 0;
+    z-index: 11;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .ambient-motes span {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.85);
+    transform: rotate(45deg);
+    box-shadow: 0 0 8px rgba(125, 211, 252, 0.65);
+    animation: drift-snow var(--dur) linear infinite;
+    opacity: 0;
+  }
+
+  @keyframes drift-snow {
+    0% { transform: translate(0, -20px) rotate(45deg); opacity: 0; }
+    15% { opacity: var(--op); }
+    85% { opacity: var(--op); }
+    100% { transform: translate(var(--dx), 1080px) rotate(135deg); opacity: 0; }
+  }
+
+  /* =====================================================================
+     3. 顶部左上角极简审阅控制条（仅用于 Demo 审阅切换，无框细线雪瓷风）
+     ===================================================================== */
+  .review-dock {
+    position: fixed;
+    top: 26px;
+    left: 34px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 9px 18px 9px 14px;
+    background: rgba(255, 255, 255, 0.76);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(22, 88, 235, 0.22);
+    border-left: 2px solid var(--royal);
+    box-shadow: 0 8px 24px -14px rgba(20, 48, 96, 0.16);
+    font-size: 13px;
+  }
+
+  .review-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 16px;
+    border-right: 1px solid rgba(200, 166, 101, 0.45);
+    color: var(--ink);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+  }
+
+  .diamond-mark {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    background: var(--royal);
+    transform: rotate(45deg);
+    flex-shrink: 0;
+  }
+
+  .diamond-mark.gold {
+    background: var(--gold);
+  }
+
+  .review-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .review-tab {
+    position: relative;
+    padding: 3px 2px 5px;
+    font-size: 13px;
+    color: var(--ink-muted);
+    letter-spacing: 0.04em;
+    transition: color 180ms var(--ease);
+  }
+
+  .review-tab::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--royal);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 220ms var(--ease);
+  }
+
+  .review-tab:hover {
+    color: var(--ink);
+  }
+
+  .review-tab.is-active {
+    color: var(--royal);
+    font-weight: 650;
+  }
+
+  .review-tab.is-active::after {
+    transform: scaleX(1);
+  }
+
+  .review-divider {
+    width: 1px;
+    height: 14px;
+    background: var(--hairline);
+  }
+
+  .review-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 6px;
+    font-size: 13px;
+    color: var(--royal-mid);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+
+  .review-action:hover {
+    background: rgba(22, 88, 235, 0.08);
+    color: var(--royal);
+  }
+
+  .review-action.subtle {
+    color: var(--ink-muted);
+    font-weight: 500;
+  }
+
+  .review-action.subtle:hover {
+    color: var(--ink);
+  }
+
+  /* =====================================================================
+     4. 核心前景舞台：浮空手札画框（Floating Atelier Vignette）
+        严禁外层弹窗盒 / 严禁圆框套圆框 / 像素画布精确 640×360 (2×)
+     ===================================================================== */
+  .atelier-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 18px;
+  }
+
+  .atelier-composition {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 30px;
+    transition: opacity 280ms var(--ease), transform 320ms var(--ease);
+  }
+
+  .atelier-composition.is-skipped {
+    opacity: 0;
+    transform: translateY(-8px);
+    pointer-events: none;
+  }
+
+  /* ---------- 左侧主视觉：独立浮空像素画框 ---------- */
+  .plate-column {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* 画框上缘极轻无框手札注脚（右侧对齐，呼吸留白） */
+  .plate-eyebrow {
+    width: 660px;
+    display: flex;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding-right: 2px;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    color: var(--ink-muted);
+  }
+
+  .plate-eyebrow-place {
+    font-family: var(--serif);
+    color: var(--ink-body);
+    font-size: 13px;
+    letter-spacing: 0.16em;
+  }
+
+  .plate-eyebrow-sep {
+    color: var(--gold);
+    font-size: 10px;
+  }
+
+  /* 优雅雪瓷画纸白边（Passe-partout），无笨重弹窗外框 */
+  .pixel-plate {
+    position: relative;
+    padding: 10px 10px 12px 10px;
+    background: var(--paper);
+    border: 1px solid rgba(22, 88, 235, 0.15);
+    box-shadow:
+      0 26px 56px -22px rgba(22, 54, 108, 0.22),
+      0 8px 20px -10px rgba(22, 54, 108, 0.10),
+      0 0 0 1px rgba(255, 255, 255, 0.85) inset;
+  }
+
+  /* 手札定位四角 1px 淡金星标线（无任何嵌套盒子） */
+  .plate-tick {
+    position: absolute;
+    width: 11px;
+    height: 11px;
+    pointer-events: none;
+  }
+  .plate-tick.tr {
+    top: -5px;
+    right: -5px;
+    border-top: 1px solid var(--gold);
+    border-right: 1px solid var(--gold);
+  }
+  .plate-tick.bl {
+    bottom: -5px;
+    left: -5px;
+    border-bottom: 1px solid var(--gold);
+    border-left: 1px solid var(--gold);
+  }
+  .plate-tick.br {
+    bottom: -5px;
+    right: -5px;
+    border-bottom: 1px solid var(--gold);
+    border-right: 1px solid var(--gold);
+  }
+
+  /* 左上角皇家蓝折角标牌（Folded Corner Ribbon） */
+  .corner-ribbon {
+    position: absolute;
+    top: -13px;
+    left: -9px;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 32px;
+    padding: 0 26px 0 15px;
+    background: linear-gradient(105deg, #1658eb 0%, #1b4ec4 78%, #2163ee 100%);
+    color: #ffffff;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 100%, 0 100%);
+    box-shadow: 0 6px 16px -6px rgba(22, 88, 235, 0.45);
+    letter-spacing: 0.08em;
+  }
+
+  /* 折角标牌背后的物理折角小三角阴影（挂在画纸左边缘） */
+  .corner-ribbon-fold {
+    position: absolute;
+    top: 19px;
+    left: -9px;
+    width: 9px;
+    height: 7px;
+    background: #0c2e82;
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+    z-index: 4;
+    pointer-events: none;
+  }
+
+  .ribbon-gem {
+    width: 6px;
+    height: 6px;
+    background: #e6f4ff;
+    transform: rotate(45deg);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+    flex-shrink: 0;
+  }
+
+  .ribbon-index {
+    font-size: 12px;
+    font-weight: 600;
+    color: #d6ebff;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+  }
+
+  .ribbon-sep {
+    color: var(--gold-bright);
+    font-size: 12px;
+    line-height: 1;
+  }
+
+  .ribbon-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: 0.1em;
+  }
+
+  .ribbon-tier {
+    margin-left: 2px;
+    padding-left: 8px;
+    border-left: 1px solid rgba(255, 255, 255, 0.32);
+    font-size: 11px;
+    font-weight: 500;
+    color: #bae6fd;
+    letter-spacing: 0.1em;
+  }
+
+  /* 像素画布精确 640×360 (320×180 的 2× 整数倍锐化) */
+  .canvas-viewport {
+    position: relative;
+    width: 640px;
+    height: 360px;
+    background: #dbeafa;
+    overflow: hidden;
+  }
+
+  #pixel-canvas {
+    display: block;
+    width: 640px;
+    height: 360px;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* 画布内底边紧贴的 2px 冰蓝金渐变细进度线 */
+  .plate-progress-track {
+    position: relative;
+    width: 640px;
+    height: 2px;
+    margin-top: 0;
+    background: rgba(22, 88, 235, 0.12);
+    overflow: visible;
+  }
+
+  .plate-progress-fill {
+    position: relative;
+    height: 2px;
+    width: 0%;
+    background: linear-gradient(90deg, #1658eb 0%, #57b8fb 62%, #c8a665 100%);
+    will-change: width;
+  }
+
+  .plate-progress-fill::after {
+    content: "";
+    position: absolute;
+    right: -2px;
+    top: -1px;
+    width: 4px;
+    height: 4px;
+    background: #fff8e6;
+    border: 1px solid var(--gold);
+    transform: rotate(45deg);
+    box-shadow: 0 0 6px rgba(125, 211, 252, 0.9);
+  }
+
+  /* 底部悬浮极轻无边框文字操作条 */
+  .plate-controls {
+    width: 660px;
+    margin-top: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px;
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+
+  .ctrl-hints {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .ctrl-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--ink-body);
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    padding: 2px 0;
+    transition: color 160ms ease;
+  }
+
+  .ctrl-link:hover {
+    color: var(--royal);
+  }
+
+  .ctrl-link:hover .key-cap {
+    border-color: rgba(22, 88, 235, 0.45);
+    color: var(--royal);
+  }
+
+  /* 直角极细键盘键帽标（无圆角、无胶囊） */
+  .key-cap {
+    display: inline-block;
+    padding: 1px 6px 2px;
+    background: rgba(255, 255, 255, 0.86);
+    border: 1px solid rgba(27, 40, 66, 0.22);
+    border-bottom: 2px solid rgba(27, 40, 66, 0.30);
+    font-family: "Consolas", "Segoe UI", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.3;
+    letter-spacing: 0.02em;
+    transition: border-color 160ms ease, color 160ms ease;
+  }
+
+  .ctrl-dot {
+    color: var(--gold);
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  .ctrl-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+  }
+
+  .ctrl-status-btn {
+    color: var(--ink-muted);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    padding: 2px 4px;
+    transition: color 160ms ease;
+  }
+
+  .ctrl-status-btn:hover {
+    color: var(--royal);
+  }
+
+  /* ---------- 右侧副栏：竖向手札日程书签栏 ---------- */
+  .bookmark-rail {
+    position: relative;
+    margin-top: 27px; /* 顶齐像素画框画纸上沿 */
+    height: 384px;    /* 与画框精确等高 */
+    width: 264px;
+    padding: 6px 0 6px 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    /* 无硬边界盒子，仅用极轻羽化宣纸光晕衬托文字可读性 */
+    background: linear-gradient(90deg, rgba(247, 250, 255, 0.62) 0%, rgba(247, 250, 255, 0.34) 72%, rgba(247, 250, 255, 0) 100%);
+    transition: width 320ms var(--ease), padding 320ms var(--ease);
+  }
+
+  /* 核心特征：1px 淡香槟金左竖线 */
+  .bookmark-rail::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 2px;
+    bottom: 2px;
+    width: 1px;
+    background: linear-gradient(
+      180deg,
+      rgba(200, 166, 101, 0.14) 0%,
+      rgba(200, 166, 101, 0.82) 14%,
+      rgba(200, 166, 101, 0.82) 86%,
+      rgba(200, 166, 101, 0.14) 100%
+    );
+  }
+
+  /* 顶部与底部的微小 1px 金线端头 */
+  .bookmark-rail::after {
+    content: "";
+    position: absolute;
+    left: -3px;
+    top: 0;
+    width: 7px;
+    height: 1px;
+    background: var(--gold);
+  }
+
+  .bookmark-rail.is-single {
+    width: 196px;
+    padding-left: 22px;
+  }
+
+  /* 书签栏眉标 */
+  .rail-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(27, 40, 66, 0.10);
+  }
+
+  .rail-head-title {
+    font-family: var(--serif);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    color: var(--ink-body);
+  }
+
+  .rail-head-count {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--royal);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+  }
+
+  /* 季度日程 4 节点时间轴 */
+  .timeline-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 0;
+  }
+
+  .timeline-node {
+    position: relative;
+    width: 100%;
+    text-align: left;
+    padding: 9px 10px 9px 12px;
+    transition: background-color 240ms var(--ease), opacity 240ms var(--ease), padding 260ms var(--ease);
+  }
+
+  .timeline-node:hover:not(.is-active) {
+    background: rgba(255, 255, 255, 0.45);
+  }
+
+  /* 锚定在左侧 1px 淡金竖线上的菱形书签钉 */
+  .node-pin {
+    position: absolute;
+    left: -27px;
+    top: 15px;
+    width: 7px;
+    height: 7px;
+    transform: rotate(45deg);
+    background: var(--porcelain);
+    border: 1px solid rgba(200, 166, 101, 0.85);
+    transition: all 240ms var(--ease);
+  }
+
+  .timeline-node.is-done .node-pin {
+    background: var(--gold);
+    border-color: var(--gold);
+  }
+
+  .timeline-node.is-active .node-pin {
+    left: -28px;
+    top: 16px;
+    width: 9px;
+    height: 9px;
+    background: var(--royal);
+    border: 1.5px solid #ffffff;
+    box-shadow: 0 0 0 1px var(--royal), 0 0 10px rgba(22, 88, 235, 0.42);
+  }
+
+  .node-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .node-left {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .node-num {
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+    color: var(--ink-faint);
+  }
+
+  .node-name {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  .node-meta {
+    font-size: 11px;
+    color: var(--ink-faint);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  /* 已完成项：轻淡收起 */
+  .timeline-node.is-done {
+    opacity: 0.72;
+  }
+  .timeline-node.is-done .node-num {
+    color: var(--gold);
+  }
+  .timeline-node.is-done .node-name {
+    color: var(--ink-body);
+  }
+  .timeline-node.is-done .node-meta {
+    color: #8b7444;
+  }
+
+  /* 待播项：轻淡收起 */
+  .timeline-node.is-upcoming {
+    opacity: 0.56;
+  }
+
+  /* 正播当前项：无硬边框雪青底晕 + 皇家蓝左折线 + 展开实时属性增量 */
+  .timeline-node.is-active {
+    opacity: 1;
+    padding: 13px 10px 14px 14px;
+    background: linear-gradient(90deg, rgba(22, 88, 235, 0.085) 0%, rgba(255, 255, 255, 0.78) 58%, rgba(255, 255, 255, 0.10) 100%);
+    border-left: 2px solid var(--royal);
+    margin-left: -2px;
+  }
+
+  .timeline-node.is-active .node-num {
+    color: var(--royal);
+  }
+
+  .timeline-node.is-active .node-name {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .timeline-node.is-active .node-meta {
+    color: var(--royal);
+    font-weight: 600;
+  }
+
+  .node-detail {
+    display: none;
+    margin-top: 8px;
+  }
+
+  .timeline-node.is-active .node-detail {
+    display: block;
+    animation: detail-unfold 260ms var(--ease) both;
+  }
+
+  @keyframes detail-unfold {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .node-caption {
+    font-size: 12px;
+    color: var(--ink-muted);
+    letter-spacing: 0.06em;
+    margin-bottom: 10px;
+  }
+
+  .gain-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(22, 88, 235, 0.14);
+  }
+
+  .gain-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-variant-numeric: tabular-nums;
+    opacity: 0;
+    transform: translateY(5px);
+    transition: opacity 280ms var(--ease), transform 280ms var(--ease);
+  }
+
+  .gain-line.is-revealed {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .gain-label {
+    font-size: 12px;
+    color: var(--ink-body);
+    letter-spacing: 0.08em;
+  }
+
+  .gain-val {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--royal);
+    letter-spacing: 0.02em;
+    line-height: 1.1;
+  }
+
+  .gain-val.secondary {
+    font-size: 15px;
+    color: #2c5ba8;
+    font-weight: 650;
+  }
+
+  /* 季度底部累计极简行 */
+  .rail-foot {
+    padding-top: 10px;
+    border-top: 1px solid rgba(27, 40, 66, 0.10);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .rail-foot-label {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: var(--ink-faint);
+  }
+
+  .rail-foot-summary {
+    font-size: 12px;
+    color: var(--ink-body);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+  }
+
+  .rail-foot-summary b {
+    color: var(--royal-mid);
+    font-weight: 650;
+  }
+
+  /* ---------- 单次行动模式：收窄为精致竖排手札收益批注 ---------- */
+  .single-annotation {
+    display: none;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 4px 0 2px;
+  }
+
+  .bookmark-rail.is-single .rail-head,
+  .bookmark-rail.is-single .timeline-list,
+  .bookmark-rail.is-single .rail-foot {
+    display: none;
+  }
+
+  .bookmark-rail.is-single .single-annotation {
+    display: flex;
+    animation: detail-unfold 280ms var(--ease) both;
+  }
+
+  .single-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(200, 166, 101, 0.34);
+  }
+
+  .single-vertical-col {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: flex-start;
+    gap: 10px;
+    font-family: var(--serif);
+    font-size: 13px;
+    color: var(--ink-body);
+  }
+
+  .single-vertical-line {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    letter-spacing: 0.24em;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .single-vertical-line.offset {
+    margin-top: 14px;
+    color: var(--ink-muted);
+  }
+
+  .single-vertical-title {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-family: var(--serif);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.26em;
+    color: var(--royal-mid);
+    padding-right: 8px;
+    border-right: 1px solid rgba(22, 88, 235, 0.24);
+  }
+
+  .single-seal {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    color: #8f723c;
+    margin-bottom: 10px;
+  }
+
+  .single-gains {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .single-gain-item {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 7px;
+    border-bottom: 1px solid rgba(27, 40, 66, 0.08);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .single-gain-item:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .single-gain-name {
+    font-size: 12px;
+    color: var(--ink-muted);
+    letter-spacing: 0.1em;
+  }
+
+  .single-gain-num {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--royal);
+  }
+
+  .single-gain-num.secondary {
+    font-size: 16px;
+    color: #2c5ba8;
+  }
+
+  /* =====================================================================
+     5. 全部跳过后的极轻归档回执条（点击即可重播）
+     ===================================================================== */
+  .skip-toast {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -44%);
+    z-index: 30;
+    opacity: 0;
+    pointer-events: none;
+    padding: 18px 34px;
+    background: rgba(255, 255, 255, 0.90);
+    border-top: 2px solid var(--royal);
+    border-bottom: 1px solid rgba(200, 166, 101, 0.6);
+    box-shadow: 0 20px 44px -16px rgba(22, 54, 108, 0.18);
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    transition: opacity 240ms var(--ease), transform 260ms var(--ease);
+  }
+
+  .skip-toast.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, -50%);
+  }
+
+  .skip-toast-msg {
+    font-family: var(--serif);
+    font-size: 15px;
+    letter-spacing: 0.12em;
+    color: var(--ink);
+  }
+
+  .skip-toast-btn {
+    padding: 5px 14px;
+    background: var(--royal);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    transition: background-color 160ms ease;
+  }
+
+  .skip-toast-btn:hover {
+    background: var(--royal-deep);
+  }
+</style>
+</head>
+<body>
+
+  <!-- 底层模拟游戏场景：瓦伦西亚公爵府冬日日光露台 + 虚化雪瓷养成 HUD -->
+  <div class="game-backdrop" aria-hidden="true">
+    <svg class="backdrop-art" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#9ec5f0"/>
+          <stop offset="48%" stop-color="#d7ebff"/>
+          <stop offset="100%" stop-color="#f3f9ff"/>
+        </linearGradient>
+        <linearGradient id="mountainFar" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#bdd7f2"/>
+          <stop offset="100%" stop-color="#e3f0fc"/>
+        </linearGradient>
+        <linearGradient id="stoneWall" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#eef5fd"/>
+          <stop offset="50%" stop-color="#f9fcff"/>
+          <stop offset="100%" stop-color="#dce9f7"/>
+        </linearGradient>
+        <linearGradient id="sunBeam" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.65"/>
+          <stop offset="100%" stop-color="#d7ecff" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <rect width="1920" height="1080" fill="url(#skyGrad)"/>
+      <!-- 远山雪峰 -->
+      <polygon points="0,660 240,480 480,590 790,410 1120,565 1440,395 1730,520 1920,455 1920,1080 0,1080" fill="url(#mountainFar)"/>
+      <polygon points="790,410 865,455 770,470 725,445" fill="#ffffff" opacity="0.62"/>
+      <polygon points="1440,395 1525,440 1420,458 1370,432" fill="#ffffff" opacity="0.65"/>
+      <!-- 远景斜照阳光 -->
+      <polygon points="1180,0 1650,0 1220,1080 780,1080" fill="url(#sunBeam)"/>
+      <!-- 庄园花园绿松远影 -->
+      <path d="M0,710 Q140,650 280,695 T580,690 T910,708 T1320,685 T1680,695 T1920,670 L1920,1080 L0,1080 Z" fill="#c7dcef"/>
+      <!-- 公爵府白石长廊立柱 -->
+      <rect x="0" y="0" width="170" height="1080" fill="url(#stoneWall)" opacity="0.88"/>
+      <rect x="170" y="0" width="14" height="1080" fill="#c4d6ea" opacity="0.72"/>
+      <rect x="1750" y="0" width="170" height="1080" fill="url(#stoneWall)" opacity="0.88"/>
+      <rect x="1736" y="0" width="14" height="1080" fill="#c4d6ea" opacity="0.72"/>
+      <!-- 顶部古典拱廊轮廓 -->
+      <path d="M170,0 L1750,0 L1750,150 Q1460,40 1160,150 Q960,65 760,150 Q460,40 170,150 Z" fill="#f5f9ff" opacity="0.75"/>
+      <!-- 露台雪白大理石栏杆与地面 -->
+      <rect x="0" y="790" width="1920" height="290" fill="#edf4fc"/>
+      <rect x="0" y="786" width="1920" height="8" fill="#ffffff"/>
+      <rect x="0" y="794" width="1920" height="2" fill="#c4d8ec"/>
+      <!-- 大理石菱格透视地纹 -->
+      <g stroke="#c6daee" stroke-width="1.5" opacity="0.65">
+        <line x1="960" y1="796" x2="260" y2="1080"/>
+        <line x1="960" y1="796" x2="620" y2="1080"/>
+        <line x1="960" y1="796" x2="960" y2="1080"/>
+        <line x1="960" y1="796" x2="1300" y2="1080"/>
+        <line x1="960" y1="796" x2="1660" y2="1080"/>
+        <line x1="0" y1="868" x2="1920" y2="868"/>
+        <line x1="0" y1="958" x2="1920" y2="958"/>
+      </g>
+    </svg>
+
+    <!-- 虚化养成界面背景元素，使浮空手札的叠加层次真实可感 -->
+    <div class="bg-hub-ghost">
+      <div class="bg-hub-header">
+        <div class="bg-hub-season">第九岁 · 冬之季</div>
+        <div class="bg-hub-loc">瓦伦西亚公爵府 · 南翼露台</div>
+      </div>
+      <div class="bg-hub-stats">
+        <div class="bg-stat-item"><span>体能</span><strong>42.6</strong></div>
+        <div class="bg-stat-item"><span>心智</span><strong>58.4</strong></div>
+        <div class="bg-stat-item"><span>魔力适性</span><strong>74.8</strong></div>
+        <div class="bg-stat-item"><span>气质</span><strong>63.2</strong></div>
+      </div>
+      <div class="bg-hub-actions">
+        <span>季度日程</span>
+        <span>自由巡行</span>
+        <span>演武切磋</span>
+        <span>人物图鉴</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 极轻透雪雾遮罩 -->
+  <div class="snow-mist-veil" aria-hidden="true"></div>
+  <div class="ambient-motes" id="ambient-motes" aria-hidden="true"></div>
+
+  <!-- 审阅控制条（仅用于审阅体验：切换 4 连播 vs 单次修行 & 手动切段） -->
+  <nav class="review-dock" aria-label="审阅模式切换">
+    <div class="review-brand">
+      <span class="diamond-mark"></span>
+      <span>方案 B · 浮空手札画框</span>
+    </div>
+    <div class="review-group" role="tablist" aria-label="播映模式">
+      <button type="button" class="review-tab is-active" id="mode-season" role="tab" aria-selected="true">季度日程 4 连播</button>
+      <button type="button" class="review-tab" id="mode-single" role="tab" aria-selected="false">单次修行</button>
+    </div>
+    <span class="review-divider" aria-hidden="true"></span>
+    <div class="review-group">
+      <button type="button" class="review-action" id="btn-next-seg">下一段 →</button>
+      <button type="button" class="review-action subtle" id="btn-toggle-play">暂停</button>
+    </div>
+  </nav>
+
+  <!-- 核心舞台：非对称画廊手札双栏构图 -->
+  <main class="atelier-stage">
+    <section class="atelier-composition" id="atelier-root" aria-label="成长过场动画">
+
+      <!-- 左侧主视觉：640×360 (2×) 独立无重壳浮空像素画框 -->
+      <div class="plate-column">
+        <div class="plate-eyebrow">
+          <span class="plate-eyebrow-place" id="plate-place">南翼霜华露台</span>
+          <span class="plate-eyebrow-sep">◆</span>
+          <span id="plate-weather">冬月晴霜 · 希尔维亚</span>
+        </div>
+
+        <div class="pixel-plate">
+          <!-- 左上角皇家蓝折角标牌 -->
+          <div class="corner-ribbon-fold" aria-hidden="true"></div>
+          <div class="corner-ribbon" id="corner-ribbon">
+            <span class="ribbon-gem" aria-hidden="true"></span>
+            <span class="ribbon-index" id="ribbon-index">日程 02 / 04</span>
+            <span class="ribbon-sep" aria-hidden="true">·</span>
+            <span class="ribbon-title" id="ribbon-title">元素塑形</span>
+            <span class="ribbon-tier" id="ribbon-tier">大幅</span>
+          </div>
+
+          <!-- 1px 淡香槟金定位角标 -->
+          <span class="plate-tick tr" aria-hidden="true"></span>
+          <span class="plate-tick bl" aria-hidden="true"></span>
+          <span class="plate-tick br" aria-hidden="true"></span>
+
+          <!-- 2× 整数倍锐化像素画布（原生 320×180 → 显示 640×360） -->
+          <div class="canvas-viewport">
+            <canvas id="pixel-canvas" width="320" height="180" aria-hidden="true"></canvas>
+          </div>
+
+          <!-- 紧贴画框底边的 2px 冰蓝金渐变细进度线 -->
+          <div class="plate-progress-track" aria-hidden="true">
+            <div class="plate-progress-fill" id="progress-fill"></div>
+          </div>
+        </div>
+
+        <!-- 底部悬浮极轻无边框文字操作条 -->
+        <div class="plate-controls">
+          <div class="ctrl-hints">
+            <button type="button" class="ctrl-link" id="ctrl-skip-one">
+              <span class="key-cap">Space</span>
+              <span id="skip-one-label">跳过本段</span>
+            </button>
+            <span class="ctrl-dot" id="ctrl-sep">·</span>
+            <button type="button" class="ctrl-link" id="ctrl-skip-all">
+              <span class="key-cap">Shift+Space</span>
+              <span>全部跳过</span>
+            </button>
+          </div>
+          <div class="ctrl-status">
+            <span id="clock-readout">02.4s / 04.4s</span>
+            <span class="ctrl-dot">·</span>
+            <button type="button" class="ctrl-status-btn" id="ctrl-replay-seg">重播本段</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧副栏：竖向手札日程书签栏（1px 淡金左竖线分隔） -->
+      <aside class="bookmark-rail" id="bookmark-rail" aria-label="日程手札书签">
+        <!-- 季度日程模式内容 -->
+        <div class="rail-head">
+          <span class="rail-head-title">冬之季手札</span>
+          <span class="rail-head-count" id="rail-count">02 / 04</span>
+        </div>
+
+        <div class="timeline-list" id="timeline-list">
+          <!-- JS 渲染 4 项活动节点 -->
+        </div>
+
+        <div class="rail-foot">
+          <span class="rail-foot-label">已录本季收益</span>
+          <div class="rail-foot-summary" id="rail-summary">心智 <b>+2.4</b> · 魔力 <b>+4.0</b></div>
+        </div>
+
+        <!-- 单次修行模式内容（自动收窄为竖排手札收益批注） -->
+        <div class="single-annotation" id="single-annotation">
+          <div class="single-top-row">
+            <div class="single-vertical-col" id="single-poetic">霜息凝于指尖，冰晶折作清辉</div>
+            <div class="single-vertical-title" id="single-vtitle">元素塑形</div>
+          </div>
+          <div>
+            <div class="single-seal">
+              <span class="diamond-mark gold"></span>
+              <span>修行收益批注</span>
+            </div>
+            <div class="single-gains" id="single-gains"></div>
+          </div>
+        </div>
+      </aside>
+
+    </section>
+  </main>
+
+  <!-- 全部跳过后的轻浮提示（可随时重播） -->
+  <div class="skip-toast" id="skip-toast" role="status" aria-live="polite">
+    <span class="diamond-mark"></span>
+    <span class="skip-toast-msg" id="skip-toast-msg">本季 4 项日程手札已归档</span>
+    <button type="button" class="skip-toast-btn" id="btn-replay-all">重新播映</button>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =====================================================================
+     一、季度日程数据定义（4 种真实像素动画主题）
+     默认从索引 1（02 / 04 · 元素塑形）起步，首帧即呈现已完成 / 正播 / 待播三态
+     ===================================================================== */
+  const ACTIVITIES = [
+    {
+      id: 'read',
+      num: '01',
+      name: '书房阅读',
+      tier: '中幅',
+      place: '公爵府藏书室',
+      weather: '冬阳斜窗 · 卷帙清香',
+      caption: '晨光透窗 · 研读古法典籍',
+      poetic: ['日光斜落书案', '墨香伴冰息静流'],
+      durationMs: 4400,
+      gains: [
+        { key: 'mind', label: '心智', val: 2.4 },
+        { key: 'mana', label: '魔力', val: 0.8 }
+      ]
+    },
+    {
+      id: 'meditate',
+      num: '02',
+      name: '元素塑形',
+      tier: '大幅',
+      place: '南翼霜华露台',
+      weather: '冬月晴霜 · 冰晶共鸣',
+      caption: '冥想凝晶 · 引导冰系魔力',
+      poetic: ['霜息凝于指尖', '冰晶折作清辉'],
+      durationMs: 4400,
+      gains: [
+        { key: 'mana', label: '魔力', val: 3.2 },
+        { key: 'mind', label: '心智', val: 1.4 }
+      ]
+    },
+    {
+      id: 'sword',
+      num: '03',
+      name: '庭院挥剑',
+      tier: '大幅',
+      place: '白石演武庭院',
+      weather: '清风拂雪 · 寒锋演练',
+      caption: '步法衔接 · 霜弧轻剑挥斩',
+      poetic: ['清霜绕刃而起', '步落石阶无尘'],
+      durationMs: 4400,
+      gains: [
+        { key: 'body', label: '体能', val: 3.0 },
+        { key: 'charm', label: '气质', val: 1.2 }
+      ]
+    },
+    {
+      id: 'tea',
+      num: '04',
+      name: '茶点休憩',
+      tier: '中幅',
+      place: '冬日玻璃花亭',
+      weather: '午后茶歇 · 悠闲时光',
+      caption: '红茶莓果 · 舒缓身心余韵',
+      poetic: ['热茶微雾轻升', '午后花影渐斜'],
+      durationMs: 4400,
+      gains: [
+        { key: 'charm', label: '气质', val: 2.6 },
+        { key: 'body', label: '体能', val: 1.0 }
+      ]
+    }
+  ];
+
+  /* =====================================================================
+     二、DOM 引用与播放状态机
+     ===================================================================== */
+  const canvas = document.getElementById('pixel-canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  ctx.imageSmoothingEnabled = false;
+
+  const atelierRoot = document.getElementById('atelier-root');
+  const bookmarkRail = document.getElementById('bookmark-rail');
+  const timelineList = document.getElementById('timeline-list');
+  const ribbonIndex = document.getElementById('ribbon-index');
+  const ribbonTitle = document.getElementById('ribbon-title');
+  const ribbonTier = document.getElementById('ribbon-tier');
+  const platePlace = document.getElementById('plate-place');
+  const plateWeather = document.getElementById('plate-weather');
+  const railCount = document.getElementById('rail-count');
+  const railSummary = document.getElementById('rail-summary');
+  const progressFill = document.getElementById('progress-fill');
+  const clockReadout = document.getElementById('clock-readout');
+  const singleVTitle = document.getElementById('single-vtitle');
+  const singlePoetic = document.getElementById('single-poetic');
+  const singleGains = document.getElementById('single-gains');
+  const modeSeasonBtn = document.getElementById('mode-season');
+  const modeSingleBtn = document.getElementById('mode-single');
+  const btnNextSeg = document.getElementById('btn-next-seg');
+  const btnTogglePlay = document.getElementById('btn-toggle-play');
+  const ctrlSkipOne = document.getElementById('ctrl-skip-one');
+  const skipOneLabel = document.getElementById('skip-one-label');
+  const ctrlSep = document.getElementById('ctrl-sep');
+  const ctrlSkipAll = document.getElementById('ctrl-skip-all');
+  const ctrlReplaySeg = document.getElementById('ctrl-replay-seg');
+  const skipToast = document.getElementById('skip-toast');
+  const skipToastMsg = document.getElementById('skip-toast-msg');
+  const btnReplayAll = document.getElementById('btn-replay-all');
+
+  const state = {
+    mode: 'season',     // 'season' | 'single'
+    index: 1,           // 默认 02 / 04 · 元素塑形（冥想冰晶）
+    elapsedMs: 1850,    // 初始落在高潮动态瞬间，使收益已揭示且进度直观可见
+    paused: false,
+    skippedAll: false,
+    revealed: false,
+    lastFrameTime: 0
+  };
+
+  /* 轻飘背景细雪光尘 */
+  (function initAmbientMotes() {
+    const host = document.getElementById('ambient-motes');
+    const seeds = [
+      [8, 13, 18, 0.55], [17, 16, -24, 0.40], [29, 14, 30, 0.50], [42, 19, -15, 0.35],
+      [63, 15, 22, 0.45], [76, 17, -28, 0.52], [87, 12, 16, 0.42], [93, 18, -20, 0.38]
+    ];
+    for (const [left, dur, dx, op] of seeds) {
+      const s = document.createElement('span');
+      s.style.left = left + '%';
+      s.style.top = '-12px';
+      s.style.setProperty('--dur', dur + 's');
+      s.style.setProperty('--dx', dx + 'px');
+      s.style.setProperty('--op', String(op));
+      s.style.animationDelay = (-Math.round((left * 0.17) % dur * 10) / 10) + 's';
+      host.appendChild(s);
+    }
+  })();
+
+  /* =====================================================================
+     三、原生 320×180 像素绘画原语（严格整数网格，零模糊）
+     ===================================================================== */
+  const R = Math.round;
+  const F = Math.floor;
+
+  function px(x, y, w, h, col) {
+    ctx.fillStyle = col;
+    ctx.fillRect(R(x), R(y), R(w), R(h));
+  }
+
+  function pLine(x0, y0, x1, y1, col) {
+    ctx.fillStyle = col;
+    x0 = R(x0); y0 = R(y0); x1 = R(x1); y1 = R(y1);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    while (true) {
+      ctx.fillRect(x0, y0, 1, 1);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+
+  function pEllipse(cx, cy, rx, ry, col) {
+    ctx.fillStyle = col;
+    const x0 = R(cx), y0 = R(cy), a = R(rx), b = R(ry);
+    for (let dy = -b; dy <= b; dy++) {
+      const span = Math.floor(a * Math.sqrt(Math.max(0, 1 - (dy * dy) / (b * b + 0.01))));
+      if (span >= 0) ctx.fillRect(x0 - span, y0 + dy, span * 2 + 1, 1);
+    }
+  }
+
+  function pDiamond(cx, cy, r, col) {
+    ctx.fillStyle = col;
+    const x0 = R(cx), y0 = R(cy), rad = R(r);
+    for (let dy = -rad; dy <= rad; dy++) {
+      const span = rad - Math.abs(dy);
+      ctx.fillRect(x0 - span, y0 + dy, span * 2 + 1, 1);
+    }
+  }
+
+  function pSparkle(cx, cy, size, coreCol, rimCol) {
+    const x = R(cx), y = R(cy), s = R(size);
+    if (s <= 1) {
+      px(x, y, 1, 1, coreCol);
+      return;
+    }
+    px(x - s, y, s * 2 + 1, 1, rimCol);
+    px(x, y - s, 1, s * 2 + 1, rimCol);
+    if (s >= 3) {
+      px(x - 1, y - 1, 3, 3, rimCol);
+    }
+    px(x - Math.max(0, s - 2), y, Math.max(1, (s - 2) * 2 + 1), 1, coreCol);
+    px(x, y - Math.max(0, s - 2), 1, Math.max(1, (s - 2) * 2 + 1), coreCol);
+    px(x, y, 1, 1, '#ffffff');
+  }
+
+  function pCrystal(cx, cy, scale, phase) {
+    const x = R(cx), y = R(cy);
+    const w = Math.max(4, R(7 * scale));
+    const h = Math.max(8, R(14 * scale));
+    // 多面体冰晶像素切片（左明右阴 + 高光棱线）
+    for (let row = -h; row <= h; row++) {
+      const ratio = 1 - Math.abs(row) / (h + 0.5);
+      const half = Math.max(0, R(w * ratio));
+      if (half <= 0) {
+        px(x, y + row, 1, 1, '#4c88c4');
+        continue;
+      }
+      // 外轮廓
+      px(x - half, y + row, 1, 1, '#417bb8');
+      px(x + half, y + row, 1, 1, '#376da8');
+      // 左侧迎光冰面
+      if (half > 1) px(x - half + 1, y + row, half - 1, 1, '#c8f5ff');
+      // 右侧折光青蓝面
+      if (half > 1) px(x, y + row, half, 1, row > 1 ? '#7ec3e8' : '#96d9f4');
+      // 中脊高光棱线
+      px(x - Math.min(1, half - 1), y + row, 1, 1, '#f4fdff');
+    }
+    // 闪烁点
+    if (Math.sin(phase) > 0.25) {
+      pSparkle(x - R(w * 0.3), y - R(h * 0.35), 2, '#ffffff', '#8ee6ff');
+    }
+  }
+
+  /* =====================================================================
+     四、希尔维亚（Sylvia）精品像素角色绘制器（带柔和冷蓝轮廓线，高对比清晰）
+     脚底锚点 (cx, feetY)，支持 4 种专属姿势与微动画
+     ===================================================================== */
+  function drawSylvia(cx, feetY, pose, t, opt) {
+    const x = R(cx);
+    const y = R(feetY);
+    const blink = (Math.sin(t * 2.1) > 0.965);
+    const breath = Math.sin(t * 4.2) > 0 ? 1 : 0;
+    const hairSway = R(Math.sin(t * 5.2) * 1.4);
+    const lineCol = '#47648f';
+
+    // 脚底投影
+    if (pose !== 'sit_read' && pose !== 'sit_tea') {
+      pEllipse(x, y, 13, 3, 'rgba(38, 66, 108, 0.22)');
+      pEllipse(x, y, 8, 2, 'rgba(38, 66, 108, 0.22)');
+    }
+
+    const headY = y - 43 + (pose === 'meditate' ? R(Math.sin(t * 3.8) * 1.1) : breath);
+    const bodyY = headY + 14;
+
+    // 1. 银白长发后层（带冷蓝细轮廓与飘逸层次）
+    const hairSwing = pose === 'meditate' ? R(Math.sin(t * 6.5) * 2.2) : hairSway;
+    // 发丝外廓
+    px(x - 10, headY + 3, 20, 12, lineCol);
+    px(x - 11 + hairSwing, headY + 13, 22, 12, lineCol);
+    px(x - 12 + hairSwing, headY + 23, 24, 9, lineCol);
+    // 银蓝渐变发层
+    px(x - 9, headY + 3, 18, 12, '#dce8f6');
+    px(x - 10 + hairSwing, headY + 13, 20, 11, '#bfd3e8');
+    px(x - 11 + hairSwing, headY + 22, 22, 9, '#a5bfdc');
+    px(x - 8, headY + 5, 16, 8, '#edf5fe');
+    // 飘动细缕
+    px(x - 12 + hairSwing, headY + 25, 2, 7, '#c7daee');
+    px(x + 10 + hairSwing, headY + 24, 2, 7, '#b5cce4');
+
+    // 2. 下肢 / 裙摆与鞋袜
+    if (pose === 'sit_read' || pose === 'sit_tea') {
+      px(x - 5, y - 9, 3, 7, '#f5f8fd');
+      px(x + 2, y - 9, 3, 7, '#f5f8fd');
+      px(x - 6, y - 3, 5, 3, '#1f396b');
+      px(x + 2, y - 3, 5, 3, '#1f396b');
+      px(x - 11, bodyY + 10, 22, 11, '#1c4ec4');
+      px(x - 12, bodyY + 17, 24, 5, '#153fa3');
+      px(x - 12, bodyY + 21, 24, 2, '#f8fbff');
+      px(x - 11, bodyY + 20, 22, 1, '#e0c078');
+      px(x - 7, bodyY + 11, 3, 9, '#3671eb');
+      px(x + 1, bodyY + 11, 4, 9, '#2b64e0');
+    } else if (pose === 'sword') {
+      const stride = opt && opt.stride ? opt.stride : 0;
+      px(x - 6 - stride, y - 10, 3, 8, '#eef4fc');
+      px(x + 3 + stride, y - 10, 3, 8, '#eef4fc');
+      px(x - 8 - stride, y - 3, 6, 3, '#1f3768');
+      px(x + 3 + stride, y - 3, 6, 3, '#1f3768');
+      px(x - 9, bodyY + 10, 18, 9, '#194dc7');
+      px(x - 11 - R(stride * 0.5), bodyY + 16, 22 + stride, 5, '#133c9e');
+      px(x - 11 - R(stride * 0.5), bodyY + 20, 22 + stride, 2, '#ffffff');
+      px(x - 10, bodyY + 19, 20, 1, '#dfb96e');
+      px(x - 5, bodyY + 11, 3, 8, '#3470ec');
+      px(x + 2, bodyY + 11, 3, 8, '#2960dd');
+    } else {
+      const skirtWave = R(Math.sin(t * 5.8) * 1.1);
+      px(x - 5, y - 9, 3, 7, '#f4f8ff');
+      px(x + 2, y - 9, 3, 7, '#f4f8ff');
+      px(x - 6, y - 3, 5, 3, '#1e3668');
+      px(x + 2, y - 3, 5, 3, '#1e3668');
+      px(x - 9, bodyY + 9, 18, 8, '#1b4fc7');
+      px(x - 12 + skirtWave, bodyY + 16, 24, 6, '#153fa3');
+      px(x - 13 + skirtWave, bodyY + 21, 26, 2, '#f9fcff');
+      px(x - 12 + skirtWave, bodyY + 20, 24, 1, '#e2c179');
+      px(x - 6, bodyY + 10, 3, 10, '#3975f0');
+      px(x + 1, bodyY + 10, 3, 10, '#2e67e3');
+    }
+
+    // 3. 上身雪白荷叶领 + 皇家蓝紧身马甲与金饰扣
+    px(x - 7, bodyY + 1, 14, 10, lineCol);
+    px(x - 6, bodyY, 12, 11, '#ffffff');
+    px(x - 5, bodyY + 2, 10, 9, '#1d54cf');
+    px(x - 2, bodyY + 2, 4, 8, '#f7fbff');
+    px(x - 1, bodyY + 4, 2, 1, '#dfc07a');
+    px(x - 1, bodyY + 7, 2, 1, '#dfc07a');
+    px(x - 5, bodyY + 1, 10, 2, '#ffffff');
+    px(x - 2, bodyY + 2, 4, 2, '#59b9f5');
+    px(x - 1, bodyY + 2, 2, 1, '#e6fbff');
+    px(x - 6, bodyY + 10, 12, 1, '#dfb96c');
+
+    // 4. 手臂姿态
+    if (pose === 'meditate') {
+      const lift = R(Math.sin(t * 4.5) * 1.2);
+      px(x - 9, bodyY + 2, 3, 6, '#ffffff');
+      px(x - 11, bodyY + 5 - lift, 4, 3, '#ffe7d8');
+      px(x + 6, bodyY + 2, 3, 6, '#ffffff');
+      px(x + 7, bodyY + 5 - lift, 4, 3, '#ffe7d8');
+      pSparkle(x - 10, bodyY + 3 - lift, 2, '#ffffff', '#7ad8ff');
+      pSparkle(x + 10, bodyY + 3 - lift, 2, '#ffffff', '#7ad8ff');
+    } else if (pose === 'sit_read') {
+      const turn = Math.sin(t * 3.1) > 0.72;
+      px(x - 8, bodyY + 3, 3, 6, '#ffffff');
+      px(x - 6, bodyY + 8, 4, 2, '#ffe7d8');
+      px(x + 5, bodyY + 3, 3, 6, '#ffffff');
+      px(x + 3, bodyY + (turn ? 6 : 8), 4, 2, '#ffe7d8');
+    } else if (pose === 'sword') {
+      const swing = opt && typeof opt.swing === 'number' ? opt.swing : 0;
+      px(x - 9, bodyY + 3, 3, 6, '#ffffff');
+      px(x - 10, bodyY + 8, 3, 2, '#ffe7d8');
+      const armY = bodyY + 3 - R(swing * 5);
+      px(x + 6, armY, 4, 4, '#ffffff');
+      px(x + 9, armY + 1, 3, 3, '#ffe7d8');
+    } else if (pose === 'sit_tea') {
+      const sip = Math.sin(t * 2.4) > 0.35;
+      px(x - 8, bodyY + 3, 3, 6, '#ffffff');
+      px(x - 6, bodyY + 8, 3, 2, '#ffe7d8');
+      px(x + 5, bodyY + (sip ? 1 : 3), 3, 5, '#ffffff');
+      const cupX = x + (sip ? 4 : 9);
+      const cupY = bodyY + (sip ? 0 : 6);
+      px(cupX - 1, cupY + 2, 3, 2, '#ffe7d8');
+      px(cupX, cupY - 1, 5, 4, '#ffffff');
+      px(cupX, cupY + 3, 5, 1, '#9ab2cf');
+      px(cupX + 1, cupY, 3, 1, '#c8734b');
+      px(cupX + 5, cupY, 1, 2, '#9ab2cf');
+    }
+
+    // 5. 精致面庞 + 柔弧头顶轮廓 + 冰蓝眼眸 + 皇家蓝发带
+    // 头部柔和轮廓外沿
+    px(x - 6, headY - 3, 12, 1, lineCol);
+    px(x - 8, headY - 2, 16, 2, lineCol);
+    px(x - 9, headY, 18, 13, lineCol);
+    // 肌肤底色
+    px(x - 6, headY + 3, 12, 10, '#ffece0');
+    px(x - 5, headY + 12, 10, 1, '#f2cfc0');
+    px(x - 5, headY + 9, 2, 1, '#f7c5ca');
+    px(x + 3, headY + 9, 2, 1, '#f7c5ca');
+
+    // 清澈冰蓝眼眸
+    const faceDir = (pose === 'sword' || pose === 'sit_tea') ? 1 : 0;
+    if (blink || pose === 'meditate') {
+      px(x - 4 + faceDir, headY + 8, 3, 1, '#2b4775');
+      px(x + 1 + faceDir, headY + 8, 3, 1, '#2b4775');
+    } else {
+      px(x - 4 + faceDir, headY + 6, 3, 1, '#1d325c');
+      px(x - 4 + faceDir, headY + 7, 3, 2, '#1b57d6');
+      px(x - 3 + faceDir, headY + 8, 2, 1, '#7cd4ff');
+      px(x - 4 + faceDir, headY + 7, 1, 1, '#ffffff');
+
+      px(x + 1 + faceDir, headY + 6, 3, 1, '#1d325c');
+      px(x + 1 + faceDir, headY + 7, 3, 2, '#1b57d6');
+      px(x + 2 + faceDir, headY + 8, 2, 1, '#7cd4ff');
+      px(x + 1 + faceDir, headY + 7, 1, 1, '#ffffff');
+    }
+    if (pose === 'sit_tea') {
+      px(x - 1 + faceDir, headY + 10, 2, 1, '#d68f8c');
+    } else {
+      px(x + faceDir, headY + 10, 1, 1, '#d99895');
+    }
+
+    // 银白圆润发顶与层次刘海
+    px(x - 6, headY - 2, 12, 2, '#f9fcff');
+    px(x - 7, headY - 1, 14, 5, '#edf4fc');
+    px(x - 8, headY + 1, 16, 4, '#dfe9f7');
+    px(x - 5, headY, 10, 2, '#ffffff');
+    px(x - 8, headY + 4, 2, 9, '#d2e1f3');
+    px(x + 6, headY + 4, 2, 9, '#d2e1f3');
+    px(x - 5, headY + 4, 3, 2, '#e4eef9');
+    px(x - 1, headY + 4, 2, 3, '#edf5fe');
+    px(x + 3, headY + 4, 3, 2, '#e4eef9');
+
+    // 皇家蓝发带与淡金蝴蝶结饰
+    px(x - 6, headY - 1, 12, 1, '#1658eb');
+    px(x + 4, headY - 3, 4, 3, '#1658eb');
+    px(x + 5, headY - 2, 2, 1, '#7dd3fc');
+    px(x + 6, headY, 2, 3, '#1e5be6');
+    px(x + 5, headY - 1, 1, 1, '#edd08c');
+  }
+
+  /* =====================================================================
+     五、4 套 320×180 完整像素场景绘制器
+     ===================================================================== */
+
+  // 场景 1：书房阅读（公爵府藏书室 · 午后斜阳书案）
+  function drawSceneRead(t) {
+    px(0, 0, 320, 134, '#e6eef7');
+    px(0, 88, 320, 46, '#d3dfec');
+    px(0, 86, 320, 2, '#c8a665');
+    px(0, 134, 320, 46, '#b89476');
+
+    for (let y = 140; y < 180; y += 7) {
+      px(0, y, 320, 1, '#9d795c');
+    }
+    for (let x = 24; x < 320; x += 48) {
+      pLine(x, 134, x - 26, 180, '#a68264');
+    }
+
+    // 左侧大型落地拱窗（窗外雪景与蓝天）
+    px(18, 12, 92, 110, '#85b9ef');
+    px(18, 56, 92, 66, '#d9eeff');
+    for (let i = 0; i < 92; i++) {
+      const h = R(18 + Math.sin(i * 0.09) * 8 + Math.cos(i * 0.04) * 5);
+      px(18 + i, 122 - h, 1, h, '#eef7ff');
+    }
+    for (let i = 0; i < 14; i++) {
+      const sx = 22 + ((i * 19 + R(t * 9)) % 84);
+      const sy = 16 + ((i * 23 + R(t * 14)) % 98);
+      px(sx, sy, 2, 2, '#ffffff');
+    }
+    px(16, 10, 96, 4, '#f8fbff');
+    px(16, 120, 96, 5, '#ffffff');
+    px(16, 10, 4, 114, '#f8fbff');
+    px(108, 10, 4, 114, '#f8fbff');
+    px(62, 12, 3, 110, '#f4f8fd');
+    px(18, 48, 92, 3, '#f4f8fd');
+    px(18, 84, 92, 3, '#f4f8fd');
+    const sway = R(Math.sin(t * 2.2) * 2);
+    px(18, 14, 15 + sway, 106, 'rgba(218, 236, 255, 0.72)');
+    px(95 - sway, 14, 14 + sway, 106, 'rgba(218, 236, 255, 0.72)');
+    px(15, 10, 98, 5, '#1d54cf');
+    px(15, 15, 98, 1, '#e0c385');
+
+    // 右侧整墙胡桃木书架
+    px(196, 12, 112, 122, '#6f4f3c');
+    px(200, 16, 104, 114, '#4c3528');
+    const bookCols = ['#1e56cc', '#3f76c7', '#c8a665', '#6b8eb8', '#985064', '#4d829c', '#d4dce8'];
+    for (let shelf = 0; shelf < 4; shelf++) {
+      const sy = 18 + shelf * 28;
+      px(200, sy + 22, 104, 4, '#845f49');
+      let bx = 203;
+      for (let b = 0; b < 13; b++) {
+        const bw = 5 + ((b * 3 + shelf) % 4);
+        const bh = 16 + ((b * 5 + shelf * 2) % 6);
+        const col = bookCols[(b + shelf * 3) % bookCols.length];
+        if (bx + bw < 301) {
+          px(bx, sy + 22 - bh, bw, bh, col);
+          px(bx + 1, sy + 22 - bh + 3, bw - 2, 1, 'rgba(255,255,255,0.45)');
+        }
+        bx += bw + 1;
+      }
+    }
+
+    // 斜射阳光柱
+    ctx.fillStyle = 'rgba(255, 253, 240, 0.20)';
+    for (let y = 18; y < 162; y += 2) {
+      const xStart = 32 + R((y - 18) * 0.62);
+      ctx.fillRect(xStart, y, 76, 2);
+    }
+
+    // 皇家蓝地毯
+    px(74, 150, 162, 22, '#1d4eb8');
+    px(78, 153, 154, 16, '#275dd1');
+    px(77, 152, 156, 1, '#e2c27a');
+    px(77, 169, 156, 1, '#e2c27a');
+
+    // 高背雕花椅背（与抬高后的希尔维亚精准对齐）
+    px(136, 94, 28, 38, '#7a5640');
+    px(139, 98, 22, 28, '#2458c7');
+    px(138, 97, 24, 1, '#e0c078');
+
+    // 希尔维亚（完整露出清澈眼眸、小脸与雪白荷叶领）
+    drawSylvia(150, 146, 'sit_read', t);
+
+    // 精致阅读木桌（不遮挡面庞）
+    px(108, 132, 94, 6, '#8f674d');
+    px(108, 131, 94, 2, '#ba9072');
+    px(114, 138, 6, 24, '#73503b');
+    px(190, 138, 6, 24, '#73503b');
+    px(120, 138, 70, 7, '#f5f9ff');
+    px(120, 144, 70, 1, '#d8b770');
+
+    // 摊开的书本与翻页微动
+    const flip = Math.sin(t * 3.1) > 0.72;
+    px(136, 126, 28, 6, '#1c4ec4');
+    px(138, 125, 11, 5, '#ffffff');
+    px(151, 125, 11, 5, '#f4f8ff');
+    if (flip) {
+      px(149, 120, 4, 6, '#ffffff');
+      px(150, 121, 2, 4, '#d9e8fa');
+    }
+    // 桌角黄铜小灯与墨水瓶
+    px(180, 121, 10, 10, '#c8a665');
+    px(177, 116, 16, 6, '#fff8de');
+    pSparkle(185, 119, 2, '#ffffff', '#ffe49e');
+    px(119, 126, 5, 5, '#1d4eb8');
+    pLine(122, 126, 126, 117, '#f7fbff');
+
+    for (let i = 0; i < 10; i++) {
+      const mx = 96 + ((i * 27 + R(Math.sin(t + i) * 8)) % 116);
+      const my = 48 + ((i * 19 + R(-t * 8)) % 76 + 76) % 76;
+      pSparkle(mx, my, (i % 3 === 0) ? 2 : 1, '#fffdf0', '#e5c781');
+    }
+  }
+
+  // 场景 2：元素塑形（冥想冰晶 · 南翼霜华露台 — 主视觉招牌幕）
+  function drawSceneMeditate(t) {
+    // 晴朗雪空分级色带（无缝铺满至露台地面 y=130，彻底无空隙）
+    px(0, 0, 320, 32, '#8cbdf2');
+    px(0, 32, 320, 30, '#afd3f8');
+    px(0, 62, 320, 28, '#d2e8fd');
+    px(0, 90, 320, 40, '#e8f3ff');
+
+    // 悠闲漂浮云带
+    const cloudDrift = (t * 4) % 360;
+    for (const [bx, by, bw] of [[20, 22, 54], [140, 16, 68], [248, 28, 50]]) {
+      const cx = ((bx + cloudDrift) % 370) - 45;
+      px(cx, by, bw, 6, '#f6fbff');
+      px(cx + 8, by - 4, bw - 16, 5, '#ffffff');
+      px(cx + 4, by + 5, bw - 8, 2, '#d5e9fc');
+    }
+
+    // 远景北境雪山群峰（连贯平滑雪岭与阴阳面，无竖条锯齿）
+    for (let x = 0; x < 320; x++) {
+      const slope = Math.cos(x * 0.017 + 0.6);
+      const ridge1 = R(84 - Math.abs(Math.sin(x * 0.017 + 0.6)) * 28 - Math.sin(x * 0.045) * 4);
+      const litSide = slope > 0;
+      px(x, ridge1, 1, 130 - ridge1, litSide ? '#c3dbf3' : '#adc9e8');
+      if (ridge1 < 74) {
+        const snowH = Math.max(2, R((74 - ridge1) * (litSide ? 0.52 : 0.28)));
+        px(x, ridge1, 1, snowH, litSide ? '#f7fbff' : '#e2effc');
+      }
+      const ridge2 = R(100 - Math.abs(Math.sin(x * 0.023 + 2.1)) * 16);
+      px(x, ridge2, 1, 130 - ridge2, '#99bce2');
+    }
+
+    // 远景霜雾薄云带（穿过白石栏杆缝隙，通透轻盈）
+    px(0, 108, 320, 22, 'rgba(225, 240, 255, 0.68)');
+    px(0, 118, 320, 12, '#cfe2f5');
+
+    // 露台白石雕花栏杆（细阴影立体感）
+    px(0, 102, 320, 5, '#ffffff');
+    px(0, 107, 320, 2, '#b9cfe6');
+    px(0, 126, 320, 4, '#d4e3f3');
+    for (let bx = 10; bx < 320; bx += 18) {
+      px(bx, 109, 5, 17, '#f2f7fe');
+      px(bx + 5, 109, 2, 17, '#b8cde4');
+      px(bx - 1, 109, 1, 2, '#dce9f7');
+      px(bx - 1, 124, 8, 2, '#dce9f7');
+    }
+    // 左右白石方柱
+    for (const px0 of [0, 300]) {
+      px(px0, 22, 20, 110, '#f3f8ff');
+      px(px0 + (px0 === 0 ? 17 : 0), 22, 3, 110, '#c2d5ea');
+      px(px0, 20, 20, 4, '#ffffff');
+      px(px0, 100, 20, 3, '#c8a665');
+    }
+
+    // 雪瓷大理石露台地面与透视砖缝
+    px(0, 130, 320, 50, '#e8f1fb');
+    px(0, 130, 320, 2, '#c8dbee');
+    for (let y = 138; y < 180; y += 10) {
+      px(0, y, 320, 1, '#d1e1f2');
+    }
+    for (let i = -3; i <= 3; i++) {
+      pLine(160 + i * 38, 130, 160 + i * 74, 180, '#d1e1f2');
+    }
+
+    // 地面冰蓝冥想魔力法阵
+    const pulse = 0.5 + 0.5 * Math.sin(t * 4.2);
+    pEllipse(160, 150, 52, 11, 'rgba(125, 211, 252, 0.25)');
+    pEllipse(160, 150, 44, 9, 'rgba(22, 88, 235, 0.16)');
+    for (let deg = 0; deg < 360; deg += 4) {
+      const a = (deg * Math.PI) / 180 + t * 0.45;
+      const rx1 = 160 + R(Math.cos(a) * 46);
+      const ry1 = 150 + R(Math.sin(a) * 10);
+      px(rx1, ry1, 1, 1, pulse > 0.4 ? '#4eb7f5' : '#2563eb');
+      if (deg % 45 === 0) {
+        px(rx1 - 1, ry1, 3, 1, '#e8f9ff');
+        px(rx1, ry1 - 1, 1, 3, '#ffffff');
+      }
+      const rx2 = 160 + R(Math.cos(-a) * 28);
+      const ry2 = 150 + R(Math.sin(-a) * 6);
+      px(rx2, ry2, 1, 1, '#c8a665');
+    }
+
+    // 4 枚环绕悬浮多面体冰晶（Z-sort）
+    const crystals = [];
+    for (let i = 0; i < 4; i++) {
+      const ang = t * 1.45 + (i * Math.PI) / 2;
+      const depth = Math.sin(ang);
+      crystals.push({
+        x: 160 + Math.cos(ang) * 58,
+        y: 112 + depth * 12 + Math.sin(t * 3.5 + i * 1.6) * 4,
+        scale: 0.78 + (depth + 1) * 0.22,
+        depth,
+        phase: t * 6 + i * 1.7
+      });
+    }
+
+    for (const c of crystals.filter(o => o.depth < 0)) {
+      pCrystal(c.x, c.y, c.scale, c.phase);
+    }
+
+    // 中央上升清透冰光柱
+    px(146, 54, 28, 96, 'rgba(175, 233, 255, 0.16)');
+    px(153, 42, 14, 108, 'rgba(255, 255, 255, 0.22)');
+
+    // 希尔维亚（中央凝晶冥想）
+    drawSylvia(160, 148, 'meditate', t);
+
+    for (const c of crystals.filter(o => o.depth >= 0)) {
+      pCrystal(c.x, c.y, c.scale, c.phase);
+    }
+
+    for (let i = 0; i < 16; i++) {
+      const seed = i * 47.3;
+      const prog = ((t * 0.28 + i * 0.17) % 1);
+      const mx = 160 + Math.sin(seed + t * 1.3) * (18 + (i % 5) * 14);
+      const my = 152 - prog * 116;
+      const isGold = i % 4 === 0;
+      pSparkle(
+        mx, my,
+        prog > 0.2 && prog < 0.8 ? (i % 3 === 0 ? 2 : 1) : 1,
+        isGold ? '#fff8df' : '#ffffff',
+        isGold ? '#dfb96e' : '#7dd3fc'
+      );
+    }
+  }
+
+  // 场景 3：庭院挥剑（白石演武庭院 · 冰霜轻剑斩击）
+  function drawSceneSword(t) {
+    px(0, 0, 320, 44, '#92c3f4');
+    px(0, 44, 320, 42, '#c5e2fc');
+    px(0, 86, 320, 36, '#e6f3ff');
+
+    // 远处公爵府尖顶塔楼剪影
+    px(44, 46, 22, 62, '#dce8f6');
+    px(52, 58, 6, 10, '#8db5e4');
+    for (let r = 0; r < 14; r++) px(44 + r, 46 - r, 22 - r * 2, 1, '#3c68b8');
+    px(238, 54, 34, 54, '#e2edf9');
+    px(247, 68, 6, 10, '#8db5e4');
+    px(259, 68, 6, 10, '#8db5e4');
+    for (let r = 0; r < 10; r++) px(236 + r, 54 - r, 38 - r * 2, 1, '#4974c2');
+
+    // 庭院柔和交错圆簇绿篱与蔷薇花（自然有机层次）
+    px(0, 92, 320, 31, '#5d8a76');
+    for (let x = -8; x < 330; x += 20) {
+      pEllipse(x + 10, 92, 14, 10, '#6d9b85');
+      pEllipse(x + 18, 95, 13, 9, '#7eae96');
+      pEllipse(x + 8, 88, 7, 4, '#94c2aa');
+    }
+    for (let i = 0; i < 18; i++) {
+      const fx = 14 + (i * 19) % 296;
+      const fy = 89 + (i * 11) % 24;
+      px(fx, fy, 3, 2, i % 3 === 0 ? '#ffffff' : '#f4cad6');
+      px(fx + 1, fy, 1, 1, '#fff6f9');
+    }
+
+    // 白石演武庭院地面与草缘
+    px(0, 122, 320, 5, '#9ec4a9');
+    px(0, 127, 320, 53, '#e2ebf5');
+    for (let y = 136; y < 180; y += 11) {
+      px(0, y, 320, 1, '#c8d8ea');
+    }
+    for (let x = 18; x < 320; x += 42) {
+      pLine(x, 127, x - 20, 180, '#ccdceb');
+    }
+
+    // 周期挥剑动作
+    const cycle = (t * 0.95) % 1;
+    let swing = 0;
+    let stride = 0;
+    let hitShake = 0;
+    let slashPhase = -1;
+    if (cycle < 0.28) {
+      swing = -0.35 * (cycle / 0.28);
+      stride = 0;
+    } else if (cycle < 0.52) {
+      const p = (cycle - 0.28) / 0.24;
+      swing = -0.35 + p * 1.45;
+      stride = R(p * 4);
+      slashPhase = p;
+      if (p > 0.55) hitShake = R(Math.sin(p * 34) * 2);
+    } else if (cycle < 0.74) {
+      swing = 1.1 - ((cycle - 0.52) / 0.22) * 0.5;
+      stride = 3;
+      slashPhase = 1 + (cycle - 0.52) / 0.22;
+    } else {
+      const p = (cycle - 0.74) / 0.26;
+      swing = 0.6 * (1 - p);
+      stride = R(3 * (1 - p));
+    }
+
+    // 右侧演武训练木桩
+    const tx = 204 + hitShake;
+    pEllipse(208, 152, 13, 3, 'rgba(38, 66, 108, 0.20)');
+    px(tx, 104, 14, 48, '#a67b5b');
+    px(tx + 2, 104, 4, 48, '#c49875');
+    px(tx + 11, 104, 3, 48, '#7f5940');
+    px(tx - 1, 114, 16, 4, '#d9c6a3');
+    px(tx - 1, 128, 16, 4, '#d9c6a3');
+    px(tx - 8, 119, 30, 5, '#9b7052');
+    px(tx - 8, 119, 30, 1, '#c59976');
+
+    const sx = 136 + stride * 3;
+    drawSylvia(sx, 150, 'sword', t, { swing, stride });
+
+    const handX = sx + 11;
+    const handY = 123 - R(swing * 5);
+    const bladeAngle = -1.15 + swing * 1.75;
+    const tipX = handX + R(Math.cos(bladeAngle) * 38);
+    const tipY = handY + R(Math.sin(bladeAngle) * 36);
+    pLine(handX, handY, tipX, tipY, '#336bd6');
+    pLine(handX, handY - 1, tipX, tipY - 1, '#e8faff');
+    px(handX - 2, handY - 2, 5, 2, '#e0c078');
+
+    if (slashPhase >= 0 && slashPhase < 1.35) {
+      const alpha = slashPhase < 1 ? 1 : Math.max(0, 1 - (slashPhase - 1) * 2.8);
+      if (alpha > 0.1) {
+        const arcSteps = 22;
+        for (let i = 0; i <= arcSteps; i++) {
+          const f = i / arcSteps;
+          const a = -1.35 + f * 2.25;
+          const rOuter = 44 + Math.sin(f * Math.PI) * 9;
+          const rInner = rOuter - (3 + Math.sin(f * Math.PI) * 5);
+          for (let r = rInner; r <= rOuter; r += 1.5) {
+            const ax = handX + R(Math.cos(a) * r);
+            const ay = handY + R(Math.sin(a) * r);
+            const col = r > rOuter - 2 ? '#ffffff' : (r > rOuter - 4 ? '#8de2ff' : '#2563eb');
+            px(ax, ay, 2, 1, col);
+          }
+        }
+      }
+      if (slashPhase > 0.45) {
+        const burst = slashPhase - 0.45;
+        for (let i = 0; i < 9; i++) {
+          const ba = -1.8 + i * 0.42;
+          const dist = burst * (26 + (i % 3) * 12);
+          const bx = tx + 2 + Math.cos(ba) * dist;
+          const by = 122 + Math.sin(ba) * dist + burst * burst * 14;
+          if (i % 2 === 0) {
+            pSparkle(bx, by, 2, '#ffffff', '#7dd3fc');
+          } else {
+            px(bx, by, 2, 2, '#dfb17a');
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < 8; i++) {
+      const lx = ((i * 44 + R(t * 18)) % 320);
+      const ly = 26 + ((i * 21 + R(t * 10 + Math.sin(t + i) * 6)) % 116);
+      px(lx, ly, 2, 1, i % 2 === 0 ? '#ffffff' : '#bfe8ff');
+    }
+  }
+
+  // 场景 4：茶点休憩（冬日花园玻璃花亭 · 午后红茶与点心）
+  function drawSceneTea(t) {
+    px(0, 0, 320, 46, '#a8cff6');
+    px(0, 46, 320, 44, '#d9ecfe');
+    px(0, 90, 320, 40, '#f3f8ff');
+
+    // 白锻铁玻璃花亭拱门骨架
+    px(22, 14, 276, 4, '#ffffff');
+    px(26, 18, 4, 114, '#eef5fd');
+    px(290, 18, 4, 114, '#eef5fd');
+    for (let x = 28; x <= 290; x += 52) {
+      px(x, 18, 2, 114, '#d5e4f5');
+    }
+    for (let x = 18; x < 304; x += 9) {
+      const dy = R(Math.sin(x * 0.08) * 3);
+      px(x, 12 + dy, 8, 6, '#6e9e86');
+      px(x + 2, 11 + dy, 4, 3, '#89b79e');
+      if (x % 27 === 0) {
+        px(x + 2, 14 + dy, 4, 3, '#f7bfd0');
+        px(x + 3, 15 + dy, 2, 1, '#fff2f6');
+      }
+    }
+
+    // 背景柔和草坡与远树
+    px(0, 102, 320, 28, '#9bc0a8');
+    for (let x = 0; x < 320; x += 22) {
+      pEllipse(x + 8, 102, 16, 10, x % 44 === 0 ? '#85af96' : '#79a58c');
+    }
+
+    // 鹅卵石花亭地坪（略暖浅灰蓝，让白桌布清晰跳出）
+    px(0, 130, 320, 50, '#dfe8f3');
+    px(0, 130, 320, 2, '#bdd0e5');
+    for (let row = 0; row < 4; row++) {
+      const y = 136 + row * 11;
+      for (let x = (row % 2) * 14; x < 320; x += 28) {
+        px(x, y, 24, 8, '#edf3fa');
+        px(x, y + 8, 24, 1, '#c7d6e8');
+      }
+    }
+
+    // 优雅低背白锻铁花园椅（不框住角色头部）
+    px(110, 124, 28, 2, '#9fb6d1');
+    px(110, 122, 28, 2, '#ffffff');
+    px(112, 126, 2, 28, '#b5c8df');
+    px(134, 126, 2, 28, '#b5c8df');
+    px(114, 134, 20, 3, '#dce8f6');
+
+    // 绘制希尔维亚（坐姿优雅品茶）
+    drawSylvia(124, 154, 'sit_tea', t);
+
+    // 白色铺布圆茶桌（带清晰蓝灰桌布褶皱阴影 + 淡金流苏）
+    pEllipse(184, 156, 30, 5, 'rgba(38, 66, 108, 0.18)');
+    px(182, 134, 4, 22, '#a8bdd6');
+    px(172, 153, 24, 3, '#b8cde4');
+    px(148, 120, 72, 2, '#b9cee6');
+    px(148, 121, 72, 5, '#ffffff');
+    px(150, 126, 68, 14, '#dce8f7');
+    px(153, 126, 18, 13, '#f7fbff');
+    px(178, 126, 14, 13, '#edf4fd');
+    px(150, 139, 68, 2, '#d6b267');
+    px(150, 141, 68, 1, '#a9bdd6');
+
+    // 雪瓷银盖茶壶
+    px(157, 110, 15, 11, '#9fb7d3');
+    px(158, 111, 13, 9, '#ffffff');
+    px(160, 112, 9, 7, '#e1eefc');
+    px(161, 108, 7, 3, '#c8a665');
+    px(172, 113, 4, 2, '#ffffff');
+    px(154, 113, 3, 5, '#c5d7ec');
+
+    // 双层英式草莓点心架
+    px(195, 100, 2, 21, '#c8a665');
+    px(184, 116, 24, 2, '#ffffff');
+    px(184, 118, 24, 1, '#b5c9e0');
+    px(187, 106, 18, 2, '#ffffff');
+    px(187, 108, 18, 1, '#b5c9e0');
+    px(187, 111, 7, 5, '#fff6e8');
+    px(187, 113, 7, 1, '#e87990');
+    px(189, 110, 3, 1, '#d94862');
+    px(199, 112, 6, 4, '#f3b7c6');
+    px(199, 114, 6, 1, '#ffffff');
+    px(190, 102, 5, 4, '#f0d3a0');
+    px(197, 102, 5, 4, '#fff8eb');
+    px(199, 101, 2, 1, '#3b73d8');
+
+    // 袅袅上升的像素热茶白雾
+    for (let i = 0; i < 3; i++) {
+      const prog = ((t * 0.55 + i * 0.33) % 1);
+      const sx = 174 + R(Math.sin(t * 3 + i * 2) * 2.5);
+      const sy = 110 - R(prog * 22);
+      px(sx, sy, 2, 2, prog < 0.7 ? 'rgba(255,255,255,0.88)' : 'rgba(255,255,255,0.40)');
+    }
+
+    for (let i = 0; i < 12; i++) {
+      const px0 = ((i * 31 + R(t * 14 + Math.sin(t * 2 + i) * 7)) % 320);
+      const py0 = 18 + ((i * 19 + R(t * 11)) % 136);
+      if (i % 3 === 0) {
+        pSparkle(px0, py0, 1, '#ffffff', '#e8d094');
+      } else {
+        px(px0, py0, 3, 2, '#f7c5d3');
+        px(px0 + 1, py0, 1, 1, '#fff5f8');
+      }
+    }
+  }
+
+  function renderPixelScene(activityId, t) {
+    ctx.imageSmoothingEnabled = false;
+    switch (activityId) {
+      case 'read': drawSceneRead(t); break;
+      case 'meditate': drawSceneMeditate(t); break;
+      case 'sword': drawSceneSword(t); break;
+      case 'tea': drawSceneTea(t); break;
+      default: drawSceneMeditate(t); break;
+    }
+  }
+
+  /* =====================================================================
+     六、UI 渲染与交互状态同步
+     ===================================================================== */
+  function buildTimelineDOM() {
+    timelineList.innerHTML = '';
+    ACTIVITIES.forEach((act, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'timeline-node';
+      btn.dataset.index = String(idx);
+
+      const statusText = idx < state.index ? '已修毕' : (idx === state.index ? '演练中' : '待播');
+      const primaryGain = act.gains[0];
+      const doneText = idx < state.index ? `${primaryGain.label} +${primaryGain.val.toFixed(1)}` : statusText;
+
+      btn.innerHTML = `
+        <span class="node-pin" aria-hidden="true"></span>
+        <div class="node-row">
+          <div class="node-left">
+            <span class="node-num">${act.num}</span>
+            <span class="node-name">${act.name}</span>
+          </div>
+          <span class="node-meta">${doneText}</span>
+        </div>
+        <div class="node-detail">
+          <div class="node-caption">${act.caption}</div>
+          <div class="gain-stack">
+            ${act.gains.map((g, gIdx) => `
+              <div class="gain-line" data-gain-idx="${gIdx}">
+                <span class="gain-label">${g.label}</span>
+                <span class="gain-val ${gIdx > 0 ? 'secondary' : ''}">+${g.val.toFixed(1)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      btn.addEventListener('click', () => {
+        jumpTo(idx, true);
+      });
+
+      timelineList.appendChild(btn);
+    });
+  }
+
+  function computeSeasonTotals() {
+    const sums = { body: 0, mind: 0, mana: 0, charm: 0 };
+    const labels = { body: '体能', mind: '心智', mana: '魔力', charm: '气质' };
+    const limit = state.revealed ? state.index : state.index - 1;
+    for (let i = 0; i <= limit; i++) {
+      if (i < 0 || i >= ACTIVITIES.length) continue;
+      for (const g of ACTIVITIES[i].gains) {
+        sums[g.key] += g.val;
+      }
+    }
+    const parts = Object.entries(sums)
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => `${labels[k]} <b>+${v.toFixed(1)}</b>`);
+    return parts.length ? parts.join(' · ') : '尚未录得收益';
+  }
+
+  function syncUI() {
+    const act = ACTIVITIES[state.index];
+    const isSingle = state.mode === 'single';
+
+    // 模式切换状态
+    modeSeasonBtn.classList.toggle('is-active', !isSingle);
+    modeSeasonBtn.setAttribute('aria-selected', String(!isSingle));
+    modeSingleBtn.classList.toggle('is-active', isSingle);
+    modeSingleBtn.setAttribute('aria-selected', String(isSingle));
+    bookmarkRail.classList.toggle('is-single', isSingle);
+
+    // 左上角折角标牌与画框眉注
+    ribbonIndex.textContent = isSingle ? '修行手札' : `日程 ${act.num} / 0${ACTIVITIES.length}`;
+    ribbonTitle.textContent = act.name;
+    ribbonTier.textContent = act.tier;
+    platePlace.textContent = act.place;
+    plateWeather.textContent = act.weather;
+    railCount.textContent = `${act.num} / 0${ACTIVITIES.length}`;
+
+    // 底部操作条适配单次 vs 季度
+    skipOneLabel.textContent = isSingle ? '跳过动画' : '跳过本段';
+    ctrlSep.style.display = isSingle ? 'none' : '';
+    ctrlSkipAll.style.display = isSingle ? 'none' : '';
+
+    // 重建时间轴状态
+    const nodes = timelineList.querySelectorAll('.timeline-node');
+    nodes.forEach((node, idx) => {
+      node.classList.toggle('is-done', idx < state.index);
+      node.classList.toggle('is-active', idx === state.index);
+      node.classList.toggle('is-upcoming', idx > state.index);
+      const meta = node.querySelector('.node-meta');
+      const g0 = ACTIVITIES[idx].gains[0];
+      if (idx < state.index) meta.textContent = `${g0.label} +${g0.val.toFixed(1)}`;
+      else if (idx === state.index) meta.textContent = '演练中';
+      else meta.textContent = '待播';
+
+      if (idx === state.index) {
+        const gainLines = node.querySelectorAll('.gain-line');
+        gainLines.forEach(line => {
+          line.classList.toggle('is-revealed', state.revealed);
+        });
+      }
+    });
+
+    // 单次修行右侧竖排批注（两列工整竖排，零断词）
+    singleVTitle.textContent = act.name;
+    singlePoetic.innerHTML = act.poetic
+      .map((line, i) => `<span class="single-vertical-line ${i > 0 ? 'offset' : ''}">${line}</span>`)
+      .join('');
+    singleGains.innerHTML = act.gains.map((g, gIdx) => `
+      <div class="single-gain-item">
+        <span class="single-gain-name">${g.label}</span>
+        <span class="single-gain-num ${gIdx > 0 ? 'secondary' : ''}">+${g.val.toFixed(1)}</span>
+      </div>
+    `).join('');
+
+    railSummary.innerHTML = computeSeasonTotals();
+    btnTogglePlay.textContent = state.paused ? '继续' : '暂停';
+
+    // 全部跳过浮条状态
+    atelierRoot.classList.toggle('is-skipped', state.skippedAll);
+    skipToast.classList.toggle('is-visible', state.skippedAll);
+    skipToastMsg.textContent = isSingle
+      ? `「${act.name}」修行手札已归档`
+      : '本季 4 项日程手札已全部归档';
+  }
+
+  function revealActiveGains() {
+    if (state.revealed) return;
+    state.revealed = true;
+    const activeNode = timelineList.querySelector('.timeline-node.is-active');
+    if (activeNode) {
+      activeNode.querySelectorAll('.gain-line').forEach((el, i) => {
+        setTimeout(() => el.classList.add('is-revealed'), i * 70);
+      });
+    }
+    railSummary.innerHTML = computeSeasonTotals();
+  }
+
+  function jumpTo(newIndex, immediateReveal) {
+    state.skippedAll = false;
+    state.index = ((newIndex % ACTIVITIES.length) + ACTIVITIES.length) % ACTIVITIES.length;
+    state.elapsedMs = immediateReveal ? 1200 : 0;
+    state.revealed = Boolean(immediateReveal);
+    syncUI();
+  }
+
+  function nextSegment() {
+    if (state.skippedAll) {
+      jumpTo(0, false);
+      return;
+    }
+    if (state.mode === 'single') {
+      // 单次模式下切下一段仍允许审阅全部 4 种主题动画
+      jumpTo((state.index + 1) % ACTIVITIES.length, false);
+    } else {
+      jumpTo((state.index + 1) % ACTIVITIES.length, false);
+    }
+  }
+
+  function skipOne() {
+    if (state.skippedAll) return;
+    if (state.mode === 'single') {
+      state.skippedAll = true;
+      syncUI();
+    } else {
+      jumpTo((state.index + 1) % ACTIVITIES.length, false);
+    }
+  }
+
+  function skipAll() {
+    state.skippedAll = true;
+    syncUI();
+  }
+
+  /* =====================================================================
+     七、事件绑定与键盘快捷键（Space / Shift+Space / P）
+     ===================================================================== */
+  modeSeasonBtn.addEventListener('click', () => {
+    state.mode = 'season';
+    state.skippedAll = false;
+    syncUI();
+  });
+
+  modeSingleBtn.addEventListener('click', () => {
+    state.mode = 'single';
+    state.skippedAll = false;
+    syncUI();
+  });
+
+  btnNextSeg.addEventListener('click', () => {
+    nextSegment();
+  });
+
+  btnTogglePlay.addEventListener('click', () => {
+    state.paused = !state.paused;
+    syncUI();
+  });
+
+  ctrlSkipOne.addEventListener('click', skipOne);
+  ctrlSkipAll.addEventListener('click', skipAll);
+  ctrlReplaySeg.addEventListener('click', () => {
+    state.elapsedMs = 0;
+    state.revealed = false;
+    state.paused = false;
+    syncUI();
+  });
+
+  btnReplayAll.addEventListener('click', () => {
+    state.skippedAll = false;
+    state.elapsedMs = 0;
+    state.revealed = false;
+    state.paused = false;
+    syncUI();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.key === ' ') {
+      e.preventDefault();
+      if (state.skippedAll) {
+        btnReplayAll.click();
+        return;
+      }
+      if (e.shiftKey) skipAll();
+      else skipOne();
+    } else if (e.key === 'p' || e.key === 'P') {
+      state.paused = !state.paused;
+      syncUI();
+    } else if (e.key === 'ArrowRight') {
+      nextSegment();
+    }
+  });
+
+  /* =====================================================================
+     八、主动画循环（320×180 实时像素帧 + 2px 进度线同步）
+     ===================================================================== */
+  function tick(now) {
+    if (!state.lastFrameTime) state.lastFrameTime = now;
+    const dt = Math.min(64, now - state.lastFrameTime);
+    state.lastFrameTime = now;
+
+    const act = ACTIVITIES[state.index];
+    if (!state.paused && !state.skippedAll) {
+      state.elapsedMs += dt;
+      if (state.elapsedMs >= act.durationMs * 0.28 && !state.revealed) {
+        revealActiveGains();
+      }
+      if (state.elapsedMs >= act.durationMs) {
+        if (state.mode === 'season') {
+          state.index = (state.index + 1) % ACTIVITIES.length;
+          state.elapsedMs = 0;
+          state.revealed = false;
+          syncUI();
+        } else {
+          // 单次审阅模式自动平滑循环当前动画
+          state.elapsedMs = state.elapsedMs % act.durationMs;
+        }
+      }
+    }
+
+    const activeAct = ACTIVITIES[state.index];
+    const ratio = Math.max(0, Math.min(1, state.elapsedMs / activeAct.durationMs));
+    progressFill.style.width = (ratio * 100).toFixed(2) + '%';
+    clockReadout.textContent = `${(state.elapsedMs / 1000).toFixed(1).padStart(4, '0')}s / ${(activeAct.durationMs / 1000).toFixed(1).padStart(4, '0')}s`;
+
+    // 驱动像素小人 320×180 画布
+    renderPixelScene(activeAct.id, now * 0.001);
+
+    requestAnimationFrame(tick);
+  }
+
+  /* 暴露少量只读状态与测试钩子，方便审阅切换验证 */
+  window.__DEMO_B__ = {
+    setMode(m) {
+      state.mode = m === 'single' ? 'single' : 'season';
+      state.skippedAll = false;
+      syncUI();
+    },
+    setSegment(idx, elapsedMs) {
+      state.skippedAll = false;
+      state.index = ((idx % ACTIVITIES.length) + ACTIVITIES.length) % ACTIVITIES.length;
+      state.elapsedMs = typeof elapsedMs === 'number' ? elapsedMs : 1850;
+      state.revealed = state.elapsedMs >= ACTIVITIES[state.index].durationMs * 0.25;
+      syncUI();
+    },
+    getState() {
+      return { ...state, activity: ACTIVITIES[state.index].id };
+    }
+  };
+
+  buildTimelineDOM();
+  state.revealed = true; // 初始 1850ms 已过揭示点，立即展现清晰收益数字
+  syncUI();
+  renderPixelScene(ACTIVITIES[state.index].id, 1.85);
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

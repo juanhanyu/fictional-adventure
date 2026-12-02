@@ -1930,17 +1930,16 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
 }
 
 .rh-act-chibi {
-  width: 48px;
-  height: 48px;
-  border-radius: 3px;
+  width: 54px;
+  height: 54px;
   flex-shrink: 0;
-  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #ffffff;
-  border: 1px solid rgba(28, 76, 184, 0.14);
-  padding: 2px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .rh-act-chibi img {
@@ -1948,11 +1947,12 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   height: 100%;
   object-fit: contain;
   display: block;
+  filter: drop-shadow(0 2px 3px rgba(24, 52, 112, 0.14));
 }
 
 .rh-do-row .rh-act-chibi {
-  width: 46px;
-  height: 46px;
+  width: 38px;
+  height: 38px;
 }
 
 .rh-act-titles {
@@ -5098,6 +5098,10 @@ body.roam #game-screen #sylvia-hub .sh-charm-popover {
   .rh-do-row {
     grid-template-columns: 32px minmax(0, 1fr);
     gap: 10px;
+  }
+  .rh-do-row .rh-act-chibi {
+    width: 32px;
+    height: 32px;
   }
   .rh-do-cost {
     grid-column: 2;

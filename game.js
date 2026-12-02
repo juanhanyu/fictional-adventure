@@ -2109,7 +2109,7 @@ function nextSeasonDate(){
   if(S.phase === 'academy' && !flag('ch_beach') && leadsToScene('s_beach')) return STORY_START_DATES.s_beach;
   if(S.phase === 'journey' || S.phase === 'finale'){
     if(!flag('ch_north_forest') && leadsToScene('s_north_forest')) return STORY_START_DATES.s_north_forest;
-    if(flag('ch_glow_sheep') && !flag('ch_distant_wind_1') && !storyDateReached('s_distant_wind_1') &&
+    if(flag('ch_north_forest') && !flag('ch_distant_wind_1') && !storyDateReached('s_distant_wind_1') &&
        beforeNextSeason('s_distant_wind_1')) return STORY_START_DATES.s_distant_wind_1;
   }
   return [year, month, 1];
@@ -4681,6 +4681,17 @@ function renderHotspots(){
   } else if(S.loc === 'ice_canyon' && flag('ch_distant_wind_1')){
     usable.push({combatStage:'hulan_beast_tide', label:'北境协防·冰封峡谷', icon:'mountain', x:86, y:30});
   }
+  const optEvents = getAvailableOptionalEvents(S.loc);
+  optEvents.slice(0, 3).forEach((ev, idx)=>{
+    usable.push({
+      optionalEvent: ev,
+      egg: true,
+      label: ev.label || ev.title || '剧情事件',
+      icon: ev.icon || 'spark',
+      x: clamp(14 + idx * 18, 12, 86),
+      y: 26 + (idx % 2) * 14
+    });
+  });
   if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.getShopVenueAtLoc === 'function'){
     try {
       const venue = window.RaisingHub.getShopVenueAtLoc(S.loc, S);
@@ -4807,6 +4818,10 @@ function renderHotspots(){
         if(typeof window !== 'undefined' && window.RaisingHub && typeof window.RaisingHub.openShopModal === 'function'){
           window.RaisingHub.openShopModal('market');
         }
+        return;
+      }
+      if(ex.optionalEvent){
+        if(SCENES[ex.optionalEvent.id]) runScene(ex.optionalEvent.id);
         return;
       }
       if(ex.combatStage){ startBattle({stageId: ex.combatStage, fullRestore: true}, ()=>enterFreeRoam({ deferGreeting: true })); return; }
@@ -6105,6 +6120,10 @@ function tryLocEgg(locId){
       // 艾诺离开（冰融之际·上 13年秋）后，花坊初到事件不再触发
       if(flag('ch_ice_melt_1')) return;
       S.eggs.push('flowerhouse');
+      if(SCENES.ev_aino_flowerhouse_first && !flag('ev_done_aino_flowerhouse_first')){
+        runScene('ev_aino_flowerhouse_first');
+        return;
+      }
       playLines([
         {ch:'aino',speaker:'艾诺',text:'……它叫伊诺。冬天的孩子。'},
         {text:'北极铃兰在冰雾里微微颤动。', love:'aino', loveD:1, know:'aino', knowD:8, freeRoam:true}
@@ -8488,10 +8507,8 @@ function checkStoryGates(options={}){
   addGate('ch_sisters_grow', due('s_sisters_grow'), 's_sisters_grow');
   addGate('ch_reno_arrive', due('s_reno_arrive'), 's_reno_arrive');
   addGate('ch_alice_affinity', due('s_alice_affinity'), 's_alice_affinity');
-  addGate('ch_beatrice_day', due('s_beatrice_day'), 's_beatrice_day');
-  addGate('ch_micro', due('s_micro'), 's_micro');
+  // s_beatrice_day / s_micro / s_alice_wind_teach 已按规划表移出强制时间队列，改为玩家在地点主动触发
   addGate('ch_interlude_white_night', hasGate('ch_reno_arrive') && due('s_interlude_white_night') && !due('s_academy_start') && S.phase!=='academy' && S.phase!=='journey' && S.phase!=='finale', 's_interlude_white_night');
-  addGate('ch_alice_wind', due('s_alice_wind_teach'), 's_alice_wind_teach');
   addGate('ch_beatrice_leaves', due('s_beatrice_leaves'), 's_beatrice_leaves');
 
   // 跨过多个节点时，按章节顺序补齐。
@@ -8517,8 +8534,8 @@ function checkStoryGates(options={}){
   addGate('ch_black_name', journeyTrack && (S.alias!=='眷寒渔'||due('s_black_name')), 's_black_name');
   addGate('arrived_jikan', journeyTrack && hasGate('ch_black_name') && (S.dayCount>0||due('s_jikan_arrive')), 's_jikan_arrive');
   addGate('ch_north_forest', journeyTrack && hasGate('arrived_jikan') && due('s_north_forest'), 's_north_forest');
-  addGate('ch_glow_sheep', journeyTrack && hasGate('ch_north_forest') && due('s_glow_sheep'), 's_glow_sheep');
-  addGate('ch_distant_wind_1', journeyTrack && hasGate('ch_glow_sheep') && due('s_distant_wind_1'), 's_distant_wind_1');
+  // s_glow_sheep 已按规划表移出强制时间队列，改为玩家在霁馆主动触发，不阻塞北上主线
+  addGate('ch_distant_wind_1', journeyTrack && hasGate('ch_north_forest') && due('s_distant_wind_1'), 's_distant_wind_1');
   addGate('ch_distant_wind_2', journeyTrack && hasGate('ch_distant_wind_1') && due('s_distant_wind_2'), 's_distant_wind_2');
   addGate('ch_words_to_wind', journeyTrack && hasGate('ch_distant_wind_2') && due('s_words_to_wind'), 's_words_to_wind');
   addGate('ch_eye_of_storm', journeyTrack && hasGate('ch_words_to_wind') && due('s_eye_of_storm'), 's_eye_of_storm');
@@ -10112,15 +10129,73 @@ document.addEventListener('keydown', e=>{
 });
 
 
-// ===== merge full story from story.js, story-vol3.js & story-vol4.js =====
+function getAvailableOptionalEvents(locId){
+  const list = (typeof window !== 'undefined' && Array.isArray(window.OPTIONAL_STORY_EVENTS)) ? window.OPTIONAL_STORY_EVENTS : [];
+  if(!list.length || !locId) return [];
+  const normPhase = (S.phase === 'prologue' || S.phase === 'childhood' || S.phase === 'youth')
+    ? 'child'
+    : (S.phase === 'finale' ? 'journey' : S.phase);
+  const viewS = Object.assign({}, S, { phase: normPhase });
+  const out = [];
+  for(const ev of list){
+    if(!ev || !ev.id || !SCENES[ev.id]) continue;
+    if(Array.isArray(ev.locs) && !ev.locs.includes(locId)) continue;
+    if(ev.flagDone && flag(ev.flagDone)) continue;
+    let ok = true;
+    if(typeof ev.when === 'function'){
+      try { ok = !!ev.when(viewS, flag); } catch(e) { ok = false; }
+    }
+    if(ok) out.push(ev);
+  }
+  return out;
+}
+
+// ===== merge full story from story.js, story-vol3.js, story-vol4.js & events-vol*.js =====
 (function mergeStory(){
   const pack = (typeof STORY_SCENES !== 'undefined') ? STORY_SCENES : (typeof window!=='undefined' ? window.STORY_SCENES : null);
   const pack3 = (typeof STORY_VOL3_SCENES !== 'undefined') ? STORY_VOL3_SCENES : (typeof window!=='undefined' ? window.STORY_VOL3_SCENES : null);
   const pack4 = (typeof STORY_VOL4_SCENES !== 'undefined') ? STORY_VOL4_SCENES : (typeof window!=='undefined' ? window.STORY_VOL4_SCENES : null);
-  if(!pack && !pack3 && !pack4){ console.warn('[story] STORY_SCENES missing'); return; }
+  const packOpt = (typeof OPTIONAL_EVENT_SCENES !== 'undefined') ? OPTIONAL_EVENT_SCENES : (typeof window!=='undefined' ? window.OPTIONAL_EVENT_SCENES : null);
+  if(!pack && !pack3 && !pack4 && !packOpt){ console.warn('[story] STORY_SCENES missing'); return; }
   if(pack) Object.keys(pack).forEach(k=>{ SCENES[k] = pack[k]; });
   if(pack3) Object.keys(pack3).forEach(k=>{ SCENES[k] = pack3[k]; });
   if(pack4) Object.keys(pack4).forEach(k=>{ SCENES[k] = pack4[k]; });
+  if(packOpt) Object.keys(packOpt).forEach(k=>{ SCENES[k] = packOpt[k]; });
+  // 注册 4 场从强制队列转为主动触发的整场原著事件
+  if(typeof window !== 'undefined'){
+    window.OPTIONAL_STORY_EVENTS = window.OPTIONAL_STORY_EVENTS || [];
+    const promoted = [
+      {
+        id: 's_alice_wind_teach', vol: '第一卷 主动事件', title: '花园教爱丽丝风魔法',
+        label: '事件·教爱丽丝风魔法', icon: 'spark', locs: ['garden'],
+        flagDone: 'ch_alice_wind', novelRef: '一·4 L4445–4535', sourceChars: 796,
+        when: (st, fl) => st.phase === 'child' && (fl('ch_alice_affinity') || st.ageY >= 8) && !fl('ch_alice_wind')
+      },
+      {
+        id: 's_micro', vol: '第一卷 主动事件', title: '微服出行·利维莫尔镇',
+        label: '事件·微服逛集市', icon: 'market', locs: ['parlor', 'hallway', 'town'],
+        flagDone: 'ch_micro', novelRef: '一·4.1 L4915–5363', sourceChars: 3037,
+        when: (st, fl) => st.phase === 'child' && st.ageY >= 8 && !fl('ch_micro')
+      },
+      {
+        id: 's_beatrice_day', vol: '第一卷 主动事件', title: '贝阿特丽丝大人的一天',
+        label: '事件·贝蒂的一整天', icon: 'sword', locs: ['training', 'hallway'],
+        flagDone: 'ch_beatrice_day', novelRef: '一·4.2 L5369–5955', sourceChars: 2945,
+        when: (st, fl) => st.phase === 'child' && st.ageY >= 7 && !fl('ch_beatrice_day')
+      },
+      {
+        id: 's_glow_sheep', vol: '第三卷 主动事件', title: '番外·夜里的萤尾羊',
+        label: '事件·夜游萤尾羊', icon: 'spark', locs: ['jikan'],
+        flagDone: 'ch_glow_sheep', novelRef: '三·3.1 L18248–18592', sourceChars: 3985,
+        when: (st, fl) => st.phase === 'journey' && fl('ch_north_forest') && !fl('ch_glow_sheep')
+      }
+    ];
+    promoted.forEach(ev => {
+      if(!window.OPTIONAL_STORY_EVENTS.some(x => x && x.id === ev.id)){
+        window.OPTIONAL_STORY_EVENTS.push(ev);
+      }
+    });
+  }
   const chaps = (typeof STORY_CHAPTERS !== 'undefined') ? STORY_CHAPTERS : (typeof window!=='undefined' ? window.STORY_CHAPTERS : null);
   const chaps3 = (typeof STORY_VOL3_CHAPTERS !== 'undefined') ? STORY_VOL3_CHAPTERS : (typeof window!=='undefined' ? window.STORY_VOL3_CHAPTERS : null);
   const chaps4 = (typeof STORY_VOL4_CHAPTERS !== 'undefined') ? STORY_VOL4_CHAPTERS : (typeof window!=='undefined' ? window.STORY_VOL4_CHAPTERS : null);
@@ -10133,7 +10208,7 @@ document.addEventListener('keydown', e=>{
   };
   spliceBeforeEnding(chaps3);
   spliceBeforeEnding(chaps4);
-  console.log('[story] merged scenes', Object.keys(SCENES).length);
+  console.log('[story] merged scenes', Object.keys(SCENES).length, 'optional events', (typeof window!=='undefined' && window.OPTIONAL_STORY_EVENTS) ? window.OPTIONAL_STORY_EVENTS.length : 0);
 })();
 
 let _snowRaf = 0;

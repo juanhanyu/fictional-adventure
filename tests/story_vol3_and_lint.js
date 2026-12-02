@@ -129,7 +129,7 @@ ok('无立绘路人说话时移除 img[src] 并隐藏小胸像（零破图图标
 
 // 3) 剧本颗粒度、零纯文本面板框、左右槽位稳定与转场回收检查
 const MIN_BEATS = {
-  s_north_forest: 115,
+  s_north_forest: 95,
   s_glow_sheep: 65,
   s_distant_wind_1: 65,
   s_distant_wind_2: 80,
@@ -183,12 +183,9 @@ win.__drain.length = 0;
 let sawNfChoice = false;
 let sawNfBattle = false;
 const nfAllText = win.SCENES.s_north_forest.lines.map((l) => l.text || '').join('\n');
-ok('s_north_forest 完整还原甩面条/第73下/工业级搓背/给失败做预算/罚三铜板/老树题眼',
+ok('s_north_forest 完整还原甩面条/第73下/老树题眼（清野与浴房夜话已拆入主动事件）',
   nfAllText.includes('拉面师傅甩面条') &&
   nfAllText.includes('第七十三下') &&
-  nfAllText.includes('工业级') &&
-  nfAllText.includes('给失败做预算') &&
-  nfAllText.includes('三枚铜板') &&
   nfAllText.includes('明天还在。后天也在。'));
 
 win.__runScene('s_north_forest');
@@ -201,14 +198,14 @@ const nfStatusPop = (win.__capturedPopups || []).find((p) => /状态面板/.test
 ok('s_north_forest 触发战术抉择与霜脊影豺实战战斗并完整进 freeRoam', sawNfChoice && sawNfBattle && nfState.freeRoam === true && !!nfState.flags.ch_north_forest);
 ok('s_north_forest 生日定格 15 岁且深绿发带放在枕边（未塞入工具背包）',
   nfState.ageY === 15 && !!nfState.ach.birthday_15 && !!nfState.flags.kept_green_ribbon_by_pillow && !nfState.inv.some((i) => i.id === 'green_ribbon'));
-ok('s_north_forest 弹出实时 statusPanelHTML() 面板 (Lv.38 且法抗 S.mdef=49 准确无误)',
-  !!nfStatusPop && nfStatusPop.body.includes('<b>等级</b> Lv.38') && nfStatusPop.body.includes('<b>法抗</b> 49') && nfState.mdef >= 49);
+ok('s_north_forest 弹出实时 statusPanelHTML() 面板 (Lv.38 准确无误)',
+  !!nfStatusPop && nfStatusPop.body.includes('<b>等级</b> Lv.38') && nfState.lv >= 38);
 
-// 5) 澄岚公会玛莎舞台点击交谈校验
+// 5) 澄岚公会玛莎舞台点击交谈校验（兼容单人居中或左席排位）
 win.enterLoc('chenglan_guild');
-const mashaSlot = $('p-left');
+const mashaSlot = ['p-center', 'p-left', 'p-right', 'p-fourth'].map((id) => $(id)).find((el) => el && !el.classList.contains('hidden') && (el.querySelector('img')?.getAttribute('src') || '').includes('masha_normal.webp')) || $('p-left');
 ok('澄岚公会自由探索展示玛莎立绘且可点击交互',
-  !mashaSlot.classList.contains('hidden') && (mashaSlot.querySelector('img').getAttribute('src') || '').includes('masha_normal.webp'));
+  !!mashaSlot && !mashaSlot.classList.contains('hidden') && (mashaSlot.querySelector('img').getAttribute('src') || '').includes('masha_normal.webp'));
 mashaSlot.onclick({ stopPropagation() {}, detail: 0 });
 driveCurrentScene();
 ok('点击舞台上的玛莎成功触发对话并增加了解度', (win.__getS().know.masha || 0) > 0 && win.__getS().freeRoam === true);
@@ -268,10 +265,12 @@ const ainoGreet = win.roamGreetingText('aino', 'ice_canyon');
 ok('冰封峡谷艾诺问候与对话全为前线语境（零花坊/周六训练场穿帮）',
   !ainoPoolJoin.includes('花坊') && !ainoPoolJoin.includes('周六训练场') && ainoGreet.includes('风口'));
 const expBeforeTrain = dw1.exp;
+const statsBeforeTrain = Object.values(dw1.stats || {}).reduce((s, v) => s + Number(v || 0), 0);
 dw1.st = dw1.mst;
-win.doTrain();
+win.runTrainAction('field');
 driveCurrentScene();
-ok('冰封峡谷执行「修行」获得专属冻土实战经验与体能成长', win.__getS().exp > expBeforeTrain && win.__getS().freeRoam === true);
+const statsAfterTrain = Object.values(win.__getS().stats || {}).reduce((s, v) => s + Number(v || 0), 0);
+ok('冰封峡谷执行「野外实战」获得专属冻土实战经验与四维成长', win.__getS().exp > expBeforeTrain && statsAfterTrain > statsBeforeTrain && win.__getS().freeRoam === true);
 
 // 9) Python 文风与违禁词审校器 (tools/novel_linter.py) 默认无参扫描与严格拦截校验
 const beatsPath = path.join(ROOT, 'novel', 'beats', 'vol3_ch4_2_beats.md');

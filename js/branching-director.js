@@ -958,7 +958,7 @@
 
     VS.v_beatrice_practice_r2 = {
       bgm: 'emotional',
-      bg: 'bg-img-training bg-plain',
+      bg: 'bg-img-training bg-plain bg-night',
       loc: 'training',
       lines: [
         duoLine(['sylvia', '希尔维亚', 'normal'], ['beatrice', '贝阿特丽丝', 'serious'], 'beatrice', '今天晚宴前去书房送点心，听见父亲和管事提了一嘴，王都贝尔蒙家在边防人事上动作越来越大。'),
@@ -2150,7 +2150,7 @@
           {
             if: function () { return !!ensureCausalState().clues.polar_lily_bond && !ensureCausalState().payoffsTriggered.northern_vow; },
             portraits: [{ id: 'sylvia', slot: 'left', emo: 'smile', active: false }],
-            speaker: '穆萨', voice: false,
+            speaker: '随军老药师', voice: false,
             text: '零冰碴、零气泡，这控温手艺堪比恒温地窖！这枚北风堡通关木牌你收好，沿途关卡畅通无阻。',
             do: function () {
               var c = ensureCausalState();

@@ -1858,14 +1858,6 @@ function addExp(n, opts){
   updateHUD();
   return res.gained;
 }
-const RAISING_GROWTH_CLIPS = [
-  { id: 'level_up', tier: 'small' },
-  { id: 'bottleneck', tier: 'medium' },
-  { id: 'breakthrough', tier: 'large' }
-];
-function growthAnimationClips(events){
-  return RAISING_GROWTH_CLIPS.filter(clip=>events.has(clip.id));
-}
 // 等阶突破：等级到达瓶颈且年龄满足原著节点时自动突破，积存经验一并结算
 function checkTierUp(opts, lvBefore = S.lv){
   if(typeof Growth === 'undefined') return [];
@@ -1876,22 +1868,7 @@ function checkTierUp(opts, lvBefore = S.lv){
   const newBottleneck = Growth.isBottlenecked(S) && !flag(bottleneckKey);
   if(newBottleneck) flag(bottleneckKey, true);
 
-  let animation;
-  if(!opts?.noAnim){
-    const events = opts?.growthEvents || new Set();
-    if(leveled) events.add('level_up');
-    if(newBottleneck) events.add('bottleneck');
-    if(done.length) events.add('breakthrough');
-    if(!opts?.growthEvents){
-      for(const {id, tier} of growthAnimationClips(events)){
-        animation = playRaisingAnimation(id, tier) || animation;
-      }
-    }
-  }
-
-  const notify = opts?.growthFeedback
-    ? show=>opts.growthFeedback.push(show)
-    : show=>afterRaisingAnimation(animation, show);
+  const notify = opts?.growthFeedback ? show=>opts.growthFeedback.push(show) : show=>show();
   if(leveled || (done.length && !opts?.silent)) notify(()=>sfx('level'));
   if(!opts?.silent){
     let message;
@@ -2116,8 +2093,8 @@ function nextSeasonDate(){
 }
 
 function advanceSeason(n=1, growth){
-  const playGrowthHere = !growth;
-  growth ||= { growthEvents: new Set(), growthFeedback: [] };
+  const showGrowthHere = !growth;
+  growth ||= { growthFeedback: [] };
   let changedSeason = false;
   for(let i=0;i<n;i++){
     const previousSeason = seasonOf(S.month);
@@ -2162,13 +2139,11 @@ function advanceSeason(n=1, growth){
   updateHUD();
   save();
   renderHotspots();
-  if(playGrowthHere) return playSeasonGrowth(growth);
+  if(showGrowthHere) showSeasonGrowth(growth);
 }
 
-function playSeasonGrowth({growthEvents, growthFeedback}){
-  return afterRaisingAnimation(playRaisingAnimationSequence(growthAnimationClips(growthEvents)), ()=>{
-    growthFeedback.forEach(show=>show());
-  });
+function showSeasonGrowth({growthFeedback}){
+  growthFeedback.forEach(show=>show());
 }
 
 function spendST(n, opts){
@@ -2802,7 +2777,6 @@ var curSpeakerId = null;
 let stageState = createStageState();
 let stageInstance = 0;
 let stageSurface = 'vn';
-let stagePulseAt = -Infinity;
 let stageAIContext = null;
 let stageAIRequest = null;
 const stageImages = new Map();
@@ -2927,13 +2901,20 @@ function createStageFallback(id){
   portrait.append(face, label);
   return portrait;
 }
-function bindStagePortrait(el, id, actor, next, instant){
+function bindStagePortrait(el, id, actor, next, instant, preservePortrait=false){
   const img = el.querySelector('img');
   const look = actor.look === 'auto' ? next.look : actor.look;
   const url = resolvePortrait(id, actor.emo, look);
   const binding = [next.sceneInstance, next.shotId, id].join(':');
   const fresh = el._stageBinding !== binding;
-  if(fresh) resetStageSlot(el);
+  if(fresh && !preservePortrait) resetStageSlot(el);
+  if(preservePortrait){
+    img.onerror = null;
+    el.style.pointerEvents = '';
+    el.style.cursor = '';
+    el.onclick = null;
+    el.classList.remove('active', 'dim');
+  }
   if(el.classList.contains('ps-leave')){
     if(!instant) animateStageSlot(el, true, stageMotionFrame(el));
     clearPortraitLeaveTimer(el);
@@ -2953,13 +2934,14 @@ function bindStagePortrait(el, id, actor, next, instant){
   const request = JSON.stringify([binding, look, url, actor.emo]);
   if(el._stageRequest === request) return;
   el._stageRequest = request;
-  if(fresh) img.style.visibility = 'hidden';
+  if(fresh && !preservePortrait) img.style.visibility = 'hidden';
   const reveal = (file)=>{
     if(el._stageRequest !== request || el._stageBinding !== binding || el.classList.contains('ps-leave')) return;
     const wasHidden = el.classList.contains('hidden');
-    el.querySelector('.stage-css-portrait')?.remove();
+    const fallback = el.querySelector('.stage-css-portrait');
     el.querySelector('.stage-expression-outgoing')?.remove();
     if(file){
+      fallback?.remove();
       img.style.display = '';
       if(img.getAttribute('src') !== file){
         if(!wasHidden && !instant && !stageInstant() && img.naturalWidth){
@@ -2972,16 +2954,16 @@ function bindStagePortrait(el, id, actor, next, instant){
       }
     } else {
       img.style.display = 'none';
-      el.appendChild(createStageFallback(id));
+      if(!fallback) el.appendChild(createStageFallback(id));
     }
+    if(wasHidden) layoutVNPortraits(stageState);
     img.style.visibility = '';
     el.classList.remove('hidden');
-    if(wasHidden) layoutVNPortraits();
     refreshStageCamera();
     window.BranchingDirector?.syncStageEmotionBadge?.(el, id, actor.emo);
     if(wasHidden && !instant && !stageInstant()) animateStageSlot(el, true);
   };
-  if(url && !fresh && img.getAttribute('src') === url){
+  if(url && img.getAttribute('src') === url && img.complete && img.naturalWidth > 0){
     reveal(url);
   } else {
     decodeStageImage(url).then(async ok=>{
@@ -3011,9 +2993,14 @@ function layoutStagePortraits(slotIds){
   root.dataset.count = String(visible.length);
   visible.forEach((el, i)=>el.style.setProperty('--stage-anchor', STAGE_ANCHORS[visible.length][i] + '%'));
 }
-function layoutVNPortraits(){
-  // Keep the same DOM binding and logical seat as actors slide between display anchors.
-  layoutStagePortraits(PORTRAIT_SLOTS);
+function layoutVNPortraits(next){
+  const unlocked = sylviaPortraitUnlocked();
+  const seats = new Set(Object.entries(next.actors)
+    .filter(([id])=>id !== 'sylvia' || unlocked).map(([, actor])=>actor.seat));
+  $('portraits').dataset.count = String(seats.size);
+  STAGE_SEATS.filter(seat=>seats.has(seat)).forEach((seat, i)=>{
+    $('p-' + seat).style.setProperty('--stage-anchor', STAGE_ANCHORS[seats.size][i] + '%');
+  });
 }
 function retireStageSlot(el, onFinish){
   const from = stageMotionFrame(el);
@@ -3030,6 +3017,7 @@ function renderStageDiff(previous, next, force=false){
   const root = $('portraits');
   if(!root) return;
   const switching = stageSurface !== 'vn';
+  const reuseRoam = stageSurface === 'roam' && roamDialogActive;
   const cut = switching || previous.sceneInstance !== next.sceneInstance || previous.shotId !== next.shotId;
   const instant = force || stageInstant() || !!next.cgKey || !!stagePause;
   const camera = next.camera?.target === 'sylvia' && !sylviaPortraitUnlocked()
@@ -3054,7 +3042,8 @@ function renderStageDiff(previous, next, force=false){
     if(!el) continue;
     const want = bySeat.find(([,a])=>a.seat === seat);
     const bound = el.dataset.char;
-    if(cut || instant && bound !== want?.[0]) resetStageSlot(el);
+    const preservePortrait = reuseRoam && !!want && bound === want[0] && !el.classList.contains('ps-leave');
+    if(!preservePortrait && (cut || instant && bound !== want?.[0])) resetStageSlot(el);
     if(!cut && !instant && bound && bound !== want?.[0] && !el.classList.contains('hidden') && !el.classList.contains('ps-leave')){
       retireStageSlot(el, ()=>{
         if(want && stageState === next) bindStagePortrait(el, ...want, next, false);
@@ -3069,16 +3058,9 @@ function renderStageDiff(previous, next, force=false){
       el.querySelector('.stage-expression-outgoing')?.remove();
       el.querySelector('img').getAnimations().forEach(animation=>animation.cancel());
     }
-    bindStagePortrait(el, ...want, next, instant);
-    if(!instant && !cut && next.speakerId === want[0] && next.focusId === want[0] &&
-        next.speakerId !== previous.speakerId && performance.now() - stagePulseAt >= 220 &&
-        !document.body.classList.contains('roam') && !el.classList.contains('hidden')){
-      stagePulseAt = performance.now();
-      const lift = -2 * Math.min(innerWidth / 1920, innerHeight / 1080);
-      el.querySelector('img').animate([{ translate:'0 0' }, { translate:'0 ' + lift + 'px' }, { translate:'0 0' }], 120);
-    }
+    bindStagePortrait(el, ...want, next, instant, preservePortrait);
   }
-  layoutVNPortraits();
+  layoutVNPortraits(next);
   refreshStageCamera();
 }
 function commitStage(next, instant){
@@ -3185,7 +3167,10 @@ function showRoamPortrait(charId, emotion='normal', slot='center', active=true){
     return;
   }
   el.dataset.emo = emo;
-  el.classList.remove('hidden', 'ps-enter');
+  el._stageRequest = null;
+  el._stageBinding = null;
+  img.style.visibility = '';
+  el.classList.remove('hidden', 'ps-enter', 'stage-focus', 'stage-listener', 'stage-camera-target');
   el.classList.toggle('active', active);
   el.classList.toggle('dim', !active);
   el.querySelector('.p-name').textContent = CHARS[charId]?.short || charId;
@@ -3221,22 +3206,20 @@ function showRoamPortrait(charId, emotion='normal', slot='center', active=true){
   window.BranchingDirector?.syncStageEmotionBadge?.(el, charId, emo);
 }
 function renderRoamPortraits(ids, bindClick){
-  // Reuse the survivors' slots in their current left-to-right order.
-  const retained = stage.filter(actor=>ids.includes(actor.id));
-  const occupied = new Set(retained.map(actor=>actor.slot));
-  const free = PORTRAIT_SLOTS.map(id=>id.slice(2)).filter(slot=>!occupied.has(slot));
+  // Keep surviving actors in relative order and use the same seats in roam dialogue.
+  const retained = stage.filter(actor=>ids.includes(actor.id)).map(actor=>actor.id);
+  const order = [...retained, ...ids.filter(id=>!retained.includes(id))];
+  const seats = [[], ['center'], ['left', 'right'], ['left', 'center', 'right'], STAGE_SEATS][order.length];
   for(const actor of stage){
-    if(occupied.has(actor.slot)) continue;
+    if(order[seats.indexOf(actor.slot)] === actor.id) continue;
     const el = $('p-' + actor.slot);
-    if(el.classList.contains('hidden') || stageInstant()) resetStageSlot(el);
+    if(seats.includes(actor.slot) || el.classList.contains('hidden') || stageInstant()) resetStageSlot(el);
     else if(!el.classList.contains('ps-leave')){
       el.style.pointerEvents = 'none';
       retireStageSlot(el);
     }
   }
-  const entering = ids.filter(id=>!retained.some(actor=>actor.id === id))
-    .map(id=>({ id, slot:free.shift(), emo:'normal', active:true }));
-  stage = [...retained.map(actor=>({ ...actor, emo:'normal' })), ...entering];
+  stage = order.map((id, i)=>({ id, slot:seats[i], emo:'normal', active:true }));
   for(const actor of stage){
     const el = $('p-' + actor.slot);
     if(el.dataset.char !== actor.id) resetStageSlot(el);
@@ -3695,9 +3678,7 @@ function playLines(lines, done, opts){
     const next = createStageState({
       sceneInstance:'roam-dialog:' + ++stageInstance, bgKey:S.bg, loc:S.loc, mode:'subjective'
     });
-    const visible = keepRoamStage ? stage.filter(p=>!$('p-' + p.slot).classList.contains('hidden')) : [];
-    const seats = visible.length === 2 ? ['left', 'right'] : STAGE_SEATS;
-    const actors = visible.map((p,i)=>({ ...p, slot:visible.length === 1 ? 'center' : seats[i] }));
+    const actors = keepRoamStage ? stage : [];
     commitStage(reduceStage(next, { enter:actors }), true);
     pendingStage = stageState;
   }
@@ -4646,7 +4627,7 @@ function syncActionBarAvailability(){
   });
 }
 
-function renderHotspots(){
+function renderHotspots({preserveRoamStage=false}={}){
   const box = $('hotspots');
   if(!box) return;
   box.innerHTML = '';
@@ -4716,7 +4697,12 @@ function renderHotspots(){
     pRoot.dataset.stageSurface = 'roam';
   }
   if(fromStory || stageState.loc !== S.loc){
-    clearPortraits();
+    if(preserveRoamStage){
+      if(pRoot) pRoot.dataset.camera = 'full';
+      if($('bg')) $('bg').dataset.camera = 'full';
+    } else {
+      clearPortraits();
+    }
     stageState = { ...createStageState({ sceneInstance:'roam:' + ++stageInstance, loc:S.loc, bgKey:S.bg }), surface:'roam' };
   }
   stageSurface = 'roam';
@@ -4962,6 +4948,7 @@ function enterFreeRoam(options={}){
   bgmOverlayStack = [];
   if(options.restoreLoc) bgmLoc = null;
   roamPromptDone = null;
+  const preserveRoamStage = roamDialogActive && stageState.loc === S.loc;
   roamDialogActive = false;
   document.body.classList.remove('roam-dialog');
   document.body.classList.add('roam');
@@ -4992,7 +4979,7 @@ function enterFreeRoam(options={}){
   dialogBox.removeAttribute('data-roam-prompt');
   dialogBox.removeAttribute('data-greeting-char');
   $('text').innerHTML = '';
-  renderHotspots();
+  renderHotspots({preserveRoamStage});
   // 由季度推进触发的剧情全部结束后，再补显示该季度的风物提示。
   if(showPendingSeasonFlavor()) return;
   const shouldDeferGreeting = !!(options.deferGreeting || (options.restoreLoc && options.allowGreeting !== true));
@@ -5646,105 +5633,51 @@ function buildTrainResultTags(a, pre, extraBonus){
   else if(a && a.leisure < 0) tags.push({ tone: 'flat', label: `悠闲 ${a.leisure}` });
   return tags;
 }
-// 过场串行播放，避免一次经验结算的升级、突破和瓶颈互相覆盖。
+// Hold the queue for an entire schedule, including transitions between clips.
 let raisingAnimationPending = null;
 function isRaisingAnimationPending(){ return !!raisingAnimationPending; }
 
 function getEnabledRaisingAnimationEngine(){
   const engine = typeof window !== 'undefined' && window.RaisingPixelAnim;
-  try { return typeof engine?.play === 'function' && engine.isEnabled() ? engine : null; }
-  catch(e){ return null; }
+  return typeof engine?.play === 'function' && engine.isEnabled?.() ? engine : null;
 }
 function raisingRestScene(loc = S.loc){
   const place = LOCS[loc];
   if(place?.tags?.includes('rest') && place.bg?.split(' ').includes('bg-room')) return 'bedroom';
 }
-function playRaisingAnimation(id, tier = 'medium', gains = {}, {mount, signal, scene} = {}){
+function queueRaisingAnimation(clips, cancelSignal, allowSkipAll){
   const engine = getEnabledRaisingAnimationEngine();
-  if(!engine || signal?.aborted) return null;
-  const state = S;
-  const options = { tier, age:S.ageY, gains, mount };
-  if(scene) options.scene = scene;
-
-  const play = ()=>{
-    if(S !== state || signal?.aborted) return;
-    let timer, stop;
-    const skip = ()=>{ try { engine.skip(); } catch(e){} };
-    try {
-      const playback = engine.play(id, options);
-      const deadline = new Promise(resolve=>{
-        stop = ()=>{ skip(); resolve(); };
-        timer = setTimeout(stop, 4000);
-        signal?.addEventListener('abort', stop, { once:true });
-      });
-      return Promise.race([playback, deadline]).catch(skip).finally(()=>{
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', stop);
-      });
-    } catch(e){
-      skip();
-    }
-  };
-
-  const animation = raisingAnimationPending ? raisingAnimationPending.then(play) : play();
-  if(!animation) return null;
-  raisingAnimationPending = animation;
-  animation.then(()=>{
-    if(raisingAnimationPending === animation) raisingAnimationPending = null;
-  });
-  return animation;
-}
-
-function playRaisingAnimationSequence(clips, cancelSignal){
-  if(!clips.length || cancelSignal?.aborted || !getEnabledRaisingAnimationEngine()) return null;
+  if(!engine || !clips.length || cancelSignal?.aborted) return null;
   const state = S;
   const controller = new AbortController();
   const signal = controller.signal;
   const skipAll = ()=>controller.abort();
-  const mount = document.createElement('div');
-  const allButton = document.createElement('button');
-  allButton.type = 'button';
-  allButton.className = 'raising-anim-skip';
-  allButton.textContent = '全部跳过';
-  allButton.onclick = event=>{
-    event.stopPropagation();
-    skipAll();
-  };
-  const observer = new MutationObserver(()=>{
-    const footer = mount.querySelector('.raising-anim-footer');
-    if(footer && !footer.contains(allButton)) footer.append(allButton);
-  });
-  function onKey(event){
-    if(event.key === 'Tab' && mount.contains(allButton)){
-      const singleButton = mount.querySelector('.raising-anim-skip');
-      (document.activeElement === allButton ? singleButton : allButton).focus({preventScroll:true});
-    } else if(event.target === allButton && (event.key === 'Enter' || event.code === 'Space' || event.key === ' ')){
-      skipAll();
-    } else {
-      return;
-    }
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }
-
-  document.body.append(mount);
-  observer.observe(mount, {childList:true, subtree:true});
-  window.addEventListener('keydown', onKey, true);
   cancelSignal?.addEventListener('abort', skipAll, {once:true});
-  return (async ()=>{
-    try {
-      for(const {id, tier, gains, scene} of clips){
-        if(signal.aborted || S !== state) break;
-        const animation = playRaisingAnimation(id, tier, gains, {mount, signal, scene});
-        if(animation) await animation;
+
+  const animation = Promise.resolve(raisingAnimationPending).then(async ()=>{
+    for(const {id, tier='medium', gains, scene, mount, title} of clips){
+      if(signal.aborted || S !== state || !engine.isEnabled()) break;
+      try {
+        await engine.play(id, {
+          tier, age:state.ageY, gains, scene, mount, signal, title,
+          skipAll:allowSkipAll && clips.length > 1 ? skipAll : undefined
+        });
+      } catch(error) {
+        console.error('RaisingPixelAnim.play', id, error);
       }
-    } finally {
-      cancelSignal?.removeEventListener('abort', skipAll);
-      window.removeEventListener('keydown', onKey, true);
-      observer.disconnect();
-      mount.remove();
     }
-  })();
+  }).finally(()=>{
+    cancelSignal?.removeEventListener('abort', skipAll);
+    if(raisingAnimationPending === animation) raisingAnimationPending = null;
+  });
+  raisingAnimationPending = animation;
+  return animation;
+}
+function playRaisingAnimation(id, tier = 'medium', gains = {}, {mount, signal, scene} = {}){
+  return queueRaisingAnimation([{id, tier, gains, scene, mount}], signal, false);
+}
+function playRaisingAnimationSequence(clips, cancelSignal){
+  return queueRaisingAnimation(clips, cancelSignal, true);
 }
 
 function afterRaisingAnimation(animation, done){
@@ -8643,7 +8576,6 @@ function beginStageScene(id, sc){
     mode:sc.mode || 'ensemble',
     look:sc.useOriginalSylvia ? 'original' : 'auto'
   });
-  stagePulseAt = -Infinity;
   commitStage(state, true);
 }
 
@@ -9930,24 +9862,23 @@ $('btn-codex-close').onclick=()=>{ show('codex',0); sfx('modal_close'); };
 // 自由探索底部按钮直接推进季度，不再弹出二次选择或换季提示对话框
 doNextTime = function(){
   if(isRaisingAnimationPending()) return;
-  const growth = { growthEvents: new Set(), growthFeedback: [] };
+  const growth = { growthFeedback: [] };
   do {
     advanceSeason(1, growth);
   } while(S.ageY < 1);
-  return afterRaisingAnimation(playSeasonGrowth(growth), ()=>{
-    enterFreeRoam({deferGreeting:true});
-    // 有剧情时，等剧情结束再显示本季度风物。
-    S.seasonFlavorPending=true;
-    save();
-    if(checkStoryGates()) return;
-    S.seasonFlavorPending=false;
-    showSeasonFlavor(()=>{
-      updateHUD();
-      renderHotspots();
-    });
+  showSeasonGrowth(growth);
+  enterFreeRoam({deferGreeting:true});
+  // 有剧情时，等剧情结束再显示本季度风物。
+  S.seasonFlavorPending=true;
+  save();
+  if(checkStoryGates()) return;
+  S.seasonFlavorPending=false;
+  showSeasonFlavor(()=>{
     updateHUD();
     renderHotspots();
   });
+  updateHUD();
+  renderHotspots();
 };
 
 

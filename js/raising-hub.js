@@ -2481,9 +2481,9 @@
       var gains = executeSingleScheduledActivity(st, act, report, deferCourseFeedback);
       var id = act.courseId ? 'lecture' : act.trainAction?.id;
       if (act.id === 'self:tea') id = 'rest';
-      if (act.cat === 'errand') id = 'errand';
-      if (id) clips.push({
-        id: id, tier: act.tier, gains: gains,
+      if (act.cat === 'errand' || act.cat === 'outing') id = act.cat;
+      clips.push({
+        id: id, tier: act.tier, gains: gains, title: act.cat === 'outing' ? act.name : undefined,
         scene: id === 'rest' ? root.raisingRestScene(st.loc) : undefined
       });
     });

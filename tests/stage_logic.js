@@ -125,13 +125,88 @@ async function test(){
   assert.deepEqual(layout(), [['aino','30%'],['alice','70%']]);
   evaluate("renderRoamPortraits(['alice'], ()=>{})");
   assert.deepEqual(layout(), [['alice','50%']]);
-  assert.equal(visible()[0], alice);
+  assert.equal(visible()[0].id, 'p-center');
 
   evaluate("clearPortraits(); renderRoamPortraits(['aino','beatrice','alice','noelle'], ()=>{})");
   evaluate("playLines([{ text:'Four NPCs in conversation' }], null, { roamDialog:true })");
   await settle();
   assert.equal(root.dataset.stageSurface, 'vn');
   assert.deepEqual(layout(), roamFour);
+
+  evaluate(`clearPortraits(); Object.assign(S, {
+    ageY:6, year:7, month:4, season:1, phase:'childhood', loc:'dining', bg:LOCS.dining.bg,
+    st:8, mst:8, flags:{named:1},
+    seasonChars:{1:{sophia:'parlor', alice:'garden', beatrice:'dining', claude:'dining'}}
+  }); enterFreeRoam({deferGreeting:true})`);
+  const pair = [['beatrice','30%'], ['claude','70%']];
+  assert.deepEqual(layout(), pair);
+  const slots = visible();
+  assert.deepEqual(slots.map(el=>el.id), ['p-left','p-right']);
+  const images = slots.map(el=>el.querySelector('img'));
+  const urls = images.map(img=>img.getAttribute('src'));
+  assert.ok(urls.every(Boolean));
+  images.forEach(img=>Object.defineProperties(img, {
+    complete:{ value:true, configurable:true }, naturalWidth:{ value:500, configurable:true }
+  }));
+  const portraitChanges = new win.MutationObserver(()=>{});
+  portraitChanges.observe(root, {
+    subtree:true, attributes:true, attributeOldValue:true,
+    attributeFilter:['class', 'data-char', 'src', 'style']
+  });
+
+  function assertPairStillOnStage(){
+    assert.deepEqual(layout(), pair);
+    assert.deepEqual(visible(), slots);
+    assert.deepEqual(images.map(img=>img.getAttribute('src')), urls);
+    for(const change of portraitChanges.takeRecords()){
+      const el = change.target;
+      if(slots.includes(el) && change.attributeName === 'class'){
+        assert.ok(!change.oldValue?.split(/\s+/).includes('hidden'));
+      }
+      if(slots.includes(el) && change.attributeName === 'style'){
+        const expected = pair[slots.indexOf(el)][1];
+        assert.ok(change.oldValue?.includes('--stage-anchor: ' + expected));
+      }
+      if(images.includes(el) && change.attributeName === 'style'){
+        assert.ok(!change.oldValue?.includes('visibility: hidden'));
+      }
+    }
+  }
+
+  win.__setTypingDrain();
+  for(const start of ["$('p-left').click()", 'doRest()']){
+    evaluate(start);
+    assert.equal(root.dataset.stageSurface, 'vn', start);
+    assertPairStillOnStage();
+    for(let i=0; i<8 && !evaluate('S.freeRoam'); i++){
+      evaluate("__drain.shift()?.()");
+      assertPairStillOnStage();
+    }
+    assert.equal(evaluate('S.freeRoam'), true);
+    assert.equal(root.dataset.stageSurface, 'roam');
+    assertPairStillOnStage();
+  }
+  portraitChanges.disconnect();
+  win.__restoreTyping();
+  images.forEach(img=>{ delete img.complete; delete img.naturalWidth; });
+  evaluate("clearPortraits(); commitStage(createStageState({sceneInstance:'decode-order', povId:null}), true)");
+  const decode = urls.map(url=>{
+    let finish;
+    const promise = new Promise(resolve=>{ finish = resolve; });
+    win.__testDecode = { url, promise };
+    evaluate('stageImages.set(__testDecode.url, __testDecode.promise)');
+    return finish;
+  });
+  evaluate("commitStage(reduceStage(stageState, { enter:[{id:'beatrice', seat:'left'}, {id:'claude', seat:'right'}] }), true)");
+  assert.deepEqual(visible(), []);
+  assert.equal(root.dataset.count, '2');
+  assert.deepEqual(slots.map(anchor), ['30%','70%']);
+  decode[0](true);
+  await settle();
+  assert.deepEqual(layout(), [['beatrice','30%']]);
+  decode[1](true);
+  await settle();
+  assert.deepEqual(layout(), pair);
 }
 
 test().then(

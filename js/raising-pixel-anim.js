@@ -15,7 +15,6 @@
   const alphabet = '.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&()_+-=<>?[]{}|~';
   const attempted = new Map();
   const spriteCache = new Map();
-  const crownToFeet = new WeakMap();
   const tiles = new Map();
   const backdrops = new Map();
   const propLayers = new Map();
@@ -50,9 +49,7 @@
     family: ['家人相伴', 'salon'],
     rest: ['午后小憩', 'garden'],
     errand: ['打工委托', 'village'],
-    level_up: ['等级提升', 'terrace'],
-    bottleneck: ['等级瓶颈', 'wild'],
-    breakthrough: ['等阶突破', 'terrace']
+    outing: ['伙伴同游', 'garden']
   }));
   const sceneIds = new Set([...scenes.values()].map(([,sceneId]) => sceneId));
   sceneIds.add('bedroom');
@@ -355,7 +352,6 @@
     const canvas = surface(w, h);
     const c = canvas.getContext('2d'), pixels = c.createImageData(w, h);
     const colors = bank.palette.map(hex => parseInt(String(hex).slice(1), 16));
-    let top = h;
     for (let y = 0; y < h; y++) {
       const row = rows[y];
       if (typeof row !== 'string') return null;
@@ -370,7 +366,6 @@
         }
         if (index < 0 || index >= colors.length || count < 1 || x + count > w) return null;
         if (index) {
-          if (y < top) top = y;
           const rgb = colors[index];
           for (let i = 0; i < count; i++) {
             const offset = (y * w + x + i) * 4;
@@ -392,7 +387,6 @@
     const frame = w === 128 && footX === 64 && footY === 124 ? canvas :
       surface(128, 128, target => target.drawImage(canvas,
       64 - round(footX * scale), 124 - round(footY * scale), 128, 128));
-    if (top < h) crownToFeet.set(frame, round(footY * scale) - top * scale);
     if (frame === canvas) frameBounds.set(frame, opaqueBounds(pixels));
     return frame;
   }
@@ -869,37 +863,6 @@
       rect(c,20,27,5,1,'#fbffff');
     });
 
-    const face = [[0,82],[3,34],[12,19],[21,20],[34,4],[46,16],[52,80],[44,87],[8,87]];
-    const branches = [
-      [24,43,29,35],[29,35,26,28],[26,28,33,20],[33,20,34,13],
-      [24,43,15,39],[15,39,11,43],[11,43,6,37],
-      [24,43,28,50],[28,50,22,56],[22,56,26,64],[26,64,20,71],
-      [28,50,36,47],[36,47,42,51],[42,51,46,48],
-      [26,64,34,66],[34,66,37,73]
-    ];
-    for (let stage=0;stage<5;stage++) {
-      tile('wall'+stage,68,88,c => {
-        poly(c,'#5c93bd',[[3,34],[21,11],[46,0],[58,10],[67,75],[60,82],[44,87],[9,87],[0,82]]);
-        poly(c,'#dff9ff',[[3,34],[12,19],[34,4],[46,0],[58,10],[46,16],[34,5],[21,22],[12,20]]);
-        poly(c,'#83b9dd',[[46,16],[58,10],[67,75],[60,82],[52,80]]);
-        poly(c,'#bde8f3',face);
-        poly(c,'#e6fcfb',[[1,81],[4,36],[12,20],[21,21],[19,48],[10,84]]);
-        poly(c,'#8acce3',[[10,84],[23,33],[34,8],[31,42],[26,68],[23,86]]);
-        poly(c,'#a2aae0',[[27,83],[32,44],[45,18],[46,47],[43,84]]);
-        poly(c,'#80b7dc',[[43,84],[46,44],[49,48],[51,79]]);
-        poly(c,'#f2ffff',[[8,56],[18,38],[35,21],[33,28],[14,52]]);
-        poly(c,'#dcfbff',[[23,73],[46,56],[47,59],[43,64],[23,76]]);
-        pixelLine(c,'#f6ffff',34,5,46,16);
-        pixelLine(c,'#e0f8ff',46,18,51,77);
-        pixelLine(c,'#f5ffff',9,85,43,85);
-        for (let i=0;i<stage*4;i++) {
-          const [x,y,toX,toY] = branches[i];
-          pixelLine(c,'#4579a5',x,y,toX,toY);
-          pixelLine(c,'#f3ffff',x+1,y,toX+1,toY);
-        }
-      });
-    }
-
     // Each smear has a taper, a bright leading edge and a separate afterglow.
     for (let frame=0;frame<8;frame++) {
       tile('slash'+frame,76,102,c => {
@@ -987,7 +950,7 @@
     const c = canvas.getContext('2d', pixelContext);
     c.imageSmoothingEnabled = false;
     makeTiles();
-    const running = ['run','footwork','field','errand'].includes(id);
+    const running = ['run','footwork','field','errand','outing'].includes(id);
     const family = id === 'family' ? familyMembers(look) : null;
     const sleepProp = 'sleep_' + look;
     const bedX = 166, bedY = 149;
@@ -1325,57 +1288,11 @@
           }
           break;
         }
-        case 'level_up': {
-          const charge=easeOut(t*3);
-          glow('goldGlow',actorX,127,145,67,.50*charge);
-          stamp('beam',actorX-24,0,1.08,.83*charge);
-          stamp('seal',actorX-59,126,1,.9*charge);
-          motes('gold',actorX,147,t*1.47,37+power*5,110,11+power*3,.73);
-          motes('blue',actorX,145,t*1.22,48,70,5+power,.53);
-          actor(t<.3?'stand':'cast',157);
-          break;
-        }
-        case 'bottleneck': {
-          const p=clamp((t-.08)*3), x=207+round(Math.max(0,wave)*2);
-          const orbX=142+reach+easeOut(p)*Math.max(0,x-142-reach-8);
-          const orbY=105+bob*.4;
-          stamp('wall'+Math.min(4,Math.floor(clamp((t-.20)*1.7)*5)),x,60);
-          glow('iceGlow',x+13,105,70,73,.28+.34*fade(p));
-          streams(orbX,orbY,t,13+power*2,2);
-          stamp('water',orbX-11,orbY-11,.62,.94);
-          particle('glint',x+17,103,1+.1*power,.38+.50*fade(p));
-          motes('drop',x+8,121,t*1.8,14,31,6+power,.55);
-          actor('cast',144+round(p*5));
-          break;
-        }
-        case 'breakthrough': {
-          const burst=easeOut((t-.13)*2.65);
-          const pose=t<.22?'stand':'cast';
-          const feetY=round(ground-burst*7);
-          const stature=crownToFeet.get(frameFor(pose)) || height;
-          const waist=feetY-stature*.37;
-          glow('iceGlow',159,107,208,138,.53*burst);
-          glow('goldGlow',159,141,178,67,.56*burst);
-          stamp('beam',137,-8,1.08,.80*burst);
-          stamp('beam',96,15,.82,.69*burst);
-          stamp('beam',195,15,.82,.69*burst);
-          stamp('seal',83,121,1.26,.96*burst);
-          motes('gold',actorX,147,t*1.42,57+power*6,117,15+power*4,.8);
-          motes('blue',actorX,147,t*1.8,77,101,11+power,.58);
-          for (let i=0;i<5+power;i++) {
-            const angle=t*tau*.49+i*tau/(5+power);
-            const depth=Math.sin(angle);
-            const dx=Math.cos(angle)*(35+burst*53);
-            const y=waist+depth*stature*.23-17;
-            const x=actorX+dx, size=(.49+burst*.32)*(1+depth*.14);
-            stamp(i%3?'crystal':'amber',x-13*size,y,size,.42+.53*burst);
-            const shimmer=clamp((Math.sin(t*18+i*2.4)-.42)*1.8)*burst;
-            if (shimmer>0) {
-              glow(i%3?'iceGlow':'goldGlow',x,y+9,42,42,shimmer*.39);
-              particle(i%3?'glint':'gold',x+4,y+9,1.02,shimmer);
-            }
-          }
-          actor(pose,actorX,feetY);
+        case 'outing': {
+          const x = 101 + t * 103;
+          const step = Math.floor(t * duration / (runFrameMs * 1.6));
+          motes('petal',x+20,137,t,44,23,5,.53);
+          actor(reduced ? 'stand' : gait[step % gait.length],x);
           break;
         }
         default:
@@ -1412,8 +1329,9 @@
   }
 
   function play(actionId, opts = {}) {
+    if (!isEnabled() || opts.signal?.aborted ||
+        ['level_up', 'breakthrough', 'bottleneck'].includes(actionId)) return Promise.resolve();
     skip();
-    if (!isEnabled()) return Promise.resolve();
     const waitStartedAt = g.performance.now();
     const scene = scenes.get(actionId) || generic;
     const known = scene !== generic;
@@ -1429,15 +1347,16 @@
     const sceneId = sceneIds.has(opts.scene) ? opts.scene : scene[1];
     const bedroom = id === 'rest' && sceneId === 'bedroom' ? { id: 'pixel', sceneId, provider: null } : null;
     const background = { id: getBackground(), sceneId: bedroom ? scene[1] : sceneId, provider: null };
-    const duration = known ? [900,1400,2000][tier] + (id==='breakthrough' ? [150,350,600][tier] : 0) : 760;
+    const duration = known ? [900,1400,2000][tier] : 760;
+    const title = opts.title || scene[0];
     const reduced = g.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const overlay = element('div','raising-anim-overlay');
     const card = element('section','raising-anim-card');
     card.setAttribute('role','dialog');
     card.setAttribute('aria-modal','true');
-    card.setAttribute('aria-label',scene[0]);
+    card.setAttribute('aria-label',title);
     const header = element('div','raising-anim-heading');
-    header.append(element('strong','raising-anim-name',scene[0]));
+    header.append(element('strong','raising-anim-name',title));
     if (known) header.append(element('span','raising-anim-tier',['小幅','中幅','大幅'][tier]));
     const canvas = element('canvas','raising-anim-canvas');
     canvas.width = 320;
@@ -1460,23 +1379,29 @@
     close.type = 'button';
     const footer = element('div','raising-anim-footer');
     footer.append(numbers, close);
+    const all = opts.skipAll ? element('button','raising-anim-skip','全部跳过') : null;
+    if (all) {
+      all.type = 'button';
+      footer.append(all);
+    }
     card.append(header,canvas,footer);
     overlay.append(card);
 
     const previousFocus = doc.activeElement;
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       let raf = 0, timer = 0, readyTimer = 0;
       let shownAt = Infinity;
       function resize() {
         const scale = Math.max(1,Math.floor(Math.min(g.innerWidth/1920,g.innerHeight/1080)*3));
         overlay.style.setProperty('--scene-width',320*scale+'px');
       }
-      function finish() {
+      function finish(error) {
         if (active !== session) return;
         active = null;
         g.cancelAnimationFrame(raf);
         g.clearTimeout(timer);
         g.clearTimeout(readyTimer);
+        opts.signal?.removeEventListener('abort', onAbort);
         g.removeEventListener('keydown',onKey,true);
         g.removeEventListener('resize',resize);
         overlay.removeEventListener('click',onClick);
@@ -1485,35 +1410,44 @@
         if (restoreFocus && previousFocus && previousFocus.isConnected && previousFocus.focus) {
           previousFocus.focus({preventScroll:true});
         }
-        resolve();
+        if (error) reject(error);
+        else resolve();
+      }
+      function onAbort() {
+        finish();
       }
       function canSkip() {
         return g.performance.now() - shownAt >= skipDelayMs;
       }
       function onClick(event) {
         event.stopPropagation();
-        if (close.contains(event.target) || canSkip()) finish();
+        if (all?.contains(event.target)) opts.skipAll();
+        else if (close.contains(event.target)) finish();
       }
       function onKey(event) {
         if (event.key === 'Tab' && overlay.isConnected) {
           event.preventDefault();
-          close.focus({preventScroll:true});
+          (all && doc.activeElement !== all ? all : close).focus({preventScroll:true});
           return;
         }
-        if ([' ', 'Space', 'Spacebar', 'Enter', 'Escape', 'Esc'].includes(event.key) || event.code === 'Space') {
+        const activate = [' ', 'Space', 'Spacebar', 'Enter'].includes(event.key) || event.code === 'Space';
+        if (activate || event.key === 'Escape' || event.key === 'Esc') {
           event.preventDefault();
           event.stopImmediatePropagation();
-          if (canSkip()) finish();
+          if (event.repeat || !canSkip()) return;
+          if (activate && all && event.target === all) opts.skipAll();
+          else finish();
         }
       }
       const session = { finish };
       active = session;
+      opts.signal?.addEventListener('abort', onAbort, { once:true });
       g.addEventListener('keydown',onKey,true);
       const timeout = new Promise(done => {
         readyTimer = g.setTimeout(done, Math.max(0, assetWaitMs - (g.performance.now() - waitStartedAt)));
       });
-      const pendingLook = known ? loadLook(look) : null;
-      const pendingProps = prepareProps(id, look, bedroom);
+      const pendingLook = known ? Promise.resolve().then(()=>loadLook(look)) : null;
+      const pendingProps = Promise.resolve().then(()=>prepareProps(id, look, bedroom));
       const pendingBackgrounds = (bedroom ? [background, bedroom] : [background]).map(async candidate => {
         await prepareBackground(candidate);
         session.refresh?.();
@@ -1538,8 +1472,12 @@
           if (active !== session) return;
           const t = (now-shownAt)/duration;
           if (t >= 1) { finish(); return; }
-          painter.draw(Math.max(0,t));
-          raf = g.requestAnimationFrame(frame);
+          try {
+            painter.draw(Math.max(0,t));
+            raf = g.requestAnimationFrame(frame);
+          } catch (error) {
+            finish(error);
+          }
         }
         timer = g.setTimeout(finish,duration);
         if (!reduced) raf = g.requestAnimationFrame(frame);
@@ -1548,9 +1486,10 @@
             painter.useBank(bank);
             session.refresh?.();
           }
-        });
+        }).catch(finish);
       }
-      Promise.race([Promise.allSettled([pendingLook, pendingProps, ...pendingBackgrounds]), timeout]).then(show);
+      Promise.race([Promise.allSettled([pendingLook, pendingProps, ...pendingBackgrounds]), timeout])
+        .then(show).catch(finish);
     });
   }
 

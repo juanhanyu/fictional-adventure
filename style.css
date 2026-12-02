@@ -873,6 +873,7 @@ body.roam #portraits .p-slot {
 
 .p-slot {
   position: absolute;
+  left: var(--stage-anchor, 50%);
   bottom: 0;
   height: 100%;
   transform: translateX(-50%);
@@ -884,21 +885,36 @@ body.roam #portraits .p-slot {
   max-height: 100%;
 }
 
+.p-slot.hidden,
 .p-slot.ps-enter,
 .p-slot.ps-leave {
   opacity: 0;
 }
 
+#portraits[data-count="2"] { --stage-portrait-max: 60vw; }
+#portraits[data-count="3"] { --stage-portrait-max: 48vw; }
+#portraits[data-stage-surface="roam"][data-count="3"] { --stage-portrait-max: 40vw; }
+#portraits[data-count="4"] { --stage-portrait-max: 27vw; }
+#portraits[data-count="4"]:not([data-camera="full"]) > .stage-camera-target { --stage-portrait-max: 100vw; }
+
+@media (max-width: 720px) {
+  #portraits[data-count="3"] { --stage-portrait-max: 40vw; }
+  #portraits[data-count="4"] { --stage-portrait-max: 25vw; }
+  #portraits[data-count="4"]:not([data-camera="full"]) > .stage-camera-target {
+    --stage-portrait-height: min(440px, 56dvh);
+  }
+}
+
 .p-slot img {
   width: auto;
-  height: var(--ph);
-  max-width: none;
+  height: var(--stage-portrait-height, var(--ph));
+  max-width: var(--stage-portrait-max, 100vw);
   max-height: 100%;
   flex: 0 1 auto;
   object-fit: contain;
   object-position: center bottom;
   filter: drop-shadow(0 12px 24px rgba(18, 24, 34, 0.28));
-  transition: filter 0.3s, transform 0.3s;
+  transition: filter 0.3s, transform 0.3s, max-width 280ms cubic-bezier(.22,1,.36,1);
 }
 
 .p-slot.dim:not(.ps-enter):not(.ps-leave) {
@@ -918,10 +934,9 @@ body.roam #portraits .p-slot {
   filter: brightness(0.98) drop-shadow(0 10px 22px rgba(18, 24, 34, 0.26));
 }
 
-/* VN seats own stacking and position. Map portraits use their exploration layout. */
 #portraits[data-stage-surface="vn"] > .p-slot {
   z-index: 1;
-  transition: none;
+  transition: left 280ms cubic-bezier(.22,1,.36,1);
 }
 #portraits[data-stage-surface="vn"] > .p-slot.stage-focus { z-index: 2; }
 #portraits[data-stage-surface="vn"] > .p-slot.ps-leave { z-index: 0; }
@@ -931,8 +946,11 @@ body.roam #portraits .p-slot {
   transform-origin: var(--stage-eye, 50% 21%);
   transform: translate(var(--stage-translation, 0px, 0px)) scale(var(--stage-zoom, 1));
   transition: filter 170ms ease, opacity 420ms cubic-bezier(.22,1,.36,1),
-    transform 420ms cubic-bezier(.22,1,.36,1);
+    transform 420ms cubic-bezier(.22,1,.36,1),
+    max-width var(--stage-portrait-resize, 0ms) cubic-bezier(.22,1,.36,1),
+    height var(--stage-portrait-resize, 0ms) cubic-bezier(.22,1,.36,1);
 }
+#portraits[data-stage-surface="vn"][data-camera="full"] { --stage-portrait-resize: 280ms; }
 #portraits[data-stage-surface="vn"] > .p-slot.stage-listener > :is(img, .stage-css-portrait) {
   filter: brightness(0.76) saturate(0.92) drop-shadow(var(--stage-shadow));
 }
@@ -942,6 +960,7 @@ body.roam #portraits .p-slot {
 #portraits[data-camera="bust"] { --stage-camera-zoom: 1.32; }
 #portraits[data-camera="closeup"] { --stage-camera-zoom: 1.65; }
 #portraits[data-stage-surface="vn"]:not([data-camera="full"]) > .stage-camera-target {
+  left: 50%;
   z-index: 3;
 }
 #portraits[data-stage-surface="vn"]:not([data-camera="full"]) > .stage-camera-target > :is(img, .stage-css-portrait) {
@@ -952,13 +971,15 @@ body.roam #portraits .p-slot {
   opacity: 0;
   pointer-events: none;
 }
-#portraits[data-stage-surface="vn"] > .p-slot > .stage-css-portrait {
+#portraits > .p-slot > .stage-css-portrait {
   position: absolute;
   bottom: 0;
   width: min(24vw, 36dvh);
   height: min(55dvh, 100%);
   margin: 0;
 }
+#portraits[data-count="4"] > .p-slot > .stage-css-portrait { width: min(21vw, 36dvh); }
+#portraits[data-stage-surface="vn"].stage-instant > .p-slot,
 #portraits[data-stage-surface="vn"].stage-instant > .p-slot > :is(img, .stage-css-portrait),
 body:has(#btn-vn-skip.active) #portraits[data-stage-surface="vn"] > .p-slot > :is(img, .stage-css-portrait) {
   transition: none;
@@ -969,6 +990,9 @@ body:has(#btn-vn-skip.active) #portraits[data-stage-surface="vn"] > .p-slot > :i
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
+  #portraits > .p-slot,
+  #portraits > .p-slot > img,
+  #portraits[data-stage-surface="vn"] > .p-slot,
   #portraits[data-stage-surface="vn"] > .p-slot > :is(img, .stage-css-portrait) { transition: none; }
 }
 
@@ -982,13 +1006,6 @@ body:has(#btn-vn-skip.active) #portraits[data-stage-surface="vn"] > .p-slot > :i
   color: #1B2333;
   font-weight: 700;
   display: none;
-}
-
-.p-slot.left,
-.p-slot.center,
-.p-slot.right,
-.p-slot.fourth {
-  left: 50%;
 }
 
 /* CSS portrait fallbacks */
@@ -1068,8 +1085,8 @@ body:has(#btn-vn-skip.active) #portraits[data-stage-surface="vn"] > .p-slot > :i
 
 /* Match the Magic God's painted height to the other portraits without moving the bottom anchor. */
 #game-screen #stage #portraits > .p-slot[data-char="fashen"] > img {
-  height: calc(var(--vn-portrait-height, var(--ph)) * 1.15);
-  max-width: 50vw;
+  height: calc(var(--vn-portrait-height, var(--stage-portrait-height, var(--ph))) * 1.15);
+  max-width: min(50vw, var(--stage-portrait-max, 100vw));
 }
 
 /* Desktop VN staging: let the viewport crop the lower edge of the artwork. */
@@ -1089,7 +1106,7 @@ body:has(#btn-vn-skip.active) #portraits[data-stage-surface="vn"] > .p-slot > :i
     bottom: calc(-1 * var(--vn-portrait-crop));
     height: var(--vn-portrait-height);
     max-height: none;
-    max-width: 48vw;
+    max-width: min(48vw, var(--stage-portrait-max, 100vw));
   }
 
   #game-screen #stage #portraits > .p-slot {
@@ -2551,7 +2568,8 @@ body.roam.roam-dialog #hotspots .hotspot {
 .hotspot.locked-baby { opacity: 0.9; border-style: dashed; }
 
 #portraits.roam-npc .p-slot { pointer-events: auto; cursor: pointer; }
-#portraits.roam-npc .p-slot img { height: var(--ph); max-height: 100%; filter: drop-shadow(0 8px 18px rgba(18, 24, 34, 0.24)); }
+#portraits.roam-npc .p-slot:not(.ps-leave) > .stage-css-portrait { pointer-events: auto; cursor: pointer; }
+#portraits.roam-npc .p-slot img { height: var(--stage-portrait-height, var(--ph)); max-height: 100%; filter: drop-shadow(0 8px 18px rgba(18, 24, 34, 0.24)); }
 @media (hover: hover) and (pointer: fine) {
   #portraits.roam-npc .p-slot:hover img { filter: brightness(1.06) drop-shadow(0 10px 24px rgba(18, 24, 34, 0.30)); }
 }

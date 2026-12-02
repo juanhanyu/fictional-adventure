@@ -1,43 +1,140 @@
 'use strict';
-// 舞台逻辑通用规则测试：
-// ① 插话者替换对应槽位（主导者位置不动）② 单角色N聚焦不顶掉在场者 ③ 单人说保留在场者置暗
-const h=require('./harness.js');
-const win=h.win;
-let fail=0; const ok=(l,c)=>{console.log(`  ${c?'✓':'✗'} ${l}`); if(!c)fail++;};
-win.__setTypingStub(true);
-const vis=id=>{const el=win.document.getElementById(id);return el&&!el.classList.contains('hidden');};
-const $=id=>win.document.getElementById(id);
-// 按舞台顺序(左→右)取可见立绘
-function orderedStage(){
-  return ['p-left','p-center','p-right','p-fourth'].filter(s=>{const el=$(s);return el&&!el.classList.contains('hidden')&&!el.classList.contains('ps-leave');}).map(s=>{
-    const e=$(s); return {char:e.getAttribute('data-char'), dim:e.classList.contains('dim')};
-  });
+
+const assert = require('node:assert/strict');
+const { dom, win } = require('./harness.js');
+
+const root = win.document.getElementById('portraits');
+const evaluate = source=>win.eval(source);
+const settle = ()=>new Promise(resolve=>setImmediate(resolve));
+const visible = ()=>Array.from(root.querySelectorAll('.p-slot[data-char]:not(.hidden,.ps-leave)'))
+  .sort((a,b)=>parseFloat(anchor(a)) - parseFloat(anchor(b)));
+const anchor = el=>el.style.getPropertyValue('--stage-anchor');
+const layout = ()=>visible().map(el=>[el.dataset.char, anchor(el)]);
+
+async function cue(line){
+  win.__testStageLine = line;
+  evaluate('commitStage(reduceStage(stageState, normalizeStageLine(__testStageLine, stageState)))');
+  await settle();
 }
-win.__resetS();
-win.__setS(Object.assign(win.__getS(),{ageY:12,year:12,month:3,day:1,phase:'academy',flags:{named:1}}));
+function talk(id, stage={}, cam){
+  return { kind:'talk', speakerId:id, stage, cam, text:'台词' };
+}
 
-// ① 贝蒂+老板 → 爱丽丝插话替换老板槽(贝蒂保持左)
-win.applyLineEffects({portraits:[{id:'beatrice',slot:'left',active:true},{id:'merchant_bakery',slot:'right',active:false}]});
-win.applyLineEffects({portraits:[{id:'beatrice',slot:'left',active:false},{id:'alice',slot:'right',active:true}]});
-let st=orderedStage();
-ok('插话后 贝蒂仍驻左、爱丽丝在右', st[0].char==='beatrice' && st[1].char==='alice');
-win.applyLineEffects({portraits:[{id:'beatrice',slot:'left',active:true},{id:'merchant_bakery',slot:'right',active:false}]});
-st=orderedStage();
-ok('换回后 老板回右槽', st[0].char==='beatrice' && st[1].char==='merchant_bakery');
+async function test(){
+  win.__resetS();
+  evaluate("Object.assign(S, {ageY:12, phase:'academy', flags:{named:1}})");
+  evaluate("commitStage(createStageState({sceneInstance:'test', povId:null}), true)");
 
-// ② 单角色N：替换舞台为该人（vignette 段切换）——贝蒂/老板都被老板取代
-win.applyLineEffects({portraits:[{id:'beatrice',slot:'left',active:true},{id:'merchant_bakery',slot:'right',active:false}]});
-win.applyLineEffects({portraits:[{id:'merchant_bakery',slot:'left',active:true}]});
-st=orderedStage();
-ok('单N聚焦老板后 舞台只剩老板', st.length===1 && st[0].char==='merchant_bakery');
+  await cue(talk('aino', {enter:[{id:'aino', pos:'right'}]}));
+  assert.deepEqual(layout(), [['aino','50%']]);
+  const aino = visible()[0];
+  assert.equal(aino.id, 'p-right');
 
-// ③ 单人说保留在场者置暗
-win.applyLineEffects({portraits:[{id:'beatrice',slot:'left',active:true},{id:'merchant_bakery',slot:'right',active:false}]});
-win.applyLineEffects({ch:'beatrice', emo:'normal'});
-st=orderedStage();
-ok('贝蒂说后 老板保留在场', st.some(s=>s.char==='merchant_bakery'));
-const boss=st.find(s=>s.char==='merchant_bakery');
-ok('老板(非说话人)被置暗', boss && boss.dim===true);
+  await cue(talk('sylvia', {enter:[{id:'sylvia', pos:'center'}]}));
+  assert.deepEqual(layout(), [['sylvia','30%'],['aino','70%']]);
+  assert.equal(visible()[1], aino);
+  assert.ok(aino.classList.contains('stage-listener'));
 
-console.log(fail===0?'\n  ✓ 全部通过':'\n  ✗ '+fail+' 处失败');
-process.exit(fail?1:0);
+  await cue(talk('aino', {hide:'sylvia'}));
+  assert.deepEqual(layout(), [['aino','50%']]);
+  assert.equal(visible()[0], aino);
+  assert.equal(root.querySelector('[data-char="sylvia"]'), null);
+
+  await cue(talk('sylvia', {enter:[{id:'sylvia', pos:'center'}]}));
+  await cue(talk('beatrice', {enter:[{id:'beatrice', pos:'left'}]}));
+  assert.deepEqual(layout(), [['beatrice','26%'],['sylvia','50%'],['aino','74%']]);
+
+  await cue(talk('sylvia', {exit:['beatrice']}));
+  assert.deepEqual(layout(), [['sylvia','30%'],['aino','70%']]);
+  assert.equal(visible()[1], aino);
+  await cue(talk('aino', {}, 'bust'));
+  assert.equal(root.dataset.camera, 'bust');
+  assert.equal(root.querySelector('.stage-camera-target'), aino);
+
+  await cue(talk('aino', {exit:['sylvia']}, 'full'));
+  assert.deepEqual(layout(), [['aino','50%']]);
+
+  await cue(talk('aino', {enter:[{id:'sylvia', seat:'center'}, {id:'beatrice', seat:'left'}]}));
+  const trio = visible();
+  await cue(talk('noelle', {show:{id:'noelle'}}));
+  const quartet = [...trio, root.querySelector('#p-fourth')];
+  const four = [['beatrice','17%'],['sylvia','39%'],['aino','61%'],['noelle','83%']];
+  assert.deepEqual(layout(), four);
+  assert.deepEqual(visible(), quartet);
+  assert.equal(root.dataset.count, '4');
+  assert.equal(evaluate('validStageSnapshot(stageState)'), true);
+
+  for(const [i, [id]] of four.entries()){
+    for(const camera of ['bust', 'closeup']){
+      await cue(talk(id, {}, camera));
+      assert.equal(root.dataset.camera, camera);
+      assert.equal(root.querySelector('.stage-camera-target'), quartet[i]);
+      assert.deepEqual(layout(), four);
+    }
+  }
+  await cue(talk('noelle', {}, 'full'));
+  assert.equal(root.querySelector('.stage-camera-target'), null);
+  assert.deepEqual(visible(), quartet);
+
+  await cue(talk('aino', {exit:'sylvia'}));
+  assert.deepEqual(layout(), [['beatrice','26%'],['aino','50%'],['noelle','74%']]);
+  assert.deepEqual(visible(), [quartet[0], quartet[2], quartet[3]]);
+  await cue(talk('aino', {exit:'beatrice'}));
+  assert.deepEqual(layout(), [['aino','30%'],['noelle','70%']]);
+  await cue(talk('noelle', {exit:'aino'}));
+  assert.deepEqual(layout(), [['noelle','50%']]);
+  assert.equal(visible()[0], quartet[3]);
+
+  await cue({ text:'Four actors', portraits:[
+    ['beatrice','left','normal',false], ['sylvia','center'],
+    ['aino','right'], ['noelle','fourth']
+  ] });
+  assert.deepEqual(layout(), four);
+  await cue(talk('aino', { exit:['beatrice','sylvia'] }));
+  assert.deepEqual(layout(), [['aino','30%'],['noelle','70%']]);
+  await cue({ text:'Re-entry', enter:[{id:'sylvia'}, {id:'beatrice'}] });
+  assert.deepEqual(layout(), four);
+  await cue(talk('noelle', { exit:['beatrice','sylvia','aino'] }));
+  assert.deepEqual(layout(), [['noelle','50%']]);
+
+  evaluate("commitStage(createStageState({sceneInstance:'pov'}), true)");
+  for(const id of ['alice','beatrice','aino','noelle']) await cue({ text:'Entrance', show:id });
+  assert.deepEqual(layout(), [['noelle','17%'],['beatrice','39%'],['alice','61%'],['aino','83%']]);
+  await cue(talk('alice', { exit:'beatrice' }));
+  await cue(talk('sylvia', { enter:['sylvia'] }));
+  assert.deepEqual(layout(), [['noelle','17%'],['sylvia','39%'],['alice','61%'],['aino','83%']]);
+  await cue({ portraits:[] });
+  await cue({ text:'Return to the stage', portraits:[['beatrice','right'], ['alice','right']] });
+  assert.deepEqual(layout(), [['beatrice','30%'],['alice','70%']]);
+  assert.equal(visible()[1].id, 'p-right');
+
+  evaluate("Object.assign(S, {ageY:0, flags:{}, alias:null})");
+  await cue(talk('aino', {cut:true, enter:[{id:'sylvia', seat:'left'},{id:'aino', seat:'right'}]}));
+  assert.deepEqual(layout(), [['aino','50%']]);
+  assert.equal(root.dataset.count, '1');
+
+  evaluate("clearPortraits(); $('portraits').dataset.stageSurface = stageSurface = 'roam'");
+  evaluate("renderRoamPortraits(['aino','beatrice','alice'], ()=>{})");
+  assert.deepEqual(layout(), [['aino','26%'],['beatrice','50%'],['alice','74%']]);
+  const alice = visible()[2];
+  evaluate("renderRoamPortraits(['aino','beatrice','alice','noelle'], ()=>{})");
+  const roamFour = [['aino','17%'],['beatrice','39%'],['alice','61%'],['noelle','83%']];
+  assert.deepEqual(layout(), roamFour);
+  assert.equal(visible()[2], alice);
+  evaluate("renderRoamPortraits(['alice','aino'], ()=>{})");
+  assert.deepEqual(layout(), [['aino','30%'],['alice','70%']]);
+  evaluate("renderRoamPortraits(['alice'], ()=>{})");
+  assert.deepEqual(layout(), [['alice','50%']]);
+  assert.equal(visible()[0], alice);
+
+  evaluate("clearPortraits(); renderRoamPortraits(['aino','beatrice','alice','noelle'], ()=>{})");
+  evaluate("playLines([{ text:'Four NPCs in conversation' }], null, { roamDialog:true })");
+  await settle();
+  assert.equal(root.dataset.stageSurface, 'vn');
+  assert.deepEqual(layout(), roamFour);
+}
+
+test().then(
+  ()=>console.log('舞台回归通过（入退场、相对顺序、锁定立绘、镜头及探索）'),
+  error=>{ console.error(error); process.exitCode = 1; }
+).finally(()=>dom.window.close());

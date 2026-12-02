@@ -2581,8 +2581,8 @@ function setBG(cls, options={}){
 }
 
 // ========== STAGE STATE ==========
-const STAGE_SEATS = ['left', 'center', 'right'];
-const STAGE_ANCHORS = { left: 26, center: 50, right: 74 };
+const STAGE_SEATS = ['left', 'center', 'right', 'fourth'];
+const STAGE_ANCHORS = [[], [50], [30, 70], [26, 50, 74], [17, 39, 61, 83]];
 const STAGE_MODES = new Set(['ensemble', 'subjective', 'solo', 'empty', 'cg']);
 const STAGE_LOOKS = new Set(['auto', 'original', 'disguise']);
 const STAGE_CAMERAS = new Set(['full', 'bust', 'closeup']);
@@ -2628,13 +2628,21 @@ function TALK(speakerId, emo, text, options={}){ return { ...options, kind:'talk
 function THINK(thinkerId, text, stage){ return { kind:'think', thinkerId, text, stage }; }
 function NARR(text, stage){ return { kind:'narr', text, stage }; }
 
+function stageEntry(entry){
+  if(typeof entry === 'string') return { id:entry };
+  if(Array.isArray(entry)){
+    const [id, slot, emo, active] = entry;
+    return { id, slot, emo, active };
+  }
+  return entry;
+}
 function normalizeStageLine(raw, state, sceneId, keepCg=false){
   const line = typeof raw === 'string' ? { text:raw } : raw;
   const cue = legacyStageCue(sceneId, line);
   const explicit = line.stage && typeof line.stage === 'object';
   const action = explicit ? line.stage : cue;
   const legacy = !explicit && !line.kind;
-  const list = legacy && Array.isArray(line.portraits) ? line.portraits.filter(Boolean) : null;
+  const list = legacy && Array.isArray(line.portraits) ? line.portraits.filter(Boolean).map(stageEntry) : null;
   const active = list?.find(p=>p.active !== false)?.id;
   const mono = !line.ch && !line.speaker && list?.length === 1 && list[0].active === true;
   const speakerId = line.kind === 'narr' || line.kind === 'think' ? null :
@@ -2655,16 +2663,18 @@ function normalizeStageLine(raw, state, sceneId, keepCg=false){
   const enter = list ? list.map(p=>({ ...p, replace:true,
     slot:list.length === 1 && p.slot === 'center' && !mono ? undefined : p.slot
   })) : [];
-  if(legacy && !list && line.ch) enter.push({ id:line.ch, emo:line.emo || 'normal', implicit:true });
-  for(const p of action.enter || []) enter.push(typeof p === 'string' ? { id:p, replace:true } : { ...p, replace:true });
+  if(legacy && !list && line.ch) enter.push({ id:line.ch, emo:line.emo || 'normal', pos:line.pos, implicit:true });
+  for(const p of [line.show, line.enter, action.show, action.enter].flat().filter(Boolean)){
+    enter.push({ ...stageEntry(p), implicit:false, replace:true });
+  }
   return {
     bgKey, loc:validLoc, povId, cgKey, mode,
     cut:!!action.cut, hold:(action.continuity || line.continuity) === 'hold',
     clear:!!action.clear || !!list && list.length === 0,
-    exit:action.exit || [], enter,
+    exit:[action.exit, action.hide, line.exit, line.hide].flat().filter(id=>typeof id === 'string'), enter,
     pose:{ ...action.pose, ...(speakerId && line.emo ? { [speakerId]:line.emo } : {}) },
     displayed, speakerId, thinkerId, kind:line.kind, focus:action.focus,
-    legacy, look:action.look, camera:action.camera ?? action.shotZoom ?? line.camera ?? line.shotZoom
+    legacy, look:action.look, camera:action.camera ?? action.cam ?? action.shotZoom ?? line.camera ?? line.cam ?? line.shotZoom
   };
 }
 function reduceStage(previous, command){
@@ -2709,7 +2719,8 @@ function reduceStage(previous, command){
     entries.set(p.id, { ...entries.get(p.id), ...p });
   }
   const lineup = Array.from(entries.values());
-  if(reserved && entries.has(lead)) lineup.sort((a,b)=>Number(b.id === lead) - Number(a.id === lead));
+  const entryPriority = p=>reserved && p.id === lead ? 2 : Object.hasOwn(next.seatsByActor, p.id) ? 1 : 0;
+  lineup.sort((a,b)=>entryPriority(b) - entryPriority(a));
   for(const p of lineup){
     const id = p.id;
     const actor = Object.hasOwn(next.actors, id) ? next.actors[id] : null;
@@ -2721,16 +2732,19 @@ function reduceStage(previous, command){
     if(next.mode === 'solo' && Object.keys(next.actors).length) continue;
     const occupied = new Map(Object.entries(next.actors).map(([key,a])=>[a.seat, key]));
     const locked = next.seatsByActor[id];
-    const hint = p.seat || p.slot;
+    const hint = p.seat || p.slot || p.pos;
     const desired = next.mode === 'solo' ? 'center' : reserved && id === lead ? reserved : hint;
     const order = next.mode === 'subjective' ? ['center','right','left'] : reserved ? ['right','center','left'] : ['left','right','center'];
-    let seats = locked ? [locked] : [desired, ...order];
-    if(next.mode === 'solo' || reserved && id === lead) seats = [desired];
-    seats = seats.filter(seat=>STAGE_SEATS.includes(seat) && (id === lead || seat !== reserved));
+    const seats = next.mode === 'solo' ? ['center'] : [locked, desired, ...order, 'fourth'].filter(seat=>
+      STAGE_SEATS.includes(seat) && (seat !== reserved || id === lead || seat === locked));
+    // Keep the POV seat available when possible, but use it if the other three are occupied.
+    if(reserved && id !== lead) seats.push(reserved);
     let seat = seats.find(s=>!occupied.has(s));
     if(!seat && p.replace && occupied.size === STAGE_SEATS.length){
+      const preferred = locked || (id === lead ? reserved : null);
       const victim = Object.entries(next.actors).filter(([key,a])=>
-        seats.includes(a.seat) && a.seat !== 'center' && key !== lead &&
+        (preferred ? a.seat === preferred : seats.includes(a.seat) && a.seat !== reserved) &&
+        a.seat !== 'center' && key !== lead &&
         key !== (command.protectedSpeakerId === undefined ? next.speakerId : command.protectedSpeakerId) &&
         !a.pinned && next.beat - a.enteredBeat >= 2 && !entries.has(key)
       ).sort(([,a],[,b])=>(a.lastSpokeBeat ?? -1) - (b.lastSpokeBeat ?? -1) ||
@@ -2741,6 +2755,10 @@ function reduceStage(previous, command){
       }
     }
     if(!seat) continue;
+    // Only the most recent occupant can reclaim a seat after leaving it.
+    for(const [priorId, priorSeat] of Object.entries(next.seatsByActor)){
+      if(priorId !== id && priorSeat === seat) delete next.seatsByActor[priorId];
+    }
     next.seatsByActor[id] = seat;
     delete next.departed[id];
     next.actors[id] = {
@@ -2772,7 +2790,7 @@ function reduceStage(previous, command){
 }
 
 // ========== STAGE DOM ==========
-var PORTRAIT_SLOTS = ['p-left','p-center','p-right','p-fourth'];
+var PORTRAIT_SLOTS = STAGE_SEATS.map(seat=>'p-' + seat);
 var stage = []; // Compatibility view used by the exploration map and BranchingDirector.
 var curSpeakerId = null;
 let stageState = createStageState();
@@ -2813,21 +2831,20 @@ function frameStagePortrait(el, portrait, mode){
   const x = (width - paintedWidth) / 2 + paintedWidth * eyeX;
   const y = height - paintedHeight + paintedHeight * eyeY;
   const box = el.getBoundingClientRect();
-  const screenX = box.left + portrait.offsetLeft + x;
+  const offsetX = portrait.offsetLeft + x - el.offsetWidth / 2;
   const screenY = box.top + portrait.offsetTop + y;
-  const position = el.id === 'p-left' ? 0.48 : el.id === 'p-right' ? 0.52 : 0.5;
   const zoom = mode === 'closeup' ? 1.65 : 1.32;
   const desiredEye = innerHeight * (mode === 'closeup' ? 0.37 : 0.34);
   const headroom = innerHeight * 0.075;
   const eyeLine = Math.max(desiredEye, headroom + paintedHeight * (eyeY - crown) * zoom);
   portrait.style.setProperty('--stage-eye', x + 'px ' + y + 'px');
-  portrait.style.setProperty('--stage-pan', (innerWidth * position - screenX) + 'px, ' + (eyeLine - screenY) + 'px');
+  portrait.style.setProperty('--stage-pan', -offsetX + 'px, ' + (eyeLine - screenY) + 'px');
 }
 
-function refreshStageCamera(el){
+function refreshStageCamera(){
   const camera = stageState.camera;
   if(!camera?.target) return;
-  const slot = el || $('p-' + stageState.actors[camera.target]?.seat);
+  const slot = $('p-' + stageState.actors[camera.target]?.seat);
   if(slot?.dataset.char !== camera.target) return;
   const img = slot.querySelector('img');
   frameStagePortrait(slot, img.style.display === 'none' ? slot.querySelector('.stage-css-portrait') : img, camera.mode);
@@ -2851,6 +2868,7 @@ function resetStageSlot(el){
   clearPortraitLeaveTimer(el);
   el.classList.add('hidden');
   el.classList.remove('active','dim','ps-enter','ps-leave','stage-listener','stage-focus','stage-camera-target');
+  el.style.removeProperty('--stage-anchor');
   el.style.pointerEvents = '';
   el.style.cursor = '';
   el.onclick = null;
@@ -2868,7 +2886,11 @@ function resetStageSlot(el){
 function clearPortraits(){
   PORTRAIT_SLOTS.forEach(id=>resetStageSlot($(id)));
   if($('css-portraits')) $('css-portraits').innerHTML = '';
-  if($('portraits')) $('portraits').dataset.camera = 'full';
+  const root = $('portraits');
+  if(root){
+    root.dataset.camera = 'full';
+    root.dataset.count = '0';
+  }
   if($('bg')) $('bg').dataset.camera = 'full';
   stage = [];
   stageState = reduceStage(stageState, { cut:true });
@@ -2885,6 +2907,20 @@ function decodeStageImage(url){
   }
   return stageImages.get(url);
 }
+function createStageFallback(id){
+  const [name, icon] = CSS_CHARS[id] || [CHARS[id]?.short || id, ''];
+  const portrait = document.createElement('div');
+  portrait.className = 'stage-css-portrait css-p ' + (CHARS[id]?.css || id);
+  portrait.dataset.char = id;
+  const face = document.createElement('div');
+  face.className = 'face';
+  face.textContent = icon;
+  const label = document.createElement('div');
+  label.className = 'cn';
+  label.textContent = name;
+  portrait.append(face, label);
+  return portrait;
+}
 function bindStagePortrait(el, id, actor, next, instant){
   const img = el.querySelector('img');
   const look = actor.look === 'auto' ? next.look : actor.look;
@@ -2893,7 +2929,7 @@ function bindStagePortrait(el, id, actor, next, instant){
   const fresh = el._stageBinding !== binding;
   if(fresh) resetStageSlot(el);
   if(el.classList.contains('ps-leave')){
-    if(!instant) animateStageSlot(el, actor.seat, true, stageMotionFrame(el));
+    if(!instant) animateStageSlot(el, true, stageMotionFrame(el));
     clearPortraitLeaveTimer(el);
   }
   el._stageBinding = binding;
@@ -2904,6 +2940,7 @@ function bindStagePortrait(el, id, actor, next, instant){
   el.classList.toggle('stage-camera-target', id === next.camera?.target);
   el.classList.toggle('stage-listener', !!next.focusId && id !== next.focusId);
   if(id === 'sylvia' && !sylviaPortraitUnlocked()){
+    el._stageRequest = null;
     el.classList.add('hidden');
     return;
   }
@@ -2929,21 +2966,14 @@ function bindStagePortrait(el, id, actor, next, instant){
       }
     } else {
       img.style.display = 'none';
-      const [name, icon] = CSS_CHARS[id] || [CHARS[id].short || id, ''];
-      const fallback = document.createElement('div');
-      fallback.className = 'stage-css-portrait css-p ' + (CHARS[id].css || id);
-      const face = document.createElement('div');
-      face.className = 'face'; face.textContent = icon;
-      const label = document.createElement('div');
-      label.className = 'cn'; label.textContent = name;
-      fallback.append(face, label);
-      el.appendChild(fallback);
+      el.appendChild(createStageFallback(id));
     }
     img.style.visibility = '';
     el.classList.remove('hidden');
-    refreshStageCamera(el);
+    if(wasHidden) layoutVNPortraits();
+    refreshStageCamera();
     window.BranchingDirector?.syncStageEmotionBadge?.(el, id, actor.emo);
-    if(wasHidden && !instant && !stageInstant()) animateStageSlot(el, actor.seat, true);
+    if(wasHidden && !instant && !stageInstant()) animateStageSlot(el, true);
   };
   if(url && !fresh && img.getAttribute('src') === url){
     reveal(url);
@@ -2958,8 +2988,8 @@ function stageMotionFrame(el){
   const style = getComputedStyle(el);
   return { opacity:style.opacity, translate:style.translate === 'none' ? '0px' : style.translate };
 }
-function animateStageSlot(el, seat, entering, from){
-  const direction = seat === 'left' ? -1 : seat === 'right' ? 1 : 0;
+function animateStageSlot(el, entering, from){
+  const direction = Math.sign(parseFloat(el.style.getPropertyValue('--stage-anchor')) - 50) || 0;
   const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
   const still = { opacity:1, translate:'0px' };
   const edge = { opacity:0, translate:(direction * (entering ? 14 : 12) * scale) + 'px' };
@@ -2968,13 +2998,36 @@ function animateStageSlot(el, seat, entering, from){
     duration:entering ? 200 : 170, easing:entering ? 'cubic-bezier(.22,1,.36,1)' : 'cubic-bezier(.4,0,1,1)', fill:'both'
   });
 }
+function layoutStagePortraits(slotIds){
+  const root = $('portraits');
+  const visible = slotIds.map(id=>$(id)).filter(el=>el?.dataset.char &&
+    !el.classList.contains('hidden') && !el.classList.contains('ps-leave'));
+  root.dataset.count = String(visible.length);
+  visible.forEach((el, i)=>el.style.setProperty('--stage-anchor', STAGE_ANCHORS[visible.length][i] + '%'));
+}
+function layoutVNPortraits(){
+  // Keep the same DOM binding and logical seat as actors slide between display anchors.
+  layoutStagePortraits(PORTRAIT_SLOTS);
+}
+function retireStageSlot(el, onFinish){
+  const from = stageMotionFrame(el);
+  el.classList.add('ps-leave');
+  el._stageRequest = null;
+  const leaving = animateStageSlot(el, false, from);
+  leaving.onfinish = ()=>{
+    if(el._stageMotion !== leaving) return;
+    resetStageSlot(el);
+    onFinish?.();
+  };
+}
 function renderStageDiff(previous, next, force=false){
   const root = $('portraits');
   if(!root) return;
   const switching = stageSurface !== 'vn';
   const cut = switching || previous.sceneInstance !== next.sceneInstance || previous.shotId !== next.shotId;
   const instant = force || stageInstant() || !!next.cgKey || !!stagePause;
-  const camera = next.camera || STAGE_FULL_CAMERA;
+  const camera = next.camera?.target === 'sylvia' && !sylviaPortraitUnlocked()
+    ? STAGE_FULL_CAMERA : next.camera || STAGE_FULL_CAMERA;
   root.dataset.camera = camera.mode;
   const bg = $('bg');
   if(bg){
@@ -2986,28 +3039,20 @@ function renderStageDiff(previous, next, force=false){
     stageCameraResizeObserver.observe(root);
   }
   stageSurface = root.dataset.stageSurface = 'vn';
-  root.classList.toggle('stage-instant', instant);
+  root.classList.toggle('stage-instant', instant || cut);
   if(cut || instant) $('css-portraits').innerHTML = '';
-  if(cut) resetStageSlot($('p-fourth'));
   const bySeat = Object.entries(next.actors).sort(([,a],[,b])=>STAGE_SEATS.indexOf(a.seat)-STAGE_SEATS.indexOf(b.seat));
   stage = bySeat.map(([id,a])=>({ id, emo:a.emo, slot:a.seat, active:id === next.focusId }));
   for(const seat of STAGE_SEATS){
     const el = $('p-' + seat);
     if(!el) continue;
-    el.style.left = STAGE_ANCHORS[seat] + '%';
     const want = bySeat.find(([,a])=>a.seat === seat);
     const bound = el.dataset.char;
     if(cut || instant && bound !== want?.[0]) resetStageSlot(el);
     if(!cut && !instant && bound && bound !== want?.[0] && !el.classList.contains('hidden') && !el.classList.contains('ps-leave')){
-      const from = stageMotionFrame(el);
-      el.classList.add('ps-leave');
-      el._stageRequest = null;
-      const leaving = animateStageSlot(el, seat, false, from);
-      leaving.onfinish = ()=>{
-        if(el._stageMotion !== leaving) return;
-        resetStageSlot(el);
+      retireStageSlot(el, ()=>{
         if(want && stageState === next) bindStagePortrait(el, ...want, next, false);
-      };
+      });
       continue;
     }
     if(el.classList.contains('ps-leave') && bound !== want?.[0]) resetStageSlot(el);
@@ -3027,6 +3072,7 @@ function renderStageDiff(previous, next, force=false){
       el.querySelector('img').animate([{ translate:'0 0' }, { translate:'0 ' + lift + 'px' }, { translate:'0 0' }], 120);
     }
   }
+  layoutVNPortraits();
   refreshStageCamera();
 }
 function commitStage(next, instant){
@@ -3117,69 +3163,81 @@ function attachPortraitFallback(img, el, charId, emotion, active, onMissingAll){
   };
 }
 function layoutRoamPortraits(){
-  // 以 stage 为基准（在场人数决定排布），避免淡出中的立绘仍被计导致错位
-  const N = stage.length;
-  if(N === 0) return;
-  const PRESET = {
-    1: [50],
-    2: [30, 70],
-    3: [20, 50, 80],
-    4: [14, 38, 62, 86],
-  }[N] || Array.from({length:N},()=>50);
-  for(let i=0;i<N;i++){
-    const el = $(PORTRAIT_SLOTS[i]); if(!el) continue;
-    el.style.left = (PRESET[i] ?? 50) + '%';
-  }
+  layoutStagePortraits(stage.map(actor=>'p-' + actor.slot));
 }
 function showRoamPortrait(charId, emotion='normal', slot='center', active=true){
   const emo = emotion || 'normal';
-  const file = (typeof resolvePortrait==='function') ? resolvePortrait(charId, emo) : (PORTRAIT_FILES[charId+'_'+emo]||PORTRAIT_FILES[charId+'_normal']);
-  const el = $(slot==='left'?'p-left':slot==='right'?'p-right':slot==='fourth'?'p-fourth':'p-center');
+  const el = $('p-' + slot);
   if(!el) return;
+  const wasLeaving = el.classList.contains('ps-leave');
+  if(wasLeaving) animateStageSlot(el, true, stageMotionFrame(el));
   clearPortraitLeaveTimer(el);
-  // 记录当前角色，供 CSS 按角色微调立绘表现（如爱丽丝白色系高亮偏亮）
-  el.setAttribute('data-char', charId||'');
   const img = el.querySelector('img');
-  const nm = el.querySelector('.p-name');
-  // 未命名前不显示主角立绘
-  if(charId==='sylvia' && !sylviaPortraitUnlocked()){
+  el.dataset.char = charId;
+  if(charId === 'sylvia' && !sylviaPortraitUnlocked()){
     el.classList.add('hidden');
     return;
   }
-  if(file){
-    attachPortraitFallback(img, el, charId, emo, active, ()=>{
-      el.classList.add('hidden');
-      addCssPortrait(charId, active);
-    });
-    img.src = file;
-    el.setAttribute('data-emo', emo);
-    el.classList.remove('hidden');
-    nm.textContent = (charId==='sylvia' && !flag('named') && !S.alias) ? '？？？' : (CHARS[charId]?.short || charId);
-    el.classList.toggle('active', active); el.classList.toggle('dim', !active);
-    if(typeof BranchingDirector !== 'undefined' && BranchingDirector.syncStageEmotionBadge){
-      BranchingDirector.syncStageEmotionBadge(el, charId, emo);
+  el.dataset.emo = emo;
+  el.classList.remove('hidden', 'ps-enter');
+  el.classList.toggle('active', active);
+  el.classList.toggle('dim', !active);
+  el.querySelector('.p-name').textContent = CHARS[charId]?.short || charId;
+  const file = resolvePortrait(charId, emo);
+  const fallback = ()=>{
+    img.style.display = 'none';
+    const previous = el.querySelector('.stage-css-portrait');
+    if(previous){
+      previous.classList.toggle('dim', !active);
+      return;
     }
-  } else {
-    el.classList.add('hidden'); addCssPortrait(charId, active);
+    const portrait = createStageFallback(charId);
+    portrait.classList.toggle('dim', !active);
+    if(S.freeRoam){
+      portrait.onclick = e=>{
+        e.stopPropagation();
+        if(!S.freeRoam) return;
+        sfx('click');
+        talkTo(charId);
+      };
+    }
+    el.appendChild(portrait);
+  };
+  if(!file){
+    img.onerror = null;
+    fallback();
+  } else if(img.getAttribute('src') !== file || img.style.display === 'none' || !img.onerror){
+    el.querySelector('.stage-css-portrait')?.remove();
+    img.style.display = '';
+    attachPortraitFallback(img, el, charId, emo, active, fallback);
+    if(img.getAttribute('src') !== file) img.src = file;
   }
+  window.BranchingDirector?.syncStageEmotionBadge?.(el, charId, emo);
 }
-function addCssPortrait(charId, active=true){
-  const c = CSS_CHARS[charId] || CSS_CHARS.sylvia;
-  const d = document.createElement('div');
-  d.className = `css-p ${CHARS[charId]?.css||charId}${active?'':' dim'}`;
-  d.setAttribute('data-char', charId||'');
-  d.innerHTML = `<div class="face">${c[1]||''}</div><div class="cn">${c[0]}</div>`;
-  if(S.freeRoam){
-    d.style.pointerEvents = 'auto';
-    d.style.cursor = 'pointer';
-    d.onclick = (e)=>{
-      e.stopPropagation();
-      if(!S.freeRoam) return;
-      sfx('click');
-      talkTo(charId);
-    };
+function renderRoamPortraits(ids, bindClick){
+  // Reuse the survivors' slots in their current left-to-right order.
+  const retained = stage.filter(actor=>ids.includes(actor.id));
+  const occupied = new Set(retained.map(actor=>actor.slot));
+  const free = PORTRAIT_SLOTS.map(id=>id.slice(2)).filter(slot=>!occupied.has(slot));
+  for(const actor of stage){
+    if(occupied.has(actor.slot)) continue;
+    const el = $('p-' + actor.slot);
+    if(el.classList.contains('hidden') || stageInstant()) resetStageSlot(el);
+    else if(!el.classList.contains('ps-leave')){
+      el.style.pointerEvents = 'none';
+      retireStageSlot(el);
+    }
   }
-  $('css-portraits').appendChild(d);
+  const entering = ids.filter(id=>!retained.some(actor=>actor.id === id))
+    .map(id=>({ id, slot:free.shift(), emo:'normal', active:true }));
+  stage = [...retained.map(actor=>({ ...actor, emo:'normal' })), ...entering];
+  for(const actor of stage){
+    const el = $('p-' + actor.slot);
+    if(el.dataset.char !== actor.id) resetStageSlot(el);
+    showRoamPortrait(actor.id, actor.emo, actor.slot, true);
+    bindClick(el, actor.id);
+  }
+  layoutRoamPortraits();
 }
 function setSpeaker(name, charId){
   const sp=$('speaker');
@@ -3631,7 +3689,9 @@ function playLines(lines, done, opts){
     const next = createStageState({
       sceneInstance:'roam-dialog:' + ++stageInstance, bgKey:S.bg, loc:S.loc, mode:'subjective'
     });
-    const actors = keepRoamStage ? stage.slice(0, 3).map(p=>({ ...p, slot:undefined })) : [];
+    const visible = keepRoamStage ? stage.filter(p=>!$('p-' + p.slot).classList.contains('hidden')) : [];
+    const seats = visible.length === 2 ? ['left', 'right'] : STAGE_SEATS;
+    const actors = visible.map((p,i)=>({ ...p, slot:visible.length === 1 ? 'center' : seats[i] }));
     commitStage(reduceStage(next, { enter:actors }), true);
     pendingStage = stageState;
   }
@@ -4010,7 +4070,7 @@ function stagePointHitsOpaquePortrait(clientX, clientY){
     if(clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) continue;
     if(portraitPixelIsOpaque(img, clientX, clientY)) return true;
   }
-  const cssPs = document.querySelectorAll('#css-portraits .css-p');
+  const cssPs = document.querySelectorAll('#portraits > .p-slot:not(.hidden,.ps-leave) > .stage-css-portrait');
   for(const cp of cssPs){
     const rect = cp.getBoundingClientRect();
     if(rect && rect.width && rect.height && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom){
@@ -4643,7 +4703,6 @@ function renderHotspots(){
     stageState = { ...createStageState({ sceneInstance:'roam:' + ++stageInstance, loc:S.loc, bgKey:S.bg }), surface:'roam' };
   }
   stageSurface = 'roam';
-  const slots = ['left','center','right','fourth'];
   const bindRoamPortraitClick = (el, id)=>{
     if(!el) return;
     el.style.pointerEvents = 'auto';
@@ -4664,69 +4723,7 @@ function renderHotspots(){
       talkTo(id);
     };
   };
-  const sameStageOrder = targetPeeps.length > 0
-    && Array.isArray(stage)
-    && stage.length === targetPeeps.length
-    && targetPeeps.every((id, i)=>{
-      if(!stage[i] || stage[i].id !== id) return false;
-      const el = $(PORTRAIT_SLOTS[i]);
-      return !!(el && !el.classList.contains('hidden') && !el.classList.contains('ps-leave') && el.getAttribute('data-char') === id);
-    });
-  if(sameStageOrder){
-    const cssP = $('css-portraits');
-    if(cssP && cssP.childNodes.length) cssP.innerHTML = '';
-    for(let i = targetPeeps.length; i < PORTRAIT_SLOTS.length; i++){
-      const unused = $(PORTRAIT_SLOTS[i]);
-      if(!unused) continue;
-      clearPortraitLeaveTimer(unused);
-      unused.classList.add('hidden');
-      unused.classList.remove('active','dim','ps-enter','ps-leave');
-      unused.style.pointerEvents = '';
-      unused.style.cursor = '';
-      unused.onclick = null;
-      unused.removeAttribute('data-char');
-      unused.removeAttribute('data-emo');
-    }
-    targetPeeps.forEach((id, i)=>{
-      const el = $(PORTRAIT_SLOTS[i]);
-      if(!el) return;
-      clearPortraitLeaveTimer(el);
-      const file = (typeof resolvePortrait==='function') ? resolvePortrait(id, 'normal') : (PORTRAIT_FILES[id+'_normal']);
-      const img = el.querySelector('img');
-      const nm = el.querySelector('.p-name');
-      if(file && img){
-        if(img.getAttribute('src') !== file){
-          attachPortraitFallback(img, el, id, 'normal', true, ()=>{
-            el.classList.add('hidden');
-            addCssPortrait(id, true);
-          });
-          img.src = file;
-        }
-        el.setAttribute('data-char', id);
-        el.setAttribute('data-emo', 'normal');
-        el.classList.remove('hidden','dim','ps-enter','ps-leave');
-        el.classList.add('active');
-        if(nm) nm.textContent = CHARS[id]?.short || id;
-        if(typeof BranchingDirector !== 'undefined' && BranchingDirector.syncStageEmotionBadge){
-          BranchingDirector.syncStageEmotionBadge(el, id, 'normal');
-        }
-      } else {
-        showRoamPortrait(id, 'normal', slots[i] || 'center', true);
-      }
-      bindRoamPortraitClick(el, id);
-    });
-  } else {
-    // stage portraits for NPCs present
-    clearPortraits();
-    targetPeeps.forEach((id,i)=>{
-      const slot = slots[i] || 'center';
-      showRoamPortrait(id, 'normal', slot, true);
-      const el = $(slot==='left'?'p-left':slot==='right'?'p-right':slot==='fourth'?'p-fourth':'p-center');
-      bindRoamPortraitClick(el, id);
-    });
-  }
-  stage = targetPeeps.map((id,i)=>({ id, emo:'normal', slot:slots[i], active:true }));
-  layoutRoamPortraits();
+  renderRoamPortraits(targetPeeps, bindRoamPortraitClick);
   if(!usable.length && !peeps.length){
     show(box,0);
     if(typeof BranchingDirector !== 'undefined' && BranchingDirector.renderVignetteHotspots) BranchingDirector.renderVignetteHotspots();

@@ -1114,10 +1114,6 @@ body:has(#btn-vn-skip.active) #portraits[data-stage-surface="vn"] > .p-slot > :i
     height: clamp(70px, 15dvh, 136px);
     font-size: clamp(28px, 6dvh, 54px);
   }
-
-  body.roam #game-screen #stage #hotspots {
-    z-index: 9;
-  }
 }
 
 /* ===== V3 Snow-Porcelain Editorial Dialogue Sheet (#text-box, z-index: 9) ===== */

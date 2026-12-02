@@ -4119,16 +4119,17 @@ function stagePauseSpec(line, changedPov=false, povId, following){
   const nextCard = hasWait && !following?.if ? following?.card : null;
   const card = line.card || nextCard;
   if(!cut && !hasWait && !card && !changedPov) return null;
+  const chapter = !!card && !cut;
   const isPov = !!cut || changedPov;
   const perspective = CHARS[povId]?.short;
   const holdMs = cut?.holdMs ?? (hasWait ? wait : null);
   return {
+    chapter,
     vol:card?.vol,
     label:cut?.label ?? card?.t ?? card?.title ?? (isPov && perspective ? perspective + '视角' : ''),
     sub:cut?.sub ?? card?.s,
     tone:cut?.tone === 'dark' || (!isPov && !card) ? 'dark' : 'snow',
-    holdMs:isPov ? clamp(Number(holdMs) || 900, 750, 1100)
-      : card ? (holdMs ?? (line.lines ? null : 900)) : holdMs,
+    holdMs:isPov && !chapter ? clamp(Number(holdMs) || 900, 750, 1100) : holdMs,
     clear:!!(cut || changedPov || card)
   };
 }
@@ -4148,8 +4149,8 @@ function cancelStagePause(){
 function beginStagePause(spec, ready, outgoing=true){
   cancelStagePause();
   const card = $('card');
-  const pause = stagePause = { card, phase:'cover', timer:null, motion:null };
-  card.classList.add('stage-pause');
+  const pause = stagePause = { card, chapter:spec.chapter, phase:'cover', timer:null, motion:null };
+  card.classList.toggle('stage-pause', !spec.chapter);
   card.dataset.tone = spec.tone;
   card.dataset.phase = 'cover';
   $('card-vol').textContent = spec.vol || '';
@@ -4157,6 +4158,7 @@ function beginStagePause(spec, ready, outgoing=true){
   $('card-s').textContent = spec.sub || '';
   card.querySelector('.card-tip').hidden = !spec.label;
   show(card, 1);
+  if(spec.chapter) sfx('page');
   const advance = ()=>{
     if(stagePause !== pause || pause.phase !== 'hold') return;
     clearTimeout(pause.timer);
@@ -4172,6 +4174,11 @@ function beginStagePause(spec, ready, outgoing=true){
       return;
     }
     card.dataset.phase = pause.phase = 'covered';
+    if(spec.chapter){
+      sfx('glass_tap', { gain:0.58 });
+      show(card, 0);
+      spawnCardExitVeil();
+    }
     ready();
   };
   const hold = ()=>{
@@ -4186,7 +4193,7 @@ function beginStagePause(spec, ready, outgoing=true){
     card.onclick = advance;
     if(spec.holdMs !== null) pause.timer = setTimeout(advance, spec.holdMs);
   };
-  if(outgoing && typeof card.animate === 'function'){
+  if(!spec.chapter && outgoing && typeof card.animate === 'function'){
     pause.motion = card.animate([{ opacity:0 }, { opacity:1 }], {
       duration:450, easing:'cubic-bezier(.4,0,.2,1)'
     });
@@ -4202,7 +4209,7 @@ function revealStagePause(done){
     cancelStagePause();
     done();
   };
-  if(typeof pause.card.animate === 'function' && !stageInstant()){
+  if(!pause.chapter && typeof pause.card.animate === 'function' && !stageInstant()){
     pause.motion = pause.card.animate([{ opacity:1 }, { opacity:0 }], {
       duration:420, easing:'cubic-bezier(.22,1,.36,1)'
     });
@@ -4735,7 +4742,8 @@ function renderHotspots(){
   const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1440;
   const halfW = vw < 1100 ? 18 : (vw < 1360 ? 16 : 14);
   const placed = [];
-  const hitsPortrait = (x, y) => portraitXs.length > 0 && y >= 19 && portraitXs.some(px => Math.abs(x - px) < halfW);
+  const fullHeightPortraits = window.matchMedia?.('(min-width: 1121px) and (min-height: 640px) and (orientation: landscape)')?.matches;
+  const hitsPortrait = (x, y) => (fullHeightPortraits || y >= 19) && portraitXs.some(px => Math.abs(x - px) < halfW);
   const hitsLocBar = (x, y) => y < 15 && x < 44;
   const hitsPlaced = (x, y) => placed.some(p => Math.abs(p.x - x) < 13 && Math.abs(p.y - y) < 8);
   usable.forEach((ex,i)=>{

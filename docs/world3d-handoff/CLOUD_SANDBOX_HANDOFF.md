@@ -7,6 +7,9 @@
 
 ## 一、核心目标与审美基准（对标《哥特滨水小镇 · 魔女奇谭》参考视频）
 
+> **参考视频已内置入库**：`docs/world3d-handoff/reference_video_gothic_waterfront.mp4`（原片 `Gemini 4 neon 10轮对话生成.mp4` 的云端通用转码版：`1920×1080` H.264 `yuv420p` 24fps + AAC 音频，时长 `02:24`，`39.21 MB`，满足 GitHub `< 50 MB` 规范且不打入 Tauri 桌面安装包）。
+> ⚠️ **严格约束**：在云端沙箱中审看该参考视频（或抽帧截图）时，**严禁在主代理或长周期开发代理中直接 `read_file`**，必须按 [media-observer-ephemeral-subagent.md](./media-observer-ephemeral-subagent.md) 派发一次性短命 `media_observer` 子代理审看并输出纯文本报告后立即终止！
+
 1. **视觉对标要点**：
    - 2.5D HD-2D 横版微俯视 3D 场景 + 2D 像素主角/NPC 精灵（含接地接触影、湿地面倒影、夜景防压黑亮度保底）；
    - 高密度建筑与自然层次（哥特彩绘尖拱窗 + 体积丁达尔光束、玫瑰彩窗、铁艺路灯、石灯笼、石拱桥/木桥、手绘 Alpha 镂空碎叶树冠、交叉野花草丛、自定义 GLSL 动态水面与月光海道）；
@@ -43,6 +46,11 @@ tools/build_world3d_file.mjs      # 重新生成 world-engine.file.min.js 与 sc
 tools/world3d/
 ├── audit_all_45_scenes.mjs       # 全 45 场景语法、ESM 导入、5 阶段、出口、file:// 同步自动化审计
 └── verify_world3d_playwright.py  # 跨平台 Chrome/Chromium 1920x1080 WebGL E2E 回归与截图脚本
+
+docs/world3d-handoff/
+├── CLOUD_SANDBOX_HANDOFF.md              # 本交接文档（进度、架构、门禁命令与精修路线）
+├── media-observer-ephemeral-subagent.md  # 看图/看视频专用短命子代理铁律（云端代理必读）
+└── reference_video_gothic_waterfront.mp4 # 对标参考视频（1920x1080 H.264+AAC，39.21MB，仅限短命观察员读取）
 ```
 
 > **重要工作流提醒**：只要修改了 `js/world3d/*.js` 或 `js/world3d/scenes/<id>.js`，提交前务必执行一次：

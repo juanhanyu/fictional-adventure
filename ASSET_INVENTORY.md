@@ -1,0 +1,264 @@
+# Media & Sprite Asset Inventory (Auto-generated from main)
+
+This lightweight `ai-review` branch excludes heavy binary/media files and minified vendor bundles to stay well below Gemini App's 100 MB / 5,000-file limit and maximize context efficiency.
+
+## `assets/portraits/` (116 files)
+- assets/portraits/aino_normal.webp
+- assets/portraits/aino_serious.webp
+- assets/portraits/aino_shy.webp
+- assets/portraits/aino_smile.webp
+- assets/portraits/ajun_normal.webp
+- assets/portraits/alice_child_normal.webp
+- assets/portraits/alice_child_reassured_wind_practice_smile.webp
+- assets/portraits/alice_child_tentative_first_call_gaze.webp
+- assets/portraits/alice_teenage_hollow_quiet_downcast.webp
+- assets/portraits/alice_teenage_normal.webp
+- assets/portraits/alice_teenage_quiet_steadfast_vow.webp
+- assets/portraits/alice_teenage_silent_grief_tears_glint.webp
+- assets/portraits/alice_teenage_soft_nostalgic_micro_smile.webp
+- assets/portraits/alice_teenage_subtle_averted_glance.webp
+- assets/portraits/alice_young_normal.webp
+- assets/portraits/anna_normal.webp
+- assets/portraits/axu_normal.webp
+- assets/portraits/beatrice_child_normal.webp
+- assets/portraits/beatrice_teenage_brave_held_narrow_smile.webp
+- assets/portraits/beatrice_teenage_firm_protective_resolve.webp
+- assets/portraits/beatrice_teenage_normal.webp
+- assets/portraits/beatrice_teenage_quiet_guilty_downcast.webp
+- assets/portraits/beatrice_teenage_restrained_brimming_tears.webp
+- assets/portraits/beatrice_teenage_warm_proud_gentle_smile.webp
+- assets/portraits/beatrice_young_earnest_household_guard_resolve.webp
+- assets/portraits/beatrice_young_normal.webp
+- assets/portraits/blackmarket_merchant_normal.webp
+- assets/portraits/charlotte_cool_formal_challenge_focus.webp
+- assets/portraits/charlotte_guarded_private_side_glance.webp
+- assets/portraits/charlotte_normal.webp
+- assets/portraits/claude_decisive_escape_focus.webp
+- assets/portraits/claude_normal.webp
+- assets/portraits/claude_tender_farewell_tear_glint.webp
+- assets/portraits/emma_normal.webp
+- assets/portraits/fashen_normal.webp
+- assets/portraits/fengshen_bright_reassuring_rescue_smile.webp
+- assets/portraits/fengshen_normal.webp
+- assets/portraits/fengshen_startled_recognition_soft_gaze.webp
+- assets/portraits/helena_bright_iceflower_delight_smile.webp
+- assets/portraits/helena_normal.webp
+- assets/portraits/helena_soft_sunset_gratitude_smile.webp
+- assets/portraits/hol_normal.webp
+- assets/portraits/huke_normal.webp
+- assets/portraits/jewel_merchant_normal.webp
+- assets/portraits/ji_normal.webp
+- assets/portraits/ji_quiet_proud_gifting_smile.webp
+- assets/portraits/jianshen_normal.webp
+- assets/portraits/jilan_bright_easy_gentle_smile.webp
+- assets/portraits/jilan_gentle_caught_off_guard.webp
+- assets/portraits/jilan_normal.webp
+- assets/portraits/jilan_quiet_parting_moist_eyes.webp
+- assets/portraits/jilan_warm_courteous_welcome_smile.webp
+- assets/portraits/jilan_wistful_quiet_downcast.webp
+- assets/portraits/jiqing_normal.webp
+- assets/portraits/kyle_normal.webp
+- assets/portraits/lein_normal.webp
+- assets/portraits/mage_aurora_normal.webp
+- assets/portraits/magic_teacher.webp
+- assets/portraits/maid_noble.webp
+- assets/portraits/maid_normal.webp
+- assets/portraits/maid_strict.webp
+- assets/portraits/masha_normal.webp
+- assets/portraits/merchant_bakery.webp
+- assets/portraits/merchant_jewel.webp
+- assets/portraits/moshen_normal.webp
+- assets/portraits/noelle_guarded_bookish_side_glance.webp
+- assets/portraits/noelle_normal.webp
+- assets/portraits/noelle_precise_classroom_assessment.webp
+- assets/portraits/peilin_normal.webp
+- assets/portraits/reno_normal.webp
+- assets/portraits/reno_pained_waking_realization.webp
+- assets/portraits/reno_sharp_corridor_intercept_focus.webp
+- assets/portraits/servant_a_normal.webp
+- assets/portraits/shengnu_normal.webp
+- assets/portraits/sophia_normal.webp
+- assets/portraits/sophia_steady_shielding_resolve.webp
+- assets/portraits/sophia_tender_maternal_moist_gaze.webp
+- assets/portraits/sword_instructor.webp
+- assets/portraits/sylvia_child_happy.webp
+- assets/portraits/sylvia_child_normal.webp
+- assets/portraits/sylvia_child_sad.webp
+- assets/portraits/sylvia_child_serious.webp
+- assets/portraits/sylvia_child_smile.webp
+- assets/portraits/sylvia_child_still_mana_sense_focus.webp
+- assets/portraits/sylvia_child_surprised.webp
+- assets/portraits/sylvia_disguise_calm_polite_micro_smile.webp
+- assets/portraits/sylvia_disguise_cold_guarded_alert.webp
+- assets/portraits/sylvia_disguise_normal.webp
+- assets/portraits/sylvia_disguise_suppressed_moist_eyes.webp
+- assets/portraits/sylvia_disguise_tiny_thawed_warm_smile.webp
+- assets/portraits/sylvia_disguise_tired_quiet_mourning.webp
+- assets/portraits/sylvia_teenage_gentle_sisterly_smile.webp
+- assets/portraits/sylvia_teenage_happy.webp
+- assets/portraits/sylvia_teenage_normal.webp
+- assets/portraits/sylvia_teenage_quiet_amused_smile.webp
+- assets/portraits/sylvia_teenage_sad.webp
+- assets/portraits/sylvia_teenage_serious.webp
+- assets/portraits/sylvia_teenage_sleepy.webp
+- assets/portraits/sylvia_teenage_smile.webp
+- assets/portraits/sylvia_teenage_soft_relief_smile.webp
+- assets/portraits/sylvia_teenage_surprised.webp
+- assets/portraits/sylvia_teenage_teary.webp
+- assets/portraits/sylvia_teenage_wink.webp
+- assets/portraits/sylvia_young_happy.webp
+- assets/portraits/sylvia_young_normal.webp
+- assets/portraits/sylvia_young_sad.webp
+- assets/portraits/sylvia_young_serious.webp
+- assets/portraits/sylvia_young_shy.webp
+- assets/portraits/sylvia_young_smile.webp
+- assets/portraits/sylvia_young_surprised.webp
+- assets/portraits/sylvia_young_teary.webp
+- assets/portraits/sylvia_young_wink.webp
+- assets/portraits/teacher_middle.webp
+- assets/portraits/teacher_normal.webp
+- assets/portraits/wanshen_normal.webp
+- assets/portraits/yaoshen_normal.webp
+
+## `assets/cg/` (10 files)
+- assets/cg/beatrice_battle.webp
+- assets/cg/cool_off.webp
+- assets/cg/parents_battle.webp
+- assets/cg/parting.webp
+- assets/cg/reno_battle.webp
+- assets/cg/reno_diji.webp
+- assets/cg/reno_story.webp
+- assets/cg/vol3_ash_snow.webp
+- assets/cg/vol3_ice_canyon_clash.webp
+- assets/cg/vol3_jikan_parting.webp
+
+## `assets/bg/` (39 files)
+- assets/bg/academy_gate_court.webp
+- assets/bg/academy_teaching_cloister.webp
+- assets/bg/auditorium.jpg
+- assets/bg/balcony.jpg
+- assets/bg/beach.jpg
+- assets/bg/border_snowroad.jpg
+- assets/bg/cafeteria.jpg
+- assets/bg/capital_old_belltower_night.webp
+- assets/bg/capital_old_lane_rain_night.webp
+- assets/bg/cellar.jpg
+- assets/bg/chapel.jpg
+- assets/bg/chenglan_guild.jpg
+- assets/bg/classroom.jpg
+- assets/bg/classroom_locust.webp
+- assets/bg/clocktower.jpg
+- assets/bg/crosswalk_accident.jpg
+- assets/bg/dining.jpg
+- assets/bg/dorm.jpg
+- assets/bg/flowerhouse.jpg
+- assets/bg/garden.jpg
+- assets/bg/glow_sheep_hill.jpg
+- assets/bg/hallway.jpg
+- assets/bg/ice_canyon.jpg
+- assets/bg/ice_classroom.jpg
+- assets/bg/jikan.jpg
+- assets/bg/kitchen.jpg
+- assets/bg/library.jpg
+- assets/bg/manor_escape_snow_night.webp
+- assets/bg/manor_hallway_fire_night.webp
+- assets/bg/manor_ownroom_night.webp
+- assets/bg/manor_secret_passage_night.webp
+- assets/bg/memorial.jpg
+- assets/bg/north_forest.jpg
+- assets/bg/northwind_tavern.jpg
+- assets/bg/nursery.jpg
+- assets/bg/ownroom.jpg
+- assets/bg/parlor.jpg
+- assets/bg/study.jpg
+- assets/bg/training.jpg
+
+## `assets/items/` (34 files)
+- assets/items/aino_academy_handkerchief.webp
+- assets/items/aino_frost_shard.webp
+- assets/items/alice_flower_cake.webp
+- assets/items/alice_letter.webp
+- assets/items/belmont_challenge.webp
+- assets/items/belmont_schedule.webp
+- assets/items/blue_vial.webp
+- assets/items/coin_copper.webp
+- assets/items/coin_gold.webp
+- assets/items/coin_silver.webp
+- assets/items/cookie.webp
+- assets/items/cross.webp
+- assets/items/ebony_sword.webp
+- assets/items/eclipse_wand.webp
+- assets/items/frost_cipher.webp
+- assets/items/ice_pebble.webp
+- assets/items/noelle_errata.webp
+- assets/items/noelle_manuscript.webp
+- assets/items/north_saint_staff.webp
+- assets/items/northwind_pass.webp
+- assets/items/peilin_note.webp
+- assets/items/shell_pin.webp
+- assets/items/shop_caramel_cookie.webp
+- assets/items/shop_frost_cedar_sachet.webp
+- assets/items/shop_honey_pancake.webp
+- assets/items/shop_ice_bookmark.webp
+- assets/items/shop_magic_theory_notes.webp
+- assets/items/shop_mint_tea.webp
+- assets/items/shop_osmanthus_cake.webp
+- assets/items/shop_parchment_journal.webp
+- assets/items/shop_polar_lily_dried.webp
+- assets/items/shop_silver_moon_clip.webp
+- assets/items/shop_sword_tassel_oil.webp
+- assets/items/shop_warming_frost_stone.webp
+
+## `Music/` (27 files)
+- Music/Battle & Tension 1.mp3
+- Music/Battle & Tension 2.mp3
+- Music/Battle - Arena Lobby.mp3
+- Music/Battle - Dragon Finale.mp3
+- Music/Battle - Sparring Duel.mp3
+- Music/Battle - Victory March.mp3
+- Music/Battle - Wind God Trial.mp3
+- Music/Cheerful 1.mp3
+- Music/Cheerful 2.mp3
+- Music/Comical_fast-speed.mp3
+- Music/Comical_medium-speed.mp3
+- Music/Emotional 1.mp3
+- Music/Magical Academy 1.mp3
+- Music/Magical Academy 2.mp3
+- Music/Melancholic & Sad 1.mp3
+- Music/Peaceful & Relaxing 1.mp3
+- Music/Peaceful & Relaxing 2.mp3
+- Music/Peaceful 1.mp3
+- Music/Peaceful 2.mp3
+- Music/Romantic.mp3
+- Music/Sacred 1.mp3
+- Music/Sacred 2.mp3
+- Music/Story - Starry Flight.mp3
+- Music/Suspense - Investigation.mp3
+- Music/Title - Main Theme.mp3
+- Music/Travel - Northern Frontier.mp3
+- Music/Upset.mp3
+
+## `js/sprites/` (22 files)
+- js/sprites/abyss_behemoth.js
+- js/sprites/aino.js
+- js/sprites/alice.js
+- js/sprites/beatrice.js
+- js/sprites/charlotte.js
+- js/sprites/corridor_vanguard.js
+- js/sprites/eastwing_commander.js
+- js/sprites/flame_mage.js
+- js/sprites/frost_hound.js
+- js/sprites/jilan.js
+- js/sprites/noelle.js
+- js/sprites/pack_wolf.js
+- js/sprites/reno.js
+- js/sprites/ridge_claw.js
+- js/sprites/rowan.js
+- js/sprites/shadow_jackal.js
+- js/sprites/sylvia_disguise.js
+- js/sprites/sylvia_silver.js
+- js/sprites/sylvia_young.js
+- js/sprites/tundra_brute.js
+- js/sprites/wind_god_avatar.js
+- js/sprites/wolf_alpha.js
+

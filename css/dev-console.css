@@ -1,0 +1,865 @@
+/* =========================================================================
+   《转生千金～到了异世界就要悠闲地生活》
+   门控型 F9 工程调试台样式表 (css/dev-console.css)
+   美学规范：
+     - 雪瓷冰白 (#FAFBFD) × 皇家蓝 (#1658EB) × 冰青 (#7DD3FC) × 淡香槟金 (#C4A46C)
+     - 严格禁圆框套圆框：全组件 border-radius: 0，层级仅用 1px 细线、斜切与留白表达
+     - 严格禁暗黑控制台、禁移动端/竖屏 @media 断点
+     - 层级 z-index: 9500（低于 #indie-tooltip 的 9999，保证 data-indie-tip 始终可见）
+   ========================================================================= */
+
+#dev-console-overlay.dc-overlay {
+  --dc-bg: #fafbfd;
+  --dc-bg-soft: #f2f6fc;
+  --dc-bg-tint: rgba(22, 88, 235, 0.055);
+  --dc-bg-tint-strong: rgba(22, 88, 235, 0.11);
+  --dc-ink: #1a2436;
+  --dc-ink-mid: #3a4b66;
+  --dc-ink-muted: #5a6d8a;
+  --dc-blue: #1658eb;
+  --dc-blue-hi: #2e77f8;
+  --dc-blue-deep: #0e2b78;
+  --dc-cyan: #7dd3fc;
+  --dc-gold: #c4a46c;
+  --dc-gold-deep: #8c6928;
+  --dc-ok: #0e8a64;
+  --dc-warn: #b46a14;
+  --dc-err: #b82946;
+  --dc-line: rgba(22, 88, 235, 0.16);
+  --dc-line-strong: rgba(22, 88, 235, 0.38);
+  --dc-line-soft: rgba(90, 109, 138, 0.16);
+  --dc-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --dc-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: rgba(230, 240, 255, 0.48);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  font-family: var(--dc-sans);
+  color: var(--dc-ink);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease, visibility 0.16s ease;
+}
+
+#dev-console-overlay.dc-overlay.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+#dev-console-overlay.dc-overlay * {
+  box-sizing: border-box;
+  border-radius: 0;
+}
+
+/* ==================== 主体雪瓷切角容器 ==================== */
+.dc-shell {
+  position: relative;
+  width: min(940px, calc(100vw - 48px));
+  height: min(710px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  background-color: var(--dc-bg);
+  background-image:
+    linear-gradient(135deg, var(--dc-blue) 0, var(--dc-blue) 10px, transparent 10.4px),
+    linear-gradient(315deg, rgba(196, 164, 108, 0.82) 0, rgba(196, 164, 108, 0.82) 10px, transparent 10.4px),
+    linear-gradient(168deg, #ffffff 0%, #fafbfd 52%, #f1f7ff 100%);
+  border: 1px solid var(--dc-line-strong);
+  border-top: 2px solid var(--dc-blue);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  box-shadow:
+    0 22px 54px rgba(14, 43, 120, 0.18),
+    0 4px 18px rgba(125, 211, 252, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  transform: translate3d(0, 8px, 0);
+  transition: transform 0.16s ease;
+  overflow: hidden;
+}
+
+#dev-console-overlay.dc-overlay.is-open .dc-shell {
+  transform: translate3d(0, 0, 0);
+}
+
+/* ==================== 顶栏 ==================== */
+.dc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 20px 11px 22px;
+  border-bottom: 1px solid var(--dc-line);
+  background: linear-gradient(90deg, rgba(22, 88, 235, 0.06) 0%, rgba(250, 251, 253, 0.92) 48%, rgba(125, 211, 252, 0.09) 100%);
+  flex-shrink: 0;
+}
+
+.dc-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dc-diamond {
+  width: 10px;
+  height: 10px;
+  background: linear-gradient(135deg, var(--dc-cyan) 0%, var(--dc-blue) 62%, var(--dc-blue-deep) 100%);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+.dc-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dc-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--dc-blue-deep);
+  white-space: nowrap;
+}
+
+.dc-subtitle {
+  font-family: var(--dc-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--dc-ink-muted);
+  white-space: nowrap;
+}
+
+.dc-env-tag {
+  font-family: var(--dc-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--dc-blue);
+  padding: 2px 7px;
+  border-left: 2px solid var(--dc-gold);
+  background: rgba(196, 164, 108, 0.14);
+  white-space: nowrap;
+}
+
+.dc-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ==================== 导航页签（无套框，底部 2px 皇家蓝光条） ==================== */
+.dc-tabs {
+  display: flex;
+  align-items: stretch;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--dc-line);
+  background: rgba(242, 246, 252, 0.72);
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.dc-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--dc-ink-mid);
+  font-family: var(--dc-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.dc-tab:hover {
+  color: var(--dc-blue);
+  background: rgba(22, 88, 235, 0.05);
+}
+
+.dc-tab.is-active {
+  color: var(--dc-blue);
+  border-bottom-color: var(--dc-blue);
+  background: rgba(255, 255, 255, 0.86);
+}
+
+.dc-tab-idx {
+  font-family: var(--dc-mono);
+  font-size: 10.5px;
+  color: var(--dc-gold-deep);
+  font-weight: 600;
+}
+
+.dc-tab.is-active .dc-tab-idx {
+  color: var(--dc-blue);
+}
+
+/* ==================== 内容主体滚动区 ==================== */
+.dc-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 22px 20px;
+}
+
+.dc-panel {
+  display: none;
+}
+
+.dc-panel.is-active {
+  display: block;
+}
+
+/* ==================== 区块划分（1px 细线 + 左侧皇家蓝竖标，零盒套盒） ==================== */
+.dc-section {
+  padding: 0 0 15px;
+  margin-bottom: 15px;
+  border-bottom: 1px solid var(--dc-line);
+}
+
+.dc-section:last-child {
+  margin-bottom: 0;
+  padding-bottom: 4px;
+  border-bottom: none;
+}
+
+.dc-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.dc-sec-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-left: 9px;
+  border-left: 2.5px solid var(--dc-blue);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--dc-blue-deep);
+}
+
+.dc-sec-meta {
+  font-family: var(--dc-mono);
+  font-size: 11px;
+  color: var(--dc-ink-muted);
+}
+
+/* ==================== 键值栅格（无外框，仅 1px 细分隔线与浅冰底） ==================== */
+.dc-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--dc-line-soft);
+  border-left: 1px solid var(--dc-line-soft);
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.dc-kv-grid.dc-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dc-kv-grid.dc-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dc-kv {
+  padding: 8px 11px;
+  border-right: 1px solid var(--dc-line-soft);
+  border-bottom: 1px solid var(--dc-line-soft);
+  min-width: 0;
+}
+
+.dc-kv-label {
+  font-size: 11px;
+  color: var(--dc-ink-muted);
+  letter-spacing: 0.04em;
+  margin-bottom: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dc-kv-val {
+  font-family: var(--dc-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dc-ink);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.dc-kv-val.is-accent {
+  color: var(--dc-blue);
+}
+
+.dc-kv-val.is-gold {
+  color: var(--dc-gold-deep);
+}
+
+.dc-kv-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--dc-ink-muted);
+  word-break: break-word;
+}
+
+/* ==================== 生命/魔力/体力细轨 ==================== */
+.dc-vitals-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 10px;
+}
+
+.dc-vital-item {
+  padding: 7px 10px;
+  background: var(--dc-bg-soft);
+  border-left: 2px solid var(--dc-blue);
+}
+
+.dc-vital-item.is-hp {
+  border-left-color: #0e8a64;
+}
+
+.dc-vital-item.is-mp {
+  border-left-color: var(--dc-blue);
+}
+
+.dc-vital-item.is-st {
+  border-left-color: var(--dc-gold);
+}
+
+.dc-vital-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.dc-vital-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dc-ink-mid);
+}
+
+.dc-vital-num {
+  font-family: var(--dc-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dc-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-bar-track {
+  position: relative;
+  height: 4px;
+  width: 100%;
+  background: rgba(22, 88, 235, 0.12);
+  overflow: hidden;
+}
+
+.dc-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--dc-cyan) 0%, var(--dc-blue) 100%);
+  transition: width 0.2s ease;
+}
+
+.dc-vital-item.is-hp .dc-bar-fill {
+  background: linear-gradient(90deg, #5eead4 0%, #0e8a64 100%);
+}
+
+.dc-vital-item.is-st .dc-bar-fill {
+  background: linear-gradient(90deg, #efe0be 0%, #c4a46c 100%);
+}
+
+/* ==================== 5 轴羁绊双向光轨 ==================== */
+.dc-axes-list {
+  border-top: 1px solid var(--dc-line-soft);
+}
+
+.dc-axis-row {
+  display: grid;
+  grid-template-columns: 78px 118px 1fr 118px 92px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--dc-line-soft);
+  font-size: 12px;
+}
+
+.dc-axis-row:nth-child(even) {
+  background: rgba(242, 246, 252, 0.56);
+}
+
+.dc-axis-char {
+  font-weight: 700;
+  color: var(--dc-blue-deep);
+  white-space: nowrap;
+}
+
+.dc-axis-pole {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--dc-ink-mid);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.dc-axis-pole.is-right {
+  flex-direction: row-reverse;
+}
+
+.dc-axis-val {
+  font-family: var(--dc-mono);
+  font-weight: 700;
+  color: var(--dc-blue);
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-axis-track {
+  position: relative;
+  height: 6px;
+  background: linear-gradient(90deg, rgba(125, 211, 252, 0.42) 0%, rgba(22, 88, 235, 0.12) 50%, rgba(196, 164, 108, 0.42) 100%);
+}
+
+.dc-axis-mid {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 1px;
+  background: rgba(26, 36, 54, 0.28);
+}
+
+.dc-axis-marker {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  background: var(--dc-blue);
+  border: 1px solid #ffffff;
+  transform: translate(-50%, -50%) rotate(45deg);
+  transition: left 0.18s ease;
+}
+
+.dc-axis-dom {
+  text-align: right;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dc-gold-deep);
+  white-space: nowrap;
+}
+
+.dc-causal-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-top: 8px;
+  font-size: 11.5px;
+  color: var(--dc-ink-mid);
+}
+
+.dc-causal-foot strong {
+  font-family: var(--dc-mono);
+  color: var(--dc-blue-deep);
+}
+
+/* ==================== 舞台角色与列表条 ==================== */
+.dc-actor-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dc-actor-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  background: var(--dc-bg-soft);
+  border-left: 2px solid var(--dc-blue);
+  font-size: 12px;
+  color: var(--dc-ink);
+}
+
+.dc-actor-item.is-focus {
+  background: rgba(22, 88, 235, 0.1);
+  border-left-color: var(--dc-gold);
+}
+
+.dc-actor-id {
+  font-family: var(--dc-mono);
+  font-size: 11px;
+  color: var(--dc-ink-muted);
+}
+
+.dc-actor-seat {
+  font-family: var(--dc-mono);
+  font-size: 10.5px;
+  color: var(--dc-blue);
+  padding: 1px 4px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.dc-actor-emo {
+  font-size: 11px;
+  color: var(--dc-gold-deep);
+}
+
+/* ==================== 工具栏 / 表单控件 / 冰晶切角按钮 ==================== */
+.dc-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dc-select {
+  flex: 1 1 320px;
+  min-width: 240px;
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--dc-line-strong);
+  background-color: #ffffff;
+  background-image: linear-gradient(45deg, transparent 50%, var(--dc-blue) 50%),
+    linear-gradient(135deg, var(--dc-blue) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 13px, calc(100% - 9px) 13px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  color: var(--dc-ink);
+  font-family: var(--dc-sans);
+  font-size: 12.5px;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.dc-select:hover {
+  border-color: var(--dc-blue);
+}
+
+.dc-select:focus-visible {
+  outline: 1.5px solid var(--dc-blue);
+  outline-offset: 0;
+}
+
+.dc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px;
+  border: 1px solid var(--dc-line-strong);
+  background: linear-gradient(180deg, #ffffff 0%, #f2f7ff 100%);
+  color: var(--dc-blue-deep);
+  font-family: var(--dc-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.dc-btn:hover:not(:disabled) {
+  border-color: var(--dc-blue);
+  background: linear-gradient(180deg, #f8fbff 0%, #e4f0ff 100%);
+  color: var(--dc-blue);
+}
+
+.dc-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dc-btn.is-primary {
+  border-color: var(--dc-blue);
+  background: linear-gradient(160deg, var(--dc-blue-hi) 0%, var(--dc-blue) 56%, var(--dc-blue-deep) 100%);
+  color: #ffffff;
+}
+
+.dc-btn.is-primary:hover:not(:disabled) {
+  background: linear-gradient(160deg, #3c84ff 0%, #1d63f5 56%, #133899 100%);
+  color: #ffffff;
+}
+
+.dc-btn.is-active {
+  border-color: var(--dc-blue);
+  background: rgba(22, 88, 235, 0.12);
+  color: var(--dc-blue);
+}
+
+.dc-btn.is-ghost {
+  height: 28px;
+  padding: 0 10px;
+  border-color: var(--dc-line);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--dc-ink-mid);
+}
+
+.dc-btn.is-ghost:hover:not(:disabled) {
+  color: var(--dc-blue);
+  border-color: var(--dc-blue);
+}
+
+.dc-btn.is-close {
+  height: 28px;
+  padding: 0 11px;
+  border-color: rgba(184, 41, 70, 0.34);
+  color: var(--dc-err);
+  background: rgba(255, 255, 255, 0.86);
+}
+
+.dc-btn.is-close:hover {
+  border-color: var(--dc-err);
+  background: rgba(184, 41, 70, 0.08);
+  color: var(--dc-err);
+}
+
+/* ==================== 诊断数据表格 ==================== */
+.dc-table-wrap {
+  max-height: 210px;
+  overflow-y: auto;
+  border-top: 1px solid var(--dc-line);
+  border-bottom: 1px solid var(--dc-line);
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.dc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.dc-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 9px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--dc-blue-deep);
+  background: #edf4ff;
+  border-bottom: 1px solid var(--dc-line);
+  white-space: nowrap;
+}
+
+.dc-table td {
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--dc-line-soft);
+  color: var(--dc-ink);
+  vertical-align: middle;
+}
+
+.dc-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.dc-table tbody tr:hover td {
+  background: rgba(22, 88, 235, 0.045);
+}
+
+.dc-table tbody tr.is-top-layer td {
+  background: rgba(22, 88, 235, 0.09);
+  font-weight: 600;
+}
+
+.dc-mono {
+  font-family: var(--dc-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-num {
+  text-align: right;
+  font-family: var(--dc-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================== 状态徽标（无圆框，纯左饰线色条） ==================== */
+.dc-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  font-family: var(--dc-mono);
+  font-size: 11px;
+  font-weight: 600;
+  border-left: 2px solid var(--dc-blue);
+  background: var(--dc-bg-tint);
+  color: var(--dc-blue-deep);
+}
+
+.dc-status.is-ok {
+  border-left-color: var(--dc-ok);
+  background: rgba(14, 138, 100, 0.09);
+  color: var(--dc-ok);
+}
+
+.dc-status.is-warn {
+  border-left-color: var(--dc-warn);
+  background: rgba(180, 106, 20, 0.1);
+  color: var(--dc-warn);
+}
+
+.dc-status.is-muted {
+  border-left-color: var(--dc-ink-muted);
+  background: rgba(90, 109, 138, 0.09);
+  color: var(--dc-ink-muted);
+}
+
+/* ==================== 雪瓷浅冰代码预览块（严禁暗黑底） ==================== */
+.dc-pre-details {
+  margin-top: 8px;
+}
+
+.dc-pre-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dc-blue);
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.dc-pre-summary:hover {
+  color: var(--dc-blue-deep);
+}
+
+.dc-pre {
+  margin: 6px 0 0;
+  padding: 9px 11px;
+  max-height: 150px;
+  overflow: auto;
+  background: #f4f8ff;
+  border-left: 2px solid var(--dc-blue);
+  border-top: 1px solid var(--dc-line-soft);
+  border-bottom: 1px solid var(--dc-line-soft);
+  color: #162447;
+  font-family: var(--dc-mono);
+  font-size: 11px;
+  line-height: 1.48;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ==================== 骨骼标签流 & 提示文本 ==================== */
+.dc-sprite-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.dc-sprite-tag {
+  font-family: var(--dc-mono);
+  font-size: 11px;
+  padding: 2px 7px;
+  background: var(--dc-bg-soft);
+  border-left: 2px solid var(--dc-cyan);
+  color: var(--dc-ink-mid);
+}
+
+.dc-sprite-tag.is-loaded {
+  border-left-color: var(--dc-ok);
+  color: var(--dc-ink);
+}
+
+.dc-sprite-tag.is-failed {
+  border-left-color: var(--dc-err);
+  color: var(--dc-err);
+}
+
+.dc-empty {
+  padding: 9px 11px;
+  font-size: 12px;
+  color: var(--dc-ink-muted);
+  background: rgba(242, 246, 252, 0.72);
+  border-left: 2px solid var(--dc-line-strong);
+}
+
+.dc-progress-wrap {
+  margin-top: 8px;
+}
+
+.dc-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--dc-ink-mid);
+  margin-bottom: 4px;
+}
+
+/* ==================== 底部状态条 ==================== */
+.dc-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--dc-line);
+  background: rgba(242, 246, 252, 0.86);
+  font-size: 11.5px;
+  color: var(--dc-ink-muted);
+  flex-shrink: 0;
+}
+
+.dc-foot-msg {
+  color: var(--dc-blue-deep);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dc-foot-kbd {
+  font-family: var(--dc-mono);
+  font-size: 11px;
+  color: var(--dc-ink-muted);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #dev-console-overlay.dc-overlay,
+  .dc-shell,
+  .dc-tab,
+  .dc-btn,
+  .dc-bar-fill,
+  .dc-axis-marker {
+    transition: none;
+  }
+}

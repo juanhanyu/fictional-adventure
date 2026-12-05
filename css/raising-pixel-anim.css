@@ -1,0 +1,133 @@
+/* Present the 320 × 180 scene at the integer scale computed by the player. */
+.raising-anim-overlay {
+  --scene-width: 320px;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  container: raising-vignette / size;
+  overflow: auto;
+  box-sizing: border-box;
+  background: rgb(48 72 105 / 36%);
+  color: #233b59;
+  color-scheme: light;
+  font-family: "Source Sans 3", "Microsoft YaHei UI", sans-serif;
+  line-height: 1.4;
+  text-align: left;
+  user-select: none;
+}
+
+.raising-anim-card {
+  box-sizing: content-box;
+  flex: none;
+  width: var(--scene-width);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #a0c2d8;
+  border-top: 3px solid #1658eb;
+  border-radius: 0;
+  background: #fbfdff;
+  box-shadow: 0 14px 44px rgb(34 65 104 / 22%);
+}
+
+.raising-anim-heading, .raising-anim-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+}
+
+.raising-anim-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #243e62;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.raising-anim-name::before {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: #1658eb;
+  content: "";
+}
+
+.raising-anim-tier { color: #586b80; font-size: 12px; }
+.raising-anim-canvas {
+  display: block;
+  width: var(--scene-width);
+  height: auto;
+  max-width: none;
+  aspect-ratio: 16 / 9;
+  image-rendering: pixelated;
+}
+
+.raising-anim-footer {
+  min-height: 32px;
+  border-top: 1px solid #c5d9e1;
+  background: #fff;
+}
+
+.raising-anim-gains {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 15px;
+  align-items: center;
+  color: #1b4c92;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.raising-anim-gain {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+  animation: raising-gain-rise 190ms ease-out var(--gain-delay) both;
+}
+
+.raising-anim-gain-label { color: #536982; font-size: 12px; }
+.raising-anim-gain-value {
+  color: #174b9d;
+  font-family: "Source Sans 3", "Segoe UI", sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+@keyframes raising-gain-rise {
+  from { opacity: 0; transform: translateY(6px) scale(.96); }
+  68% { opacity: 1; transform: translateY(-1px) scale(1.04); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.raising-anim-skip {
+  flex: none;
+  align-self: center;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 0;
+  background: #eaf2fc;
+  color: #214c96;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.raising-anim-skip:hover { background: #dce9ff; }
+.raising-anim-skip:focus-visible { outline: 2px solid #1658eb; outline-offset: 2px; }
+
+@container raising-vignette (max-width: 665px) or (max-height: 480px) {
+  .raising-anim-heading, .raising-anim-footer { padding: 5px 7px; }
+  .raising-anim-gains { justify-content: start; gap: 3px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .raising-anim-gain { animation: none; }
+}

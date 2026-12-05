@@ -1,0 +1,82 @@
+/* =========================================================================
+   《转生千金》· 技能释放提示（朴素像素画字，参考八方旅人）
+   文件：css/combat-cast-cinematic.css
+   配套：js/combat-cast-cinematic.js（window.CombatCastCinematic）
+   - 技能名为「像素画字」：JS 先小尺寸栅格化、去抗锯齿，再逐像素描边 / 三段色阶 / 投影，
+     此处仅负责整数倍无平滑放大与淡入淡出；不是像素字体
+   - 一律显示在施法者头顶，每帧随投影跟随（推镜时也贴住角色）
+   - 无压暗、无横条、无黑边、无光晕
+   - 挂载在 .cb-arena-field 内，z-index 20：高于 3D 画布 / VFX 画布，低于 #cb-callout-layer(25)
+   ========================================================================= */
+
+.cb-cast-cine {
+  --cc-bx: 50%;
+  --cc-by: 40%;
+  --cc-in: 140ms;
+  --cc-out: 220ms;
+
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+  contain: layout paint style;
+  user-select: none;
+  -webkit-user-select: none;
+  visibility: hidden;
+}
+
+.cb-cast-cine[data-active="1"] {
+  visibility: visible;
+}
+
+/* 头顶画字：以 (--cc-bx, --cc-by) 为底边中点 */
+.cb-cast-cine .cc-px-tag {
+  position: absolute;
+  left: var(--cc-bx);
+  top: var(--cc-by);
+  transform: translate(-50%, -100%);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.cb-cast-cine .cc-px-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.cb-cast-cine .cc-px-canvas canvas {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.cb-cast-cine.is-in .cc-px-tag {
+  animation: ccPxIn var(--cc-in) steps(4, end) both;
+}
+
+.cb-cast-cine.is-out .cc-px-tag {
+  opacity: 1;
+  animation: ccPxOut var(--cc-out) steps(3, end) both;
+}
+
+@keyframes ccPxIn {
+  from { opacity: 0; transform: translate(-50%, calc(-100% + 6px)); }
+  to   { opacity: 1; transform: translate(-50%, -100%); }
+}
+
+@keyframes ccPxOut {
+  from { opacity: 1; transform: translate(-50%, -100%); }
+  to   { opacity: 0; transform: translate(-50%, calc(-100% - 4px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-cast-cine.is-in .cc-px-tag,
+  .cb-cast-cine.is-out .cc-px-tag {
+    animation-duration: 1ms;
+  }
+}

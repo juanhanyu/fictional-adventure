@@ -1,0 +1,145 @@
+name: Sync AI Review Light Snapshot (ai-review)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "sync-ai-review"
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    name: Build & Push Lightweight Pure-Code Snapshot
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main (with recent history for diff summary)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 20
+
+      - name: Assemble lightweight pure-code snapshot for Gemini App
+        run: |
+          set -euo pipefail
+          SNAP_DIR="$(mktemp -d)"
+          echo "SNAP_DIR=$SNAP_DIR" >> "$GITHUB_ENV"
+
+          # Copy clean source code, styles, novel canon, and specs only (zero media/vendor/minified bloat)
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='Music/' \
+            --exclude='assets/' \
+            --exclude='references/' \
+            --exclude='node_modules/' \
+            --exclude='preview/' \
+            --exclude='desktop/dist/' \
+            --exclude='desktop/src-tauri/target/' \
+            --exclude='desktop/src-tauri/icons/' \
+            --exclude='js/vendor/' \
+            --exclude='js/sprites/' \
+            --exclude='tools/voice/translated_batches/' \
+            --exclude='tools/voice/script_jp_master.json' \
+            --exclude='tools/voice/retake_v2_plan.json' \
+            --exclude='tools/ui_references/' \
+            --exclude='*.min.js' \
+            --exclude='*.min.css' \
+            --exclude='*.png' \
+            --exclude='*.jpg' \
+            --exclude='*.jpeg' \
+            --exclude='*.webp' \
+            --exclude='*.gif' \
+            --exclude='*.ico' \
+            --exclude='*.mp3' \
+            --exclude='*.wav' \
+            --exclude='*.ogg' \
+            --exclude='*.mp4' \
+            --exclude='*.zip' \
+            --exclude='*.exe' \
+            --exclude='*.msi' \
+            --exclude='*.ttf' \
+            --exclude='*.woff' \
+            --exclude='*.woff2' \
+            --exclude='*.pdf' \
+            --exclude='*.log' \
+            --exclude='*.bak' \
+            --exclude='__pycache__/' \
+            --exclude='*.pyc' \
+            ./ "$SNAP_DIR/"
+
+          # Remove empty directories left after exclusions
+          find "$SNAP_DIR" -type d -empty -delete
+
+          # Generate ASSET_INVENTORY.md so Gemini App knows every real media asset without downloading binaries
+          {
+            echo "# Media & Sprite Asset Inventory (Auto-generated from main)"
+            echo ""
+            echo "This lightweight \`ai-review\` branch excludes heavy binary/media files and minified vendor bundles to stay well below Gemini App's 100 MB / 5,000-file limit and maximize context efficiency."
+            echo ""
+            for dir in assets/portraits assets/cg assets/bg assets/items assets/ui Music js/sprites; do
+              if [ -d "$dir" ]; then
+                count=$(find "$dir" -type f | wc -l)
+                echo "## \`$dir/\` ($count files)"
+                find "$dir" -type f | sort | sed 's/^/- /'
+                echo ""
+              fi
+            done
+          } > "$SNAP_DIR/ASSET_INVENTORY.md"
+
+          # Generate AI_REVIEW_SNAPSHOT.md with latest commit info, recent history, and latest code diff
+          HEAD_SHA=$(git rev-parse --short HEAD)
+          HEAD_MSG=$(git log -1 --pretty=%s)
+          HEAD_DATE=$(git log -1 --pretty=%ci)
+          {
+            echo "# AI Review Snapshot (\`main @ $HEAD_SHA\`)"
+            echo ""
+            echo "- **Source Branch**: \`main\` (\`$HEAD_SHA\`)"
+            echo "- **Latest Commit**: $HEAD_MSG"
+            echo "- **Commit Time**: $HEAD_DATE"
+            echo ""
+            echo "## Recent 15 Commits"
+            echo '```text'
+            git log -n 15 --oneline
+            echo '```'
+            echo ""
+            echo "## Latest Commit Stat"
+            echo '```text'
+            git show --stat --format="" HEAD
+            echo '```'
+            echo ""
+            echo "## Latest Code Diff (Text Files, Capped at 160 KB)"
+            echo '```diff'
+            git diff HEAD~1 HEAD -- . ':(exclude)assets/*' ':(exclude)Music/*' ':(exclude)*.webp' ':(exclude)*.png' ':(exclude)*.jpg' ':(exclude)*.min.js' | head -c 163840 || true
+            echo ""
+            echo '```'
+          } > "$SNAP_DIR/AI_REVIEW_SNAPSHOT.md"
+
+          # Report snapshot stats & enforce < 50 MB safety cap
+          FILE_COUNT=$(find "$SNAP_DIR" -type f | wc -l)
+          TOTAL_MB=$(du -sm "$SNAP_DIR" | awk '{print $1}')
+          echo "Snapshot ready: ${FILE_COUNT} files, ${TOTAL_MB} MB"
+          du -sh "$SNAP_DIR"
+          if [ "$TOTAL_MB" -ge 50 ]; then
+            echo "ERROR: ai-review snapshot (${TOTAL_MB} MB) exceeded 50 MB guard" >&2
+            exit 1
+          fi
+
+      - name: Force-push single-commit orphan branch ai-review
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA=$(git rev-parse --short HEAD)
+          cd "$SNAP_DIR"
+          git init -b ai-review
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(ai-review): sync lightweight pure-code snapshot from main@${HEAD_SHA}"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ai-review:refs/heads/ai-review

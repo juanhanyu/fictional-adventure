@@ -168,6 +168,9 @@
     modalObserver: null,
     fieldObserver: null,
     fieldObservedEl: null,
+    keyRouterRef: null,
+    keyRouterUnregister: null,
+    fallbackKeyBound: false,
     rafId: 0,
     dissolveTimer: 0,
     timingRestoreTimer: 0,
@@ -3598,6 +3601,9 @@
     }
     uiState.syncing = true;
     try {
+      if (uiState.mounted && !uiState.keyRouterUnregister) {
+        attachKeyInput();
+      }
       const bs = getBattleScreen();
       if (!bs) return;
 
@@ -4000,49 +4006,136 @@
     }
   }
 
-  function onKeyDown(ev) {
-    if (typeof window !== 'undefined' && window.CombatTimingRing && typeof window.CombatTimingRing.isActive === 'function' && window.CombatTimingRing.isActive()) return;
-    if (global.CombatTimingRing && typeof global.CombatTimingRing.isActive === 'function' && global.CombatTimingRing.isActive()) return;
-    if (isAsyncPhaseActive() || uiState.castDissolving) return;
-    if (!isActive() || shouldHardDissolve()) return;
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  function getInputRouter() {
+    if (typeof window !== 'undefined' && window.InputRouter) return window.InputRouter;
+    if (global && global.InputRouter) return global.InputRouter;
+    return null;
+  }
+
+  function isStage3DEntryBlocking() {
+    try {
+      const entry = (typeof window !== 'undefined' && window.CombatStage3DEntry) || global.CombatStage3DEntry;
+      return !!(entry && typeof entry.isBlockingInput === 'function' && entry.isBlockingInput());
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isTimingRingBlocked() {
+    try {
+      if (typeof window !== 'undefined' && window.CombatTimingRing && typeof window.CombatTimingRing.isActive === 'function' && window.CombatTimingRing.isActive()) {
+        return true;
+      }
+    } catch (e) {}
+    try {
+      if (global.CombatTimingRing && typeof global.CombatTimingRing.isActive === 'function' && global.CombatTimingRing.isActive()) {
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function isPrismKeyActive() {
+    if (!uiState.mounted) return false;
+    if (isStage3DEntryBlocking()) return false;
+    if (isTimingRingBlocked()) return false;
+    if (isAsyncPhaseActive() || uiState.castDissolving) return false;
+    if (!isActive() || shouldHardDissolve()) return false;
+    return true;
+  }
+
+  function consumeKeyEvent(ev, ctx) {
+    if (ctx && typeof ctx.consume === 'function') {
+      ctx.consume({ preventDefault: true });
+    } else if (ev) {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+    }
+  }
+
+  function detachFallbackKeyListener() {
+    if (uiState.fallbackKeyBound && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('keydown', onKeyDown, true);
+    }
+    uiState.fallbackKeyBound = false;
+  }
+
+  function attachKeyInput() {
+    if (!uiState.mounted) return;
+    const router = getInputRouter();
+    if (router && typeof router.register === 'function') {
+      if (uiState.keyRouterRef === router && typeof uiState.keyRouterUnregister === 'function') {
+        return;
+      }
+      if (typeof uiState.keyRouterUnregister === 'function') {
+        try { uiState.keyRouterUnregister(); } catch (e) {}
+        uiState.keyRouterUnregister = null;
+      }
+      detachFallbackKeyListener();
+      const priority = (router.PRIORITY && typeof router.PRIORITY.COMBAT_PRISM === 'number')
+        ? router.PRIORITY.COMBAT_PRISM
+        : 60;
+      uiState.keyRouterUnregister = router.register('combat-prism-ui', {
+        priority,
+        allowEditable: false,
+        isActive: isPrismKeyActive,
+        handler: onKeyDown,
+      });
+      uiState.keyRouterRef = router;
+      return;
+    }
+    if (!uiState.fallbackKeyBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('keydown', onKeyDown, true);
+      uiState.fallbackKeyBound = true;
+    }
+  }
+
+  function detachKeyInput() {
+    if (typeof uiState.keyRouterUnregister === 'function') {
+      try { uiState.keyRouterUnregister(); } catch (e) {}
+    }
+    uiState.keyRouterUnregister = null;
+    uiState.keyRouterRef = null;
+    detachFallbackKeyListener();
+  }
+
+  function onKeyDown(ev, ctx) {
+    if (!isPrismKeyActive()) return false;
+    if (!ev || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
     const tgt = ev.target;
-    if (tgt && tgt.closest && tgt.closest('input, textarea, select')) return;
+    if (tgt && ((tgt.closest && tgt.closest('input, textarea, select')) || tgt.isContentEditable)) return false;
 
     const k = String(ev.key || '').toLowerCase();
     if (ev.repeat) {
       if (PRISM_COMBAT_HOTKEYS.has(k)) {
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
+        consumeKeyEvent(ev, ctx);
+        return true;
       }
-      return;
+      return false;
     }
 
     if (k === 'escape') {
       if (uiState.logExpanded) {
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
+        consumeKeyEvent(ev, ctx);
         toggleLogDrawer();
-        return;
+        return true;
       }
       if (uiState.menuMode !== 'root') {
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
+        consumeKeyEvent(ev, ctx);
         closeCascade();
-        return;
+        return true;
       }
-      return;
+      return false;
     }
 
 
     if (k === 'w') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
+      consumeKeyEvent(ev, ctx);
       cancelDissolve();
       if (uiState.collapsed) {
         uiState.collapsed = false;
         openSkills();
-        return;
+        return true;
       }
       if (uiState.menuMode === 'skills') {
         if (uiState.lastSkillCastAt && (Date.now() - uiState.lastSkillCastAt) < 1200) {
@@ -4055,54 +4148,54 @@
       } else {
         openSkills();
       }
-      return;
+      return true;
     }
 
     if (k === 'e') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
+      consumeKeyEvent(ev, ctx);
       cancelDissolve();
       cycleAmp(ev.shiftKey ? -1 : 1);
-      return;
+      return true;
     }
 
     if (k === 'a') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
+      consumeKeyEvent(ev, ctx);
       cancelDissolve();
       if (uiState.collapsed) {
         uiState.collapsed = false;
         openItems();
-        return;
+        return true;
       }
       if (uiState.menuMode === 'items') closeCascade();
       else openItems();
-      return;
+      return true;
     }
 
     if (k === 'd' || k === 'x') {
       const realEnd = document.getElementById('cb-btn-endturn');
       if (realEnd && !realEnd.disabled) {
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
+        consumeKeyEvent(ev, ctx);
         if (uiState.collapsed) {
           uiState.collapsed = false;
         }
         triggerEndTurnAction();
+        return true;
       }
-      return;
+      return false;
     }
 
     if (ev.key >= '1' && ev.key <= '9' && uiState.menuMode !== 'root' && !uiState.collapsed) {
       const idx = Number(ev.key) - 1;
       const item = uiState.currentItems[idx];
       if (item && !item.disabled && !item.isPlaceholder) {
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
+        consumeKeyEvent(ev, ctx);
         cancelDissolve();
         triggerSourceButton(item);
+        return true;
       }
     }
+
+    return false;
   }
 
   function onContextMenu(ev) {
@@ -4219,7 +4312,7 @@
     window.addEventListener('combat:timingstart', onCombatTimingChange);
     window.addEventListener('combat:timingend', onCombatTimingChange);
     window.addEventListener('combat:timingchange', onCombatTimingChange);
-    window.addEventListener('keydown', onKeyDown, true);
+    attachKeyInput();
     window.addEventListener('contextmenu', onContextMenu);
     window.addEventListener('resize', scheduleSync);
     sync();
@@ -4264,7 +4357,7 @@
     window.removeEventListener('combat:timingstart', onCombatTimingChange);
     window.removeEventListener('combat:timingend', onCombatTimingChange);
     window.removeEventListener('combat:timingchange', onCombatTimingChange);
-    window.removeEventListener('keydown', onKeyDown, true);
+    detachKeyInput();
     window.removeEventListener('contextmenu', onContextMenu);
     window.removeEventListener('resize', scheduleSync);
     if (uiState.rigEl && uiState.rigEl.parentNode) {

@@ -307,6 +307,16 @@
   }
 
   /* ---------- 3. 持久化与内部状态 ---------- */
+  function getStorageAdapter() {
+    if (root && root.StorageAdapter && typeof root.StorageAdapter.getSettings === 'function' && typeof root.StorageAdapter.patchSettings === 'function') {
+      return root.StorageAdapter;
+    }
+    if (typeof window !== 'undefined' && window.StorageAdapter && typeof window.StorageAdapter.getSettings === 'function' && typeof window.StorageAdapter.patchSettings === 'function') {
+      return window.StorageAdapter;
+    }
+    return null;
+  }
+
   function clamp01(v, fallback) {
     var n = Number(v);
     if (!Number.isFinite(n)) return fallback;
@@ -326,6 +336,15 @@
   }
 
   function readInitialVolume() {
+    var sa = getStorageAdapter();
+    if (sa) {
+      try {
+        var unified = sa.getSettings();
+        if (unified && Number.isFinite(Number(unified.voiceVol))) {
+          return clamp01(unified.voiceVol, DEFAULT_VOL);
+        }
+      } catch (e) {}
+    }
     try {
       var raw = localStorage.getItem(STORAGE_KEYS.VOL);
       if (raw !== null && raw !== undefined && raw !== '') {
@@ -341,6 +360,15 @@
   }
 
   function readInitialEnabled() {
+    var sa = getStorageAdapter();
+    if (sa) {
+      try {
+        var unified = sa.getSettings();
+        if (unified && typeof unified.voiceEnabled === 'boolean') {
+          return unified.voiceEnabled;
+        }
+      } catch (e) {}
+    }
     try {
       var raw = localStorage.getItem(STORAGE_KEYS.ENABLED);
       if (raw !== null && raw !== undefined && raw !== '') {
@@ -354,10 +382,43 @@
     return true;
   }
 
+  function readInitialAutoWait() {
+    var sa = getStorageAdapter();
+    if (sa) {
+      try {
+        var unified = sa.getSettings();
+        if (unified && typeof unified.voiceAutoWait === 'boolean') {
+          return unified.voiceAutoWait;
+        }
+      } catch (e) {}
+    }
+    return readBoolKey(STORAGE_KEYS.AUTO_WAIT, true);
+  }
+
+  function readInitialInterrupt() {
+    var sa = getStorageAdapter();
+    if (sa) {
+      try {
+        var unified = sa.getSettings();
+        if (unified && typeof unified.voiceInterrupt === 'boolean') {
+          return unified.voiceInterrupt;
+        }
+      } catch (e) {}
+    }
+    return readBoolKey(STORAGE_KEYS.INTERRUPT, true);
+  }
+
   function readInitialMuted() {
     try {
       if (root && typeof root.isMuted === 'function') {
         return !!root.isMuted();
+      }
+      var sa = getStorageAdapter();
+      if (sa) {
+        var unified = sa.getSettings();
+        if (unified) {
+          return !!(unified.muted || unified.bgmMuted);
+        }
       }
       return localStorage.getItem('ojousama_muted') === '1' || localStorage.getItem('ojousama_bgm_muted') === '1';
     } catch (e) {
@@ -373,12 +434,14 @@
     }
   }
 
+  var initialMutedVal = readInitialMuted();
   var state = {
     volume: readInitialVolume(),
     enabled: readInitialEnabled(),
-    autoWait: readBoolKey(STORAGE_KEYS.AUTO_WAIT, true),
-    interruptOnAdvance: readBoolKey(STORAGE_KEYS.INTERRUPT, true),
-    muted: readInitialMuted(),
+    autoWait: readInitialAutoWait(),
+    interruptOnAdvance: readInitialInterrupt(),
+    muted: initialMutedVal,
+    lastSettingsMuted: initialMutedVal,
     unlocked: false,
 
     audioEl: null,
@@ -922,36 +985,58 @@
   }
 
   /* ---------- 8. 音量 / 开关 / Auto等待 / 静音 / 解锁 ---------- */
+  function syncVoiceSliderDom(vol) {
+    if (typeof document === 'undefined' || vol === undefined) return;
+    try {
+      var pct = Math.round(clamp01(vol, state.volume) * 100);
+      var sl = document.getElementById('set-voice');
+      if (sl && Number(sl.value) !== pct) sl.value = String(pct);
+      var vl = document.getElementById('set-voice-val');
+      if (vl) vl.textContent = pct + '%';
+    } catch (e) {}
+  }
+
   function syncExternalSettingsMirrors(patch, opts) {
     opts = opts || {};
     if (state.inSync) return;
     state.inSync = true;
     try {
-      if (opts.syncSettings !== false) {
-        try {
-          var cur = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-          if (!cur || typeof cur !== 'object') cur = {};
-          if (patch.voiceVol !== undefined) cur.voiceVol = patch.voiceVol;
-          if (patch.voiceEnabled !== undefined) cur.voiceEnabled = patch.voiceEnabled;
-          localStorage.setItem(SETTINGS_KEY, JSON.stringify(cur));
-        } catch (e) {}
+      var sa = getStorageAdapter();
+      if (sa) {
+        if (opts.syncSettings !== false) {
+          var unifiedPatch = {};
+          var hasPatch = false;
+          if (patch.voiceVol !== undefined) { unifiedPatch.voiceVol = patch.voiceVol; hasPatch = true; }
+          if (patch.voiceEnabled !== undefined) { unifiedPatch.voiceEnabled = patch.voiceEnabled; hasPatch = true; }
+          if (patch.voiceAutoWait !== undefined) { unifiedPatch.voiceAutoWait = patch.voiceAutoWait; hasPatch = true; }
+          if (patch.voiceInterrupt !== undefined) { unifiedPatch.voiceInterrupt = patch.voiceInterrupt; hasPatch = true; }
+          if (hasPatch) {
+            try { sa.patchSettings(unifiedPatch); } catch (e) {}
+          }
+        }
+      } else {
+        if (opts.syncSettings !== false) {
+          try {
+            var cur = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+            if (!cur || typeof cur !== 'object') cur = {};
+            if (patch.voiceVol !== undefined) cur.voiceVol = patch.voiceVol;
+            if (patch.voiceEnabled !== undefined) cur.voiceEnabled = patch.voiceEnabled;
+            localStorage.setItem(SETTINGS_KEY, JSON.stringify(cur));
+          } catch (e) {}
+        }
+        if (opts.syncVnPrefs !== false) {
+          try {
+            var vp = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
+            if (!vp || typeof vp !== 'object') vp = {};
+            if (patch.voiceVol !== undefined) vp.voiceVol = patch.voiceVol;
+            if (patch.voiceEnabled !== undefined) vp.voiceEnabled = patch.voiceEnabled;
+            if (patch.voiceAutoWait !== undefined) vp.voiceAutoWait = patch.voiceAutoWait;
+            localStorage.setItem(VN_PREFS_KEY, JSON.stringify(vp));
+          } catch (e) {}
+        }
       }
-      if (opts.syncVnPrefs !== false) {
-        try {
-          var vp = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
-          if (!vp || typeof vp !== 'object') vp = {};
-          if (patch.voiceVol !== undefined) vp.voiceVol = patch.voiceVol;
-          if (patch.voiceEnabled !== undefined) vp.voiceEnabled = patch.voiceEnabled;
-          if (patch.voiceAutoWait !== undefined) vp.voiceAutoWait = patch.voiceAutoWait;
-          localStorage.setItem(VN_PREFS_KEY, JSON.stringify(vp));
-        } catch (e) {}
-      }
-      if (typeof document !== 'undefined' && patch.voiceVol !== undefined) {
-        var pct = Math.round(patch.voiceVol * 100);
-        var sl = document.getElementById('set-voice');
-        if (sl && Number(sl.value) !== pct) sl.value = String(pct);
-        var vl = document.getElementById('set-voice-val');
-        if (vl) vl.textContent = pct + '%';
+      if (patch.voiceVol !== undefined) {
+        syncVoiceSliderDom(patch.voiceVol);
       }
       if (opts.notifyVnUx !== false && root && root.VNUx && typeof root.VNUx.syncExternalAudioPrefs === 'function') {
         root.VNUx.syncExternalAudioPrefs(patch);
@@ -965,6 +1050,97 @@
     }
   }
 
+  function applySettingsSnapshot(s, opts) {
+    opts = opts || {};
+    if (!s || typeof s !== 'object') return;
+    if (state.inSync) return;
+    state.inSync = true;
+    try {
+      var changedAudio = false;
+      if (s.voiceVol !== undefined && s.voiceVol !== null) {
+        var nextVol = clamp01(s.voiceVol, state.volume);
+        if (Math.abs(nextVol - state.volume) > 0.0001) {
+          state.volume = nextVol;
+          changedAudio = true;
+        }
+        syncVoiceSliderDom(state.volume);
+      }
+      if (typeof s.voiceEnabled === 'boolean') {
+        var nextEnabled = !!s.voiceEnabled;
+        if (nextEnabled !== state.enabled) {
+          state.enabled = nextEnabled;
+          changedAudio = true;
+        }
+      }
+      if (typeof s.voiceAutoWait === 'boolean') {
+        state.autoWait = !!s.voiceAutoWait;
+      }
+      if (typeof s.voiceInterrupt === 'boolean') {
+        state.interruptOnAdvance = !!s.voiceInterrupt;
+      }
+      if (typeof s.muted === 'boolean' || typeof s.bgmMuted === 'boolean') {
+        var nextMuted = !!(s.muted || s.bgmMuted);
+        if (opts.forceMuted || nextMuted !== state.lastSettingsMuted) {
+          if (nextMuted !== state.muted) {
+            state.muted = nextMuted;
+            changedAudio = true;
+          }
+        }
+        state.lastSettingsMuted = nextMuted;
+      }
+      if ((!state.enabled || state.muted) && state.playing) {
+        stop({ reason: state.muted ? 'muted' : 'disabled' });
+      } else if (changedAudio && state.audioEl) {
+        try { state.audioEl.volume = computeEffectiveAudioVol(); } catch (e) {}
+      }
+      if (opts.notifyTitle && root && root.TitleDirector && typeof root.TitleDirector.syncSettingsDOM === 'function') {
+        try { root.TitleDirector.syncSettingsDOM(); } catch (e) {}
+      }
+    } catch (e) {
+    } finally {
+      state.inSync = false;
+    }
+  }
+
+  function refreshFromExternalStorage(opts) {
+    opts = opts || {};
+    var sa = getStorageAdapter();
+    if (sa) {
+      try {
+        applySettingsSnapshot(sa.getSettings(), opts);
+      } catch (e) {}
+      return;
+    }
+    applySettingsSnapshot({
+      voiceVol: readInitialVolume(),
+      voiceEnabled: readInitialEnabled(),
+      voiceAutoWait: readInitialAutoWait(),
+      voiceInterrupt: readInitialInterrupt(),
+      muted: readInitialMuted()
+    }, opts);
+  }
+
+  function bindExternalSettingsListeners() {
+    var target = (typeof window !== 'undefined' && window) ? window : root;
+    if (!target || typeof target.addEventListener !== 'function') return;
+    target.addEventListener('ves:settingschange', function (ev) {
+      var detail = ev && ev.detail && typeof ev.detail === 'object' ? ev.detail : null;
+      if (detail) {
+        applySettingsSnapshot(detail);
+      } else {
+        refreshFromExternalStorage();
+      }
+    });
+    target.addEventListener('indie:hydrated', function () {
+      refreshFromExternalStorage({ forceMuted: true, notifyTitle: true });
+    });
+    target.addEventListener('indie:saves-hydrated', function () {
+      refreshFromExternalStorage({ forceMuted: true, notifyTitle: true });
+    });
+  }
+
+  bindExternalSettingsListeners();
+
   function getVolume() {
     return state.volume;
   }
@@ -973,7 +1149,9 @@
     opts = opts || {};
     var next = clamp01(v, state.volume);
     state.volume = next;
-    try { localStorage.setItem(STORAGE_KEYS.VOL, String(next)); } catch (e) {}
+    if (!getStorageAdapter()) {
+      try { localStorage.setItem(STORAGE_KEYS.VOL, String(next)); } catch (e) {}
+    }
     if (state.audioEl) {
       try { state.audioEl.volume = computeEffectiveAudioVol(); } catch (e) {}
     }
@@ -991,7 +1169,9 @@
     opts = opts || {};
     var next = !!flag;
     state.enabled = next;
-    try { localStorage.setItem(STORAGE_KEYS.ENABLED, next ? '1' : '0'); } catch (e) {}
+    if (!getStorageAdapter()) {
+      try { localStorage.setItem(STORAGE_KEYS.ENABLED, next ? '1' : '0'); } catch (e) {}
+    }
     if (!next && state.playing) {
       stop({ reason: 'disabled' });
     } else if (state.audioEl) {
@@ -1011,7 +1191,9 @@
     opts = opts || {};
     var next = !!flag;
     state.autoWait = next;
-    try { localStorage.setItem(STORAGE_KEYS.AUTO_WAIT, next ? '1' : '0'); } catch (e) {}
+    if (!getStorageAdapter()) {
+      try { localStorage.setItem(STORAGE_KEYS.AUTO_WAIT, next ? '1' : '0'); } catch (e) {}
+    }
     if (!opts.silentSync) {
       syncExternalSettingsMirrors({ voiceAutoWait: next }, opts);
     }
@@ -1022,10 +1204,20 @@
     return !!state.interruptOnAdvance;
   }
 
-  function setInterruptOnAdvance(flag) {
+  function setInterruptOnAdvance(flag, opts) {
+    opts = opts || {};
     var next = !!flag;
     state.interruptOnAdvance = next;
-    try { localStorage.setItem(STORAGE_KEYS.INTERRUPT, next ? '1' : '0'); } catch (e) {}
+    var sa = getStorageAdapter();
+    if (sa) {
+      if (!opts.silentSync && opts.syncSettings !== false && !state.inSync) {
+        state.inSync = true;
+        try { sa.patchSettings({ voiceInterrupt: next }); } catch (e) {}
+        finally { state.inSync = false; }
+      }
+    } else {
+      try { localStorage.setItem(STORAGE_KEYS.INTERRUPT, next ? '1' : '0'); } catch (e) {}
+    }
     return next;
   }
 

@@ -31,37 +31,89 @@ function seasonName(s){ return SEASONS[s] || ''; }
 
 
 // ========== AUDIO ==========
+function getStorageAdapter(){
+  return (typeof window !== 'undefined' && window.StorageAdapter && typeof window.StorageAdapter === 'object')
+    ? window.StorageAdapter
+    : null;
+}
+const _initAudioSettings = (()=>{
+  const sa = getStorageAdapter();
+  if(!sa) return null;
+  try {
+    if(typeof sa.migrateLegacyAudioSettingsOnce === 'function'){
+      sa.migrateLegacyAudioSettingsOnce();
+    }
+    if(typeof sa.getSettings === 'function'){
+      return sa.getSettings();
+    }
+  } catch(e){}
+  return null;
+})();
 let ACTX = null;
-let muted = (()=>{ try { return localStorage.getItem(MUTE_KEY) === '1'; } catch(e){ return false; } })();
-let bgmMuted = (()=>{ try { return localStorage.getItem(BGM_MUTE_KEY) === '1'; } catch(e){ return false; } })();
+let muted = (()=>{
+  if(_initAudioSettings && typeof _initAudioSettings.muted === 'boolean') return _initAudioSettings.muted;
+  try { return localStorage.getItem(MUTE_KEY) === '1'; } catch(e){ return false; }
+})();
+let bgmMuted = (()=>{
+  if(_initAudioSettings && typeof _initAudioSettings.bgmMuted === 'boolean') return _initAudioSettings.bgmMuted;
+  try { return localStorage.getItem(BGM_MUTE_KEY) === '1'; } catch(e){ return false; }
+})();
 if(muted || bgmMuted){ muted = true; bgmMuted = true; }
-let sfxVolume = (()=>{ try { const v = parseFloat(localStorage.getItem(SFX_VOL_KEY)); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.65; } catch(e){ return 0.65; } })();
+let sfxVolume = (()=>{
+  if(_initAudioSettings && Number.isFinite(Number(_initAudioSettings.sfx))){
+    return Math.max(0, Math.min(1, Number(_initAudioSettings.sfx)));
+  }
+  try { const v = parseFloat(localStorage.getItem(SFX_VOL_KEY)); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.65; } catch(e){ return 0.65; }
+})();
 let _inSfxSync = false;
 let _inBgmSync = false;
+let _inStorageSettingsSync = false;
+
+function patchStorageSettingsSafe(partial){
+  const sa = getStorageAdapter();
+  if(!sa || typeof sa.patchSettings !== 'function') return false;
+  const prevSync = _inStorageSettingsSync;
+  _inStorageSettingsSync = true;
+  try {
+    sa.patchSettings(partial);
+    return true;
+  } catch(e){
+    return false;
+  } finally {
+    _inStorageSettingsSync = prevSync;
+  }
+}
 
 function sfxSetVolume(v, opts){
   opts = opts || {};
   const n = Number(v);
   if(!Number.isFinite(n)) return sfxVolume;
   sfxVolume = Math.max(0, Math.min(1, n));
-  try { localStorage.setItem(SFX_VOL_KEY, String(sfxVolume)); } catch(e){}
-  if(opts.syncSettings !== false){
-    try {
-      const cur = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-      if(cur && typeof cur === 'object'){
-        cur.sfx = sfxVolume;
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(cur));
-      }
-    } catch(e){}
-  }
-  if(opts.syncVnPrefs !== false){
-    try {
-      const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
-      if(raw && typeof raw === 'object'){
-        raw.sfxVol = sfxVolume;
-        localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
-      }
-    } catch(e){}
+  const sa = getStorageAdapter();
+  if(sa && typeof sa.patchSettings === 'function'){
+    if(opts.syncSettings !== false && !opts.fromSettingsEvent){
+      patchStorageSettingsSafe({ sfx: sfxVolume });
+    }
+  } else {
+    try { localStorage.setItem(SFX_VOL_KEY, String(sfxVolume)); } catch(e){}
+    if(opts.syncSettings !== false){
+      try {
+        const cur = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+        if(cur && typeof cur === 'object'){
+          cur.sfx = sfxVolume;
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(cur));
+        }
+      } catch(e){}
+    }
+    if(opts.syncVnPrefs !== false){
+      try {
+        const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
+        if(raw && typeof raw === 'object'){
+          raw.sfxVol = sfxVolume;
+          localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
+        }
+      } catch(e){}
+    }
   }
   try {
     const pct = Math.round(sfxVolume * 100);
@@ -232,7 +284,12 @@ const BGM_TRACK_GAIN = {
   boss_finale: 0.95,
   victory1: 1.0,
 };
-let bgmEl = null;         // 当前 Audio 元素
+let bgmDeckA = null;      // Deck A：固定保留 #bgm-audio
+let bgmDeckB = null;      // Deck B：按需动态创建隐藏 <audio id="bgm-audio-deck-b" preload="auto" loop>
+let bgmEl = null;         // 当前活跃 Audio Deck（A 或 B）
+let bgmOutEl = null;      // 当前交叉淡出中的旧 Deck
+let _bgmCrossfadeRaf = 0; // 当前等功率交叉淡化 rAF 句柄
+let _bgmCrossfadeSeq = 0; // 交叉淡化操作序号
 let bgmKey = null;        // 当前播放的曲目 key
 let bgmUnlocked = false;  // 用户手势后已解锁
 let bgmCurType = null;    // 当前播放的情境类型
@@ -244,7 +301,12 @@ let bgmPlaybackStarted = false; // 媒体确认已经起播
 let bgmUserPausedTitle = false; // 用户在标题曲库试听中主动暂停标题音乐
 let _bgmSeq = 0;          // 单调递增操作序号，彻底杜绝旧淡出回调反向打断/压零新曲
 let bgmOverlayStack = []; // 瞬态全屏氛围界面栈（arena / deduction / ending）
-let bgmVolume = (()=>{ try { const v=parseFloat(localStorage.getItem(MUSIC_VOL_KEY)); return Number.isFinite(v)?Math.max(0,Math.min(1,v)):0.5; } catch(e){ return 0.5; } })();
+let bgmVolume = (()=>{
+  if(_initAudioSettings && Number.isFinite(Number(_initAudioSettings.bgm))){
+    return Math.max(0, Math.min(1, Number(_initAudioSettings.bgm)));
+  }
+  try { const v=parseFloat(localStorage.getItem(MUSIC_VOL_KEY)); return Number.isFinite(v)?Math.max(0,Math.min(1,v)):0.5; } catch(e){ return 0.5; }
+})();
 let bgmDuckGain = 1.0;
 
 function bgmEffectiveVolume(key){
@@ -258,6 +320,7 @@ function bgmSetDuck(ratio, ms){
   bgmDuckGain = Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1.0;
   const el = bgmEl;
   if(!el || !bgmKey) return bgmDuckGain;
+  if(_bgmCrossfadeRaf) return bgmDuckGain;
   const target = bgmEffectiveVolume();
   const dur = ms != null ? Math.max(0, Number(ms) || 0) : 180;
   bgmFadeTo(el, target, dur);
@@ -310,6 +373,20 @@ const BGM_GROUPS = {
   upset:['upset'],
 };
 
+function bgmCanUseRaf(){
+  return !isJsdomEnv() && typeof requestAnimationFrame === 'function';
+}
+function bgmCanDualDeck(){
+  return !isJsdomEnv()
+    && typeof document !== 'undefined'
+    && typeof document.createElement === 'function'
+    && typeof requestAnimationFrame === 'function';
+}
+function bgmNow(){
+  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+    ? performance.now()
+    : Date.now();
+}
 function bgmFileExists(key){
   if(!window || !window.fetch) return true; // 无法探测时乐观返回，Audio error 兜底
   return true; // 由 Audio onerror 兜底，避免每次 fetch
@@ -320,8 +397,25 @@ function bgmCancelFade(el){
     try { clearInterval(el._fadeIv); } catch(e){}
     el._fadeIv = null;
   }
+  if(el._fadeRaf){
+    try { if(typeof cancelAnimationFrame === 'function') cancelAnimationFrame(el._fadeRaf); } catch(e){}
+    el._fadeRaf = null;
+  }
 }
-function bgmFadeTo(el, target, ms, done){
+function bgmCancelCrossfade(stopOutgoing){
+  _bgmCrossfadeSeq++;
+  if(_bgmCrossfadeRaf){
+    try { if(typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_bgmCrossfadeRaf); } catch(e){}
+    _bgmCrossfadeRaf = 0;
+  }
+  if(stopOutgoing && bgmOutEl){
+    const out = bgmOutEl;
+    bgmOutEl = null;
+    bgmCancelFade(out);
+    try { out.volume = 0; out.pause(); } catch(e){}
+  }
+}
+function bgmFadeTo(el, target, ms, done, curve){
   if(!el || typeof el.volume !== 'number'){ if(done) done(); return; }
   bgmCancelFade(el);
   const dst = Math.max(0, Math.min(1, Number(target) || 0));
@@ -332,17 +426,99 @@ function bgmFadeTo(el, target, ms, done){
     return;
   }
   const startVol = Number.isFinite(el.volume) ? el.volume : 0;
+  const evalVol = (p)=>{
+    if(p >= 1) return dst;
+    if(curve === 'cos-out'){
+      return Math.max(0, Math.min(1, dst + (startVol - dst) * Math.cos(p * Math.PI * 0.5)));
+    }
+    if(curve === 'sin-in'){
+      return Math.max(0, Math.min(1, startVol + (dst - startVol) * Math.sin(p * Math.PI * 0.5)));
+    }
+    return Math.max(0, Math.min(1, startVol + (dst - startVol) * p));
+  };
+  if(bgmCanUseRaf()){
+    const t0 = bgmNow();
+    const step = ()=>{
+      const p = Math.min(1, Math.max(0, (bgmNow() - t0) / dur));
+      try { el.volume = evalVol(p); } catch(e){}
+      if(p >= 1){
+        el._fadeRaf = null;
+        if(done) done();
+        return;
+      }
+      el._fadeRaf = requestAnimationFrame(step);
+    };
+    el._fadeRaf = requestAnimationFrame(step);
+    return;
+  }
   const t0 = Date.now();
   const stepMs = dur <= 120 ? 20 : 40;
   el._fadeIv = setInterval(()=>{
     const p = Math.min(1, Math.max(0, (Date.now() - t0) / dur));
-    const nextVol = p >= 1 ? dst : Math.max(0, Math.min(1, startVol + (dst - startVol) * p));
-    try { el.volume = nextVol; } catch(e){}
+    try { el.volume = evalVol(p); } catch(e){}
     if(p >= 1){
       bgmCancelFade(el);
       if(done) done();
     }
   }, stepMs);
+}
+function bgmRunCrossfade(outEl, outKey, inEl, inKey, fadeOutMs, fadeInMs, seq){
+  bgmCancelCrossfade(false);
+  const xfSeq = ++_bgmCrossfadeSeq;
+  const t0 = bgmNow();
+  const outDur = Math.max(0, Number(fadeOutMs) || 0);
+  const inDur = Math.max(0, Number(fadeInMs) || 0);
+  const outMaxBase = bgmEffectiveVolume(outKey);
+  const outStartVol = (outEl && Number.isFinite(outEl.volume))
+    ? Math.min(outEl.volume, outMaxBase)
+    : outMaxBase;
+  const outRatio = outMaxBase > 0.0001 ? Math.min(1, outStartVol / outMaxBase) : 0;
+  bgmOutEl = outEl || null;
+  let outFinished = !outEl || outDur <= 0;
+  if(outEl && outDur <= 0){
+    bgmOutEl = null;
+    bgmCancelFade(outEl);
+    try { outEl.volume = 0; outEl.pause(); } catch(e){}
+  }
+  let inFinished = !inEl || inDur <= 0;
+  if(inEl && inDur <= 0){
+    bgmCancelFade(inEl);
+    try { inEl.volume = bgmEffectiveVolume(inKey); } catch(e){}
+  }
+  if(outFinished && inFinished) return;
+  const step = ()=>{
+    if(_bgmSeq !== seq || _bgmCrossfadeSeq !== xfSeq){
+      _bgmCrossfadeRaf = 0;
+      return;
+    }
+    const elapsed = Math.max(0, bgmNow() - t0);
+    if(!outFinished && outEl){
+      const tOut = Math.min(1, elapsed / outDur);
+      const curOutMax = bgmEffectiveVolume(outKey) * outRatio;
+      const nextOutVol = tOut >= 1 ? 0 : Math.max(0, Math.min(1, curOutMax * Math.cos(tOut * Math.PI * 0.5)));
+      try { outEl.volume = nextOutVol; } catch(e){}
+      if(tOut >= 1){
+        outFinished = true;
+        try { outEl.volume = 0; outEl.pause(); } catch(e){}
+        if(bgmOutEl === outEl) bgmOutEl = null;
+      }
+    }
+    if(!inFinished && inEl){
+      const tIn = Math.min(1, elapsed / inDur);
+      const targetIn = bgmEffectiveVolume(inKey);
+      const nextInVol = tIn >= 1 ? targetIn : Math.max(0, Math.min(1, targetIn * Math.sin(tIn * Math.PI * 0.5)));
+      try { inEl.volume = nextInVol; } catch(e){}
+      if(tIn >= 1){
+        inFinished = true;
+      }
+    }
+    if(outFinished && inFinished){
+      _bgmCrossfadeRaf = 0;
+      return;
+    }
+    _bgmCrossfadeRaf = requestAnimationFrame(step);
+  };
+  _bgmCrossfadeRaf = requestAnimationFrame(step);
 }
 function bgmResolveTypeForKey(key){
   if(!key) return null;
@@ -352,6 +528,16 @@ function bgmResolveTypeForKey(key){
   }
   return null;
 }
+function bgmStopOtherDecks(keepEl){
+  const decks = [bgmDeckA, bgmDeckB, bgmOutEl];
+  for(const d of decks){
+    if(d && d !== keepEl){
+      bgmCancelFade(d);
+      try { d.volume = 0; d.pause(); } catch(e){}
+    }
+  }
+  if(bgmOutEl && bgmOutEl !== keepEl) bgmOutEl = null;
+}
 function bgmStop(fade=true, opts){
   opts = opts || {};
   const preserveContext = !!opts.preserveContext;
@@ -359,6 +545,7 @@ function bgmStop(fade=true, opts){
     ? Math.max(0, opts.fadeOutMs)
     : 500;
   const seq = ++_bgmSeq;
+  bgmCancelCrossfade(true);
   const el = bgmEl || (typeof document !== 'undefined' ? document.getElementById('bgm-audio') : null);
   const prevKey = bgmKey;
   bgmEl = null; bgmKey = null; bgmCurType = null;
@@ -366,6 +553,7 @@ function bgmStop(fade=true, opts){
   if(!preserveContext){
     sceneBgmType = null; bgmLoc = null; bgmOverlayStack = [];
   }
+  bgmStopOtherDecks(el);
   if(!el){ notifyBgmStateChange(); return; }
   const kill = ()=>{
     if(_bgmSeq !== seq && bgmKey) return;
@@ -376,40 +564,89 @@ function bgmStop(fade=true, opts){
   if(fade && fadeOutMs > 0 && !el.paused && el.volume > 0.005){
     bgmCancelFade(el);
     try{ el.volume = Math.min(el.volume, bgmEffectiveVolume(prevKey)); }catch(e){}
-    bgmFadeTo(el, 0, fadeOutMs, kill);
+    bgmFadeTo(el, 0, fadeOutMs, kill, 'cos-out');
   } else {
     kill();
   }
 }
+function bgmBindDeckEvents(el){
+  if(!el || el._bgmEventsBound) return;
+  el._bgmEventsBound = true;
+  const stopped = ()=>{
+    if(el !== bgmEl) return;
+    bgmPlaybackStarted = false;
+    notifyBgmStateChange();
+  };
+  el.onerror = stopped;
+  if(typeof el.addEventListener === 'function'){
+    el.addEventListener('playing', ()=>{
+      if(el !== bgmEl) return;
+      bgmPlaybackStarted = !el.paused && el.readyState >= 3;
+      if(bgmPlaybackStarted) bgmPendingPlay = false;
+      notifyBgmStateChange();
+    });
+    for(const event of ['waiting', 'pause', 'ended', 'emptied']){
+      el.addEventListener(event, stopped);
+    }
+  }
+}
+// Deck A：固定保留 #bgm-audio
+function bgmGetDeckA(){
+  if(bgmDeckA) return bgmDeckA;
+  let el = null;
+  try { el = (typeof document !== 'undefined' && document.getElementById('bgm-audio')) || (typeof document !== 'undefined' && document.createElement('audio')); }
+  catch(e){ try{ el = new Audio(); }catch(e2){ return null; } }
+  if(!el) return null;
+  if(!el.loop) el.loop = true;
+  if(!el.preload) el.preload = 'auto';
+  el._bgmDeckId = 'A';
+  bgmBindDeckEvents(el);
+  bgmDeckA = el;
+  return el;
+}
+// Deck B：按需动态创建隐藏 <audio id="bgm-audio-deck-b" preload="auto" loop>
+function bgmGetDeckB(){
+  if(bgmDeckB) return bgmDeckB;
+  if(typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  let el = document.getElementById('bgm-audio-deck-b');
+  if(!el){
+    el = document.createElement('audio');
+    el.id = 'bgm-audio-deck-b';
+    el.preload = 'auto';
+    el.loop = true;
+    el.setAttribute('aria-hidden', 'true');
+    el.style.display = 'none';
+    const deckA = bgmDeckA || document.getElementById('bgm-audio');
+    if(deckA && deckA.parentNode){
+      deckA.parentNode.insertBefore(el, deckA.nextSibling);
+    } else if(document.body){
+      document.body.appendChild(el);
+    }
+  }
+  if(!el.loop) el.loop = true;
+  if(!el.preload) el.preload = 'auto';
+  el._bgmDeckId = 'B';
+  bgmBindDeckEvents(el);
+  bgmDeckB = el;
+  return el;
+}
 // 创建/获取持久的 DOM <audio> 元素（标准、可靠，优于 new Audio()）
 function bgmAudio(){
   if(bgmEl) return bgmEl;
-  let el;
-  try { el = document.getElementById('bgm-audio') || document.createElement('audio'); }
-  catch(e){ try{ el = new Audio(); }catch(e2){ return null; } }
-  if(!el.loop) el.loop = true;
-  if(!el.preload) el.preload = 'auto';
+  const el = bgmGetDeckA();
+  if(!el) return null;
   el.volume = bgmEffectiveVolume();
-  if(!el._bgmEventsBound){
-    el._bgmEventsBound = true;
-    const stopped = ()=>{
-      bgmPlaybackStarted = false;
-      notifyBgmStateChange();
-    };
-    el.onerror = stopped;
-    if(typeof el.addEventListener === 'function'){
-      el.addEventListener('playing', ()=>{
-        bgmPlaybackStarted = !el.paused && el.readyState >= 3;
-        if(bgmPlaybackStarted) bgmPendingPlay = false;
-        notifyBgmStateChange();
-      });
-      for(const event of ['waiting', 'pause', 'ended', 'emptied']){
-        el.addEventListener(event, stopped);
-      }
-    }
-  }
   bgmEl = el;
   return el;
+}
+function bgmPickAlternateDeck(prev){
+  if(!bgmCanDualDeck()) return bgmGetDeckA();
+  const deckA = bgmGetDeckA();
+  if(prev && prev === deckA){
+    const deckB = bgmGetDeckB();
+    if(deckB) return deckB;
+  }
+  return deckA;
 }
 function encodeAudioPath(file){
   return String(file || '').split('/').map(seg => encodeURIComponent(seg)).join('/');
@@ -435,16 +672,18 @@ function bgmGetState(){
     playing: bgmIsActuallyPlaying(),
     paused: el ? !!el.paused : true,
     src: el ? (el.getAttribute('src') || el.src || '') : '',
+    deck: el && el._bgmDeckId ? el._bgmDeckId : 'A',
     overlays: bgmOverlayStack.map(o => o.tag)
   };
 }
 function bgmRequestPlay(el){
   const seq = _bgmSeq;
   const onRejected = ()=>{
-    if(seq !== _bgmSeq) return;
+    if(seq !== _bgmSeq || el !== bgmEl) return;
     bgmPendingPlay = true;
     bgmPlaybackStarted = false;
     bgmCancelFade(el);
+    bgmCancelCrossfade(true);
     el.volume = bgmEffectiveVolume();
     notifyBgmStateChange();
   };
@@ -470,7 +709,7 @@ function bgmPlay(key, opts){
   if(bgmKey === key && bgmEl && !bgmEl.paused && !bgmPendingPlay){
     bgmCurType = resolvedType;
     const wantVol = bgmEffectiveVolume(key);
-    if(!bgmEl._fadeIv && Math.abs((bgmEl.volume || 0) - wantVol) > 0.01){
+    if(!bgmEl._fadeIv && !bgmEl._fadeRaf && !_bgmCrossfadeRaf && Math.abs((bgmEl.volume || 0) - wantVol) > 0.01){
       try { bgmEl.volume = wantVol; } catch(e){}
     }
     notifyBgmStateChange();
@@ -480,13 +719,65 @@ function bgmPlay(key, opts){
   const prev = bgmEl;
   const prevKey = bgmKey;
   const wasBlocked = bgmPendingPlay;
+  const titleStillLoading = prevKey === TITLE_BGM_KEY && !bgmPlaybackStarted;
   bgmKey = key;
   bgmCurType = resolvedType;
-  // 淡出旧曲后换新
+
+  // 真实浏览器：双 Audio Deck（A/B）+ rAF 等功率交叉淡化（cos 淡出 / sin 淡入，绝不接 createMediaElementSource）
+  if(bgmCanDualDeck()){
+    bgmCancelCrossfade(true);
+    const prevPlaying = !!(prev && prev.src && !prev.paused && !wasBlocked && !titleStillLoading);
+    if(prevPlaying && shouldFadeOut){
+      const nextEl = bgmPickAlternateDeck(prev);
+      if(nextEl && nextEl !== prev){
+        bgmCancelFade(prev);
+        bgmCancelFade(nextEl);
+        prev._bgmTrackKey = prevKey;
+        nextEl._bgmTrackKey = key;
+        const targetVol = bgmEffectiveVolume(key);
+        bgmPlaybackStarted = false;
+        bgmPendingPlay = false;
+        try { nextEl.src = encodeAudioPath(file); nextEl.loop = true; } catch(e){ return; }
+        bgmEl = nextEl;
+        try { nextEl.volume = (shouldFadeIn && targetVol > 0) ? 0 : targetVol; } catch(e){}
+        bgmRequestPlay(nextEl);
+        bgmRunCrossfade(prev, prevKey, nextEl, key, fadeOutMs, (shouldFadeIn && targetVol > 0) ? fadeInMs : 0, seq);
+        notifyBgmStateChange();
+        return;
+      }
+    }
+    if(prev){
+      bgmCancelFade(prev);
+      try { prev.volume = 0; prev.pause(); } catch(e){}
+    }
+    const el = bgmGetDeckA();
+    if(!el) return;
+    bgmStopOtherDecks(el);
+    bgmCancelFade(el);
+    el._bgmTrackKey = key;
+    const targetVol = bgmEffectiveVolume(key);
+    bgmPlaybackStarted = false;
+    bgmPendingPlay = false;
+    try { el.src = encodeAudioPath(file); el.loop = true; } catch(e){ return; }
+    bgmEl = el;
+    try { el.volume = (shouldFadeIn && targetVol > 0) ? 0 : targetVol; } catch(e){}
+    bgmRequestPlay(el);
+    if(shouldFadeIn && targetVol > 0){
+      bgmFadeTo(el, targetVol, fadeInMs, null, 'sin-in');
+    } else {
+      bgmCancelFade(el);
+      try { el.volume = targetVol; } catch(e){}
+    }
+    notifyBgmStateChange();
+    return;
+  }
+
+  // 无 DOM / JSDOM 环境：优雅回退单 Deck（#bgm-audio）切曲
   const startNew = ()=>{
     if(_bgmSeq !== seq || bgmKey !== key) return; // 期间又被切换
     const el = bgmAudio(); if(!el) return;
     bgmCancelFade(el);
+    el._bgmTrackKey = key;
     const targetVol = bgmEffectiveVolume(key);
     bgmPlaybackStarted = false;
     bgmPendingPlay = false;
@@ -507,7 +798,6 @@ function bgmPlay(key, opts){
     }
     notifyBgmStateChange();
   };
-  const titleStillLoading = prevKey === TITLE_BGM_KEY && !bgmPlaybackStarted;
   if(prev && prev.src && shouldFadeOut && !wasBlocked && !titleStillLoading){
     bgmCancelFade(prev);
     try{ prev.volume = Math.min(prev.volume, bgmEffectiveVolume(prevKey)); }catch(e){}
@@ -557,7 +847,7 @@ function bgmUnlock(){
   } catch(e){}
   if(bgmKey && bgmEl && bgmEl.src && (bgmEl.paused || bgmPendingPlay || !bgmPlaybackStarted)){
     const targetVol = bgmEffectiveVolume();
-    if(!bgmEl._fadeIv){
+    if(!bgmEl._fadeIv && !bgmEl._fadeRaf && !_bgmCrossfadeRaf){
       try { bgmEl.volume = targetVol; } catch(e){}
     }
     bgmRequestPlay(bgmEl);
@@ -938,6 +1228,9 @@ function bgmSyncFromBG(cls, phase, loc){
 }
 function bgmApplyMute(){
   const target = bgmEffectiveVolume();
+  if(target <= 0 && bgmOutEl){
+    bgmCancelCrossfade(true);
+  }
   if(!bgmEl){
     if(target > 0 && bgmIsTitleScreenVisible() && !isJsdomEnv()){
       bgmPlayTitle({ fade: true });
@@ -954,26 +1247,33 @@ function bgmSetVolume(v, opts){
   const n = Number(v);
   if(!Number.isFinite(n)) return bgmVolume;
   bgmVolume = Math.max(0, Math.min(1, n));
-  try { localStorage.setItem(MUSIC_VOL_KEY, String(bgmVolume)); } catch(e){}
-  if(opts.syncSettings !== false){
-    try {
-      const cur = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-      if(cur && typeof cur === 'object'){
-        cur.bgm = bgmVolume;
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(cur));
-      }
-    } catch(e){}
+  const sa = getStorageAdapter();
+  if(sa && typeof sa.patchSettings === 'function'){
+    if(opts.syncSettings !== false && !opts.fromSettingsEvent){
+      patchStorageSettingsSafe({ bgm: bgmVolume });
+    }
+  } else {
+    try { localStorage.setItem(MUSIC_VOL_KEY, String(bgmVolume)); } catch(e){}
+    if(opts.syncSettings !== false){
+      try {
+        const cur = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+        if(cur && typeof cur === 'object'){
+          cur.bgm = bgmVolume;
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(cur));
+        }
+      } catch(e){}
+    }
+    if(opts.syncVnPrefs !== false){
+      try {
+        const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
+        if(raw && typeof raw === 'object'){
+          raw.bgmVol = bgmVolume;
+          localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
+        }
+      } catch(e){}
+    }
   }
-  if(opts.syncVnPrefs !== false){
-    try {
-      const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
-      if(raw && typeof raw === 'object'){
-        raw.bgmVol = bgmVolume;
-        localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
-      }
-    } catch(e){}
-  }
-  if(bgmEl){
+  if(bgmEl && !_bgmCrossfadeRaf){
     bgmCancelFade(bgmEl);
     try { bgmEl.volume = bgmEffectiveVolume(); } catch(e){}
   }
@@ -996,13 +1296,21 @@ function bgmSetVolume(v, opts){
   notifyBgmStateChange();
   return bgmVolume;
 }
-function setMuted(m){
+function setMuted(m, opts){
+  opts = opts || {};
   const next = !!m;
   muted = next;
   bgmMuted = next;
   if(!next) bgmUserPausedTitle = false;
-  try { localStorage.setItem(MUTE_KEY, next ? '1' : '0'); } catch(e){}
-  try { localStorage.setItem(BGM_MUTE_KEY, next ? '1' : '0'); } catch(e){}
+  const sa = getStorageAdapter();
+  if(sa && typeof sa.patchSettings === 'function'){
+    if(opts.syncSettings !== false && !opts.fromSettingsEvent){
+      patchStorageSettingsSafe({ muted: next, bgmMuted: next });
+    }
+  } else {
+    try { localStorage.setItem(MUTE_KEY, next ? '1' : '0'); } catch(e){}
+    try { localStorage.setItem(BGM_MUTE_KEY, next ? '1' : '0'); } catch(e){}
+  }
   try {
     if(typeof window !== 'undefined' && window.CrystalSFX && typeof window.CrystalSFX.setMuted === 'function'){
       window.CrystalSFX.setMuted(next);
@@ -1749,7 +2057,19 @@ var typing = false, typeTimer = null, fullText = '', textIdx = 0;
 var currentScene = null;
 var roamDialogActive = false;
 var pendingPicks = null;
-let codex = (()=>{ try { return JSON.parse(localStorage.getItem(CODEX_KEY) || '{"endings":[],"chars":[],"eggs":0}'); } catch(e){ return {endings:[],chars:[],eggs:0}; } })();
+function readCodexRawFromStorage(){
+  const sa = getStorageAdapter();
+  try {
+    const parsed = (sa && typeof sa.getJSON === 'function')
+      ? sa.getJSON(CODEX_KEY, null)
+      : JSON.parse(localStorage.getItem(CODEX_KEY) || 'null');
+    if(parsed && typeof parsed === 'object' && !Array.isArray(parsed)){
+      return Object.assign({ endings: [], chars: [], eggs: 0 }, parsed);
+    }
+  } catch(e){}
+  return { endings: [], chars: [], eggs: 0 };
+}
+let codex = readCodexRawFromStorage();
 
 // ========== UTILS ==========
 var $ = id => document.getElementById(id);
@@ -1868,6 +2188,7 @@ function sysPopup(title, body){
       closePop();
     }
   };
+  if(typeof ensureStatusPanelDelegation === 'function') ensureStatusPanelDelegation(p);
 }
 function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
 function hasSkill(id){ return S.skills.includes(id); }
@@ -2351,14 +2672,34 @@ function migrateStorySave(raw){
 }
 
 function save(){
-  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){}
+  try{
+    const sa = getStorageAdapter();
+    if(sa && typeof sa.writeVersioned === 'function'){
+      sa.writeVersioned(SAVE_KEY, S, 2);
+    } else {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+    }
+  }catch(e){}
   if(typeof VNUx!=='undefined'&&VNUx.onAutoSave) VNUx.onAutoSave(S);
 }
 function load(){
   try{
-    const r=localStorage.getItem(SAVE_KEY);
-    if(r){
-      const raw=migrateStorySave(JSON.parse(r));
+    const sa = getStorageAdapter();
+    let parsed = null;
+    if(sa && typeof sa.readVersioned === 'function'){
+      const res = sa.readVersioned(SAVE_KEY);
+      if(res && res.ok && res.data && typeof res.data === 'object'){
+        parsed = res.data;
+        if(res.recoveredFromBackup){
+          console.warn('[save] 主存档校验异常，已从备份自动恢复');
+        }
+      }
+    } else {
+      const r=localStorage.getItem(SAVE_KEY);
+      if(r) parsed = JSON.parse(r);
+    }
+    if(parsed){
+      const raw=migrateStorySave(parsed);
       S=Object.assign(baseState(), raw);
       stageLoadPending = true;
       if(S.equippedStaff !== 'eclipse_wand' && S.equippedStaff !== 'north_saint_staff') S.equippedStaff = 'none';
@@ -2374,8 +2715,44 @@ function load(){
   }catch(e){ console.error('load save',e); }
   return false;
 }
-function saveCodex(){ try { localStorage.setItem(CODEX_KEY, JSON.stringify(codex)); } catch(e){} }
-function hasSave(){ return !!localStorage.getItem(SAVE_KEY); }
+function saveCodex(){
+  try {
+    const sa = getStorageAdapter();
+    if(sa && typeof sa.setJSON === 'function') sa.setJSON(CODEX_KEY, codex);
+    else localStorage.setItem(CODEX_KEY, JSON.stringify(codex));
+  } catch(e){}
+}
+function reloadCodexFromStorage(){
+  const fresh = readCodexRawFromStorage();
+  if(codex && typeof codex === 'object'){
+    Object.keys(codex).forEach(k => {
+      if(!Object.prototype.hasOwnProperty.call(fresh, k)) delete codex[k];
+    });
+    Object.assign(codex, fresh);
+  } else {
+    codex = fresh;
+  }
+  if(typeof window !== 'undefined') window.codex = codex;
+  try {
+    const codexNum = Object.keys((S && S.ach) || {}).length || codex.eggs || 0;
+    const ccEl = $('codex-count');
+    if(ccEl){
+      ccEl.textContent = `${codexNum}`;
+      ccEl.classList.toggle('is-zero', codexNum <= 0);
+    }
+  } catch(e){}
+  return codex;
+}
+function hasSave(){
+  const sa = getStorageAdapter();
+  if(sa && typeof sa.readVersioned === 'function'){
+    try {
+      const res = sa.readVersioned(SAVE_KEY);
+      return !!(res && res.ok && res.data);
+    } catch(e){}
+  }
+  try { return !!localStorage.getItem(SAVE_KEY); } catch(e){ return false; }
+}
 function updateContinueBtn(){
   const saved = hasSave();
   show('btn-continue', saved);
@@ -6217,7 +6594,7 @@ function triggerBraveGift(tier){
     d.className='pick-card' + (isStar ? ' pick-star' : '');
     d.innerHTML=`
       <div class="pick-roman">${romans[idx] || (idx+1)}</div>
-      ${isStar ? '<span class="pick-star-seal" title="天命星印">✦ 启示</span>' : ''}
+      ${isStar ? '<span class="pick-star-seal" data-indie-tip="天命星印">✦ 启示</span>' : ''}
       <div class="pick-sigil" aria-hidden="true">${pickSigilSVG(p.id, isStar, idx)}</div>
       <div class="tag">${p.tag||'赋技能'}</div>
       <h3>${p.name}</h3>
@@ -6417,7 +6794,8 @@ function renderBattle(){
     const critTxt = sk.elem&&sk.elem!=='phys'?`（${ELEM_NAME[sk.elem]}）`:'';
     b.textContent=`${sk.name}${critTxt}${apTxt}${mpTxt}`;
     b.disabled = B.ap < sk.ap || (sk.mp>0 && S.mp < sk.mp) || B.over;
-    b.title = sk.desc || '';
+    if(sk.desc) b.setAttribute('data-indie-tip', sk.desc);
+    else b.removeAttribute('data-indie-tip');
     b.onclick=()=>playerAct(sk);
     acts.appendChild(b);
   });
@@ -6557,7 +6935,19 @@ function winDuel(id){
   if(rew.id && !hasSkill(rew.id)) addSkill(rew.id);
   ach('virtual_first');
   battleLog(`胜利！获得：${rew.name}`);
-  if($('duel-actions')) $('duel-actions').innerHTML=`<button class="choice" onclick="document.getElementById('duel-screen')?.classList.add('hidden');bgmRestoreScene();B=null;enterFreeRoam({ deferGreeting: true })">确认</button>`;
+  const duelActs = $('duel-actions');
+  if(duelActs){
+    duelActs.innerHTML = '<button type="button" class="choice" data-duel-confirm="1">确认</button>';
+    const confirmBtn = duelActs.querySelector('[data-duel-confirm="1"]');
+    if(confirmBtn){
+      confirmBtn.addEventListener('click', ()=>{
+        document.getElementById('duel-screen')?.classList.add('hidden');
+        bgmRestoreScene();
+        B = null;
+        enterFreeRoam({ deferGreeting: true });
+      });
+    }
+  }
   addExp(30); sfx('ok');
   updateHUD();
 }
@@ -6917,6 +7307,7 @@ function equipMainStaff(staffId){
     const popBody = popEl && !popEl.classList.contains('hidden') ? popEl.querySelector('.sp-body') : null;
     if(popBody && popBody.querySelector('.sys-chronicle')){
       popBody.innerHTML = statusPanelHTML();
+      ensureStatusPanelDelegation(popEl);
     }
   }
   return true;
@@ -6944,6 +7335,32 @@ function cycleMainStaffQuick(ev){
   const idx = ring.indexOf(cur);
   const next = ring[(idx + 1) % ring.length];
   equipMainStaff(next);
+}
+
+function handleStatusPanelDelegatedClick(e){
+  if(!e || !e.target || typeof e.target.closest !== 'function') return;
+  const cycleBtn = e.target.closest('[data-staff-cycle="1"]');
+  if(cycleBtn){
+    cycleMainStaffQuick(e);
+    return;
+  }
+  const invBtn = e.target.closest('[data-open-staff-inv="1"]');
+  if(invBtn){
+    openStaffInventoryFromStatus(e);
+    return;
+  }
+  const statsBtn = e.target.closest('[data-open-stats-overlay="1"]');
+  if(statsBtn){
+    if(typeof e.stopPropagation === 'function') e.stopPropagation();
+    show('panel', 0);
+    openStatsOverlay();
+  }
+}
+
+function ensureStatusPanelDelegation(container){
+  if(!container || container._statusPanelDelegated || typeof container.addEventListener !== 'function') return;
+  container._statusPanelDelegated = true;
+  container.addEventListener('click', handleStatusPanelDelegatedClick);
 }
 
 // 单一数据源：右上角「状态」面板与剧情里的系统面板共用此渲染（保证数值永远一致）
@@ -6996,12 +7413,12 @@ function statusPanelHTML(){
     decorative: true
   });
   const staffQuickBtn = ownedStaves.length > 0
-    ? `<button type="button" class="sc-staff-switch-btn" data-staff-cycle="1" onclick="cycleMainStaffQuick(event)" data-indie-tip="快捷切换随身法杖">${curStaffId === 'none' ? '切装' : '换杖'}</button>`
+    ? `<button type="button" class="sc-staff-switch-btn" data-staff-cycle="1" data-indie-tip="快捷切换随身法杖">${curStaffId === 'none' ? '切装' : '换杖'}</button>`
     : '';
   const staffStripHTML = `<div class="sc-staff-strip">
     <span class="sc-staff-label">随身法杖</span>
     <div class="sc-staff-list">
-      <button type="button" class="sc-staff-card${curStaffId !== 'none' ? ' active equipped' : ''}" data-staff-id="${escapeText(curStaffId)}" data-open-staff-inv="1" onclick="openStaffInventoryFromStatus(event)" data-indie-tip="点击前往背包法器栏查看与切装">
+      <button type="button" class="sc-staff-card${curStaffId !== 'none' ? ' active equipped' : ''}" data-staff-id="${escapeText(curStaffId)}" data-open-staff-inv="1" data-indie-tip="点击前往背包法器栏查看与切装">
         <span class="sc-staff-ico" aria-hidden="true">${staffArtHTML}</span>
         <span class="sc-staff-info">
           <span class="sc-staff-name">${escapeText(curStaff.name)}${curStaffId !== 'none' ? '<span class="sc-staff-eq">已执</span>' : '<span class="sc-staff-tag">默认</span>'}</span>
@@ -7097,12 +7514,28 @@ function statusPanelHTML(){
 const SAVE_SLOTS_KEY = 'ojousama_manual_slots_v1';
 function loadManualSlots(){
   try {
+    const sa = getStorageAdapter();
+    if(sa && typeof sa.readVersioned === 'function'){
+      const res = sa.readVersioned(SAVE_SLOTS_KEY);
+      if(res && res.ok && res.data && typeof res.data === 'object' && !Array.isArray(res.data)){
+        return res.data;
+      }
+      return {};
+    }
     const d = JSON.parse(localStorage.getItem(SAVE_SLOTS_KEY) || '{}');
     return (d && typeof d === 'object' && !Array.isArray(d)) ? d : {};
   } catch(e){ return {}; }
 }
 function writeManualSlots(slots){
-  try { localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(slots || {})); } catch(e){}
+  try {
+    const payload = (slots && typeof slots === 'object' && !Array.isArray(slots)) ? slots : {};
+    const sa = getStorageAdapter();
+    if(sa && typeof sa.writeVersioned === 'function'){
+      sa.writeVersioned(SAVE_SLOTS_KEY, payload, 2);
+      return;
+    }
+    localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(payload));
+  } catch(e){}
 }
 function formatSlotTime(ts){
   if(!ts) return '';
@@ -7731,11 +8164,12 @@ function openPanel(tab, opts){
     body.parentElement.classList.toggle('is-settings-scroll', tab==='settings');
   }
   if(tab==='status'){
-    const statsJumpBtn = isInfant ? '' : `<button type="button" class="sc-jump-stats-btn" onclick="show('panel',0);openStatsOverlay();">查看养成四维星象盘 →</button>`;
+    const statsJumpBtn = isInfant ? '' : `<button type="button" class="sc-jump-stats-btn" data-open-stats-overlay="1">查看养成四维星象盘 →</button>`;
     body.innerHTML= statusPanelHTML() + `<div class="sc-foot-note">
       ${statsJumpBtn}
       <span class="sc-foot-picks">「勇者之赐」已用 ${S.picksDone.length}/7 次</span>
     </div>`;
+    ensureStatusPanelDelegation(body);
     const scImg = body.querySelector('.sc-portrait-img');
     if(scImg){
       scImg.onerror = ()=>{
@@ -8298,6 +8732,10 @@ if(typeof window !== 'undefined' && typeof window.addEventListener === 'function
 
 // ========== 设置（音量/亮度等，持久化） ==========
 function getSettings(){
+  const sa = getStorageAdapter();
+  if(sa && typeof sa.getSettings === 'function'){
+    try { return sa.getSettings(); } catch(e){}
+  }
   try { return Object.assign({bgm:0.5, sfx:0.65, voiceVol:0.90, voiceEnabled:true, bright:1}, JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')); }
   catch(e){ return {bgm:0.5, sfx:0.65, voiceVol:0.90, voiceEnabled:true, bright:1}; }
 }
@@ -8314,13 +8752,18 @@ function setSetting(k, v){
     setCombatAutoEndTurn(v, { source: 'game-setSetting' });
     return;
   }
-  const s = getSettings(); s[k]=v;
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch(e){}
+  const sa = getStorageAdapter();
+  const useAdapter = !!(sa && typeof sa.patchSettings === 'function');
+  if(!useAdapter){
+    const s = getSettings(); s[k]=v;
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch(e){}
+  }
   // 只应用被改动的项：改亮度绝不触碰 bgm / voice，避免滑动亮度时音频反复淡入淡出卡顿
-  if(k==='bgm'){ bgmSetVolume(v, { syncSettings: false }); }
-  else if(k==='sfx'){ sfxSetVolume(v, { syncSettings: false }); }
+  if(k==='bgm'){ bgmSetVolume(v, { syncSettings: useAdapter }); }
+  else if(k==='sfx'){ sfxSetVolume(v, { syncSettings: useAdapter }); }
   else if(k==='voiceVol'){
     const nv = Math.max(0, Math.min(1, Number.isFinite(Number(v)) ? Number(v) : 0.90));
+    if(useAdapter) patchStorageSettingsSafe({ voiceVol: nv });
     try {
       const pct = Math.round(nv * 100);
       const sl = $('set-voice');
@@ -8332,10 +8775,12 @@ function setSetting(k, v){
       if(typeof window !== 'undefined' && window.VoiceEngine && typeof window.VoiceEngine.setVolume === 'function'){
         window.VoiceEngine.setVolume(nv, { syncSettings: false });
       } else {
-        const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
-        if(raw && typeof raw === 'object'){
-          raw.voiceVol = nv;
-          localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
+        if(!useAdapter){
+          const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
+          if(raw && typeof raw === 'object'){
+            raw.voiceVol = nv;
+            localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
+          }
         }
         if(typeof window !== 'undefined' && window.VNUx && typeof window.VNUx.syncExternalAudioPrefs === 'function'){
           window.VNUx.syncExternalAudioPrefs({ voiceVol: nv });
@@ -8345,14 +8790,17 @@ function setSetting(k, v){
   }
   else if(k==='voiceEnabled'){
     const flagOn = !!v;
+    if(useAdapter) patchStorageSettingsSafe({ voiceEnabled: flagOn });
     try {
       if(typeof window !== 'undefined' && window.VoiceEngine && typeof window.VoiceEngine.setEnabled === 'function'){
         window.VoiceEngine.setEnabled(flagOn, { syncSettings: false });
       } else {
-        const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
-        if(raw && typeof raw === 'object'){
-          raw.voiceEnabled = flagOn;
-          localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
+        if(!useAdapter){
+          const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
+          if(raw && typeof raw === 'object'){
+            raw.voiceEnabled = flagOn;
+            localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
+          }
         }
         if(typeof window !== 'undefined' && window.VNUx && typeof window.VNUx.syncExternalAudioPrefs === 'function'){
           window.VNUx.syncExternalAudioPrefs({ voiceEnabled: flagOn });
@@ -8361,29 +8809,53 @@ function setSetting(k, v){
     } catch(e){}
   }
   else if(k==='bright'){
-    applyBrightness(v);
+    const nBright = Number.isFinite(Number(v)) ? Number(v) : 1;
+    if(useAdapter) patchStorageSettingsSafe({ bright: nBright });
+    applyBrightness(nBright);
     try {
-      const nBright = Number.isFinite(Number(v)) ? Number(v) : 1;
       const pct = Math.round(nBright * 100);
       const sl = $('set-bright');
       if(sl && Number(sl.value) !== pct) sl.value = String(pct);
       const vl = $('set-bright-val');
       if(vl) vl.textContent = pct + '%';
-      const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
-      if(raw && typeof raw === 'object'){
-        raw.bright = nBright;
-        localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
+      if(!useAdapter){
+        const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
+        if(raw && typeof raw === 'object'){
+          raw.bright = nBright;
+          localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
+        }
       }
       if(typeof window !== 'undefined' && window.VNUx && typeof window.VNUx.syncExternalAudioPrefs === 'function'){
         window.VNUx.syncExternalAudioPrefs();
       }
     } catch(e){}
   }
+  else if(useAdapter){
+    const patch = {};
+    patch[k] = v;
+    patchStorageSettingsSafe(patch);
+  }
 }
 function resetSettings(){
-  try { localStorage.removeItem(SETTINGS_KEY); } catch(e){}
-  bgmSetVolume(0.5, { syncSettings: false });
-  sfxSetVolume(0.65, { syncSettings: false });
+  const sa = getStorageAdapter();
+  const useAdapter = !!(sa && typeof sa.patchSettings === 'function');
+  if(useAdapter){
+    patchStorageSettingsSafe({
+      bgm: 0.5,
+      sfx: 0.65,
+      voiceVol: 0.90,
+      voiceEnabled: true,
+      voiceAutoWait: true,
+      voiceInterrupt: true,
+      muted: false,
+      bgmMuted: false,
+      bright: 1
+    });
+  } else {
+    try { localStorage.removeItem(SETTINGS_KEY); } catch(e){}
+  }
+  bgmSetVolume(0.5, { syncSettings: false, syncVnPrefs: !useAdapter });
+  sfxSetVolume(0.65, { syncSettings: false, syncVnPrefs: !useAdapter });
   try {
     if(typeof window !== 'undefined' && window.VoiceEngine){
       if(typeof window.VoiceEngine.setVolume === 'function') window.VoiceEngine.setVolume(0.90, { syncSettings: false, syncVnPrefs: false, notifyVnUx: false });
@@ -8398,25 +8870,129 @@ function resetSettings(){
   window.RaisingPixelAnim?.setEnabled(true);
   window.VNUx?.setSkipUnread(false);
   try {
-    const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
-    if(raw && typeof raw === 'object'){
-      raw.bgmVol = 0.5;
-      raw.sfxVol = 0.65;
-      raw.voiceVol = 0.90;
-      raw.voiceEnabled = true;
-      raw.voiceAutoWait = true;
-      raw.bright = 1;
-      raw.combatRingAssist = 'standard';
-      raw.combatCasualMode = false;
-      raw.combatAutoEndTurn = true;
-      localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
+    if(!useAdapter){
+      const raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || '{}');
+      if(raw && typeof raw === 'object'){
+        raw.bgmVol = 0.5;
+        raw.sfxVol = 0.65;
+        raw.voiceVol = 0.90;
+        raw.voiceEnabled = true;
+        raw.voiceAutoWait = true;
+        raw.bright = 1;
+        raw.combatRingAssist = 'standard';
+        raw.combatCasualMode = false;
+        raw.combatAutoEndTurn = true;
+        localStorage.setItem(VN_PREFS_KEY, JSON.stringify(raw));
+      }
     }
     if(typeof window !== 'undefined' && window.VNUx && typeof window.VNUx.syncExternalAudioPrefs === 'function'){
       window.VNUx.syncExternalAudioPrefs({ bgmVol: 0.5, sfxVol: 0.65, voiceVol: 0.90, voiceEnabled: true, voiceAutoWait: true, combatRingAssist: 'standard', combatCasualMode: false, combatAutoEndTurn: true });
     }
   } catch(e){}
 }
+function syncAudioAndSettingsFromStorage(detail, opts){
+  opts = opts || {};
+  if(_inStorageSettingsSync) return;
+  _inStorageSettingsSync = true;
+  try {
+    const sa = getStorageAdapter();
+    const s = (detail && typeof detail === 'object')
+      ? detail
+      : ((sa && typeof sa.getSettings === 'function') ? sa.getSettings() : getSettings());
+    if(!s || typeof s !== 'object') return;
+    if(Number.isFinite(Number(s.bgm))){
+      const nextBgm = Math.max(0, Math.min(1, Number(s.bgm)));
+      if(opts.forceApply || Math.abs(nextBgm - bgmVolume) > 0.0005){
+        bgmSetVolume(nextBgm, { syncSettings: false, syncVnPrefs: false, fromSettingsEvent: true });
+      } else {
+        try {
+          const pct = Math.round(bgmVolume * 100);
+          const sl = $('set-bgm');
+          if(sl && Number(sl.value) !== pct) sl.value = String(pct);
+          const vl = $('set-bgm-val');
+          if(vl) vl.textContent = pct + '%';
+        } catch(e){}
+      }
+    }
+    if(Number.isFinite(Number(s.sfx))){
+      const nextSfx = Math.max(0, Math.min(1, Number(s.sfx)));
+      if(opts.forceApply || Math.abs(nextSfx - sfxVolume) > 0.0005){
+        sfxSetVolume(nextSfx, { syncSettings: false, syncVnPrefs: false, fromSettingsEvent: true });
+      } else {
+        try {
+          const pct = Math.round(sfxVolume * 100);
+          const sl = $('set-sfx');
+          if(sl && Number(sl.value) !== pct) sl.value = String(pct);
+          const vl = $('set-sfx-val');
+          if(vl) vl.textContent = pct + '%';
+        } catch(e){}
+      }
+    }
+    if(typeof s.muted === 'boolean' || typeof s.bgmMuted === 'boolean'){
+      const nextMuted = !!(s.muted || s.bgmMuted);
+      if(nextMuted !== isMuted()){
+        setMuted(nextMuted, { syncSettings: false, fromSettingsEvent: true });
+      } else {
+        notifyBgmStateChange();
+      }
+    }
+    if(typeof window !== 'undefined' && window.VoiceEngine){
+      if(Number.isFinite(Number(s.voiceVol)) && typeof window.VoiceEngine.setVolume === 'function'){
+        try {
+          const nextV = Math.max(0, Math.min(1, Number(s.voiceVol)));
+          const curV = typeof window.VoiceEngine.getVolume === 'function' ? Number(window.VoiceEngine.getVolume()) : NaN;
+          if(opts.forceApply || !Number.isFinite(curV) || Math.abs(curV - nextV) > 0.001){
+            window.VoiceEngine.setVolume(nextV, { syncSettings: false, syncVnPrefs: false, notifyVnUx: false });
+          }
+        } catch(e){}
+      }
+      if(typeof s.voiceEnabled === 'boolean' && typeof window.VoiceEngine.setEnabled === 'function'){
+        try {
+          const curEn = typeof window.VoiceEngine.isEnabled === 'function' ? !!window.VoiceEngine.isEnabled() : null;
+          if(opts.forceApply || curEn !== s.voiceEnabled){
+            window.VoiceEngine.setEnabled(s.voiceEnabled, { syncSettings: false, syncVnPrefs: false, notifyVnUx: false });
+          }
+        } catch(e){}
+      }
+    }
+    if(Number.isFinite(Number(s.bright))){
+      const nBright = Number(s.bright);
+      applyBrightness(nBright);
+      try {
+        const pct = Math.round(nBright * 100);
+        const sl = $('set-bright');
+        if(sl && Number(sl.value) !== pct) sl.value = String(pct);
+        const vl = $('set-bright-val');
+        if(vl) vl.textContent = pct + '%';
+      } catch(e){}
+    }
+  } finally {
+    _inStorageSettingsSync = false;
+  }
+}
+function refreshFromHydratedStorage(){
+  reloadCodexFromStorage();
+  syncAudioAndSettingsFromStorage(null, { forceApply: false });
+  try { updateContinueBtn(); } catch(e){}
+  try { syncSettingsPanelCombatDOM(); } catch(e){}
+}
+if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
+  window.addEventListener('ves:settingschange', ev => {
+    syncAudioAndSettingsFromStorage(ev && ev.detail);
+  });
+  window.addEventListener('ves:storage-refreshed', () => {
+    refreshFromHydratedStorage();
+  });
+  window.addEventListener('indie:hydrated', () => {
+    refreshFromHydratedStorage();
+  });
+}
 function applySettings(){
+  const sa = getStorageAdapter();
+  if(sa && typeof sa.getSettings === 'function'){
+    syncAudioAndSettingsFromStorage(sa.getSettings(), { forceApply: false });
+    return;
+  }
   let rawStored = null;
   try { rawStored = localStorage.getItem(SETTINGS_KEY); } catch(e){}
   const s = getSettings();
@@ -9942,142 +10518,246 @@ function isNonDialogModalBlockingSpace(){
   return nonSpaceCloseIds.some(isOverlayVisible);
 }
 
-// keyboard
-document.addEventListener('keydown', e=>{
-  const tgt = e.target;
+// keyboard（优先接入 InputRouter：MODAL_ESCAPE=70 / VN_STAGE=50；无 InputRouter 时保留原全局监听兜底）
+const GAME_RAISING_CLOSERS = {
+  'raising-action-overlay': 'closeRaisingActionSheet',
+  'schedule-overlay': 'closeSchedulePlanner',
+  'season-report-overlay': 'closeSeasonReport',
+  'shop-overlay': 'closeShopModal',
+  'mailbox-overlay': 'closeMailboxModal',
+  'ending-screen': 'closeEndingScreen',
+};
+function isKeyTargetEditable(tgt){
+  if(typeof window !== 'undefined' && window.InputRouter && typeof window.InputRouter.isEditableTarget === 'function'){
+    try { return !!window.InputRouter.isEditableTarget(tgt); } catch(e){}
+  }
   const tagName = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
-  const isEditable = !!(tgt && (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT' || tgt.isContentEditable));
-  if(e.key==='Escape'){
+  return !!(tgt && (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT' || tgt.isContentEditable));
+}
+function isWalletPanelOpen(){
+  const panel = $('hud-wallet-panel');
+  return !!(panel && !panel.hidden);
+}
+function isHudMoreDrawerOpen(){
+  const hr = typeof document !== 'undefined' ? document.querySelector('#hud .hud-right') : null;
+  return !!(hr && (hr.classList.contains('more-open') || hr.classList.contains('is-open') || hr.hasAttribute('data-hud-drawer')));
+}
+function isTitleSubModeOpen(){
+  return !!(
+    isOverlayVisible('title-screen')
+    && typeof window !== 'undefined' && window.TitleDirector
+    && typeof window.TitleDirector.getMode === 'function'
+    && typeof window.TitleDirector.returnToMain === 'function'
+    && window.TitleDirector.getMode() !== 'main'
+  );
+}
+function hasGameModalEscapeTarget(){
+  if(isOverlayVisible('letter-demo') || isOverlayVisible('sys-popup')) return true;
+  for(const rid of Object.keys(GAME_RAISING_CLOSERS)){
+    if(isOverlayVisible(rid)) return true;
+  }
+  if(
+    isOverlayVisible('pick-screen') || isOverlayVisible('panel') || isOverlayVisible('stats-overlay')
+    || isOverlayVisible('map-overlay') || isOverlayVisible('help-screen') || isOverlayVisible('codex')
+    || isOverlayVisible('backlog-overlay')
+  ){
+    return true;
+  }
+  if(isOverlayVisible('ai-drawer') && typeof AIChatPanel !== 'undefined' && AIChatPanel.closeDrawer) return true;
+  if(isWalletPanelOpen() || isHudMoreDrawerOpen() || isTitleSubModeOpen()) return true;
+  if(typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-hidden')) return true;
+  return false;
+}
+function hasGameModalConfirmTarget(){
+  if(isOverlayVisible('ai-drawer') || isNonDialogModalBlockingSpace()) return false;
+  return (
+    isOverlayVisible('sys-popup')
+    || isOverlayVisible('panel')
+    || isOverlayVisible('stats-overlay')
+    || isOverlayVisible('map-overlay')
+    || isOverlayVisible('backlog-overlay')
+  );
+}
+function isGameModalKeyLayerActive(ev){
+  if(!ev) return hasGameModalEscapeTarget() || isOverlayVisible('panel');
+  if(ev.key === 'Escape' || ev.key === 'Esc') return hasGameModalEscapeTarget();
+  if(ev.key === 'ArrowUp' || ev.key === 'ArrowDown' || ev.key === 'ArrowLeft' || ev.key === 'ArrowRight'){
+    return isOverlayVisible('panel');
+  }
+  if(ev.key === ' ' || ev.key === 'Enter'){
+    return hasGameModalConfirmTarget();
+  }
+  return false;
+}
+function handleGameModalKeyDown(e, ctx){
+  const tgt = e.target;
+  const isEditable = (ctx && typeof ctx.editable === 'boolean') ? ctx.editable : isKeyTargetEditable(tgt);
+  if(e.key==='Escape' || e.key==='Esc'){
     // 严格按层级只关闭当前最顶层的单个弹窗（#letter-demo / #sys-popup / 养成弹窗 / #panel 等优先于 #ai-drawer）
-    if(isOverlayVisible('letter-demo')){ closeLetterDemo(); return; }
-    if(isOverlayVisible('sys-popup')){ show('sys-popup',0); sfx('modal_close'); return; }
-    const raisingClosers = {
-      'raising-action-overlay': 'closeRaisingActionSheet',
-      'schedule-overlay': 'closeSchedulePlanner',
-      'season-report-overlay': 'closeSeasonReport',
-      'shop-overlay': 'closeShopModal',
-      'mailbox-overlay': 'closeMailboxModal',
-      'ending-screen': 'closeEndingScreen',
-    };
-    for(const rid of Object.keys(raisingClosers)){
+    if(isOverlayVisible('letter-demo')){ closeLetterDemo(); return true; }
+    if(isOverlayVisible('sys-popup')){ show('sys-popup',0); sfx('modal_close'); return true; }
+    for(const rid of Object.keys(GAME_RAISING_CLOSERS)){
       if(isOverlayVisible(rid)){
         const rh = typeof window !== 'undefined' ? window.RaisingHub : null;
-        const fn = rh && (rh[raisingClosers[rid]] || rh.closeOverlay);
+        const fn = rh && (rh[GAME_RAISING_CLOSERS[rid]] || rh.closeOverlay);
         if(typeof fn === 'function'){
           try { fn(rid); } catch(err){ show(rid,0); }
         }
         show(rid,0);
         sfx('modal_close');
-        return;
+        return true;
       }
     }
-    if(isOverlayVisible('pick-screen')){ dismissPickScreen(); return; }
-    if(isOverlayVisible('panel')){ show('panel',0); sfx('modal_close'); return; }
-    if(isOverlayVisible('stats-overlay')){ show('stats-overlay',0); sfx('modal_close'); return; }
-    if(isOverlayVisible('map-overlay')){ show('map-overlay',0); sfx('modal_close'); return; }
-    if(isOverlayVisible('help-screen')){ show('help-screen',0); sfx('modal_close'); return; }
-    if(isOverlayVisible('codex')){ show('codex',0); sfx('modal_close'); return; }
-    if(isOverlayVisible('backlog-overlay')){ show('backlog-overlay',0); sfx('modal_close'); return; }
+    if(isOverlayVisible('pick-screen')){ dismissPickScreen(); return true; }
+    if(isOverlayVisible('panel')){ show('panel',0); sfx('modal_close'); return true; }
+    if(isOverlayVisible('stats-overlay')){ show('stats-overlay',0); sfx('modal_close'); return true; }
+    if(isOverlayVisible('map-overlay')){ show('map-overlay',0); sfx('modal_close'); return true; }
+    if(isOverlayVisible('help-screen')){ show('help-screen',0); sfx('modal_close'); return true; }
+    if(isOverlayVisible('codex')){ show('codex',0); sfx('modal_close'); return true; }
+    if(isOverlayVisible('backlog-overlay')){ show('backlog-overlay',0); sfx('modal_close'); return true; }
     if(isOverlayVisible('ai-drawer') && typeof AIChatPanel !== 'undefined' && AIChatPanel.closeDrawer){
       AIChatPanel.closeDrawer({ wipePending: true });
-      return;
+      return true;
     }
-    if(setWalletPanelOpen(false)){ $('hud-gold').focus(); return; }
-    if(closeHudMoreDrawer()) return;
-    if(isOverlayVisible('title-screen') && typeof window !== 'undefined' && window.TitleDirector
-      && typeof window.TitleDirector.getMode === 'function'
-      && typeof window.TitleDirector.returnToMain === 'function'
-      && window.TitleDirector.getMode() !== 'main'){
+    if(setWalletPanelOpen(false)){ const hg = $('hud-gold'); if(hg && typeof hg.focus === 'function') hg.focus(); return true; }
+    if(closeHudMoreDrawer()) return true;
+    if(isTitleSubModeOpen()){
       if(typeof e.preventDefault === 'function') e.preventDefault();
       window.TitleDirector.returnToMain();
-      return;
+      return true;
     }
-    if(document.body.classList.contains('ui-hidden')){ uiShow(); return; }
-    return;
+    if(typeof document !== 'undefined' && document.body && document.body.classList.contains('ui-hidden')){ uiShow(); return true; }
+    return false;
   }
-  if(isEditable || tgt?.closest?.('#hud-gold, #hud-wallet-panel')) return;
-  if(isOverlayVisible('ai-drawer')) return;
+  if(isEditable || tgt?.closest?.('#hud-gold, #hud-wallet-panel')) return false;
+  if(isOverlayVisible('ai-drawer')) return false;
   if((e.key==='ArrowUp' || e.key==='ArrowDown' || e.key==='ArrowLeft' || e.key==='ArrowRight') && isOverlayVisible('panel')){
     const invShell = $('panel-body') && $('panel-body').querySelector('.inv-gb-shell');
     if(invShell && typeof invShell._moveInvFocus === 'function'){
       if(typeof e.preventDefault === 'function') e.preventDefault();
       invShell._moveInvFocus(e.key);
-      return;
+      return true;
     }
   }
   if(e.key===' ' || e.key==='Enter'){
-    // 若非空格关闭型弹窗（帮助/图鉴/养成/信笺/VN弹窗/战斗等）正在展示，禁止穿透推进对话
-    if(isNonDialogModalBlockingSpace()) return;
+    if(isNonDialogModalBlockingSpace()) return false;
     // 系统弹窗优先级最高（可能叠在 CG/报幕卡之上）：空格/回车关闭
     if(isOverlayVisible('sys-popup')){
       if(typeof e.preventDefault === 'function') e.preventDefault();
-      show('sys-popup',0); sfx('modal_close'); return;
+      show('sys-popup',0); sfx('modal_close'); return true;
     }
+    // 各面板：空格/回车关闭（preventDefault 防止聚焦的 HUD/标签按钮在 keyup 再次打开面板）
+    if(isOverlayVisible('panel')){
+      if(typeof e.preventDefault === 'function') e.preventDefault();
+      show('panel',0); sfx('modal_close'); return true;
+    }
+    if(isOverlayVisible('stats-overlay')){
+      if(typeof e.preventDefault === 'function') e.preventDefault();
+      show('stats-overlay',0); sfx('modal_close'); return true;
+    }
+    if(isOverlayVisible('map-overlay')){
+      if(typeof e.preventDefault === 'function') e.preventDefault();
+      show('map-overlay',0); sfx('modal_close'); return true;
+    }
+    if(isOverlayVisible('backlog-overlay')){
+      if(typeof e.preventDefault === 'function') e.preventDefault();
+      show('backlog-overlay',0); sfx('modal_close'); return true;
+    }
+  }
+  return false;
+}
+function isGameVnStageKeyLayerActive(){
+  if(isOverlayVisible('ai-drawer') || isOverlayVisible('battle-screen') || isOverlayVisible('duel-screen') || isOverlayVisible('arena-overlay')){
+    return false;
+  }
+  if(stagePause || (cgActive && isOverlayVisible('cg-screen')) || isOverlayVisible('card')) return true;
+  return isOverlayVisible('game-screen') && !isOverlayVisible('title-screen');
+}
+function handleGameVnStageKeyDown(e, ctx){
+  const tgt = e.target;
+  const isEditable = (ctx && typeof ctx.editable === 'boolean') ? ctx.editable : isKeyTargetEditable(tgt);
+  if(isEditable || tgt?.closest?.('#hud-gold, #hud-wallet-panel')) return false;
+  if(isOverlayVisible('ai-drawer')) return false;
+  if(e.key===' ' || e.key==='Enter'){
+    // 若非空格关闭型弹窗（帮助/图鉴/养成/信笺/VN弹窗/战斗等）正在展示，禁止穿透推进对话
+    if(isNonDialogModalBlockingSpace()) return false;
     if(stagePause){
-      e.preventDefault();
+      if(typeof e.preventDefault === 'function') e.preventDefault();
       if(!e.repeat) stagePause.card.onclick?.();
-      return;
+      return true;
     }
     // CG 演出：空格/回车也能推进下一句
     if(cgActive && isOverlayVisible('cg-screen')){
       if(typeof e.preventDefault === 'function') e.preventDefault();
       if(typeof $('cg-screen').onclick === 'function'){ $('cg-screen').onclick(); }
-      return;
+      return true;
     }
     // 章节报幕 card：空格/回车翻页
     const cd=$('card');
     if(cd && !cd.classList.contains('hidden')){
       if(typeof e.preventDefault === 'function') e.preventDefault();
       if(typeof cd.onclick === 'function'){ cd.onclick(); }
-      return;
+      return true;
     }
-    // 各面板：空格/回车关闭（preventDefault 防止聚焦的 HUD/标签按钮在 keyup 再次打开面板）
-    if(isOverlayVisible('panel')){
-      if(typeof e.preventDefault === 'function') e.preventDefault();
-      show('panel',0); sfx('modal_close'); return;
-    }
-    if(isOverlayVisible('stats-overlay')){
-      if(typeof e.preventDefault === 'function') e.preventDefault();
-      show('stats-overlay',0); sfx('modal_close'); return;
-    }
-    if(isOverlayVisible('map-overlay')){
-      if(typeof e.preventDefault === 'function') e.preventDefault();
-      show('map-overlay',0); sfx('modal_close'); return;
-    }
-    if(isOverlayVisible('backlog-overlay')){
-      if(typeof e.preventDefault === 'function') e.preventDefault();
-      show('backlog-overlay',0); sfx('modal_close'); return;
-    }
-    if(typeof window !== 'undefined' && window.VNUx && typeof window.VNUx.isAnyBlockingOverlayOpen === 'function' && window.VNUx.isAnyBlockingOverlayOpen()) return;
+    if(typeof window !== 'undefined' && window.VNUx && typeof window.VNUx.isAnyBlockingOverlayOpen === 'function' && window.VNUx.isAnyBlockingOverlayOpen()) return false;
     if(isOverlayVisible('game-screen') && !isOverlayVisible('title-screen')){
       const focusedBtn = tgt && tgt.closest ? tgt.closest('button') : null;
-      if(focusedBtn && (focusedBtn.closest('#choices') || focusedBtn.closest('#action-bar') || focusedBtn.closest('#hotspots'))) return;
+      if(focusedBtn && (focusedBtn.closest('#choices') || focusedBtn.closest('#action-bar') || focusedBtn.closest('#hotspots'))) return false;
       if(typeof e.preventDefault === 'function') e.preventDefault();
       $('text-box').click();
+      return true;
     }
+    return false;
   }
-  if((e.key==='p'||e.key==='P') && isOverlayVisible('game-screen') && !cgActive && !isBlockingOverlayForShortcut() && isSystemAwakened()) openPanel('status');
-  if((e.key==='l'||e.key==='L') && isOverlayVisible('game-screen')){
-    if(typeof VNUx!=='undefined'&&VNUx.toggleBacklogModal) return; // 由 js/vn-ux.js 统一接管 L 键，避免双弹窗重叠
+  if((e.key==='p'||e.key==='P') && !e.ctrlKey && !e.metaKey && !e.altKey && isOverlayVisible('game-screen') && !cgActive && !isBlockingOverlayForShortcut() && isSystemAwakened()){
+    openPanel('status');
+    return true;
+  }
+  if((e.key==='l'||e.key==='L') && !e.ctrlKey && !e.metaKey && !e.altKey && isOverlayVisible('game-screen')){
+    if(typeof VNUx!=='undefined'&&VNUx.toggleBacklogModal) return false; // 由 js/vn-ux.js 统一接管 L 键，避免双弹窗重叠
     const bo = $('backlog-overlay');
-    if(bo && bo.classList.contains('hidden')) openBacklog();
-    else if(bo) show('backlog-overlay', 0);
+    if(bo && bo.classList.contains('hidden')){ openBacklog(); return true; }
+    else if(bo){ show('backlog-overlay', 0); return true; }
   }
   if((e.key==='h'||e.key==='H') && !e.ctrlKey && !e.metaKey && !e.altKey && isOverlayVisible('game-screen') && !isOverlayVisible('title-screen') && !cgActive && !isBlockingOverlayForShortcut()){
     if(typeof e.preventDefault === 'function') e.preventDefault();
     sfx('ui_tick', { gain: 0.65 });
     uiToggle();
-    return;
+    return true;
   }
-  if((e.key==='m'||e.key==='M') && S.freeRoam && isOverlayVisible('game-screen') && !cgActive && !isBlockingOverlayForShortcut()){
+  if((e.key==='m'||e.key==='M') && !e.ctrlKey && !e.metaKey && !e.altKey && S.freeRoam && isOverlayVisible('game-screen') && !cgActive && !isBlockingOverlayForShortcut()){
     if((Number(S.ageY) || 0) < 1){
       toast('你还太小，还不能独自查看舆图。');
       sfx('bad');
-      return;
+      return true;
     }
     openMap();
+    return true;
   }
-});
+  return false;
+}
+if(typeof window !== 'undefined' && window.InputRouter && typeof window.InputRouter.register === 'function'){
+  const irPrio = window.InputRouter.PRIORITY || {};
+  window.InputRouter.register('game-modal-escape', {
+    priority: typeof irPrio.MODAL_ESCAPE === 'number' ? irPrio.MODAL_ESCAPE : 70,
+    allowEditable: false,
+    allowEscapeInEditable: true,
+    isActive: isGameModalKeyLayerActive,
+    handler: handleGameModalKeyDown
+  });
+  window.InputRouter.register('game-vn-stage', {
+    priority: typeof irPrio.VN_STAGE === 'number' ? irPrio.VN_STAGE : 50,
+    allowEditable: false,
+    allowEscapeInEditable: false,
+    isActive: isGameVnStageKeyLayerActive,
+    handler: handleGameVnStageKeyDown
+  });
+} else if(typeof document !== 'undefined' && typeof document.addEventListener === 'function'){
+  document.addEventListener('keydown', e=>{
+    if(handleGameModalKeyDown(e, null)) return;
+    handleGameVnStageKeyDown(e, null);
+  });
+}
 
 
 function getAvailableOptionalEvents(locId){

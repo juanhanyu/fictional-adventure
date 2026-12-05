@@ -2910,7 +2910,7 @@
             '<span class="cd-tendency-title">◈ 终局星轨预兆 · ？？？ · 静待旅途启封</span>' +
             '<div class="cd-tendency-actions">' +
               '<span class="cd-tendency-badge">星轨未明</span>' +
-              '<button type="button" id="btn-open-ending-forecast" class="cd-forecast-btn" disabled title="静待旅途启封终局星轨推演">' +
+              '<button type="button" id="btn-open-ending-forecast" class="cd-forecast-btn" disabled data-indie-tip="静待旅途启封终局星轨推演">' +
                 '◇ ？？？ · 静待旅途启封' +
               '</button>' +
             '</div>' +
@@ -2925,7 +2925,7 @@
             '<div class="cd-tendency-actions">' +
               '<span class="cd-tendency-badge">' + escapeHtml(tendency.badge) + ' · 收束度 ' + tendency.confidence + '%</span>' +
               '<button type="button" id="btn-open-ending-forecast" class="cd-forecast-btn"' + (canForecast ? '' : ' disabled') +
-                ' title="' + (canForecast ? '推演当前星轨指向的终局归宿' : '行至第三卷后启封终局推演') + '">' +
+                ' data-indie-tip="' + (canForecast ? '推演当前星轨指向的终局归宿' : '行至第三卷后启封终局推演') + '">' +
                 (canForecast ? '✦ 开启终局星轨推演 ▸' : '◇ 终局推演（第三卷启封）') +
               '</button>' +
             '</div>' +

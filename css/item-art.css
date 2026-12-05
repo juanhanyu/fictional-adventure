@@ -1453,27 +1453,6 @@ body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard 
   }
 }
 
-@media (max-width: 720px) {
-  .inv-gb-shell {
-    grid-template-columns: minmax(0, 1fr);
-    min-height: 0;
-  }
-
-  .inv-gb-main {
-    padding: 0 0 12px;
-  }
-
-  .inv-gb-detail {
-    border-left: none;
-    border-top: 1px solid rgba(22, 88, 235, 0.18);
-    padding: 14px 2px 4px;
-  }
-
-  .arena-staff-strip .ass-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .inv-gb-slot,
   .inv-gb-slot .item-art-img,

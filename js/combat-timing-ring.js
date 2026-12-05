@@ -170,6 +170,7 @@
     rafId: 0,
     timers: [],
     keyListener: null,
+    keyRouterUnregister: null,
     layerEl: null,
     anchorEl: null,
     preTelegraph: null,
@@ -645,11 +646,36 @@
     } catch (e) {}
   }
 
+  function getFrameScheduler() {
+    if (typeof window !== 'undefined' && window.FrameScheduler) return window.FrameScheduler;
+    if (global && global.FrameScheduler) return global.FrameScheduler;
+    return null;
+  }
+
   function setVfxSlowMo(scale) {
+    var parsedScale = Number(scale);
+    var isRestore = !isFinite(parsedScale) || parsedScale >= 1.0;
+    try {
+      var fs = getFrameScheduler();
+      if (fs) {
+        if (isRestore) {
+          if (typeof fs.clearSlowMo === 'function') {
+            fs.clearSlowMo('timing_ring');
+          }
+        } else if (typeof fs.setSlowMo === 'function') {
+          fs.setSlowMo(parsedScale, 'timing_ring');
+        }
+      }
+    } catch (e) {}
     try {
       var vfx = global && global.CombatPixelVFX;
       if (vfx && typeof vfx.setSlowMoScale === 'function') {
         vfx.setSlowMoScale(scale);
+      } else {
+        var s3d = global && global.CombatStage3D;
+        if (s3d && typeof s3d.isActive === 'function' && s3d.isActive() && typeof s3d.setTimeScale === 'function') {
+          s3d.setTimeScale(isRestore ? 1.0 : parsedScale);
+        }
       }
     } catch (e) {}
   }
@@ -1063,13 +1089,31 @@
     return ev.code === 'Space' || ev.key === ' ' || ev.key === 'Spacebar';
   }
 
+  function getInputRouter() {
+    if (typeof window !== 'undefined' && window.InputRouter) return window.InputRouter;
+    if (global && global.InputRouter) return global.InputRouter;
+    return null;
+  }
+
+  function isTimingKeyActive() {
+    return !!(runtime.active && (runtime.mode === 'attack' || runtime.mode === 'block'));
+  }
+
+  function consumeKeyEvent(ev, ctx) {
+    if (ctx && typeof ctx.consume === 'function') {
+      ctx.consume({ preventDefault: true });
+    } else if (ev) {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+    }
+  }
+
   function attachKeyListener() {
     detachKeyListener();
-    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
 
-    var onKeyDown = function (ev) {
-      if (!runtime.active) return;
-      if (!ev) return;
+    var onKeyDown = function (ev, ctx) {
+      if (!isTimingKeyActive()) return false;
+      if (!ev) return false;
 
       var isAttack = runtime.mode === 'attack';
       var isBlock = runtime.mode === 'block';
@@ -1078,42 +1122,64 @@
 
       if (isAttack) {
         if (letter && (KEY_POOL_SET[letter] || runtime.phase === 'SHRINK_SLOWMO')) {
-          ev.preventDefault();
-          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-          if (ev.repeat) return;
+          consumeKeyEvent(ev, ctx);
+          if (ev.repeat) return true;
           if (runtime.phase === 'SHRINK_SLOWMO' && typeof runtime.onKeyAttempt === 'function') {
             runtime.onKeyAttempt(letter);
           }
+          return true;
         }
-        return;
+        return false;
       }
 
       if (isBlock) {
         if (space) {
-          ev.preventDefault();
-          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-          if (ev.repeat) return;
+          consumeKeyEvent(ev, ctx);
+          if (ev.repeat) return true;
           if (runtime.phase === 'SHRINK_SLOWMO' && typeof runtime.onKeyAttempt === 'function') {
             runtime.onKeyAttempt('Space');
           }
-          return;
+          return true;
         }
         if (letter && runtime.phase === 'SHRINK_SLOWMO') {
-          ev.preventDefault();
-          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-          if (ev.repeat) return;
+          consumeKeyEvent(ev, ctx);
+          if (ev.repeat) return true;
           if (typeof runtime.onKeyAttempt === 'function') {
             runtime.onKeyAttempt(letter);
           }
+          return true;
         }
       }
+
+      return false;
     };
 
+    var router = getInputRouter();
+    if (router && typeof router.register === 'function') {
+      var priority = (router.PRIORITY && typeof router.PRIORITY.TIMING_RING === 'number')
+        ? router.PRIORITY.TIMING_RING
+        : 90;
+      runtime.keyRouterUnregister = router.register('combat-timing-ring', {
+        priority: priority,
+        allowEditable: false,
+        isActive: isTimingKeyActive,
+        handler: onKeyDown,
+      });
+      return;
+    }
+
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
     window.addEventListener('keydown', onKeyDown, true);
     runtime.keyListener = onKeyDown;
   }
 
   function detachKeyListener() {
+    if (typeof runtime.keyRouterUnregister === 'function') {
+      try {
+        runtime.keyRouterUnregister();
+      } catch (e) {}
+      runtime.keyRouterUnregister = null;
+    }
     if (runtime.keyListener && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       try {
         window.removeEventListener('keydown', runtime.keyListener, true);

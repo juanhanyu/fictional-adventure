@@ -5,7 +5,7 @@
  * Exposes window.CombatStage3D as an ES Module with strict same-origin imports.
  * - Zero-error silent fallback in jsdom / headless / no-WebGL environments
  * - Dual-tier rendering: Hardware GPU Ultra (HDR Bloom + 13-tap Tilt-Shift + shadows + 60fps)
- *   vs Software WebGL (SwiftShader/llvmpipe: AA off, DPR 0.75, direct render, 220ms post-render idle gap)
+ *   vs Software WebGL (SwiftShader/llvmpipe: AA off, <=640x360 pixel-budget DPR, direct render, 400ms setTimeout tail gap)
  * - 9-stage + dream duel + Wave 2 / Phase 2 automatic biome & atmosphere mood director
  * - Dynamic wide-beast Z/X staggered formations (zero clumping, zero right-edge clipping)
  * - Scheme C dynamic 3D camera director with crowd anti-clip safety clamping & trauma shake
@@ -39,9 +39,22 @@ for (let i = 0; i < BANK_CHARS.length; i++) {
 
 const SOFTWARE_RENDERER_RE =
   /SwiftShader|llvmpipe|Software|Basic Render|Mesa OffScreen|Google SwiftShader/i;
-const SOFTWARE_IDLE_GAP_MS = 220;
-const SOFTWARE_PIXEL_RATIO = 0.75;
+const SOFTWARE_IDLE_GAP_MS = 400;
+const SOFTWARE_BACKOFF_THRESHOLD_MS = 600;
+const SOFTWARE_BACKOFF_GAP_MS = 550;
+const SOFTWARE_PIXEL_BUDGET = 640 * 360;
+const SOFTWARE_PIXEL_RATIO_MIN = 0.25;
+const SOFTWARE_PIXEL_RATIO_MAX = 0.55;
 const SOFTWARE_MAX_DT_SEC = 0.32;
+
+function computeSoftwarePixelRatio(w, h) {
+  const area = Math.max(1, (Number(w) || 0) * (Number(h) || 0));
+  return clamp(
+    Math.sqrt(SOFTWARE_PIXEL_BUDGET / area),
+    SOFTWARE_PIXEL_RATIO_MIN,
+    SOFTWARE_PIXEL_RATIO_MAX
+  );
+}
 
 const SCHEME_C_BASE_POS = Object.freeze([0, 5.30, 14.2]);
 const SCHEME_C_BASE_LOOK = Object.freeze([0, 1.35, 0]);
@@ -1378,9 +1391,12 @@ function createCombatStage3D() {
 
   // Frame loop state
   let rafId = 0;
+  let softTimer = 0;
   let startTimeMs = 0;
   let lastFrameMs = 0;
   let lastRenderEndMs = 0;
+  let lastSoftFrameWallMs = 0;
+  let lastSoftGapMs = SOFTWARE_IDLE_GAP_MS;
   let simElapsedSec = 0;
   let timeScale = 1.0;
   let pendingImmediateRender = false;
@@ -3335,7 +3351,7 @@ function createCombatStage3D() {
   function syncRendererViewportIfNeeded() {
     const sz = getCachedStageRects();
     const dpr = isSoftwareRenderer
-      ? SOFTWARE_PIXEL_RATIO
+      ? computeSoftwarePixelRatio(sz.width, sz.height)
       : Math.min(
           typeof window !== 'undefined' && window.devicePixelRatio
             ? window.devicePixelRatio
@@ -3420,6 +3436,7 @@ function createCombatStage3D() {
   }
 
   function destroyWebGLPool() {
+    clearSoftwareTimer();
     biomePool.forEach((entry) => {
       disposeBiomeEntry(entry);
     });
@@ -3686,28 +3703,111 @@ function createCombatStage3D() {
     syncPrismMenuFollow();
   }
 
+  function clearSoftwareTimer() {
+    if (softTimer) {
+      if (typeof clearTimeout === 'function') {
+        clearTimeout(softTimer);
+      }
+      softTimer = 0;
+    }
+  }
+
+  function scheduleSoftwareNextTick(gapMs) {
+    if (!active || !isSoftwareRenderer) return;
+    clearSoftwareTimer();
+    if (rafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    const waitMs = Math.max(0, Math.round(gapMs));
+    lastSoftGapMs = waitMs;
+    softTimer = setTimeout(() => {
+      softTimer = 0;
+      if (!active || !isSoftwareRenderer) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      rafId = requestAnimationFrame(tick);
+    }, waitMs);
+  }
+
+  function handleSoftwareVisibilityChange() {
+    if (!isSoftwareRenderer || !active) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      clearSoftwareTimer();
+      if (rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      rafId = 0;
+      lastSoftFrameWallMs = 0;
+    } else if (!softTimer && !rafId) {
+      lastFrameMs = nowMs();
+      lastSoftFrameWallMs = 0;
+      scheduleSoftwareNextTick(SOFTWARE_IDLE_GAP_MS);
+    }
+  }
+
+  function handleSoftwarePageHide() {
+    if (!isSoftwareRenderer) return;
+    clearSoftwareTimer();
+    if (rafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = 0;
+    lastSoftFrameWallMs = 0;
+  }
+
   function tick(tsMs) {
-    if (!active) return;
-    rafId = requestAnimationFrame(tick);
+    if (!active) {
+      rafId = 0;
+      clearSoftwareTimer();
+      return;
+    }
+
+    if (!isSoftwareRenderer) {
+      rafId = requestAnimationFrame(tick);
+
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastFrameMs = tsMs;
+        return;
+      }
+      if (battleScreenEl && battleScreenEl.classList.contains('hidden')) {
+        return;
+      }
+
+      renderFrame(tsMs, false);
+      return;
+    }
+
+    // Software WebGL (SwiftShader/llvmpipe): tail-schedule via setTimeout after renderFrame()
+    // so every frame yields a 400ms (or 550ms backoff) real macrotask window to the event loop.
+    rafId = 0;
 
     if (typeof document !== 'undefined' && document.hidden) {
       lastFrameMs = tsMs;
+      lastSoftFrameWallMs = 0;
+      clearSoftwareTimer();
       return;
     }
     if (battleScreenEl && battleScreenEl.classList.contains('hidden')) {
+      lastSoftFrameWallMs = 0;
+      scheduleSoftwareNextTick(SOFTWARE_IDLE_GAP_MS);
       return;
     }
 
-    if (
-      isSoftwareRenderer &&
-      !pendingImmediateRender &&
-      lastRenderEndMs > 0 &&
-      tsMs - lastRenderEndMs < SOFTWARE_IDLE_GAP_MS
-    ) {
-      return;
-    }
-
+    const frameStartWallMs = nowMs();
+    const prevWallMs = lastSoftFrameWallMs;
     renderFrame(tsMs, false);
+    const frameEndWallMs = lastRenderEndMs || nowMs();
+    const wallIntervalMs = prevWallMs > 0 ? frameEndWallMs - prevWallMs : 0;
+    const renderCostMs = frameEndWallMs - frameStartWallMs;
+    const nonIdleMs = prevWallMs > 0 ? wallIntervalMs - lastSoftGapMs : renderCostMs;
+    lastSoftFrameWallMs = frameEndWallMs;
+
+    const shouldBackoff =
+      (wallIntervalMs > SOFTWARE_BACKOFF_THRESHOLD_MS &&
+        (lastSoftGapMs <= SOFTWARE_IDLE_GAP_MS || nonIdleMs > 180)) ||
+      renderCostMs > 220;
+    const nextGapMs = shouldBackoff ? SOFTWARE_BACKOFF_GAP_MS : SOFTWARE_IDLE_GAP_MS;
+    scheduleSoftwareNextTick(nextGapMs);
   }
 
   /* ============================================================================
@@ -3773,6 +3873,14 @@ function createCombatStage3D() {
         syncRoster(lastBattleState);
         handleResize();
         scheduleImmediateRedraw();
+        if (
+          isSoftwareRenderer &&
+          !softTimer &&
+          !rafId &&
+          !(typeof document !== 'undefined' && document.hidden)
+        ) {
+          scheduleSoftwareNextTick(SOFTWARE_IDLE_GAP_MS);
+        }
         return true;
       }
 
@@ -3840,7 +3948,7 @@ function createCombatStage3D() {
       fieldOffX = sz.fieldOffX;
       fieldOffY = sz.fieldOffY;
       currentDpr = isSoftwareRenderer
-        ? SOFTWARE_PIXEL_RATIO
+        ? computeSoftwarePixelRatio(viewportW, viewportH)
         : Math.min(
             typeof window !== 'undefined' && window.devicePixelRatio
               ? window.devicePixelRatio
@@ -3938,6 +4046,12 @@ function createCombatStage3D() {
       }
       if (typeof window !== 'undefined') {
         window.addEventListener('resize', handleResize, { passive: true });
+        if (isSoftwareRenderer) {
+          window.addEventListener('pagehide', handleSoftwarePageHide);
+        }
+      }
+      if (typeof document !== 'undefined' && isSoftwareRenderer) {
+        document.addEventListener('visibilitychange', handleSoftwareVisibilityChange);
       }
 
       active = true;
@@ -3945,6 +4059,8 @@ function createCombatStage3D() {
       startTimeMs = 0;
       lastFrameMs = 0;
       lastRenderEndMs = 0;
+      lastSoftFrameWallMs = 0;
+      lastSoftGapMs = SOFTWARE_IDLE_GAP_MS;
       simElapsedSec = 0;
       lastBattleState = battleState || null;
       lastPrismAnchorX = NaN;
@@ -3962,7 +4078,14 @@ function createCombatStage3D() {
         destroyWebGLPool();
         return false;
       }
-      rafId = requestAnimationFrame(tick);
+      if (isSoftwareRenderer) {
+        lastSoftFrameWallMs = lastRenderEndMs || nowMs();
+        if (!(typeof document !== 'undefined' && document.hidden)) {
+          scheduleSoftwareNextTick(SOFTWARE_IDLE_GAP_MS);
+        }
+      } else {
+        rafId = requestAnimationFrame(tick);
+      }
       return true;
     } catch (err) {
       if (typeof console !== 'undefined' && console.error) {
@@ -4760,12 +4883,15 @@ function createCombatStage3D() {
 
   function cleanup() {
     resetCastCinematic();
+    clearSoftwareTimer();
     if (rafId && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(rafId);
     }
     rafId = 0;
     active = false;
     pendingImmediateRender = false;
+    lastSoftFrameWallMs = 0;
+    lastSoftGapMs = SOFTWARE_IDLE_GAP_MS;
 
     if (resizeObserver) {
       try {
@@ -4777,6 +4903,10 @@ function createCombatStage3D() {
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('pagehide', handleSoftwarePageHide);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleSoftwareVisibilityChange);
     }
 
     if (fieldEl) {

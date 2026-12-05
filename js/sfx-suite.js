@@ -82,6 +82,8 @@
     localVol: readSavedVol(),
     localMuted: readSavedMuted(),
     inVolSync: false,
+    inSettingsSync: false,
+    settingsListenersBound: false,
     activeVoices: [],
     cooldowns: Object.create(null),
     lastAnyTime: -10000,
@@ -115,10 +117,63 @@
     return Date.now();
   }
 
-  function readSavedVol() {
+  function getStorageAdapter() {
     try {
-      if (typeof localStorage !== 'undefined') {
-        var raw = parseFloat(localStorage.getItem(LOCAL_VOL_KEY));
+      if (root && root.StorageAdapter && typeof root.StorageAdapter === 'object') {
+        return root.StorageAdapter;
+      }
+      if (typeof window !== 'undefined' && window && window.StorageAdapter && typeof window.StorageAdapter === 'object') {
+        return window.StorageAdapter;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function getLocalStorage() {
+    try {
+      if (root && root.localStorage && typeof root.localStorage.getItem === 'function') {
+        return root.localStorage;
+      }
+      if (typeof localStorage !== 'undefined' && localStorage && typeof localStorage.getItem === 'function') {
+        return localStorage;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function readAdapterVol(sa) {
+    try {
+      if (sa && typeof sa.getSettings === 'function') {
+        var settings = sa.getSettings();
+        if (settings && typeof settings === 'object' && settings.sfx !== undefined && settings.sfx !== null && settings.sfx !== '') {
+          var sv = Number(settings.sfx);
+          if (isFinite(sv)) return clamp(sv, 0, 1);
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function readAdapterMuted(sa) {
+    try {
+      if (sa && typeof sa.getSettings === 'function') {
+        var settings = sa.getSettings();
+        if (settings && typeof settings === 'object' && typeof settings.muted === 'boolean') {
+          return settings.muted;
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function readSavedVol() {
+    var sa = getStorageAdapter();
+    var adapterVol = readAdapterVol(sa);
+    if (adapterVol !== null) return adapterVol;
+    try {
+      var ls = getLocalStorage();
+      if (ls) {
+        var raw = parseFloat(ls.getItem(LOCAL_VOL_KEY));
         if (isFinite(raw)) return clamp(raw, 0, 1);
       }
     } catch (e) {}
@@ -126,9 +181,14 @@
   }
 
   function readSavedMuted() {
+    var sa = getStorageAdapter();
+    var adapterMuted = readAdapterMuted(sa);
+    if (adapterMuted !== null) return adapterMuted;
     try {
-      if (typeof localStorage !== 'undefined') {
-        return localStorage.getItem(LOCAL_MUTE_KEY) === '1';
+      var ls = getLocalStorage();
+      if (ls) {
+        var raw = ls.getItem(LOCAL_MUTE_KEY);
+        return raw === '1' || raw === 'true';
       }
     } catch (e) {}
     return false;
@@ -3459,23 +3519,109 @@
     }
   }
 
+  function applyExternalSettingsSnapshot(detail) {
+    if (!detail || typeof detail !== 'object') return;
+    var rawSfx = detail.sfx !== undefined ? detail.sfx : detail.sfxVol;
+    if (rawSfx !== undefined && rawSfx !== null && rawSfx !== '') {
+      var sv = Number(rawSfx);
+      if (isFinite(sv)) {
+        state.localVol = clamp(sv, 0, 1);
+      }
+    }
+    if (typeof detail.muted === 'boolean') {
+      state.localMuted = detail.muted;
+    } else if (typeof detail.bgmMuted === 'boolean') {
+      state.localMuted = detail.bgmMuted;
+    }
+  }
+
+  function refreshSettingsFromStorage() {
+    state.localVol = readSavedVol();
+    state.localMuted = readSavedMuted();
+  }
+
+  function bindExternalSettingsListeners() {
+    try {
+      if (state.settingsListenersBound) return;
+      var target = (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function')
+        ? window
+        : (root && typeof root.addEventListener === 'function' ? root : null);
+      if (!target) return;
+      state.settingsListenersBound = true;
+      target.addEventListener('ves:settingschange', function (ev) {
+        try {
+          var detail = ev && ev.detail && typeof ev.detail === 'object' ? ev.detail : null;
+          if (detail) {
+            applyExternalSettingsSnapshot(detail);
+          } else {
+            refreshSettingsFromStorage();
+          }
+        } catch (e) {}
+      });
+      target.addEventListener('indie:hydrated', function () {
+        try {
+          refreshSettingsFromStorage();
+        } catch (e) {}
+      });
+      target.addEventListener('indie:saves-hydrated', function () {
+        try {
+          refreshSettingsFromStorage();
+        } catch (e) {}
+      });
+    } catch (e) {}
+  }
+
   function setVolume(v) {
     var nv = Number(v);
     if (!isFinite(nv)) nv = 0.65;
-    state.localVol = clamp(nv, 0, 1);
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(LOCAL_VOL_KEY, String(state.localVol));
+    var nextVol = clamp(nv, 0, 1);
+    var prevVol = state.localVol;
+    state.localVol = nextVol;
+
+    var sa = getStorageAdapter();
+    if (sa) {
+      if (!state.inSettingsSync && typeof sa.patchSettings === 'function') {
+        var savedVol = readAdapterVol(sa);
+        var needPatch = savedVol === null
+          ? (Math.abs(prevVol - nextVol) > 0.0005)
+          : (Math.abs(savedVol - nextVol) > 0.0005);
+        if (needPatch) {
+          var prevSettingsSync = state.inSettingsSync;
+          var prevVolSync = state.inVolSync;
+          state.inSettingsSync = true;
+          state.inVolSync = true;
+          try {
+            sa.patchSettings({ sfx: state.localVol });
+          } catch (e) {}
+          finally {
+            state.inSettingsSync = prevSettingsSync;
+            state.inVolSync = prevVolSync;
+          }
+        }
       }
-    } catch (e) {}
+    } else {
+      try {
+        var ls = getLocalStorage();
+        if (ls && typeof ls.setItem === 'function') {
+          ls.setItem(LOCAL_VOL_KEY, String(state.localVol));
+        }
+      } catch (e) {}
+    }
+
     if (!state.inVolSync && root && typeof root.sfxSetVolume === 'function') {
       var cur = getLiveVolume();
       if (Math.abs(cur - state.localVol) > 0.0005) {
         state.inVolSync = true;
         try {
-          root.sfxSetVolume(state.localVol);
+          if (sa) {
+            root.sfxSetVolume(state.localVol, { syncSettings: false, notifySfx: false });
+          } else {
+            root.sfxSetVolume(state.localVol);
+          }
         } catch (e) {}
-        state.inVolSync = false;
+        finally {
+          state.inVolSync = false;
+        }
       }
     }
     return state.localVol;
@@ -3486,12 +3632,36 @@
   }
 
   function setMuted(m) {
-    state.localMuted = !!m;
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(LOCAL_MUTE_KEY, state.localMuted ? '1' : '0');
+    var nextMuted = !!m;
+    var prevMuted = state.localMuted;
+    state.localMuted = nextMuted;
+
+    var sa = getStorageAdapter();
+    if (sa) {
+      if (!state.inSettingsSync && typeof sa.patchSettings === 'function') {
+        var savedMuted = readAdapterMuted(sa);
+        var needPatch = savedMuted === null
+          ? (prevMuted !== nextMuted)
+          : (savedMuted !== nextMuted);
+        if (needPatch) {
+          var prevSettingsSync = state.inSettingsSync;
+          state.inSettingsSync = true;
+          try {
+            sa.patchSettings({ muted: state.localMuted });
+          } catch (e) {}
+          finally {
+            state.inSettingsSync = prevSettingsSync;
+          }
+        }
       }
-    } catch (e) {}
+    } else {
+      try {
+        var ls = getLocalStorage();
+        if (ls && typeof ls.setItem === 'function') {
+          ls.setItem(LOCAL_MUTE_KEY, state.localMuted ? '1' : '0');
+        }
+      } catch (e) {}
+    }
     return state.localMuted;
   }
 
@@ -3743,10 +3913,13 @@
   }
 
   function autoInit() {
+    bindExternalSettingsListeners();
     bindGestureUnlock();
     bindTitleDelegation();
     bindCombatDelegation();
   }
+
+  bindExternalSettingsListeners();
 
   try {
     if (typeof document !== 'undefined') {

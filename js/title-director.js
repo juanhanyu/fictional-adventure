@@ -4355,46 +4355,54 @@
     document.addEventListener('click', onMuteClick);
     st.cleanups.push(function () { document.removeEventListener('click', onMuteClick); });
 
+    var isTitleInputActive = function () {
+      return isTitleVis() && !isAnyModalBlocking();
+    };
+
     var onKeyDown = function (ev) {
-      if (!isTitleVis()) return;
-      if (isAnyModalBlocking()) return;
+      if (!isTitleInputActive()) return false;
       var tgt = ev.target;
       var tag = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
-      if (tag === 'INPUT' && tgt.type !== 'range') return;
-      if (tag === 'TEXTAREA' || tag === 'SELECT' || (tgt && tgt.isContentEditable)) return;
+      if (tag === 'INPUT' && tgt.type !== 'range') return false;
+      if (tag === 'TEXTAREA' || tag === 'SELECT' || (tgt && tgt.isContentEditable)) return false;
 
-      if (st.opening === 'playing' && (ev.key === ' ' || ev.key === 'Enter' || ev.key === 'Escape')) {
+      var isEscape = ev.key === 'Escape' || ev.key === 'Esc';
+
+      if (st.opening === 'playing' && (ev.key === ' ' || ev.key === 'Enter' || isEscape)) {
         skipOpeningImmediately();
         ev.preventDefault();
-        return;
+        return true;
       }
 
-      if (ev.key === 'Escape' && st.mode !== 'main') {
+      if (isEscape && st.mode !== 'main') {
         ev.preventDefault();
         if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
         playSfxSafe('modal_close');
         returnToMain();
-        return;
+        return true;
       }
 
       if (st.mode === 'archive') {
         if (ev.key === 'ArrowLeft') {
           ev.preventDefault();
           stepOrbit(-1);
+          return true;
         } else if (ev.key === 'ArrowRight') {
           ev.preventDefault();
           stepOrbit(1);
+          return true;
         } else if (ev.key === 'Enter' && tag !== 'BUTTON') {
           ev.preventDefault();
           handleArchiveLoad();
+          return true;
         }
-        return;
+        return false;
       }
 
       if (st.mode === 'main') {
         if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
           var btns = getFocusableMainButtons();
-          if (!btns.length) return;
+          if (!btns.length) return false;
           ev.preventDefault();
           var curIdx = btns.indexOf(document.activeElement);
           if (curIdx < 0 && st.focusedMenuId) {
@@ -4410,11 +4418,32 @@
             setFocusedMenuItem(btns[nextIdx]);
           }
           playSfxSafe('title_hover', { step: nextIdx });
+          return true;
         }
       }
+      return false;
     };
-    document.addEventListener('keydown', onKeyDown, true);
-    st.cleanups.push(function () { document.removeEventListener('keydown', onKeyDown, true); });
+
+    var inputRouter = (typeof window !== 'undefined' && window.InputRouter)
+      ? window.InputRouter
+      : (root && root.InputRouter ? root.InputRouter : null);
+    if (inputRouter && typeof inputRouter.register === 'function') {
+      var titlePriority = (inputRouter.PRIORITY && typeof inputRouter.PRIORITY.TITLE === 'number')
+        ? inputRouter.PRIORITY.TITLE
+        : 40;
+      var unregisterTitleKey = inputRouter.register('title-director', {
+        priority: titlePriority,
+        allowEscapeInEditable: true,
+        isActive: isTitleInputActive,
+        handler: onKeyDown
+      });
+      st.cleanups.push(function () {
+        if (typeof unregisterTitleKey === 'function') unregisterTitleKey();
+      });
+    } else {
+      document.addEventListener('keydown', onKeyDown, true);
+      st.cleanups.push(function () { document.removeEventListener('keydown', onKeyDown, true); });
+    }
 
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       var onCombatPrefsChange = function (ev) {

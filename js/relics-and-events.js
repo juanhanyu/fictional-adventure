@@ -3343,7 +3343,7 @@
         var t2 = p.tiers[2];
         var tip = p.name + '（2件·' + t2.name + '：' + t2.shortDesc + '）';
         dormantChips.push(
-          '<span class="rel-syn-dormant-chip" data-synergy-id="' + p.id + '" title="' + escapeHtml(tip) + '">' +
+          '<span class="rel-syn-dormant-chip" data-synergy-id="' + p.id + '" data-indie-tip="' + escapeHtml(tip) + '">' +
             relIco(p.iconKey || 'star', 13) + '<span>' + escapeHtml(p.name) + ' 0/2</span>' +
           '</span>'
         );
@@ -3381,7 +3381,7 @@
       return (
         '<button type="button" class="arena-staff-card' + (active ? ' is-active' : '') + (isBarehand ? ' is-barehand' : '') + '" ' +
           'data-arena-staff="' + sid + '" aria-pressed="' + (active ? 'true' : 'false') + '" ' +
-          'title="' + escapeHtml(def.name + '：' + def.desc) + '">' +
+          'data-indie-tip="' + escapeHtml(def.name + '：' + def.desc) + '">' +
           '<span class="asc-staff-art' + (hasArt ? ' has-item-art' : ' is-prism') + '">' + artHtml + '</span>' +
           '<span class="asc-staff-body">' +
             '<span class="asc-staff-top">' +
@@ -3482,7 +3482,7 @@
       return (
         '<button type="button" class="bond-chip' + (active ? ' active' : '') + (ok ? '' : ' locked') + '" ' +
           'aria-pressed="' + (active ? 'true' : 'false') + '" data-bond-state="' + stateCls + '" ' +
-          'title="' + escapeHtml(ba.name + ' · ' + ba.title + '：' + desc) + '" ' +
+          'data-indie-tip="' + escapeHtml(ba.name + ' · ' + ba.title + '：' + desc) + '" ' +
           (ok ? 'data-assist-pick="' + cid + '"' : 'disabled') + '>' +
           '<span class="bc-top">' +
             '<span class="bc-title-wrap">' + ba.icon + '<b>' + escapeHtml(ba.name) + ' · ' + escapeHtml(ba.title) + '</b></span>' +
@@ -3556,7 +3556,7 @@
       ? renderBarehandPrismSVG(20, 'alb-micro-prism')
       : renderRelicArt(staffId, relIco(staffMeta.fallbackKey || 'star', 14), 20, 'alb-micro-img');
     var staffPill =
-      '<span class="arena-rel-pill staff' + (staffId !== 'none' ? ' is-equipped' : ' is-barehand') + '" data-arena-staff-pill="' + staffId + '" title="' + escapeHtml(staffMeta.name + '：' + staffMeta.desc) + '">' +
+      '<span class="arena-rel-pill staff' + (staffId !== 'none' ? ' is-equipped' : ' is-barehand') + '" data-arena-staff-pill="' + staffId + '" data-indie-tip="' + escapeHtml(staffMeta.name + '：' + staffMeta.desc) + '">' +
         '<span class="alb-micro-art' + (staffHasArt ? ' has-item-art' : '') + '">' + staffMicro + '</span>' +
         '<span>' + escapeHtml(staffMeta.name) + '</span>' +
       '</span>';
@@ -3580,7 +3580,7 @@
       : '<span class="arena-rel-empty">未佩随身铭记（素身试演）</span>';
     var synPills = activeSyns.map(function (syn) {
       return (
-        '<span class="arena-rel-pill synergy" data-synergy-id="' + syn.id + '" title="' + escapeHtml(syn.shortDesc) + '">' +
+        '<span class="arena-rel-pill synergy" data-synergy-id="' + syn.id + '" data-indie-tip="' + escapeHtml(syn.shortDesc) + '">' +
           relIco(syn.iconKey || 'star', 13) + '<span>' + escapeHtml(syn.name) + '·' + escapeHtml(syn.tierName) + ' (' + syn.count + '件)</span>' +
         '</span>'
       );
@@ -3758,7 +3758,7 @@
   function formatChainBadgeHTML(ev) {
     if (!ev || !ev.chainId || !ev.chainAct) return '';
     var tip = ev.chainName ? (ev.chainName + '（共 ' + (ev.chainTotal || ev.chainAct) + ' 幕）') : '';
-    return '<span class="roc-chain-pill" title="' + escapeHtml(tip) + '">链式奇遇 · 第' + ev.chainAct + '幕</span>';
+    return '<span class="roc-chain-pill" data-indie-tip="' + escapeHtml(tip) + '">链式奇遇 · 第' + ev.chainAct + '幕</span>';
   }
 
   function formatEventStCost(ev) {

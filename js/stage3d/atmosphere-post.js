@@ -743,12 +743,6 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 	}
 	let currentWidth = Math.max(64, Math.round(initSize.x || 1280));
 	let currentHeight = Math.max(64, Math.round(initSize.y || 720));
-	let currentDpr = clamp(
-		(renderer && typeof renderer.getPixelRatio === 'function' ? renderer.getPixelRatio() : 1) || 1,
-		0.5,
-		3.0
-	);
-
 	const requestedQuality = options && typeof options === 'object' ? options.qualityMode : null;
 	let qualityMode =
 		requestedQuality === 'software' || requestedQuality === 'ultra'
@@ -756,6 +750,13 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 			: detectSoftwareRenderer(renderer)
 				? 'software'
 				: 'ultra';
+
+	const SOFTWARE_MAX_PARTICLES = 60;
+	let currentDpr = clamp(
+		(renderer && typeof renderer.getPixelRatio === 'function' ? renderer.getPixelRatio() : 1) || 1,
+		qualityMode === 'software' ? 0.25 : 0.5,
+		3.0
+	);
 
 	let disposed = false;
 	let tiltShiftEnabled = true;
@@ -966,6 +967,11 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 	}
 
 	function layoutGodRays() {
+		if (qualityMode === 'software') {
+			godRayGroup.visible = false;
+			return;
+		}
+
 		const origin = state.godRayOrigin;
 		const target = state.godRayTarget;
 
@@ -1041,12 +1047,15 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 		}
 	}
 
+	let lastParticleSecondaryColor = undefined;
+
 	function syncParticleConfig(secondaryColorOverride) {
 		const type = state.particleType;
 		const count = type === 'none' ? 0 : clamp(Math.round(state.particleCount), 0, 4000);
+		const drawCount = qualityMode === 'software' ? Math.min(count, SOFTWARE_MAX_PARTICLES) : count;
 
-		if (count > particleCapacity) {
-			const nextCap = Math.min(4000, Math.max(count, particleCapacity * 2));
+		if (drawCount > particleCapacity) {
+			const nextCap = Math.min(4000, Math.max(drawCount, particleCapacity * 2));
 			const nextGeom = createParticleGeometry(THREE, nextCap);
 			particlePoints.geometry = nextGeom;
 			particleGeometry.dispose();
@@ -1054,8 +1063,8 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 			particleCapacity = nextCap;
 		}
 
-		particleGeometry.setDrawRange(0, count);
-		particlePoints.visible = count > 0;
+		particlePoints.geometry.setDrawRange(0, drawCount);
+		particlePoints.visible = drawCount > 0;
 
 		const u = particleMaterial.uniforms;
 		u.uPrimaryColor.value.copy(state.particleColor);
@@ -1180,8 +1189,9 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 			);
 		}
 
+		lastParticleSecondaryColor = preset.particleSecondaryColor;
 		layoutGodRays();
-		syncParticleConfig(preset.particleSecondaryColor);
+		syncParticleConfig(lastParticleSecondaryColor);
 		syncPostUniforms();
 	}
 
@@ -1233,8 +1243,12 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 					console.error('[HD2D PostPipeline]', err);
 				}
 			}
+			layoutGodRays();
+			syncParticleConfig(lastParticleSecondaryColor);
 		} else {
 			initComposer();
+			layoutGodRays();
+			syncParticleConfig(lastParticleSecondaryColor);
 			syncPostUniforms();
 		}
 		return qualityMode;
@@ -1248,10 +1262,11 @@ export function createHD2DPostPipeline(THREE, renderer, scene, camera, texLib, o
 
 		currentWidth = Math.max(64, Math.round(Number(width) || currentWidth));
 		currentHeight = Math.max(64, Math.round(Number(height) || currentHeight));
+		const minDpr = qualityMode === 'software' ? 0.25 : 0.5;
 		if (dpr !== undefined && Number.isFinite(Number(dpr)) && Number(dpr) > 0) {
-			currentDpr = clamp(Number(dpr), 0.5, 3.0);
+			currentDpr = clamp(Number(dpr), minDpr, 3.0);
 		} else if (renderer && typeof renderer.getPixelRatio === 'function') {
-			currentDpr = clamp(renderer.getPixelRatio() || 1, 0.5, 3.0);
+			currentDpr = clamp(renderer.getPixelRatio() || 1, minDpr, 3.0);
 		}
 
 		if (composer) {

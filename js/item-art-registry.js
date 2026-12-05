@@ -709,7 +709,7 @@
       ? ' width="' + Math.round(size) + '" height="' + Math.round(size) + '"'
       : '';
     var styleAttr = o.style ? ' style="' + escapeAttr(o.style) + '"' : '';
-    var titleAttr = o.title ? ' title="' + escapeAttr(o.title) + '"' : '';
+    var titleAttr = o.title ? ' data-indie-tip="' + escapeAttr(o.title) + '"' : '';
     var ariaAttr = (o.decorative || o.ariaHidden) ? ' aria-hidden="true"' : '';
 
     return (

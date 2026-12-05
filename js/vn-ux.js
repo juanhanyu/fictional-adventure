@@ -387,7 +387,7 @@
           var hasEntryVoice = !!(item.voiceId && ve && typeof ve.hasVoice === 'function' && ve.hasVoice(item.voiceId));
           var isEntryPlaying = !!(hasEntryVoice && typeof ve.getCurrentVoiceId === 'function' && ve.getCurrentVoiceId() === item.voiceId);
           var voiceBtnHtml = hasEntryVoice
-            ? '<button type="button" class="vb-voice-btn' + (isEntryPlaying ? ' is-playing' : '') + '" data-vb-voice="' + escapeHtml(item.voiceId) + '" data-vb-char="' + escapeHtml(item.charId || '') + '" title="重听此句语音" aria-label="重听此句语音">' + getSvg('voice') + '<span>重听</span></button>'
+            ? '<button type="button" class="vb-voice-btn' + (isEntryPlaying ? ' is-playing' : '') + '" data-vb-voice="' + escapeHtml(item.voiceId) + '" data-vb-char="' + escapeHtml(item.charId || '') + '" data-indie-tip="重听此句语音" aria-label="重听此句语音">' + getSvg('voice') + '<span>重听</span></button>'
             : '';
           return (
             '<div class="vb-row kind-' + escapeHtml(item.kind) + '">' +
@@ -551,10 +551,102 @@
     return null;
   }
 
+  function getStorageAdapter() {
+    if (root && root.StorageAdapter && typeof root.StorageAdapter.getSettings === 'function' && typeof root.StorageAdapter.patchSettings === 'function') {
+      return root.StorageAdapter;
+    }
+    if (typeof window !== 'undefined' && window.StorageAdapter && typeof window.StorageAdapter.getSettings === 'function' && typeof window.StorageAdapter.patchSettings === 'function') {
+      return window.StorageAdapter;
+    }
+    return null;
+  }
+
+  function readVersionedKey(key) {
+    var sa = getStorageAdapter();
+    if (sa && typeof sa.readVersioned === 'function') {
+      try {
+        var lsRaw;
+        var hasLs = false;
+        try {
+          if (typeof localStorage !== 'undefined' && localStorage && typeof localStorage.getItem === 'function') {
+            lsRaw = localStorage.getItem(key);
+            hasLs = true;
+          }
+        } catch (e) { hasLs = false; }
+
+        var cachedRaw = typeof sa.getItem === 'function' ? sa.getItem(key) : undefined;
+        var degraded = !!(typeof sa.getDiagnostics === 'function' && sa.getDiagnostics().degradedMemoryOnly);
+
+        if (hasLs && !degraded && lsRaw !== cachedRaw) {
+          if (lsRaw === null || lsRaw === '') {
+            if (typeof sa.removeItem === 'function') {
+              try { sa.removeItem(key); } catch (e) {}
+            }
+            return { ok: false, data: null, version: 0, corrupted: false, recoveredFromBackup: false };
+          }
+          if (typeof sa.unpackEnvelope === 'function') {
+            var direct = sa.unpackEnvelope(lsRaw);
+            if (direct && direct.ok) {
+              return { ok: true, data: direct.data, version: direct.version, corrupted: false, recoveredFromBackup: false };
+            }
+            if (direct && direct.corrupted) {
+              var bakKey = key + (sa.BACKUP_SUFFIX || '__bak');
+              var bakRaw = null;
+              try { bakRaw = localStorage.getItem(bakKey); } catch (e) {}
+              if ((bakRaw === null || bakRaw === '') && typeof sa.getItem === 'function') {
+                bakRaw = sa.getItem(bakKey);
+              }
+              if (bakRaw !== null && bakRaw !== '') {
+                var bakRes = sa.unpackEnvelope(bakRaw);
+                if (bakRes && bakRes.ok) {
+                  return { ok: true, data: bakRes.data, version: bakRes.version, corrupted: false, recoveredFromBackup: true };
+                }
+              }
+              return { ok: false, data: null, version: 0, corrupted: true, recoveredFromBackup: false };
+            }
+          }
+        }
+
+        return sa.readVersioned(key);
+      } catch (e) {}
+    }
+
+    try {
+      var rawStr = localStorage.getItem(key);
+      if (rawStr === null || rawStr === '') {
+        return { ok: false, data: null, version: 0, corrupted: false, recoveredFromBackup: false };
+      }
+      var parsed = JSON.parse(rawStr);
+      if (parsed && typeof parsed === 'object' && parsed.__vesEnvelope === true && Object.prototype.hasOwnProperty.call(parsed, 'payload')) {
+        return { ok: true, data: parsed.payload, version: parsed.schemaVersion || 2, corrupted: false, recoveredFromBackup: false };
+      }
+      return { ok: true, data: parsed, version: 1, corrupted: false, recoveredFromBackup: false };
+    } catch (e) {
+      return { ok: false, data: null, version: 0, corrupted: true, recoveredFromBackup: false };
+    }
+  }
+
+  function writeVersionedKey(key, payload) {
+    var sa = getStorageAdapter();
+    if (sa && typeof sa.writeVersioned === 'function') {
+      try {
+        sa.writeVersioned(key, payload, 2);
+        return true;
+      } catch (e) {}
+    }
+    try {
+      localStorage.setItem(key, JSON.stringify(payload));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function readManualSlots() {
     var normalized = {};
     try {
-      var raw = JSON.parse(localStorage.getItem(MANUAL_SLOTS_KEY) || '{}');
+      var res = readVersionedKey(MANUAL_SLOTS_KEY);
+      var raw = (res && res.ok) ? res.data : null;
       if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
         var changed = false;
         Object.keys(raw).forEach(function (k) {
@@ -579,7 +671,8 @@
   }
 
   function writeManualSlots(slotsObj) {
-    try { localStorage.setItem(MANUAL_SLOTS_KEY, JSON.stringify(slotsObj || {})); } catch (e) {}
+    var payload = (slotsObj && typeof slotsObj === 'object' && !Array.isArray(slotsObj)) ? slotsObj : {};
+    writeVersionedKey(MANUAL_SLOTS_KEY, payload);
   }
 
   function onAutoSave(st) {
@@ -794,13 +887,16 @@
     var sid = Number(slotId);
     if (sid === 0) {
       try {
-        var autoRaw = localStorage.getItem(typeof SAVE_KEY !== 'undefined' ? SAVE_KEY : 'ojousama_save_v1');
-        if (!autoRaw) return { ok: false, reason: 'empty' };
-        var parsedAuto = JSON.parse(autoRaw);
+        var autoKey = typeof SAVE_KEY !== 'undefined' ? SAVE_KEY : 'ojousama_save_v1';
+        var autoRes = readVersionedKey(autoKey);
+        if (!autoRes || !autoRes.ok) {
+          return { ok: false, reason: (autoRes && autoRes.corrupted) ? 'corrupt' : 'empty' };
+        }
+        var parsedAuto = autoRes.data;
         if (!parsedAuto || typeof parsedAuto !== 'object') return { ok: false, reason: 'corrupt' };
         if (root.WalletEconomy.migrateState(parsedAuto)) {
           onAutoSave(parsedAuto);
-          try { localStorage.setItem(typeof SAVE_KEY !== 'undefined' ? SAVE_KEY : 'ojousama_save_v1', JSON.stringify(parsedAuto)); } catch (e) {}
+          writeVersionedKey(autoKey, parsedAuto);
         }
         applyRestoredPayload(parsedAuto, null, null, null, 0);
         playSfx('page_open');
@@ -838,13 +934,13 @@
     var autoMeta = null;
     try {
       var autoKey = typeof SAVE_KEY !== 'undefined' ? SAVE_KEY : 'ojousama_save_v1';
-      var rawAuto = localStorage.getItem(autoKey);
-      if (rawAuto) {
+      var autoRes = readVersionedKey(autoKey);
+      if (autoRes && autoRes.ok && autoRes.data && typeof autoRes.data === 'object') {
         autoExists = true;
         var mRaw = localStorage.getItem(AUTO_META_KEY);
         if (mRaw) autoMeta = JSON.parse(mRaw);
         if (!autoMeta || !autoMeta.name || autoMeta.money == null || Object.hasOwn(autoMeta, 'gold')) {
-          var rebuilt = buildMeta(JSON.parse(rawAuto), null, Date.now());
+          var rebuilt = buildMeta(autoRes.data, null, Date.now());
           autoMeta = autoMeta && autoMeta.name ? Object.assign(autoMeta, { money: rebuilt.money }) : rebuilt;
           delete autoMeta.gold;
           localStorage.setItem(AUTO_META_KEY, JSON.stringify(autoMeta));
@@ -1476,7 +1572,103 @@
     syncPrefsModalDOM();
   }
 
+  function isSingleSourceSettingsKey(key) {
+    return key === 'bgmVol' || key === 'sfxVol' || key === 'voiceVol' || key === 'voiceEnabled' || key === 'voiceAutoWait' || key === 'bright';
+  }
+
+  function patchSingleSourceSettings(partial) {
+    var sa = getStorageAdapter();
+    if (!sa || !partial || typeof partial !== 'object') return null;
+    var prevSync = inExternalAudioSync;
+    inExternalAudioSync = true;
+    try {
+      return sa.patchSettings(partial);
+    } catch (e) {
+      return null;
+    } finally {
+      inExternalAudioSync = prevSync;
+    }
+  }
+
+  function applySettingsDetailToPrefs(detail) {
+    if (!detail || typeof detail !== 'object') return;
+    if (inExternalAudioSync) return;
+    inExternalAudioSync = true;
+    try {
+      var p = loadPrefs();
+      var prevAutoWait = p.voiceAutoWait;
+      if (detail.bgm != null && !isNaN(Number(detail.bgm))) {
+        p.bgmVol = clampNum(detail.bgm, 0, 1);
+      } else if (detail.bgmVol != null && !isNaN(Number(detail.bgmVol))) {
+        p.bgmVol = clampNum(detail.bgmVol, 0, 1);
+      }
+      if (detail.sfx != null && !isNaN(Number(detail.sfx))) {
+        p.sfxVol = clampNum(detail.sfx, 0, 1);
+      } else if (detail.sfxVol != null && !isNaN(Number(detail.sfxVol))) {
+        p.sfxVol = clampNum(detail.sfxVol, 0, 1);
+      }
+      if (detail.voiceVol != null && !isNaN(Number(detail.voiceVol))) {
+        p.voiceVol = clampNum(detail.voiceVol, 0, 1);
+      }
+      if (typeof detail.voiceEnabled === 'boolean') {
+        p.voiceEnabled = !!detail.voiceEnabled;
+      }
+      if (typeof detail.voiceAutoWait === 'boolean') {
+        p.voiceAutoWait = !!detail.voiceAutoWait;
+      }
+      if (detail.bright != null && !isNaN(Number(detail.bright))) {
+        p.bright = clampNum(detail.bright, 0.5, 1.5);
+      }
+      syncPrefsModalDOM();
+      if (autoMode && prevAutoWait !== p.voiceAutoWait) {
+        scheduleAutoStep();
+      }
+    } finally {
+      inExternalAudioSync = false;
+    }
+  }
+
+  function onExternalSettingsChange(ev) {
+    var detail = ev && ev.detail && typeof ev.detail === 'object' ? ev.detail : null;
+    if (detail) {
+      applySettingsDetailToPrefs(detail);
+      return;
+    }
+    var sa = getStorageAdapter();
+    if (sa) {
+      try { applySettingsDetailToPrefs(sa.getSettings()); } catch (e) {}
+    } else {
+      syncExternalAudioPrefs();
+    }
+  }
+
+  function onExternalHydrated() {
+    vnPrefs = null;
+    readLinesSet = null;
+    skipUnreadWriteFailed = false;
+    loadPrefs();
+    syncSavedPrefsToEngine();
+    syncPrefsModalDOM();
+    syncSkipUnreadSetting();
+    updateVoiceReplayButton();
+    if (typeof document !== 'undefined') {
+      var slOv = document.getElementById('vn-saveload-modal');
+      if (slOv && !slOv.classList.contains('hidden')) {
+        openSaveLoadModal();
+      }
+    }
+  }
+
   function readExternalBrightness() {
+    var sa = getStorageAdapter();
+    if (sa) {
+      try {
+        var unified = sa.getSettings();
+        if (unified && unified.bright != null && !isNaN(Number(unified.bright))) {
+          return clampNum(unified.bright, 0.5, 1.5);
+        }
+      } catch (e) {}
+    }
     var getSetFn = (root && typeof root.getSettings === 'function')
       ? root.getSettings
       : (typeof getSettings === 'function' ? getSettings : null);
@@ -1500,17 +1692,22 @@
   function loadPrefs() {
     if (vnPrefs) return vnPrefs;
     var merged = Object.assign({}, DEFAULT_PREFS);
+    var sa = getStorageAdapter();
     merged.bright = readExternalBrightness();
-    try {
-      if (root && root.VoiceEngine) {
-        if (typeof root.VoiceEngine.getVolume === 'function') merged.voiceVol = clampNum(root.VoiceEngine.getVolume(), 0, 1);
-        if (typeof root.VoiceEngine.isEnabled === 'function') merged.voiceEnabled = !!root.VoiceEngine.isEnabled();
-        if (typeof root.VoiceEngine.getAutoWait === 'function') merged.voiceAutoWait = !!root.VoiceEngine.getAutoWait();
-      }
-    } catch (e) {}
+    if (!sa) {
+      try {
+        if (root && root.VoiceEngine) {
+          if (typeof root.VoiceEngine.getVolume === 'function') merged.voiceVol = clampNum(root.VoiceEngine.getVolume(), 0, 1);
+          if (typeof root.VoiceEngine.isEnabled === 'function') merged.voiceEnabled = !!root.VoiceEngine.isEnabled();
+          if (typeof root.VoiceEngine.getAutoWait === 'function') merged.voiceAutoWait = !!root.VoiceEngine.getAutoWait();
+        }
+      } catch (e) {}
+    }
     var raw = null;
     try {
-      raw = JSON.parse(localStorage.getItem(VN_PREFS_KEY) || 'null');
+      raw = (sa && typeof sa.getJSON === 'function')
+        ? sa.getJSON(VN_PREFS_KEY, null)
+        : JSON.parse(localStorage.getItem(VN_PREFS_KEY) || 'null');
       if (raw && typeof raw === 'object') {
         if (raw.autoSpeed != null) merged.autoSpeed = clampNum(raw.autoSpeed, 300, 6000);
         if (raw.typeSpeed != null) merged.typeSpeed = normalizeTypeSpeed(raw.typeSpeed);
@@ -1526,6 +1723,20 @@
         if (raw.combatAutoEndTurn != null) merged.combatAutoEndTurn = normalizeCombatAutoEndTurn(raw.combatAutoEndTurn);
       }
     } catch (e) {}
+    if (sa) {
+      // 单源收口：以 ojousama_settings_v1 音频与明度为准，覆盖旧 VN_PREFS_KEY 中的过期字段
+      try {
+        var unified = sa.getSettings();
+        if (unified && typeof unified === 'object') {
+          if (unified.bgm != null && !isNaN(Number(unified.bgm))) merged.bgmVol = clampNum(unified.bgm, 0, 1);
+          if (unified.sfx != null && !isNaN(Number(unified.sfx))) merged.sfxVol = clampNum(unified.sfx, 0, 1);
+          if (unified.voiceVol != null && !isNaN(Number(unified.voiceVol))) merged.voiceVol = clampNum(unified.voiceVol, 0, 1);
+          if (typeof unified.voiceEnabled === 'boolean') merged.voiceEnabled = !!unified.voiceEnabled;
+          if (typeof unified.voiceAutoWait === 'boolean') merged.voiceAutoWait = !!unified.voiceAutoWait;
+          if (unified.bright != null && !isNaN(Number(unified.bright))) merged.bright = clampNum(unified.bright, 0.5, 1.5);
+        }
+      } catch (e) {}
+    }
     var extCombat = readExternalCombatPrefs();
     if (extCombat.hasAssist && (extCombat.hasStoredAssist || !raw || raw.combatRingAssist == null || extCombat.assist !== DEFAULT_PREFS.combatRingAssist)) {
       merged.combatRingAssist = extCombat.assist;
@@ -1541,10 +1752,35 @@
   }
 
   function persistPrefs() {
-    try { localStorage.setItem(VN_PREFS_KEY, JSON.stringify(loadPrefs())); } catch (e) {}
+    var p = loadPrefs();
+    var sa = getStorageAdapter();
+    if (sa) {
+      // 单源模式下 ojousama_vn_prefs_v1 仅落 VN 专属偏好，避免与 ojousama_settings_v1 重复双写
+      var vnOnly = {
+        autoSpeed: p.autoSpeed,
+        typeSpeed: p.typeSpeed,
+        fxEnabled: p.fxEnabled,
+        combatRingAssist: p.combatRingAssist,
+        combatCasualMode: p.combatCasualMode,
+        combatAutoEndTurn: p.combatAutoEndTurn
+      };
+      try {
+        if (typeof sa.setJSON === 'function') sa.setJSON(VN_PREFS_KEY, vnOnly);
+        else localStorage.setItem(VN_PREFS_KEY, JSON.stringify(vnOnly));
+      } catch (e) {}
+      return;
+    }
+    try { localStorage.setItem(VN_PREFS_KEY, JSON.stringify(p)); } catch (e) {}
   }
 
   function syncSettingsKeyField(k, v) {
+    var sa = getStorageAdapter();
+    if (sa) {
+      var patch = {};
+      patch[k] = v;
+      patchSingleSourceSettings(patch);
+      return;
+    }
     try {
       var cur = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
       if (!cur || typeof cur !== 'object') cur = {};
@@ -1554,34 +1790,71 @@
   }
 
   function applyPrefToEngine(key, val, opts) {
+    var sa = getStorageAdapter();
+    var skipSettingsPatch = !!(opts && opts.skipSettingsPatch);
     if (key === 'bgmVol') {
       var bgmFn = (root && typeof root.bgmSetVolume === 'function')
         ? root.bgmSetVolume
         : (typeof bgmSetVolume === 'function' ? bgmSetVolume : null);
-      if (bgmFn) {
-        try { bgmFn(val); } catch (e) {}
+      if (sa) {
+        if (bgmFn) {
+          try { bgmFn(val, { syncSettings: false, syncVnPrefs: false, notifyVnUx: false }); } catch (e) {}
+        }
+        if (!skipSettingsPatch) patchSingleSourceSettings({ bgm: val });
+      } else {
+        if (bgmFn) {
+          try { bgmFn(val); } catch (e) {}
+        }
+        syncSettingsKeyField('bgm', val);
       }
-      syncSettingsKeyField('bgm', val);
     } else if (key === 'sfxVol') {
       var sfxFn = (root && typeof root.sfxSetVolume === 'function')
         ? root.sfxSetVolume
         : (typeof sfxSetVolume === 'function' ? sfxSetVolume : null);
-      if (sfxFn) {
-        try { sfxFn(val); } catch (e) {}
+      if (sa) {
+        if (sfxFn) {
+          try { sfxFn(val, { syncSettings: false, syncVnPrefs: false, notifyVnUx: false }); } catch (e) {}
+        }
+        if (!skipSettingsPatch) patchSingleSourceSettings({ sfx: val });
+      } else {
+        if (sfxFn) {
+          try { sfxFn(val); } catch (e) {}
+        }
       }
     } else if (key === 'voiceVol') {
-      if (root && root.VoiceEngine && typeof root.VoiceEngine.setVolume === 'function') {
-        try { root.VoiceEngine.setVolume(val, { notifyVnUx: false }); } catch (e) {}
+      if (sa) {
+        if (root && root.VoiceEngine && typeof root.VoiceEngine.setVolume === 'function') {
+          try { root.VoiceEngine.setVolume(val, { syncSettings: false, syncVnPrefs: false, notifyVnUx: false }); } catch (e) {}
+        }
+        if (!skipSettingsPatch) patchSingleSourceSettings({ voiceVol: val });
+      } else {
+        if (root && root.VoiceEngine && typeof root.VoiceEngine.setVolume === 'function') {
+          try { root.VoiceEngine.setVolume(val, { notifyVnUx: false }); } catch (e) {}
+        }
+        syncSettingsKeyField('voiceVol', val);
       }
-      syncSettingsKeyField('voiceVol', val);
     } else if (key === 'voiceEnabled') {
-      if (root && root.VoiceEngine && typeof root.VoiceEngine.setEnabled === 'function') {
-        try { root.VoiceEngine.setEnabled(!!val, { notifyVnUx: false }); } catch (e) {}
+      if (sa) {
+        if (root && root.VoiceEngine && typeof root.VoiceEngine.setEnabled === 'function') {
+          try { root.VoiceEngine.setEnabled(!!val, { syncSettings: false, syncVnPrefs: false, notifyVnUx: false }); } catch (e) {}
+        }
+        if (!skipSettingsPatch) patchSingleSourceSettings({ voiceEnabled: !!val });
+      } else {
+        if (root && root.VoiceEngine && typeof root.VoiceEngine.setEnabled === 'function') {
+          try { root.VoiceEngine.setEnabled(!!val, { notifyVnUx: false }); } catch (e) {}
+        }
+        syncSettingsKeyField('voiceEnabled', !!val);
       }
-      syncSettingsKeyField('voiceEnabled', !!val);
     } else if (key === 'voiceAutoWait') {
-      if (root && root.VoiceEngine && typeof root.VoiceEngine.setAutoWait === 'function') {
-        try { root.VoiceEngine.setAutoWait(!!val, { notifyVnUx: false }); } catch (e) {}
+      if (sa) {
+        if (root && root.VoiceEngine && typeof root.VoiceEngine.setAutoWait === 'function') {
+          try { root.VoiceEngine.setAutoWait(!!val, { syncSettings: false, syncVnPrefs: false, notifyVnUx: false }); } catch (e) {}
+        }
+        if (!skipSettingsPatch) patchSingleSourceSettings({ voiceAutoWait: !!val });
+      } else {
+        if (root && root.VoiceEngine && typeof root.VoiceEngine.setAutoWait === 'function') {
+          try { root.VoiceEngine.setAutoWait(!!val, { notifyVnUx: false }); } catch (e) {}
+        }
       }
     } else if (key === 'typeSpeed') {
       var tsFn = (root && typeof root.setTypeSpeed === 'function')
@@ -1598,22 +1871,44 @@
         try { root.LiquidPrism.setEnabled(!!val); } catch (e) {}
       }
     } else if (key === 'bright') {
-      var setFn = (root && typeof root.setSetting === 'function')
-        ? root.setSetting
-        : (typeof setSetting === 'function' ? setSetting : null);
-      if (setFn) {
-        try { setFn('bright', val); } catch (e) {}
-      } else {
-        syncSettingsKeyField('bright', val);
+      if (sa) {
+        var applyBrFn = (root && typeof root.applyBrightness === 'function')
+          ? root.applyBrightness
+          : (typeof applyBrightness === 'function' ? applyBrightness : null);
+        if (applyBrFn) {
+          try { applyBrFn(val); } catch (e) {}
+        } else if (typeof document !== 'undefined') {
+          var bgElSa = document.getElementById('bg');
+          if (bgElSa) bgElSa.style.filter = (val && Math.abs(val - 1) > 0.005) ? ('brightness(' + val + ')') : '';
+        }
         if (typeof document !== 'undefined') {
-          var bgEl = document.getElementById('bg');
-          if (bgEl) bgEl.style.filter = (val && Math.abs(val - 1) > 0.005) ? ('brightness(' + val + ')') : '';
+          var bPct = Math.round(clampNum(val, 0.5, 1.5) * 100);
+          var bSl = document.getElementById('set-bright');
+          if (bSl && Number(bSl.value) !== bPct) bSl.value = String(bPct);
+          var bVl = document.getElementById('set-bright-val');
+          if (bVl) bVl.textContent = bPct + '%';
+        }
+        if (!skipSettingsPatch) patchSingleSourceSettings({ bright: val });
+      } else {
+        var setFn = (root && typeof root.setSetting === 'function')
+          ? root.setSetting
+          : (typeof setSetting === 'function' ? setSetting : null);
+        if (setFn) {
+          try { setFn('bright', val); } catch (e) {}
+        } else {
+          syncSettingsKeyField('bright', val);
+          if (typeof document !== 'undefined') {
+            var bgEl = document.getElementById('bg');
+            if (bgEl) bgEl.style.filter = (val && Math.abs(val - 1) > 0.005) ? ('brightness(' + val + ')') : '';
+          }
         }
       }
     } else if (key === 'combatRingAssist' || key === 'combatCasualMode' || key === 'combatAutoEndTurn') {
       var p = loadPrefs();
       var emitFallback = !(opts && opts.emitFallback === false);
-      mirrorCombatStorage(key, val);
+      if (!(opts && opts.skipStorageMirror)) {
+        mirrorCombatStorage(key, val);
+      }
       var prevCombatSync = inExternalCombatSync;
       inExternalCombatSync = true;
       combatEventSeenDuringApply = false;
@@ -1659,37 +1954,52 @@
     inExternalAudioSync = true;
     try {
       var p = loadPrefs();
-      var bgmGet = (root && typeof root.bgmGetVolume === 'function')
-        ? root.bgmGetVolume
-        : (typeof bgmGetVolume === 'function' ? bgmGetVolume : null);
-      if (bgmGet) {
+      var sa = getStorageAdapter();
+      if (sa) {
         try {
-          var bv = Number(bgmGet());
-          if (!isNaN(bv)) p.bgmVol = clampNum(bv, 0, 1);
-        } catch (e) {}
-      }
-      var sfxGet = (root && typeof root.sfxGetVolume === 'function')
-        ? root.sfxGetVolume
-        : (typeof sfxGetVolume === 'function' ? sfxGetVolume : null);
-      if (sfxGet) {
-        try {
-          var sv = Number(sfxGet());
-          if (!isNaN(sv)) p.sfxVol = clampNum(sv, 0, 1);
-        } catch (e) {}
-      }
-      if (root && root.VoiceEngine) {
-        try {
-          if (typeof root.VoiceEngine.getVolume === 'function') {
-            var vv = Number(root.VoiceEngine.getVolume());
-            if (!isNaN(vv)) p.voiceVol = clampNum(vv, 0, 1);
-          }
-          if (typeof root.VoiceEngine.isEnabled === 'function') {
-            p.voiceEnabled = !!root.VoiceEngine.isEnabled();
-          }
-          if (typeof root.VoiceEngine.getAutoWait === 'function') {
-            p.voiceAutoWait = !!root.VoiceEngine.getAutoWait();
+          var unified = sa.getSettings();
+          if (unified && typeof unified === 'object') {
+            if (unified.bgm != null && !isNaN(Number(unified.bgm))) p.bgmVol = clampNum(unified.bgm, 0, 1);
+            if (unified.sfx != null && !isNaN(Number(unified.sfx))) p.sfxVol = clampNum(unified.sfx, 0, 1);
+            if (unified.voiceVol != null && !isNaN(Number(unified.voiceVol))) p.voiceVol = clampNum(unified.voiceVol, 0, 1);
+            if (typeof unified.voiceEnabled === 'boolean') p.voiceEnabled = !!unified.voiceEnabled;
+            if (typeof unified.voiceAutoWait === 'boolean') p.voiceAutoWait = !!unified.voiceAutoWait;
+            if (unified.bright != null && !isNaN(Number(unified.bright))) p.bright = clampNum(unified.bright, 0.5, 1.5);
           }
         } catch (e) {}
+      } else {
+        var bgmGet = (root && typeof root.bgmGetVolume === 'function')
+          ? root.bgmGetVolume
+          : (typeof bgmGetVolume === 'function' ? bgmGetVolume : null);
+        if (bgmGet) {
+          try {
+            var bv = Number(bgmGet());
+            if (!isNaN(bv)) p.bgmVol = clampNum(bv, 0, 1);
+          } catch (e) {}
+        }
+        var sfxGet = (root && typeof root.sfxGetVolume === 'function')
+          ? root.sfxGetVolume
+          : (typeof sfxGetVolume === 'function' ? sfxGetVolume : null);
+        if (sfxGet) {
+          try {
+            var sv = Number(sfxGet());
+            if (!isNaN(sv)) p.sfxVol = clampNum(sv, 0, 1);
+          } catch (e) {}
+        }
+        if (root && root.VoiceEngine) {
+          try {
+            if (typeof root.VoiceEngine.getVolume === 'function') {
+              var vv = Number(root.VoiceEngine.getVolume());
+              if (!isNaN(vv)) p.voiceVol = clampNum(vv, 0, 1);
+            }
+            if (typeof root.VoiceEngine.isEnabled === 'function') {
+              p.voiceEnabled = !!root.VoiceEngine.isEnabled();
+            }
+            if (typeof root.VoiceEngine.getAutoWait === 'function') {
+              p.voiceAutoWait = !!root.VoiceEngine.getAutoWait();
+            }
+          } catch (e) {}
+        }
       }
       var extCombat = readExternalCombatPrefs();
       if (extCombat.hasAssist) p.combatRingAssist = extCombat.assist;
@@ -1697,10 +2007,13 @@
       if (extCombat.hasAutoEnd) p.combatAutoEndTurn = extCombat.autoEnd;
       if (patch && typeof patch === 'object') {
         if (patch.bgmVol != null) p.bgmVol = clampNum(patch.bgmVol, 0, 1);
+        else if (patch.bgm != null) p.bgmVol = clampNum(patch.bgm, 0, 1);
         if (patch.sfxVol != null) p.sfxVol = clampNum(patch.sfxVol, 0, 1);
+        else if (patch.sfx != null) p.sfxVol = clampNum(patch.sfx, 0, 1);
         if (patch.voiceVol != null) p.voiceVol = clampNum(patch.voiceVol, 0, 1);
         if (patch.voiceEnabled != null) p.voiceEnabled = !!patch.voiceEnabled;
         if (patch.voiceAutoWait != null) p.voiceAutoWait = !!patch.voiceAutoWait;
+        if (patch.bright != null && !isNaN(Number(patch.bright))) p.bright = clampNum(patch.bright, 0.5, 1.5);
         if (patch.combatRingAssist != null) p.combatRingAssist = normalizeCombatRingAssist(patch.combatRingAssist);
         else if (patch.assistMode != null) p.combatRingAssist = normalizeCombatRingAssist(patch.assistMode);
         if (patch.combatCasualMode != null) p.combatCasualMode = normalizeCombatCasualMode(patch.combatCasualMode);
@@ -1708,7 +2021,9 @@
         if (patch.combatAutoEndTurn != null) p.combatAutoEndTurn = normalizeCombatAutoEndTurn(patch.combatAutoEndTurn);
         else if (patch.autoEndTurn != null) p.combatAutoEndTurn = normalizeCombatAutoEndTurn(patch.autoEndTurn);
       }
-      p.bright = readExternalBrightness();
+      if (!sa && !(patch && patch.bright != null)) {
+        p.bright = readExternalBrightness();
+      }
       syncPrefsModalDOM();
       return Object.assign({}, p);
     } finally {
@@ -1717,8 +2032,15 @@
   }
 
   function syncSavedPrefsToEngine() {
+    var sa = getStorageAdapter();
     var hasStored = false;
-    try { hasStored = !!localStorage.getItem(VN_PREFS_KEY); } catch (e) {}
+    try {
+      if (sa && typeof sa.getItem === 'function') {
+        hasStored = !!(sa.getItem(SETTINGS_KEY) || sa.getItem(VN_PREFS_KEY));
+      } else {
+        hasStored = !!localStorage.getItem(VN_PREFS_KEY);
+      }
+    } catch (e) {}
     var p = loadPrefs();
     var prevSync = inExternalAudioSync;
     var prevCombatSync = inExternalCombatSync;
@@ -1728,15 +2050,16 @@
       applyPrefToEngine('typeSpeed', p.typeSpeed);
       applyPrefToEngine('fxEnabled', p.fxEnabled);
       if (hasStored) {
-        applyPrefToEngine('bgmVol', p.bgmVol);
-        applyPrefToEngine('sfxVol', p.sfxVol);
-        applyPrefToEngine('voiceVol', p.voiceVol);
-        applyPrefToEngine('voiceEnabled', p.voiceEnabled);
-        applyPrefToEngine('voiceAutoWait', p.voiceAutoWait);
-        applyPrefToEngine('bright', p.bright);
-        applyPrefToEngine('combatRingAssist', p.combatRingAssist, { emitFallback: false });
-        applyPrefToEngine('combatCasualMode', p.combatCasualMode, { emitFallback: false });
-        applyPrefToEngine('combatAutoEndTurn', p.combatAutoEndTurn, { emitFallback: false });
+        var applyOpts = sa ? { skipSettingsPatch: true } : undefined;
+        applyPrefToEngine('bgmVol', p.bgmVol, applyOpts);
+        applyPrefToEngine('sfxVol', p.sfxVol, applyOpts);
+        applyPrefToEngine('voiceVol', p.voiceVol, applyOpts);
+        applyPrefToEngine('voiceEnabled', p.voiceEnabled, applyOpts);
+        applyPrefToEngine('voiceAutoWait', p.voiceAutoWait, applyOpts);
+        applyPrefToEngine('bright', p.bright, applyOpts);
+        applyPrefToEngine('combatRingAssist', p.combatRingAssist, { emitFallback: false, skipStorageMirror: !!sa });
+        applyPrefToEngine('combatCasualMode', p.combatCasualMode, { emitFallback: false, skipStorageMirror: !!sa });
+        applyPrefToEngine('combatAutoEndTurn', p.combatAutoEndTurn, { emitFallback: false, skipStorageMirror: !!sa });
       }
     } finally {
       inExternalAudioSync = prevSync;
@@ -1780,7 +2103,10 @@
     } else {
       return Object.assign({}, p);
     }
-    persistPrefs();
+    var sa = getStorageAdapter();
+    if (!(sa && isSingleSourceSettingsKey(key))) {
+      persistPrefs();
+    }
     applyPrefToEngine(key, p[key]);
     if ((key === 'autoSpeed' || key === 'voiceAutoWait') && autoMode) {
       scheduleAutoStep();
@@ -1795,20 +2121,32 @@
   function resetPrefs() {
     setSkipUnread(false);
     vnPrefs = Object.assign({}, DEFAULT_PREFS);
-    persistPrefs();
+    var sa = getStorageAdapter();
+    if (!sa) persistPrefs();
     var prevSync = inExternalAudioSync;
     var prevCombatSync = inExternalCombatSync;
     inExternalAudioSync = true;
     inExternalCombatSync = true;
     try {
-      applyPrefToEngine('bgmVol', vnPrefs.bgmVol);
-      applyPrefToEngine('sfxVol', vnPrefs.sfxVol);
-      applyPrefToEngine('voiceVol', vnPrefs.voiceVol);
-      applyPrefToEngine('voiceEnabled', vnPrefs.voiceEnabled);
-      applyPrefToEngine('voiceAutoWait', vnPrefs.voiceAutoWait);
+      var audioOpts = sa ? { skipSettingsPatch: true } : undefined;
+      applyPrefToEngine('bgmVol', vnPrefs.bgmVol, audioOpts);
+      applyPrefToEngine('sfxVol', vnPrefs.sfxVol, audioOpts);
+      applyPrefToEngine('voiceVol', vnPrefs.voiceVol, audioOpts);
+      applyPrefToEngine('voiceEnabled', vnPrefs.voiceEnabled, audioOpts);
+      applyPrefToEngine('voiceAutoWait', vnPrefs.voiceAutoWait, audioOpts);
       applyPrefToEngine('typeSpeed', vnPrefs.typeSpeed);
       applyPrefToEngine('fxEnabled', vnPrefs.fxEnabled);
-      applyPrefToEngine('bright', vnPrefs.bright);
+      applyPrefToEngine('bright', vnPrefs.bright, audioOpts);
+      if (sa) {
+        patchSingleSourceSettings({
+          bgm: vnPrefs.bgmVol,
+          sfx: vnPrefs.sfxVol,
+          voiceVol: vnPrefs.voiceVol,
+          voiceEnabled: vnPrefs.voiceEnabled,
+          voiceAutoWait: vnPrefs.voiceAutoWait,
+          bright: vnPrefs.bright
+        });
+      }
       mirrorCombatStorage('combatRingAssist', vnPrefs.combatRingAssist);
       mirrorCombatStorage('combatCasualMode', vnPrefs.combatCasualMode);
       mirrorCombatStorage('combatAutoEndTurn', vnPrefs.combatAutoEndTurn);
@@ -4253,7 +4591,7 @@
         var bLog = document.createElement('button');
         bLog.id = 'btn-backlog';
         bLog.className = 'chip chip-vn';
-        bLog.title = '对话回看 (L)';
+        bLog.setAttribute('data-indie-tip', '对话回看 (L)');
         bLog.setAttribute('aria-label', '对话回看');
         bLog.innerHTML = SVG_LOG;
         bLog.onclick = function () { toggleBacklogModal(); };
@@ -4274,7 +4612,7 @@
         var bSl = document.createElement('button');
         bSl.id = 'btn-saveload';
         bSl.className = 'chip chip-vn';
-        bSl.title = '存档 / 读档（6槽位）';
+        bSl.setAttribute('data-indie-tip', '存档 / 读档（6槽位）');
         bSl.setAttribute('aria-label', '存档读档');
         bSl.innerHTML = SVG_SAVE;
         bSl.onclick = function () { openSaveLoadModal('save'); };
@@ -4287,7 +4625,7 @@
         var bCh = document.createElement('button');
         bCh.id = 'btn-chapters';
         bCh.className = 'chip chip-vn';
-        bCh.title = '章节速览与重温';
+        bCh.setAttribute('data-indie-tip', '章节速览与重温');
         bCh.setAttribute('aria-label', '章节速览');
         bCh.innerHTML = SVG_CHAP;
         bCh.onclick = function () { openChaptersModal(); };
@@ -4304,7 +4642,7 @@
         tbBtn.type = 'button';
         tbBtn.id = 'tb-backlog-btn';
         tbBtn.className = 'tb-backlog-btn';
-        tbBtn.title = '对话历史回看 (L)';
+        tbBtn.setAttribute('data-indie-tip', '对话历史回看 (L)');
         tbBtn.setAttribute('aria-label', '对话回看');
         tbBtn.innerHTML = SVG_LOG + '<span>回看</span><kbd class="vn-key-hint">L</kbd>';
         tbBtn.onclick = function (e) {
@@ -4324,7 +4662,7 @@
         btnVoiceReplay.type = 'button';
         btnVoiceReplay.id = 'btn-vn-voice-replay';
         btnVoiceReplay.className = 'vn-ctrl-btn vn-ctrl-voice is-unavailable';
-        btnVoiceReplay.title = '重播当前语音';
+        btnVoiceReplay.setAttribute('data-indie-tip', '重播当前语音');
         btnVoiceReplay.setAttribute('aria-label', '重播当前语音');
         btnVoiceReplay.disabled = true;
         btnVoiceReplay.innerHTML = getSvg('voice') + '<span>重播</span>';
@@ -4339,7 +4677,7 @@
         btnAuto.type = 'button';
         btnAuto.id = 'btn-vn-auto';
         btnAuto.className = 'vn-ctrl-btn';
-        btnAuto.title = '自动播放对话';
+        btnAuto.setAttribute('data-indie-tip', '自动播放对话');
         btnAuto.setAttribute('aria-pressed', 'false');
         btnAuto.textContent = 'AUTO';
         btnAuto.onclick = function (e) {
@@ -4363,7 +4701,7 @@
         btnPrefs.type = 'button';
         btnPrefs.id = 'btn-vn-prefs';
         btnPrefs.className = 'vn-ctrl-btn vn-ctrl-icon';
-        btnPrefs.title = '阅读与音效设置';
+        btnPrefs.setAttribute('data-indie-tip', '阅读与音效设置');
         btnPrefs.setAttribute('aria-label', '阅读与音效设置');
         btnPrefs.innerHTML = SVG_GEAR;
         btnPrefs.onclick = function (e) {
@@ -4637,61 +4975,154 @@
     return false;
   }
 
+  var VN_MODAL_IDS = [
+    'cg-lightbox', 'letter-demo', 'sys-popup', 'vn-prefs-modal',
+    'arena-loadout-modal', 'rumor-overlay', 'vn-backlog-modal',
+    'vn-saveload-modal', 'vn-chapters-modal', 'ending-screen',
+    'schedule-overlay', 'season-report-overlay', 'shop-overlay',
+    'mailbox-overlay', 'ice-deduction-modal', 'panel', 'stats-overlay',
+    'map-overlay', 'codex', 'backlog-overlay', 'help-screen',
+    'hud-drawer', 'ai-drawer'
+  ];
+
+  function hasAnyVNModalOpen() {
+    if (typeof document === 'undefined') return false;
+    for (var i = 0; i < VN_MODAL_IDS.length; i++) {
+      var id = VN_MODAL_IDS[i];
+      var el = document.getElementById(id);
+      if (id === 'hud-drawer' ? isHudDrawerVisible(el) : isModalVisible(el)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function getInputRouter() {
+    if (typeof window !== 'undefined' && window.InputRouter && typeof window.InputRouter.register === 'function') {
+      return window.InputRouter;
+    }
+    if (root && root.InputRouter && typeof root.InputRouter.register === 'function') {
+      return root.InputRouter;
+    }
+    return null;
+  }
+
+  function handleModalKeyDown(e, ctx) {
+    if (!e || typeof document === 'undefined') return false;
+    var isEscape = (ctx && typeof ctx.isEscape === 'boolean')
+      ? ctx.isEscape
+      : (e.key === 'Escape' || e.key === 'Esc');
+    if (isEscape) {
+      if (ctx && ctx.editable && ctx.isComposing) return false;
+      if (closeTopmostVNModal()) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        return true;
+      }
+      return false;
+    }
+    var lb = document.getElementById('cg-lightbox');
+    if (isModalVisible(lb)) {
+      if (e.key === 'ArrowLeft') {
+        if (navigateCgLightbox(-1)) {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+          return true;
+        }
+      } else if (e.key === 'ArrowRight') {
+        if (navigateCgLightbox(1)) {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function isVnStageHotkeysActive() {
+    if (typeof document === 'undefined') return false;
+    var gs = document.getElementById('game-screen');
+    if (!gs || gs.classList.contains('hidden')) return false;
+    var ai = document.getElementById('ai-drawer');
+    if (ai && !ai.classList.contains('hidden')) return false;
+    var bs = document.getElementById('battle-screen');
+    if (bs && !bs.classList.contains('hidden')) return false;
+    return true;
+  }
+
+  function handleVnStageKeyDown(e, ctx) {
+    if (!e || typeof document === 'undefined') return false;
+    if (ctx && ctx.editable) return false;
+    var tgt = e.target;
+    var tag = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tgt && tgt.isContentEditable)) return false;
+
+    var ai = document.getElementById('ai-drawer');
+    if (ai && !ai.classList.contains('hidden')) return false;
+    var bs = document.getElementById('battle-screen');
+    if (bs && !bs.classList.contains('hidden')) return false;
+
+    var isBacklogKey = (ctx && typeof ctx.matchesKeybind === 'function')
+      ? ctx.matchesKeybind(e, 'vn.backlog', 'KeyL')
+      : (e.key === 'l' || e.key === 'L');
+    if (isBacklogKey) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      var gs = document.getElementById('game-screen');
+      if (!gs || gs.classList.contains('hidden')) return false;
+      if (document.body && (document.body.classList.contains('cg-mode') || document.body.classList.contains('ui-hidden'))) return false;
+      if (isModalVisible(document.getElementById('cg-screen'))) return false;
+      var backlogOv = document.getElementById('vn-backlog-modal');
+      if (isModalVisible(backlogOv)) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        closeBacklogModal();
+        return true;
+      }
+      if (isAnyBlockingOverlayOpen()) return false;
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      openBacklogModal();
+      return true;
+    }
+    return false;
+  }
+
   function bindHotkeys() {
     if (typeof document === 'undefined' || root.__vnUxKeyBound) return;
     root.__vnUxKeyBound = true;
 
-    // 捕获阶段统一拦截 Escape（严格按视觉层级逐层关闭并阻止冒泡双关）与 Lightbox 方向键
+    var router = getInputRouter();
+    if (router) {
+      var modalPriority = (router.PRIORITY && typeof router.PRIORITY.MODAL_ESCAPE === 'number')
+        ? router.PRIORITY.MODAL_ESCAPE
+        : 70;
+      var vnStagePriority = (router.PRIORITY && typeof router.PRIORITY.VN_STAGE === 'number')
+        ? router.PRIORITY.VN_STAGE
+        : 50;
+
+      router.register('vn-modal-escape', {
+        priority: modalPriority,
+        allowEscapeInEditable: true,
+        isActive: hasAnyVNModalOpen,
+        handler: handleModalKeyDown
+      });
+
+      router.register('vn-stage', {
+        priority: vnStagePriority,
+        isActive: isVnStageHotkeysActive,
+        handler: handleVnStageKeyDown
+      });
+      return;
+    }
+
+    // 无 InputRouter 时保留原捕获/冒泡全局键盘监听兜底
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
-        if (closeTopmostVNModal()) {
-          if (typeof e.preventDefault === 'function') e.preventDefault();
-          if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-        }
-        return;
-      }
-      var lb = document.getElementById('cg-lightbox');
-      if (isModalVisible(lb)) {
-        if (e.key === 'ArrowLeft') {
-          if (navigateCgLightbox(-1)) {
-            if (typeof e.preventDefault === 'function') e.preventDefault();
-            if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-          }
-        } else if (e.key === 'ArrowRight') {
-          if (navigateCgLightbox(1)) {
-            if (typeof e.preventDefault === 'function') e.preventDefault();
-            if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-          }
-        }
-      }
+      if (e && e.__inputRouterConsumed) return;
+      handleModalKeyDown(e, null);
     }, true);
 
     document.addEventListener('keydown', function (e) {
-      var tgt = e.target;
-      var tag = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tgt && tgt.isContentEditable)) return;
-
-      var ai = document.getElementById('ai-drawer');
-      if (ai && !ai.classList.contains('hidden')) return;
-      var bs = document.getElementById('battle-screen');
-      if (bs && !bs.classList.contains('hidden')) return;
-
-      if (e.key === 'l' || e.key === 'L') {
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
-        var gs = document.getElementById('game-screen');
-        if (!gs || gs.classList.contains('hidden')) return;
-        if (document.body && (document.body.classList.contains('cg-mode') || document.body.classList.contains('ui-hidden'))) return;
-        if (isModalVisible(document.getElementById('cg-screen'))) return;
-        var backlogOv = document.getElementById('vn-backlog-modal');
-        if (isModalVisible(backlogOv)) {
-          e.preventDefault();
-          closeBacklogModal();
-          return;
-        }
-        if (isAnyBlockingOverlayOpen()) return;
-        e.preventDefault();
-        openBacklogModal();
-      }
+      if (e && e.__inputRouterConsumed) return;
+      handleVnStageKeyDown(e, null);
     });
   }
 
@@ -4699,9 +5130,13 @@
     if (vnInitialized) return;
     vnInitialized = true;
     loadPrefs();
-    if (root && typeof root.addEventListener === 'function') {
-      root.addEventListener('voice:statechange', updateVoiceReplayButton);
-      root.addEventListener('combat:prefschange', onExternalCombatPrefsChange);
+    var evTarget = (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function') ? window : root;
+    if (evTarget && typeof evTarget.addEventListener === 'function') {
+      evTarget.addEventListener('voice:statechange', updateVoiceReplayButton);
+      evTarget.addEventListener('combat:prefschange', onExternalCombatPrefsChange);
+      evTarget.addEventListener('ves:settingschange', onExternalSettingsChange);
+      evTarget.addEventListener('indie:hydrated', onExternalHydrated);
+      evTarget.addEventListener('indie:saves-hydrated', onExternalHydrated);
     }
     syncSavedPrefsToEngine();
     ensureVNUIButtons();

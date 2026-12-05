@@ -650,23 +650,6 @@ body.ai-drawer-open .causal-ripple-stack {
 #app #panel #panel-body .astral-scale-card:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
-@media (max-width: 680px) {
-  .astral-scales-grid,
-  #app #panel #panel-body .astral-scales-grid {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-  .astral-scale-card,
-  .astral-scale-card:nth-child(1),
-  .astral-scale-card:nth-child(2),
-  .astral-scale-card:last-child:nth-child(odd),
-  #app #panel #panel-body .astral-scale-card,
-  #app #panel #panel-body .astral-scale-card:nth-child(1),
-  #app #panel #panel-body .astral-scale-card:nth-child(2),
-  #app #panel #panel-body .astral-scale-card:last-child:nth-child(odd) {
-    grid-column: span 1;
-  }
-}
 
 .as-header {
   display: flex;
@@ -795,11 +778,6 @@ body.ai-drawer-open .causal-ripple-stack {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 10px;
-}
-@media (max-width: 600px) {
-  .clues-grid {
-    grid-template-columns: 1fr;
-  }
 }
 .clue-tile,
 #app #panel #panel-body .clue-tile {
@@ -1753,7 +1731,7 @@ body.ai-drawer-open .causal-ripple-stack {
   background: var(--ice-button-sheen);
 }
 
-/* ==================== 4. 桌面端抽屉避让 + 移动端、横屏与触控适配 ==================== */
+/* ==================== 4. 桌面端抽屉避让 + 超矮窗口兜底 ==================== */
 @media (min-width: 821px) {
   body.ai-drawer-open #game-screen #stage {
     padding-right: 402px;
@@ -1838,7 +1816,7 @@ body.ai-drawer-open .causal-ripple-stack {
   }
 }
 
-@media (max-width: 820px), (max-height: 500px) {
+@media (max-height: 500px) {
   .ai-drawer {
     top: 0;
     left: 0;
@@ -1879,30 +1857,6 @@ body.ai-drawer-open .causal-ripple-stack {
   body.ai-drawer-open .causal-ripple-stack {
     right: 12px;
     top: calc(env(safe-area-inset-top, 0px) + 64px);
-  }
-}
-
-@media (pointer: coarse) {
-  .aid-icon-btn {
-    min-width: 44px;
-    min-height: 44px;
-    border: 1px solid var(--ice-button-edge);
-    --ice-control-radius: var(--ice-button-radius);
-    border-radius: var(--ice-button-radius);
-    corner-shape: bevel;
-    background: var(--ice-button-glass);
-  }
-  .aid-btn,
-  .aid-starter-chip,
-  #btn-open-ending-forecast,
-  .cd-forecast-btn,
-  #app #panel #panel-body .relics-dashboard .rel-mini-btn,
-  #app #panel #panel-body .relics-dashboard .rel-act-btn,
-  body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard .rel-mini-btn,
-  body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard .rel-act-btn,
-  body section#rumor-overlay.overlay .end-card.rumor-card .rumor-choice-btn,
-  body section#rumor-overlay.overlay .end-card.rumor-card .roc-go-btn {
-    min-height: 42px;
   }
 }
 
@@ -3179,24 +3133,6 @@ body section#rumor-overlay.overlay .end-card.rumor-card .rcb-main .rel-svg-ico {
   .relics-dashboard .arena-staff-card .asc-staff-art .arena-staff-prism {
     width: 34px;
     height: 34px;
-  }
-}
-
-@media (max-width: 780px) {
-  .relics-dashboard .arena-staff-strip .ass-grid {
-    grid-template-columns: 1fr;
-  }
-
-  body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard.is-sandbox .bond-grid,
-  body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard.is-sandbox .rel-cards-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard.is-sandbox .bond-grid,
-  body section#arena-loadout-modal.overlay .end-card.rumor-card .relics-dashboard.is-sandbox .rel-cards-grid {
-    grid-template-columns: 1fr;
   }
 }
 

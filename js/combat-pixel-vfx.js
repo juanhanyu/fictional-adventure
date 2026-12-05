@@ -874,6 +874,8 @@
   let _hitStopScale = 1.0;
   let _hitStopTimer = null;
   let _slowMoScale = 1.0;
+  let _lastSyncedStage3dScale = 1.0;
+  let _lastObservedSlowMo = 1.0;
   let _playerActionGen = 0;
 
   let _canvas = null;
@@ -889,6 +891,13 @@
   let _subFxW = 0;
   let _subFxH = 0;
   let _canvasDirty = false;
+  let _fxEntrySeq = 0;
+  let _lastPfxPreSig = '';
+  let _lastMainFrameSig = '';
+  let _lastMainFrameNonEmpty = false;
+  let _lastHadScaledFx = false;
+  let _lastSubFxSig = '';
+  let _pfxRasterSkipCount = 0;
   const EDITION_A_SLOWMO_RENDER_INTERVAL_MS = 33;
   let _hdCanvas = null;
   let _hdW = 0;
@@ -1325,6 +1334,111 @@
     } catch (e) {
       return false;
     }
+  }
+
+  function resolvePrewarmSpriteId(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+      if (getPixelBankEntry(trimmed)) return trimmed;
+      const lower = trimmed.toLowerCase();
+      if (getPixelBankEntry(lower)) return lower;
+      if (SPRITE_MANIFEST[lower]) return lower;
+      if (ENEMY_SPRITE_ALIAS[lower]) return ENEMY_SPRITE_ALIAS[lower];
+      const stripped = lower.replace(/^(?:enemy|ally|player|actor|sprite):/, '');
+      if (stripped !== lower) {
+        if (getPixelBankEntry(stripped)) return stripped;
+        if (SPRITE_MANIFEST[stripped]) return stripped;
+        if (ENEMY_SPRITE_ALIAS[stripped]) return ENEMY_SPRITE_ALIAS[stripped];
+      }
+      const loader = global.SpriteLoader;
+      if (loader && typeof loader.resolveId === 'function') {
+        try {
+          const fromLoader = loader.resolveId(trimmed);
+          if (fromLoader) return fromLoader;
+        } catch (e) {}
+      }
+      return null;
+    }
+    if (typeof raw === 'object') {
+      const fields = ['spriteId', 'sprite', 'id', 'charId', 'aiType', 'crestKind'];
+      for (let i = 0; i < fields.length; i++) {
+        const val = raw[fields[i]];
+        if (typeof val === 'string') {
+          const hit = resolvePrewarmSpriteId(val);
+          if (hit) return hit;
+        }
+      }
+    }
+    return null;
+  }
+
+  /* 本场参战角色骨骼按需解码预热（严格仅预热传入目标且已存在于 PIXEL_SPRITE_BANK 的角色，绝不全量烘焙 22 套） */
+  function prewarmActorSprites(actorIds) {
+    const summary = {
+      warmedSprites: [],
+      warmedFrames: 0,
+      newlyDecoded: 0,
+      skipped: [],
+    };
+    if (!actorIds) return summary;
+
+    const rawList = [];
+    if (typeof actorIds === 'string') {
+      rawList.push(actorIds);
+    } else if (Array.isArray(actorIds)) {
+      for (let i = 0; i < actorIds.length; i++) rawList.push(actorIds[i]);
+    } else if (typeof Set !== 'undefined' && actorIds instanceof Set) {
+      actorIds.forEach(item => rawList.push(item));
+    } else if (typeof actorIds === 'object') {
+      rawList.push(actorIds);
+    }
+    if (!rawList.length) return summary;
+
+    const seen = new Set();
+    const canWarmHead = typeof document !== 'undefined' && typeof document.createElement === 'function' && !isJsdomEnv();
+
+    for (let i = 0; i < rawList.length; i++) {
+      const raw = rawList[i];
+      const spriteId = resolvePrewarmSpriteId(raw);
+      if (!spriteId) {
+        summary.skipped.push(typeof raw === 'string' ? raw : String(raw));
+        continue;
+      }
+      if (seen.has(spriteId)) continue;
+      seen.add(spriteId);
+
+      const entry = getPixelBankEntry(spriteId);
+      if (!entry) {
+        summary.skipped.push(spriteId);
+        continue;
+      }
+
+      if (SPRITE_MANIFEST[spriteId]) {
+        hydrateMetaFromBank(SPRITE_MANIFEST[spriteId]);
+      }
+      if (!entry._palRgb && Array.isArray(entry.palette)) {
+        entry._palRgb = entry.palette.map(hexToRgbTriplet);
+      }
+
+      const frameCount = entry.frames.length;
+      for (let f = 0; f < frameCount; f++) {
+        const cacheKey = `${spriteId}:${f}`;
+        const hadCached = _bankFrameCache.has(cacheKey);
+        const decoded = decodeBankFrame(spriteId, f);
+        if (decoded) {
+          summary.warmedFrames += 1;
+          if (!hadCached) summary.newlyDecoded += 1;
+        }
+      }
+      if (canWarmHead) {
+        getHeadCanvas(spriteId, 36);
+      }
+      summary.warmedSprites.push(spriteId);
+    }
+
+    return summary;
   }
 
   /* -------------------- 精灵状态机管理（3D-First 纯逻辑态） -------------------- */
@@ -2519,6 +2633,7 @@
       if (global.PixelFX && typeof global.PixelFX.createFrame === 'function') {
         _frame = global.PixelFX.createFrame(_bufW, _bufH);
       }
+      resetPfxRasterCache();
     }
 
     if (edApi && hdCanvas) {
@@ -2545,7 +2660,73 @@
     _subFxCtx.imageSmoothingEnabled = false;
     _subFxImgData = _subFxCtx.createImageData(w, h);
     _subFxFrame = PFX.createFrame(w, h);
+    _lastSubFxSig = '';
     return true;
+  }
+
+  function resetPfxRasterCache() {
+    _lastPfxPreSig = '';
+    _lastMainFrameSig = '';
+    _lastMainFrameNonEmpty = false;
+    _lastHadScaledFx = false;
+    _lastSubFxSig = '';
+  }
+
+  function inspectPfxFrame(frame) {
+    if (!frame || !frame.color || !frame.light || typeof frame.color.length !== 'number') {
+      return { supported: false, empty: false, sig: '' };
+    }
+    const color = frame.color;
+    const light = frame.light;
+    const len = color.length;
+    let nonZero = 0;
+    let firstIdx = -1;
+    let lastIdx = -1;
+    let h1 = 2166136261 >>> 0;
+    let h2 = 0;
+    for (let i = 0; i < len; i++) {
+      const c = color[i];
+      const l = light[i] & 0x00ffffff;
+      if ((c | l) !== 0) {
+        if (firstIdx < 0) firstIdx = i;
+        lastIdx = i;
+        nonZero += 1;
+        h1 = Math.imul((h1 ^ c ^ (i & 0xffff)) >>> 0, 16777619) >>> 0;
+        if (l !== 0) {
+          h2 = Math.imul((h2 ^ l ^ (i >>> 6)) >>> 0, 2246822507) >>> 0;
+        }
+      }
+    }
+    if (nonZero === 0) {
+      return { supported: true, empty: true, sig: 'empty' };
+    }
+    return {
+      supported: true,
+      empty: false,
+      sig: `${frame.w | 0}x${frame.h | 0}:${nonZero}:${firstIdx}:${lastIdx}:${h1}:${h2}`,
+    };
+  }
+
+  function buildPfxPreSig(ordered, stamp) {
+    let sig = `${_bufW}x${_bufH}|${ordered.length}`;
+    for (let i = 0; i < ordered.length; i++) {
+      const ent = ordered[i];
+      const opt = ent.inst && ent.inst.options;
+      let anDx = 0;
+      let anDy = 0;
+      if (ent.an && computeAnchorShift(ent.an, stamp)) {
+        anDx = _anchorShift.dx;
+        anDy = _anchorShift.dy;
+      }
+      const t = (ent.inst && typeof ent.inst.t === 'number') ? ent.inst.t : ent.elapsed;
+      const qx = opt ? Math.round(((opt.x || 0) + anDx) * 2) : 0;
+      const qy = opt ? Math.round(((opt.y || 0) + anDy) * 2) : 0;
+      const ex = Math.round(((ent.x || 0) + anDx) * 2);
+      const ey = Math.round(((ent.y || 0) + anDy) * 2);
+      const sc = Math.round((ent.scale || 1) * 1000);
+      sig += `;${ent.uid || 0}:${t.toFixed(4)}:${ent.stopped ? 1 : 0}:${ent.scaleProf ? 1 : 0}:${qx},${qy}:${ex},${ey}:${sc}`;
+    }
+    return sig;
   }
 
   function clampCanvasPt(pt) {
@@ -2980,31 +3161,116 @@
     return edApi.getPeakTime(resolvedId);
   }
 
-  function setSlowMoScale(scale) {
-    const prev = _slowMoScale;
-    const next = clamp(Number(scale) || 1, 0.05, 1.0);
-    _slowMoScale = next;
-    const s3d = global.CombatStage3D;
-    if (s3d && typeof s3d.isActive === 'function' && s3d.isActive() && typeof s3d.setTimeScale === 'function') {
-      s3d.setTimeScale(_hitStopScale * _slowMoScale);
-    }
-    if (prev < 0.99 && next >= 0.99) {
-      _editionAForceRender = true;
-      if (_scheduled.length > 0) {
-        const now = nowPerf();
-        for (let i = 0; i < _scheduled.length; i++) {
-          const item = _scheduled[i];
-          if (item && item.wait > 0) {
-            item.dueAt = Math.max(item.dueAt || 0, now + item.wait * 1000);
+  function getEffectiveSlowMoScale() {
+    let scale = _slowMoScale;
+    const fs = global.FrameScheduler;
+    if (fs) {
+      if (typeof fs.getSlowMoScale === 'function') {
+        const raw = fs.getSlowMoScale();
+        if (raw != null) {
+          const fsSlow = Number(raw);
+          if (Number.isFinite(fsSlow) && fsSlow > 0 && fsSlow < scale) {
+            scale = fsSlow;
+          }
+        }
+      } else if (typeof fs.getTimeScale === 'function') {
+        const hitActive = typeof fs.isHitStopActive === 'function' ? !!fs.isHitStopActive() : false;
+        if (!hitActive) {
+          const rawTs = fs.getTimeScale();
+          if (rawTs != null) {
+            const fsTs = Number(rawTs);
+            if (Number.isFinite(fsTs) && fsTs > 0 && fsTs < scale) {
+              scale = fsTs;
+            }
           }
         }
       }
     }
-    return _slowMoScale;
+    return clamp(scale, 0.01, 1.0);
+  }
+
+  function getEffectiveTimeScale() {
+    const localScale = _hitStopScale * _slowMoScale;
+    const fs = global.FrameScheduler;
+    if (fs && typeof fs.getTimeScale === 'function') {
+      const raw = fs.getTimeScale();
+      if (raw != null) {
+        const fsScale = Number(raw);
+        if (Number.isFinite(fsScale)) {
+          return Math.min(localScale, clamp(fsScale, 0, 1.0));
+        }
+      }
+    }
+    return localScale;
+  }
+
+  function getEffectiveHitStopScale() {
+    const fs = global.FrameScheduler;
+    if (fs && typeof fs.getTimeScale === 'function') {
+      const rawTs = fs.getTimeScale();
+      const rawSm = typeof fs.getSlowMoScale === 'function' ? fs.getSlowMoScale() : 1.0;
+      if (rawTs != null && rawSm != null) {
+        const ts = Number(rawTs);
+        const sm = Number(rawSm);
+        if (Number.isFinite(ts) && Number.isFinite(sm) && sm > 0) {
+          return Math.min(_hitStopScale, clamp(ts / sm, 0, 1.0));
+        }
+      }
+    }
+    return _hitStopScale;
+  }
+
+  function syncStage3dTimeScale(explicitScale) {
+    const scale = (typeof explicitScale === 'number' && Number.isFinite(explicitScale))
+      ? explicitScale
+      : getEffectiveTimeScale();
+    _lastSyncedStage3dScale = scale;
+    const s3d = global.CombatStage3D;
+    if (s3d && typeof s3d.isActive === 'function' && s3d.isActive() && typeof s3d.setTimeScale === 'function') {
+      try { s3d.setTimeScale(scale); } catch (e) {}
+    }
+  }
+
+  function onSlowMoReleased() {
+    _editionAForceRender = true;
+    if (_scheduled.length > 0) {
+      const now = nowPerf();
+      for (let i = 0; i < _scheduled.length; i++) {
+        const item = _scheduled[i];
+        if (item && item.wait > 0) {
+          item.dueAt = Math.max(item.dueAt || 0, now + item.wait * 1000);
+        }
+      }
+    }
+  }
+
+  function setSlowMoScale(scale) {
+    const prev = getEffectiveSlowMoScale();
+    const next = clamp(Number(scale) || 1, 0.05, 1.0);
+    _slowMoScale = next;
+    const fs = global.FrameScheduler;
+    if (fs) {
+      if (next >= 0.999) {
+        if (typeof fs.clearSlowMo === 'function') {
+          try { fs.clearSlowMo('combat-pixel-vfx'); } catch (e) {}
+        } else if (typeof fs.setSlowMo === 'function') {
+          try { fs.setSlowMo(1.0, 'combat-pixel-vfx'); } catch (e) {}
+        }
+      } else if (typeof fs.setSlowMo === 'function') {
+        try { fs.setSlowMo(next, 'combat-pixel-vfx'); } catch (e) {}
+      }
+    }
+    syncStage3dTimeScale();
+    const curSlow = getEffectiveSlowMoScale();
+    _lastObservedSlowMo = curSlow;
+    if (prev < 0.99 && curSlow >= 0.99) {
+      onSlowMoReleased();
+    }
+    return curSlow;
   }
 
   function getSlowMoScale() {
-    return _slowMoScale;
+    return getEffectiveSlowMoScale();
   }
 
   /* -------------------- PixelFX 特效调度 -------------------- */
@@ -3134,6 +3400,7 @@
     );
 
     const entry = {
+      uid: ++_fxEntrySeq,
       name: fxName,
       inst,
       x: mergedOpts.x,
@@ -3191,7 +3458,7 @@
       anchorFrom: safeFrom,
       anchorTo: safeTo,
       onUpdate(dt, entry) {
-        const wallP = _slowMoScale < 0.99 ? 0 : (nowPerf() - entry.bornAt) / (travelSec * 1000);
+        const wallP = getEffectiveSlowMoScale() < 0.99 ? 0 : (nowPerf() - entry.bornAt) / (travelSec * 1000);
         const p = clamp(Math.max(entry.elapsed / travelSec, wallP), 0, 1);
         const eased = EASE.outCubic(p);
         if (entry.an) entry.an.t = eased;
@@ -3404,7 +3671,7 @@
 
   /* -------------------- game-feel Hit-Stop & Trauma 震屏 -------------------- */
   let _lastHitStopTs = 0;
-  function triggerHitStop(durationMs) {
+  function triggerHitStop(durationMs, scale) {
     if (!isEnabled() || prefersReducedMotion()) return;
     const now = nowPerf();
     if (now - _lastHitStopTs < 260) return;
@@ -3412,28 +3679,40 @@
     _hitStopId += 1;
     const myId = _hitStopId;
     const dur = clamp(Number(durationMs) || 70, 45, 130);
-    _hitStopScale = 0.06;
-    const s3dStart = global.CombatStage3D;
-    if (s3dStart && typeof s3dStart.isActive === 'function' && s3dStart.isActive() && typeof s3dStart.setTimeScale === 'function') {
-      s3dStart.setTimeScale(_hitStopScale * _slowMoScale);
-    }
-
-    const field = document.querySelector('#battle-screen .cb-arena-field');
-    if (field) field.classList.add('cb-hitstop-75');
+    const hitScale = (typeof scale === 'number' && Number.isFinite(scale))
+      ? clamp(scale, 0, 1.0)
+      : 0.06;
 
     if (_hitStopTimer) {
       clearTimeout(_hitStopTimer);
       _rawTimers.delete(_hitStopTimer);
       _hitStopTimer = null;
     }
+
+    const fs = global.FrameScheduler;
+    if (fs && typeof fs.triggerHitStop === 'function') {
+      _hitStopScale = 1.0;
+      try {
+        fs.triggerHitStop(dur, hitScale, {
+          cssClass: 'cb-hitstop-75',
+          targetSelector: '#battle-screen .cb-arena-field',
+        });
+      } catch (e) {}
+      syncStage3dTimeScale();
+      return;
+    }
+
+    _hitStopScale = hitScale;
+    syncStage3dTimeScale();
+
+    const field = document.querySelector('#battle-screen .cb-arena-field');
+    if (field) field.classList.add('cb-hitstop-75');
+
     _hitStopTimer = trackRealTimer(() => {
       if (myId === _hitStopId) {
         _hitStopScale = 1.0;
         _hitStopTimer = null;
-        const s3dEnd = global.CombatStage3D;
-        if (s3dEnd && typeof s3dEnd.isActive === 'function' && s3dEnd.isActive() && typeof s3dEnd.setTimeScale === 'function') {
-          s3dEnd.setTimeScale(_hitStopScale * _slowMoScale);
-        }
+        syncStage3dTimeScale();
         const curField = document.querySelector('#battle-screen .cb-arena-field');
         if (curField) curField.classList.remove('cb-hitstop-75');
       }
@@ -6703,8 +6982,17 @@
     const realDt = clamp(rawElapsedSec, 0.001, 0.05);
     _lastRafTs = now;
     _anchorStamp += 1;
-    const simDt = realDt * _hitStopScale * _slowMoScale;
-    const isSlowMo = _slowMoScale < 0.99;
+    const effectiveTimeScale = getEffectiveTimeScale();
+    const effectiveSlowMo = getEffectiveSlowMoScale();
+    if (_lastObservedSlowMo < 0.99 && effectiveSlowMo >= 0.99) {
+      onSlowMoReleased();
+    }
+    _lastObservedSlowMo = effectiveSlowMo;
+    if (Math.abs(effectiveTimeScale - _lastSyncedStage3dScale) > 1e-4) {
+      syncStage3dTimeScale(effectiveTimeScale);
+    }
+    const simDt = realDt * effectiveTimeScale;
+    const isSlowMo = effectiveSlowMo < 0.99;
     const slowMoCompMs = isSlowMo ? Math.max(0, (realDt - simDt) * 1000) : 0;
     const reduced = prefersReducedMotion();
 
@@ -6899,7 +7187,7 @@
         ? 12
         : _fxIntervalMs;
       if (fxElapsedSinceDraw >= fxDrawGate && now >= _deferFxDrawUntil && (nowPerf() - now) < 12) {
-        const fxDt = clamp(fxElapsedSinceDraw / 1000, 0.008, 0.05) * _hitStopScale * _slowMoScale;
+        const fxDt = clamp(fxElapsedSinceDraw / 1000, 0.008, 0.05) * effectiveTimeScale;
         const fxSlowCompMs = isSlowMo ? Math.max(0, fxElapsedSinceDraw - fxDt * 1000) : 0;
         _lastFxDrawTs = now;
         const fxStart = nowPerf();
@@ -6942,101 +7230,156 @@
           const ordered = [_activeEffects[primaryIdx]];
           for (let i = primaryIdx - 1; i >= 0; i--) ordered.push(_activeEffects[i]);
 
-          // 先绘制标准全画布特效至 _frame，收集缩放离屏特效队列（保持最新特效最优先）
-          for (let oi = 0; oi < ordered.length; oi++) {
-            const ent = ordered[oi];
-            if (oi > 0 && (nowPerf() - fxStart) > FX_FRAME_BUDGET_MS) {
-              budgetHit = true;
-              break;
-            }
-            if (ent.scaleProf) {
-              scaledQueue.push(ent);
-              continue;
-            }
-            if (!drewMainFrame) {
-              PFX.clearFrame(_frame);
-              drewMainFrame = true;
-            }
-            // 锚点位移：绘制期临时偏移 options.x/y，绘后还原（不改写实体自身坐标与 onUpdate 积分）
-            const opt = ent.inst.options;
-            let ox = 0;
-            let oy = 0;
-            const shifted = !!(opt && ent.an && computeAnchorShift(ent.an, _anchorStamp));
-            if (shifted) {
-              ent.an.sdx = _anchorShift.dx;
-              ent.an.sdy = _anchorShift.dy;
-              ox = opt.x;
-              oy = opt.y;
-              opt.x = ox + _anchorShift.dx;
-              opt.y = oy + _anchorShift.dy;
-            }
-            ent.inst.draw(_frame, 'back');
-            if (oi > 0 && (nowPerf() - fxStart) > FX_FRAME_BUDGET_MS) {
-              budgetHit = true;
-              if (shifted) { opt.x = ox; opt.y = oy; }
-              break;
-            }
-            ent.inst.draw(_frame, 'front');
-            if (shifted) { opt.x = ox; opt.y = oy; }
-          }
-
-          if (drewMainFrame) {
-            PFX.composite(_frame, _imgData.data, null, 1.0);
-            _ctx.putImageData(_imgData, 0, 0);
+          const preSig = buildPfxPreSig(ordered, _anchorStamp);
+          if (_lastPfxPreSig && preSig === _lastPfxPreSig) {
+            // 帧签名完全未变（如顿帧/静止帧），直接复用上帧光栅结果
+            _pfxRasterSkipCount += 1;
           } else {
-            _ctx.clearRect(0, 0, _canvas.width, _canvas.height);
-          }
+            // 先绘制标准全画布特效至 _frame，收集缩放离屏特效队列（保持最新特效最优先）
+            for (let oi = 0; oi < ordered.length; oi++) {
+              const ent = ordered[oi];
+              if (oi > 0 && (nowPerf() - fxStart) > FX_FRAME_BUDGET_MS) {
+                budgetHit = true;
+                break;
+              }
+              if (ent.scaleProf) {
+                scaledQueue.push(ent);
+                continue;
+              }
+              if (!drewMainFrame) {
+                PFX.clearFrame(_frame);
+                drewMainFrame = true;
+              }
+              // 锚点位移：绘制期临时偏移 options.x/y，绘后还原（不改写实体自身坐标与 onUpdate 积分）
+              const opt = ent.inst.options;
+              let ox = 0;
+              let oy = 0;
+              const shifted = !!(opt && ent.an && computeAnchorShift(ent.an, _anchorStamp));
+              if (shifted) {
+                ent.an.sdx = _anchorShift.dx;
+                ent.an.sdy = _anchorShift.dy;
+                ox = opt.x;
+                oy = opt.y;
+                opt.x = ox + _anchorShift.dx;
+                opt.y = oy + _anchorShift.dy;
+              }
+              ent.inst.draw(_frame, 'back');
+              if (oi > 0 && (nowPerf() - fxStart) > FX_FRAME_BUDGET_MS) {
+                budgetHit = true;
+                if (shifted) { opt.x = ox; opt.y = oy; }
+                break;
+              }
+              ent.inst.draw(_frame, 'front');
+              if (shifted) { opt.x = ox; opt.y = oy; }
+            }
 
-          // 将 snowflake_burst / eclipse 等离屏特效按真实视觉中心精准缩放贴绘至主画布
-          for (let si = scaledQueue.length - 1; si >= 0; si--) {
-            if (si < scaledQueue.length - 1 && (nowPerf() - fxStart) > FX_FRAME_BUDGET_MS) {
-              budgetHit = true;
-              break;
+            if (drewMainFrame) {
+              const mainInfo = inspectPfxFrame(_frame);
+              if (mainInfo.supported && mainInfo.empty) {
+                // 本帧无有效粒子/光栅像素，跳过整画布 PFX.composite + putImageData
+                _pfxRasterSkipCount += 1;
+                if (_lastMainFrameNonEmpty || _lastHadScaledFx || _canvasDirty) {
+                  _ctx.clearRect(0, 0, _canvas.width, _canvas.height);
+                }
+                _lastMainFrameNonEmpty = false;
+                _lastMainFrameSig = 'empty';
+                _canvasDirty = false;
+              } else {
+                const mainSamePixels = mainInfo.supported && _lastMainFrameNonEmpty && mainInfo.sig === _lastMainFrameSig;
+                if (mainSamePixels && scaledQueue.length === 0 && !_lastHadScaledFx && _canvasDirty) {
+                  // 光栅像素与上帧完全一致且无缩放层叠加，直接复用上帧画布
+                  _pfxRasterSkipCount += 1;
+                } else {
+                  if (!mainSamePixels) {
+                    PFX.composite(_frame, _imgData.data, null, 1.0);
+                  } else {
+                    _pfxRasterSkipCount += 1;
+                  }
+                  _ctx.putImageData(_imgData, 0, 0);
+                  _lastMainFrameNonEmpty = true;
+                  _lastMainFrameSig = mainInfo.supported ? mainInfo.sig : '';
+                  _canvasDirty = true;
+                }
+              }
+            } else {
+              if (_lastMainFrameNonEmpty || _lastHadScaledFx || _canvasDirty) {
+                _ctx.clearRect(0, 0, _canvas.width, _canvas.height);
+              }
+              _lastMainFrameNonEmpty = false;
+              _lastMainFrameSig = 'empty';
+              _canvasDirty = false;
             }
-            const ent = scaledQueue[si];
-            const prof = ent.scaleProf;
-            if (!ensureSubFxBuffer(prof.w, prof.h)) continue;
-            PFX.clearFrame(_subFxFrame);
-            ent.inst.draw(_subFxFrame, 'back');
-            ent.inst.draw(_subFxFrame, 'front');
-            PFX.composite(_subFxFrame, _subFxImgData.data, null, 1.0);
-            _subFxCtx.putImageData(_subFxImgData, 0, 0);
-            const sc = ent.scale || prof.defaultScale || 0.5;
-            const dstW = Math.max(8, Math.round(prof.w * sc));
-            const dstH = Math.max(8, Math.round(prof.h * sc));
-            let anDx = 0;
-            let anDy = 0;
-            if (ent.an && computeAnchorShift(ent.an, _anchorStamp)) {
-              anDx = _anchorShift.dx;
-              anDy = _anchorShift.dy;
-              ent.an.sdx = anDx;
-              ent.an.sdy = anDy;
-            }
-            const dstX = Math.round(ent.x + anDx - prof.pivotX * sc);
-            const dstY = Math.round(ent.y + anDy - prof.pivotY * sc);
-            _ctx.imageSmoothingEnabled = false;
-            _ctx.drawImage(_subFxCanvas, 0, 0, prof.w, prof.h, dstX, dstY, dstW, dstH);
-          }
-          _canvasDirty = true;
 
-          const fxCostMs = nowPerf() - fxStart;
-          if (budgetHit || fxCostMs > FX_FRAME_BUDGET_MS) {
-            _fxDrawBudgetTrips += 1;
-            _fxIntervalMs = Math.min(FX_MAX_INTERVAL_MS, _fxIntervalMs + 10);
-            while (_activeEffects.length > MAX_ACTIVE_EFFECTS_THROTTLED) {
-              evictOldestEffect();
+            // 将 snowflake_burst / eclipse 等离屏特效按真实视觉中心精准缩放贴绘至主画布
+            let drewAnyScaled = false;
+            for (let si = scaledQueue.length - 1; si >= 0; si--) {
+              if (si < scaledQueue.length - 1 && (nowPerf() - fxStart) > FX_FRAME_BUDGET_MS) {
+                budgetHit = true;
+                break;
+              }
+              const ent = scaledQueue[si];
+              const prof = ent.scaleProf;
+              if (!ensureSubFxBuffer(prof.w, prof.h)) continue;
+              PFX.clearFrame(_subFxFrame);
+              ent.inst.draw(_subFxFrame, 'back');
+              ent.inst.draw(_subFxFrame, 'front');
+              const subInfo = inspectPfxFrame(_subFxFrame);
+              if (subInfo.supported && subInfo.empty) {
+                _pfxRasterSkipCount += 1;
+                continue;
+              }
+              const subKey = subInfo.supported ? `${prof.w}x${prof.h}:${subInfo.sig}` : '';
+              if (!subKey || subKey !== _lastSubFxSig) {
+                PFX.composite(_subFxFrame, _subFxImgData.data, null, 1.0);
+                _subFxCtx.putImageData(_subFxImgData, 0, 0);
+                _lastSubFxSig = subKey;
+              } else {
+                _pfxRasterSkipCount += 1;
+              }
+              const sc = ent.scale || prof.defaultScale || 0.5;
+              const dstW = Math.max(8, Math.round(prof.w * sc));
+              const dstH = Math.max(8, Math.round(prof.h * sc));
+              let anDx = 0;
+              let anDy = 0;
+              if (ent.an && computeAnchorShift(ent.an, _anchorStamp)) {
+                anDx = _anchorShift.dx;
+                anDy = _anchorShift.dy;
+                ent.an.sdx = anDx;
+                ent.an.sdy = anDy;
+              }
+              const dstX = Math.round(ent.x + anDx - prof.pivotX * sc);
+              const dstY = Math.round(ent.y + anDy - prof.pivotY * sc);
+              _ctx.imageSmoothingEnabled = false;
+              _ctx.drawImage(_subFxCanvas, 0, 0, prof.w, prof.h, dstX, dstY, dstW, dstH);
+              drewAnyScaled = true;
+              _canvasDirty = true;
             }
-          } else if (fxCostMs < 9 && _fxIntervalMs > FX_BASE_INTERVAL_MS) {
-            _fxIntervalMs = Math.max(FX_BASE_INTERVAL_MS, _fxIntervalMs - 4);
+            _lastHadScaledFx = drewAnyScaled;
+            _lastPfxPreSig = budgetHit ? '' : preSig;
+
+            const fxCostMs = nowPerf() - fxStart;
+            if (budgetHit || fxCostMs > FX_FRAME_BUDGET_MS) {
+              _fxDrawBudgetTrips += 1;
+              _fxIntervalMs = Math.min(FX_MAX_INTERVAL_MS, _fxIntervalMs + 10);
+              while (_activeEffects.length > MAX_ACTIVE_EFFECTS_THROTTLED) {
+                evictOldestEffect();
+              }
+            } else if (fxCostMs < 9 && _fxIntervalMs > FX_BASE_INTERVAL_MS) {
+              _fxIntervalMs = Math.max(FX_BASE_INTERVAL_MS, _fxIntervalMs - 4);
+            }
           }
-        } else if (_canvasDirty) {
+        } else if (_canvasDirty || _lastMainFrameNonEmpty || _lastHadScaledFx) {
           _ctx.clearRect(0, 0, _canvas.width, _canvas.height);
           _canvasDirty = false;
+          resetPfxRasterCache();
+        } else {
+          resetPfxRasterCache();
         }
       }
     } else if (_canvasDirty && _ctx && _canvas) {
       _ctx.clearRect(0, 0, _canvas.width, _canvas.height);
       _canvasDirty = false;
+      resetPfxRasterCache();
       _lastFxDrawTs = 0;
       _fxIntervalMs = FX_BASE_INTERVAL_MS;
     }
@@ -7045,7 +7388,7 @@
     // 慢镜/顿帧期仍按 simDt 正常推进粒子状态，仅将 canvas 重绘节流至 ~30fps (>= 33ms)；
     // 恢复 1.0x 或 releaseGate 爆裂 / 新特效起播时通过 _editionAForceRender 当帧零延迟重绘
     if (_editionA && _hdCanvas) {
-      const edThrottled = _slowMoScale < 0.99 || _hitStopScale < 0.5;
+      const edThrottled = effectiveSlowMo < 0.99 || effectiveTimeScale < 0.5;
       if (_editionA.isActive()) {
         _editionA.update(simDt * 1000);
         const stillActive = _editionA.isActive();
@@ -7111,10 +7454,21 @@
     _hitStopId += 1;
     _hitStopScale = 1.0;
     _slowMoScale = 1.0;
+    _lastObservedSlowMo = 1.0;
+    _lastSyncedStage3dScale = 1.0;
     if (_hitStopTimer) {
       clearTimeout(_hitStopTimer);
       _rawTimers.delete(_hitStopTimer);
       _hitStopTimer = null;
+    }
+    const fsClear = global.FrameScheduler;
+    if (fsClear) {
+      if (typeof fsClear.clearSlowMo === 'function') {
+        try { fsClear.clearSlowMo('combat-pixel-vfx'); } catch (e) {}
+      }
+      if (typeof fsClear.clearHitStop === 'function') {
+        try { fsClear.clearHitStop(); } catch (e) {}
+      }
     }
     clearAllCameos();
     // 清除全部角色残留位移、闪白与临时姿态，防止波次切换时卡在冲刺位或受击过曝
@@ -7147,7 +7501,8 @@
       _subFxCtx.clearRect(0, 0, _subFxCanvas.width, _subFxCanvas.height);
     }
     _canvasDirty = false;
-    if (typeof document !== 'undefined') {
+    resetPfxRasterCache();
+    if (!fsClear && typeof document !== 'undefined') {
       const field = document.querySelector('#battle-screen .cb-arena-field');
       if (field) field.classList.remove('cb-hitstop-75');
     }
@@ -7314,10 +7669,11 @@
       auraTier: amp.tier,
       auraShockwaves: _auraShockwaves.length,
       auraBurstParticles: _auraBurstParticles.length,
-      timeScale: _hitStopScale * _slowMoScale,
-      hitStopScale: _hitStopScale,
-      slowMoScale: _slowMoScale,
+      timeScale: getEffectiveTimeScale(),
+      hitStopScale: getEffectiveHitStopScale(),
+      slowMoScale: getEffectiveSlowMoScale(),
       hitStopId: _hitStopId,
+      pfxRasterSkips: _pfxRasterSkipCount,
       actors: actorSummary,
     };
   }
@@ -7385,6 +7741,14 @@
       if (!bs || bs.classList.contains('hidden')) return;
       syncStage(_lastBattleRef);
     });
+    global.addEventListener('ves:timescale', () => {
+      syncStage3dTimeScale();
+      const curSlow = getEffectiveSlowMoScale();
+      if (_lastObservedSlowMo < 0.99 && curSlow >= 0.99) {
+        onSlowMoReleased();
+      }
+      _lastObservedSlowMo = curSlow;
+    });
   }
 
   ensureEditionAAliases(global.VfxEditionAFull);
@@ -7404,6 +7768,7 @@
     resolvePoseFrame,
     getHeadCanvas,
     drawHeadCanvas,
+    prewarmActorSprites,
     renderActorMarkup,
     syncStage,
     playSkillAction,

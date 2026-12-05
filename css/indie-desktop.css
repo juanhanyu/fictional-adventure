@@ -382,23 +382,6 @@ body.indie-fullscreen .indie-win-btn[data-indie-act="fullscreen"] {
   color: #b82946;
 }
 
-/* 响应式窄屏精简 */
-@media (max-width: 768px) {
-  .indie-win-controls {
-    gap: 10px;
-    padding-right: 10px;
-  }
-
-  .indie-win-kbd {
-    display: none;
-  }
-
-  .indie-win-btn {
-    min-height: 40px;
-    font-size: 12.5px;
-  }
-}
-
 /* ==================== 7. 全站雪瓷斜切游戏内自定义 Tooltip (#indie-tooltip) ==================== */
 #indie-tooltip.indie-tooltip {
   position: fixed;

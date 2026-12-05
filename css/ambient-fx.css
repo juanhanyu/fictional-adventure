@@ -895,7 +895,7 @@ body.ice-palace-lens::after {
   display: none;
 }
 
-/* ---------- 5. 窄屏、720p 矮屏与减弱动态适配 ---------- */
+/* ---------- 5. 720p 矮屏与减弱动态适配 ---------- */
 @media (max-height: 780px) {
   #ice-deduction-modal.overlay {
     padding: 12px;
@@ -961,105 +961,6 @@ body.ice-palace-lens::after {
 
   .idb-foot {
     padding: 10px 24px 12px;
-  }
-}
-
-@media (max-width: 720px) {
-  .idb-head {
-    padding: 16px 18px 14px;
-  }
-
-  .idb-prompt-bar,
-  .idb-body,
-  .idb-foot {
-    padding-left: 18px;
-    padding-right: 18px;
-  }
-
-  .idb-clues-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .idb-prism-panel {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .idb-seal-sigil {
-    display: none;
-  }
-}
-
-@media (max-width: 680px) {
-  #ice-deduction-modal.overlay {
-    padding: 8px;
-  }
-
-  .idb-shell,
-  .idb-card {
-    clip-path: none;
-    border-radius: 3px;
-    width: calc(100vw - 16px);
-    max-height: calc(100dvh - 16px);
-  }
-
-  .idb-corner {
-    display: none;
-  }
-
-  .idb-head {
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 14px 16px 12px;
-    position: relative;
-  }
-
-  .idb-head-left {
-    width: 100%;
-    padding-right: 52px;
-  }
-
-  .idb-close-btn {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    width: 44px;
-    height: 44px;
-    border-radius: 2px;
-  }
-
-  .idb-head-right {
-    width: 100%;
-    padding-right: 0;
-  }
-
-  .idb-progress-pill {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .idb-prompt-bar {
-    padding: 10px 16px;
-  }
-
-  .idb-body {
-    padding: 14px 16px 16px;
-  }
-
-  .idb-foot {
-    flex-wrap: nowrap;
-    gap: 8px;
-    padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .idb-skip-btn,
-  .idb-confirm-btn {
-    min-height: 44px;
-    padding: 8px 12px;
-    flex: 1;
-    white-space: nowrap;
-    font-size: 13px;
-    letter-spacing: 0.04em;
   }
 }
 

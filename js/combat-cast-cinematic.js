@@ -35,6 +35,8 @@
   };
 
   var DOT_COUNT = 8;
+  var MIN_TIME_SCALE = 0.05; // 保底最小推进倍率，防 FrameScheduler.getTimeScale() === 0 死锁
+  var MAX_RAF_DT_MS = 50;
 
   var state = {
     seq: 0,
@@ -43,6 +45,7 @@
     resolve: null,
     timers: [],
     raf: 0,
+    clock: null,
     used3d: false,
     root: null,
     fx: null,
@@ -412,16 +415,65 @@
     root.style.setProperty('--cc-by', by.toFixed(1) + 'px');
   }
 
-  function startTracking(field, tier, token) {
-    if (typeof global.requestAnimationFrame !== 'function') return;
-    var tick = function () {
+  function getEffectiveTimeScale() {
+    var fs = global && global.FrameScheduler;
+    var raw = (fs && typeof fs.getTimeScale === 'function') ? fs.getTimeScale() : 1;
+    if (raw == null) return 1;
+    var num = Number(raw);
+    if (!isFinite(num)) return 1;
+    return clampNum(num, MIN_TIME_SCALE, 4);
+  }
+
+  function startTracking(field, tier, token, live3d, onPreDone, onRestoreDone) {
+    if (typeof global.requestAnimationFrame !== 'function') return false;
+    var lastTs = NaN;
+    var tick = function (ts) {
       state.raf = 0;
-      if (!state.root || state.token !== token) return;
-      var rec = project(state.actorKey);
-      if (rec) placeTag(rec, field);
-      state.raf = global.requestAnimationFrame(tick);
+      if (state.token !== token) return;
+      var now = (typeof ts === 'number' && isFinite(ts)) ? ts : nowMs();
+      var rawDt;
+      if (!isFinite(lastTs)) {
+        rawDt = 16;
+        lastTs = now;
+      } else {
+        rawDt = now - lastTs;
+        lastTs = now;
+        if (!isFinite(rawDt) || rawDt < 0) rawDt = 16;
+        else if (rawDt > MAX_RAF_DT_MS) rawDt = MAX_RAF_DT_MS;
+      }
+      var timeScale = getEffectiveTimeScale();
+      var dt = Math.max(0.5, rawDt * timeScale); // 保底最小推进防 0 死锁
+
+      if (live3d && state.root) {
+        var rec = project(state.actorKey);
+        if (rec) placeTag(rec, field);
+      }
+
+      var clk = state.clock;
+      if (clk && clk.token === token) {
+        clk.elapsedMs += dt;
+        clk.totalScaledMs += dt;
+        if (state.timing) {
+          state.timing.scaledElapsedMs = Math.round(clk.totalScaledMs);
+          state.timing.lastTimeScale = timeScale;
+        }
+        if (clk.phase === 'pre' && clk.elapsedMs >= clk.preMs) {
+          clk.phase = 'restore';
+          clk.elapsedMs = 0;
+          if (typeof onPreDone === 'function') onPreDone();
+        } else if (clk.phase === 'restore' && clk.elapsedMs >= clk.restoreEndMs) {
+          clk.phase = 'done';
+          if (typeof onRestoreDone === 'function') onRestoreDone();
+          return;
+        }
+      }
+
+      if (state.active && state.token === token) {
+        state.raf = global.requestAnimationFrame(tick);
+      }
     };
     state.raf = global.requestAnimationFrame(tick);
+    return true;
   }
 
   /* ------------------------------ 生命周期 ------------------------------ */
@@ -435,6 +487,7 @@
       try { global.cancelAnimationFrame(state.raf); } catch (e) {}
     }
     state.raf = 0;
+    state.clock = null;
   }
 
   function release3d(ms) {
@@ -541,12 +594,33 @@
     };
     state.timing = timing;
 
-    // 时间线先挂：纯 setTimeout + performance.now，自 play() 入口起算；
-    // 不等待 rAF / animationend / 字体 / 3D 回调，后面的 DOM 与 3D 工作都不影响 resolve 时刻
+    // 时间线：优先经 rAF 吃统一 FrameScheduler.getTimeScale()（保底最小推进防 0 死锁），
+    // 并保留 setTimeout 兜底（无 rAF / 后台页签 rAF 暂停时确保 Promise 绝不挂起）
     var promise = new Promise(function (resolve) {
       state.resolve = resolve;
     });
-    later(function () {
+    var preDone = false;
+    var restoreDone = false;
+    var rafStarted = false;
+    var finishRestore = function () {
+      if (restoreDone || state.token !== token) return;
+      restoreDone = true;
+      timing.restoreEndAt = nowMs();
+      state.active = false;
+      state.clock = null;
+      if (state.raf && typeof global.cancelAnimationFrame === 'function') {
+        global.cancelAnimationFrame(state.raf);
+        state.raf = 0;
+      }
+      hideRoot();
+    };
+    var finishPre = function () {
+      if (preDone || state.token !== token) return;
+      preDone = true;
+      if (state.clock && state.clock.token === token && state.clock.phase === 'pre') {
+        state.clock.phase = 'restore';
+        state.clock.elapsedMs = 0;
+      }
       var resolve = state.resolve;
       state.resolve = null;
       timing.resolvedAt = nowMs();
@@ -563,21 +637,17 @@
         release3d(restoreMs);
         if (tier !== 'mob') playSfx('cast_out', { gain: 0.7 });
       } catch (e) {}
-      later(function () {
-        timing.restoreEndAt = nowMs();
-        state.active = false;
-        if (state.raf && typeof global.cancelAnimationFrame === 'function') {
-          global.cancelAnimationFrame(state.raf);
-          state.raf = 0;
-        }
-        hideRoot();
-      }, restoreMs + 40, token);
-    }, preMs - (nowMs() - t0), token);
+      var restoreDelay = rafStarted
+        ? Math.min(4000, Math.max((restoreMs + 40) * 6, 1500))
+        : Math.max(0, Math.round((restoreMs + 40) / getEffectiveTimeScale()));
+      later(finishRestore, restoreDelay, token);
+    };
 
+    var live3d = false;
     try {
       var root = ensureRoot(field);
       var n = state.nodes;
-      var live3d = stage3dActive();
+      live3d = stage3dActive();
       var elem = String(opts.elem || '');
 
       root.setAttribute('data-tier', tier);
@@ -629,9 +699,21 @@
 
       if (tier === 'ultimate') playSfx('cast_ult_in', { force: true });
       else if (tier === 'normal') playSfx('cast_in', { force: true });
-
-      if (live3d) startTracking(field, tier, token);
     } catch (e) {}
+
+    state.clock = {
+      token: token,
+      phase: 'pre',
+      elapsedMs: 0,
+      totalScaledMs: 0,
+      preMs: preMs,
+      restoreEndMs: restoreMs + 40
+    };
+    rafStarted = startTracking(field, tier, token, live3d, finishPre, finishRestore);
+    var preDelay = rafStarted
+      ? Math.min(8000, Math.max(preMs * 6, 2500))
+      : Math.max(0, Math.round((preMs - (nowMs() - t0)) / getEffectiveTimeScale()));
+    later(finishPre, preDelay, token);
 
     return promise;
   }

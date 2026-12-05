@@ -40,8 +40,17 @@
     inFlightPromises: new Set(),
     activeResolution: '1280x720',
     settingsObserver: null,
+    archiveObserver: null,
+    panelObserver: null,
     titleObserver: null,
     tooltipBound: false,
+    routerRegistered: false,
+    routerUnregister: null,
+    fallbackKeydownBound: false,
+    lastHandledKeyEvent: null,
+    devConsolePromise: null,
+    devConsoleLoaded: false,
+    importFileInput: null,
   };
 
   /* ==================== 1. 运行时与参数探测 ==================== */
@@ -77,8 +86,13 @@
   function getQueryParam(name) {
     try {
       var search = (window.location && window.location.search) || '';
-      if (!search || typeof URLSearchParams === 'undefined') return '';
-      return String(new URLSearchParams(search).get(name) || '');
+      if (!search) return '';
+      if (typeof URLSearchParams !== 'undefined') {
+        return String(new URLSearchParams(search).get(name) || '');
+      }
+      var safeName = String(name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      var m = search.match(new RegExp('(?:^|[?&])' + safeName + '=([^&]*)'));
+      return m ? decodeURIComponent(m[1]) : '';
     } catch (e) {
       return '';
     }
@@ -186,54 +200,234 @@
       }
     }, { passive: false, capture: true });
 
-    // 3e) 键盘快捷键接管：F11 / Alt+Enter 全屏 + 桌面防误刷新/防源码/防缩放
-    window.addEventListener('keydown', function (ev) {
-      var key = String(ev.key || '');
-      var lower = key.toLowerCase();
-      var mod = !!(ev.ctrlKey || ev.metaKey);
+    // 3e) 键盘快捷键接管：优先注册到 window.InputRouter，无 InputRouter 时保留捕获监听兜底
+    if (!registerDesktopInputLayer()) {
+      bindFallbackKeydown();
+    }
+  }
 
-      // F11 或 Alt+Enter 切换真全屏
-      if (key === 'F11' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-        ev.preventDefault();
-        ev.stopPropagation();
+  /* ==================== 3.5 开发态 F9 调试台按需加载与 InputRouter 接入 ==================== */
+
+  function ensureDevConsoleLoaded() {
+    if (!isDevMode()) {
+      return Promise.resolve(false);
+    }
+
+    var head = document.head || document.documentElement;
+    if (head && !document.querySelector('link[data-indie-dev-console="css"], link[href*="dev-console.css"]')) {
+      try {
+        var linkEl = document.createElement('link');
+        linkEl.rel = 'stylesheet';
+        linkEl.href = 'css/dev-console.css';
+        linkEl.setAttribute('data-indie-dev-console', 'css');
+        head.appendChild(linkEl);
+      } catch (e) {}
+    }
+
+    if (window.DevConsole && typeof window.DevConsole.toggle === 'function') {
+      state.devConsoleLoaded = true;
+      return Promise.resolve(true);
+    }
+
+    if (state.devConsolePromise) {
+      return state.devConsolePromise;
+    }
+
+    state.devConsolePromise = new Promise(function (resolve) {
+      try {
+        var existingScript = document.querySelector('script[data-indie-dev-console="js"], script[src*="dev-console.js"]');
+        if (existingScript) {
+          if (window.DevConsole && typeof window.DevConsole.toggle === 'function') {
+            state.devConsoleLoaded = true;
+            resolve(true);
+            return;
+          }
+          existingScript.addEventListener('load', function () {
+            state.devConsoleLoaded = !!(window.DevConsole && typeof window.DevConsole.toggle === 'function');
+            if (!state.devConsoleLoaded) state.devConsolePromise = null;
+            resolve(state.devConsoleLoaded);
+          }, { once: true });
+          existingScript.addEventListener('error', function () {
+            state.devConsolePromise = null;
+            resolve(false);
+          }, { once: true });
+          return;
+        }
+
+        var host = document.head || document.body || document.documentElement;
+        if (!host) {
+          state.devConsolePromise = null;
+          resolve(false);
+          return;
+        }
+
+        var scriptEl = document.createElement('script');
+        scriptEl.src = 'js/dev-console.js';
+        scriptEl.async = true;
+        scriptEl.setAttribute('data-indie-dev-console', 'js');
+        scriptEl.addEventListener('load', function () {
+          state.devConsoleLoaded = !!(window.DevConsole && typeof window.DevConsole.toggle === 'function');
+          if (!state.devConsoleLoaded) state.devConsolePromise = null;
+          resolve(state.devConsoleLoaded);
+        }, { once: true });
+        scriptEl.addEventListener('error', function () {
+          state.devConsolePromise = null;
+          resolve(false);
+        }, { once: true });
+        host.appendChild(scriptEl);
+      } catch (e) {
+        state.devConsolePromise = null;
+        resolve(false);
+      }
+    });
+
+    return state.devConsolePromise;
+  }
+
+  function toggleDevConsole() {
+    if (!isDevMode()) {
+      return Promise.resolve(false);
+    }
+    if (window.DevConsole && typeof window.DevConsole.toggle === 'function') {
+      try {
+        window.DevConsole.toggle();
+      } catch (e) {}
+      return Promise.resolve(true);
+    }
+    return ensureDevConsoleLoaded().then(function (ok) {
+      if (!ok || !window.DevConsole) return false;
+      try {
+        if (typeof window.DevConsole.open === 'function') {
+          window.DevConsole.open();
+        } else if (typeof window.DevConsole.toggle === 'function') {
+          window.DevConsole.toggle();
+        }
+        return true;
+      } catch (e) {
+        return false;
+      }
+    });
+  }
+
+  function consumeKeyEvent(ev, ctx) {
+    state.lastHandledKeyEvent = ev;
+    if (ctx && typeof ctx.consume === 'function') {
+      ctx.consume({ preventDefault: true, stopImmediatePropagation: true });
+      return;
+    }
+    if (typeof ev.preventDefault === 'function') ev.preventDefault();
+    if (typeof ev.stopImmediatePropagation === 'function') {
+      ev.stopImmediatePropagation();
+    } else if (typeof ev.stopPropagation === 'function') {
+      ev.stopPropagation();
+    }
+  }
+
+  function handleDesktopKeyDown(ev, ctx) {
+    if (!ev || ev === state.lastHandledKeyEvent) return false;
+
+    var key = String(ev.key || '');
+    var lower = key.toLowerCase();
+    var mod = !!(ev.ctrlKey || ev.metaKey);
+
+    if (key === 'Escape') {
+      hideTooltip();
+    }
+
+    // F11 或 Alt+Enter 切换真全屏
+    if (key === 'F11' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      consumeKeyEvent(ev, ctx);
+      toggleFullscreen();
+      return true;
+    }
+    if (key === 'Enter' && ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
+      if (!isEditableTarget(ev.target)) {
+        consumeKeyEvent(ev, ctx);
         toggleFullscreen();
-        return;
+        return true;
       }
-      if (key === 'Enter' && ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
-        if (!isEditableTarget(ev.target)) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          toggleFullscreen();
-          return;
-        }
-      }
+    }
 
-      if (isDevMode()) return;
+    // 开发态 F9 开关工程调试台（正式版零触发）
+    if (key === 'F9' && !ev.ctrlKey && !ev.metaKey && !ev.altKey && isDevMode()) {
+      consumeKeyEvent(ev, ctx);
+      toggleDevConsole();
+      return true;
+    }
 
-      // 桌面端 / kiosk 模式下屏蔽会导致进度丢失或暴露浏览器行为的快捷键
-      if (isKioskMode()) {
-        if (key === 'F5' || key === 'F7') {
-          ev.preventDefault();
-          return;
-        }
-        if (mod && (lower === 'r' || lower === 'p' || lower === 's' || lower === 'u')) {
-          ev.preventDefault();
-          return;
-        }
-        if (mod && (key === '+' || key === '=' || key === '-' || key === '_' || key === '0')) {
-          ev.preventDefault();
-          return;
-        }
-        if (ev.altKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
-          ev.preventDefault();
-          return;
-        }
-        if (mod && lower === 'a' && !isEditableTarget(ev.target)) {
-          ev.preventDefault();
-          return;
-        }
+    if (isDevMode()) return false;
+
+    // 桌面端 / kiosk 模式下屏蔽会导致进度丢失或暴露浏览器行为的快捷键
+    if (isKioskMode()) {
+      if (key === 'F5' || key === 'F7') {
+        consumeKeyEvent(ev, ctx);
+        return true;
       }
-    }, true);
+      if (mod && (lower === 'r' || lower === 'p' || lower === 's' || lower === 'u')) {
+        consumeKeyEvent(ev, ctx);
+        return true;
+      }
+      if (mod && (key === '+' || key === '=' || key === '-' || key === '_' || key === '0')) {
+        consumeKeyEvent(ev, ctx);
+        return true;
+      }
+      if (ev.altKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+        consumeKeyEvent(ev, ctx);
+        return true;
+      }
+      if (mod && lower === 'a' && !isEditableTarget(ev.target)) {
+        consumeKeyEvent(ev, ctx);
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  function onFallbackKeyDown(ev) {
+    if (state.routerRegistered) return;
+    handleDesktopKeyDown(ev, null);
+  }
+
+  function bindFallbackKeydown() {
+    if (state.fallbackKeydownBound) return;
+    state.fallbackKeydownBound = true;
+    window.addEventListener('keydown', onFallbackKeyDown, true);
+  }
+
+  function unbindFallbackKeydown() {
+    if (!state.fallbackKeydownBound) return;
+    state.fallbackKeydownBound = false;
+    try {
+      window.removeEventListener('keydown', onFallbackKeyDown, true);
+    } catch (e) {}
+  }
+
+  function registerDesktopInputLayer() {
+    if (state.routerRegistered) return true;
+    var router = window.InputRouter;
+    if (!router || typeof router.register !== 'function') return false;
+
+    var priority = (router.PRIORITY && typeof router.PRIORITY.DESKTOP_SHELL === 'number')
+      ? router.PRIORITY.DESKTOP_SHELL
+      : 100;
+
+    try {
+      var unreg = router.register('desktop-shell', {
+        priority: priority,
+        allowEditable: true,
+        isActive: function () { return true; },
+        handler: function (ev, ctx) {
+          return handleDesktopKeyDown(ev, ctx);
+        },
+      });
+      state.routerUnregister = typeof unreg === 'function' ? unreg : null;
+      state.routerRegistered = true;
+      unbindFallbackKeydown();
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   /* ==================== 4. 全屏、分辨率与窗口控制 ==================== */
@@ -471,15 +665,154 @@
     return out;
   }
 
-  function refreshAfterHydration() {
+  function syncCodexFromStorage() {
     try {
-      var contBtn = document.getElementById('btn-continue');
-      if (contBtn && typeof window.hasSave === 'function' && window.hasSave()) {
-        contBtn.classList.remove('hidden');
+      var raw = null;
+      if (window.StorageAdapter && typeof window.StorageAdapter.getItem === 'function') {
+        raw = window.StorageAdapter.getItem('ojousama_codex_v1');
+      } else {
+        var ls = safeLocalStorage();
+        raw = ls ? ls.getItem('ojousama_codex_v1') : null;
+      }
+      if (!raw) return;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+
+      if (window.codex && typeof window.codex === 'object') {
+        var oldKeys = Object.keys(window.codex);
+        for (var i = 0; i < oldKeys.length; i++) {
+          if (!Object.prototype.hasOwnProperty.call(parsed, oldKeys[i])) {
+            delete window.codex[oldKeys[i]];
+          }
+        }
+        var newKeys = Object.keys(parsed);
+        for (var j = 0; j < newKeys.length; j++) {
+          window.codex[newKeys[j]] = parsed[newKeys[j]];
+        }
+      }
+
+      var ccEl = document.getElementById('codex-count');
+      if (ccEl) {
+        var achCount = (window.S && window.S.ach && typeof window.S.ach === 'object')
+          ? Object.keys(window.S.ach).length
+          : 0;
+        var codexNum = achCount || Number(parsed.eggs) || 0;
+        ccEl.textContent = String(codexNum);
+        ccEl.classList.toggle('is-zero', codexNum <= 0);
+      }
+    } catch (e) {}
+  }
+
+  function syncAudioFromStorage(settingsFromAdapter) {
+    try {
+      var ls = safeLocalStorage();
+      var hasAnyAudioStore = !!(ls && (
+        ls.getItem('ojousama_settings_v1') !== null ||
+        ls.getItem('ojousama_muted') !== null ||
+        ls.getItem('ojousama_bgm_muted') !== null ||
+        ls.getItem('ojousama_music_vol') !== null ||
+        ls.getItem('ojousama_sfx_vol') !== null ||
+        ls.getItem('ojousama_voice_vol') !== null ||
+        ls.getItem('ojousama_voice_enabled') !== null
+      ));
+      if (!hasAnyAudioStore) return;
+
+      var s = settingsFromAdapter || null;
+      if (!s && window.StorageAdapter && typeof window.StorageAdapter.getSettings === 'function') {
+        s = window.StorageAdapter.getSettings();
+      }
+      if (!s && ls) {
+        try {
+          var rawSet = ls.getItem('ojousama_settings_v1');
+          s = rawSet ? JSON.parse(rawSet) : {};
+        } catch (e) {
+          s = {};
+        }
+        if (s && typeof s === 'object') {
+          if (ls.getItem('ojousama_muted') !== null && typeof s.muted !== 'boolean') {
+            s.muted = ls.getItem('ojousama_muted') === '1' || ls.getItem('ojousama_muted') === 'true';
+          }
+          if (ls.getItem('ojousama_bgm_muted') !== null && typeof s.bgmMuted !== 'boolean') {
+            s.bgmMuted = ls.getItem('ojousama_bgm_muted') === '1' || ls.getItem('ojousama_bgm_muted') === 'true';
+          }
+          if (ls.getItem('ojousama_music_vol') !== null && !Number.isFinite(Number(s.bgm))) {
+            s.bgm = parseFloat(ls.getItem('ojousama_music_vol'));
+          }
+          if (ls.getItem('ojousama_sfx_vol') !== null && !Number.isFinite(Number(s.sfx))) {
+            s.sfx = parseFloat(ls.getItem('ojousama_sfx_vol'));
+          }
+          if (ls.getItem('ojousama_voice_vol') !== null && !Number.isFinite(Number(s.voiceVol))) {
+            s.voiceVol = parseFloat(ls.getItem('ojousama_voice_vol'));
+          }
+          if (ls.getItem('ojousama_voice_enabled') !== null && typeof s.voiceEnabled !== 'boolean') {
+            var ve = ls.getItem('ojousama_voice_enabled');
+            s.voiceEnabled = ve !== '0' && ve !== 'false';
+          }
+        }
+      }
+      if (!s || typeof s !== 'object') return;
+
+      state.isHydrating = true;
+      try {
+        if (Number.isFinite(Number(s.bgm)) && typeof window.bgmSetVolume === 'function') {
+          window.bgmSetVolume(Number(s.bgm), { syncSettings: false, syncVnPrefs: false });
+        }
+        if (Number.isFinite(Number(s.sfx)) && typeof window.sfxSetVolume === 'function') {
+          window.sfxSetVolume(Number(s.sfx), { syncSettings: false, syncVnPrefs: false });
+        }
+        if (window.VoiceEngine) {
+          if (Number.isFinite(Number(s.voiceVol)) && typeof window.VoiceEngine.setVolume === 'function') {
+            window.VoiceEngine.setVolume(Number(s.voiceVol), { syncSettings: false, syncVnPrefs: false, notifyVnUx: false });
+          }
+          if (typeof s.voiceEnabled === 'boolean' && typeof window.VoiceEngine.setEnabled === 'function') {
+            window.VoiceEngine.setEnabled(s.voiceEnabled, { syncSettings: false, syncVnPrefs: false, notifyVnUx: false });
+          }
+        }
+        if (typeof s.muted === 'boolean' || typeof s.bgmMuted === 'boolean') {
+          var nextMuted = !!(s.muted || s.bgmMuted);
+          if (typeof window.setMuted === 'function') {
+            window.setMuted(nextMuted);
+          } else if (typeof window.bgmSetMuted === 'function') {
+            window.bgmSetMuted(nextMuted);
+          }
+        }
+      } finally {
+        state.isHydrating = false;
+      }
+    } catch (e) {}
+  }
+
+  function refreshAfterHydration(meta) {
+    var refreshed = null;
+    try {
+      if (window.StorageAdapter && typeof window.StorageAdapter.refreshFromStorage === 'function') {
+        refreshed = window.StorageAdapter.refreshFromStorage();
+      }
+    } catch (e) {}
+
+    syncAudioFromStorage(refreshed && refreshed.settings ? refreshed.settings : null);
+    syncCodexFromStorage();
+
+    try {
+      if (typeof window.updateContinueBtn === 'function') {
+        window.updateContinueBtn();
+      } else {
+        var contBtn = document.getElementById('btn-continue');
+        if (contBtn && typeof window.hasSave === 'function' && window.hasSave()) {
+          contBtn.classList.remove('hidden');
+        }
       }
       if (window.TitleDirector && typeof window.TitleDirector.refreshArchive === 'function') {
         window.TitleDirector.refreshArchive();
       }
+    } catch (e) {}
+
+    try {
+      var detail = Object.assign({
+        runtime: isTauri() ? 'tauri' : 'web',
+        hydratedAt: Date.now(),
+      }, meta && typeof meta === 'object' ? meta : {});
+      window.dispatchEvent(new CustomEvent('indie:hydrated', { detail: detail }));
     } catch (e) {}
   }
 
@@ -518,9 +851,8 @@
         }
 
         state.hydrated = true;
-        if (restored > 0) {
-          refreshAfterHydration();
-        }
+        var summary = { restored: restored, syncedToDisk: synced, runtime: 'tauri', source: 'hydrate' };
+        refreshAfterHydration(summary);
         try {
           window.dispatchEvent(new CustomEvent('indie:saves-hydrated', {
             detail: { restored: restored, syncedToDisk: synced, runtime: 'tauri' },
@@ -553,7 +885,7 @@
       game: '转生千金～到了异世界就要悠闲地生活',
       exportedAt: now.toISOString(),
       runtime: isTauri() ? 'tauri' : 'web',
-      filename: 'vesteria-saves-' + stamp + '.json',
+      filename: 'vesteria-saves-' + stamp + '.vesteria-save.json',
       stores: getAllManaged(),
     };
   }
@@ -584,7 +916,7 @@
           try { URL.revokeObjectURL(url); } catch (e) {}
         }, 120);
       }
-      notifyToast('已导出本地存档备份（含 ' + count + ' 项记录）');
+      notifyToast('已导出存档备份（.vesteria-save.json，含 ' + count + ' 项记录）');
     } catch (e) {
       notifyToast('存档备份导出失败，请重试');
     }
@@ -594,27 +926,136 @@
   function importSavesBackup(input) {
     var parsed = input;
     if (typeof input === 'string') {
-      parsed = JSON.parse(input);
+      try {
+        parsed = JSON.parse(input);
+      } catch (e) {
+        return { ok: false, restored: 0, reason: 'invalid-json' };
+      }
     }
-    if (!parsed || typeof parsed !== 'object' || !parsed.stores || typeof parsed.stores !== 'object') {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !parsed.stores || typeof parsed.stores !== 'object' || Array.isArray(parsed.stores)) {
       return { ok: false, restored: 0, reason: 'invalid-bundle' };
+    }
+    if (parsed.schema !== undefined && (typeof parsed.schema !== 'string' || parsed.schema.indexOf('vesteria-') !== 0)) {
+      return { ok: false, restored: 0, reason: 'invalid-schema' };
     }
     var restored = 0;
     var keys = Object.keys(parsed.stores);
+    var ls = safeLocalStorage();
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
       if (!isManagedKey(k)) continue;
       var v = parsed.stores[k];
       if (typeof v === 'string') {
         try {
-          var ls = safeLocalStorage();
-          if (ls) ls.setItem(k, v);
+          if (window.StorageAdapter && typeof window.StorageAdapter.setItem === 'function') {
+            window.StorageAdapter.setItem(k, v);
+          } else if (ls) {
+            ls.setItem(k, v);
+          } else {
+            continue;
+          }
           restored++;
         } catch (e) {}
       }
     }
-    if (restored > 0) refreshAfterHydration();
+    if (restored === 0) {
+      return { ok: false, restored: 0, reason: 'no-managed-keys' };
+    }
+    refreshAfterHydration({ source: 'import', restored: restored });
+    if (isTauri()) {
+      flush().catch(function () {});
+    }
     return { ok: true, restored: restored };
+  }
+
+  function ensureImportFileInput() {
+    if (state.importFileInput && document.body && document.body.contains(state.importFileInput)) {
+      return state.importFileInput;
+    }
+    var existing = document.getElementById('indie-save-import-input');
+    if (existing) {
+      state.importFileInput = existing;
+      return existing;
+    }
+    if (!document.body) return null;
+
+    var input = document.createElement('input');
+    input.id = 'indie-save-import-input';
+    input.type = 'file';
+    input.accept = '.vesteria-save.json,.json,application/json';
+    input.setAttribute('aria-hidden', 'true');
+    input.tabIndex = -1;
+    input.style.display = 'none';
+
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+
+      if (typeof file.size === 'number' && file.size > 16 * 1024 * 1024) {
+        notifyToast('所选文件体积过大，请选择有效的 .vesteria-save.json 备份文件');
+        return;
+      }
+
+      var handleText = function (text) {
+        var res = importSavesBackup(text);
+        if (res && res.ok && res.restored > 0) {
+          try {
+            var panelEl = document.getElementById('panel');
+            var panelBody = document.getElementById('panel-body');
+            if (panelEl && !panelEl.classList.contains('hidden') && panelBody && panelBody.querySelector('.save-slots-grid') && typeof window.openPanel === 'function') {
+              window.openPanel('saves');
+            }
+          } catch (e) {}
+          notifyToast('已导入 ' + res.restored + ' 项存档记录并刷新缓存，请刷新页面使全部进度与设置生效');
+        } else {
+          notifyToast('存档备份文件格式无效或不含有效记录，请选择 .vesteria-save.json 备份文件');
+        }
+      };
+
+      try {
+        if (typeof file.text === 'function') {
+          file.text().then(handleText, function () {
+            notifyToast('读取存档备份文件失败，请重试');
+          });
+          return;
+        }
+        if (typeof FileReader !== 'undefined') {
+          var reader = new FileReader();
+          reader.addEventListener('load', function () {
+            handleText(String(reader.result || ''));
+          });
+          reader.addEventListener('error', function () {
+            notifyToast('读取存档备份文件失败，请重试');
+          });
+          reader.readAsText(file, 'utf-8');
+        } else {
+          notifyToast('当前运行环境不支持本地文件读取');
+        }
+      } catch (e) {
+        notifyToast('读取存档备份文件失败，请重试');
+      }
+    });
+
+    document.body.appendChild(input);
+    state.importFileInput = input;
+    return input;
+  }
+
+  function promptImportSavesBackup() {
+    var input = ensureImportFileInput();
+    if (!input) {
+      notifyToast('存档导入控件尚未就绪，请稍后重试');
+      return false;
+    }
+    try {
+      input.value = '';
+      input.click();
+      return true;
+    } catch (e) {
+      notifyToast('无法打开文件选择器，请重试');
+      return false;
+    }
   }
 
   function openSavesFolder() {
@@ -647,6 +1088,7 @@
     deleteStore: mirrorDeleteFromDisk,
     exportSavesZip: exportSavesZip,
     importSavesBackup: importSavesBackup,
+    promptImportSavesBackup: promptImportSavesBackup,
     openSavesFolder: openSavesFolder,
   };
 
@@ -679,7 +1121,7 @@
       '</button>' +
       '<span class="indie-win-sep" aria-hidden="true"></span>' +
       '<button id="btn-indie-saves" type="button" class="indie-win-btn" data-indie-act="saves" data-indie-tip="' +
-        (tauriMode ? '打开本地存档文件夹 (Vesteria/saves)' : '导出本地存档备份文件 (.json)') + '">' +
+        (tauriMode ? '打开本地存档文件夹 (Vesteria/saves)' : '导出本地存档备份文件 (.vesteria-save.json)') + '">' +
         makeSvg('<path d="M2.5 3.5h4.2l1.3 1.5h5.5v7.5h-11z"/>') +
         '<span class="indie-win-label">' + (tauriMode ? '存档目录' : '存档备份') + '</span>' +
       '</button>';
@@ -727,6 +1169,49 @@
     }
   }
 
+  function bindBackupActionContainer(container) {
+    if (!container) return;
+    container.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-indie-backup]') : null;
+      if (!btn) return;
+      var act = btn.getAttribute('data-indie-backup');
+      playUiSfx('click');
+      if (act === 'export') {
+        exportSavesZip();
+      } else if (act === 'import') {
+        promptImportSavesBackup();
+      } else if (act === 'folder') {
+        openSavesFolder();
+      }
+    });
+  }
+
+  function buildBackupSectionEl(id, labelText, opts) {
+    var options = opts || {};
+    var sec = document.createElement('div');
+    sec.id = id;
+    sec.className = 'indie-settings-section';
+
+    var exportIdAttr = options.exportId ? (' id="' + options.exportId + '"') : '';
+    var importIdAttr = options.importId ? (' id="' + options.importId + '"') : '';
+    var folderBtnHtml = (options.includeFolder && isTauri())
+      ? '<button type="button" class="indie-action-btn" data-indie-backup="folder" data-indie-tip="在系统文件管理器中打开本地存档目录 (Vesteria/saves)">存档目录</button>'
+      : '';
+
+    sec.innerHTML = '' +
+      '<div class="indie-settings-row">' +
+        '<span class="indie-settings-name">' + labelText + '</span>' +
+        '<div class="indie-settings-actions">' +
+          '<button type="button"' + exportIdAttr + ' class="indie-action-btn" data-indie-backup="export" data-indie-tip="导出全部本地存档与设置为 .vesteria-save.json 备份文件">导出存档备份</button>' +
+          '<button type="button"' + importIdAttr + ' class="indie-action-btn" data-indie-backup="import" data-indie-tip="选择 .vesteria-save.json 备份文件导入并恢复本地存档">导入存档备份</button>' +
+          folderBtnHtml +
+        '</div>' +
+      '</div>';
+
+    bindBackupActionContainer(sec);
+    return sec;
+  }
+
   function injectTitleSettingsControls() {
     var generalPane = document.querySelector('#v3-view-settings .v3-set-pane[data-v3-pane="general"]');
     if (!generalPane || generalPane.querySelector('#indie-settings-section')) return;
@@ -742,15 +1227,18 @@
         '<div class="indie-settings-row">' +
           '<span class="indie-settings-name">窗口分辨率</span>' +
           '<div class="indie-settings-actions">' +
-            '<button type="button" class="indie-action-btn" data-indie-res="1280x720">1280×720</button>' +
-            '<button type="button" class="indie-action-btn" data-indie-res="1600x900">1600×900</button>' +
-            '<button type="button" class="indie-action-btn" data-indie-res="1920x1080">1920×1080</button>' +
+            '<button type="button" class="indie-action-btn" data-indie-res="1280x720" data-indie-tip="将窗口尺寸切换为 1280×720">1280×720</button>' +
+            '<button type="button" class="indie-action-btn" data-indie-res="1600x900" data-indie-tip="将窗口尺寸切换为 1600×900">1600×900</button>' +
+            '<button type="button" class="indie-action-btn" data-indie-res="1920x1080" data-indie-tip="将窗口尺寸切换为 1920×1080">1920×1080</button>' +
           '</div>' +
         '</div>';
     }
 
+    var folderBtnHtml = tauriMode
+      ? '<button type="button" id="indie-set-saves" class="indie-action-btn" data-indie-set="saves" data-indie-tip="打开本地存档文件夹 (Vesteria/saves)">存档目录</button>'
+      : '';
     var exitBtnHtml = tauriMode
-      ? '<button type="button" id="indie-set-exit" class="indie-action-btn indie-action-btn-danger" data-indie-set="exit">退出游戏</button>'
+      ? '<button type="button" id="indie-set-exit" class="indie-action-btn indie-action-btn-danger" data-indie-set="exit" data-indie-tip="保存当前进度并退出桌面版">退出游戏</button>'
       : '';
 
     sec.innerHTML = '' +
@@ -761,17 +1249,17 @@
       '<div class="indie-settings-row">' +
         '<span class="indie-settings-name">画面模式</span>' +
         '<div class="indie-settings-actions">' +
-          '<button type="button" id="indie-set-mode-window" class="indie-action-btn" data-indie-set="windowed">窗口模式</button>' +
-          '<button type="button" id="indie-set-mode-full" class="indie-action-btn" data-indie-set="fullscreen">无边框全屏 [F11]</button>' +
+          '<button type="button" id="indie-set-mode-window" class="indie-action-btn" data-indie-set="windowed" data-indie-tip="切换为窗口显示模式">窗口模式</button>' +
+          '<button type="button" id="indie-set-mode-full" class="indie-action-btn" data-indie-set="fullscreen" data-indie-tip="切换无边框全屏显示 (F11 / Alt+Enter)">无边框全屏 [F11]</button>' +
         '</div>' +
       '</div>' +
       resRow +
       '<div class="indie-settings-row">' +
         '<span class="indie-settings-name">本地存档</span>' +
         '<div class="indie-settings-actions">' +
-          '<button type="button" id="indie-set-saves" class="indie-action-btn" data-indie-set="saves">' +
-            (tauriMode ? '打开存档文件夹' : '导出存档备份 (.json)') +
-          '</button>' +
+          '<button type="button" id="indie-set-export-saves" class="indie-action-btn" data-indie-set="export-saves" data-indie-tip="导出全部本地存档与设置为 .vesteria-save.json 备份文件">导出存档备份</button>' +
+          '<button type="button" id="indie-set-import-saves" class="indie-action-btn" data-indie-set="import-saves" data-indie-tip="选择 .vesteria-save.json 备份文件导入并恢复本地存档">导入存档备份</button>' +
+          folderBtnHtml +
           exitBtnHtml +
         '</div>' +
       '</div>';
@@ -795,6 +1283,10 @@
         setFullscreen(false);
       } else if (act === 'fullscreen') {
         setFullscreen(true);
+      } else if (act === 'export-saves') {
+        exportSavesZip();
+      } else if (act === 'import-saves') {
+        promptImportSavesBackup();
       } else if (act === 'saves') {
         openSavesFolder();
       } else if (act === 'exit') {
@@ -806,16 +1298,90 @@
     syncResolutionButtons();
   }
 
+  function injectArchiveBackupControls() {
+    var arcView = document.getElementById('v3-view-archive');
+    if (!arcView || arcView.querySelector('#indie-archive-backup-bar')) return;
+    var returnBtn = arcView.querySelector('#v3-arc-return');
+    if (!returnBtn) return;
+
+    var bar = buildBackupSectionEl('indie-archive-backup-bar', '存档备份', {
+      exportId: 'indie-arc-export-saves',
+      importId: 'indie-arc-import-saves',
+      includeFolder: false,
+    });
+    arcView.insertBefore(bar, returnBtn);
+  }
+
+  function injectPanelBackupControls() {
+    var panelBody = document.getElementById('panel-body');
+    if (!panelBody) return;
+
+    var slotsGrid = panelBody.querySelector('.save-slots-grid');
+    if (slotsGrid && !panelBody.querySelector('#indie-panel-saves-backup')) {
+      var saveBar = buildBackupSectionEl('indie-panel-saves-backup', '本地存档备份 (.vesteria-save.json)', {
+        exportId: 'indie-panel-export-saves',
+        importId: 'indie-panel-import-saves',
+        includeFolder: true,
+      });
+      if (slotsGrid.nextSibling) {
+        panelBody.insertBefore(saveBar, slotsGrid.nextSibling);
+      } else {
+        panelBody.appendChild(saveBar);
+      }
+    }
+
+    var settingsPane = panelBody.querySelector('.panel-settings-pane');
+    if (settingsPane && !panelBody.querySelector('#indie-panel-settings-backup')) {
+      var setBar = buildBackupSectionEl('indie-panel-settings-backup', '本地存档备份', {
+        exportId: 'indie-panel-set-export-saves',
+        importId: 'indie-panel-set-import-saves',
+        includeFolder: true,
+      });
+      var resetBtn = panelBody.querySelector('#set-reset');
+      if (resetBtn && resetBtn.parentNode === panelBody) {
+        panelBody.insertBefore(setBar, resetBtn);
+      } else {
+        panelBody.appendChild(setBar);
+      }
+    }
+  }
+
   function observeSettingsMount() {
     injectTitleSettingsControls();
+    injectArchiveBackupControls();
+    injectPanelBackupControls();
+
+    if (typeof MutationObserver === 'undefined') return;
+
     var setView = document.getElementById('v3-view-settings');
-    if (!setView || typeof MutationObserver === 'undefined' || state.settingsObserver) return;
-    try {
-      state.settingsObserver = new MutationObserver(function () {
-        injectTitleSettingsControls();
-      });
-      state.settingsObserver.observe(setView, { childList: true, subtree: true });
-    } catch (e) {}
+    if (setView && !state.settingsObserver) {
+      try {
+        state.settingsObserver = new MutationObserver(function () {
+          injectTitleSettingsControls();
+        });
+        state.settingsObserver.observe(setView, { childList: true, subtree: true });
+      } catch (e) {}
+    }
+
+    var arcView = document.getElementById('v3-view-archive');
+    if (arcView && !state.archiveObserver) {
+      try {
+        state.archiveObserver = new MutationObserver(function () {
+          injectArchiveBackupControls();
+        });
+        state.archiveObserver.observe(arcView, { childList: true, subtree: true });
+      } catch (e) {}
+    }
+
+    var panelBody = document.getElementById('panel-body');
+    if (panelBody && !state.panelObserver) {
+      try {
+        state.panelObserver = new MutationObserver(function () {
+          injectPanelBackupControls();
+        });
+        state.panelObserver.observe(panelBody, { childList: true });
+      } catch (e) {}
+    }
   }
 
   /* ==================== 7. 全站零原生 title 拦截与雪瓷自定义 Tooltip ==================== */
@@ -1168,11 +1734,16 @@
       }
     } catch (e) {}
 
+    registerDesktopInputLayer();
     injectTitleFooterControls();
     observeSettingsMount();
     installTitleHarvester();
     bindTooltipEvents();
     syncFullscreenUi();
+
+    if (isDevMode()) {
+      ensureDevConsoleLoaded();
+    }
   }
 
   function init() {
@@ -1204,7 +1775,7 @@
   }
 
   var DesktopShell = {
-    version: '1.0.0',
+    version: '1.1.0',
     isTauri: isTauri,
     isDevMode: isDevMode,
     isKioskMode: isKioskMode,
@@ -1216,11 +1787,17 @@
     openSavesFolder: openSavesFolder,
     exportSavesZip: exportSavesZip,
     importSavesBackup: importSavesBackup,
+    promptImportSavesBackup: promptImportSavesBackup,
+    loadDevConsole: ensureDevConsoleLoaded,
+    toggleDevConsole: toggleDevConsole,
     hideTooltip: hideTooltip,
     storage: storageApi,
     refreshControls: function () {
+      registerDesktopInputLayer();
       injectTitleFooterControls();
       injectTitleSettingsControls();
+      injectArchiveBackupControls();
+      injectPanelBackupControls();
       harvestTitlesInTree(document);
       syncFullscreenUi();
     },

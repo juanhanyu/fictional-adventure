@@ -283,10 +283,6 @@
   pointer-events: auto;
 }
 
-@media (max-width: 640px) {
-  #hud .hud-wallet-panel { --hud-wallet-inset: 10px; }
-}
-
 #hud .hud-wallet-line,
 #hud .hud-wallet-fields,
 #hud .hud-wallet-actions {
@@ -6756,44 +6752,7 @@ body:has(#battle-screen:not(.hidden)) #sylvia-hub {
   }
 }
 
-/* 10.7 窄屏兜底与减弱动效偏好 */
-@media (max-width: 820px) {
-  body.roam #game-screen #sylvia-hub .sh-corner-controls {
-    top: calc(60px + env(safe-area-inset-top));
-    right: 8px;
-  }
-
-  body.roam #game-screen #sylvia-hub #sh-charm-popover,
-  body.roam #game-screen #sylvia-hub .sh-charm-popover {
-    top: calc(100px + env(safe-area-inset-top));
-    right: 8px;
-  }
-}
-
-@media (max-width: 680px) {
-  body.roam #game-screen {
-    --roam-dock-bottom: 6px;
-    --roam-dock-width: calc(100% - 16px);
-    --roam-dock-explore-h: 48px;
-    --roam-dock-dialog-h: 130px;
-    --abh: 48px;
-  }
-
-  body.roam #app #game-screen #action-bar,
-  body.roam #game-screen #action-bar {
-    padding: 0 10px;
-  }
-
-  body.roam #game-screen #text-box {
-    padding-left: 18px;
-    padding-right: 28px;
-  }
-
-  body.roam #game-screen #text-box.has-cameo {
-    padding-left: 78px;
-  }
-}
-
+/* 10.7 减弱动效偏好 */
 @media (prefers-reduced-motion: reduce) {
   body.roam #game-screen #text-box,
   body.roam #game-screen #action-bar,

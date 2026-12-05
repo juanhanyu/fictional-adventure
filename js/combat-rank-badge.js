@@ -846,7 +846,7 @@
     if (mode === 'macro') classes.push('is-macro');
     if (opts.className) classes.push(String(opts.className).trim());
     const tip = opts.title != null ? String(opts.title) : `等阶：${spec.name}（${spec.roman}）`;
-    return `<span class="${classes.join(' ')}" data-rank="${spec.key}" data-tier="${spec.tier}" title="${escapeAttr(tip)}" aria-label="${escapeAttr(spec.name)}">${buildSealSvg(spec, mode)}</span>`;
+    return `<span class="${classes.join(' ')}" data-rank="${spec.key}" data-tier="${spec.tier}" data-indie-tip="${escapeAttr(tip)}" aria-label="${escapeAttr(spec.name)}">${buildSealSvg(spec, mode)}</span>`;
   }
 
   function createBadgeElement(spec, opts) {

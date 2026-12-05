@@ -250,7 +250,7 @@
     if (currentEntry.screen.classList.contains('hidden')) return false;
     if (currentEntry.pending || currentEntry.notice) return true;
     const overlay = document.getElementById('loading-overlay');
-    return !!overlay && global.getComputedStyle(overlay).visibility === 'visible';
+    return !!overlay && overlay.classList.contains('is-visible');
   }
 
   global.CombatStage3DEntry = {
@@ -264,12 +264,23 @@
     ),
   };
 
+  function scheduleSpriteIdlePreload() {
+    try {
+      global.SpriteLoader?.scheduleIdlePreload?.();
+    } catch (_) {}
+  }
+
   function kick() {
     detachInteraction();
     ensureCombatStage3D();
   }
 
   function onInteraction() { kick(); }
+
+  function onIdleWarmup() {
+    kick();
+    scheduleSpriteIdlePreload();
+  }
 
   function detachInteraction() {
     global.removeEventListener('pointerdown', onInteraction, true);
@@ -281,9 +292,9 @@
 
   function scheduleIdle() {
     if (typeof global.requestIdleCallback === 'function') {
-      global.requestIdleCallback(kick, { timeout: IDLE_TIMEOUT_MS });
+      global.requestIdleCallback(onIdleWarmup, { timeout: IDLE_TIMEOUT_MS });
     } else {
-      global.setTimeout(kick, IDLE_TIMEOUT_MS);
+      global.setTimeout(onIdleWarmup, IDLE_TIMEOUT_MS);
     }
   }
 

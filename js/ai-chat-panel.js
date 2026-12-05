@@ -28,6 +28,98 @@
   var drawerEl = null;
   var lastEmotionByChar = Object.create(null);
   var viewportBound = false;
+  var registeredRouterRef = null;
+  var unregisterInputRouterLayer = null;
+
+  function getInputRouter() {
+    if (typeof window !== 'undefined' && window.InputRouter) return window.InputRouter;
+    if (root && root.InputRouter) return root.InputRouter;
+    return null;
+  }
+
+  function isDrawerOpen() {
+    return !!(drawerEl && !drawerEl.classList.contains('hidden'));
+  }
+
+  function isEditableNode(el) {
+    if (!el) return false;
+    var router = getInputRouter();
+    if (router && typeof router.isEditableTarget === 'function') {
+      return router.isEditableTarget(el);
+    }
+    var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable;
+  }
+
+  function handleInputRouterKeyDown(ev, ctx) {
+    if (!ev || !isDrawerOpen()) return false;
+
+    var isEscape = (ctx && typeof ctx.isEscape === 'boolean')
+      ? ctx.isEscape
+      : (ev.key === 'Escape' || ev.key === 'Esc');
+    var isComposing = (ctx && typeof ctx.isComposing === 'boolean')
+      ? ctx.isComposing
+      : Boolean(ev.isComposing || ev.keyCode === 229);
+
+    var target = ev.target || null;
+    var activeEl = (typeof document !== 'undefined' && document.activeElement) ? document.activeElement : null;
+    var targetInDrawer = !!(drawerEl && target && typeof drawerEl.contains === 'function' && drawerEl.contains(target));
+    var activeInDrawer = !!(drawerEl && activeEl && typeof drawerEl.contains === 'function' && drawerEl.contains(activeEl));
+    var inDrawer = targetInDrawer || activeInDrawer;
+    var drawerEditable = (targetInDrawer && ((ctx && typeof ctx.editable === 'boolean') ? ctx.editable : isEditableNode(target)))
+      || (activeInDrawer && isEditableNode(activeEl));
+
+    // 1. Escape：AI 抽屉打开时直接关闭抽屉并消费事件，阻止穿透到下层模态框 / 棱镜 / VN
+    if (isEscape) {
+      if (drawerEditable && isComposing) {
+        return true;
+      }
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      closeDrawer({ wipePending: true });
+      return true;
+    }
+
+    // 2. 输入框 Ctrl+Enter 快捷发送（由于捕获层会消费事件隔绝下层快捷键，此处直接承接发送）
+    var inputEl = drawerEl ? drawerEl.querySelector('#aid-input') : null;
+    if (inputEl && (target === inputEl || activeEl === inputEl) && ev.ctrlKey && ev.key === 'Enter' && !isComposing) {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      handleSend();
+      return true;
+    }
+
+    // 3. 输入框等可编辑控件聚焦时：不拦原生打字（不 preventDefault），同时消费路由阻止下层全局快捷键误触
+    if (drawerEditable) {
+      return true;
+    }
+
+    // 4. 抽屉内其他控件聚焦时：放行原生操作并隔离下层快捷键
+    if (inDrawer) {
+      return true;
+    }
+
+    return false;
+  }
+
+  function ensureInputRouterLayer() {
+    var router = getInputRouter();
+    if (!router || typeof router.register !== 'function') return false;
+    if (registeredRouterRef === router) return true;
+    if (typeof unregisterInputRouterLayer === 'function') {
+      try { unregisterInputRouterLayer(); } catch (e) {}
+      unregisterInputRouterLayer = null;
+    }
+    var priority = (router.PRIORITY && typeof router.PRIORITY.AI_DRAWER_EDITABLE === 'number')
+      ? router.PRIORITY.AI_DRAWER_EDITABLE
+      : 80;
+    unregisterInputRouterLayer = router.register('ai-chat-drawer', {
+      priority: priority,
+      allowEditable: true,
+      isActive: isDrawerOpen,
+      handler: handleInputRouterKeyDown
+    });
+    registeredRouterRef = router;
+    return true;
+  }
 
   function mergeSessionOutcome(prev, cur) {
     if (!cur) return prev;
@@ -525,7 +617,7 @@
       var btnCausal = document.createElement('button');
       btnCausal.id = 'btn-causal-quick';
       btnCausal.className = 'chip chip-causal';
-      btnCausal.title = '命运暗流星盘';
+      btnCausal.setAttribute('data-indie-tip', '命运暗流星盘');
       btnCausal.setAttribute('aria-label', '命运暗流星盘');
       btnCausal.innerHTML = SVG_CAUSAL_ICON;
       btnCausal.onclick = function () {
@@ -539,7 +631,7 @@
       btnAi = document.createElement('button');
       btnAi.id = 'btn-ai-drawer';
       btnAi.className = 'chip chip-ai';
-      btnAi.title = '灵语 · 角色灵魂交谈';
+      btnAi.setAttribute('data-indie-tip', '灵语 · 角色灵魂交谈');
       btnAi.setAttribute('aria-label', '灵语');
       btnAi.innerHTML = SVG_SPARK_ICON + '<span class="chip-lbl">灵语</span>';
       btnAi.onclick = function () {
@@ -547,7 +639,8 @@
       };
       hudRight.insertBefore(btnAi, hudRight.firstChild);
     } else {
-      btnAi.title = '灵语 · 角色灵魂交谈';
+      btnAi.removeAttribute('title');
+      btnAi.setAttribute('data-indie-tip', '灵语 · 角色灵魂交谈');
       btnAi.setAttribute('aria-label', '灵语');
       var aiLbl = btnAi.querySelector('.chip-lbl');
       if (!aiLbl) {
@@ -650,8 +743,8 @@
           '<div><h3 class="aid-title">灵魂交谈</h3><p class="aid-sub" id="aid-gate-tag">等待角色登场</p></div>' +
         '</div>' +
         '<div class="aid-head-btns">' +
-          '<button type="button" id="aid-btn-cfg" class="aid-icon-btn aid-cfg-toggle" title="共鸣设置" aria-label="共鸣设置" data-tip="共鸣设置">' + SVG_GEAR_ICON + '<span class="aid-icon-label">设置</span></button>' +
-          '<button type="button" id="aid-btn-close" class="aid-icon-btn" title="收起抽屉" aria-label="收起抽屉">×</button>' +
+          '<button type="button" id="aid-btn-cfg" class="aid-icon-btn aid-cfg-toggle" data-indie-tip="共鸣设置" aria-label="共鸣设置" data-tip="共鸣设置">' + SVG_GEAR_ICON + '<span class="aid-icon-label">设置</span></button>' +
+          '<button type="button" id="aid-btn-close" class="aid-icon-btn" data-indie-tip="收起抽屉" aria-label="收起抽屉">×</button>' +
         '</div>' +
       '</div>' +
       '<div id="aid-cfg-box" class="aid-cfg hidden">' +
@@ -790,8 +883,11 @@
     aside.querySelector('#aid-vignette-finish').onclick = function () {
       finishActiveVignette();
     };
-    // 抽屉容器级键盘隔离：阻止所有输入/选择控件按键穿透到底层游戏快捷键，并支持 Escape 关闭抽屉
+    // 优先注册至全局 InputRouter 捕获层（AI_DRAWER_EDITABLE=80），杜绝 Escape 穿透到下层模态框/棱镜/VN
+    ensureInputRouterLayer();
+    // 抽屉容器级键盘隔离兜底：若 window.InputRouter 尚未加载，保留本地监听阻止按键穿透并支持 Escape 关闭与 Ctrl+Enter 发送
     aside.addEventListener('keydown', function (ev) {
+      if (ev.__inputRouterConsumed) return;
       if (ev.key === 'Escape') {
         ev.stopPropagation();
         ev.preventDefault();
@@ -802,6 +898,7 @@
     });
     var inputEl = aside.querySelector('#aid-input');
     inputEl.addEventListener('keydown', function (ev) {
+      if (ev.__inputRouterConsumed) return;
       if (ev.key === 'Escape') return;
       ev.stopPropagation();
       if (ev.ctrlKey && ev.key === 'Enter' && !ev.isComposing) {
@@ -1697,6 +1794,7 @@
     ensureHUDButtons();
     var el = ensureDrawerDOM();
     if (!el) return;
+    ensureInputRouterLayer();
     el.classList.remove('hidden');
     if (typeof document !== 'undefined' && document.body) {
       document.body.classList.toggle('ai-drawer-open', true);
@@ -1764,6 +1862,7 @@
   function init() {
     ensureHUDButtons();
     ensureDrawerDOM();
+    ensureInputRouterLayer();
   }
 
   var API = {

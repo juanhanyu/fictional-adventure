@@ -1,0 +1,100 @@
+name: CI Quality Gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "ci-quality-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  quality-gate:
+    name: Static Lint, Asset Contract, Combat Fuzz & Packaging Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: "1. Syntax check all runtime JS (node --check)"
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(game.js js/*.js js/sprites/*.js js/stage3d/*.js desktop/scripts/prepare-dist.mjs)
+          echo "Checking ${#files[@]} JavaScript files..."
+          for f in "${files[@]}"; do
+            node --check "$f"
+          done
+          echo "All ${#files[@]} JavaScript files passed syntax check."
+
+      - name: "2. Novel prose & forbidden-word linter (strict)"
+        run: python3 tools/novel_linter.py --strict
+
+      - name: "3. Stage director linter"
+        run: python3 tools/stage_linter.py
+
+      - name: "4. Asset contract check (strict)"
+        run: node tools/asset_contract_check.mjs --strict
+
+      - name: "5. Combat engine fuzz test (2000 runs)"
+        run: node tests/combat_fuzz.js --runs=2000
+
+      - name: "6. Tauri desktop dist dry-run"
+        run: node desktop/scripts/prepare-dist.mjs --dry-run
+
+      - name: "7. Guard protected core CRLF files against accidental EOL rewrite"
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+
+          protected_crlf_files = [
+              "game.js",
+              "index.html",
+              "js/story.js",
+              "js/story-vol3.js",
+              "js/combat-engine.js",
+              "js/branching-director.js",
+              "js/ai-chat-panel.js",
+              "js/ai-personas.js",
+              "js/tavern-bridge.js",
+          ]
+
+          failed = []
+          for rel_path in protected_crlf_files:
+              if not os.path.isfile(rel_path):
+                  failed.append(f"{rel_path}: missing file")
+                  continue
+              with open(rel_path, "rb") as fh:
+                  data = fh.read()
+              crlf_count = data.count(b"\r\n")
+              lf_count = data.count(b"\n")
+              bare_lf = lf_count - crlf_count
+              print(f"[CRLF-GUARD] {rel_path}: CRLF={crlf_count}, bare_LF={bare_lf}")
+              if crlf_count == 0 or bare_lf > 0:
+                  failed.append(f"{rel_path}: CRLF={crlf_count}, bare_LF={bare_lf}")
+
+          if failed:
+              print("ERROR: Protected CRLF files lost CRLF line endings:", file=sys.stderr)
+              for msg in failed:
+                  print(f"  - {msg}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"OK: All {len(protected_crlf_files)} protected CRLF files preserved 100% CRLF.")
+          PY

@@ -812,7 +812,7 @@
         var meta = KEEPSAKE_CHARM_META[cid];
         if (!meta) return '';
         var hasArt = hasRaisingItemArt(cid);
-        return '<button type="button" class="sh-charm-btn' + (hasArt ? ' has-item-art' : '') + '" data-charm-id="' + escapeHtml(cid) + '" title="' + escapeHtml(meta.name) + '" aria-label="' + escapeHtml(meta.name) + '">' + renderRaisingItemIcon(cid, meta.icon, 22, 'sh-charm-art-img') + '</button>';
+        return '<button type="button" class="sh-charm-btn' + (hasArt ? ' has-item-art' : '') + '" data-charm-id="' + escapeHtml(cid) + '" data-indie-tip="' + escapeHtml(meta.name) + '" aria-label="' + escapeHtml(meta.name) + '">' + renderRaisingItemIcon(cid, meta.icon, 22, 'sh-charm-art-img') + '</button>';
       }).join('');
       charmsEl.querySelectorAll('[data-charm-id]').forEach(function (b) {
         b.onclick = function (e) {
@@ -846,7 +846,8 @@
       if (shopVenue) {
         shopBtn.classList.remove('hidden');
         shopBtn.setAttribute('data-shop-venue', shopVenue.id);
-        shopBtn.setAttribute('title', shopVenue.name);
+        shopBtn.setAttribute('data-indie-tip', shopVenue.name);
+        if (shopBtn.hasAttribute('title')) shopBtn.removeAttribute('title');
         shopBtn.setAttribute('aria-label', shopVenue.name);
         var shopFull = shopBtn.querySelector('.rh-dc-full');
         var shopShort = shopBtn.querySelector('.rh-dc-short');
@@ -855,6 +856,7 @@
       } else {
         shopBtn.classList.add('hidden');
         shopBtn.removeAttribute('data-shop-venue');
+        shopBtn.removeAttribute('data-indie-tip');
       }
     }
     var mailBtn = hub.querySelector('#btn-raising-mailbox');
@@ -1350,7 +1352,7 @@
           var av = resolvePortraitSafe(cid, 'normal');
           var lv = (st.love && st.love[cid]) || 0;
           return (
-            '<span class="map-npc-pin" data-char="' + escapeHtml(cid) + '" title="' + escapeHtml(cm.short) + ' · 好感 ' + lv + '/5">' +
+            '<span class="map-npc-pin" data-char="' + escapeHtml(cid) + '" data-indie-tip="' + escapeHtml(cm.short) + ' · 好感 ' + lv + '/5">' +
               (av ? '<img src="' + escapeHtml(av) + '" alt="' + escapeHtml(cm.short) + '"/>' : '<span class="mnp-init">' + escapeHtml((cm.short || cid).slice(0, 1)) + '</span>') +
               (lv > 0 ? '<em class="mnp-heart">' + ico('heartFill') + '<b>' + lv + '</b></em>' : '') +
               '<span class="map-npc-tip">' + escapeHtml(cm.short) + '</span>' +
@@ -4381,7 +4383,7 @@
                 '<span class="rmc-top">' +
                   '<strong>' + escapeHtml(m.title) + '</strong>' +
                   '<span class="rmc-seal-cluster">' +
-                    '<span class="rmc-wax tone-' + escapeHtml(tone) + '" title="' + escapeHtml(m.sealLabel) + '" aria-hidden="true">' + ico(sealIco) + '</span>' +
+                    '<span class="rmc-wax tone-' + escapeHtml(tone) + '" data-indie-tip="' + escapeHtml(m.sealLabel) + '" aria-hidden="true">' + ico(sealIco) + '</span>' +
                     '<em class="rmc-state ' + (read ? 'is-read' : 'is-unread rh-mail-unread') + '">' + (read ? '已阅' : '<i class="rmc-dot" aria-hidden="true"></i>未拆') + '</em>' +
                   '</span>' +
                 '</span>' +
@@ -5064,21 +5066,68 @@
     syncSylviaHub(st);
   }
 
+  var RAISING_MODAL_IDS = [
+    'ending-screen',
+    'season-report-overlay',
+    'raising-action-overlay',
+    'schedule-overlay',
+    'shop-overlay',
+    'mailbox-overlay',
+    'sh-charm-popover'
+  ];
+
+  function hasOpenRaisingModal() {
+    if (typeof document === 'undefined') return false;
+    for (var i = 0; i < RAISING_MODAL_IDS.length; i++) {
+      if (isVisibleEl(document.getElementById(RAISING_MODAL_IDS[i]))) return true;
+    }
+    return false;
+  }
+
+  function isRaisingActive() {
+    if (typeof document === 'undefined') return false;
+    if (hasOpenRaisingModal()) return true;
+    var gameScreen = document.getElementById('game-screen');
+    if (gameScreen && gameScreen.classList.contains('hidden')) return false;
+    var battleScreen = document.getElementById('battle-screen');
+    if (battleScreen && !battleScreen.classList.contains('hidden')) return false;
+    return isVisibleEl(document.getElementById('sylvia-hub'));
+  }
+
   function bindGlobalListeners() {
     if (typeof document === 'undefined' || root.__raisingHubListenersBound) return;
     root.__raisingHubListenersBound = true;
 
     captureDefaultLetterSnapshot();
 
-    // 捕获阶段监听 Escape：优先收起本模块最顶层弹窗
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
+    // 捕获阶段监听 Escape：优先注册到 window.InputRouter（RAISING=45），无 InputRouter 时回退本地监听
+    var handleRaisingKeyDown = function (e) {
+      if (!e) return false;
+      if (e.key === 'Escape' || e.key === 'Esc') {
         if (closeTopmostModal()) {
           if (typeof e.preventDefault === 'function') e.preventDefault();
           if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+          return true;
         }
       }
-    }, true);
+      return false;
+    };
+
+    var inputRouter = (typeof window !== 'undefined' && window.InputRouter)
+      ? window.InputRouter
+      : (root && root.InputRouter ? root.InputRouter : null);
+    if (inputRouter && typeof inputRouter.register === 'function') {
+      var raisingPriority = (inputRouter.PRIORITY && typeof inputRouter.PRIORITY.RAISING === 'number')
+        ? inputRouter.PRIORITY.RAISING
+        : 45;
+      inputRouter.register('raising-hub', {
+        priority: raisingPriority,
+        isActive: isRaisingActive,
+        handler: handleRaisingKeyDown
+      });
+    } else {
+      document.addEventListener('keydown', handleRaisingKeyDown, true);
+    }
 
     // 点击标题页「信笺预览」按钮前自动还原默认爱丽丝信笺，确保互不串扰
     var titleLetterBtn = document.getElementById('btn-letter-test');

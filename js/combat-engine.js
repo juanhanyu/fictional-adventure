@@ -728,11 +728,11 @@
 
     if (charImg) {
       if (monsterUrl && !jsdom) {
-        const safeChar = String(charImg).replace(/'/g, "\\'");
+        const safeCharAttr = String(charImg).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
         return {
           isSvg: false,
           isCgPortrait: false,
-          html: `<img src="${monsterUrl}" class="${monsterCls}" alt="${alt}" onerror="this.onerror=null;this.src='${safeChar}';${isCgPortrait ? "this.classList.add('is-cg-portrait');" : ''}" />`,
+          html: `<img src="${monsterUrl}" class="${monsterCls}" alt="${alt}" data-fallback-src="${safeCharAttr}"${isCgPortrait ? ' data-fallback-cg="1"' : ''} />`,
         };
       }
       return {
@@ -747,7 +747,7 @@
       return {
         isSvg: true,
         isCgPortrait: false,
-        html: `<img src="${monsterUrl}" class="${monsterCls}" alt="${alt}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex';" /><span class="cb-crest-fallback" style="display:none">${svgHtml}</span>`,
+        html: `<img src="${monsterUrl}" class="${monsterCls}" alt="${alt}" data-fallback-src="" data-fallback-crest="1" /><span class="cb-crest-fallback" style="display:none">${svgHtml}</span>`,
       };
     }
     return {
@@ -755,6 +755,34 @@
       isCgPortrait: false,
       html: svgHtml,
     };
+  }
+
+  function bindMonsterFallbackImages(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return;
+    container.querySelectorAll('img[data-fallback-src]').forEach(img => {
+      if (img.__cbFallbackBound) return;
+      img.__cbFallbackBound = true;
+      const applyFallback = () => {
+        if (img.__cbFallbackApplied) return;
+        img.__cbFallbackApplied = true;
+        const fallbackSrc = img.getAttribute('data-fallback-src');
+        if (fallbackSrc) {
+          img.src = fallbackSrc;
+          if (img.getAttribute('data-fallback-cg') === '1') {
+            img.classList.add('is-cg-portrait');
+          }
+        } else {
+          img.style.display = 'none';
+          if (img.nextElementSibling) {
+            img.nextElementSibling.style.display = 'flex';
+          }
+        }
+      };
+      img.addEventListener('error', applyFallback, { once: true });
+      if (img.complete && img.naturalWidth === 0 && !isJsdomEnv()) {
+        applyFallback();
+      }
+    });
   }
 
   function renderBeastCrestSVG(kind) {
@@ -4155,6 +4183,7 @@
     trauma: 0,
     t: 0,
     rafId: 0,
+    fsUnreg: null,
     lastTs: 0,
     decay: 1.45,
     maxX: 11,
@@ -4201,7 +4230,20 @@
     return true;
   }
 
+  function getCombatTimeScale() {
+    const fs = global.FrameScheduler;
+    if (fs && typeof fs.getTimeScale === 'function') {
+      const s = Number(fs.getTimeScale());
+      if (Number.isFinite(s)) return Math.max(0, Math.min(1, s));
+    }
+    return 1;
+  }
+
   function resetCombatTrauma() {
+    if (typeof TRAUMA_STATE.fsUnreg === 'function') {
+      try { TRAUMA_STATE.fsUnreg(); } catch (e) {}
+      TRAUMA_STATE.fsUnreg = null;
+    }
     if (TRAUMA_STATE.rafId && typeof global.cancelAnimationFrame === 'function') {
       global.cancelAnimationFrame(TRAUMA_STATE.rafId);
     }
@@ -4214,38 +4256,44 @@
     }
   }
 
-  function stepCombatTrauma(ts) {
-    TRAUMA_STATE.rafId = 0;
+  function advanceCombatTrauma(realDt) {
     if (typeof document === 'undefined' || prefersReducedMotion()) {
       resetCombatTrauma();
-      return;
+      return false;
     }
     const bs = document.getElementById('battle-screen');
     const field = bs ? bs.querySelector('.cb-arena-field') : null;
     if (!field || (bs && bs.classList.contains('hidden'))) {
       resetCombatTrauma();
-      return;
+      return false;
     }
-    const now = typeof ts === 'number' ? ts : Date.now();
-    const realDt = TRAUMA_STATE.lastTs > 0
-      ? Math.min(0.05, Math.max(0.001, (now - TRAUMA_STATE.lastTs) / 1000))
-      : 0.016;
-    TRAUMA_STATE.lastTs = now;
+    const clampedRealDt = Math.min(0.05, Math.max(0, Number(realDt) || 0));
+    const timeScale = getCombatTimeScale();
+    const scaledDt = clampedRealDt * timeScale;
 
-    TRAUMA_STATE.trauma = Math.max(0, TRAUMA_STATE.trauma - TRAUMA_STATE.decay * realDt);
+    TRAUMA_STATE.trauma = Math.max(0, TRAUMA_STATE.trauma - TRAUMA_STATE.decay * scaledDt);
     if (TRAUMA_STATE.trauma <= 0.001) {
-      TRAUMA_STATE.trauma = 0;
-      TRAUMA_STATE.lastTs = 0;
-      field.style.transform = '';
-      return;
+      resetCombatTrauma();
+      return false;
     }
 
-    TRAUMA_STATE.t += realDt * 30.0;
+    TRAUMA_STATE.t += scaledDt * 30.0;
     const shake = TRAUMA_STATE.trauma * TRAUMA_STATE.trauma * TRAUMA_STATE.strength;
     const offsetX = TRAUMA_STATE.maxX * shake * Math.sin(TRAUMA_STATE.t * 1.7);
     const offsetY = TRAUMA_STATE.maxY * shake * Math.sin(TRAUMA_STATE.t * 2.3);
     const roll = TRAUMA_STATE.maxRoll * shake * Math.sin(TRAUMA_STATE.t * 1.1);
     field.style.transform = `translate3d(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px, 0) rotate(${roll.toFixed(2)}deg)`;
+    return true;
+  }
+
+  function stepCombatTrauma(ts) {
+    TRAUMA_STATE.rafId = 0;
+    const now = typeof ts === 'number' ? ts : Date.now();
+    const realDt = TRAUMA_STATE.lastTs > 0
+      ? Math.min(0.05, Math.max(0.001, (now - TRAUMA_STATE.lastTs) / 1000))
+      : 0.016;
+    TRAUMA_STATE.lastTs = now;
+    if (!advanceCombatTrauma(realDt)) return;
 
     if (typeof global.requestAnimationFrame === 'function') {
       TRAUMA_STATE.rafId = global.requestAnimationFrame(stepCombatTrauma);
@@ -4264,7 +4312,23 @@
     }
 
     TRAUMA_STATE.trauma = Math.min(1, TRAUMA_STATE.trauma + add);
-    if (typeof document === 'undefined' || isJsdomEnv() || typeof global.requestAnimationFrame !== 'function') {
+    if (typeof document === 'undefined' || isJsdomEnv()) {
+      return TRAUMA_STATE.trauma;
+    }
+
+    if (global.FrameScheduler && typeof global.FrameScheduler.register === 'function') {
+      if (!TRAUMA_STATE.fsUnreg) {
+        TRAUMA_STATE.lastTs = 0;
+        TRAUMA_STATE.fsUnreg = global.FrameScheduler.register(
+          'combat-engine-trauma',
+          realDt => { advanceCombatTrauma(realDt); },
+          { channel: 'real', priority: 20 }
+        );
+      }
+      return TRAUMA_STATE.trauma;
+    }
+
+    if (typeof global.requestAnimationFrame !== 'function') {
       return TRAUMA_STATE.trauma;
     }
 
@@ -4279,9 +4343,22 @@
     if (typeof document === 'undefined' || prefersReducedMotion() || isJsdomEnv()) return;
     const field = document.querySelector('#battle-screen .cb-arena-field');
     if (!field) return;
+    const dur = Math.max(40, Math.min(140, Number(durationMs) || 75));
+    if (global.FrameScheduler && typeof global.FrameScheduler.triggerHitStop === 'function') {
+      _hitStopId += 1;
+      if (_hitStopTimer) {
+        clearTimeout(_hitStopTimer);
+        _activeVfxTimers.delete(_hitStopTimer);
+        _hitStopTimer = null;
+      }
+      global.FrameScheduler.triggerHitStop(dur, 0.06, {
+        cssClass: 'cb-hitstop-75',
+        targetSelector: '#battle-screen .cb-arena-field',
+      });
+      return;
+    }
     _hitStopId += 1;
     const myId = _hitStopId;
-    const dur = Math.max(40, Math.min(140, Number(durationMs) || 75));
     field.classList.add('cb-hitstop-75');
     if (_hitStopTimer) {
       clearTimeout(_hitStopTimer);
@@ -4307,6 +4384,9 @@
     _logScrollRaf = 0;
     _hitStopId += 1;
     _hitStopTimer = null;
+    if (global.FrameScheduler && typeof global.FrameScheduler.clearHitStop === 'function') {
+      try { global.FrameScheduler.clearHitStop(); } catch (e) {}
+    }
     _activeVfxTimers.forEach(tid => clearTimeout(tid));
     _activeVfxTimers.clear();
     if (global.CombatPixelVFX) {
@@ -9025,7 +9105,7 @@
     const isM = isGlobalAudioMuted();
     btn.classList.toggle('is-muted', isM);
     btn.setAttribute('aria-pressed', isM ? 'true' : 'false');
-    btn.title = isM ? '已静音（点击恢复音乐与音效）' : '静音切换';
+    btn.setAttribute('data-indie-tip', isM ? '已静音（点击恢复音乐与音效）' : '静音切换');
     btn.setAttribute('aria-label', isM ? '取消静音' : '静音');
     btn.innerHTML = isM ? CB_SVG.soundOff : CB_SVG.soundOn;
   }
@@ -9044,7 +9124,7 @@
     const mode = getAssistMode();
     btn.textContent = formatAssistModeLabel(mode);
     btn.setAttribute('data-assist-mode', mode);
-    btn.title = '切换精准缩圈与格挡护手档位（标准 / 宽松 / 自动）';
+    btn.setAttribute('data-indie-tip', '切换精准缩圈与格挡护手档位（标准 / 宽松 / 自动）');
   }
 
   function ensureBattleDOM() {
@@ -9074,12 +9154,12 @@
           </div>
           <div class="cb-meters" id="cb-meters"></div>
           <div class="cb-top-tools">
-            <button type="button" class="cb-tool-btn assist-mode-btn" id="cb-btn-assist-mode" data-assist-mode="standard" title="切换精准缩圈与格挡护手档位（标准 / 宽松 / 自动）">护手: 标准</button>
+            <button type="button" class="cb-tool-btn assist-mode-btn" id="cb-btn-assist-mode" data-assist-mode="standard" data-indie-tip="切换精准缩圈与格挡护手档位（标准 / 宽松 / 自动）">护手: 标准</button>
             <button class="cb-tool-btn wand-btn hidden" id="cb-btn-wand">${renderWandArtIcon()} 晦轮杖 <span class="cb-kbd">R</span></button>
             <button class="cb-tool-btn assist-btn locked-hint hidden" id="cb-btn-assist" disabled>${CB_SVG.assist} 心念援护 <span class="cb-kbd">F</span></button>
             <button class="cb-tool-btn retreat-btn" id="cb-btn-retreat">${CB_SVG.retreat} 撤出</button>
-            <button type="button" class="cb-tool-btn mute-btn" id="cb-btn-mute" title="静音切换" aria-label="静音切换" aria-pressed="false" style="padding:5px 8px;">${CB_SVG.soundOn}</button>
-            <button type="button" class="cb-tool-btn prefs-btn" id="cb-btn-prefs" title="阅读与音效设置" aria-label="打开设置" style="padding:5px 8px;">${CB_SVG.sliders}</button>
+            <button type="button" class="cb-tool-btn mute-btn" id="cb-btn-mute" data-indie-tip="静音切换" aria-label="静音切换" aria-pressed="false" style="padding:5px 8px;">${CB_SVG.soundOn}</button>
+            <button type="button" class="cb-tool-btn prefs-btn" id="cb-btn-prefs" data-indie-tip="阅读与音效设置" aria-label="打开设置" style="padding:5px 8px;">${CB_SVG.sliders}</button>
           </div>
         </header>
 
@@ -9141,10 +9221,10 @@
                 <span class="cb-oc-mult" id="cb-oc-mult">1.00x</span>
               </div>
               <div class="cb-oc-seg" id="cb-oc-seg">
-                <button type="button" class="cb-oc-btn" data-oc="0" data-amp="0" title="0% 常规施法 · 1.00× 常规魔导出力">0% 常规</button>
-                <button type="button" class="cb-oc-btn" data-oc="1" data-amp="0.20" title="★一阶·魔力盈溢（20%）：+1破锁 · 10%穿抗 · +20%增伤（护盾1.25×）">★20%</button>
-                <button type="button" class="cb-oc-btn" data-oc="2" data-amp="0.40" title="★★二阶·极寒过载（40%）：+2破锁 · 22%穿抗 · +40%增伤（护盾1.50×·钢霜壁垒）">★★40%</button>
-                <button type="button" class="cb-oc-btn all-in" data-oc="3" data-amp="0.60" title="★★★三阶·星霜极限（60%）：+3破锁 · 35%穿抗 · +60%增伤（三阶输出上限）">★★★60%</button>
+                <button type="button" class="cb-oc-btn" data-oc="0" data-amp="0" data-indie-tip="0% 常规施法 · 1.00× 常规魔导出力">0% 常规</button>
+                <button type="button" class="cb-oc-btn" data-oc="1" data-amp="0.20" data-indie-tip="★一阶·魔力盈溢（20%）：+1破锁 · 10%穿抗 · +20%增伤（护盾1.25×）">★20%</button>
+                <button type="button" class="cb-oc-btn" data-oc="2" data-amp="0.40" data-indie-tip="★★二阶·极寒过载（40%）：+2破锁 · 22%穿抗 · +40%增伤（护盾1.50×·钢霜壁垒）">★★40%</button>
+                <button type="button" class="cb-oc-btn all-in" data-oc="3" data-amp="0.60" data-indie-tip="★★★三阶·星霜极限（60%）：+3破锁 · 35%穿抗 · +60%增伤（三阶输出上限）">★★★60%</button>
               </div>
               <div class="cb-oc-slider-row" id="cb-oc-slider-row" style="display:flex;align-items:center;gap:8px;margin-top:5px;padding:0;">
                 <input type="range" class="cb-oc-slider" id="cb-oc-slider" min="0" max="60" step="1" value="0" aria-label="魔力增幅百分比微调" style="flex:1;min-width:0;height:4px;margin:0;accent-color:#1658eb;cursor:pointer;" />
@@ -9515,7 +9595,7 @@
       wBtn.classList.remove('hidden');
       wBtn.classList.toggle('active', !!p.wandActive);
       const extraMpTip = Math.round(Math.max(1, p.mmp || 100) * COMBAT_BALANCE_V32.STAVES.eclipse_wand.extraMpPct);
-      wBtn.title = `晦轮杖：100% 魔法真伤，无视法抗与魔法盾，仅物理实体甲阻尼；额外耗蓝 +${extraMpTip} MP，可连回合催动`;
+      wBtn.setAttribute('data-indie-tip', `晦轮杖：100% 魔法真伤，无视法抗与魔法盾，仅物理实体甲阻尼；额外耗蓝 +${extraMpTip} MP，可连回合催动`);
       const wandIcon = renderWandArtIcon();
       wBtn.innerHTML = p.wandActive
         ? `${wandIcon} 晦轮杖：真伤 ON <span class="cb-kbd">R</span>`
@@ -9532,14 +9612,14 @@
       if (aMeta) {
         assistBtn.classList.remove('hidden', 'locked-hint');
         assistBtn.disabled = b.over || !!p.bondAssistUsed;
-        assistBtn.title = `${aMeta.effectDesc} — ${aMeta.quote}`;
+        assistBtn.setAttribute('data-indie-tip', `${aMeta.effectDesc} — ${aMeta.quote}`);
         assistBtn.innerHTML = p.bondAssistUsed
           ? `${CB_SVG.assist} ${aMeta.title} (已援护)`
           : `${CB_SVG.assist} ${aMeta.name}·${aMeta.title} <span class="cb-kbd">F</span>`;
       } else {
         assistBtn.classList.add('hidden', 'locked-hint');
         assistBtn.disabled = true;
-        assistBtn.title = '深化羁绊（好感≥2、了解度≥35 或推动命运暗流）解锁心念援护';
+        assistBtn.setAttribute('data-indie-tip', '深化羁绊（好感≥2、了解度≥35 或推动命运暗流）解锁心念援护');
         assistBtn.innerHTML = `${CB_SVG.assist} 心念援护 <span class="cb-kbd">F</span>`;
       }
     }
@@ -9632,12 +9712,12 @@
         const primaryAllyRole = shortAllyRoleLabel(primaryAlly.title, '前排主力');
         const primaryAllyTitleAttr = String(primaryAlly.name || '').replace(/"/g, '&quot;');
         const primaryAllyHpNumHtml = isCompactParty
-          ? `<span class="cb-party-hp-num" title="HP ${primaryAlly.hp}/${primaryAlly.mhp}">${primaryAlly.hp}/${primaryAlly.mhp}</span>`
+          ? `<span class="cb-party-hp-num" data-indie-tip="HP ${primaryAlly.hp}/${primaryAlly.mhp}">${primaryAlly.hp}/${primaryAlly.mhp}</span>`
           : '';
         allyPane.innerHTML = `
           <div class="cb-ally-header">
             <div class="cb-ally-title">
-              <div class="cb-ally-name" title="${primaryAllyTitleAttr}">${primaryAllyDisplayName}</div>
+              <div class="cb-ally-name" data-indie-tip="${primaryAllyTitleAttr}">${primaryAllyDisplayName}</div>
               <div class="cb-ally-role">${primaryAllyRole}</div>
             </div>
             ${primaryAllyHpNumHtml}
@@ -9722,12 +9802,12 @@
             const exRoleLabel = shortAllyRoleLabel(extraAlly.title, '同队协战');
             const exTitleAttr = String(exName).replace(/"/g, '&quot;');
             const exHpNumHtml = isCompactParty
-              ? `<span class="cb-party-hp-num" title="HP ${exHp}/${exMhp}">${exHp}/${exMhp}</span>`
+              ? `<span class="cb-party-hp-num" data-indie-tip="HP ${exHp}/${exMhp}">${exHp}/${exMhp}</span>`
               : '';
             exPane.innerHTML = `
               <div class="cb-ally-header">
                 <div class="cb-ally-title">
-                  <div class="cb-ally-name" title="${exTitleAttr}">${exDisplayName}</div>
+                  <div class="cb-ally-name" data-indie-tip="${exTitleAttr}">${exDisplayName}</div>
                   <div class="cb-ally-role">${exRoleLabel}</div>
                 </div>
                 ${exHpNumHtml}
@@ -9764,7 +9844,8 @@
     const pNameEl = document.getElementById('cb-p-name');
     if (pNameEl) {
       pNameEl.textContent = isCompactParty ? shortPartyCardName(p.name) : p.name;
-      pNameEl.title = p.name || '';
+      if (p.name) pNameEl.setAttribute('data-indie-tip', p.name);
+      else pNameEl.removeAttribute('data-indie-tip');
     }
     // 玩家卡空间有限：紧凑显示「攻 魔 抗(物/法)」，悬停提示给出与状态面板同名的完整数值
     const pSubEl = document.getElementById('cb-p-sub');
@@ -9793,7 +9874,7 @@
           }
         }
         pHpNumEl.textContent = `${p.hp}/${p.mhp}`;
-        pHpNumEl.title = `HP ${p.hp}/${p.mhp}${p.shield > 0 ? ` (+盾${p.shield})` : ''}`;
+        pHpNumEl.setAttribute('data-indie-tip', `HP ${p.hp}/${p.mhp}${p.shield > 0 ? ` (+盾${p.shield})` : ''}`);
       } else if (pHpNumEl && pHpNumEl.parentNode) {
         pHpNumEl.remove();
       }
@@ -9832,13 +9913,13 @@
     if (p.synergies && p.synergies.length) {
       p.synergies.forEach(syn => {
         const synDesc = String(syn.desc || syn.activeDesc || '').replace(/"/g, '&quot;');
-        buffs.push(`<span class="cb-buff-chip synergy" title="【${syn.name}·${syn.tier || syn.count}件共鸣】${synDesc}">✦ ${syn.name}·${syn.tier || syn.count}件</span>`);
+        buffs.push(`<span class="cb-buff-chip synergy" data-indie-tip="【${syn.name}·${syn.tier || syn.count}件共鸣】${synDesc}">✦ ${syn.name}·${syn.tier || syn.count}件</span>`);
       });
     }
     if (p.equippedStaff === 'north_saint_staff') {
       const stArt = renderRelicMicroArt('north_saint_staff');
       const stLead = stArt || '✦ ';
-      buffs.push(`<span class="cb-buff-chip relic staff-chip${stArt ? ' has-art' : ''}" title="【极北圣晶杖】魔导威力 +14% · 暴伤 +10% · 增幅额外耗蓝降低 10%">${stLead}<span class="cb-chip-label">极北圣晶杖</span></span>`);
+      buffs.push(`<span class="cb-buff-chip relic staff-chip${stArt ? ' has-art' : ''}" data-indie-tip="【极北圣晶杖】魔导威力 +14% · 暴伤 +10% · 增幅额外耗蓝降低 10%">${stLead}<span class="cb-chip-label">极北圣晶杖</span></span>`);
     }
     if (p.relics && p.relics.length) {
       const api = getRelicsApi();
@@ -9848,7 +9929,7 @@
         if (rm) {
           const microArt = renderRelicMicroArt(rid);
           const lead = microArt || '✦ ';
-          buffs.push(`<span class="cb-buff-chip relic${microArt ? ' has-art' : ''}" title="${String(rm.effectText || '').replace(/"/g, '&quot;')}">${lead}<span class="cb-chip-label">${rm.name}</span></span>`);
+          buffs.push(`<span class="cb-buff-chip relic${microArt ? ' has-art' : ''}" data-indie-tip="${String(rm.effectText || '').replace(/"/g, '&quot;')}">${lead}<span class="cb-chip-label">${rm.name}</span></span>`);
         }
       });
     }
@@ -9934,9 +10015,9 @@
         ? (intent.shatterPlayerShield ? `预计 ${intent.dmg} · 破盾` : `预计 ${intent.dmg}`)
         : '失衡';
       const lockPipHtml = e.broken
-        ? `<span class="cb-e-lock-pip is-broken" title="弱点击破">BREAK</span>`
+        ? `<span class="cb-e-lock-pip is-broken" data-indie-tip="弱点击破">BREAK</span>`
         : (e.maxLocks > 0 && e.hp > 0
-            ? `<span class="cb-e-lock-pip" title="破防锁">◆${e.locks != null ? e.locks : e.maxLocks}</span>`
+            ? `<span class="cb-e-lock-pip" data-indie-tip="破防锁">◆${e.locks != null ? e.locks : e.maxLocks}</span>`
             : '');
       const eHpPct = e.nonLethalSpar
         ? 100
@@ -9954,7 +10035,7 @@
               <span class="cb-hp-microtag" data-eidx="${idx}"></span>
               <div class="cb-e-micro-head">
                 <span class="cb-lock-diamond" aria-hidden="true"></span>
-                <span class="cb-e-title" title="${safeEnemyFullName}">${shortEnemyName}</span>
+                <span class="cb-e-title" data-indie-tip="${safeEnemyFullName}">${shortEnemyName}</span>
                 ${lockPipHtml}
               </div>
               <div class="cb-stat-track">
@@ -10106,7 +10187,7 @@
               : (shieldFoot || '战术护卫 / 身法');
 
       return `
-        <button type="button" class="cb-skill-card path-${sk.path} elem-${sk.elem || 'phys'}${isGuardCard ? ' is-guard' : ''}${oppBadge ? ' opp-glow' : ''}${armedSkillId === sk.id ? ' is-armed' : ''}" data-sk="${sk.id}" data-beats="${beatAttr}" title="${safeFullDesc}" ${disabled ? 'disabled' : ''}>
+        <button type="button" class="cb-skill-card path-${sk.path} elem-${sk.elem || 'phys'}${isGuardCard ? ' is-guard' : ''}${oppBadge ? ' opp-glow' : ''}${armedSkillId === sk.id ? ' is-armed' : ''}" data-sk="${sk.id}" data-beats="${beatAttr}" data-indie-tip="${safeFullDesc}" ${disabled ? 'disabled' : ''}>
           <div>
             <div class="csc-head">
               <span class="csc-path">${keyHint}${pillPath}</span>
@@ -10623,13 +10704,13 @@
                 <p class="arena-hub-sub">循历年足迹再现 ${list.length} 场名战幻境 · 独立演武梦境（不改写旅途历练与行囊）</p>
               </div>
             </div>
-            <button type="button" class="arena-close-x" id="am-close" title="关闭演武大厅" aria-label="关闭演武大厅">${CB_SVG.close}</button>
+            <button type="button" class="arena-close-x" id="am-close" data-indie-tip="关闭演武大厅" aria-label="关闭演武大厅">${CB_SVG.close}</button>
           </div>
           <div class="arena-mode-bar">
             <span class="arena-sandbox-pill">${CB_SVG.shield} 独立梦境演武 · 不涉主途历程</span>
             <div class="arena-mode-group">
               <button type="button" class="arena-mode-chip${!arenaUseSaveStats ? ' active' : ''}" id="am-preset">${CB_SVG.scale} 当时境况仪装</button>
-              <button type="button" class="arena-mode-chip${arenaUseSaveStats ? ' active' : ''}" id="am-save" ${arenaReturnToTitle ? 'disabled title="开始旅程或读取存档后，可用当前存档属性出战试演"' : ''}>${CB_SVG.chart} ${arenaReturnToTitle ? '存档出战（需先开始旅程）' : '当前存档属性试演'}</button>
+              <button type="button" class="arena-mode-chip${arenaUseSaveStats ? ' active' : ''}" id="am-save" ${arenaReturnToTitle ? 'disabled data-indie-tip="开始旅程或读取存档后，可用当前存档属性出战试演"' : ''}>${CB_SVG.chart} ${arenaReturnToTitle ? '存档出战（需先开始旅程）' : '当前存档属性试演'}</button>
             </div>
           </div>
         </div>
@@ -10683,6 +10764,7 @@
         </div>
       </div>
     `;
+    bindMonsterFallbackImages(ov);
 
     ov.classList.remove('hidden');
     if (!opts._silentOpen) {
@@ -10899,6 +10981,119 @@
     syncBattleBgmState();
   }
 
+  function collectBattleSpriteIds(b, extraHints) {
+    const ids = [];
+    const seen = new Set();
+    const sl = global.SpriteLoader;
+    const pxApi = getPixelVfxApi();
+    const addRaw = raw => {
+      if (!raw) return;
+      let resolved = null;
+      if (sl && typeof sl.resolveId === 'function') {
+        resolved = sl.resolveId(raw);
+      }
+      if (!resolved && typeof raw === 'string') {
+        resolved = raw.trim().toLowerCase();
+      }
+      if (resolved && !seen.has(resolved)) {
+        seen.add(resolved);
+        ids.push(resolved);
+      }
+    };
+
+    if (b) {
+      if (pxApi && typeof pxApi.resolvePlayerSpriteId === 'function') {
+        addRaw(pxApi.resolvePlayerSpriteId(b));
+      } else {
+        const sid = b.id || (b.stageCfg && b.stageCfg.id) || '';
+        const pname = (b.player && b.player.name) || '';
+        const curS = (!b.fromArena && typeof global !== 'undefined') ? global.S : null;
+        const age = (b.player && typeof b.player.age === 'number')
+          ? b.player.age
+          : ((b.stageCfg && b.stageCfg.preset && typeof b.stageCfg.preset.age === 'number')
+            ? b.stageCfg.preset.age
+            : (curS && typeof curS.ageY === 'number' ? curS.ageY : null));
+        if (sid === 'hulan_beast_tide' || pname.includes('眷寒渔') || (curS && (curS.disguised || (curS.alias && curS.alias.includes('眷寒渔'))))) {
+          addRaw('sylvia_disguise');
+        } else if (sid === 'beatrice_11' || sid === 'alice_9' || sid === 'rowan_graveyard' || (age != null && age < 12)) {
+          addRaw('sylvia_young');
+        } else {
+          addRaw('sylvia_silver');
+        }
+      }
+
+      if (Array.isArray(b.allies)) {
+        b.allies.forEach(a => addRaw(a));
+      }
+      const sc = b.stageCfg;
+      if (sc) {
+        if (Array.isArray(sc.allies)) sc.allies.forEach(a => addRaw(a));
+        if (sc.ally) addRaw(sc.ally);
+        if (sc.ainoSupport) addRaw('aino');
+        if (sc.charId) addRaw(sc.charId);
+      }
+      if (b.player && b.player.bondAssist) {
+        addRaw(b.player.bondAssist);
+        const api = getRelicsApi();
+        const aMeta = api && api.BOND_ASSISTS ? api.BOND_ASSISTS[b.player.bondAssist] : null;
+        if (aMeta && aMeta.charId) addRaw(aMeta.charId);
+      }
+
+      const addEnemy = en => {
+        if (!en) return;
+        if (pxApi && typeof pxApi.resolveEnemySpriteId === 'function') {
+          addRaw(pxApi.resolveEnemySpriteId(en));
+        }
+        addRaw(en);
+      };
+      if (Array.isArray(b.enemies)) {
+        b.enemies.forEach(addEnemy);
+      }
+      if (sc && Array.isArray(sc.waves)) {
+        sc.waves.forEach(w => {
+          if (w && Array.isArray(w.enemies)) w.enemies.forEach(addEnemy);
+        });
+      }
+    }
+
+    if (Array.isArray(extraHints)) {
+      extraHints.forEach(h => addRaw(h));
+    } else if (extraHints) {
+      addRaw(extraHints);
+    }
+    return ids;
+  }
+
+  function preloadBattleSprites(b, extraHints) {
+    if (b && b.headless) return;
+    const sl = global.SpriteLoader;
+    if (!sl || typeof sl.preloadForStage !== 'function') return;
+    const actorIds = collectBattleSpriteIds(b, extraHints);
+    if (!actorIds.length) return;
+    const neededAsync = typeof sl.isLoaded === 'function'
+      ? actorIds.some(id => !sl.isLoaded(id))
+      : true;
+    try {
+      sl.preloadForStage(actorIds, () => {
+        try {
+          global.CombatPixelVFX?.prewarmActorSprites?.(actorIds);
+        } catch (e) {}
+        if (b && activeBattle === b && !b.headless && typeof document !== 'undefined') {
+          const bs = document.getElementById('battle-screen');
+          if (bs && !bs.classList.contains('hidden')) {
+            const pxApi = getPixelVfxApi();
+            if (pxApi && typeof pxApi.syncStage === 'function') {
+              try { pxApi.syncStage(b); } catch (e) {}
+            }
+            if (neededAsync) {
+              emitCombatStateChange(b);
+            }
+          }
+        }
+      });
+    } catch (e) {}
+  }
+
   function presentBattle(b, startedAt, afterRender) {
     function prepareScreen() {
       if (b !== activeBattle) return false;
@@ -10937,6 +11132,7 @@
 
     if (!b.headless && typeof document !== 'undefined') {
       clearAllJuiceVfx();
+      preloadBattleSprites(b);
       presentBattle(b, startedAt, () => {
         const stageIntroVoiceMap = {
           beatrice_11:     { cueKey: 'boss_beatrice_intro',  charId: 'beatrice' },
@@ -11029,6 +11225,7 @@
 
     if (!b.headless && typeof document !== 'undefined') {
       clearAllJuiceVfx();
+      preloadBattleSprites(b);
       presentBattle(b, startedAt);
     }
     return b;
@@ -11106,6 +11303,9 @@
     armedSkillId = null;
     global.B = b;
     clearAllJuiceVfx();
+    if (!b.headless && typeof document !== 'undefined') {
+      preloadBattleSprites(b, [cfg.charId, cfg.tpl, cfg.crestKind]);
+    }
     presentBattle(b, startedAt, () => {
       emitCombatVoiceCue(b, `stage_start_${b.id}`, { stageId: b.id, waveIdx: 0, charId: 'sylvia' });
     });
@@ -11586,6 +11786,7 @@
     MONSTER_ART_FILES,
     resolveMonsterArtUrl,
     renderEnemyVisualHTML,
+    bindMonsterFallbackImages,
     resolveActiveSynergies,
     buildTacticalBreakdown,
     computeSkillApCost,
@@ -11654,6 +11855,7 @@
     const cMap = getCharMap();
     const ch = (cMap && cMap[charId]) || { name: charId };
     startCustomOrStageBattle({
+      charId,
       name: ch.name,
       emoji: '⚔️',
       elem: 'water',
@@ -11723,121 +11925,228 @@
       e.stopImmediatePropagation();
     }, true);
 
-    // 在棱镜菜单的窗口监听器之前拦截加载期间的战斗按键。
-    global.addEventListener('keydown', e => {
-      if (e.target?.closest?.('.cb-stage-notice') && ['Enter', ' '].includes(e.key)) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (!e.repeat) e.target.closest('.cb-stage-notice').querySelector('button').click();
-        return;
-      }
-      if (e.ctrlKey || e.metaKey || e.altKey || !global.CombatStage3DEntry?.isBlockingInput()) return;
-      if (!/^(?:[1-9qweasdfxrl]| |Enter|Arrow(?:Up|Down|Left|Right))$/i.test(e.key)) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }, true);
-
-    // 键盘系统：缩圈激活时完全让渡键盘；放行焦点按钮原生 Enter/Space；支持 1~9 / W / R / E / F / X 战术热键与结算 1 秒再战 [R]
-    document.addEventListener('keydown', e => {
-      if (global.CombatTimingRing && typeof global.CombatTimingRing.isActive === 'function' && global.CombatTimingRing.isActive()) return;
-      if (e.repeat) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const hasHigherOverlay = HIGHER_OVERLAY_IDS.some(id => {
-        const el = document.getElementById(id);
-        return !!(el && !el.classList.contains('hidden') && el.style.display !== 'none');
-      });
-      if (hasHigherOverlay) return;
-
+    // 键盘系统：优先接入全局 InputRouter（MODAL_ESCAPE: 70 / COMBAT_PRISM: 60），无 InputRouter 时保留原捕获监听兜底
+    const getCombatOverlayState = () => {
       const bs = document.getElementById('battle-screen');
       const ao = document.getElementById('arena-overlay');
-      const battleVis = bs && !bs.classList.contains('hidden');
-      const arenaVis = ao && !ao.classList.contains('hidden');
-      if (!battleVis && !arenaVis) return;
+      const battleVis = !!(bs && !bs.classList.contains('hidden'));
+      const arenaVis = !!(ao && !ao.classList.contains('hidden'));
+      return { bs, ao, battleVis, arenaVis };
+    };
+    const hasCombatHigherOverlay = () => HIGHER_OVERLAY_IDS.some(id => {
+      const el = document.getElementById(id);
+      return !!(el && !el.classList.contains('hidden') && el.style.display !== 'none');
+    });
+    const isTimingRingOpen = () => !!(
+      global.CombatTimingRing &&
+      typeof global.CombatTimingRing.isActive === 'function' &&
+      global.CombatTimingRing.isActive()
+    );
 
-      const tgt = e.target;
-      const isInteractiveEl = tgt && tgt.closest && tgt.closest('button, a, input, select, textarea, [tabindex]');
+    const handleCombatModalEscapeKey = (e, ctx) => {
+      const noticeEl = e.target?.closest?.('.cb-stage-notice');
+      if (noticeEl && (e.key === 'Enter' || e.key === ' ')) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (!e.repeat) {
+          const btn = noticeEl.querySelector('button');
+          if (btn) btn.click();
+        }
+        if (!ctx && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        return true;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && global.CombatStage3DEntry?.isBlockingInput()) {
+        if (/^(?:[1-9qweasdfxrl]| |Enter|Arrow(?:Up|Down|Left|Right))$/i.test(e.key)) {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          if (!ctx && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+          return true;
+        }
+      }
+      if (isTimingRingOpen() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (hasCombatHigherOverlay()) return false;
 
-      if (e.key === 'Escape') {
-        const rm = document.getElementById('cb-result-modal');
-        if (rm && rm.parentNode) {
-          rm.parentNode.innerHTML = '';
+      const { battleVis, arenaVis } = getCombatOverlayState();
+      if (!battleVis && !arenaVis) return false;
+
+      const resModal = document.getElementById('cb-result-modal');
+      if (e.key === 'Escape' || e.key === 'Esc') {
+        if (resModal && resModal.parentNode) {
+          resModal.parentNode.innerHTML = '';
           safeSfx('modal_close');
           exitBattle(activeBattle ? activeBattle.won : false);
-          e.stopPropagation();
-          e.stopImmediatePropagation();
-          e.preventDefault();
-          return;
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          if (!ctx) {
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+          }
+          return true;
         }
         if (arenaVis && !battleVis) {
           closeArenaHub();
-          e.stopPropagation();
-          e.stopImmediatePropagation();
-          e.preventDefault();
-          return;
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          if (!ctx) {
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+          }
+          return true;
         }
       }
 
       // 结算弹窗开启时按 R 触发 1 秒再战
-      const resModal = document.getElementById('cb-result-modal');
       if (battleVis && resModal) {
+        const tgt = e.target;
         const rk = String(e.key || '').toLowerCase();
         if (rk === 'r' && (!tgt || !tgt.closest || !tgt.closest('input[type="text"], textarea'))) {
           const retryBtn = document.getElementById('cr-retry');
           if (retryBtn && !retryBtn.disabled) {
             retryBtn.click();
-            e.stopPropagation();
-            e.stopImmediatePropagation();
-            e.preventDefault();
-            return;
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            if (!ctx) {
+              e.stopPropagation();
+              e.stopImmediatePropagation();
+            }
+            return true;
           }
         }
       }
+      return false;
+    };
+
+    const handleCombatHotkeys = (e, ctx) => {
+      if (isTimingRingOpen() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (hasCombatHigherOverlay()) return false;
+
+      const { bs, battleVis, arenaVis } = getCombatOverlayState();
+      if (!battleVis && !arenaVis) return false;
+
+      const tgt = e.target;
+      const isInteractiveEl = tgt && tgt.closest && tgt.closest('button, a, input, select, textarea, [tabindex]');
 
       // 若焦点已在按钮等可交互控件上，放行原生 Enter/Space 点击，仅阻止冒泡到底层 game.js 的全局 keydown！
       if (e.key === ' ' || e.key === 'Enter') {
         if (isInteractiveEl) {
-          e.stopPropagation();
-          return;
+          if (ctx && typeof ctx.consume === 'function') {
+            ctx.consume({ stopImmediatePropagation: false });
+          } else {
+            e.stopPropagation();
+          }
+          return true;
         }
         const confirmDone = document.getElementById('cr-done') || document.getElementById('cp-confirm');
         if (confirmDone) {
           confirmDone.click();
         }
-        e.stopPropagation();
-        e.preventDefault();
-        return;
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (!ctx) e.stopPropagation();
+        return true;
       }
 
       // 战斗进行中且无模态弹窗时的战术快捷键（与 P5 棱晶翼严格协同，绝不抢键冲突）
+      const resModal = document.getElementById('cb-result-modal');
       if (battleVis && activeBattle && !activeBattle.over && !resModal) {
-        if (_actionInProgress) return;
+        if (_actionInProgress) return false;
         const prismActive = !!(global.CombatPrismUI && typeof global.CombatPrismUI.isActive === 'function' && global.CombatPrismUI.isActive());
         const k = String(e.key || '').toLowerCase();
-        if (k === 'r') {
+        const matchKey = (action, fallbackKey) => {
+          if (ctx && typeof ctx.matchesKeybind === 'function' && ctx.getKeybind && ctx.getKeybind(action, null)) {
+            return ctx.matchesKeybind(e, action, null);
+          }
+          return k === fallbackKey;
+        };
+        if (matchKey('combat_wand', 'r')) {
           const wb = document.getElementById('cb-btn-wand');
-          if (wb && !wb.classList.contains('hidden') && !wb.disabled) { wb.click(); e.stopPropagation(); }
-        } else if (k === 'f') {
+          if (wb && !wb.classList.contains('hidden') && !wb.disabled) {
+            wb.click();
+            if (!ctx) e.stopPropagation();
+            return true;
+          }
+        } else if (matchKey('combat_assist', 'f')) {
           const ab = document.getElementById('cb-btn-assist');
-          if (ab && !ab.classList.contains('hidden') && !ab.disabled) { ab.click(); e.stopPropagation(); }
-        } else if (k === 'x') {
+          if (ab && !ab.classList.contains('hidden') && !ab.disabled) {
+            ab.click();
+            if (!ctx) e.stopPropagation();
+            return true;
+          }
+        } else if (matchKey('combat_end_turn', 'x')) {
           triggerEndTurnFromUI();
-          e.stopPropagation();
+          if (!ctx) e.stopPropagation();
+          return true;
         } else if (!prismActive) {
           if (e.key >= '1' && e.key <= '9') {
             const cards = bs.querySelectorAll('#b-actions .cb-skill-card');
             const pick = cards[Number(e.key) - 1];
             if (pick && !pick.disabled) {
               pick.click();
-              e.stopPropagation();
+              if (!ctx) e.stopPropagation();
+              return true;
             }
           } else if (k === 'e' || k === 'w') {
             if (canPlayerAmp(activeBattle.player)) {
               cycleOvercast(1, activeBattle);
-              e.stopPropagation();
+              if (!ctx) e.stopPropagation();
+              return true;
             }
           }
         }
       }
-    }, true);
+      return false;
+    };
+
+    const inputRouter = (typeof window !== 'undefined' && window.InputRouter) || global.InputRouter || null;
+    if (inputRouter && typeof inputRouter.register === 'function') {
+      const modalPriority = (inputRouter.PRIORITY && typeof inputRouter.PRIORITY.MODAL_ESCAPE === 'number')
+        ? inputRouter.PRIORITY.MODAL_ESCAPE
+        : 70;
+      const combatPriority = (inputRouter.PRIORITY && typeof inputRouter.PRIORITY.COMBAT_PRISM === 'number')
+        ? inputRouter.PRIORITY.COMBAT_PRISM
+        : 60;
+
+      inputRouter.register('combat-modal-escape', {
+        priority: modalPriority,
+        allowEditable: false,
+        allowEscapeInEditable: true,
+        isActive: () => {
+          if (global.CombatStage3DEntry?.isBlockingInput?.()) return true;
+          if (document.querySelector('.cb-stage-notice')) return true;
+          const { battleVis, arenaVis } = getCombatOverlayState();
+          if (arenaVis && !battleVis) return true;
+          if (battleVis && document.getElementById('cb-result-modal')) return true;
+          return false;
+        },
+        handler: handleCombatModalEscapeKey,
+      });
+
+      inputRouter.register('combat-engine-hotkeys', {
+        priority: combatPriority,
+        allowEditable: false,
+        isActive: () => {
+          const { battleVis, arenaVis } = getCombatOverlayState();
+          return battleVis || arenaVis;
+        },
+        handler: handleCombatHotkeys,
+      });
+    } else {
+      // 在棱镜菜单的窗口监听器之前拦截加载期间的战斗按键（无 InputRouter 兜底）。
+      global.addEventListener('keydown', e => {
+        if (e.target?.closest?.('.cb-stage-notice') && ['Enter', ' '].includes(e.key)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (!e.repeat) {
+            const btn = e.target.closest('.cb-stage-notice').querySelector('button');
+            if (btn) btn.click();
+          }
+          return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey || !global.CombatStage3DEntry?.isBlockingInput()) return;
+        if (!/^(?:[1-9qweasdfxrl]| |Enter|Arrow(?:Up|Down|Left|Right))$/i.test(e.key)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+
+      // 键盘系统兜底：缩圈激活时完全让渡键盘；放行焦点按钮原生 Enter/Space；支持 1~9 / W / R / E / F / X 战术热键与结算 1 秒再战 [R]
+      document.addEventListener('keydown', e => {
+        if (handleCombatModalEscapeKey(e, null)) return;
+        handleCombatHotkeys(e, null);
+      }, true);
+    }
   }
 })(typeof window !== 'undefined' ? window : globalThis);

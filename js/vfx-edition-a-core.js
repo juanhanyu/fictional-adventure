@@ -136,9 +136,15 @@
     return null;
   }
 
+  const _rgbCache = new Map();
+  const _zeroAlphaCache = new Map();
+  const MAX_COLOR_CACHE = 256;
+
   function parseHexRgb(hex) {
     if (typeof hex !== 'string') return null;
+    if (_rgbCache.has(hex)) return _rgbCache.get(hex);
     const raw = hex.trim();
+    let res = null;
     if (raw[0] === '#') {
       let body = raw.slice(1);
       if (body.length === 3) {
@@ -147,13 +153,19 @@
       if (body.length >= 6) {
         const n = parseInt(body.slice(0, 6), 16);
         if (!Number.isNaN(n)) {
-          return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+          res = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
         }
       }
+    } else {
+      const m = raw.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (m) res = [Number(m[1]) & 255, Number(m[2]) & 255, Number(m[3]) & 255];
     }
-    const m = raw.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
-    if (m) return [Number(m[1]) & 255, Number(m[2]) & 255, Number(m[3]) & 255];
-    return null;
+    if (_rgbCache.size >= MAX_COLOR_CACHE) {
+      const oldest = _rgbCache.keys().next().value;
+      if (oldest !== undefined) _rgbCache.delete(oldest);
+    }
+    _rgbCache.set(hex, res);
+    return res;
   }
 
   function toRgba(col, alpha) {
@@ -163,9 +175,19 @@
   }
 
   function withZeroAlpha(col) {
+    if (typeof col === 'string' && _zeroAlphaCache.has(col)) {
+      return _zeroAlphaCache.get(col);
+    }
     const rgb = parseHexRgb(col);
-    if (!rgb) return 'rgba(56,189,248,0)';
-    return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`;
+    const out = rgb ? `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)` : 'rgba(56,189,248,0)';
+    if (typeof col === 'string') {
+      if (_zeroAlphaCache.size >= MAX_COLOR_CACHE) {
+        const oldest = _zeroAlphaCache.keys().next().value;
+        if (oldest !== undefined) _zeroAlphaCache.delete(oldest);
+      }
+      _zeroAlphaCache.set(col, out);
+    }
+    return out;
   }
 
   function pickPal(pal, ratio) {
@@ -256,6 +278,74 @@
     if (bucket.length < MAX_SLOT_POOL_PER_SIZE) {
       bucket.push(surf);
     }
+  }
+
+  /* -------------------- 离屏径向光晕 Sprite LRU 缓存（64×64，最多 96 枚） -------------------- */
+  const GLOW_SPRITE_SIZE = 64;
+  const MAX_GLOW_SPRITE_CACHE = 96;
+  const _glowSpriteCache = new Map();
+  const _glowSpriteStats = { hits: 0, misses: 0, evictions: 0 };
+
+  function _getCachedGlowSprite(innerColor, midColor, outerColor, midStop, innerRatio) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    if (!innerColor) return null;
+    const hasMid = !!midColor;
+    const outCol = outerColor || withZeroAlpha(midColor || innerColor);
+    const mStop = hasMid ? clamp(midStop != null ? midStop : 0.5, 0.01, 0.99) : 0;
+    const iRatio = innerRatio != null ? clamp(innerRatio, 0, 0.45) : 0;
+    const key = hasMid
+      ? `${innerColor}|${midColor}@${mStop}|${outCol}|${iRatio}`
+      : `${innerColor}||${outCol}|${iRatio}`;
+
+    const cached = _glowSpriteCache.get(key);
+    if (cached) {
+      _glowSpriteCache.delete(key);
+      _glowSpriteCache.set(key, cached);
+      _glowSpriteStats.hits++;
+      return cached;
+    }
+
+    const cvs = document.createElement('canvas');
+    cvs.width = GLOW_SPRITE_SIZE;
+    cvs.height = GLOW_SPRITE_SIZE;
+    const gctx = cvs.getContext('2d', { alpha: true });
+    if (!gctx) return null;
+
+    const half = GLOW_SPRITE_SIZE * 0.5;
+    try {
+      const g = gctx.createRadialGradient(half, half, half * iRatio, half, half, half);
+      g.addColorStop(0, innerColor);
+      if (hasMid) g.addColorStop(mStop, midColor);
+      g.addColorStop(1, outCol);
+      gctx.fillStyle = g;
+      gctx.beginPath();
+      gctx.arc(half, half, half, 0, TAU);
+      gctx.fill();
+    } catch (e) {
+      return null;
+    }
+
+    if (_glowSpriteCache.size >= MAX_GLOW_SPRITE_CACHE) {
+      const oldestKey = _glowSpriteCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        _glowSpriteCache.delete(oldestKey);
+        _glowSpriteStats.evictions++;
+      }
+    }
+    _glowSpriteCache.set(key, cvs);
+    _glowSpriteStats.misses++;
+    return cvs;
+  }
+
+  function getGlowCacheStats() {
+    return {
+      size: _glowSpriteCache.size,
+      maxSize: MAX_GLOW_SPRITE_CACHE,
+      spriteSize: GLOW_SPRITE_SIZE,
+      hits: _glowSpriteStats.hits,
+      misses: _glowSpriteStats.misses,
+      evictions: _glowSpriteStats.evictions
+    };
   }
 
   /* -------------------- 插件化技能注册表与现役 / V3.1 别名路由 -------------------- */
@@ -560,24 +650,28 @@
   /* -------------------- 绘制辅助（明亮雪瓷高可读性矢量/像素混合原语） -------------------- */
   function drawStarFlare(ctx, x, y, radius, innerRatio, points, rot, outerColor, coreColor, alpha) {
     if (alpha <= 0.01 || radius <= 0.5) return;
+    const mainAlpha = clamp(alpha, 0, 1);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
-    ctx.globalAlpha = clamp(alpha, 0, 1);
 
-    // 紧凑明亮星晕（零模糊脏边）
+    // 紧凑明亮星晕（零模糊脏边，优先命中离屏径向光晕缓存并免嵌套 save/restore）
     const glowR = radius * 0.56;
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, glowR);
-    g.addColorStop(0, coreColor);
-    g.addColorStop(0.32, outerColor);
-    g.addColorStop(1, withZeroAlpha(outerColor));
-    ctx.save();
+    const glowSpr = _getCachedGlowSprite(coreColor, outerColor, withZeroAlpha(outerColor), 0.32);
     ctx.globalAlpha = clamp(alpha * 0.48, 0, 1);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, glowR, 0, TAU);
-    ctx.fill();
-    ctx.restore();
+    if (glowSpr) {
+      ctx.drawImage(glowSpr, -glowR, -glowR, glowR * 2, glowR * 2);
+    } else {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, glowR);
+      g.addColorStop(0, coreColor);
+      g.addColorStop(0.32, outerColor);
+      g.addColorStop(1, withZeroAlpha(outerColor));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, glowR, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = mainAlpha;
 
     // 锐利外层菱星
     ctx.fillStyle = outerColor;
@@ -624,15 +718,21 @@
     ctx.scale(1, sy);
     ctx.globalAlpha = clamp(alpha, 0, 1);
 
-    // 底部明亮折射光盘
-    const bg = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 1.25);
-    bg.addColorStop(0, mc.innerGlow);
-    bg.addColorStop(0.65, mc.outerGlow);
-    bg.addColorStop(1, withZeroAlpha(mc.outerGlow));
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.25, 0, TAU);
-    ctx.fill();
+    // 底部明亮折射光盘（内/外半径恒定比例 0.08，精确复用离屏径向光晕缓存）
+    const bgR = r * 1.25;
+    const bgSpr = _getCachedGlowSprite(mc.innerGlow, mc.outerGlow, withZeroAlpha(mc.outerGlow), 0.65, 0.08);
+    if (bgSpr) {
+      ctx.drawImage(bgSpr, -bgR, -bgR, bgR * 2, bgR * 2);
+    } else {
+      const bg = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, bgR);
+      bg.addColorStop(0, mc.innerGlow);
+      bg.addColorStop(0.65, mc.outerGlow);
+      bg.addColorStop(1, withZeroAlpha(mc.outerGlow));
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(0, 0, bgR, 0, TAU);
+      ctx.fill();
+    }
 
     // 外双环 + 符文刻度
     ctx.rotate(mc.rot);
@@ -1291,20 +1391,27 @@
       const sc = af.scale * 0.88;
       const nativeDir = spr.facing === 'left' ? -1 : 1;
       ctx.scale(faceDir * nativeDir, 1);
-      ctx.imageSmoothingEnabled = false;
       const dw = spr.w * sc;
       const dh = spr.h * sc;
       const dx = -spr.feet[0] * sc;
       const dy = -spr.feet[1] * sc;
+      const auraCy = -dh * 0.48;
+      const auraR = dw * 0.46;
 
-      const bg = ctx.createRadialGradient(0, -dh * 0.48, 6, 0, -dh * 0.48, dw * 0.46);
-      bg.addColorStop(0, auraStart);
-      bg.addColorStop(1, auraEnd);
-      ctx.fillStyle = bg;
-      ctx.beginPath();
-      ctx.arc(0, -dh * 0.48, dw * 0.46, 0, TAU);
-      ctx.fill();
+      const auraSpr = _getCachedGlowSprite(auraStart, null, auraEnd, 0.5, 0.1);
+      if (auraSpr && auraR > 0.5) {
+        ctx.drawImage(auraSpr, -auraR, auraCy - auraR, auraR * 2, auraR * 2);
+      } else {
+        const bg = ctx.createRadialGradient(0, auraCy, 6, 0, auraCy, auraR);
+        bg.addColorStop(0, auraStart);
+        bg.addColorStop(1, auraEnd);
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(0, auraCy, auraR, 0, TAU);
+        ctx.fill();
+      }
 
+      ctx.imageSmoothingEnabled = false;
       ctx.drawImage(spr.canvas, dx, dy, dw, dh);
     } else {
       const s = af.scale * 0.96;
@@ -1832,17 +1939,129 @@
     ctx.restore();
   }
 
-  /* 粒子绘制（含原有 shard/drop/snow/leaf/spark/star + 新增 cross/petal/ringlet） */
-  function drawParticle(ctx, pt) {
+  const SQRT3_HALF = 0.8660254037844386;
+
+  /* 粒子绘制（含原有 shard/drop/snow/leaf/spark/star + 新增 cross/petal/ringlet）
+     高频无旋转分支（star/mote/cross）免 save/restore，旋转/缩放分支保留 save/restore 防串味 */
+  function drawParticle(ctx, pt, batchMode) {
     const lifeRatio = clamp(pt.life / pt.maxLife, 0, 1);
     const alpha = Math.min(1, lifeRatio * 2.4) * pt.alpha;
     if (alpha <= 0.02) return;
 
-    ctx.save();
-    ctx.translate(pt.x, pt.y);
-    ctx.globalAlpha = clamp(alpha, 0, 1);
+    const kind = pt.kind;
+    const px = pt.x;
+    const py = pt.y;
+    const a = clamp(alpha, 0, 1);
 
-    if (pt.kind === 'shard') {
+    if (kind === 'cross') {
+      // 新增形态 1：治疗翠绿十字光尘（清透发光十字 + 离屏缓存柔光微晕，无旋转免 save/restore）
+      let prevAlpha, prevFill, prevComp;
+      if (!batchMode) {
+        prevAlpha = ctx.globalAlpha;
+        prevFill = ctx.fillStyle;
+        prevComp = ctx.globalCompositeOperation;
+      }
+      ctx.globalAlpha = a;
+
+      const tw = 0.80 + 0.20 * Math.sin(pt.age * 0.02 + pt.seed);
+      const s = pt.size * tw;
+      const haloR = s * 1.85;
+      const colMain = pt.color || '#34D399';
+      const colEdge = pt.color2 || '#059669';
+
+      if (haloR > 0.5) {
+        const haloInner = toRgba(colMain, 0.52);
+        const haloOuter = withZeroAlpha(colMain);
+        const haloSpr = _getCachedGlowSprite(haloInner, null, haloOuter);
+        if (haloSpr) {
+          ctx.drawImage(haloSpr, px - haloR, py - haloR, haloR * 2, haloR * 2);
+        } else {
+          const hg = ctx.createRadialGradient(px, py, 0, px, py, haloR);
+          hg.addColorStop(0, haloInner);
+          hg.addColorStop(1, haloOuter);
+          ctx.fillStyle = hg;
+          ctx.beginPath();
+          ctx.arc(px, py, haloR, 0, TAU);
+          ctx.fill();
+        }
+      }
+
+      const armOuter = s * 1.32;
+      const barOuter = Math.max(2.0, s * 0.56);
+      ctx.fillStyle = colEdge;
+      ctx.fillRect(px - barOuter * 0.5, py - armOuter, barOuter, armOuter * 2);
+      ctx.fillRect(px - armOuter, py - barOuter * 0.5, armOuter * 2, barOuter);
+
+      const armMid = s * 1.14;
+      const barMid = Math.max(1.4, s * 0.38);
+      ctx.fillStyle = colMain;
+      ctx.fillRect(px - barMid * 0.5, py - armMid, barMid, armMid * 2);
+      ctx.fillRect(px - armMid, py - barMid * 0.5, armMid * 2, barMid);
+
+      const armCore = s * 0.86;
+      const barCore = Math.max(1.0, s * 0.20);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(px - barCore * 0.5, py - armCore, barCore, armCore * 2);
+      ctx.fillRect(px - armCore, py - barCore * 0.5, armCore * 2, barCore);
+
+      if (!batchMode) {
+        ctx.globalAlpha = prevAlpha;
+        ctx.fillStyle = prevFill;
+        if (ctx.globalCompositeOperation !== prevComp) ctx.globalCompositeOperation = prevComp;
+      }
+      return;
+    }
+
+    if (
+      kind === 'star' || kind === 'mote' || (
+        kind !== 'shard' && kind !== 'drop' && kind !== 'snow' &&
+        kind !== 'leaf' && kind !== 'spark' && kind !== 'petal' && kind !== 'ringlet'
+      )
+    ) {
+      // 'star' / 'mote': 高频璀璨菱形微星（无旋转免 save/restore）
+      let prevAlpha, prevFill, prevComp;
+      if (!batchMode) {
+        prevAlpha = ctx.globalAlpha;
+        prevFill = ctx.fillStyle;
+        prevComp = ctx.globalCompositeOperation;
+      }
+      ctx.globalAlpha = a;
+
+      const tw = 0.72 + 0.28 * Math.sin(pt.age * 0.024 + pt.seed);
+      const s = pt.size * tw;
+      const sOuter = s * 1.4;
+      const sDiag = s * 0.55;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.moveTo(px, py - sOuter);
+      ctx.lineTo(px + sDiag, py - sDiag);
+      ctx.lineTo(px + sOuter, py);
+      ctx.lineTo(px + sDiag, py + sDiag);
+      ctx.lineTo(px, py + sOuter);
+      ctx.lineTo(px - sDiag, py + sDiag);
+      ctx.lineTo(px - sOuter, py);
+      ctx.lineTo(px - sDiag, py - sDiag);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(1, s * 0.42), 0, TAU);
+      ctx.fill();
+
+      if (!batchMode) {
+        ctx.globalAlpha = prevAlpha;
+        ctx.fillStyle = prevFill;
+        if (ctx.globalCompositeOperation !== prevComp) ctx.globalCompositeOperation = prevComp;
+      }
+      return;
+    }
+
+    // 涉及旋转 / 缩放 / lineCap 的粒子形态统一保留 save/restore 保证零状态串味
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.globalAlpha = a;
+
+    if (kind === 'shard') {
       ctx.rotate(pt.rot);
       const s = pt.size;
       ctx.fillStyle = pt.color2 || '#1658EB';
@@ -1864,7 +2083,7 @@
 
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(-s * 0.15, -s * 0.35, Math.max(1.5, s * 0.55), Math.max(1.2, s * 0.25));
-    } else if (pt.kind === 'drop') {
+    } else if (kind === 'drop') {
       const ang = Math.atan2(pt.vy, pt.vx);
       ctx.rotate(ang);
       const s = pt.size;
@@ -1880,28 +2099,30 @@
       ctx.beginPath();
       ctx.arc(s * 0.45, -s * 0.2, Math.max(1, s * 0.28), 0, TAU);
       ctx.fill();
-    } else if (pt.kind === 'snow') {
+    } else if (kind === 'snow') {
       ctx.rotate(pt.rot);
       const s = pt.size;
+      const hx = s * 0.5;
+      const hy = s * SQRT3_HALF;
       ctx.strokeStyle = pt.color2 || '#38BDF8';
       ctx.lineWidth = 1.9;
-      for (let i = 0; i < 3; i++) {
-        const a = (i * Math.PI) / 3;
-        ctx.beginPath();
-        ctx.moveTo(-Math.cos(a) * s, -Math.sin(a) * s);
-        ctx.lineTo(Math.cos(a) * s, Math.sin(a) * s);
-        ctx.stroke();
-      }
+      ctx.beginPath();
+      ctx.moveTo(-s, 0); ctx.lineTo(s, 0);
+      ctx.moveTo(-hx, -hy); ctx.lineTo(hx, hy);
+      ctx.moveTo(hx, -hy); ctx.lineTo(-hx, hy);
+      ctx.stroke();
+
+      const s2 = s * 0.85;
+      const hx2 = s2 * 0.5;
+      const hy2 = s2 * SQRT3_HALF;
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 1.0;
-      for (let i = 0; i < 3; i++) {
-        const a = (i * Math.PI) / 3;
-        ctx.beginPath();
-        ctx.moveTo(-Math.cos(a) * s * 0.85, -Math.sin(a) * s * 0.85);
-        ctx.lineTo(Math.cos(a) * s * 0.85, Math.sin(a) * s * 0.85);
-        ctx.stroke();
-      }
-    } else if (pt.kind === 'leaf') {
+      ctx.beginPath();
+      ctx.moveTo(-s2, 0); ctx.lineTo(s2, 0);
+      ctx.moveTo(-hx2, -hy2); ctx.lineTo(hx2, hy2);
+      ctx.moveTo(hx2, -hy2); ctx.lineTo(-hx2, hy2);
+      ctx.stroke();
+    } else if (kind === 'leaf') {
       ctx.rotate(pt.rot);
       const flip = Math.cos(pt.age * 0.011 + pt.seed);
       ctx.scale(1, 0.35 + 0.65 * Math.abs(flip));
@@ -1927,7 +2148,7 @@
       ctx.moveTo(-s * 1.0, 0);
       ctx.lineTo(s * 1.1, 0);
       ctx.stroke();
-    } else if (pt.kind === 'spark') {
+    } else if (kind === 'spark') {
       const ang = Math.atan2(pt.vy, pt.vx);
       const spd = Math.hypot(pt.vx, pt.vy);
       const len = clamp(pt.size * 2.2 + spd * 0.025, 5, 24);
@@ -1945,40 +2166,7 @@
       ctx.moveTo(-len * 0.55, 0);
       ctx.lineTo(2, 0);
       ctx.stroke();
-    } else if (pt.kind === 'cross') {
-      // 新增形态 1：治疗翠绿十字光尘（清透发光十字 + 柔光微晕）
-      const tw = 0.80 + 0.20 * Math.sin(pt.age * 0.02 + pt.seed);
-      const s = pt.size * tw;
-      const haloR = s * 1.85;
-      const colMain = pt.color || '#34D399';
-      const colEdge = pt.color2 || '#059669';
-
-      const hg = ctx.createRadialGradient(0, 0, 0, 0, 0, haloR);
-      hg.addColorStop(0, toRgba(colMain, 0.52));
-      hg.addColorStop(1, withZeroAlpha(colMain));
-      ctx.fillStyle = hg;
-      ctx.beginPath();
-      ctx.arc(0, 0, haloR, 0, TAU);
-      ctx.fill();
-
-      const armOuter = s * 1.32;
-      const barOuter = Math.max(2.0, s * 0.56);
-      ctx.fillStyle = colEdge;
-      ctx.fillRect(-barOuter * 0.5, -armOuter, barOuter, armOuter * 2);
-      ctx.fillRect(-armOuter, -barOuter * 0.5, armOuter * 2, barOuter);
-
-      const armMid = s * 1.14;
-      const barMid = Math.max(1.4, s * 0.38);
-      ctx.fillStyle = colMain;
-      ctx.fillRect(-barMid * 0.5, -armMid, barMid, armMid * 2);
-      ctx.fillRect(-armMid, -barMid * 0.5, armMid * 2, barMid);
-
-      const armCore = s * 0.86;
-      const barCore = Math.max(1.0, s * 0.20);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(-barCore * 0.5, -armCore, barCore, armCore * 2);
-      ctx.fillRect(-armCore, -barCore * 0.5, armCore * 2, barCore);
-    } else if (pt.kind === 'petal') {
+    } else if (kind === 'petal') {
       // 新增形态 2：红莲火瓣 / 风花瓣（3D 翻滚双瓣心缺轮廓 + 亮棱高光）
       ctx.rotate(pt.rot);
       const flip = Math.cos(pt.age * 0.012 + pt.seed);
@@ -2012,8 +2200,8 @@
       ctx.moveTo(-s * 0.78, 0);
       ctx.quadraticCurveTo(s * 0.15, -s * 0.28, s * 0.82, -s * 0.12);
       ctx.stroke();
-    } else if (pt.kind === 'ringlet') {
-      // 新增形态 3：蚀月紫银微环（优雅自旋微环 + 珍珠钻石光珠）
+    } else if (kind === 'ringlet') {
+      // 新增形态 3：蚀月紫银微环（优雅自旋微环 + 珍珠钻石光珠，免内嵌 save/restore）
       const ageP = 1 - lifeRatio;
       const s = pt.size * (0.72 + 0.58 * easeOutCubic(ageP));
       const sy = pt.sy != null ? pt.sy : 0.86;
@@ -2022,14 +2210,13 @@
 
       ctx.rotate(pt.rot);
 
-      ctx.save();
       ctx.globalAlpha = clamp(alpha * 0.62, 0, 1);
       ctx.strokeStyle = colOuter;
       ctx.lineWidth = Math.max(1.8, pt.size * 0.42);
       ctx.beginPath();
       ctx.ellipse(0, 0, s * 1.04, s * sy * 1.04, 0, 0, TAU);
       ctx.stroke();
-      ctx.restore();
+      ctx.globalAlpha = a;
 
       ctx.strokeStyle = colRing;
       ctx.lineWidth = Math.max(1.1, pt.size * 0.24);
@@ -2047,26 +2234,6 @@
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
       ctx.arc(s, 0, Math.max(1.2, pt.size * 0.24), 0, TAU);
-      ctx.fill();
-    } else {
-      // 'star' / 'mote': 璀璨菱形微星
-      const tw = 0.72 + 0.28 * Math.sin(pt.age * 0.024 + pt.seed);
-      const s = pt.size * tw;
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.moveTo(0, -s * 1.4);
-      ctx.lineTo(s * 0.55, -s * 0.55);
-      ctx.lineTo(s * 1.4, 0);
-      ctx.lineTo(s * 0.55, s * 0.55);
-      ctx.lineTo(0, s * 1.4);
-      ctx.lineTo(-s * 0.55, s * 0.55);
-      ctx.lineTo(-s * 1.4, 0);
-      ctx.lineTo(-s * 0.55, -s * 0.55);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.arc(0, 0, Math.max(1, s * 0.42), 0, TAU);
       ctx.fill();
     }
     ctx.restore();
@@ -5880,14 +6047,20 @@
 
         if (sl.glowColor && sl.glowRadius > 2 && sl.glowAlpha > 0) {
           const gr = sl.glowRadius;
-          const g = ctx.createRadialGradient(0, -14, 2, 0, -14, gr);
-          g.addColorStop(0, sl.glowColor);
-          g.addColorStop(1, withZeroAlpha(sl.glowColor));
+          const glowOuter = withZeroAlpha(sl.glowColor);
+          const glowSpr = _getCachedGlowSprite(sl.glowColor, null, glowOuter);
           ctx.globalAlpha = clamp(alpha * sl.glowAlpha, 0, 1);
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(0, -14, gr, 0, TAU);
-          ctx.fill();
+          if (glowSpr) {
+            ctx.drawImage(glowSpr, -gr, -14 - gr, gr * 2, gr * 2);
+          } else {
+            const g = ctx.createRadialGradient(0, -14, 2, 0, -14, gr);
+            g.addColorStop(0, sl.glowColor);
+            g.addColorStop(1, glowOuter);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(0, -14, gr, 0, TAU);
+            ctx.fill();
+          }
         }
 
         ctx.rotate(sl.angle);
@@ -5907,31 +6080,53 @@
     }
 
     function renderShockRings(layerName) {
-      for (let i = 0; i < state.shockRings.length; i++) {
-        const r = state.shockRings[i];
+      const rings = state.shockRings;
+      const n = rings.length;
+      if (n === 0) return;
+      let saved = false;
+      let prevAlpha = 1;
+      let prevStroke = null;
+      let prevLineW = 1;
+      let prevComp = null;
+
+      for (let i = 0; i < n; i++) {
+        const r = rings[i];
         if (r.layer !== layerName) continue;
         const p = clamp(r.age / r.dur, 0, 1);
         const rad = lerp(r.r0, r.r1, easeOutCubic(p));
         const alpha = 1 - easeInQuad(p);
         if (alpha <= 0.02) continue;
 
-        ctx.save();
-        if (entityD(r, _od)) ctx.translate(r.x + _od.dx, r.y + _od.dy);
-        else ctx.translate(r.x, r.y);
+        if (!saved) {
+          saved = true;
+          prevAlpha = ctx.globalAlpha;
+          prevStroke = ctx.strokeStyle;
+          prevLineW = ctx.lineWidth;
+          prevComp = ctx.globalCompositeOperation;
+        }
+        const shifted = entityD(r, _od);
+        const rx = shifted ? r.x + _od.dx : r.x;
+        const ry = shifted ? r.y + _od.dy : r.y;
         ctx.globalAlpha = clamp(alpha, 0, 1);
 
         ctx.strokeStyle = r.color;
         ctx.lineWidth = Math.max(1.2, r.lineW * (1 - p * 0.65));
         ctx.beginPath();
-        ctx.ellipse(0, 0, rad, rad * r.sy, 0, 0, TAU);
+        ctx.ellipse(rx, ry, rad, rad * r.sy, 0, 0, TAU);
         ctx.stroke();
 
         ctx.strokeStyle = r.coreColor;
         ctx.lineWidth = Math.max(0.9, r.lineW * 0.42 * (1 - p * 0.6));
         ctx.beginPath();
-        ctx.ellipse(0, 0, rad * 0.96, rad * r.sy * 0.96, 0, 0, TAU);
+        ctx.ellipse(rx, ry, rad * 0.96, rad * r.sy * 0.96, 0, 0, TAU);
         ctx.stroke();
-        ctx.restore();
+      }
+
+      if (saved) {
+        ctx.globalAlpha = prevAlpha;
+        ctx.strokeStyle = prevStroke;
+        ctx.lineWidth = prevLineW;
+        if (ctx.globalCompositeOperation !== prevComp) ctx.globalCompositeOperation = prevComp;
       }
     }
 
@@ -6085,38 +6280,60 @@
       renderCustomLayer('front');
 
       // Layer 3 (overlay): 晶莹粒子 + 命中柔光闪 + 锐利星芒
-      for (let i = 0; i < state.particles.length; i++) {
-        const prt = state.particles[i];
-        if (prt._as && entityD(prt, _od)) {
-          const px0 = prt.x, py0 = prt.y;
-          prt.x = px0 + _od.dx;
-          prt.y = py0 + _od.dy;
-          drawParticle(ctx, prt);
-          prt.x = px0;
-          prt.y = py0;
-        } else {
-          drawParticle(ctx, prt);
+      if (state.particles.length > 0) {
+        const prevAlpha = ctx.globalAlpha;
+        const prevFill = ctx.fillStyle;
+        const prevComp = ctx.globalCompositeOperation;
+        for (let i = 0, pn = state.particles.length; i < pn; i++) {
+          const prt = state.particles[i];
+          if (prt._as && entityD(prt, _od)) {
+            const px0 = prt.x, py0 = prt.y;
+            prt.x = px0 + _od.dx;
+            prt.y = py0 + _od.dy;
+            drawParticle(ctx, prt, true);
+            prt.x = px0;
+            prt.y = py0;
+          } else {
+            drawParticle(ctx, prt, true);
+          }
         }
+        ctx.globalAlpha = prevAlpha;
+        ctx.fillStyle = prevFill;
+        if (ctx.globalCompositeOperation !== prevComp) ctx.globalCompositeOperation = prevComp;
       }
-      for (let i = 0; i < state.flashes.length; i++) {
-        const fl = state.flashes[i];
-        const p = clamp(fl.age / fl.dur, 0, 1);
-        const a = (1 - p) * (1 - p) * fl.alpha;
-        if (a <= 0.01) continue;
-        const rad = fl.r * (0.5 + 0.7 * easeOutCubic(p));
-        const fsh = entityD(fl, _od);
-        const g = ctx.createRadialGradient(fl.x, fl.y, 1, fl.x, fl.y, rad);
-        g.addColorStop(0, '#FFFFFF');
-        g.addColorStop(0.35, fl.color);
-        g.addColorStop(1, withZeroAlpha(fl.color));
-        ctx.save();
-        if (fsh) ctx.translate(_od.dx, _od.dy);
-        ctx.globalAlpha = clamp(a, 0, 1);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(fl.x, fl.y, rad, 0, TAU);
-        ctx.fill();
-        ctx.restore();
+      if (state.flashes.length > 0) {
+        const prevAlpha = ctx.globalAlpha;
+        const prevFill = ctx.fillStyle;
+        const prevComp = ctx.globalCompositeOperation;
+        for (let i = 0, fn = state.flashes.length; i < fn; i++) {
+          const fl = state.flashes[i];
+          const p = clamp(fl.age / fl.dur, 0, 1);
+          const a = (1 - p) * (1 - p) * fl.alpha;
+          if (a <= 0.01) continue;
+          const rad = fl.r * (0.5 + 0.7 * easeOutCubic(p));
+          if (rad <= 0.5) continue;
+          const fsh = entityD(fl, _od);
+          const fx = fsh ? fl.x + _od.dx : fl.x;
+          const fy = fsh ? fl.y + _od.dy : fl.y;
+          const flOuter = withZeroAlpha(fl.color);
+          const flSpr = _getCachedGlowSprite('#FFFFFF', fl.color, flOuter, 0.35);
+          ctx.globalAlpha = clamp(a, 0, 1);
+          if (flSpr) {
+            ctx.drawImage(flSpr, fx - rad, fy - rad, rad * 2, rad * 2);
+          } else {
+            const g = ctx.createRadialGradient(fx, fy, Math.min(1, rad * 0.5), fx, fy, rad);
+            g.addColorStop(0, '#FFFFFF');
+            g.addColorStop(0.35, fl.color);
+            g.addColorStop(1, flOuter);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(fx, fy, rad, 0, TAU);
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = prevAlpha;
+        ctx.fillStyle = prevFill;
+        if (ctx.globalCompositeOperation !== prevComp) ctx.globalCompositeOperation = prevComp;
       }
       for (let i = 0; i < state.starFlares.length; i++) {
         const f = state.starFlares[i];
@@ -6199,7 +6416,8 @@
         customDrawables: customCount,
         totalLayers: state.pfxSlots.length + state.magicCircles.length + state.heroThorns.length +
           state.slashes.length + state.skyBeams.length + state.ribbons.length +
-          state.afterimages.length + customCount
+          state.afterimages.length + customCount,
+        glowCache: getGlowCacheStats()
       };
     }
 
@@ -6244,6 +6462,8 @@
     LOGICAL_H,
     MAX_PFX_SLOTS,
     MAX_PARTICLES,
+    GLOW_SPRITE_SIZE,
+    MAX_GLOW_SPRITE_CACHE,
     PALETTES,
     PFX_BOUNDS,
     SKILLS,
@@ -6257,6 +6477,7 @@
     listSkills,
     getDuration,
     getPeakTime,
+    getGlowCacheStats,
     create
   };
 

@@ -43,7 +43,8 @@ const SKIP_BASENAMES = new Set([
   '__pycache__',
   'node_modules',
   '.git',
-  'liquidGL.js',
+  // 仓库原件保留供 file:// 双击运行，Tauri 桌面版通过自定义协议按需加载 ES Module，打包时剔除以瘦身 ~1.3 MB
+  'combat-stage-3d.file.min.js',
 ]);
 
 const SKIP_EXTS = new Set([

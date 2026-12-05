@@ -23,10 +23,12 @@
 <link rel="stylesheet" href="css/indie-desktop.css"/>
 <link rel="stylesheet" href="css/voice-ui.css"/>
 <link rel="stylesheet" href="css/loading-overlay.css"/>
+<link rel="stylesheet" href="css/world-stage-3d.css"/>
 </head>
 <body>
 <audio id="bgm-audio" preload="auto" loop></audio>
 <div id="bg" class="bg-title"></div>
+<div id="world3d-stage" class="hidden" data-mode="backdrop"></div>
 <div id="bg-veil"></div>
 <div id="fx"></div>
 
@@ -72,6 +74,11 @@
             <button id="btn-arena-title" type="button" class="tbtn tbtn-editorial">
               <span class="tbtn-en">ARENA</span>
               <span class="tbtn-text">战术演武</span>
+            </button>
+
+            <button id="btn-world3d-title" type="button" class="tbtn tbtn-editorial">
+              <span class="tbtn-en">WORLD</span>
+              <span class="tbtn-text">实景巡游</span>
             </button>
 
             <button id="btn-codex" type="button" class="tbtn tbtn-editorial">
@@ -241,6 +248,13 @@
       </section>
 
       <div class="hud-right">
+        <button id="btn-world3d" type="button" class="chip hud-overflow-item" data-indie-tip="45场景 3D 实景自由漫步" aria-label="巡游">
+          <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10" cy="10" r="6.8"/>
+            <polygon points="10,5.2 12.2,10 10,14.8 7.8,10"/>
+          </svg>
+          <span class="chip-lbl">巡游</span>
+        </button>
         <button id="btn-arena" type="button" class="chip hud-overflow-item" title="虚拟决斗 / 战术演武" aria-label="演武">
           <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M15 3.5l1.5 1.5-9 9-2.5.5.5-2.5 9.5-8.5z"/>
@@ -661,5 +675,6 @@
 <script src="js/asset-preloader.js"></script>
 <script src="js/boot-loader.js?v=20261129e"></script>
 <script src="js/liquid-prism.js" defer></script>
+<script src="js/world3d/world-boot.js"></script>
 </body>
 </html>

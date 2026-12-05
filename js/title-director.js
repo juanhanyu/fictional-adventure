@@ -2654,8 +2654,8 @@
         }
       }
 
-      /* 保证 7 枚无框菜单严格按画廊韵律排序 */
-      var orderedIds = ['btn-new', 'btn-title-loads', 'btn-title-chapters', 'btn-arena-title', 'btn-codex', 'btn-title-settings', 'btn-help'];
+      /* 保证 8 枚无框菜单严格按画廊韵律排序（含实景巡游） */
+      var orderedIds = ['btn-new', 'btn-title-loads', 'btn-title-chapters', 'btn-arena-title', 'btn-world3d-title', 'btn-codex', 'btn-title-settings', 'btn-help'];
       for (var i = 0; i < orderedIds.length; i++) {
         var item = document.getElementById(orderedIds[i]);
         if (item && item.parentNode === menuEl) {

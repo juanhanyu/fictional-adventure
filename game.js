@@ -1798,6 +1798,7 @@ bindActionBarHeight();
 const HUD_CHIP_LABELS = {
   'btn-ai-drawer': '交谈',
   'btn-causal-quick': '星盘',
+  'btn-world3d': '巡游',
   'btn-arena': '演武',
   'btn-stats': '四维',
   'btn-panel': '面板',
@@ -2594,6 +2595,13 @@ function setBG(cls, options={}){
   bg.dataset.cls = newCls;
   bg.className = newCls;
   bg.style.opacity = '1';
+  if(typeof window !== 'undefined' && typeof CustomEvent === 'function'){
+    try {
+      window.dispatchEvent(new CustomEvent('world3d:sync', {
+        detail: { locId: S?.loc, bgCls: newCls, ageY: S?.ageY, alias: S?.alias, season: S?.season }
+      }));
+    } catch(_){}
+  }
 }
 
 // ========== STAGE STATE ==========

@@ -20,6 +20,7 @@ const REPO_ROOT = path.resolve(DESKTOP_DIR, '..');
 // 运行时白名单（凡新增运行期静态目录或入口文件，须同步更新此处）
 const RUNTIME_FILES = [
   'index.html',
+  'world-explorer.html',
   'game.js',
   'style.css',
   'manifest.json',

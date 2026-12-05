@@ -12,14 +12,180 @@
  */
 
 import * as THREE from '../vendor/three/three.module.min.js';
+import { EffectComposer } from '../vendor/three/EffectComposer.js';
+import { RenderPass } from '../vendor/three/RenderPass.js';
+import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
+import { ShaderPass } from '../vendor/three/ShaderPass.js';
+import { OutputPass } from '../vendor/three/OutputPass.js';
 import { createPBRTextureLibrary } from '../stage3d/textures-pbr.js';
 import { WORLD_REGIONS, WORLD_SCENES, WORLD_SCENE_LIST, resolveWorldSceneId, validateWorldGraph } from './world-map-registry.js';
 import { createWorldTextureLibrary } from './world-textures.js';
 import { createWorldHelpers } from './world-helpers.js';
 import { createWorldAtmosphere, TIME_PRESETS, MOON_PHASES, WEATHER_MODES } from './world-atmosphere.js';
 import { createSpriteActor } from './world-player.js';
+import { LAYER_MANIFEST } from './layers/manifest.js';
 
-const SOFTWARE_RE = /SwiftShader|llvmpipe|Software|Basic Render|Mesa OffScreen/i;
+const SOFTWARE_RE = /SwiftShader|llvmpipe|Software|Basic Render|Mesa OffScreen|Google SwiftShader/i;
+const SOFTWARE_IDLE_GAP_MS = 180;
+
+const LAYER_SPECS = Object.freeze([
+  Object.freeze({ key: 'far', fnName: 'enhanceFar' }),
+  Object.freeze({ key: 'near', fnName: 'enhanceNear' }),
+  Object.freeze({ key: 'props', fnName: 'enhanceProps' }),
+]);
+
+export const INSPECT_CAMERA_PRESETS = Object.freeze(['hero', 'near', 'props', 'far']);
+
+/**
+ * Explicit registry of scene IDs that ship optional 3-layer refinement plugins
+ * under ./layers/<id>/{far,near,props}.js.
+ * Staying opt-in guarantees zero speculative HTTP 404 noise for unsplit scenes.
+ * Auto-populated on startup from ./layers/manifest.js (LAYER_MANIFEST) so both
+ * HTTP ESM and file:// bundled runtimes discover all refined scenes with 0 404s.
+ * Can also be extended at runtime via ENHANCED_LAYER_SCENES.add(id),
+ * WorldStage3D.registerEnhancedScene(id, layers), window.__WORLD3D_LAYER_MANIFEST__,
+ * window.__WORLD3D_LAYERS__[id], or sceneMeta.layers / built.layers.
+ */
+export const ENHANCED_LAYER_SCENES = new Set();
+
+function _hasValidLayerEntry(spec) {
+  if (!spec) return false;
+  if (spec === true) return true;
+  if (Array.isArray(spec)) return spec.some((k) => LAYER_SPECS.some((ls) => ls.key === k));
+  if (spec instanceof Set) return LAYER_SPECS.some((ls) => spec.has(ls.key));
+  if (typeof spec === 'object') return LAYER_SPECS.some((ls) => Boolean(spec[ls.key]));
+  return false;
+}
+
+if (LAYER_MANIFEST && typeof LAYER_MANIFEST === 'object') {
+  for (const [sceneId, layers] of Object.entries(LAYER_MANIFEST)) {
+    if (sceneId && _hasValidLayerEntry(layers)) {
+      ENHANCED_LAYER_SCENES.add(sceneId);
+    }
+  }
+}
+
+/**
+ * Lightweight HD-2D Tilt-Shift Circular Bokeh + Soft Luminous Vignette Shader.
+ * Runs in linear HDR space right after UnrealBloomPass and before OutputPass:
+ * - Upper (far) and lower (near) viewport edges receive creamy circular bokeh
+ * - Middle walking promenade stays strictly 100% razor-sharp (0 extra taps)
+ * - Skipped automatically under SwiftShader software rendering to keep FPS smooth
+ */
+function createWorldTiltShiftShader(width, height) {
+  return {
+    name: 'WorldHD2DTiltShiftShader',
+    uniforms: {
+      tDiffuse: { value: null },
+      uResolution: { value: new THREE.Vector2(Math.max(1, width), Math.max(1, height)) },
+      uStrength: { value: 1.0 },
+      uFocusCenter: { value: 0.54 },
+      uFocusBandHalf: { value: 0.21 },
+      uBlurRadiusPx: { value: 3.8 },
+      uVignetteStrength: { value: 0.22 },
+      uVignetteColor: { value: new THREE.Color(0.76, 0.84, 0.96) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      uniform vec2 uResolution;
+      uniform float uStrength;
+      uniform float uFocusCenter;
+      uniform float uFocusBandHalf;
+      uniform float uBlurRadiusPx;
+      uniform float uVignetteStrength;
+      uniform vec3 uVignetteColor;
+      varying vec2 vUv;
+
+      float getLuma(vec3 c) {
+        return dot(c, vec3(0.2126, 0.7152, 0.0722));
+      }
+
+      void accumBokehTap(
+        vec2 baseUv,
+        vec2 offsetUv,
+        float baseWeight,
+        float coc,
+        inout vec3 sumColor,
+        inout float sumWeight
+      ) {
+        vec2 sampleUv = clamp(baseUv + offsetUv, vec2(0.001), vec2(0.999));
+        vec3 s = texture2D(tDiffuse, sampleUv).rgb;
+        float lum = getLuma(s);
+        float bokehGain = 1.0 + smoothstep(0.65, 2.25, lum) * 0.95 * coc;
+        float w = baseWeight * bokehGain;
+        sumColor += s * w;
+        sumWeight += w;
+      }
+
+      void main() {
+        // screenY: 0.0 = top far sky/spires, ~0.54 = sharp middle promenade, 1.0 = bottom foreground
+        float screenY = 1.0 - vUv.y;
+
+        float topStart = clamp(uFocusCenter - uFocusBandHalf, 0.04, 0.94);
+        float topFull  = max(0.0, topStart - 0.30);
+        float botStart = clamp(uFocusCenter + uFocusBandHalf, 0.06, 0.96);
+        float botFull  = min(1.0, botStart + 0.22);
+
+        // Strict edge0 < edge1 guards for cross-driver WebGL stability
+        float farCoc  = 1.0 - smoothstep(min(topFull, topStart - 0.001), topStart, screenY);
+        float nearCoc = smoothstep(botStart, max(botStart + 0.001, botFull), screenY) * 0.92;
+        float coc = max(farCoc, nearCoc) * clamp(uStrength, 0.0, 2.0);
+
+        // Mild optical corner falloff strictly outside the sharp band (coc == 0 inside band)
+        float dx = vUv.x - 0.5;
+        coc = clamp(coc * (1.0 + 0.14 * dx * dx), 0.0, 1.5);
+
+        vec4 centerTexel = texture2D(tDiffuse, vUv);
+        vec3 col = centerTexel.rgb;
+
+        if (coc > 0.002 && uBlurRadiusPx > 0.05) {
+          float invAspect = uResolution.y / max(uResolution.x, 1.0);
+          float radiusV = (coc * uBlurRadiusPx) / 1080.0;
+          vec2 scaleUv = vec2(radiusV * invAspect, radiusV);
+
+          vec3 sumColor = col * 1.18;
+          float sumWeight = 1.18;
+
+          // Inner ring (4 taps @ 22.5 deg)
+          accumBokehTap(vUv, vec2( 0.4435,  0.1837) * scaleUv, 0.94, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2(-0.1837,  0.4435) * scaleUv, 0.94, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2(-0.4435, -0.1837) * scaleUv, 0.94, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2( 0.1837, -0.4435) * scaleUv, 0.94, coc, sumColor, sumWeight);
+
+          // Outer ring (8 circular aperture taps)
+          accumBokehTap(vUv, vec2( 0.9800,  0.0000) * scaleUv, 0.76, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2( 0.6930,  0.6930) * scaleUv, 0.76, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2( 0.0000,  0.9800) * scaleUv, 0.76, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2(-0.6930,  0.6930) * scaleUv, 0.76, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2(-0.9800,  0.0000) * scaleUv, 0.76, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2(-0.6930, -0.6930) * scaleUv, 0.76, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2( 0.0000, -0.9800) * scaleUv, 0.76, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2( 0.6930, -0.6930) * scaleUv, 0.76, coc, sumColor, sumWeight);
+
+          col = sumColor / max(sumWeight, 1e-4);
+        }
+
+        col = max(col, vec3(0.0));
+
+        // Soft luminous vignette (preserves snow-porcelain clarity without muddy black corners)
+        vec2 vp = (vUv - 0.5) * vec2(1.04, 1.0);
+        float distSq = dot(vp, vp);
+        float vigAmt = uVignetteStrength * (0.40 + 0.60 * clamp(uStrength, 0.0, 1.2));
+        float vig = smoothstep(0.24, 0.80, distSq) * vigAmt;
+        col *= mix(vec3(1.0), uVignetteColor, vig);
+
+        gl_FragColor = vec4(col, centerTexel.a);
+      }
+    `,
+  };
+}
 
 /* ============================================================================
  * Procedural WebAudio SFX Synthesizer (Zero external audio files needed)
@@ -137,12 +303,31 @@ class WorldStage3DController {
     this.worldTex = null;
     this.helpers = null;
     this.atmosphere = null;
+    this.keyLight = null;
+    this.shadowCenterX = 0;
+    this.composer = null;
+    this.bloomPass = null;
+    this.tiltShiftPass = null;
+    this.tiltShiftStrength = 1.0;
     this.player = null;
     this.audio = createWorldAudio();
 
     this.currentSceneId = null;
     this.currentBuild = null;
     this.currentMeta = null;
+    this.layerUpdaters = [];
+    this.layerDisposers = [];
+    this.activeLayers = [];
+    this._registeredLayerMap = new Map();
+    if (LAYER_MANIFEST && typeof LAYER_MANIFEST === 'object') {
+      for (const [sceneId, layers] of Object.entries(LAYER_MANIFEST)) {
+        const list = this._normalizeLayerList(layers);
+        if (sceneId && list.length > 0) {
+          ENHANCED_LAYER_SCENES.add(sceneId);
+          this._registeredLayerMap.set(sceneId, list);
+        }
+      }
+    }
     this.npcActors = [];
     this.activeRegionTab = 'manor';
 
@@ -150,6 +335,7 @@ class WorldStage3DController {
     this.playerPos = new THREE.Vector3(0, 0, 0.6);
     this.walkBounds = { minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 };
     this.camCfg = { height: 4.9, dist: 14.4, fov: 36, lookY: 2.1, minX: -12, maxX: 12 };
+    this.inspectPreset = 'hero';
     this.camX = 0;
     this.stepTimer = 0;
 
@@ -161,10 +347,17 @@ class WorldStage3DController {
     this.transitioning = false;
     this.rafId = null;
     this.lastTs = 0;
+    this.lastRenderEndMs = 0;
+    this.pendingImmediateRender = true;
     this.elapsed = 0;
     this.loadSeq = 0;
     this.onExitExplorer = null;
     this.onSceneChanged = null;
+
+    this._tmpVignetteCol = new THREE.Color(0.76, 0.84, 0.96);
+    this._vigDawnCol = new THREE.Color(0.76, 0.84, 0.96);
+    this._vigDuskCol = new THREE.Color(0.84, 0.72, 0.78);
+    this._vigNightCol = new THREE.Color(0.58, 0.68, 0.88);
   }
 
   init(containerEl, { mode = 'backdrop' } = {}) {
@@ -179,13 +372,25 @@ class WorldStage3DController {
     this.container = containerEl;
     this.mode = mode;
 
+    let forceSoftware = false;
+    let urlCamPreset = '';
+    try {
+      const sp = new URLSearchParams(window.location.search || '');
+      if ((sp.get('perf') || '').toLowerCase() === 'low') forceSoftware = true;
+      urlCamPreset = sp.get('cam') || '';
+    } catch (_) {}
+
     try {
       const testCanvas = document.createElement('canvas');
       const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
       if (!gl) return false;
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-      const renStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
-      this.isSoftware = SOFTWARE_RE.test(renStr);
+      const renStr = String(
+        (dbg && gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) ||
+        gl.getParameter(gl.RENDERER) ||
+        ''
+      );
+      this.isSoftware = forceSoftware || SOFTWARE_RE.test(renStr);
 
       this.renderer = new THREE.WebGLRenderer({
         antialias: !this.isSoftware,
@@ -194,11 +399,9 @@ class WorldStage3DController {
       });
       this.renderer.setPixelRatio(this.isSoftware ? 1.0 : Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.08;
-      if (!this.isSoftware) {
-        this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      }
+      this.renderer.toneMappingExposure = 1.06;
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = this.isSoftware ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
       this.canvas = this.renderer.domElement;
       this.canvas.className = 'w3d-canvas';
       containerEl.appendChild(this.canvas);
@@ -216,6 +419,9 @@ class WorldStage3DController {
         onThunder: () => this.audio.playSfx('thunder'),
       });
 
+      this._setupShadowRig();
+      this._setupPostProcessing();
+
       this.player = createSpriteActor(THREE, { spriteId: 'sylvia_silver', height: 2.45, name: '希尔维亚' });
       this.scene.add(this.player.group);
 
@@ -223,15 +429,175 @@ class WorldStage3DController {
       this._bindEvents();
       this._handleResize();
 
+      if (urlCamPreset) {
+        this.setInspectCamera(urlCamPreset);
+      }
+
       this.mounted = true;
       this.visible = true;
       this.lastTs = performance.now();
+      this.lastRenderEndMs = 0;
+      this.pendingImmediateRender = true;
       this._loop(this.lastTs);
       return true;
     } catch (err) {
       console.warn('[WorldStage3D] WebGL init fallback:', err);
       return false;
     }
+  }
+
+  _setupShadowRig() {
+    this.keyLight = this.scene.children.find((o) => o && o.isDirectionalLight) || null;
+    if (!this.keyLight) return;
+
+    const mapSize = this.isSoftware ? 1024 : 2048;
+    this.keyLight.castShadow = true;
+    if (this.keyLight.shadow.map) {
+      try { this.keyLight.shadow.map.dispose(); } catch (_) {}
+      this.keyLight.shadow.map = null;
+    }
+    this.keyLight.shadow.mapSize.set(mapSize, mapSize);
+    const sc = this.keyLight.shadow.camera;
+    sc.left = -18;
+    sc.right = 18;
+    sc.top = 18;
+    sc.bottom = -18;
+    sc.near = 1.0;
+    sc.far = 82;
+    sc.updateProjectionMatrix();
+
+    this.keyLight.shadow.bias = this.isSoftware ? -0.00055 : -0.00035;
+    this.keyLight.shadow.normalBias = this.isSoftware ? 0.032 : 0.022;
+    if (!this.isSoftware) {
+      this.keyLight.shadow.radius = 2.0;
+    }
+
+    if (!this.keyLight.target.parent) {
+      this.scene.add(this.keyLight.target);
+    }
+    this.keyLight.target.position.set(0, 0, 0);
+    this.keyLight.target.updateMatrixWorld();
+  }
+
+  _setupPostProcessing() {
+    this.composer = null;
+    this.bloomPass = null;
+    this.tiltShiftPass = null;
+    // Skip post-processing composer under software rendering to guarantee responsive framerate
+    if (this.isSoftware || !this.renderer || !this.scene || !this.camera) return;
+
+    try {
+      const sz = this.renderer.getSize(new THREE.Vector2());
+      const w = Math.max(1, sz.x);
+      const h = Math.max(1, sz.y);
+      const composer = new EffectComposer(this.renderer);
+      composer.addPass(new RenderPass(this.scene, this.camera));
+
+      const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.30, 0.48, 1.04);
+      composer.addPass(bloomPass);
+
+      const tiltShiftPass = new ShaderPass(createWorldTiltShiftShader(w, h));
+      tiltShiftPass.uniforms.uStrength.value = this.tiltShiftStrength;
+      composer.addPass(tiltShiftPass);
+
+      composer.addPass(new OutputPass());
+
+      this.composer = composer;
+      this.bloomPass = bloomPass;
+      this.tiltShiftPass = tiltShiftPass;
+    } catch (err) {
+      console.warn('[WorldStage3D] Post-processing fallback to direct render:', err);
+      this.composer = null;
+      this.bloomPass = null;
+      this.tiltShiftPass = null;
+    }
+  }
+
+  _requestImmediateRender() {
+    this.pendingImmediateRender = true;
+  }
+
+  setTiltShift(strength = 1.0) {
+    const v = Number(strength);
+    this.tiltShiftStrength = Number.isFinite(v) ? THREE.MathUtils.clamp(v, 0, 2.0) : 1.0;
+    if (this.tiltShiftPass && this.tiltShiftPass.uniforms && this.tiltShiftPass.uniforms.uStrength) {
+      this.tiltShiftPass.uniforms.uStrength.value = this.tiltShiftStrength;
+    }
+    this._requestImmediateRender();
+    return this.tiltShiftStrength;
+  }
+
+  _syncTiltShiftPreset() {
+    if (!this.tiltShiftPass || !this.tiltShiftPass.uniforms) return;
+    const u = this.tiltShiftPass.uniforms;
+    switch (this.inspectPreset) {
+      case 'near':
+        u.uFocusCenter.value = 0.58;
+        u.uFocusBandHalf.value = 0.26;
+        break;
+      case 'props':
+        u.uFocusCenter.value = 0.52;
+        u.uFocusBandHalf.value = 0.28;
+        break;
+      case 'far':
+        u.uFocusCenter.value = 0.40;
+        u.uFocusBandHalf.value = 0.28;
+        break;
+      case 'hero':
+      default:
+        u.uFocusCenter.value = 0.54;
+        u.uFocusBandHalf.value = 0.21;
+        break;
+    }
+  }
+
+  setInspectCamera(preset = 'hero') {
+    const norm = String(preset || 'hero').toLowerCase().trim();
+    const valid = INSPECT_CAMERA_PRESETS.includes(norm) ? norm : 'hero';
+    this.inspectPreset = valid;
+    this._syncTiltShiftPreset();
+    if (this.camera) {
+      this._applyCameraPose(0, true);
+    }
+    this._requestImmediateRender();
+    return this.inspectPreset;
+  }
+
+  registerEnhancedScene(sceneId, layers = ['far', 'near', 'props']) {
+    if (!sceneId) return;
+    ENHANCED_LAYER_SCENES.add(sceneId);
+    const list = this._normalizeLayerList(layers);
+    if (list.length > 0) {
+      this._registeredLayerMap.set(sceneId, list);
+    }
+  }
+
+  getEnhancedScenes() {
+    const out = new Set(ENHANCED_LAYER_SCENES);
+    for (const id of this._registeredLayerMap.keys()) out.add(id);
+    if (typeof window !== 'undefined') {
+      const enhList = window.__WORLD3D_ENHANCED_LAYER_SCENES__;
+      if (enhList instanceof Set || Array.isArray(enhList)) {
+        for (const id of enhList) out.add(id);
+      }
+      const man = window.__WORLD3D_LAYER_MANIFEST__;
+      if (man instanceof Set) {
+        for (const id of man) out.add(id);
+      } else if (Array.isArray(man)) {
+        for (const id of man) out.add(id);
+      } else if (man && typeof man === 'object') {
+        for (const id of Object.keys(man)) {
+          if (man[id]) out.add(id);
+        }
+      }
+      const reg = window.__WORLD3D_LAYERS__;
+      if (reg && typeof reg === 'object') {
+        for (const id of Object.keys(reg)) {
+          if (reg[id]) out.add(id);
+        }
+      }
+    }
+    return Array.from(out);
   }
 
   _buildHUD() {
@@ -330,6 +696,7 @@ class WorldStage3DController {
         this.atmosphere.setAutoCycle(false);
         this.atmosphere.setTime(btn.dataset.w3dTime);
         this._syncControlStates();
+        this._requestImmediateRender();
       });
     });
     hud.querySelectorAll('[data-w3d-weather]').forEach((btn) => {
@@ -337,12 +704,14 @@ class WorldStage3DController {
         this.userOverrodeEnv = true;
         this.atmosphere.setWeather(btn.dataset.w3dWeather);
         this._syncControlStates();
+        this._requestImmediateRender();
       });
     });
 
     hud.querySelector('[data-w3d-act="moon"]').addEventListener('click', () => {
       this.atmosphere.cycleMoon();
       this._syncControlStates();
+      this._requestImmediateRender();
     });
     hud.querySelector('[data-w3d-act="autocycle"]').addEventListener('click', () => {
       this.atmosphere.setAutoCycle(!this.atmosphere.state.autoCycle);
@@ -367,6 +736,7 @@ class WorldStage3DController {
       this.player.setSpriteId(outfits[outfitIdx].id);
       e.currentTarget.textContent = outfits[outfitIdx].label;
       this.notify(`切换外观：${outfits[outfitIdx].label.replace('服饰: ', '')}`);
+      this._requestImmediateRender();
     });
     hud.querySelector('[data-w3d-act="hideui"]').addEventListener('click', () => this.setUIHidden(true));
     hud.querySelector('[data-w3d-act="showui"]').addEventListener('click', () => this.setUIHidden(false));
@@ -454,11 +824,13 @@ class WorldStage3DController {
       this.player.group.visible = this.mode === 'explorer';
     }
     this._handleResize();
+    this._requestImmediateRender();
   }
 
   setVisible(vis) {
     this.visible = !!vis;
     if (this.container) this.container.classList.toggle('hidden', !this.visible);
+    if (this.visible) this._requestImmediateRender();
   }
 
   notify(msg, durationMs = 3400) {
@@ -495,18 +867,18 @@ class WorldStage3DController {
           this.triggerActivePrompt();
         }
       } else if (k === '1') {
-        this.userOverrodeEnv = true; this.atmosphere.setAutoCycle(false); this.atmosphere.setTime('dawn'); this._syncControlStates();
+        this.userOverrodeEnv = true; this.atmosphere.setAutoCycle(false); this.atmosphere.setTime('dawn'); this._syncControlStates(); this._requestImmediateRender();
       } else if (k === '2') {
-        this.userOverrodeEnv = true; this.atmosphere.setAutoCycle(false); this.atmosphere.setTime('dusk'); this._syncControlStates();
+        this.userOverrodeEnv = true; this.atmosphere.setAutoCycle(false); this.atmosphere.setTime('dusk'); this._syncControlStates(); this._requestImmediateRender();
       } else if (k === '3') {
-        this.userOverrodeEnv = true; this.atmosphere.setAutoCycle(false); this.atmosphere.setTime('night'); this._syncControlStates();
-      } else if (k === 'f1') { e.preventDefault(); this.userOverrodeEnv = true; this.atmosphere.setWeather('clear'); this._syncControlStates(); }
-      else if (k === 'f2') { e.preventDefault(); this.userOverrodeEnv = true; this.atmosphere.setWeather('drizzle'); this._syncControlStates(); }
-      else if (k === 'f3') { e.preventDefault(); this.userOverrodeEnv = true; this.atmosphere.setWeather('fog'); this._syncControlStates(); }
-      else if (k === 'f4') { e.preventDefault(); this.userOverrodeEnv = true; this.atmosphere.setWeather('rain_leaves'); this._syncControlStates(); }
-      else if (k === 'f5') { e.preventDefault(); this.userOverrodeEnv = true; this.atmosphere.setWeather('storm'); this._syncControlStates(); }
+        this.userOverrodeEnv = true; this.atmosphere.setAutoCycle(false); this.atmosphere.setTime('night'); this._syncControlStates(); this._requestImmediateRender();
+      } else if (k === 'f1') { e.preventDefault(); this.userOverrodeEnv = true; this.atmosphere.setWeather('clear'); this._syncControlStates(); this._requestImmediateRender(); }
+      else if (k === 'f2') { e.preventDefault(); this.userOverrodeEnv = true; this.atmosphere.setWeather('drizzle'); this._syncControlStates(); this._requestImmediateRender(); }
+      else if (k === 'f3') { e.preventDefault(); this.userOverrodeEnv = true; this.atmosphere.setWeather('fog'); this._syncControlStates(); this._requestImmediateRender(); }
+      else if (k === 'f4') { e.preventDefault(); this.userOverrodeEnv = true; this.atmosphere.setWeather('rain_leaves'); this._syncControlStates(); this._requestImmediateRender(); }
+      else if (k === 'f5') { e.preventDefault(); this.userOverrodeEnv = true; this.atmosphere.setWeather('storm'); this._syncControlStates(); this._requestImmediateRender(); }
       else if (k === 'h') { this.setUIHidden(!this.uiHidden); }
-      else if (k === 'm') { this.atmosphere.cycleMoon(); this._syncControlStates(); }
+      else if (k === 'm') { this.atmosphere.cycleMoon(); this._syncControlStates(); this._requestImmediateRender(); }
       else if (k === 'escape' && this.onExitExplorer) { this.onExitExplorer(); }
     });
     window.addEventListener('keyup', (e) => {
@@ -522,7 +894,19 @@ class WorldStage3DController {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
-    if (this.atmosphere) this.atmosphere.resize(w, h);
+    if (this.composer) {
+      const pr = this.renderer.getPixelRatio();
+      if (this.composer._pixelRatio !== pr) {
+        this.composer.setPixelRatio(pr);
+      }
+      this.composer.setSize(w, h);
+    } else if (this.atmosphere) {
+      this.atmosphere.resize(w, h);
+    }
+    if (this.tiltShiftPass && this.tiltShiftPass.uniforms && this.tiltShiftPass.uniforms.uResolution) {
+      this.tiltShiftPass.uniforms.uResolution.value.set(w, h);
+    }
+    this._requestImmediateRender();
   }
 
   _loadClassicScene(sceneId) {
@@ -544,6 +928,202 @@ class WorldStage3DController {
     });
   }
 
+  _normalizeLayerList(raw) {
+    if (!raw) return [];
+    const validKeys = LAYER_SPECS.map((s) => s.key);
+    if (raw === true) return validKeys.slice();
+    if (Array.isArray(raw)) {
+      return validKeys.filter((k) => raw.includes(k));
+    }
+    if (raw instanceof Set) {
+      return validKeys.filter((k) => raw.has(k));
+    }
+    if (typeof raw === 'object') {
+      return validKeys.filter((k) => Boolean(raw[k]));
+    }
+    return [];
+  }
+
+  _extractLayerFn(entry, fnName) {
+    if (!entry) return null;
+    if (typeof entry === 'function') return entry;
+    if (typeof entry === 'object') {
+      if (typeof entry[fnName] === 'function') return entry[fnName];
+      if (typeof entry.default === 'function') return entry.default;
+    }
+    return null;
+  }
+
+  _resolveDeclaredLayers(sceneId, sceneMeta, built) {
+    const allowed = new Set();
+    const inlineFns = Object.create(null);
+
+    const addFromSpec = (spec) => {
+      if (!spec) return;
+      for (const k of this._normalizeLayerList(spec)) allowed.add(k);
+      if (typeof spec === 'object' && !Array.isArray(spec) && !(spec instanceof Set)) {
+        for (const ls of LAYER_SPECS) {
+          const fn =
+            this._extractLayerFn(spec[ls.key], ls.fnName) ||
+            (typeof spec[ls.fnName] === 'function' ? spec[ls.fnName] : null);
+          if (fn) {
+            inlineFns[ls.key] = fn;
+            allowed.add(ls.key);
+          }
+        }
+      }
+    };
+
+    if (this._registeredLayerMap.has(sceneId)) {
+      addFromSpec(this._registeredLayerMap.get(sceneId));
+    } else if (LAYER_MANIFEST && typeof LAYER_MANIFEST === 'object' && LAYER_MANIFEST[sceneId]) {
+      addFromSpec(LAYER_MANIFEST[sceneId]);
+    } else if (ENHANCED_LAYER_SCENES.has(sceneId)) {
+      addFromSpec(true);
+    }
+
+    if (typeof window !== 'undefined') {
+      const manifest = window.__WORLD3D_LAYER_MANIFEST__;
+      if (manifest && typeof manifest === 'object' && !Array.isArray(manifest) && !(manifest instanceof Set)) {
+        if (manifest[sceneId]) addFromSpec(manifest[sceneId]);
+      } else if (manifest instanceof Set) {
+        if (manifest.has(sceneId) && allowed.size === 0) addFromSpec(true);
+      } else if (Array.isArray(manifest)) {
+        if (manifest.includes(sceneId) && allowed.size === 0) addFromSpec(true);
+      }
+
+      const enhList = window.__WORLD3D_ENHANCED_LAYER_SCENES__;
+      if (allowed.size === 0) {
+        if (enhList instanceof Set) {
+          if (enhList.has(sceneId)) addFromSpec(true);
+        } else if (Array.isArray(enhList)) {
+          if (enhList.includes(sceneId)) addFromSpec(true);
+        }
+      }
+
+      const globalLayers = window.__WORLD3D_LAYERS__ && window.__WORLD3D_LAYERS__[sceneId];
+      if (globalLayers && typeof globalLayers === 'object') {
+        for (const ls of LAYER_SPECS) {
+          const fn =
+            this._extractLayerFn(globalLayers[ls.key], ls.fnName) ||
+            (typeof globalLayers[ls.fnName] === 'function' ? globalLayers[ls.fnName] : null);
+          if (fn) {
+            inlineFns[ls.key] = fn;
+            allowed.add(ls.key);
+          }
+        }
+      }
+    }
+
+    if (sceneMeta && sceneMeta.layers) addFromSpec(sceneMeta.layers);
+    if (built && built.layers) addFromSpec(built.layers);
+
+    return { keys: LAYER_SPECS.filter((s) => allowed.has(s.key)), inlineFns };
+  }
+
+  async _loadLayerModules(sceneId, declared, isFileProto) {
+    const resolvedFns = Object.create(null);
+    if (!declared || !declared.keys.length) return resolvedFns;
+
+    const tasks = declared.keys.map(async (spec) => {
+      if (declared.inlineFns[spec.key]) {
+        resolvedFns[spec.key] = declared.inlineFns[spec.key];
+        return;
+      }
+      // Under file:// only pre-registered window.__WORLD3D_LAYERS__[id] entries are read (zero 404/CORS)
+      if (isFileProto) return;
+
+      try {
+        const layerPath = './layers/' + sceneId + '/' + spec.key + '.js';
+        const layerMod = await import(layerPath);
+        const fn = this._extractLayerFn(layerMod, spec.fnName);
+        if (fn) resolvedFns[spec.key] = fn;
+      } catch (_) {
+        // Silent skip if optional layer module is absent
+      }
+    });
+
+    await Promise.all(tasks);
+    return resolvedFns;
+  }
+
+  _disposeCurrentLayers() {
+    for (let i = this.layerDisposers.length - 1; i >= 0; i--) {
+      try { this.layerDisposers[i](); } catch (_) {}
+    }
+    this.layerDisposers = [];
+    this.layerUpdaters = [];
+    this.activeLayers = [];
+  }
+
+  async _applySceneLayers(sceneId, built, ctx, preloadedFns, isFileProto, seq) {
+    // Check if buildScene() dynamically declared extra layers on built.layers
+    let fns = preloadedFns || Object.create(null);
+    if (built && built.layers) {
+      const extraDecl = this._resolveDeclaredLayers(sceneId, null, built);
+      const missingSpecs = extraDecl.keys.filter((s) => !fns[s.key]);
+      if (missingSpecs.length > 0) {
+        const extraFns = await this._loadLayerModules(
+          sceneId,
+          { keys: missingSpecs, inlineFns: extraDecl.inlineFns },
+          isFileProto
+        );
+        if (seq !== this.loadSeq) return false;
+        fns = Object.assign(Object.create(null), fns, extraFns);
+      }
+    }
+
+    if (!built.group) {
+      built.group = new THREE.Group();
+      this.scene.add(built.group);
+    }
+
+    // Execute strictly in canonical order: far -> near -> props
+    for (const spec of LAYER_SPECS) {
+      const fn = fns[spec.key];
+      if (typeof fn !== 'function') continue;
+
+      let res = null;
+      try {
+        res = fn(THREE, ctx, built);
+        if (res && typeof res.then === 'function') {
+          res = await res;
+          if (seq !== this.loadSeq) {
+            if (res && typeof res.dispose === 'function') {
+              try { res.dispose(); } catch (_) {}
+            }
+            return false;
+          }
+        }
+      } catch (err) {
+        console.warn(`[WorldStage3D] Layer "${sceneId}/${spec.key}" failed cleanly:`, err);
+        continue;
+      }
+
+      this.activeLayers.push(spec.key);
+      if (!res || typeof res !== 'object') continue;
+
+      if (res.group && res.group !== built.group && res.group.parent !== built.group) {
+        built.group.add(res.group);
+      }
+      if (typeof res.update === 'function') {
+        this.layerUpdaters.push(res.update);
+      }
+      if (Array.isArray(res.interactables) && res.interactables.length > 0) {
+        if (!Array.isArray(built.interactables)) built.interactables = [];
+        for (const item of res.interactables) {
+          if (item && !built.interactables.includes(item)) {
+            built.interactables.push(item);
+          }
+        }
+      }
+      if (typeof res.dispose === 'function') {
+        this.layerDisposers.push(res.dispose);
+      }
+    }
+    return true;
+  }
+
   async transitionToScene(sceneId, spawnId = 'default') {
     if (this.transitioning) return;
     if (!WORLD_SCENES[sceneId]) return;
@@ -563,9 +1143,9 @@ class WorldStage3DController {
     if (!meta || !this.mounted) return false;
 
     const seq = ++this.loadSeq;
+    const isFileProto = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
     let mod = null;
     try {
-      const isFileProto = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
       if (isFileProto) {
         mod = await this._loadClassicScene(resolvedId);
       } else {
@@ -578,7 +1158,18 @@ class WorldStage3DController {
     }
     if (seq !== this.loadSeq) return false;
 
-    // Cleanly dispose previous scene & NPCs
+    const sceneMeta = Object.assign({}, meta, mod.SCENE_META || {});
+
+    // Preload optional 3-layer refinement modules ONLY if declared (0 speculative 404s)
+    const declaredLayers = this._resolveDeclaredLayers(resolvedId, sceneMeta, null);
+    let preloadedLayerFns = Object.create(null);
+    if (declaredLayers.keys.length > 0) {
+      preloadedLayerFns = await this._loadLayerModules(resolvedId, declaredLayers, isFileProto);
+      if (seq !== this.loadSeq) return false;
+    }
+
+    // Cleanly dispose previous layers, scene & NPCs
+    this._disposeCurrentLayers();
     if (this.currentBuild) {
       if (this.currentBuild.group) this.scene.remove(this.currentBuild.group);
       if (typeof this.currentBuild.dispose === 'function') {
@@ -592,7 +1183,6 @@ class WorldStage3DController {
     }
     this.npcActors = [];
 
-    const sceneMeta = Object.assign({}, meta, mod.SCENE_META || {});
     this.currentSceneId = resolvedId;
     this.currentMeta = sceneMeta;
     this.activeRegionTab = meta.region;
@@ -602,22 +1192,26 @@ class WorldStage3DController {
       worldTex: this.worldTex,
       H: this.helpers,
       meta,
+      sceneMeta,
+      isSoftware: this.isSoftware,
       notify: (m, ms) => this.notify(m, ms),
       playSfx: (k) => this.audio.playSfx(k),
       triggerAtmospherePulse: (o) => this.atmosphere.triggerPulse(o),
-      setWeather: (w) => { this.atmosphere.setWeather(w); this._syncControlStates(); },
-      setTime: (t) => { this.atmosphere.setTime(t); this._syncControlStates(); },
+      setWeather: (w) => { this.atmosphere.setWeather(w); this._syncControlStates(); this._requestImmediateRender(); },
+      setTime: (t) => { this.atmosphere.setTime(t); this._syncControlStates(); this._requestImmediateRender(); },
     };
 
     const built = mod.buildScene(THREE, ctx);
     this.currentBuild = built;
     if (built.group) this.scene.add(built.group);
 
+    // Hot-mount optional 3-layer scene refinement plugins (far -> near -> props)
+    const layersOk = await this._applySceneLayers(resolvedId, built, ctx, preloadedLayerFns, isFileProto, seq);
+    if (!layersOk || seq !== this.loadSeq) return false;
+
     // Walk bounds & camera framing
     this.walkBounds = Object.assign({ minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 }, sceneMeta.walkBounds || {});
     this.camCfg = Object.assign({ height: 4.9, dist: 14.4, fov: 36, lookY: 2.1, minX: -11, maxX: 11 }, sceneMeta.camera || {});
-    this.camera.fov = this.camCfg.fov;
-    this.camera.updateProjectionMatrix();
 
     // Spawn player cleanly at matching arrival portal or default
     const sp = (built.spawns && (built.spawns[spawnId] || built.spawns.default)) || [0, 0.5];
@@ -628,6 +1222,9 @@ class WorldStage3DController {
     );
     this.player.group.position.copy(this.playerPos);
     this.camX = THREE.MathUtils.clamp(this.playerPos.x, this.camCfg.minX, this.camCfg.maxX);
+    this._syncTiltShiftPreset();
+    this._applyCameraPose(0, true);
+    this._updateShadowFollow(0, true);
 
     // Optional cameos / scene NPCs
     if (Array.isArray(built.npcs)) {
@@ -651,7 +1248,7 @@ class WorldStage3DController {
       keepUserOverride: keepEnv && this.userOverrodeEnv,
     });
 
-    // Sync HUD text
+    // Sync HUD text (computed after 3-layer plugins merge interactables)
     if (this.hudEl) {
       this.hudEl.querySelector('[data-w3d="title"]').textContent = sceneMeta.name;
       this.hudEl.querySelector('[data-w3d="subtitle"]').textContent = sceneMeta.subtitle || '';
@@ -671,6 +1268,7 @@ class WorldStage3DController {
       try { window.bgmPlayType(meta.bgm); } catch (_) {}
     }
 
+    this._requestImmediateRender();
     if (typeof this.onSceneChanged === 'function') {
       this.onSceneChanged(resolvedId, sceneMeta);
     }
@@ -691,8 +1289,10 @@ class WorldStage3DController {
       this.loadScene(targetId, { spawnId: 'default', showBanner: false, keepEnv: false, bgCls });
     } else if (String(bgCls || '').includes('bg-night')) {
       this.atmosphere.setTime('night');
+      this._requestImmediateRender();
     } else if (season === 3 && !this.currentMeta?.isInterior) {
       this.atmosphere.setWeather('rain_leaves');
+      this._requestImmediateRender();
     }
   }
 
@@ -706,9 +1306,9 @@ class WorldStage3DController {
         item.onInteract({
           notify: (m, ms) => this.notify(m, ms),
           playSfx: (k) => this.audio.playSfx(k),
-          triggerAtmospherePulse: (o) => this.atmosphere.triggerPulse(o),
-          setWeather: (w) => { this.atmosphere.setWeather(w); this._syncControlStates(); },
-          setTime: (t) => { this.atmosphere.setTime(t); this._syncControlStates(); },
+          triggerAtmospherePulse: (o) => { this.atmosphere.triggerPulse(o); this._requestImmediateRender(); },
+          setWeather: (w) => { this.atmosphere.setWeather(w); this._syncControlStates(); this._requestImmediateRender(); },
+          setTime: (t) => { this.atmosphere.setTime(t); this._syncControlStates(); this._requestImmediateRender(); },
           playerPos: this.playerPos,
         });
       }
@@ -716,6 +1316,113 @@ class WorldStage3DController {
       this.audio.playSfx('paper');
       this.notify(`${item.name}：「${item.greeting || '这里的风景很适合发呆呢。'}」`, 4200);
     }
+  }
+
+  _applyCameraPose(dt, snap = false) {
+    if (!this.camera) return;
+    const cfg = this.camCfg;
+    const preset = this.inspectPreset || 'hero';
+
+    let targetFov = cfg.fov;
+    let posX = 0;
+    let posY = cfg.height;
+    let posZ = cfg.dist;
+    let lookX = 0;
+    let lookY = cfg.lookY;
+    let lookZ = 0;
+
+    if (this.mode === 'explorer') {
+      const targetCamX = THREE.MathUtils.clamp(this.playerPos.x, cfg.minX, cfg.maxX);
+      if (snap) {
+        this.camX = targetCamX;
+      } else {
+        this.camX += (targetCamX - this.camX) * (1 - Math.exp(-dt * 5.2));
+      }
+    } else if (preset === 'hero') {
+      const swayX = Math.sin(this.elapsed * 0.22) * 1.4;
+      this.camX = THREE.MathUtils.clamp(swayX, cfg.minX, cfg.maxX);
+    } else {
+      this.camX = THREE.MathUtils.clamp(0, cfg.minX, cfg.maxX);
+    }
+
+    const zBias = this.mode === 'explorer' ? this.playerPos.z : 0;
+    const custom =
+      preset !== 'hero' &&
+      this.currentMeta &&
+      this.currentMeta.inspectCameras &&
+      this.currentMeta.inspectCameras[preset];
+
+    if (custom && Array.isArray(custom.pos) && Array.isArray(custom.look)) {
+      posX = custom.pos[0] + (custom.relativeX ? this.camX : 0);
+      posY = custom.pos[1];
+      posZ = custom.pos[2];
+      lookX = custom.look[0] + (custom.relativeX ? this.camX : 0);
+      lookY = custom.look[1];
+      lookZ = custom.look[2];
+      targetFov = Number.isFinite(custom.fov) ? custom.fov : cfg.fov;
+    } else if (preset === 'near') {
+      // Low foreground + midground architecture detail framing
+      posX = this.camX + 1.15;
+      posY = Math.max(2.1, cfg.height * 0.45);
+      posZ = Math.max(7.2, cfg.dist * 0.60) + zBias * 0.2;
+      lookX = this.camX - 0.55;
+      lookY = Math.max(1.75, cfg.lookY * 0.96);
+      lookZ = -2.2;
+      targetFov = Math.max(30, cfg.fov - 3);
+    } else if (preset === 'props') {
+      // Close elevated 3/4 top-down shot for props, ground textures & contact shadows
+      posX = this.camX + 2.35;
+      posY = Math.max(4.4, cfg.height * 0.94);
+      posZ = Math.max(6.0, cfg.dist * 0.45) + zBias * 0.25;
+      lookX = this.camX;
+      lookY = 0.55;
+      lookZ = 0.2;
+      targetFov = Math.max(28, cfg.fov - 6);
+    } else if (preset === 'far') {
+      // Wide-angle upward vista capturing distant skyline, spires & sky dome
+      posX = this.camX;
+      posY = Math.max(2.4, cfg.height * 0.54);
+      posZ = Math.min(22.0, cfg.dist * 1.18);
+      lookX = this.camX;
+      lookY = cfg.lookY + 4.4;
+      lookZ = -18.0;
+      targetFov = Math.min(54, cfg.fov + 12);
+    } else {
+      // Standard hero HD-2D framing
+      const swayY = this.mode === 'explorer' ? 0 : Math.cos(this.elapsed * 0.18) * 0.14;
+      posX = this.camX;
+      posY = cfg.height + swayY;
+      posZ = cfg.dist + zBias * 0.25;
+      lookX = this.mode === 'explorer' ? this.camX : this.camX * 0.65;
+      lookY = cfg.lookY;
+      lookZ = 0;
+      targetFov = cfg.fov;
+    }
+
+    if (Math.abs(this.camera.fov - targetFov) > 1e-3) {
+      this.camera.fov = targetFov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.position.set(posX, posY, posZ);
+    this.camera.lookAt(lookX, lookY, lookZ);
+  }
+
+  _updateShadowFollow(dt, snap = false) {
+    if (!this.keyLight || !this.atmosphere) return;
+    const anchorX = this.mode === 'explorer' ? this.playerPos.x : this.camX;
+    if (snap) {
+      this.shadowCenterX = anchorX;
+    } else {
+      this.shadowCenterX += (anchorX - this.shadowCenterX) * (1 - Math.exp(-dt * 6.5));
+    }
+    const tp = TIME_PRESETS[this.atmosphere.state.timeKey] || TIME_PRESETS.dawn;
+    this.keyLight.target.position.set(this.shadowCenterX, 0, 0);
+    this.keyLight.target.updateMatrixWorld();
+    this.keyLight.position.set(
+      this.shadowCenterX + tp.sunPos[0],
+      tp.sunPos[1],
+      tp.sunPos[2]
+    );
   }
 
   _updatePlayerAndProximity(dt, env) {
@@ -742,12 +1449,6 @@ class WorldStage3DController {
     }
     this.player.group.position.copy(this.playerPos);
     this.player.update(dt, this.elapsed, { moving, sprinting, env });
-
-    // Smooth camera follow
-    const targetCamX = THREE.MathUtils.clamp(this.playerPos.x, this.camCfg.minX, this.camCfg.maxX);
-    this.camX += (targetCamX - this.camX) * (1 - Math.exp(-dt * 5.2));
-    this.camera.position.set(this.camX, this.camCfg.height, this.camCfg.dist + this.playerPos.z * 0.25);
-    this.camera.lookAt(this.camX, this.camCfg.lookY, 0);
 
     // Find closest portal / interactable / NPC
     let best = null;
@@ -792,27 +1493,59 @@ class WorldStage3DController {
     }
   }
 
+  _renderFrame(env) {
+    if (this.composer && !this.isSoftware) {
+      if (this.bloomPass && this.atmosphere) {
+        const tp = TIME_PRESETS[this.atmosphere.state.timeKey] || TIME_PRESETS.dawn;
+        this.bloomPass.strength = tp.bloom + ((env && env.lightningFlash) || 0) * 0.35;
+      }
+      if (this.tiltShiftPass && this.tiltShiftPass.uniforms && env) {
+        this._tmpVignetteCol.copy(this._vigDawnCol);
+        if (env.duskFactor > 0.01) {
+          this._tmpVignetteCol.lerp(this._vigDuskCol, THREE.MathUtils.clamp(env.duskFactor, 0, 1));
+        }
+        if (env.nightFactor > 0.01) {
+          this._tmpVignetteCol.lerp(this._vigNightCol, THREE.MathUtils.clamp(env.nightFactor, 0, 1));
+        }
+        this.tiltShiftPass.uniforms.uVignetteColor.value.copy(this._tmpVignetteCol);
+      }
+      this.composer.render();
+    } else if (this.renderer && this.scene && this.camera) {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
   _loop(ts) {
     this.rafId = requestAnimationFrame((t) => this._loop(t));
-    if (!this.visible) { this.lastTs = ts; return; }
-    const dt = Math.min((ts - this.lastTs) / 1000, 0.08);
+    if (!this.visible || (typeof document !== 'undefined' && document.hidden)) {
+      this.lastTs = ts;
+      return;
+    }
+
+    // Software renderer anti-starvation guardrail (SwiftShader / llvmpipe):
+    // Keep a post-render breathing interval so Playwright 1920x1080 captures never timeout.
+    if (
+      this.isSoftware &&
+      !this.pendingImmediateRender &&
+      this.lastRenderEndMs > 0 &&
+      (ts - this.lastRenderEndMs) < SOFTWARE_IDLE_GAP_MS
+    ) {
+      return;
+    }
+    this.pendingImmediateRender = false;
+
+    const maxDt = this.isSoftware ? 0.25 : 0.08;
+    const dt = Math.min(Math.max(0, (ts - this.lastTs) / 1000), maxDt);
     this.lastTs = ts;
     this.elapsed += dt;
-
-    // Gentle parallax breathing camera in backdrop story mode
-    if (this.mode !== 'explorer') {
-      const swayX = Math.sin(this.elapsed * 0.22) * 1.4;
-      const swayY = Math.cos(this.elapsed * 0.18) * 0.14;
-      this.camX = THREE.MathUtils.clamp(swayX, this.camCfg.minX, this.camCfg.maxX);
-      this.camera.position.set(this.camX, this.camCfg.height + swayY, this.camCfg.dist);
-      this.camera.lookAt(this.camX * 0.65, this.camCfg.lookY, 0);
-    }
 
     const env = this.atmosphere.update(dt, this.elapsed, this.camX);
     env.playerX = this.playerPos.x;
     env.playerZ = this.playerPos.z;
 
     this._updatePlayerAndProximity(dt, env);
+    this._applyCameraPose(dt, false);
+    this._updateShadowFollow(dt, false);
 
     for (const n of this.npcActors) {
       n.actor.update(dt, this.elapsed, { moving: false, sprinting: false, env });
@@ -820,8 +1553,18 @@ class WorldStage3DController {
     if (this.currentBuild && typeof this.currentBuild.update === 'function') {
       this.currentBuild.update(dt, this.elapsed, env);
     }
+    for (let i = 0; i < this.layerUpdaters.length; i++) {
+      try {
+        this.layerUpdaters[i](dt, this.elapsed, env);
+      } catch (err) {
+        console.warn('[WorldStage3D] Layer update error:', err);
+      }
+    }
 
-    this.atmosphere.render();
+    this._renderFrame(env);
+    if (this.isSoftware) {
+      this.lastRenderEndMs = performance.now();
+    }
   }
 
   getState() {
@@ -835,13 +1578,21 @@ class WorldStage3DController {
       portals: (this.currentBuild?.portals || []).map((p) => p.to),
       interactables: (this.currentBuild?.interactables || []).map((i) => i.id),
       graphValid: validateWorldGraph().ok,
+      isSoftware: this.isSoftware,
+      inspectCamera: this.inspectPreset,
+      tiltShift: this.tiltShiftStrength,
+      layers: this.activeLayers.slice(),
+      shadowMapSize: this.keyLight ? this.keyLight.shadow.mapSize.x : 0,
     };
   }
 }
 
 const instance = new WorldStage3DController();
+instance.ENHANCED_LAYER_SCENES = ENHANCED_LAYER_SCENES;
+instance.LAYER_MANIFEST = LAYER_MANIFEST;
+instance.INSPECT_CAMERA_PRESETS = INSPECT_CAMERA_PRESETS;
 if (typeof window !== 'undefined') {
   window.WorldStage3D = instance;
 }
 export default instance;
-export { WORLD_REGIONS, WORLD_SCENES, WORLD_SCENE_LIST, resolveWorldSceneId, validateWorldGraph };
+export { WORLD_REGIONS, WORLD_SCENES, WORLD_SCENE_LIST, LAYER_MANIFEST, resolveWorldSceneId, validateWorldGraph };

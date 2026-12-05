@@ -11,6 +11,24 @@
   var isStandalone = !!document.documentElement.hasAttribute('data-world3d-standalone');
   var loadedPromise = null;
   var pendingOpenScene = null;
+  var VALID_CAM_PRESETS = { hero: true, near: true, props: true, far: true };
+
+  // Ensure optional 3-layer scene refinement registry exists for file:// classic bundles
+  if (!global.__WORLD3D_LAYERS__) {
+    global.__WORLD3D_LAYERS__ = Object.create(null);
+  }
+
+  function readCamPreset(params) {
+    if (!params) return '';
+    var raw = String(params.get('cam') || '').toLowerCase().trim();
+    return VALID_CAM_PRESETS[raw] ? raw : '';
+  }
+
+  function applyCamPresetIfAny(camPreset) {
+    if (camPreset && global.WorldStage3D && typeof global.WorldStage3D.setInspectCamera === 'function') {
+      global.WorldStage3D.setInspectCamera(camPreset);
+    }
+  }
 
   function loadCore() {
     if (loadedPromise) return loadedPromise;
@@ -38,25 +56,39 @@
       });
     }
     loadedPromise.then(function () {
+      var params = null;
+      try {
+        params = new URLSearchParams(global.location.search || '');
+      } catch (_) {}
+      var camPreset = readCamPreset(params);
+
       if (isStandalone) {
         var stage = document.getElementById('world3d-stage');
-        var params = new URLSearchParams(global.location.search || '');
-        var startScene = params.get('scene') || 'town';
+        var startScene = (params && params.get('scene')) || 'town';
         if (stage && global.WorldStage3D) {
           var ok = global.WorldStage3D.init(stage, { mode: 'explorer' });
           if (ok) {
             global.WorldStage3D.onExitExplorer = function () {
               global.location.href = './index.html';
             };
-            global.WorldStage3D.loadScene(startScene, { spawnId: 'default', showBanner: true });
+            applyCamPresetIfAny(camPreset);
+            var loadRet = global.WorldStage3D.loadScene(startScene, { spawnId: 'default', showBanner: true });
+            if (camPreset && loadRet && typeof loadRet.then === 'function') {
+              loadRet.then(function () {
+                applyCamPresetIfAny(camPreset);
+              });
+            }
           } else {
             stage.innerHTML = '<div style="color:#fff;padding:40px;font-family:sans-serif">当前浏览器未启用 WebGL 硬件加速，无法启动 3D 实景巡游。</div>';
           }
         }
-      } else if (pendingOpenScene !== null && typeof global.openWorldStageExplorer === 'function') {
-        var sc = pendingOpenScene;
-        pendingOpenScene = null;
-        global.openWorldStageExplorer(sc || undefined);
+      } else {
+        applyCamPresetIfAny(camPreset);
+        if (pendingOpenScene !== null && typeof global.openWorldStageExplorer === 'function') {
+          var sc = pendingOpenScene;
+          pendingOpenScene = null;
+          global.openWorldStageExplorer(sc || undefined);
+        }
       }
     }).catch(function (err) {
       console.error('[world-boot] Failed to boot WorldStage3D:', err);

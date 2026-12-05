@@ -1,6 +1,7 @@
 /**
  * world-atmosphere.js
- * Dynamic Sky Dome, 4-Phase Moon, Twinkling Stars, 3-Time-of-Day Lighting,
+ * Dynamic Sky Dome with Horizon Fog Fusion, Procedural Offline PMREM IBL (5 Cached Profiles),
+ * 4-Phase Moon, Twinkling Stars, Calibrated Warm-Cool Time-of-Day Lighting,
  * 5-Mode Weather (Clear / Drizzle / Fog / Rain+Leaves / Storm+Lightning),
  * Volumetric Mist Banks & Hardware/Software-adaptive Bloom Post-Processing.
  */
@@ -13,68 +14,230 @@ import { OutputPass } from '../vendor/three/OutputPass.js';
 export const TIME_PRESETS = Object.freeze({
   dawn: {
     label: '清晨',
-    skyTop: 0x3b78d8,
-    skyMid: 0x9ac8f6,
-    skyHor: 0xf4ece6,
-    fogCol: 0xdce8f6,
-    sunCol: 0xfff5e0,
-    sunInt: 2.35,
-    sunPos: [-16, 22, 14],
-    hemiSky: 0xd8ecff,
-    hemiGnd: 0x9eaec6,
-    hemiInt: 1.15,
-    ambCol: 0xcfe2f8,
-    ambInt: 0.62,
+    skyTop: 0x2a69d6,
+    skyMid: 0x8ec4f8,
+    skyHor: 0xf8e5da,
+    fogCol: 0xdfe6f2,
+    fogTint: 0xe2eaf5,
+    sunCol: 0xffe9c8,
+    sunInt: 2.38,
+    sunPos: [-18, 20, 14],
+    skyGlowDir: [-0.56, 0.24, -0.79],
+    skyGlowInt: 0.72,
+    hemiSky: 0x82a6d9,
+    hemiGnd: 0x8e7c94,
+    hemiInt: 0.82,
+    ambCol: 0x82a6d9,
+    ambInt: 0.26,
     sunFactor: 1.0,
     duskFactor: 0.0,
     nightFactor: 0.0,
     starAlpha: 0.0,
     moonAlpha: 0.12,
-    bloom: 0.34,
+    bloom: 0.26,
+    envKey: 'dawn',
+    envInt: 0.76,
+    interiorEnvInt: 0.60,
+  },
+  day: {
+    label: '晴昼',
+    skyTop: 0x1658eb,
+    skyMid: 0x7bc0fa,
+    skyHor: 0xe8f3ff,
+    fogCol: 0xd8e8f8,
+    fogTint: 0xddebf8,
+    sunCol: 0xfff3d8,
+    sunInt: 2.46,
+    sunPos: [-12, 24, 15],
+    skyGlowDir: [-0.34, 0.42, -0.84],
+    skyGlowInt: 0.60,
+    hemiSky: 0x82a6d9,
+    hemiGnd: 0x8f8790,
+    hemiInt: 0.84,
+    ambCol: 0x82a6d9,
+    ambInt: 0.25,
+    sunFactor: 1.0,
+    duskFactor: 0.0,
+    nightFactor: 0.0,
+    starAlpha: 0.0,
+    moonAlpha: 0.0,
+    bloom: 0.24,
+    envKey: 'day',
+    envInt: 0.80,
+    interiorEnvInt: 0.62,
   },
   dusk: {
     label: '黄昏',
-    skyTop: 0x262958,
-    skyMid: 0xa64b5c,
-    skyHor: 0xffb36c,
-    fogCol: 0xbb7d76,
-    sunCol: 0xffa85c,
-    sunInt: 2.25,
-    sunPos: [20, 9, 10],
-    hemiSky: 0xffc899,
-    hemiGnd: 0x5c3c4c,
-    hemiInt: 0.92,
-    ambCol: 0xd99b84,
-    ambInt: 0.56,
+    skyTop: 0x1e265a,
+    skyMid: 0xa24c64,
+    skyHor: 0xffb064,
+    fogCol: 0xc88a7d,
+    fogTint: 0xb98d96,
+    sunCol: 0xff9e4c,
+    sunInt: 2.48,
+    sunPos: [22, 8.5, 11],
+    skyGlowDir: [0.62, 0.16, -0.77],
+    skyGlowInt: 0.95,
+    hemiSky: 0x99b2ea,
+    hemiGnd: 0x825060,
+    hemiInt: 0.88,
+    ambCol: 0xb28ca0,
+    ambInt: 0.30,
     sunFactor: 0.3,
     duskFactor: 1.0,
     nightFactor: 0.25,
     starAlpha: 0.35,
     moonAlpha: 0.65,
     bloom: 0.44,
+    envKey: 'sunset',
+    envInt: 0.76,
+    interiorEnvInt: 0.64,
+  },
+  sunset: {
+    label: '暮霞',
+    skyTop: 0x1e265a,
+    skyMid: 0xa24c64,
+    skyHor: 0xffb064,
+    fogCol: 0xc88a7d,
+    fogTint: 0xb98d96,
+    sunCol: 0xff9e4c,
+    sunInt: 2.48,
+    sunPos: [22, 8.5, 11],
+    skyGlowDir: [0.62, 0.16, -0.77],
+    skyGlowInt: 0.95,
+    hemiSky: 0x99b2ea,
+    hemiGnd: 0x825060,
+    hemiInt: 0.88,
+    ambCol: 0xb28ca0,
+    ambInt: 0.30,
+    sunFactor: 0.3,
+    duskFactor: 1.0,
+    nightFactor: 0.25,
+    starAlpha: 0.35,
+    moonAlpha: 0.65,
+    bloom: 0.44,
+    envKey: 'sunset',
+    envInt: 0.76,
+    interiorEnvInt: 0.64,
   },
   night: {
     label: '夜晚',
-    skyTop: 0x091026,
-    skyMid: 0x16254a,
-    skyHor: 0x2a3f70,
-    fogCol: 0x1c2b4a,
-    sunCol: 0x9dc2ff,
-    sunInt: 1.32,
-    sunPos: [10, 22, -16],
-    hemiSky: 0x7ba2de,
-    hemiGnd: 0x2c3b5e,
-    hemiInt: 0.96,
-    ambCol: 0x6b88c0,
-    ambInt: 0.72,
+    skyTop: 0x070e24,
+    skyMid: 0x152752,
+    skyHor: 0x2e477c,
+    fogCol: 0x21355e,
+    fogTint: 0x32466e,
+    sunCol: 0xb0d3ff,
+    sunInt: 1.48,
+    sunPos: [11, 21, -15],
+    skyGlowDir: [0.19, 0.35, -0.91],
+    skyGlowInt: 0.45,
+    hemiSky: 0x6e9ce2,
+    hemiGnd: 0x42385c,
+    hemiInt: 0.84,
+    ambCol: 0x5776b2,
+    ambInt: 0.38,
     sunFactor: 0.0,
     duskFactor: 0.0,
     nightFactor: 1.0,
     starAlpha: 1.0,
     moonAlpha: 1.0,
     bloom: 0.36,
+    envKey: 'night',
+    envInt: 0.48,
+    interiorEnvInt: 0.56,
   },
 });
+
+export const PMREM_PROFILES = Object.freeze({
+  dawn: Object.freeze({
+    label: '晨曦金粉',
+    top: 0x2f6fd6,
+    mid: 0x9bc8f5,
+    hor: 0xfce2d4,
+    gndBounce: 0x928296,
+    gnd: 0x5c5368,
+    gain: 0.96,
+    sigma: 0.035,
+    orbs: Object.freeze([
+      { pos: [-18, 14, 14], radius: 4.2, color: 0xffe6bd, intensity: 3.4 },
+      { pos: [-17, 13, 13], radius: 9.2, color: 0xffd7c2, intensity: 1.3 },
+      { pos: [20, 12, -10], radius: 7.5, color: 0x82a6d9, intensity: 1.35 },
+      { pos: [-10, 2.5, -20], radius: 6.0, color: 0xffc8b0, intensity: 1.1 },
+      { pos: [0, -18, 4], radius: 12.0, color: 0x9e8b8c, intensity: 0.36 },
+    ]),
+  }),
+  day: Object.freeze({
+    label: '雪瓷晴蓝',
+    top: 0x1658eb,
+    mid: 0x7ec2fa,
+    hor: 0xeaf4ff,
+    gndBounce: 0x8fa2bc,
+    gnd: 0x62667a,
+    gain: 0.98,
+    sigma: 0.032,
+    orbs: Object.freeze([
+      { pos: [-12, 22, 14], radius: 3.8, color: 0xfff6dc, intensity: 3.9 },
+      { pos: [-11, 20, 13], radius: 8.5, color: 0xffeac2, intensity: 1.25 },
+      { pos: [18, 14, -12], radius: 8.0, color: 0x82a6d9, intensity: 1.45 },
+      { pos: [6, 7, 20], radius: 7.0, color: 0xdce8fa, intensity: 0.95 },
+      { pos: [0, -18, 2], radius: 12.0, color: 0x9ca4b4, intensity: 0.38 },
+    ]),
+  }),
+  sunset: Object.freeze({
+    label: '琥珀余晖',
+    top: 0x1e2559,
+    mid: 0xa94a62,
+    hor: 0xffac59,
+    gndBounce: 0x9c605e,
+    gnd: 0x4c354b,
+    gain: 1.06,
+    sigma: 0.038,
+    orbs: Object.freeze([
+      { pos: [22, 7.5, 10], radius: 4.5, color: 0xff9d42, intensity: 4.4 },
+      { pos: [20, 7.0, 9], radius: 10.5, color: 0xffbf6b, intensity: 1.55 },
+      { pos: [-20, 15, -12], radius: 8.5, color: 0x7a96e8, intensity: 1.35 },
+      { pos: [4, 5, -20], radius: 6.5, color: 0xf47a74, intensity: 1.15 },
+      { pos: [0, -18, 0], radius: 11.0, color: 0x7d4c5c, intensity: 0.48 },
+    ]),
+  }),
+  night: Object.freeze({
+    label: '星月幽蓝',
+    top: 0x070f28,
+    mid: 0x142856,
+    hor: 0x2f4d86,
+    gndBounce: 0x2c3c64,
+    gnd: 0x172038,
+    gain: 1.05,
+    sigma: 0.036,
+    orbs: Object.freeze([
+      { pos: [12, 20, -16], radius: 3.8, color: 0xd8ecff, intensity: 4.0 },
+      { pos: [12, 18, -16], radius: 9.5, color: 0x7bb4ff, intensity: 1.65 },
+      { pos: [-18, 9, -12], radius: 6.8, color: 0x5ec8ff, intensity: 1.75 },
+      { pos: [-8, 1.5, 18], radius: 4.2, color: 0xffbd6b, intensity: 0.85 },
+      { pos: [0, -18, 0], radius: 10.0, color: 0x263a66, intensity: 0.45 },
+    ]),
+  }),
+  interior: Object.freeze({
+    label: '暖烛大厅',
+    top: 0x2a2434,
+    mid: 0x5a463c,
+    hor: 0xc99358,
+    gndBounce: 0x7c5a44,
+    gnd: 0x4a372e,
+    gain: 1.04,
+    sigma: 0.042,
+    orbs: Object.freeze([
+      { pos: [0, 16, 4], radius: 4.5, color: 0xffcf78, intensity: 3.4 },
+      { pos: [-18, 5, 8], radius: 4.2, color: 0xffa64d, intensity: 2.4 },
+      { pos: [17, 6, 10], radius: 3.8, color: 0xffbf66, intensity: 2.1 },
+      { pos: [14, 10, -18], radius: 7.2, color: 0x9ad2ff, intensity: 1.85 },
+      { pos: [-10, 8, -16], radius: 6.5, color: 0xf0dec6, intensity: 0.95 },
+    ]),
+  }),
+});
+
+export const PMREM_PROFILE_KEYS = Object.freeze(['dawn', 'day', 'sunset', 'night', 'interior']);
 
 export const MOON_PHASES = Object.freeze([
   { id: 'full', label: '满月', offset: 0.0 },
@@ -95,9 +258,120 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   const disposables = [];
   const track = (x) => { disposables.push(x); return x; };
 
-  // 1. Lighting Rig
-  const keyLight = new THREE.DirectionalLight(0xfff5e0, 2.2);
-  keyLight.position.set(-16, 22, 14);
+  // 0. Zero-External-Asset Offline PMREM (IBL) Generator & 5-Profile Cache
+  const canBuildPMREM = !!(
+    renderer
+    && typeof renderer.render === 'function'
+    && typeof renderer.getRenderTarget === 'function'
+    && typeof renderer.setRenderTarget === 'function'
+    && typeof THREE.PMREMGenerator === 'function'
+  );
+  let pmremGenerator = null;
+  const pmremCache = new Map();
+  let activeEnvTexture = null;
+  if (canBuildPMREM) {
+    try {
+      pmremGenerator = new THREE.PMREMGenerator(renderer);
+    } catch (_) {
+      pmremGenerator = null;
+    }
+  }
+
+  function buildPMREMTarget(profileKey) {
+    if (!pmremGenerator) return null;
+    const profile = PMREM_PROFILES[profileKey] || PMREM_PROFILES.dawn;
+    const envScene = new THREE.Scene();
+    const tempDisposables = [];
+    try {
+      const domeGeo = new THREE.SphereGeometry(42, 24, 16);
+      const domeMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          uTop: { value: new THREE.Color(profile.top) },
+          uMid: { value: new THREE.Color(profile.mid) },
+          uHor: { value: new THREE.Color(profile.hor) },
+          uGndBounce: { value: new THREE.Color(profile.gndBounce) },
+          uGnd: { value: new THREE.Color(profile.gnd) },
+          uGain: { value: profile.gain },
+        },
+        vertexShader: /* glsl */ `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uTop;
+          uniform vec3 uMid;
+          uniform vec3 uHor;
+          uniform vec3 uGndBounce;
+          uniform vec3 uGnd;
+          uniform float uGain;
+          varying vec3 vDir;
+          void main() {
+            vec3 d = normalize(vDir);
+            float y = d.y;
+            vec3 upper = mix(uHor, uMid, smoothstep(0.0, 0.32, max(y, 0.0)));
+            upper = mix(upper, uTop, smoothstep(0.28, 0.88, max(y, 0.0)));
+            vec3 lower = mix(uHor, uGndBounce, smoothstep(0.0, 0.22, max(-y, 0.0)));
+            lower = mix(lower, uGnd, smoothstep(0.18, 0.82, max(-y, 0.0)));
+            vec3 col = mix(lower, upper, smoothstep(-0.04, 0.04, y));
+            float horRibbon = exp(-abs(y) * 14.0) * 0.14;
+            col += uHor * horRibbon;
+            gl_FragColor = vec4(col * uGain, 1.0);
+          }
+        `,
+      });
+      tempDisposables.push(domeGeo, domeMat);
+      envScene.add(new THREE.Mesh(domeGeo, domeMat));
+
+      const orbGeo = new THREE.SphereGeometry(1, 14, 10);
+      tempDisposables.push(orbGeo);
+      for (const orb of profile.orbs) {
+        const orbColor = new THREE.Color(orb.color).multiplyScalar(orb.intensity);
+        const orbMat = new THREE.MeshBasicMaterial({
+          color: orbColor,
+          toneMapped: false,
+          depthWrite: false,
+        });
+        tempDisposables.push(orbMat);
+        const mesh = new THREE.Mesh(orbGeo, orbMat);
+        mesh.position.set(orb.pos[0], orb.pos[1], orb.pos[2]);
+        mesh.scale.setScalar(orb.radius);
+        envScene.add(mesh);
+      }
+
+      return pmremGenerator.fromScene(envScene, profile.sigma, 0.1, 100);
+    } catch (_) {
+      return null;
+    } finally {
+      for (const d of tempDisposables) {
+        try { d.dispose(); } catch (_) {}
+      }
+    }
+  }
+
+  function ensurePMREMTarget(profileKey) {
+    const key = PMREM_PROFILES[profileKey] ? profileKey : 'dawn';
+    if (pmremCache.has(key)) return pmremCache.get(key);
+    const rt = buildPMREMTarget(key);
+    if (rt) pmremCache.set(key, rt);
+    return rt;
+  }
+
+  // Pre-warm all 5 lightweight PMREM targets on hardware WebGL for 0ms hitch-free switching;
+  // on software WebGL build lazily per-profile to keep initial boot fast.
+  if (pmremGenerator && !isSoftware) {
+    for (const key of PMREM_PROFILE_KEYS) {
+      ensurePMREMTarget(key);
+    }
+  }
+
+  // 1. Lighting Rig (Calibrated Warm Key vs Cornflower/Ice-Cyan Shadow Fill & Controlled Ground Bounce)
+  const keyLight = new THREE.DirectionalLight(0xffe9c8, 2.38);
+  keyLight.position.set(-18, 20, 14);
   if (!isSoftware) {
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -107,23 +381,27 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     keyLight.shadow.camera.bottom = -18;
     keyLight.shadow.bias = -0.0005;
   }
-  const hemiLight = new THREE.HemisphereLight(0xd8ecff, 0x9eaec6, 1.1);
-  const ambLight = new THREE.AmbientLight(0xcfe2f8, 0.58);
+  const hemiLight = new THREE.HemisphereLight(0x82a6d9, 0x8e7c94, 0.82);
+  const ambLight = new THREE.AmbientLight(0x82a6d9, pmremGenerator ? 0.26 : 0.44);
   const pulseLight = new THREE.PointLight(0x7dd3fc, 0, 28, 1.4);
   pulseLight.position.set(0, 6, 2);
   scene.add(keyLight, hemiLight, ambLight, pulseLight);
 
-  scene.fog = new THREE.FogExp2(0xdce8f6, 0.012);
+  scene.fog = new THREE.FogExp2(0xdfe6f2, 0.0135);
 
-  // 2. Gradient Sky Dome Shader
+  // 2. Gradient Sky Dome Shader (with Seamless Horizon Fog Band + Directional Mie Glow)
   const skyGeo = track(new THREE.SphereGeometry(115, 28, 18));
   const skyMat = track(new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uTop: { value: new THREE.Color(0x3b78d8) },
-      uMid: { value: new THREE.Color(0x9ac8f6) },
-      uHor: { value: new THREE.Color(0xf4ece6) },
+      uTop: { value: new THREE.Color(0x2a69d6) },
+      uMid: { value: new THREE.Color(0x8ec4f8) },
+      uHor: { value: new THREE.Color(0xf8e5da) },
+      uFogColor: { value: new THREE.Color(0xdfe6f2) },
+      uGlowDir: { value: new THREE.Vector3(-0.56, 0.24, -0.79).normalize() },
+      uFogBand: { value: 0.16 },
+      uGlowInt: { value: 0.72 },
       uFlash: { value: 0 },
     },
     vertexShader: /* glsl */ `
@@ -137,14 +415,35 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       uniform vec3 uTop;
       uniform vec3 uMid;
       uniform vec3 uHor;
+      uniform vec3 uFogColor;
+      uniform vec3 uGlowDir;
+      uniform float uFogBand;
+      uniform float uGlowInt;
       uniform float uFlash;
       varying vec3 vPos;
       void main() {
-        float h = clamp(vPos.y, 0.0, 1.0);
+        vec3 dir = normalize(vPos);
+        float h = clamp(dir.y, 0.0, 1.0);
         vec3 col = mix(uHor, uMid, smoothstep(0.0, 0.28, h));
-        col = mix(col, uTop, smoothstep(0.24, 0.82, h));
+        col = mix(col, uTop, smoothstep(0.24, 0.84, h));
+
+        // Soft atmospheric horizon scattering around sun / moon azimuth
+        float gCos = max(dot(dir, normalize(uGlowDir)), 0.0);
+        float mie = pow(gCos, 5.0) * 0.14 + pow(gCos, 24.0) * 0.12;
+        col += mix(uHor, vec3(1.0, 0.96, 0.88), 0.42) * mie * uGlowInt * (1.0 - h * 0.55);
+
+        // Seamless horizon mist veil fused with scene.fog (FogExp2)
+        float horH = max(dir.y, 0.0);
+        float bandH = mix(0.13, 0.42, clamp(uFogBand, 0.0, 1.0));
+        float fogVeil = exp(-horH / max(bandH, 0.04));
+        float belowMask = smoothstep(0.025, -0.045, dir.y);
+        float veilStrength = clamp(max(fogVeil * mix(0.78, 0.96, clamp(uFogBand, 0.0, 1.0)), belowMask), 0.0, 1.0);
+        col = mix(col, uFogColor, veilStrength);
+
         col += vec3(0.75, 0.85, 1.0) * uFlash * 0.7;
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   }));
@@ -243,7 +542,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   const leafCount = isSoftware ? 75 : 220;
   const leafGeo = track(new THREE.PlaneGeometry(0.42, 0.42));
   const leafMat = track(new THREE.MeshBasicMaterial({
-    map: worldTex.leafSprite('maple'),
+    map: worldTex && typeof worldTex.leafSprite === 'function' ? worldTex.leafSprite('maple') : null,
     transparent: true,
     opacity: 0.9,
     side: THREE.DoubleSide,
@@ -268,7 +567,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   // 7. Ground Drifting Mist Ribbons (for Fog & Storm!)
   const mistGroup = new THREE.Group();
   const mistMat = track(new THREE.SpriteMaterial({
-    map: worldTex.glowDisc(),
+    map: worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null,
     color: 0xcbd8ec,
     transparent: true,
     opacity: 0.0,
@@ -287,7 +586,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   // 8. Post-Processing Composer (Hardware Ultra Bloom vs Software direct)
   let composer = null;
   let bloomPass = null;
-  if (!isSoftware) {
+  if (!isSoftware && renderer && typeof renderer.getSize === 'function') {
     try {
       const sz = renderer.getSize(new THREE.Vector2());
       composer = new EffectComposer(renderer);
@@ -297,6 +596,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       composer.addPass(new OutputPass());
     } catch (_) {
       composer = null;
+      bloomPass = null;
     }
   }
 
@@ -319,19 +619,74 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     rainIntensity: 0,
     fogDensity: 0,
     windStrength: 0.22,
+    // Active PMREM IBL profile & smoothed intensity
+    envKey: 'dawn',
+    envIntensity: TIME_PRESETS.dawn.envInt,
   };
 
   const tmpTop = new THREE.Color();
   const tmpMid = new THREE.Color();
   const tmpHor = new THREE.Color();
   const tmpFog = new THREE.Color();
+  const tmpWeatherFog = new THREE.Color();
+  const tmpInteriorFog = new THREE.Color();
   const tmpSun = new THREE.Color();
   const tmpHS = new THREE.Color();
   const tmpHG = new THREE.Color();
+  const tmpInteriorHG = new THREE.Color(0x7d6254);
   const tmpAmb = new THREE.Color();
+  const tmpMistLight = new THREE.Color(0xf2f6ff);
+  const tmpGlowDir = new THREE.Vector3(-0.56, 0.24, -0.79).normalize();
+  const curSunPos = new THREE.Vector3(-18, 20, 14);
+  const tmpSunPos = new THREE.Vector3();
+
+  function resolveEnvKey(timeKey = state.timeKey, isInterior = state.isInterior) {
+    if (isInterior) return 'interior';
+    const tp = TIME_PRESETS[timeKey] || TIME_PRESETS.dawn;
+    return tp.envKey || 'dawn';
+  }
+
+  function computeTargetEnvIntensity(tp) {
+    if (state.isInterior) {
+      const baseInt = tp.interiorEnvInt ?? 0.66;
+      return Math.min(0.75, Math.max(0.55, baseInt));
+    }
+    const baseExt = tp.envInt ?? 0.84;
+    if (tp.envKey === 'night') {
+      // Preserve crisp 0.48 cold-blue rim highlights at night (brief lift on storm lightning)
+      return baseExt + state.lightningFlash * 0.22;
+    }
+    // Gentle weather-fog softening while keeping outdoor IBL strictly within 0.68–0.92
+    const fogSoften = tp.envKey === 'sunset' ? state.fogDensity * 0.08 : state.fogDensity * 0.14;
+    return Math.min(0.92, Math.max(0.68, baseExt - fogSoften)) + state.lightningFlash * 0.16;
+  }
+
+  function syncEnvironmentTexture(snapIntensity = false) {
+    const nextKey = resolveEnvKey(state.timeKey, state.isInterior);
+    const tp = TIME_PRESETS[state.timeKey] || TIME_PRESETS.dawn;
+    if (snapIntensity) {
+      state.envIntensity = computeTargetEnvIntensity(tp);
+      if (scene) scene.environmentIntensity = state.envIntensity;
+    }
+    if (nextKey === state.envKey && (activeEnvTexture || !pmremGenerator)) return;
+    state.envKey = nextKey;
+    if (!pmremGenerator || !scene) return;
+    const rt = ensurePMREMTarget(nextKey);
+    if (rt && rt.texture) {
+      activeEnvTexture = rt.texture;
+      scene.environment = rt.texture;
+      scene.environmentIntensity = state.envIntensity;
+    }
+  }
+
+  // Apply initial PMREM environment immediately on boot
+  syncEnvironmentTexture(true);
 
   function setTime(key) {
-    if (TIME_PRESETS[key]) state.timeKey = key;
+    if (TIME_PRESETS[key]) {
+      state.timeKey = key;
+      syncEnvironmentTexture(false);
+    }
   }
   function cycleMoon() {
     state.moonIdx = (state.moonIdx + 1) % MOON_PHASES.length;
@@ -346,7 +701,9 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   function configureForScene({ isInterior = false, defaultTime = 'dawn', defaultWeather = 'clear', leafType = 'maple', keepUserOverride = false } = {}) {
     state.isInterior = !!isInterior;
     state.leafType = leafType || 'maple';
-    leafMat.map = worldTex.leafSprite(state.leafType);
+    if (worldTex && typeof worldTex.leafSprite === 'function') {
+      leafMat.map = worldTex.leafSprite(state.leafType);
+    }
     leafMat.blending = (state.leafType === 'firefly' || state.leafType === 'ember' || state.leafType === 'crystal')
       ? THREE.AdditiveBlending
       : THREE.NormalBlending;
@@ -358,6 +715,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       if (TIME_PRESETS[defaultTime]) state.timeKey = defaultTime;
       if (WEATHER_MODES[defaultWeather]) state.weatherKey = defaultWeather;
     }
+    syncEnvironmentTexture(false);
   }
   function triggerPulse({ color = 0x7dd3fc, intensity = 5.5, x = 0, y = 4, z = 1 } = {}) {
     pulseLight.color.setHex(color);
@@ -395,32 +753,59 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     }
     state.lightningFlash = Math.max(0, state.lightningFlash - clampDt * 3.4);
 
-    // Sky & Fog interpolation
+    // PMREM IBL Texture Sync & Smooth Intensity Transition
+    syncEnvironmentTexture(false);
+    const targetEnvInt = computeTargetEnvIntensity(tp);
+    state.envIntensity += (targetEnvInt - state.envIntensity) * lerpK;
+    if (scene) {
+      scene.environmentIntensity = state.envIntensity;
+    }
+
+    // Sky & Fog interpolation (Seamless Horizon Band + Aerial Perspective)
     tmpTop.setHex(tp.skyTop); tmpMid.setHex(tp.skyMid); tmpHor.setHex(tp.skyHor);
     tmpFog.setHex(tp.fogCol);
-    if (state.fogDensity > 0.1) {
-      tmpFog.lerp(new THREE.Color(state.nightFactor > 0.5 ? 0x3b4968 : 0xdce4ee), state.fogDensity * 0.45);
+    if (state.fogDensity > 0.02) {
+      tmpWeatherFog.setHex(tp.fogTint ?? (state.nightFactor > 0.5 ? 0x32466e : 0xdce7f5));
+      tmpFog.lerp(tmpWeatherFog, state.fogDensity * 0.45);
+    }
+    if (state.isInterior) {
+      tmpInteriorFog.setHex(state.nightFactor > 0.5 ? 0x26283d : state.duskFactor > 0.5 ? 0x6f595f : 0x9aa9be);
+      tmpFog.lerp(tmpInteriorFog, 0.30);
     }
     skyMat.uniforms.uTop.value.lerp(tmpTop, lerpK);
     skyMat.uniforms.uMid.value.lerp(tmpMid, lerpK);
     skyMat.uniforms.uHor.value.lerp(tmpHor, lerpK);
     skyMat.uniforms.uFlash.value = state.lightningFlash;
+    const gDir = tp.skyGlowDir || [-0.56, 0.24, -0.79];
+    tmpGlowDir.set(gDir[0], gDir[1], gDir[2]).normalize();
+    skyMat.uniforms.uGlowDir.value.lerp(tmpGlowDir, lerpK).normalize();
+    skyMat.uniforms.uGlowInt.value += (((tp.skyGlowInt ?? 0.65) * (1 - state.fogDensity * 0.6)) - skyMat.uniforms.uGlowInt.value) * lerpK;
+    skyMat.uniforms.uFogBand.value += ((0.16 + state.fogDensity * 0.80) - skyMat.uniforms.uFogBand.value) * lerpK;
     skyDome.position.x = camX;
 
     scene.fog.color.lerp(tmpFog, lerpK);
-    const baseFog = state.isInterior ? 0.0085 : 0.011;
-    scene.fog.density = baseFog + state.fogDensity * (state.isInterior ? 0.018 : 0.036);
+    skyMat.uniforms.uFogColor.value.copy(scene.fog.color);
+    const baseFog = state.isInterior ? 0.0072 : 0.0135;
+    scene.fog.density = baseFog + state.fogDensity * (state.isInterior ? 0.015 : 0.038);
 
-    // Lights
+    // Lights (Calibrated Warm-Key vs Cornflower/Ice-Cyan Cool Fill & Controlled Ground Bounce)
+    const noPmremLift = activeEnvTexture ? 0.0 : 0.18;
     tmpSun.setHex(tp.sunCol); tmpHS.setHex(tp.hemiSky); tmpHG.setHex(tp.hemiGnd); tmpAmb.setHex(tp.ambCol);
+    if (state.isInterior) {
+      tmpHG.lerp(tmpInteriorHG, 0.45);
+    }
     keyLight.color.lerp(tmpSun, lerpK);
-    keyLight.intensity += ((tp.sunInt * (1 - state.fogDensity * 0.35) + state.lightningFlash * 3.8) - keyLight.intensity) * lerpK;
-    keyLight.position.set(tp.sunPos[0] + camX * 0.4, tp.sunPos[1], tp.sunPos[2]);
+    keyLight.intensity += ((tp.sunInt * (1 - state.fogDensity * 0.32) + state.lightningFlash * 3.8) - keyLight.intensity) * lerpK;
+    tmpSunPos.set(tp.sunPos[0], tp.sunPos[1], tp.sunPos[2]);
+    curSunPos.lerp(tmpSunPos, lerpK);
+    keyLight.position.set(curSunPos.x + camX * 0.4, curSunPos.y, curSunPos.z);
+    const interiorHemiLift = state.isInterior ? (0.05 + state.nightFactor * 0.11) : 0;
+    const interiorAmbLift = state.isInterior ? (0.08 + state.nightFactor * 0.10) : 0;
     hemiLight.color.lerp(tmpHS, lerpK);
     hemiLight.groundColor.lerp(tmpHG, lerpK);
-    hemiLight.intensity += ((tp.hemiInt + (state.isInterior ? 0.25 : 0)) - hemiLight.intensity) * lerpK;
+    hemiLight.intensity += ((tp.hemiInt + interiorHemiLift) - hemiLight.intensity) * lerpK;
     ambLight.color.lerp(tmpAmb, lerpK);
-    ambLight.intensity += ((tp.ambInt + (state.isInterior ? 0.25 : 0)) - ambLight.intensity) * lerpK;
+    ambLight.intensity += ((tp.ambInt + noPmremLift + interiorAmbLift) - ambLight.intensity) * lerpK;
 
     if (state.pulseIntensity > 0.01) {
       state.pulseIntensity = Math.max(0, state.pulseIntensity - clampDt * 3.0);
@@ -505,12 +890,12 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       leafInst.instanceMatrix.needsUpdate = true;
     }
 
-    // Ground Mist Ribbons
+    // Ground Mist Ribbons (Harmonized with FogExp2 Horizon Tint)
     const mistOp = (state.isInterior ? state.fogDensity * 0.14 : state.fogDensity * 0.36);
     mistGroup.visible = mistOp > 0.01;
     if (mistGroup.visible) {
       mistMat.opacity = mistOp;
-      mistMat.color.setHex(state.nightFactor > 0.5 ? 0x5c729c : 0xe2eaf6);
+      mistMat.color.copy(scene.fog.color).lerp(tmpMistLight, 0.24);
       for (const m of mistSprites) {
         m.sp.position.x = camX + (((m.baseX + elapsed * m.speed * (1 + state.windStrength) + 30) % 60) - 30);
       }
@@ -531,6 +916,8 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       windStrength: state.windStrength,
       lightningFlash: state.lightningFlash,
       moonPhase: mp.id,
+      envKey: state.envKey,
+      envIntensity: state.envIntensity,
     };
   }
 
@@ -541,13 +928,41 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
 
   function render() {
     if (composer) composer.render();
-    else renderer.render(scene, camera);
+    else if (renderer && typeof renderer.render === 'function') renderer.render(scene, camera);
+  }
+
+  function getEnvironmentInfo() {
+    return {
+      enabled: !!pmremGenerator,
+      activeKey: state.envKey,
+      intensity: state.envIntensity,
+      cachedKeys: Array.from(pmremCache.keys()),
+    };
   }
 
   function dispose() {
+    if (scene && activeEnvTexture && scene.environment === activeEnvTexture) {
+      scene.environment = null;
+    }
+    activeEnvTexture = null;
+    for (const rt of pmremCache.values()) {
+      try { rt.dispose(); } catch (_) {}
+    }
+    pmremCache.clear();
+    if (pmremGenerator) {
+      try { pmremGenerator.dispose(); } catch (_) {}
+      pmremGenerator = null;
+    }
     for (const d of disposables) { try { d.dispose(); } catch (_) {} }
     disposables.length = 0;
-    if (composer && composer.dispose) { try { composer.dispose(); } catch (_) {} }
+    if (bloomPass && typeof bloomPass.dispose === 'function') {
+      try { bloomPass.dispose(); } catch (_) {}
+      bloomPass = null;
+    }
+    if (composer && composer.dispose) {
+      try { composer.dispose(); } catch (_) {}
+      composer = null;
+    }
   }
 
   return {
@@ -558,6 +973,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     setAutoCycle,
     configureForScene,
     triggerPulse,
+    getEnvironmentInfo,
     update,
     resize,
     render,

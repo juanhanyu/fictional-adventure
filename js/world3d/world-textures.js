@@ -24,8 +24,9 @@ function mulberry32(seed) {
 export function createWorldTextureLibrary(THREE) {
   const created = [];
   const cache = Object.create(null);
+  let disposed = false;
 
-  function toTex(canvas, { repeat = true, srgb = true, rx = 1, ry = 1 } = {}) {
+  function toTex(canvas, { repeat = true, srgb = true, rx = 1, ry = 1, linearFilter = false } = {}) {
     const tex = new THREE.CanvasTexture(canvas);
     if (repeat) {
       tex.wrapS = THREE.RepeatWrapping;
@@ -37,6 +38,13 @@ export function createWorldTextureLibrary(THREE) {
     }
     if (srgb && 'SRGBColorSpace' in THREE) {
       tex.colorSpace = THREE.SRGBColorSpace;
+    } else if (!srgb && 'NoColorSpace' in THREE) {
+      tex.colorSpace = THREE.NoColorSpace;
+    }
+    if (linearFilter) {
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
     }
     tex.anisotropy = 4;
     tex.needsUpdate = true;
@@ -824,6 +832,818 @@ export function createWorldTextureLibrary(THREE) {
     });
   }
 
+  // =========================================================================
+  // 16. Paired PBR Relief Texture Suite: Bump / Sobel Normal / Roughness Maps
+  // =========================================================================
+  function resolveSourceCanvas(source) {
+    if (!source) return null;
+    const raw = source.isTexture && source.image ? source.image : source;
+    const w = raw.width || raw.naturalWidth || 0;
+    const h = raw.height || raw.naturalHeight || 0;
+    if (!w || !h) return null;
+    if (typeof raw.getContext === 'function') return raw;
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(raw, 0, 0, w, h);
+    return c;
+  }
+
+  /**
+   * Generate a seamless grayscale bump-map CanvasTexture from any source Canvas or Texture.
+   * Luminance is centered around mid-gray (128) and scaled by `strength` for crisp relief.
+   */
+  function createBumpFromCanvas(canvas, strength = 1.0, { repeat = true, rx = 1, ry = 1 } = {}) {
+    const src = resolveSourceCanvas(canvas);
+    if (!src) return null;
+    const w = src.width;
+    const h = src.height;
+    const sctx = src.getContext('2d', { willReadFrequently: true });
+    const srcData = sctx.getImageData(0, 0, w, h).data;
+
+    const out = makeCanvas(w, h);
+    const octx = out.getContext('2d');
+    const outImg = octx.createImageData(w, h);
+    const dst = outImg.data;
+
+    const n = w * h;
+    const lum = new Float32Array(n);
+    let sum = 0;
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      const l = srcData[p] * 0.299 + srcData[p + 1] * 0.587 + srcData[p + 2] * 0.114;
+      lum[i] = l;
+      sum += l;
+    }
+    const mean = n > 0 ? sum / n : 128;
+    const gain = Number.isFinite(strength) ? Math.max(0.05, Math.min(8.0, strength)) : 1.0;
+
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      const v = Math.max(0, Math.min(255, Math.round(128 + (lum[i] - mean) * gain)));
+      dst[p] = v;
+      dst[p + 1] = v;
+      dst[p + 2] = v;
+      dst[p + 3] = 255;
+    }
+    octx.putImageData(outImg, 0, 0);
+    return toTex(out, { repeat, srgb: false, rx, ry });
+  }
+
+  /**
+   * Generate a seamless periodic 3x3 Sobel tangent-space NormalMap from any source Canvas or Texture.
+   */
+  function createNormalFromCanvas(canvas, strength = 2.0, { repeat = true, rx = 1, ry = 1 } = {}) {
+    const src = resolveSourceCanvas(canvas);
+    if (!src) return null;
+    const w = src.width;
+    const h = src.height;
+    const sctx = src.getContext('2d', { willReadFrequently: true });
+    const srcData = sctx.getImageData(0, 0, w, h).data;
+
+    const n = w * h;
+    const heightField = new Float32Array(n);
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      heightField[i] = (srcData[p] * 0.299 + srcData[p + 1] * 0.587 + srcData[p + 2] * 0.114) / 255;
+    }
+
+    const out = makeCanvas(w, h);
+    const octx = out.getContext('2d');
+    const outImg = octx.createImageData(w, h);
+    const dst = outImg.data;
+    const s = Number.isFinite(strength) ? Math.max(0.1, Math.min(12.0, strength)) : 2.0;
+
+    for (let y = 0; y < h; y++) {
+      const ym = ((y - 1 + h) % h) * w;
+      const y0 = y * w;
+      const yp = ((y + 1) % h) * w;
+      for (let x = 0; x < w; x++) {
+        const xm = (x - 1 + w) % w;
+        const xp = (x + 1) % w;
+
+        const tl = heightField[ym + xm];
+        const t = heightField[ym + x];
+        const tr = heightField[ym + xp];
+        const l = heightField[y0 + xm];
+        const r = heightField[y0 + xp];
+        const bl = heightField[yp + xm];
+        const b = heightField[yp + x];
+        const br = heightField[yp + xp];
+
+        const dX = (tr + 2 * r + br) - (tl + 2 * l + bl);
+        const dY = (bl + 2 * b + br) - (tl + 2 * t + tr);
+        const nx = -dX * s;
+        const ny = dY * s;
+        const nz = 1.0;
+        const invLen = 1.0 / Math.hypot(nx, ny, nz);
+
+        const p = (y0 + x) * 4;
+        dst[p] = Math.max(0, Math.min(255, Math.round((nx * invLen * 0.5 + 0.5) * 255)));
+        dst[p + 1] = Math.max(0, Math.min(255, Math.round((ny * invLen * 0.5 + 0.5) * 255)));
+        dst[p + 2] = Math.max(0, Math.min(255, Math.round((nz * invLen * 0.5 + 0.5) * 255)));
+        dst[p + 3] = 255;
+      }
+    }
+    octx.putImageData(outImg, 0, 0);
+    return toTex(out, { repeat, srgb: false, rx, ry });
+  }
+
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.lineTo(x + w - rr, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+    ctx.lineTo(x + w, y + h - rr);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    ctx.lineTo(x + rr, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+    ctx.lineTo(x, y + rr);
+    ctx.quadraticCurveTo(x, y, x + rr, y);
+    ctx.closePath();
+  }
+
+  const PBR_SURFACE_KEYS = ['cobble', 'ashlar', 'walnut', 'marble', 'plaster', 'tapestry', 'iron'];
+
+  function buildPbrSurfaceCanvases(kind) {
+    const sz = 512;
+    const hc = makeCanvas(sz, sz);
+    const hctx = hc.getContext('2d');
+    const rc = makeCanvas(sz, sz);
+    const rctx = rc.getContext('2d');
+
+    if (kind === 'cobble') {
+      const rng = mulberry32(41017);
+      // Deep recessed mortar bed
+      hctx.fillStyle = '#141414';
+      hctx.fillRect(0, 0, sz, sz);
+      rctx.fillStyle = '#ebebe8';
+      rctx.fillRect(0, 0, sz, sz);
+
+      const rows = 10;
+      const cols = 7;
+      const rh = sz / rows;
+      const cw = sz / cols;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * cw * 0.5;
+        for (let k = -1; k <= cols; k++) {
+          const sx = k * cw + off + 3.5;
+          const sy = r * rh + 3.5;
+          const sw = cw - 7;
+          const sh = rh - 7;
+          const crown = 185 + Math.floor(rng() * 52);
+          const rim = Math.max(85, crown - 70);
+          const g = hctx.createRadialGradient(sx + sw * 0.48, sy + sh * 0.44, 4, sx + sw * 0.5, sy + sh * 0.5, Math.max(sw, sh) * 0.68);
+          g.addColorStop(0, `rgb(${crown},${crown},${crown})`);
+          g.addColorStop(0.76, `rgb(${Math.round((crown + rim) * 0.5)},${Math.round((crown + rim) * 0.5)},${Math.round((crown + rim) * 0.5)})`);
+          g.addColorStop(1, `rgb(${rim},${rim},${rim})`);
+          drawRoundedRectPath(hctx, sx, sy, sw, sh, 8);
+          hctx.fillStyle = g;
+          hctx.fill();
+
+          const rv = 88 + Math.floor(rng() * 82);
+          drawRoundedRectPath(rctx, sx, sy, sw, sh, 8);
+          rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+          rctx.fill();
+        }
+      }
+      // Fine stone mineral pitting & rain-sheen veins
+      for (let i = 0; i < 1400; i++) {
+        const px = rng() * sz, py = rng() * sz, pr = 1 + rng() * 2.2;
+        hctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.12)';
+        hctx.fillRect(px, py, pr, pr);
+      }
+      for (let i = 0; i < 5; i++) {
+        const px = rng() * sz, py = rng() * sz, pr = 42 + rng() * 64;
+        const pg = rctx.createRadialGradient(px, py, 4, px, py, pr);
+        pg.addColorStop(0, 'rgba(28,28,28,0.72)');
+        pg.addColorStop(1, 'rgba(150,150,150,0)');
+        rctx.fillStyle = pg;
+        rctx.beginPath(); rctx.arc(px, py, pr, 0, Math.PI * 2); rctx.fill();
+      }
+      return { heightCanvas: hc, roughCanvas: rc, bumpStrength: 1.15, normalStrength: 2.6 };
+    }
+
+    if (kind === 'ashlar') {
+      const rng = mulberry32(52029);
+      hctx.fillStyle = '#1e1e1e';
+      hctx.fillRect(0, 0, sz, sz);
+      rctx.fillStyle = '#e8e8e8';
+      rctx.fillRect(0, 0, sz, sz);
+
+      const rows = 8;
+      const cols = 4;
+      const rh = sz / rows;
+      const cw = sz / cols;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * cw * 0.5;
+        for (let k = -1; k <= cols; k++) {
+          const sx = k * cw + off + 3;
+          const sy = r * rh + 3;
+          const sw = cw - 6;
+          const sh = rh - 6;
+          const base = 172 + Math.floor((rng() - 0.5) * 44);
+          hctx.fillStyle = `rgb(${base},${base},${base})`;
+          hctx.fillRect(sx, sy, sw, sh);
+          // Chamfered carved stone bezel
+          hctx.strokeStyle = 'rgba(70,70,70,0.65)';
+          hctx.lineWidth = 3;
+          hctx.strokeRect(sx + 1.5, sy + 1.5, sw - 3, sh - 3);
+          // Subtle horizontal chisel tooling marks
+          for (let t = 0; t < 14; t++) {
+            const ty = sy + 4 + rng() * (sh - 8);
+            const tx = sx + 4 + rng() * (sw - 26);
+            hctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.09)';
+            hctx.fillRect(tx, ty, 12 + rng() * 18, 1.6);
+          }
+
+          const rv = 152 + Math.floor(rng() * 52);
+          rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+          rctx.fillRect(sx, sy, sw, sh);
+        }
+      }
+      for (let i = 0; i < 1200; i++) {
+        hctx.fillStyle = rng() > 0.45 ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.07)';
+        hctx.fillRect(rng() * sz, rng() * sz, 2 + rng() * 3, 2);
+      }
+      return { heightCanvas: hc, roughCanvas: rc, bumpStrength: 1.2, normalStrength: 2.3 };
+    }
+
+    if (kind === 'walnut') {
+      const rng = mulberry32(63031);
+      hctx.fillStyle = '#242424';
+      hctx.fillRect(0, 0, sz, sz);
+      rctx.fillStyle = '#d4d4d4';
+      rctx.fillRect(0, 0, sz, sz);
+
+      const planks = 8;
+      const ph = sz / planks;
+      for (let i = 0; i < planks; i++) {
+        const y0 = i * ph;
+        const baseH = 166 + Math.floor((rng() - 0.5) * 28);
+        const baseR = 88 + Math.floor(rng() * 34);
+        hctx.fillStyle = `rgb(${baseH},${baseH},${baseH})`;
+        hctx.fillRect(0, y0 + 2, sz, ph - 4);
+        rctx.fillStyle = `rgb(${baseR},${baseR},${baseR})`;
+        rctx.fillRect(0, y0 + 2, sz, ph - 4);
+
+        // Flowing walnut cathedral grain ribbons
+        const freq = 0.012 + rng() * 0.014;
+        const phase = rng() * Math.PI * 2;
+        for (let g = 0; g < 26; g++) {
+          const gy = y0 + 4 + (g / 26) * (ph - 8);
+          hctx.strokeStyle = g % 3 === 0 ? 'rgba(30,30,30,0.22)' : 'rgba(255,255,255,0.12)';
+          hctx.lineWidth = 1.1 + (g % 2) * 0.7;
+          hctx.beginPath();
+          for (let x = 0; x <= sz; x += 16) {
+            const wy = gy + Math.sin(x * freq + phase + g * 0.35) * 3.2;
+            if (x === 0) hctx.moveTo(x, wy); else hctx.lineTo(x, wy);
+          }
+          hctx.stroke();
+
+          if (g % 3 === 0) {
+            rctx.strokeStyle = 'rgba(185,185,185,0.28)';
+            rctx.lineWidth = 1.4;
+            rctx.beginPath();
+            for (let x = 0; x <= sz; x += 24) {
+              const wy = gy + Math.sin(x * freq + phase + g * 0.35) * 3.2;
+              if (x === 0) rctx.moveTo(x, wy); else rctx.lineTo(x, wy);
+            }
+            rctx.stroke();
+          }
+        }
+        // Staggered plank butt-joint
+        const jx = Math.floor(rng() * sz);
+        hctx.fillStyle = '#181818';
+        hctx.fillRect(jx, y0, 3, ph);
+        rctx.fillStyle = '#dcdcdc';
+        rctx.fillRect(jx, y0, 3, ph);
+      }
+      return { heightCanvas: hc, roughCanvas: rc, bumpStrength: 1.05, normalStrength: 1.9 };
+    }
+
+    if (kind === 'marble') {
+      const rng = mulberry32(74047);
+      // Honed snow-porcelain marble slabs with crystalline veins
+      hctx.fillStyle = '#d4d4d4';
+      hctx.fillRect(0, 0, sz, sz);
+      rctx.fillStyle = '#323232';
+      rctx.fillRect(0, 0, sz, sz);
+
+      // Subtle cloud mineral density variation
+      for (let i = 0; i < 22; i++) {
+        const cx = rng() * sz, cy = rng() * sz, cr = 50 + rng() * 110;
+        const mg = rctx.createRadialGradient(cx, cy, 4, cx, cy, cr);
+        mg.addColorStop(0, rng() > 0.5 ? 'rgba(72,72,72,0.35)' : 'rgba(22,22,22,0.35)');
+        mg.addColorStop(1, 'rgba(50,50,50,0)');
+        rctx.fillStyle = mg;
+        rctx.beginPath(); rctx.arc(cx, cy, cr, 0, Math.PI * 2); rctx.fill();
+      }
+
+      // Delicate meandering crystalline mineral veins
+      for (let v = 0; v < 14; v++) {
+        let vx = rng() * sz;
+        let vy = rng() * sz;
+        let ang = rng() * Math.PI * 2;
+        const steps = 42;
+        hctx.strokeStyle = 'rgba(135,135,135,0.36)';
+        hctx.lineWidth = 1.2 + rng() * 2.2;
+        rctx.strokeStyle = 'rgba(138,138,138,0.48)';
+        rctx.lineWidth = hctx.lineWidth + 1.0;
+        hctx.beginPath(); rctx.beginPath();
+        hctx.moveTo(vx, vy); rctx.moveTo(vx, vy);
+        for (let s = 0; s < steps; s++) {
+          ang += (rng() - 0.5) * 0.65;
+          vx += Math.cos(ang) * 14;
+          vy += Math.sin(ang) * 14;
+          hctx.lineTo(vx, vy);
+          rctx.lineTo(vx, vy);
+        }
+        hctx.stroke();
+        rctx.stroke();
+      }
+
+      // Hairline polished 2x2 slab joints
+      hctx.strokeStyle = '#525252';
+      hctx.lineWidth = 3;
+      rctx.strokeStyle = '#c4c4c4';
+      rctx.lineWidth = 3.5;
+      [0, sz * 0.5].forEach((pos) => {
+        hctx.beginPath(); hctx.moveTo(pos, 0); hctx.lineTo(pos, sz); hctx.stroke();
+        hctx.beginPath(); hctx.moveTo(0, pos); hctx.lineTo(sz, pos); hctx.stroke();
+        rctx.beginPath(); rctx.moveTo(pos, 0); rctx.lineTo(pos, sz); rctx.stroke();
+        rctx.beginPath(); rctx.moveTo(0, pos); rctx.lineTo(sz, pos); rctx.stroke();
+      });
+      return { heightCanvas: hc, roughCanvas: rc, bumpStrength: 0.9, normalStrength: 1.35 };
+    }
+
+    if (kind === 'plaster') {
+      const rng = mulberry32(85051);
+      hctx.fillStyle = '#848484';
+      hctx.fillRect(0, 0, sz, sz);
+      rctx.fillStyle = '#c8c8c8';
+      rctx.fillRect(0, 0, sz, sz);
+
+      // Sweeping hand-troweled stucco arcs (wrapped across borders for seamless tiling)
+      for (let i = 0; i < 68; i++) {
+        const cx = rng() * sz;
+        const cy = rng() * sz;
+        const rad = 36 + rng() * 68;
+        const a0 = rng() * Math.PI * 2;
+        const a1 = a0 + 0.8 + rng() * 1.4;
+        const bright = rng() > 0.5;
+        hctx.strokeStyle = bright ? 'rgba(225,225,225,0.18)' : 'rgba(42,42,42,0.16)';
+        hctx.lineWidth = 10 + rng() * 18;
+        hctx.lineCap = 'round';
+        rctx.strokeStyle = bright ? 'rgba(155,155,155,0.22)' : 'rgba(222,222,222,0.22)';
+        rctx.lineWidth = hctx.lineWidth;
+        rctx.lineCap = 'round';
+        for (const ox of [-sz, 0, sz]) {
+          for (const oy of [-sz, 0, sz]) {
+            if (cx + ox < -rad || cx + ox > sz + rad || cy + oy < -rad || cy + oy > sz + rad) continue;
+            hctx.beginPath(); hctx.arc(cx + ox, cy + oy, rad, a0, a1); hctx.stroke();
+            rctx.beginPath(); rctx.arc(cx + ox, cy + oy, rad, a0, a1); rctx.stroke();
+          }
+        }
+      }
+      // Fine sand mineral stipple
+      for (let i = 0; i < 3200; i++) {
+        const px = rng() * sz, py = rng() * sz;
+        hctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(20,20,20,0.12)';
+        hctx.fillRect(px, py, 2, 2);
+      }
+      return { heightCanvas: hc, roughCanvas: rc, bumpStrength: 1.0, normalStrength: 1.65 };
+    }
+
+    if (kind === 'tapestry') {
+      const rng = mulberry32(96061);
+      hctx.fillStyle = '#686868';
+      hctx.fillRect(0, 0, sz, sz);
+      rctx.fillStyle = '#dcdcdc';
+      rctx.fillRect(0, 0, sz, sz);
+
+      // Fine orthogonal warp & weft linen micro-weave
+      for (let y = 0; y < sz; y += 4) {
+        hctx.fillStyle = (y % 8 === 0) ? 'rgba(210,210,210,0.18)' : 'rgba(30,30,30,0.16)';
+        hctx.fillRect(0, y, sz, 2);
+      }
+      for (let x = 0; x < sz; x += 4) {
+        hctx.fillStyle = (x % 8 === 0) ? 'rgba(210,210,210,0.16)' : 'rgba(30,30,30,0.14)';
+        hctx.fillRect(x, 0, 2, sz);
+      }
+
+      // Raised silk brocade damask medallions (higher bump, sleeker silk roughness)
+      const step = 128;
+      for (let gy = 0; gy <= sz; gy += step) {
+        for (let gx = 0; gx <= sz; gx += step) {
+          const pts = [[gx, gy], [gx + step * 0.5, gy + step * 0.5]];
+          for (const [cx, cy] of pts) {
+            // Outer diamond lattice
+            hctx.strokeStyle = 'rgba(235,235,235,0.58)';
+            hctx.lineWidth = 4;
+            rctx.strokeStyle = 'rgba(130,130,130,0.65)';
+            rctx.lineWidth = 5;
+            for (const c2d of [hctx, rctx]) {
+              c2d.beginPath();
+              c2d.moveTo(cx, cy - 42);
+              c2d.quadraticCurveTo(cx + 18, cy - 18, cx + 42, cy);
+              c2d.quadraticCurveTo(cx + 18, cy + 18, cx, cy + 42);
+              c2d.quadraticCurveTo(cx - 18, cy + 18, cx - 42, cy);
+              c2d.quadraticCurveTo(cx - 18, cy - 18, cx, cy - 42);
+              c2d.closePath();
+              c2d.stroke();
+            }
+            // Inner raised quatrefoil medallion
+            hctx.fillStyle = 'rgba(245,245,245,0.62)';
+            rctx.fillStyle = 'rgba(122,122,122,0.7)';
+            for (let p = 0; p < 4; p++) {
+              const a = (p / 4) * Math.PI * 2;
+              const px = cx + Math.cos(a) * 14;
+              const py = cy + Math.sin(a) * 14;
+              hctx.beginPath(); hctx.ellipse(px, py, 10, 6, a, 0, Math.PI * 2); hctx.fill();
+              rctx.beginPath(); rctx.ellipse(px, py, 10, 6, a, 0, Math.PI * 2); rctx.fill();
+            }
+          }
+        }
+      }
+      // Subtle thread irregularity
+      for (let i = 0; i < 800; i++) {
+        hctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+        hctx.fillRect(rng() * sz, rng() * sz, 6, 1.5);
+      }
+      return { heightCanvas: hc, roughCanvas: rc, bumpStrength: 1.25, normalStrength: 2.1 };
+    }
+
+    // Default / 'iron': Brushed & Hand-Forged Wrought Iron
+    const rng = mulberry32(107071);
+    hctx.fillStyle = '#929292';
+    hctx.fillRect(0, 0, sz, sz);
+    rctx.fillStyle = '#686868';
+    rctx.fillRect(0, 0, sz, sz);
+
+    // Directional fine brushed wire-drawn streaks
+    for (let y = 0; y < sz; y += 2) {
+      const bright = rng() > 0.48;
+      hctx.fillStyle = bright ? `rgba(235,235,235,${0.06 + rng() * 0.14})` : `rgba(25,25,25,${0.06 + rng() * 0.14})`;
+      hctx.fillRect(0, y, sz, 1.4);
+      rctx.fillStyle = bright ? `rgba(70,70,70,${0.12 + rng() * 0.2})` : `rgba(175,175,175,${0.1 + rng() * 0.18})`;
+      rctx.fillRect(0, y, sz, 1.6);
+    }
+    // Hand-forged shallow hammer planishing dimples + dark oxide pits
+    for (let i = 0; i < 95; i++) {
+      const dx = rng() * sz, dy = rng() * sz, dr = 10 + rng() * 20;
+      const dg = hctx.createRadialGradient(dx, dy, 1, dx, dy, dr);
+      dg.addColorStop(0, 'rgba(38,38,38,0.42)');
+      dg.addColorStop(0.75, 'rgba(130,130,130,0.12)');
+      dg.addColorStop(1, 'rgba(215,215,215,0)');
+      hctx.fillStyle = dg;
+      hctx.beginPath(); hctx.arc(dx, dy, dr, 0, Math.PI * 2); hctx.fill();
+
+      const rg = rctx.createRadialGradient(dx, dy, 1, dx, dy, dr);
+      rg.addColorStop(0, 'rgba(198,198,198,0.48)');
+      rg.addColorStop(1, 'rgba(100,100,100,0)');
+      rctx.fillStyle = rg;
+      rctx.beginPath(); rctx.arc(dx, dy, dr, 0, Math.PI * 2); rctx.fill();
+    }
+    return { heightCanvas: hc, roughCanvas: rc, bumpStrength: 1.15, normalStrength: 2.0 };
+  }
+
+  const pbrEntryCache = Object.create(null);
+
+  function ensurePbrEntry(kind) {
+    const key = PBR_SURFACE_KEYS.includes(kind) ? kind : 'ashlar';
+    if (!pbrEntryCache[key]) {
+      const { heightCanvas, roughCanvas, bumpStrength, normalStrength } = buildPbrSurfaceCanvases(key);
+      pbrEntryCache[key] = {
+        bump: createBumpFromCanvas(heightCanvas, bumpStrength),
+        roughness: toTex(roughCanvas, { repeat: true, srgb: false }),
+        normal: null,
+        _heightCanvas: heightCanvas,
+        _normalStrength: normalStrength,
+      };
+    }
+    return pbrEntryCache[key];
+  }
+
+  function ensurePbrNormal(kind) {
+    const entry = ensurePbrEntry(kind);
+    if (!entry.normal) {
+      entry.normal = createNormalFromCanvas(entry._heightCanvas, entry._normalStrength);
+      entry._heightCanvas = null;
+    }
+    return entry.normal;
+  }
+
+  // Lazy enumerable property caches mounted directly as worldTex.bumps / .roughness / .normals
+  const bumps = {};
+  const roughness = {};
+  const normals = {};
+  for (const key of PBR_SURFACE_KEYS) {
+    Object.defineProperty(bumps, key, {
+      enumerable: true,
+      configurable: true,
+      get() { return ensurePbrEntry(key).bump; },
+    });
+    Object.defineProperty(roughness, key, {
+      enumerable: true,
+      configurable: true,
+      get() { return ensurePbrEntry(key).roughness; },
+    });
+    Object.defineProperty(normals, key, {
+      enumerable: true,
+      configurable: true,
+      get() { return ensurePbrNormal(key); },
+    });
+  }
+
+  function pbrMaps(kind = 'ashlar') {
+    const entry = ensurePbrEntry(kind);
+    return {
+      bumpMap: entry.bump,
+      normalMap: ensurePbrNormal(kind),
+      roughnessMap: entry.roughness,
+    };
+  }
+
+  // =========================================================================
+  // 17. Safe Panoramic Backdrop Loader with Painterly Procedural Fallback
+  // =========================================================================
+  const backdropCache = Object.create(null);
+
+  function inferBackdropFallbackType(url, fallbackType) {
+    if (fallbackType) return String(fallbackType).toLowerCase();
+    const u = String(url || '').toLowerCase();
+    if (/snow|north|hulan|frost|glacier|ice|winter|alpine|peak|mountain/.test(u)) return 'alpine';
+    if (/beach|ocean|sea|coast|harbor|port|bay/.test(u)) return 'ocean';
+    if (/forest|wood|grove|meadow|hunt|hill|path|trail/.test(u)) return 'forest';
+    if (/night|grave|ruin|star|moon|cellar|crypt|storm/.test(u)) return 'night';
+    if (/dusk|sunset|autumn|balcony|terrace|corridor/.test(u)) return 'dusk';
+    if (/academy|capital|bell|clock|cathedral|chapel|town|plaza|city|guild/.test(u)) return 'academy';
+    if (/manor|garden|courtyard|estate|parlor|salon/.test(u)) return 'manor';
+    return 'alpine';
+  }
+
+  function buildProceduralBackdropCanvas(type = 'alpine') {
+    const w = 1024;
+    const h = 512;
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    const t = String(type || 'alpine').toLowerCase();
+    const seed = t.split('').reduce((acc, ch) => acc * 37 + ch.charCodeAt(0), 193);
+    const rng = mulberry32(seed);
+
+    const presets = {
+      alpine: {
+        sky: ['#4b79b8', '#8db8e6', '#d8ecfc', '#f4f9ff'],
+        cloud: 'rgba(255,255,255,0.45)',
+        layers: ['#7e9ec9', '#577aa8', '#33527c'],
+        snowCap: 'rgba(244,250,255,0.68)',
+        mist: 'rgba(222,238,255,0.72)',
+        spires: false,
+        water: false,
+        stars: false,
+      },
+      academy: {
+        sky: ['#3760a8', '#73a1de', '#cfe2fa', '#f3e9d8'],
+        cloud: 'rgba(255,248,236,0.42)',
+        layers: ['#6c86b5', '#4c6291', '#2d3f66'],
+        snowCap: null,
+        mist: 'rgba(224,234,250,0.68)',
+        spires: true,
+        water: false,
+        stars: false,
+      },
+      manor: {
+        sky: ['#4d7ec2', '#95bde8', '#dcecfb', '#f9edd6'],
+        cloud: 'rgba(255,250,242,0.48)',
+        layers: ['#7c96b8', '#56757a', '#35544d'],
+        snowCap: null,
+        mist: 'rgba(236,244,252,0.68)',
+        spires: true,
+        water: false,
+        stars: false,
+      },
+      forest: {
+        sky: ['#4b7bb4', '#8fbce0', '#d4ebd8', '#eff8ee'],
+        cloud: 'rgba(255,255,248,0.42)',
+        layers: ['#6a8f9a', '#466e64', '#294c3d'],
+        snowCap: null,
+        mist: 'rgba(218,238,228,0.72)',
+        spires: false,
+        water: false,
+        stars: false,
+      },
+      ocean: {
+        sky: ['#2f68b8', '#72b0e6', '#c8e7fb', '#eef6ff'],
+        cloud: 'rgba(255,255,255,0.52)',
+        layers: ['#6d95c4', '#4d76a8', '#2a568f'],
+        snowCap: null,
+        mist: 'rgba(214,238,255,0.6)',
+        spires: false,
+        water: true,
+        stars: false,
+      },
+      night: {
+        sky: ['#091229', '#14244d', '#243c73', '#3b588e'],
+        cloud: 'rgba(164,196,240,0.16)',
+        layers: ['#263a68', '#1a2a50', '#101b36'],
+        snowCap: 'rgba(186,216,255,0.22)',
+        mist: 'rgba(62,92,148,0.55)',
+        spires: true,
+        water: false,
+        stars: true,
+      },
+      dusk: {
+        sky: ['#2e3a78', '#7b5b96', '#e0967e', '#fde0a6'],
+        cloud: 'rgba(255,214,172,0.42)',
+        layers: ['#6b567e', '#4c3c61', '#2f2544'],
+        snowCap: null,
+        mist: 'rgba(248,200,164,0.58)',
+        spires: true,
+        water: false,
+        stars: false,
+      },
+    };
+    const pal = presets[t] || presets.alpine;
+
+    // 1. Atmospheric multi-stop sky gradient
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+    skyGrad.addColorStop(0.0, pal.sky[0]);
+    skyGrad.addColorStop(0.38, pal.sky[1]);
+    skyGrad.addColorStop(0.72, pal.sky[2]);
+    skyGrad.addColorStop(1.0, pal.sky[3]);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Optional starfield for twilight / night vistas
+    if (pal.stars) {
+      for (let i = 0; i < 140; i++) {
+        const sx = rng() * w;
+        const sy = rng() * h * 0.56;
+        const sr = 0.6 + rng() * 1.5;
+        ctx.fillStyle = `rgba(235,245,255,${0.25 + rng() * 0.7})`;
+        ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // 2. Soft painterly drifting cloud banks
+    for (let i = 0; i < 16; i++) {
+      const cx = rng() * w;
+      const cy = 55 + rng() * (h * 0.42);
+      const rx = 70 + rng() * 140;
+      const ry = 18 + rng() * 34;
+      const cg = ctx.createRadialGradient(cx, cy - ry * 0.2, 6, cx, cy, rx);
+      cg.addColorStop(0, pal.cloud);
+      cg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / rx);
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. Three aerial-perspective ridge / horizon silhouette bands
+    pal.layers.forEach((col, li) => {
+      const baseH = h * (0.56 + li * 0.11);
+      const amp = (48 - li * 10) * (pal.water && li === 2 ? 0.18 : 1.0);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      const pts = [];
+      const steps = 48;
+      for (let i = 0; i <= steps; i++) {
+        const px = (i / steps) * w;
+        const n1 = Math.sin(i * 0.42 + li * 2.1 + seed * 0.1) * amp;
+        const n2 = Math.cos(i * 1.05 + li * 3.4) * (amp * 0.42);
+        const n3 = Math.sin(i * 2.3 + li) * (amp * 0.16);
+        const py = baseH - Math.abs(n1 + n2) * 0.78 + n3;
+        pts.push([px, py]);
+        ctx.lineTo(px, py);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Snow-rimmed alpine ridges
+      if (pal.snowCap && li < 2) {
+        ctx.strokeStyle = pal.snowCap;
+        ctx.lineWidth = 4 - li;
+        ctx.beginPath();
+        pts.forEach(([px, py], idx) => {
+          if (idx === 0) ctx.moveTo(px, py + 2);
+          else ctx.lineTo(px, py + 2);
+        });
+        ctx.stroke();
+      }
+
+      // Distant Gothic cathedral spires / chateau silhouettes on mid ridge
+      if (pal.spires && li === 1) {
+        ctx.fillStyle = col;
+        for (let s = 0; s < 7; s++) {
+          const sx = w * (0.12 + s * 0.125) + (rng() - 0.5) * 32;
+          const sy = baseH - 18 - rng() * 24;
+          const tw = 10 + rng() * 14;
+          const th = 36 + rng() * 54;
+          ctx.fillRect(sx - tw * 0.5, sy - th * 0.45, tw, th);
+          ctx.beginPath();
+          ctx.moveTo(sx - tw * 0.62, sy - th * 0.45);
+          ctx.lineTo(sx, sy - th * 0.92);
+          ctx.lineTo(sx + tw * 0.62, sy - th * 0.45);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    });
+
+    // Optional glistening ocean horizon band
+    if (pal.water) {
+      const wg = ctx.createLinearGradient(0, h * 0.74, 0, h);
+      wg.addColorStop(0, '#3e77b8');
+      wg.addColorStop(0.5, '#255592');
+      wg.addColorStop(1, '#163868');
+      ctx.fillStyle = wg;
+      ctx.fillRect(0, h * 0.74, w, h * 0.26);
+      for (let i = 0; i < 90; i++) {
+        const sx = rng() * w;
+        const sy = h * 0.75 + rng() * (h * 0.22);
+        ctx.fillStyle = `rgba(230,246,255,${0.12 + rng() * 0.28})`;
+        ctx.fillRect(sx, sy, 14 + rng() * 38, 1.8);
+      }
+    }
+
+    // 4. Lower atmospheric horizon mist veil for seamless blending into scene fog
+    const mg = ctx.createLinearGradient(0, h * 0.68, 0, h);
+    mg.addColorStop(0, 'rgba(255,255,255,0)');
+    mg.addColorStop(1, pal.mist);
+    ctx.fillStyle = mg;
+    ctx.fillRect(0, h * 0.68, w, h * 0.32);
+
+    return c;
+  }
+
+  /**
+   * Safely load a panoramic backdrop WebP (e.g. `assets/world3d/backdrops/<id>_far.webp`)
+   * with SRGBColorSpace, linear filtering, and duplicate-load cache.
+   * Immediately returns a procedural painted horizon texture and upgrades seamlessly on load;
+   * silently retains the procedural fallback if missing/offline (never throws).
+   */
+  function loadBackdropTexture(url, fallbackType) {
+    let resolvedUrl = '';
+    if (typeof url === 'string' && url.trim().length > 0) {
+      const trimmed = url.trim();
+      if (!trimmed.includes('/') && !trimmed.includes('.')) {
+        resolvedUrl = `assets/world3d/backdrops/${trimmed}_far.webp`;
+      } else {
+        resolvedUrl = trimmed;
+      }
+    }
+    const resolvedType = inferBackdropFallbackType(resolvedUrl, fallbackType);
+    const cacheKey = resolvedUrl ? `url::${resolvedUrl}` : `fallback::${resolvedType}`;
+    if (cacheKey in backdropCache) {
+      return backdropCache[cacheKey];
+    }
+
+    const fallbackCanvas = buildProceduralBackdropCanvas(resolvedType);
+    const tex = toTex(fallbackCanvas, {
+      repeat: false,
+      srgb: true,
+      linearFilter: true,
+    });
+    tex.userData = {
+      url: resolvedUrl,
+      fallbackType: resolvedType,
+      isFallback: true,
+      loaded: false,
+    };
+    backdropCache[cacheKey] = tex;
+
+    if (resolvedUrl && typeof Image !== 'undefined') {
+      try {
+        const img = new Image();
+        if (/^https?:\/\//i.test(resolvedUrl)) {
+          img.crossOrigin = 'anonymous';
+        }
+        img.onload = () => {
+          if (disposed) return;
+          if ((img.naturalWidth || img.width) > 0 && (img.naturalHeight || img.height) > 0) {
+            tex.image = img;
+            tex.userData.isFallback = false;
+            tex.userData.loaded = true;
+            tex.needsUpdate = true;
+          }
+        };
+        img.onerror = () => {
+          // Silent graceful fallback to procedural horizon canvas
+          tex.userData.isFallback = true;
+          tex.userData.loaded = false;
+        };
+        img.src = resolvedUrl;
+      } catch (_) {
+        // Never throw in restricted/offline contexts
+      }
+    }
+
+    return tex;
+  }
+
   return {
     wetCobble,
     woodPlanks,
@@ -842,11 +1662,22 @@ export function createWorldTextureLibrary(THREE) {
     portraitCanvas,
     glowDisc,
     slateRoof,
+    createBumpFromCanvas,
+    createNormalFromCanvas,
+    pbrMaps,
+    bumps,
+    roughness,
+    normals,
+    loadBackdropTexture,
     dispose() {
+      disposed = true;
       for (const t of created) {
         try { t.dispose(); } catch (_) {}
       }
       created.length = 0;
+      for (const k of Object.keys(cache)) delete cache[k];
+      for (const k of Object.keys(pbrEntryCache)) delete pbrEntryCache[k];
+      for (const k of Object.keys(backdropCache)) delete backdropCache[k];
     },
   };
 }

@@ -410,7 +410,431 @@ function createBellflowerSharedGeos(THREE, tracker) {
   const stemBellsGeo = tracker.geo(mergePlacedGeos(THREE, bellGeo, bellMatrices));
   const stemStamensGeo = tracker.geo(mergePlacedGeos(THREE, stamenGeo, stamenMatrices));
 
-  return { bellGeo, leafGeo, stemGeo, bellAnchors, stamenGeo, stemBellsGeo, stemStamensGeo };
+  // 6. Taller slender inner sheathing leaf for richer 2-tier Arctic Bellflower rosettes
+  const innerLeafGeo = tracker.geo(new THREE.PlaneGeometry(0.16, 1.06, 3, 7));
+  const ilPos = innerLeafGeo.attributes.position;
+  for (let i = 0; i < ilPos.count; i++) {
+    const x = ilPos.getX(i);
+    const y = ilPos.getY(i);
+    const t = Math.max(0, Math.min(1, (y + 0.53) / 1.06));
+    const widthProfile = Math.sin(Math.pow(t, 0.78) * Math.PI);
+    const nx = x * widthProfile * 1.05;
+    const archZ = Math.pow(t, 2.05) * 0.28 + Math.abs(nx) * 0.16;
+    const ny = t * 1.02 - Math.pow(t, 3.0) * 0.1;
+    ilPos.setXYZ(i, nx, ny, archZ);
+  }
+  innerLeafGeo.computeVertexNormals();
+
+  return { bellGeo, leafGeo, innerLeafGeo, stemGeo, bellAnchors, stamenGeo, stemBellsGeo, stemStamensGeo };
+}
+
+/* ============================================================================
+ * High-Craft Botanical & Kew-Victorian Architectural Geometry Builders
+ * (Zero cones / polyhedral spheres for plants; true beveled masonry & wrought iron)
+ * ============================================================================ */
+function mergeGeosArray(THREE, items) {
+  let totalVerts = 0;
+  const normalized = [];
+  for (let idx = 0; idx < items.length; idx++) {
+    const it = items[idx];
+    const geo = it.geo || it;
+    const mat = it.matrix || null;
+    if (!geo || !geo.attributes || !geo.attributes.position) continue;
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    normalized.push({ geo, mat });
+    totalVerts += geo.attributes.position.count;
+  }
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const indices = [];
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const nMat = new THREE.Matrix3();
+  let vOff = 0;
+
+  for (let k = 0; k < normalized.length; k++) {
+    const { geo, mat } = normalized[k];
+    const pos = geo.attributes.position;
+    const norm = geo.attributes.normal;
+    const idxAttr = geo.index;
+    if (mat) nMat.getNormalMatrix(mat);
+
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      if (mat) v.applyMatrix4(mat);
+      positions[(vOff + i) * 3] = Number.isFinite(v.x) ? v.x : 0;
+      positions[(vOff + i) * 3 + 1] = Number.isFinite(v.y) ? v.y : 0;
+      positions[(vOff + i) * 3 + 2] = Number.isFinite(v.z) ? v.z : 0;
+
+      if (norm) {
+        n.fromBufferAttribute(norm, i);
+        if (mat) n.applyMatrix3(nMat);
+        if (n.lengthSq() > 1e-8) n.normalize();
+        else n.set(0, 1, 0);
+      } else {
+        n.set(0, 1, 0);
+      }
+      normals[(vOff + i) * 3] = n.x;
+      normals[(vOff + i) * 3 + 1] = n.y;
+      normals[(vOff + i) * 3 + 2] = n.z;
+    }
+
+    if (idxAttr) {
+      for (let j = 0; j < idxAttr.count; j++) indices.push(idxAttr.getX(j) + vOff);
+    } else {
+      for (let j = 0; j < pos.count; j++) indices.push(j + vOff);
+    }
+    vOff += pos.count;
+  }
+
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  out.setIndex(indices);
+  return out;
+}
+
+function createBeveledBoxGeo(THREE, tracker, w, h, d, bevel = 0.045) {
+  const b = Math.min(bevel, Math.min(w, h, d) * 0.28);
+  const iw = Math.max(0.04, w - b * 2);
+  const ih = Math.max(0.04, h - b * 2);
+  const id = Math.max(0.04, d - b * 2);
+  const shape = new THREE.Shape();
+  shape.moveTo(-iw * 0.5, -ih * 0.5);
+  shape.lineTo(iw * 0.5, -ih * 0.5);
+  shape.lineTo(iw * 0.5, ih * 0.5);
+  shape.lineTo(-iw * 0.5, ih * 0.5);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: id,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
+    curveSegments: 4,
+  });
+  geo.center();
+  geo.computeVertexNormals();
+  return tracker.geo(geo);
+}
+
+function createVictorianFinialGeo(THREE, tracker) {
+  const pts = [
+    new THREE.Vector2(0.11, 0.0),
+    new THREE.Vector2(0.125, 0.04),
+    new THREE.Vector2(0.068, 0.11),
+    new THREE.Vector2(0.115, 0.19),
+    new THREE.Vector2(0.095, 0.28),
+    new THREE.Vector2(0.044, 0.36),
+    new THREE.Vector2(0.072, 0.44),
+    new THREE.Vector2(0.052, 0.52),
+    new THREE.Vector2(0.022, 0.68),
+    new THREE.Vector2(0.005, 0.82),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 12);
+  geo.computeVertexNormals();
+  return tracker.geo(geo);
+}
+
+function createVictorianBellShadeGeo(THREE, tracker, radius = 0.46, height = 0.36) {
+  const pts = [
+    new THREE.Vector2(0.04, height),
+    new THREE.Vector2(0.11, height * 0.92),
+    new THREE.Vector2(0.18, height * 0.72),
+    new THREE.Vector2(0.32, height * 0.42),
+    new THREE.Vector2(radius * 0.92, height * 0.14),
+    new THREE.Vector2(radius, 0.0),
+    new THREE.Vector2(radius * 0.96, -0.02),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 16);
+  geo.computeVertexNormals();
+  return tracker.geo(geo);
+}
+
+function createMediciUrnGeo(THREE, tracker) {
+  const pts = [
+    new THREE.Vector2(0.24, 0.0),
+    new THREE.Vector2(0.25, 0.05),
+    new THREE.Vector2(0.17, 0.11),
+    new THREE.Vector2(0.11, 0.21),
+    new THREE.Vector2(0.14, 0.29),
+    new THREE.Vector2(0.28, 0.40),
+    new THREE.Vector2(0.31, 0.54),
+    new THREE.Vector2(0.29, 0.65),
+    new THREE.Vector2(0.37, 0.72),
+    new THREE.Vector2(0.35, 0.77),
+    new THREE.Vector2(0.28, 0.74),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 18);
+  geo.computeVertexNormals();
+  return tracker.geo(geo);
+}
+
+function createVictorianScrollBracketGeo(THREE, tracker) {
+  // Forged cast-iron spandrel bracket lying in the YZ plane: origin at column capital corner,
+  // sweeping upward (+Y) and outward (+Z) with twin C/S volute coils & filigree ring!
+  const parts = [];
+  const tempGeos = [];
+  const pushPart = (g, mat = null) => {
+    tempGeos.push(g);
+    parts.push({ geo: g, matrix: mat });
+  };
+
+  // 1. Primary concave diagonal arch strut
+  const chordCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(0, 0.0, 0.02),
+    new THREE.Vector3(0, 0.78, 0.42),
+    new THREE.Vector3(0, 1.38, 1.42)
+  );
+  pushPart(new THREE.TubeGeometry(chordCurve, 16, 0.042, 6, false));
+
+  // 2. Vertical wall rail & top beam rail framing the spandrel triangle
+  const vRail = new THREE.LineCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1.4, 0));
+  const hRail = new THREE.LineCurve3(new THREE.Vector3(0, 1.4, 0), new THREE.Vector3(0, 1.4, 1.42));
+  pushPart(new THREE.TubeGeometry(vRail, 6, 0.032, 6, false));
+  pushPart(new THREE.TubeGeometry(hRail, 6, 0.032, 6, false));
+
+  // 3. Large ornate Victorian S-scroll volute filling the spandrel heart
+  const sScroll = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.24, 0.06),
+    new THREE.Vector3(0, 0.56, 0.24),
+    new THREE.Vector3(0, 0.94, 0.22),
+    new THREE.Vector3(0, 1.18, 0.52),
+    new THREE.Vector3(0, 1.14, 0.88),
+    new THREE.Vector3(0, 0.94, 0.94),
+    new THREE.Vector3(0, 0.86, 0.72),
+    new THREE.Vector3(0, 1.00, 0.64),
+  ]);
+  pushPart(new THREE.TubeGeometry(sScroll, 22, 0.026, 6, false));
+
+  // 4. Tight inner lower C-volute spiral
+  const cScroll = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.76, 0.08),
+    new THREE.Vector3(0, 1.06, 0.14),
+    new THREE.Vector3(0, 1.28, 0.34),
+    new THREE.Vector3(0, 1.24, 0.54),
+    new THREE.Vector3(0, 1.08, 0.44),
+  ]);
+  pushPart(new THREE.TubeGeometry(cScroll, 14, 0.022, 5, false));
+
+  // 5. Outer upper C-scroll near beam shoulder
+  const uScroll = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 1.32, 0.78),
+    new THREE.Vector3(0, 1.35, 1.12),
+    new THREE.Vector3(0, 1.22, 1.24),
+    new THREE.Vector3(0, 1.14, 1.08),
+  ]);
+  pushPart(new THREE.TubeGeometry(uScroll, 10, 0.02, 5, false));
+
+  // 6. Central wrought-iron filigree medallion ring
+  const ringGeo = new THREE.TorusGeometry(0.18, 0.024, 6, 16);
+  const ringM = new THREE.Matrix4().makeRotationY(Math.PI * 0.5);
+  ringM.setPosition(0, 0.98, 0.46);
+  pushPart(ringGeo, ringM);
+
+  const merged = mergeGeosArray(THREE, parts);
+  tempGeos.forEach((g) => g.dispose());
+  return tracker.geo(merged);
+}
+
+function createCurvedIvyLeafGeo(THREE, tracker) {
+  // Sculpted 3-lobed curved ivy leaf blade with midrib crease and arching tip
+  const g = new THREE.PlaneGeometry(0.22, 0.26, 4, 4);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i); // -0.11..0.11
+    const y = pos.getY(i); // -0.13..0.13
+    const t = Math.max(0, Math.min(1, (y + 0.13) / 0.26));
+    const lobe = 0.72 + 0.36 * Math.sin(t * Math.PI * 1.35) + 0.18 * Math.sin(t * Math.PI * 2.4);
+    const taper = Math.sin(Math.pow(t, 0.65) * Math.PI);
+    const nx = x * taper * lobe * 1.18;
+    const ny = t * 0.24;
+    const cupZ = Math.pow(t, 1.7) * 0.065 + Math.abs(nx) * 0.22 - (1 - t) * 0.012;
+    pos.setXYZ(i, nx, ny, cupZ);
+  }
+  g.computeVertexNormals();
+  return tracker.geo(g);
+}
+
+function createSculptedRoseGeo(THREE, tracker) {
+  // Authentic multi-whorl cupped white rose rosette (15 curved petals, zero spheres/dodecahedrons)
+  const petal = new THREE.PlaneGeometry(0.11, 0.13, 3, 3);
+  const pPos = petal.attributes.position;
+  for (let i = 0; i < pPos.count; i++) {
+    const x = pPos.getX(i);
+    const y = pPos.getY(i);
+    const u = x / 0.055; // -1..1
+    const t = Math.max(0, Math.min(1, (y + 0.065) / 0.13));
+    const width = Math.sin(Math.pow(t, 0.58) * Math.PI) * (0.7 + 0.38 * t);
+    const nx = x * width * 1.2;
+    const ny = t * 0.135;
+    const cup = (u * u) * 0.026 * (0.4 + 0.6 * t) - Math.pow(t, 2.2) * 0.022;
+    pPos.setXYZ(i, nx, ny, cup);
+  }
+  petal.computeVertexNormals();
+
+  const dummy = new THREE.Object3D();
+  const mats = [];
+  const tiers = [
+    { count: 4, rad: 0.018, tilt: 0.30, sc: 0.66, yOff: 0.024, phase: 0.2 },
+    { count: 5, rad: 0.036, tilt: 0.62, sc: 0.88, yOff: 0.012, phase: 0.85 },
+    { count: 6, rad: 0.055, tilt: 0.98, sc: 1.08, yOff: 0.0, phase: 0.15 },
+  ];
+  tiers.forEach((tr) => {
+    for (let k = 0; k < tr.count; k++) {
+      const a = (k / tr.count) * Math.PI * 2 + tr.phase;
+      dummy.position.set(Math.cos(a) * tr.rad, tr.yOff, Math.sin(a) * tr.rad);
+      dummy.rotation.set(0, -a + Math.PI * 0.5, 0);
+      dummy.rotateX(tr.tilt);
+      dummy.scale.setScalar(tr.sc);
+      dummy.updateMatrix();
+      mats.push(dummy.matrix.clone());
+    }
+  });
+  const merged = mergePlacedGeos(THREE, petal, mats);
+  petal.dispose();
+  return tracker.geo(merged);
+}
+
+function createHydrangeaClusterGeo(THREE, tracker) {
+  // Airy domed cluster of 5 delicate 4-petal hydrangea florets (zero icosahedrons!)
+  const floretPetal = new THREE.PlaneGeometry(0.052, 0.062, 2, 2);
+  const fPos = floretPetal.attributes.position;
+  for (let i = 0; i < fPos.count; i++) {
+    const x = fPos.getX(i);
+    const y = fPos.getY(i);
+    const t = Math.max(0, Math.min(1, (y + 0.031) / 0.062));
+    const w = Math.sin(Math.pow(t, 0.65) * Math.PI);
+    fPos.setXYZ(i, x * w * 1.15, t * 0.062, Math.pow(t, 1.5) * 0.012 + Math.abs(x) * 0.18);
+  }
+  floretPetal.computeVertexNormals();
+
+  const dummy = new THREE.Object3D();
+  const mats = [];
+  const floretOffsets = [
+    [0, 0.045, 0, 0, 0, 0],
+    [0.065, 0.015, 0.038, 0.35, 0.4, -0.45],
+    [-0.062, 0.018, 0.042, 0.32, -0.5, 0.42],
+    [0.038, 0.012, -0.062, -0.42, 0.25, -0.32],
+    [-0.042, 0.015, -0.058, -0.38, -0.3, 0.36],
+  ];
+  floretOffsets.forEach(([ox, oy, oz, rx, ry, rz], fi) => {
+    for (let p = 0; p < 4; p++) {
+      const pa = (p / 4) * Math.PI * 2 + fi * 0.38;
+      dummy.position.set(ox, oy, oz);
+      dummy.rotation.set(rx, ry + pa, rz);
+      dummy.rotateX(1.22);
+      dummy.scale.setScalar(1.0);
+      dummy.updateMatrix();
+      mats.push(dummy.matrix.clone());
+    }
+  });
+  const merged = mergePlacedGeos(THREE, floretPetal, mats);
+  floretPetal.dispose();
+  return tracker.geo(merged);
+}
+
+function createSnowLotusGeo(THREE, tracker) {
+  // Multi-tier Arctic Snow Lotus (雪莲): 3 concentric rings of sculpted translucent pointed petals
+  const petal = new THREE.PlaneGeometry(0.14, 0.28, 3, 5);
+  const pPos = petal.attributes.position;
+  for (let i = 0; i < pPos.count; i++) {
+    const x = pPos.getX(i);
+    const y = pPos.getY(i);
+    const u = x / 0.07;
+    const t = Math.max(0, Math.min(1, (y + 0.14) / 0.28));
+    // Pointed ovate lotus bract silhouette
+    const width = Math.sin(Math.pow(t, 0.68) * Math.PI) * (1.05 - 0.18 * t);
+    const nx = x * width * 1.18;
+    const ny = t * 0.28;
+    // Spoon-like inward cupping with gently flared pointed apex
+    const cupZ = (u * u) * 0.034 * Math.sin(t * Math.PI) - Math.pow(t, 2.2) * 0.025 + Math.pow(t, 1.35) * 0.055;
+    pPos.setXYZ(i, nx, ny, cupZ);
+  }
+  petal.computeVertexNormals();
+
+  const dummy = new THREE.Object3D();
+  const mats = [];
+  const rings = [
+    { count: 9, rad: 0.055, tilt: 1.18, sc: 1.15, y: 0.01, phase: 0.0 },
+    { count: 7, rad: 0.042, tilt: 0.72, sc: 0.94, y: 0.035, phase: 0.45 },
+    { count: 5, rad: 0.024, tilt: 0.34, sc: 0.72, y: 0.058, phase: 0.9 },
+  ];
+  rings.forEach((rg) => {
+    for (let k = 0; k < rg.count; k++) {
+      const a = (k / rg.count) * Math.PI * 2 + rg.phase;
+      dummy.position.set(Math.cos(a) * rg.rad, rg.y, Math.sin(a) * rg.rad);
+      dummy.rotation.set(0, -a + Math.PI * 0.5, 0);
+      dummy.rotateX(rg.tilt);
+      dummy.scale.setScalar(rg.sc);
+      dummy.updateMatrix();
+      mats.push(dummy.matrix.clone());
+    }
+  });
+  const petalsGeo = tracker.geo(mergePlacedGeos(THREE, petal, mats));
+  petal.dispose();
+
+  // Crystalline golden-ice lotus heart crown
+  const corePts = [
+    new THREE.Vector2(0.005, 0.02),
+    new THREE.Vector2(0.068, 0.05),
+    new THREE.Vector2(0.082, 0.11),
+    new THREE.Vector2(0.054, 0.16),
+    new THREE.Vector2(0.006, 0.19),
+  ];
+  const coreGeo = tracker.geo(new THREE.LatheGeometry(corePts, 10));
+  return { petalsGeo, coreGeo };
+}
+
+function createFernFrondGeo(THREE, tracker) {
+  // Arching pinnate conservatory fern frond (curved rachis + 10 pairs of sculpted curved pinnae!)
+  const rachisCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0.62, 0.34),
+    new THREE.Vector3(0, 0.44, 1.08)
+  );
+  const rachisGeo = new THREE.TubeGeometry(rachisCurve, 12, 0.008, 4, false);
+
+  const pinnaGeo = new THREE.PlaneGeometry(0.075, 0.26, 2, 3);
+  const pp = pinnaGeo.attributes.position;
+  for (let i = 0; i < pp.count; i++) {
+    const x = pp.getX(i);
+    const y = pp.getY(i);
+    const t = Math.max(0, Math.min(1, (y + 0.13) / 0.26));
+    const taper = Math.sin(Math.pow(t, 0.62) * Math.PI);
+    pp.setXYZ(i, x * taper * 1.12, t * 0.25, Math.pow(t, 1.6) * 0.032 + Math.abs(x) * 0.12);
+  }
+  pinnaGeo.computeVertexNormals();
+
+  const parts = [{ geo: rachisGeo, matrix: null }];
+  const dummy = new THREE.Object3D();
+  const tangent = new THREE.Vector3();
+  const pinnaMatrices = [];
+
+  for (let pair = 0; pair < 10; pair++) {
+    const u = 0.14 + (pair / 9) * 0.80;
+    const pt = rachisCurve.getPoint(u);
+    rachisCurve.getTangent(u, tangent);
+    const pitch = Math.atan2(tangent.y, Math.max(0.001, tangent.z));
+    const env = Math.sin(Math.pow(u, 0.72) * Math.PI);
+    const lenSc = 0.42 + env * 0.92;
+
+    [-1, 1].forEach((side) => {
+      dummy.position.set(pt.x, pt.y, pt.z);
+      dummy.rotation.set(Math.PI * 0.5 - pitch * 0.75, side * 0.34, -side * 1.24);
+      dummy.scale.set(0.85, lenSc, 1.0);
+      dummy.updateMatrix();
+      pinnaMatrices.push(dummy.matrix.clone());
+    });
+  }
+  const allPinnaeGeo = mergePlacedGeos(THREE, pinnaGeo, pinnaMatrices);
+  parts.push({ geo: allPinnaeGeo, matrix: null });
+
+  const merged = mergeGeosArray(THREE, parts);
+  rachisGeo.dispose();
+  pinnaGeo.dispose();
+  allPinnaeGeo.dispose();
+  return tracker.geo(merged);
 }
 
 /* ============================================================================
@@ -570,58 +994,112 @@ function buildScene(THREE, ctx) {
     updatables.push(tr);
   });
 
-  // 1B. Shared Conservatory Architectural Materials (Porcelain-white cast iron, marble, brass, dark soil)
+  // 1B. Safe PBR Texture Channel Resolvers & Conservatory Architectural Materials
+  function cloneRepeatTex(baseTex, rx = 1, ry = 1) {
+    if (!baseTex) return null;
+    const t = baseTex.clone();
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.needsUpdate = true;
+    return tracker.tex(t);
+  }
+  function resolveNormalTex(baseTex, key, rx = 1, ry = 1) {
+    const raw = baseTex?.userData?.normalMap || worldTex?.normals?.[key] || null;
+    return raw ? cloneRepeatTex(raw, rx, ry) : null;
+  }
+  function resolveRoughTex(baseTex, key, rx = 1, ry = 1) {
+    const raw = baseTex?.userData?.roughnessMap || worldTex?.roughness?.[key] || null;
+    return raw ? cloneRepeatTex(raw, rx, ry) : null;
+  }
+
+  const ironNorm = resolveNormalTex(null, 'iron', 2, 2);
+  const ironRough = resolveRoughTex(null, 'iron', 2, 2);
   const whiteIronMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xf4f8fc,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.28, 0.28) } : {}),
+    ...(ironRough ? { roughnessMap: ironRough } : {}),
     roughness: 0.34,
-    metalness: 0.24,
+    metalness: 0.28,
   }));
   const whiteIronTrimMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe6eff8,
-    roughness: 0.42,
-    metalness: 0.18,
+    color: 0xe3edf8,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.32, 0.32) } : {}),
+    ...(ironRough ? { roughnessMap: ironRough } : {}),
+    roughness: 0.38,
+    metalness: 0.24,
   }));
-  const marbleWallTex = worldTex.stoneWall('porcelain').clone();
-  marbleWallTex.repeat.set(6, 1.2);
-  marbleWallTex.needsUpdate = true;
-  tracker.tex(marbleWallTex);
+  const darkIronMullionMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xd6e4f2,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.24, 0.24) } : {}),
+    roughness: 0.32,
+    metalness: 0.36,
+  }));
+
+  const basePorcelainStoneTex = worldTex.stoneWall('porcelain');
+  const marbleWallTex = cloneRepeatTex(basePorcelainStoneTex, 6, 1.2);
+  const ashlarNorm = resolveNormalTex(basePorcelainStoneTex, 'ashlar', 6, 1.2);
+  const ashlarRough = resolveRoughTex(basePorcelainStoneTex, 'ashlar', 6, 1.2);
 
   const whiteStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xf1f5fa,
     map: marbleWallTex,
-    roughness: 0.56,
+    ...(ashlarNorm ? { normalMap: ashlarNorm, normalScale: new THREE.Vector2(0.68, 0.68) } : {}),
+    ...(ashlarRough ? { roughnessMap: ashlarRough } : {}),
+    roughness: 0.62,
     metalness: 0.06,
   }));
+
+  const marbleNorm = resolveNormalTex(null, 'marble', 2, 2);
+  const marbleRough = resolveRoughTex(null, 'marble', 2, 2);
   const carvedCopingMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xf8fafc,
+    color: 0xf7fafd,
+    ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.36, 0.36) } : {}),
+    ...(marbleRough ? { roughnessMap: marbleRough } : {}),
     roughness: 0.44,
     metalness: 0.08,
   }));
+  const recessedStonePanelMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xdce6f2,
+    map: cloneRepeatTex(basePorcelainStoneTex, 3, 1),
+    ...(ashlarNorm ? { normalMap: resolveNormalTex(basePorcelainStoneTex, 'ashlar', 3, 1), normalScale: new THREE.Vector2(0.58, 0.58) } : {}),
+    roughness: 0.68,
+    metalness: 0.05,
+  }));
   const soilMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x263327,
+    ...(resolveNormalTex(null, 'cobble', 4, 2) ? { normalMap: resolveNormalTex(null, 'cobble', 4, 2), normalScale: new THREE.Vector2(0.45, 0.45) } : {}),
     roughness: 0.94,
     metalness: 0.02,
   }));
   const brassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0xd9b056,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.18, 0.18) } : {}),
     roughness: 0.24,
     metalness: 0.88,
     clearcoat: 0.55,
     clearcoatRoughness: 0.18,
   }));
+  const woodBase = worldTex.woodPlanks('warm');
+  const woodNorm = resolveNormalTex(woodBase?.map, 'walnut', 2, 2);
+  const woodRough = resolveRoughTex(woodBase?.map, 'walnut', 2, 2);
   const darkWoodMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x82593a,
-    map: worldTex.woodPlanks('warm').map,
+    map: woodBase?.map || null,
+    ...(woodNorm ? { normalMap: woodNorm, normalScale: new THREE.Vector2(0.52, 0.52) } : {}),
+    ...(woodRough ? { roughnessMap: woodRough } : {}),
     roughness: 0.64,
     metalness: 0.05,
   }));
 
   // 1C. Conservatory Ground & Moist Botanical Flagstone Paving (wide x ∈ [-28, 28], z ∈ [-15, 7])
   const pavingTex = createConservatoryPavingTextures(THREE, tracker);
+  const floorNorm = resolveNormalTex(null, 'cobble', 9, 4.5);
   const floorMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xeef4fa,
     map: pavingTex.map,
     roughnessMap: pavingTex.roughnessMap,
+    ...(floorNorm ? { normalMap: floorNorm, normalScale: new THREE.Vector2(0.38, 0.38) } : {}),
     roughness: 0.72,
     metalness: 0.08,
   }));
@@ -634,46 +1112,72 @@ function buildScene(THREE, ctx) {
   // Decorative white-marble compass medallion mosaic inlay beneath central fountain & walkway
   const inlayMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xf5f9ff,
+    ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.24, 0.24) } : {}),
     roughness: 0.32,
     metalness: 0.12,
   }));
   const inlayRingOuter = new THREE.Mesh(tracker.geo(new THREE.RingGeometry(2.55, 2.88, 36)), inlayMat);
   inlayRingOuter.rotation.x = -Math.PI * 0.5;
   inlayRingOuter.position.set(0, 0.015, -3.2);
-  const walkwayBorderL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(34, 0.08, 0.22)), carvedCopingMat);
-  walkwayBorderL.position.set(0, 0.04, 3.05);
-  const walkwayBorderBackL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(11.6, 0.09, 0.22)), carvedCopingMat);
-  walkwayBorderBackL.position.set(-9.2, 0.045, -2.72);
+  const walkwayBorderL = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 34, 0.10, 0.24, 0.028), carvedCopingMat);
+  walkwayBorderL.position.set(0, 0.05, 3.05);
+  const walkwayBorderBackL = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 11.6, 0.11, 0.24, 0.028), carvedCopingMat);
+  walkwayBorderBackL.position.set(-9.2, 0.055, -2.72);
   const walkwayBorderBackR = walkwayBorderBackL.clone();
   walkwayBorderBackR.position.x = 9.2;
   group.add(inlayRingOuter, walkwayBorderL, walkwayBorderBackL, walkwayBorderBackR);
 
-  // 1D. Victorian Conservatory Perimeter Dwarf Walls (rear z = -11.5, wings x = ±16.8 to ±25.5)
-  const rearDwarfWall = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(52, 1.35, 0.58)), whiteStoneMat);
-  rearDwarfWall.position.set(0, 0.675, -11.5);
+  // 1D. Victorian Ashlar Stone Perimeter Dwarf Walls (with Molded Plinth, Dado Panels & Beveled Coping!)
+  const rearPlinth = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 52.5, 0.26, 0.78, 0.04), carvedCopingMat);
+  rearPlinth.position.set(0, 0.13, -11.5);
+  const rearDwarfWall = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(52, 1.18, 0.60)), whiteStoneMat);
+  rearDwarfWall.position.set(0, 0.80, -11.5);
   rearDwarfWall.receiveShadow = true;
-  const rearCoping = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(52.4, 0.18, 0.76)), carvedCopingMat);
-  rearCoping.position.set(0, 1.42, -11.5);
-  group.add(rearDwarfWall, rearCoping);
+  const rearDadoCornice = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 52.3, 0.12, 0.70, 0.03), whiteIronTrimMat);
+  rearDadoCornice.position.set(0, 1.36, -11.5);
+  const rearCoping = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 52.6, 0.19, 0.84, 0.045), carvedCopingMat);
+  rearCoping.position.set(0, 1.48, -11.5);
+  group.add(rearPlinth, rearDwarfWall, rearDadoCornice, rearCoping);
 
-  // Left & Right side wing dwarf walls (behind the two arched glass doorways, sealing x = ±24.5 out to prevent clipping)
+  // Carved ashlar recessed wall panels & cast-iron ventilation grille rosettes between every rear bay!
+  const wallPanelGeo = createBeveledBoxGeo(THREE, tracker, 3.7, 0.78, 0.12, 0.03);
+  const ventGrilleRingGeo = tracker.geo(new THREE.TorusGeometry(0.24, 0.026, 6, 16));
+  const ventBarGeo = tracker.geo(new THREE.BoxGeometry(0.46, 0.026, 0.026));
+  for (let bx = -21.6; bx <= 21.6; bx += 4.8) {
+    const pan = new THREE.Mesh(wallPanelGeo, recessedStonePanelMat);
+    pan.position.set(bx, 0.80, -11.18);
+    const vRing = new THREE.Mesh(ventGrilleRingGeo, darkIronMullionMat);
+    vRing.position.set(bx, 0.80, -11.10);
+    const vBarH = new THREE.Mesh(ventBarGeo, darkIronMullionMat);
+    vBarH.position.set(bx, 0.80, -11.10);
+    const vBarV = new THREE.Mesh(ventBarGeo, darkIronMullionMat);
+    vBarV.position.set(bx, 0.80, -11.10);
+    vBarV.rotation.z = Math.PI * 0.5;
+    group.add(pan, vRing, vBarH, vBarV);
+  }
+
+  // Left & Right side wing dwarf walls (with beveled plinth & stone coping sealing x = ±24.5)
   [-1, 1].forEach((side) => {
     const sx = side * 24.5;
-    const endWall = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.65, 1.4, 18.5)), whiteStoneMat);
-    endWall.position.set(sx, 0.7, -2.6);
-    const endCop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.84, 0.18, 18.8)), carvedCopingMat);
-    endCop.position.set(sx, 1.44, -2.6);
-    group.add(endWall, endCop);
+    const endPlinth = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.82, 0.24, 18.7, 0.035), carvedCopingMat);
+    endPlinth.position.set(sx, 0.12, -2.6);
+    const endWall = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.65, 1.24, 18.5)), whiteStoneMat);
+    endWall.position.set(sx, 0.78, -2.6);
+    const endCop = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.88, 0.19, 18.9, 0.045), carvedCopingMat);
+    endCop.position.set(sx, 1.48, -2.6);
+    group.add(endPlinth, endWall, endCop);
 
     // Side bay low wall segments beside portals (x = ±16.4, rear half z ∈ [-11.5, -1.6])
-    const bayWall = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.55, 1.35, 9.6)), whiteStoneMat);
-    bayWall.position.set(side * 16.4, 0.675, -6.7);
-    const bayCop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.72, 0.16, 9.8)), carvedCopingMat);
-    bayCop.position.set(side * 16.4, 1.41, -6.7);
-    group.add(bayWall, bayCop);
+    const bayPlinth = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.70, 0.22, 9.75, 0.03), carvedCopingMat);
+    bayPlinth.position.set(side * 16.4, 0.11, -6.7);
+    const bayWall = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.55, 1.20, 9.6)), whiteStoneMat);
+    bayWall.position.set(side * 16.4, 0.76, -6.7);
+    const bayCop = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.76, 0.18, 9.9, 0.04), carvedCopingMat);
+    bayCop.position.set(side * 16.4, 1.44, -6.7);
+    group.add(bayPlinth, bayWall, bayCop);
   });
 
-  // 1E. Victorian Cast-Iron Arch Ribs, Columns, Clerestory Cupola & Filigree Frieze
+  // 1E. Kew Gardens Victorian Cast-Iron Open-Web Arch Ribs, Fine Glazing Muntins, Scrollwork Brackets & Lantern Cupola
   const filigreeTex = createVictorianFiligreeTexture(THREE, tracker);
   const filigreeMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: filigreeTex,
@@ -681,10 +1185,10 @@ function buildScene(THREE, ctx) {
     alphaTest: 0.25,
     side: THREE.DoubleSide,
     roughness: 0.36,
-    metalness: 0.22,
+    metalness: 0.24,
   }));
 
-  // Curved vaulted rib profile from rear wall (z = -11.3, y = 5.2) curving over apex (z = -3.4, y = 11.4) to front soffit (z = 4.5, y = 7.4)
+  // Outer vaulted rib profile from rear wall (z = -11.2, y = 1.4) curving over apex (z = -4.0, y = 11.35) to front soffit
   const ribCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 1.4, -11.2),
     new THREE.Vector3(0, 5.4, -11.15),
@@ -693,73 +1197,186 @@ function buildScene(THREE, ctx) {
     new THREE.Vector3(0, 10.6, 1.2),
     new THREE.Vector3(0, 8.2, 5.2),
   ]);
-  const mainRibGeo = tracker.geo(new THREE.TubeGeometry(ribCurve, 28, 0.13, 8, false));
-  const innerRibGeo = tracker.geo(new THREE.TubeGeometry(ribCurve, 24, 0.06, 6, false));
+  // Inner parallel wrought-iron truss chord curve offset ~0.34m inward for genuine open-web Kew conservatory arches!
+  const innerChordCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 5.55, -10.78),
+    new THREE.Vector3(0, 8.92, -8.56),
+    new THREE.Vector3(0, 10.98, -4.0),
+    new THREE.Vector3(0, 10.25, 1.05),
+    new THREE.Vector3(0, 7.95, 4.92),
+  ]);
+
+  const mainRibGeo = tracker.geo(new THREE.TubeGeometry(ribCurve, 32, 0.135, 8, false));
+  const innerChordGeo = tracker.geo(new THREE.TubeGeometry(innerChordCurve, 28, 0.068, 7, false));
+  const fineMullionRibGeo = tracker.geo(new THREE.TubeGeometry(ribCurve, 26, 0.036, 5, false));
+
+  // Pre-build open-web circular filigree rings between outer rib & inner truss chord (merged into 1 geometry per rib!)
+  const trussWebParts = [];
+  const trussTempGeos = [];
+  const trussRingBase = new THREE.TorusGeometry(0.135, 0.022, 5, 12);
+  trussTempGeos.push(trussRingBase);
+  const trussStrutBase = new THREE.CylinderGeometry(0.018, 0.018, 0.36, 5);
+  trussTempGeos.push(trussStrutBase);
+  const tDummy = new THREE.Object3D();
+  for (let s = 0; s < 14; s++) {
+    const uIn = 0.04 + (s / 13) * 0.92;
+    const uOut = 0.24 + (s / 13) * 0.74;
+    const pIn = innerChordCurve.getPoint(uIn);
+    const pOut = ribCurve.getPoint(uOut);
+    const mid = pIn.clone().add(pOut).multiplyScalar(0.5);
+    tDummy.position.copy(mid);
+    tDummy.rotation.set(0, Math.PI * 0.5, 0);
+    tDummy.scale.setScalar(1.0);
+    tDummy.updateMatrix();
+    trussWebParts.push({ geo: trussRingBase, matrix: tDummy.matrix.clone() });
+
+    const dir = pOut.clone().sub(pIn);
+    const len = dir.length();
+    if (len > 0.05) {
+      tDummy.position.copy(mid);
+      tDummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      tDummy.scale.set(1, len / 0.36, 1);
+      tDummy.updateMatrix();
+      trussWebParts.push({ geo: trussStrutBase, matrix: tDummy.matrix.clone() });
+    }
+  }
+  const trussWebGeo = tracker.geo(mergeGeosArray(THREE, trussWebParts));
+  trussTempGeos.forEach((g) => g.dispose());
+
+  const scrollBracketGeo = createVictorianScrollBracketGeo(THREE, tracker);
+  const finialGeo = createVictorianFinialGeo(THREE, tracker);
 
   const ribXs = [-24, -19.2, -14.4, -9.6, -4.8, 0, 4.8, 9.6, 14.4, 19.2, 24];
-  const colGeo = tracker.geo(new THREE.CylinderGeometry(0.14, 0.17, 4.3, 10));
-  const capGeo = tracker.geo(new THREE.CylinderGeometry(0.26, 0.15, 0.34, 10));
-  const plinthGeo = tracker.geo(new THREE.BoxGeometry(0.46, 0.36, 0.46));
+  const colShaftGeo = tracker.geo(new THREE.CylinderGeometry(0.145, 0.175, 4.05, 12));
+  const colRingGeo = tracker.geo(new THREE.TorusGeometry(0.18, 0.036, 6, 16));
+  const colCapGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.15, 0.0),
+    new THREE.Vector2(0.19, 0.08),
+    new THREE.Vector2(0.27, 0.22),
+    new THREE.Vector2(0.32, 0.32),
+    new THREE.Vector2(0.28, 0.38),
+  ], 12));
+  const colPlinthGeo = createBeveledBoxGeo(THREE, tracker, 0.52, 0.42, 0.52, 0.045);
+  const colAbacusGeo = createBeveledBoxGeo(THREE, tracker, 0.56, 0.14, 0.56, 0.03);
+  const rearFanArchGeo = tracker.geo(new THREE.TorusGeometry(2.26, 0.046, 6, 22, Math.PI));
+  const rearBaySpokeGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.024, 4.2, 6));
+  const rearOculusGeo = tracker.geo(new THREE.TorusGeometry(0.38, 0.028, 6, 18));
 
   ribXs.forEach((rx, idx) => {
-    const isMajor = idx % 2 === 1 || rx === 0;
-    const rib = new THREE.Mesh(isMajor ? mainRibGeo : innerRibGeo, whiteIronMat);
+    const isMajor = idx % 2 === 1 || rx === 0 || Math.abs(rx) === 24;
+    const rib = new THREE.Mesh(isMajor ? mainRibGeo : fineMullionRibGeo, whiteIronMat);
     rib.position.x = rx;
     group.add(rib);
 
-    // Fluted Victorian cast-iron wall column at rear wall
-    const col = new THREE.Mesh(colGeo, whiteIronMat);
-    col.position.set(rx, 3.55, -11.1);
-    const cap = new THREE.Mesh(capGeo, whiteIronTrimMat);
-    cap.position.set(rx, 5.75, -11.1);
-    const pl = new THREE.Mesh(plinthGeo, carvedCopingMat);
-    pl.position.set(rx, 1.62, -11.1);
-    group.add(col, cap, pl);
+    if (isMajor && Math.abs(rx) <= 20) {
+      const innerC = new THREE.Mesh(innerChordGeo, whiteIronTrimMat);
+      innerC.position.x = rx;
+      const web = new THREE.Mesh(trussWebGeo, whiteIronTrimMat);
+      web.position.x = rx;
+      group.add(innerC, web);
+    }
 
-    // Delicate arched bracket spandrel under each major vault shoulder
-    if (isMajor && Math.abs(rx) <= 19.5) {
-      const bracket = new THREE.Mesh(
-        tracker.geo(new THREE.TorusGeometry(0.95, 0.045, 6, 16, Math.PI * 0.55)),
-        whiteIronTrimMat
-      );
-      bracket.position.set(rx, 5.85, -10.2);
-      bracket.rotation.y = Math.PI * 0.5;
-      bracket.rotation.z = Math.PI * 0.95;
-      group.add(bracket);
+    // Fluted Victorian cast-iron column with stepped beveled plinth, collar rings & molded capital
+    const col = new THREE.Mesh(colShaftGeo, whiteIronMat);
+    col.position.set(rx, 3.62, -11.08);
+    const pl = new THREE.Mesh(colPlinthGeo, carvedCopingMat);
+    pl.position.set(rx, 1.68, -11.08);
+    const ringLow = new THREE.Mesh(colRingGeo, brassMat);
+    ringLow.rotation.x = Math.PI * 0.5;
+    ringLow.position.set(rx, 2.02, -11.08);
+    const ringHigh = new THREE.Mesh(colRingGeo, whiteIronTrimMat);
+    ringHigh.rotation.x = Math.PI * 0.5;
+    ringHigh.position.set(rx, 5.22, -11.08);
+    const cap = new THREE.Mesh(colCapGeo, whiteIronTrimMat);
+    cap.position.set(rx, 5.42, -11.08);
+    const abacus = new THREE.Mesh(colAbacusGeo, carvedCopingMat);
+    abacus.position.set(rx, 5.84, -11.08);
+    group.add(col, pl, ringLow, ringHigh, cap, abacus);
+
+    // Ornate forged cast-iron scrollwork spandrel bracket under each vault rib shoulder!
+    if (Math.abs(rx) <= 20) {
+      const vaultBracket = new THREE.Mesh(scrollBracketGeo, whiteIronTrimMat);
+      vaultBracket.position.set(rx, 4.75, -11.05);
+      vaultBracket.scale.setScalar(isMajor ? 1.08 : 0.78);
+      group.add(vaultBracket);
+    }
+
+    // Longitudinal Victorian scrollwork brackets & arched glazing tracery across every rear window bay
+    if (idx < ribXs.length - 1) {
+      const nextRx = ribXs[idx + 1];
+      const midX = (rx + nextRx) * 0.5;
+      // Intermediate fine arched roof glazing mullions (3 per bay for dense Kew glasshouse grid!)
+      for (let sub = 1; sub <= 3; sub++) {
+        const subX = rx + (nextRx - rx) * (sub / 4);
+        const subRib = new THREE.Mesh(fineMullionRibGeo, darkIronMullionMat);
+        subRib.position.x = subX;
+        group.add(subRib);
+
+        // Rear glazed wall slender vertical mullion bars
+        const vMull = new THREE.Mesh(rearBaySpokeGeo, darkIronMullionMat);
+        vMull.position.set(subX, 3.65, -11.16);
+        group.add(vMull);
+      }
+
+      // Rear bay arched fanlight frame + delicate rosette tracery ring
+      const bayArch = new THREE.Mesh(rearFanArchGeo, whiteIronTrimMat);
+      bayArch.position.set(midX, 3.55, -11.12);
+      const bayOculus = new THREE.Mesh(rearOculusGeo, whiteIronTrimMat);
+      bayOculus.position.set(midX, 5.02, -11.10);
+      group.add(bayArch, bayOculus);
+
+      // Pair of symmetrical forged iron scroll brackets flanking each bay along the eaves beam
+      [-1, 1].forEach((dir) => {
+        const sideBr = new THREE.Mesh(scrollBracketGeo, whiteIronTrimMat);
+        sideBr.position.set(dir < 0 ? rx + 0.14 : nextRx - 0.14, 4.62, -11.06);
+        sideBr.rotation.y = dir < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        sideBr.scale.setScalar(0.76);
+        group.add(sideBr);
+      });
     }
   });
 
-  // Longitudinal horizontal purlins & Victorian filigree cornice beams along X
-  const purlinSpecs = [
-    [5.85, -11.08, 0.16],
-    [8.25, -9.65, 0.12],
-    [10.45, -6.95, 0.12],
-    [11.35, -4.0, 0.16],
-    [10.65, 1.05, 0.12],
-  ];
-  purlinSpecs.forEach(([py, pz, rad]) => {
-    const bar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(50, rad, rad * 1.1)), whiteIronMat);
-    bar.position.set(0, py, pz);
+  // Dense 3D longitudinal glazing transoms & structural purlins sampled accurately along ribCurve!
+  const transomUs = [0.09, 0.18, 0.27, 0.36, 0.45, 0.54, 0.63, 0.72, 0.81, 0.90, 0.98];
+  transomUs.forEach((u, idx) => {
+    const pt = ribCurve.getPoint(u);
+    const isStructural = idx === 2 || idx === 5 || idx === 8;
+    const rad = isStructural ? 0.15 : 0.048;
+    const bar = new THREE.Mesh(
+      tracker.geo(new THREE.BoxGeometry(50.2, rad, rad * 1.15)),
+      isStructural ? whiteIronMat : darkIronMullionMat
+    );
+    bar.position.set(0, pt.y, pt.z);
     group.add(bar);
   });
 
   // Victorian scroll-lace filigree frieze strips along rear eaves & apex lantern base
   const eavesFiligree = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(49, 0.92)), filigreeMat);
   eavesFiligree.position.set(0, 5.45, -10.92);
-  const apexFiligree = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(48, 0.78)), filigreeMat);
-  apexFiligree.position.set(0, 11.72, -4.0);
+  const apexFiligree = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(48, 0.82)), filigreeMat);
+  apexFiligree.position.set(0, 11.74, -4.0);
   group.add(eavesFiligree, apexFiligree);
 
-  // Raised Victorian Clerestory Cupola Lantern along apex (y = 11.4 ~ 12.65)
-  const ridgeBeam = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(48.5, 0.18, 0.22)), whiteIronMat);
-  ridgeBeam.position.set(0, 12.55, -4.0);
+  // Raised Kew-Style Glazed Clerestory Cupola Lantern along apex (y = 11.35 ~ 12.62) with Lathe Finials!
+  const ridgeBeam = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 48.8, 0.20, 0.26, 0.03), whiteIronMat);
+  ridgeBeam.position.set(0, 12.56, -4.0);
   group.add(ridgeBeam);
+  // Glazed side clerestory louvers + curved lantern mini-ribs
+  const lanternRibCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(0, 11.35, -5.15),
+    new THREE.Vector3(0, 12.68, -4.0),
+    new THREE.Vector3(0, 11.35, -2.85)
+  );
+  const lanternRibGeo = tracker.geo(new THREE.TubeGeometry(lanternRibCurve, 12, 0.055, 6, false));
   for (let fx = -21; fx <= 21; fx += 4.2) {
-    const spire = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.08, 0.56, 6)), whiteIronTrimMat);
-    spire.position.set(fx, 12.88, -4.0);
-    const orb = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.085, 8, 8)), whiteIronMat);
-    orb.position.set(fx, 12.62, -4.0);
-    group.add(spire, orb);
+    const lRib = new THREE.Mesh(lanternRibGeo, whiteIronTrimMat);
+    lRib.position.x = fx;
+    const finial = new THREE.Mesh(finialGeo, whiteIronTrimMat);
+    finial.position.set(fx, 12.56, -4.0);
+    const finialCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.11, 0.022, 6, 12)), brassMat);
+    finialCollar.rotation.x = Math.PI * 0.5;
+    finialCollar.position.set(fx, 12.74, -4.0);
+    group.add(lRib, finial, finialCollar);
   }
 
   // 1F. Custom Victorian Glass Dome & Rear Glass Curtain Shader (with live Raindrop Streaks!)
@@ -1057,44 +1674,46 @@ function buildScene(THREE, ctx) {
       backGlow.position.set(0, 2.8, -2.5);
       dg.add(backGlow);
     } else {
-      // Right exit -> Memorial Grove: climbing ivy vines + white blossoms on arch (InstancedMesh!) + birch trunks outside
-      const doorIvyMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.72 }));
+      // Right exit -> Memorial Grove: sculpted curved climbing ivy leaves + 3D white rose rosettes (zero polyhedral balls!)
+      const doorIvyMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.62, side: THREE.DoubleSide }));
       const whiteBlossomMat = tracker.mat(new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: 0xdbeafe,
-        emissiveIntensity: 0.45,
-        roughness: 0.35,
+        emissiveIntensity: 0.42,
+        roughness: 0.34,
+        side: THREE.DoubleSide,
       }));
-      const dIvyGeo = tracker.geo(new THREE.DodecahedronGeometry(0.16, 0));
-      const dBlossomGeo = tracker.geo(new THREE.SphereGeometry(0.065, 6, 6));
-      const dIvyInst = new THREE.InstancedMesh(dIvyGeo, doorIvyMat, 48);
+      const dIvyGeo = createCurvedIvyLeafGeo(THREE, tracker);
+      const dBlossomGeo = createSculptedRoseGeo(THREE, tracker);
+      const dIvyInst = new THREE.InstancedMesh(dIvyGeo, doorIvyMat, 60);
       const dBlInst = new THREE.InstancedMesh(dBlossomGeo, whiteBlossomMat, 14);
       const dummyD = new THREE.Object3D();
       let ivyIdx = 0;
       let blIdx = 0;
-      for (let i = 0; i < 28; i++) {
-        const t = i / 27;
+      for (let i = 0; i < 36; i++) {
+        const t = i / 35;
         const ang = t * Math.PI;
-        const vx = Math.cos(ang) * (frameW * 0.54 + (rng() - 0.5) * 0.25);
-        const vy = frameH + Math.sin(ang) * (frameW * 0.54) + (rng() - 0.5) * 0.2;
-        dummyD.position.set(vx, vy, 0.16 + (rng() - 0.5) * 0.12);
-        dummyD.rotation.set(rng() * 3, rng() * 3, 0);
-        dummyD.scale.setScalar(0.85 + rng() * 0.55);
+        const vx = Math.cos(ang) * (frameW * 0.54 + (rng() - 0.5) * 0.24);
+        const vy = frameH + Math.sin(ang) * (frameW * 0.54) + (rng() - 0.5) * 0.18;
+        dummyD.position.set(vx, vy, 0.16 + (rng() - 0.5) * 0.10);
+        dummyD.rotation.set(0.35 + (rng() - 0.5) * 0.7, (rng() - 0.5) * 1.4, ang - Math.PI * 0.5 + (rng() - 0.5) * 0.5);
+        dummyD.scale.setScalar(0.95 + rng() * 0.55);
         dummyD.updateMatrix();
         dIvyInst.setMatrixAt(ivyIdx++, dummyD.matrix);
         if (i % 2 === 0 && blIdx < 14) {
-          dummyD.position.set(vx + (rng() - 0.5) * 0.12, vy - 0.06, 0.26);
-          dummyD.scale.setScalar(1.0);
+          dummyD.position.set(vx + (rng() - 0.5) * 0.10, vy - 0.04, 0.24);
+          dummyD.rotation.set(Math.PI * 0.45, (rng() - 0.5) * 0.8, rng() * Math.PI);
+          dummyD.scale.setScalar(0.92 + rng() * 0.25);
           dummyD.updateMatrix();
           dBlInst.setMatrixAt(blIdx++, dummyD.matrix);
         }
       }
-      // Side trailing vines down the right jambs
+      // Side trailing curved ivy leaves cascading down the right jambs
       [-1, 1].forEach((s) => {
-        for (let k = 0; k < 10; k++) {
-          dummyD.position.set(s * (frameW * 0.54) + (rng() - 0.5) * 0.16, 0.8 + k * 0.34, 0.18);
-          dummyD.rotation.set(rng() * 2, rng() * 2, 0);
-          dummyD.scale.setScalar(0.88);
+        for (let k = 0; k < 12; k++) {
+          dummyD.position.set(s * (frameW * 0.54) + (rng() - 0.5) * 0.14, 0.65 + k * 0.30, 0.18);
+          dummyD.rotation.set(0.45 + rng() * 0.4, s * 0.5 + (rng() - 0.5) * 0.6, Math.PI + s * 0.35);
+          dummyD.scale.setScalar(0.95 + rng() * 0.35);
           dummyD.updateMatrix();
           dIvyInst.setMatrixAt(ivyIdx++, dummyD.matrix);
         }
@@ -1111,6 +1730,15 @@ function buildScene(THREE, ctx) {
       });
     }
 
+    // Victorian wrought-iron scrollwork spandrels crowning each arched conservatory doorway
+    [-1, 1].forEach((s) => {
+      const doorBr = new THREE.Mesh(scrollBracketGeo, whiteIronTrimMat);
+      doorBr.position.set(s * (frameW * 0.5 + 0.08), frameH - 0.95, 0.06);
+      doorBr.rotation.y = s < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      doorBr.scale.setScalar(0.54);
+      dg.add(doorBr);
+    });
+
     group.add(dg);
     return { doorGlassMat };
   }
@@ -1118,19 +1746,26 @@ function buildScene(THREE, ctx) {
   const leftDoor = buildVictorianDoorway({ x: -16.4, z: 0.6, side: -1, frostBackdrop: true });
   const rightDoor = buildVictorianDoorway({ x: 16.4, z: 0.6, side: 1, frostBackdrop: false });
 
-  // Side Victorian cast-iron mullions connecting the portals neatly back to the rear wall
+  // Side Victorian cast-iron mullions & arched transom tracery connecting the portals to the rear wall
   [-1, 1].forEach((side) => {
     for (let mz = -10.0; mz <= -2.0; mz += 2.0) {
       const mPost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.065, 0.075, 4.3, 8)), whiteIronMat);
       mPost.position.set(side * 16.4, 3.55, mz);
       group.add(mPost);
     }
-    const mBeam = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.16, 0.16, 10.2)), whiteIronMat);
+    const mBeam = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.18, 0.18, 10.2, 0.025), whiteIronMat);
     mBeam.position.set(side * 16.4, 5.72, -6.4);
-    group.add(mBeam);
+    const mMidRail = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.08, 0.08, 10.0)), darkIronMullionMat);
+    mMidRail.position.set(side * 16.4, 3.55, -6.4);
+    group.add(mBeam, mMidRail);
   });
 
-  // 1I. Three-Tier Carved White-Stone Terraced Flowerbeds (Left Wing, Right Wing & Rear Crescent)
+  // 1I. Three-Tier Beveled Ashlar Stone Terraced Flowerbeds & Fluted Medici Urns (Left, Right & Rear Crescent)
+  const mediciUrnGeo = createMediciUrnGeo(THREE, tracker);
+  const urnPierGeo = createBeveledBoxGeo(THREE, tracker, 0.66, 0.88, 0.66, 0.045);
+  const urnPierCapGeo = createBeveledBoxGeo(THREE, tracker, 0.78, 0.14, 0.78, 0.032);
+  const urnPierBaseGeo = createBeveledBoxGeo(THREE, tracker, 0.76, 0.14, 0.76, 0.03);
+
   function buildTerracedFlowerbedWing(side) {
     const wg = new THREE.Group();
     const tiers = [
@@ -1140,27 +1775,43 @@ function buildScene(THREE, ctx) {
     ];
     tiers.forEach((tr) => {
       const cx = side * tr.xOff;
-      const wall = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(tr.w, tr.h, tr.d)), whiteStoneMat);
+      // Beveled ashlar planter body + molded base plinth + beveled overhanging stone coping frame!
+      const plinth = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, tr.w + 0.16, 0.12, tr.d + 0.16, 0.028), carvedCopingMat);
+      plinth.position.set(cx, 0.06, tr.z);
+      const wall = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, tr.w, tr.h, tr.d, 0.04), whiteStoneMat);
       wall.position.set(cx, tr.h * 0.5, tr.z);
       wall.receiveShadow = true;
       wall.castShadow = true;
-      const coping = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(tr.w + 0.18, 0.11, tr.d + 0.18)), carvedCopingMat);
+      const coping = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, tr.w + 0.24, 0.14, tr.d + 0.24, 0.04), carvedCopingMat);
       coping.position.set(cx, tr.h + 0.04, tr.z);
       const soil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(tr.w - 0.32, 0.08, tr.d - 0.32)), soilMat);
-      soil.position.set(cx, tr.h + 0.06, tr.z);
-      wg.add(wall, coping, soil);
+      soil.position.set(cx, tr.h + 0.07, tr.z);
+      wg.add(plinth, wall, coping, soil);
+
+      // Carved stone pilasters & recessed front panels along each tier facade
+      const frontZ = tr.z + tr.d * 0.5 + 0.015;
+      const pilH = Math.max(0.24, tr.h - 0.1);
+      for (let p = 0; p <= 4; p++) {
+        const px = cx - tr.w * 0.46 + (p / 4) * (tr.w * 0.92);
+        const pil = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.20, pilH, 0.10, 0.022), carvedCopingMat);
+        pil.position.set(px, tr.h * 0.5, frontZ);
+        wg.add(pil);
+      }
     });
 
-    // Ornate carved stone corner urn piers at the walkway ends of the flowerbed
+    // Ornate beveled corner piers crowned with sculpted Lathe Medici Stone Urns
     const pierXs = [side * 3.25, side * 13.95];
     pierXs.forEach((px) => {
-      const pier = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.62, 0.96, 0.62)), carvedCopingMat);
-      pier.position.set(px, 0.48, -3.15);
-      const urnFoot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.18, 0.24, 0.22, 10)), carvedCopingMat);
-      urnFoot.position.set(px, 1.06, -3.15);
-      const urnBowl = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.32, 0.16, 0.34, 12)), carvedCopingMat);
-      urnBowl.position.set(px, 1.32, -3.15);
-      wg.add(pier, urnFoot, urnBowl);
+      const pBase = new THREE.Mesh(urnPierBaseGeo, carvedCopingMat);
+      pBase.position.set(px, 0.07, -3.15);
+      const pier = new THREE.Mesh(urnPierGeo, whiteStoneMat);
+      pier.position.set(px, 0.50, -3.15);
+      const pCap = new THREE.Mesh(urnPierCapGeo, carvedCopingMat);
+      pCap.position.set(px, 0.96, -3.15);
+      const urn = new THREE.Mesh(mediciUrnGeo, carvedCopingMat);
+      urn.position.set(px, 1.02, -3.15);
+      urn.castShadow = true;
+      wg.add(pBase, pier, pCap, urn);
     });
 
     group.add(wg);
@@ -1168,16 +1819,20 @@ function buildScene(THREE, ctx) {
   buildTerracedFlowerbedWing(-1);
   buildTerracedFlowerbedWing(1);
 
-  // Rear semicircular terraced bed wrapping behind the central fountain (z = -7.6 ~ -10.4)
-  const rearTier1 = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(4.4, 4.6, 0.52, 24, 1, false, Math.PI * 0.92, Math.PI * 1.16)), whiteStoneMat);
+  // Rear semicircular terraced bed wrapping behind the central fountain (with beveled stone coping ring!)
+  const rearTier1 = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(4.4, 4.6, 0.52, 28, 1, false, Math.PI * 0.92, Math.PI * 1.16)), whiteStoneMat);
   rearTier1.position.set(0, 0.26, -6.2);
-  const rearTier2 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.6, 0.96, 2.5)), whiteStoneMat);
+  const rearTier1Rim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(4.46, 0.09, 8, 28, Math.PI * 1.16)), carvedCopingMat);
+  rearTier1Rim.rotation.x = Math.PI * 0.5;
+  rearTier1Rim.rotation.z = Math.PI * 0.42;
+  rearTier1Rim.position.set(0, 0.54, -6.2);
+  const rearTier2 = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 8.6, 0.96, 2.5, 0.045), whiteStoneMat);
   rearTier2.position.set(0, 0.48, -9.4);
-  const rearTier2Cop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.8, 0.12, 2.7)), carvedCopingMat);
+  const rearTier2Cop = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 8.9, 0.15, 2.78, 0.04), carvedCopingMat);
   rearTier2Cop.position.set(0, 0.98, -9.4);
   const rearSoil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.2, 0.08, 2.2)), soilMat);
-  rearSoil.position.set(0, 1.0, -9.4);
-  group.add(rearTier1, rearTier2, rearTier2Cop, rearSoil);
+  rearSoil.position.set(0, 1.01, -9.4);
+  group.add(rearTier1, rearTier1Rim, rearTier2, rearTier2Cop, rearSoil);
 
   // Layered instanced conservatory moss & tiny meadow blooms seated accurately on Tier 1 (y=0.46) & Tier 2 (y=0.90)
   const terraceMeadowL1 = H.createWildflowerMeadow(tracker, {
@@ -1363,12 +2018,143 @@ function buildScene(THREE, ctx) {
   if (basalLeavesInst.instanceColor) basalLeavesInst.instanceColor.needsUpdate = true;
   group.add(basalLeavesInst);
 
-  // 2B. 14 Swaying Hanging Ivy Garlands Cascading from the Conservatory Purlins (InstancedMesh per swaying vine!)
+  // Secondary upright curved inner sheathing leaves for multi-layered bellflower depth
+  const innerLeafMatsList = [];
+  const innerLeafColsList = [];
+  bellflowerCoords.forEach(([bx, by, bz, sc], idx) => {
+    for (let l = 0; l < 2; l++) {
+      const lyaw = (idx * 1.17) + l * Math.PI + (rng() - 0.5) * 0.55;
+      tmpLeafObj.position.set(bx, by + 0.01, bz);
+      tmpLeafObj.rotation.set(0.04 + rng() * 0.08, lyaw, 0);
+      const lsc = sc * (0.78 + rng() * 0.22);
+      tmpLeafObj.scale.set(lsc, lsc, lsc);
+      tmpLeafObj.updateMatrix();
+      innerLeafMatsList.push(tmpLeafObj.matrix.clone());
+      tmpCol.setHex(0x318054).offsetHSL((rng() - 0.5) * 0.025, 0.04, (rng() - 0.5) * 0.06);
+      innerLeafColsList.push(tmpCol.clone());
+    }
+  });
+  const innerLeavesInst = new THREE.InstancedMesh(bfGeos.innerLeafGeo, bfLeafInstMat, innerLeafMatsList.length);
+  for (let i = 0; i < innerLeafMatsList.length; i++) {
+    innerLeavesInst.setMatrixAt(i, innerLeafMatsList[i]);
+    innerLeavesInst.setColorAt(i, innerLeafColsList[i]);
+  }
+  innerLeavesInst.instanceMatrix.needsUpdate = true;
+  if (innerLeavesInst.instanceColor) innerLeavesInst.instanceColor.needsUpdate = true;
+  group.add(innerLeavesInst);
+
+  // 2A-2. 28 Sculpted 3D Arctic Snow Lotuses (雪莲) nestled across the terraced flowerbeds & Medici urns
+  const snowLotusGeos = createSnowLotusGeo(THREE, tracker);
+  const snowLotusPetalMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xf4fbff,
+    emissive: 0x7dd3fc,
+    emissiveIntensity: 0.28,
+    roughness: 0.18,
+    metalness: 0.02,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.14,
+    side: THREE.DoubleSide,
+  }));
+  const snowLotusCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0x93c5fd,
+    emissiveIntensity: 0.48,
+    roughness: 0.22,
+  }));
+  const snowLotusSpots = [
+    // Tier 1 foreground showcase accents
+    [-4.1, 0.49, -3.35, 1.05], [-5.8, 0.49, -3.45, 0.96], [-7.6, 0.49, -3.38, 1.08],
+    [-9.8, 0.49, -3.48, 0.94], [-11.9, 0.49, -3.42, 1.0],
+    [4.1, 0.49, -3.38, 1.04], [5.9, 0.49, -3.45, 0.98], [8.1, 0.49, -3.40, 1.06],
+    [10.7, 0.49, -3.48, 0.95], [12.3, 0.49, -3.42, 0.98],
+    // Tier 2 terraced mid-level highlights
+    [-4.9, 0.93, -5.85, 1.12], [-7.8, 0.93, -5.92, 1.08], [-10.9, 0.93, -5.88, 1.04],
+    [5.1, 0.93, -5.88, 1.10], [8.5, 0.93, -5.90, 1.06], [11.2, 0.93, -5.85, 1.02],
+    // Rear crescent behind fountain (framing the fountain basin!)
+    [-3.4, 0.56, -7.25, 1.14], [-2.1, 1.05, -8.45, 1.22], [-0.6, 1.05, -8.35, 1.26],
+    [0.7, 1.05, -8.35, 1.24], [2.2, 1.05, -8.48, 1.20], [3.4, 0.56, -7.25, 1.12],
+    // Tier 3 & Medici Urn crowns
+    [-6.0, 1.39, -8.35, 1.16], [-10.4, 1.39, -8.40, 1.10],
+    [6.4, 1.39, -8.35, 1.15], [9.2, 1.39, -8.42, 1.12],
+    [-3.25, 1.76, -3.15, 0.92], [3.25, 1.76, -3.15, 0.92],
+  ];
+  const lotusPetalInst = new THREE.InstancedMesh(snowLotusGeos.petalsGeo, snowLotusPetalMat, snowLotusSpots.length);
+  const lotusCoreInst = new THREE.InstancedMesh(snowLotusGeos.coreGeo, snowLotusCoreMat, snowLotusSpots.length);
+  const lotusDummy = new THREE.Object3D();
+  snowLotusSpots.forEach(([lx, ly, lz, sc], idx) => {
+    lotusDummy.position.set(lx, ly, lz);
+    lotusDummy.rotation.set(0.06, idx * 1.37, 0);
+    lotusDummy.scale.setScalar(sc);
+    lotusDummy.updateMatrix();
+    lotusPetalInst.setMatrixAt(idx, lotusDummy.matrix);
+    lotusCoreInst.setMatrixAt(idx, lotusDummy.matrix);
+  });
+  lotusPetalInst.instanceMatrix.needsUpdate = true;
+  lotusCoreInst.instanceMatrix.needsUpdate = true;
+  group.add(lotusPetalInst, lotusCoreInst);
+
+  // 2A-3. 38 Multi-Tier Arching Conservatory Fern Rosettes (蕨类曲线叶片 — Pinnate Curved Fronds!)
+  const fernFrondGeo = createFernFrondGeo(THREE, tracker);
+  const fernMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.54,
+    metalness: 0.03,
+    side: THREE.DoubleSide,
+  }));
+  const fernSpots = [
+    // Tier 3 lush conservatory fern backdrop
+    [-4.1, 1.38, -9.55, 1.25], [-5.8, 1.38, -9.65, 1.32], [-7.9, 1.38, -9.50, 1.28],
+    [-10.2, 1.38, -9.65, 1.24], [-12.6, 1.38, -9.50, 1.20], [-13.4, 1.38, -8.65, 1.12],
+    [4.2, 1.38, -9.55, 1.26], [6.2, 1.38, -9.65, 1.30], [8.6, 1.38, -9.52, 1.28],
+    [11.2, 1.38, -9.60, 1.22], [13.2, 1.38, -9.35, 1.18],
+    // Rear fountain backdrop ferns
+    [-3.6, 1.03, -9.95, 1.32], [-1.9, 1.03, -10.10, 1.38], [0.0, 1.03, -10.15, 1.42],
+    [1.9, 1.03, -10.10, 1.36], [3.6, 1.03, -9.95, 1.30],
+    // Tier 2 mid-bed ferns framing bellflowers & snow lotuses
+    [-4.6, 0.92, -7.25, 1.05], [-6.6, 0.92, -7.30, 1.10], [-9.2, 0.92, -7.25, 1.08],
+    [-12.4, 0.92, -7.15, 1.04], [-13.5, 0.92, -6.10, 0.96],
+    [4.8, 0.92, -7.25, 1.06], [7.0, 0.92, -7.30, 1.12], [9.8, 0.92, -7.25, 1.08],
+    [12.5, 0.92, -7.10, 1.04], [13.5, 0.92, -6.10, 0.96],
+    // Tier 1 flanking & corner urn accent ferns
+    [-3.7, 0.48, -4.80, 0.88], [-6.7, 0.48, -4.85, 0.90], [-10.0, 0.48, -4.85, 0.88],
+    [-13.2, 0.48, -4.75, 0.92],
+    [3.8, 0.48, -4.80, 0.88], [7.0, 0.48, -4.85, 0.90], [10.4, 0.48, -4.85, 0.88],
+    [13.2, 0.48, -4.75, 0.92],
+    // Outer wing dwarf wall ferns beside doorways
+    [-15.2, 0.04, -5.2, 1.18], [-15.2, 0.04, -8.4, 1.24],
+    [15.2, 0.04, -5.2, 1.18], [15.2, 0.04, -8.4, 1.24],
+  ];
+  const frondsPerFern = 8;
+  const fernInst = new THREE.InstancedMesh(fernFrondGeo, fernMat, fernSpots.length * frondsPerFern);
+  const fernDummy = new THREE.Object3D();
+  const fernPalette = [0x1f6b43, 0x2a8252, 0x34965f, 0x1d5c3b];
+  let fernIdx = 0;
+  fernSpots.forEach(([fx, fy, fz, fsc], ci) => {
+    const baseA = ci * 0.73;
+    for (let k = 0; k < frondsPerFern; k++) {
+      const tierUp = k % 2 === 0 ? 0.0 : 0.24;
+      const yaw = baseA + (k / frondsPerFern) * Math.PI * 2 + (rng() - 0.5) * 0.28;
+      fernDummy.position.set(fx, fy + 0.02, fz);
+      fernDummy.rotation.set(-tierUp + (rng() - 0.5) * 0.08, yaw, (rng() - 0.5) * 0.1);
+      const sc = fsc * (k % 2 === 0 ? 1.0 : 0.78) * (0.9 + rng() * 0.22);
+      fernDummy.scale.set(sc, sc, sc);
+      fernDummy.updateMatrix();
+      fernInst.setMatrixAt(fernIdx, fernDummy.matrix);
+      tmpCol.setHex(fernPalette[(ci + k) % fernPalette.length]).offsetHSL((rng() - 0.5) * 0.02, 0, (rng() - 0.5) * 0.05);
+      fernInst.setColorAt(fernIdx, tmpCol);
+      fernIdx++;
+    }
+  });
+  fernInst.instanceMatrix.needsUpdate = true;
+  if (fernInst.instanceColor) fernInst.instanceColor.needsUpdate = true;
+  group.add(fernInst);
+
+  // 2B. 14 Swaying Hanging Ivy Garlands Cascading from the Conservatory Purlins (Curved Lobed Ivy Leaves!)
   const ivyVineMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x265c3e, roughness: 0.78 }));
-  const ivyLeafGeo = tracker.geo(new THREE.OctahedronGeometry(0.11, 0));
-  const ivyLeafMatA = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x2f7a4e, roughness: 0.65 }));
-  const ivyLeafMatB = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x4ca66b, roughness: 0.62 }));
-  const ivyInstMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.64 }));
+  const ivyLeafGeo = createCurvedIvyLeafGeo(THREE, tracker);
+  const ivyLeafMatA = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x2f7a4e, roughness: 0.58, side: THREE.DoubleSide }));
+  const ivyLeafMatB = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x4ca66b, roughness: 0.56, side: THREE.DoubleSide }));
+  const ivyInstMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, side: THREE.DoubleSide }));
   const hangingIvies = [];
   const tmpIvyObj = new THREE.Object3D();
 
@@ -1384,14 +2170,15 @@ function buildScene(THREE, ctx) {
     cord.position.y = -len * 0.5;
     pivot.add(cord);
 
-    const leavesCount = Math.floor(len * 6.5);
+    const leavesCount = Math.floor(len * 7.5);
     const vineLeaves = new THREE.InstancedMesh(ivyLeafGeo, ivyInstMat, leavesCount);
     for (let k = 0; k < leavesCount; k++) {
-      const ly = -0.18 - (k / leavesCount) * (len - 0.12);
-      const ang = k * 1.45;
-      tmpIvyObj.position.set(Math.cos(ang) * 0.14, ly, Math.sin(ang) * 0.14);
-      tmpIvyObj.scale.set(1.25, 0.55, 1.0);
-      tmpIvyObj.rotation.set(0.3, ang, 0.4);
+      const ly = -0.16 - (k / leavesCount) * (len - 0.12);
+      const ang = k * 1.48;
+      tmpIvyObj.position.set(Math.cos(ang) * 0.08, ly, Math.sin(ang) * 0.08);
+      const lsc = 0.85 + (1 - k / leavesCount) * 0.35;
+      tmpIvyObj.scale.set(lsc, lsc, lsc);
+      tmpIvyObj.rotation.set(Math.PI * 0.72, ang, 0.25);
       tmpIvyObj.updateMatrix();
       vineLeaves.setMatrixAt(k, tmpIvyObj.matrix);
       tmpCol.setHex(k % 2 === 0 ? 0x2f7a4e : 0x4ca66b).offsetHSL(0, 0, (rng() - 0.5) * 0.08);
@@ -1405,24 +2192,23 @@ function buildScene(THREE, ctx) {
     hangingIvies.push({ pivot, phase: rng() * Math.PI * 2, speed: 1.1 + rng() * 0.7 });
   }
 
-  // 2C. Left & Right White Rose & Ice-Blue Hydrangea Wrought-Iron Arbors (+ Hanging Glass Wind Chime!)
+  // 2C. Left & Right White Rose & Ice-Blue Hydrangea Wrought-Iron Arbors (Sculpted Petals & Curved Leaves — Zero Polyhedral Balls!)
   const whiteRoseMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfffdfd,
     emissive: 0xfff5f5,
-    emissiveIntensity: 0.14,
-    roughness: 0.36,
+    emissiveIntensity: 0.16,
+    roughness: 0.34,
+    side: THREE.DoubleSide,
   }));
-  const roseCenterMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xfef0d4, roughness: 0.45 }));
   const hydrangeaInstMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0x60a5fa,
-    emissiveIntensity: 0.2,
-    roughness: 0.42,
+    emissiveIntensity: 0.22,
+    roughness: 0.38,
+    side: THREE.DoubleSide,
   }));
-  const arborFoliageGeo = tracker.geo(new THREE.IcosahedronGeometry(0.22, 0));
-  const rosePetalGeo = tracker.geo(new THREE.DodecahedronGeometry(0.16, 0));
-  const roseCoreGeo = tracker.geo(new THREE.SphereGeometry(0.07, 6, 6));
-  const hydrangeaFloretGeo = tracker.geo(new THREE.IcosahedronGeometry(0.11, 0));
+  const roseSculptedGeo = createSculptedRoseGeo(THREE, tracker);
+  const hydrangeaClusterGeo = createHydrangeaClusterGeo(THREE, tracker);
   const arborPostGeo = tracker.geo(new THREE.CylinderGeometry(0.04, 0.045, 3.6, 8));
   const arborRungGeo = tracker.geo(new THREE.BoxGeometry(0.04, 0.04, 0.5));
   const arborArchGeo = tracker.geo(new THREE.TorusGeometry(1.15, 0.048, 8, 22, Math.PI));
@@ -1432,7 +2218,7 @@ function buildScene(THREE, ctx) {
     ag.position.set(ax, 0, az);
     ag.rotation.y = rotY;
 
-    // Two slender arched white iron trellis uprights + curved arch
+    // Two slender arched white iron trellis uprights + decorative scrollwork shoulders + curved arch
     [-1.15, 1.15].forEach((ox) => {
       const p1 = new THREE.Mesh(arborPostGeo, whiteIronMat);
       p1.position.set(ox, 1.8, -0.25);
@@ -1444,6 +2230,11 @@ function buildScene(THREE, ctx) {
         rung.position.set(ox, ry, 0);
         ag.add(rung);
       }
+      const sBr = new THREE.Mesh(scrollBracketGeo, whiteIronTrimMat);
+      sBr.position.set(ox, 2.95, 0.0);
+      sBr.rotation.y = ox < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      sBr.scale.setScalar(0.42);
+      ag.add(sBr);
     });
     const archF = new THREE.Mesh(arborArchGeo, whiteIronMat);
     archF.position.set(0, 3.6, 0.25);
@@ -1451,12 +2242,12 @@ function buildScene(THREE, ctx) {
     archB.position.set(0, 3.6, -0.25);
     ag.add(archF, archB);
 
-    // Lush climbing greenery + layered white roses + pale-ice hydrangea globes (4 InstancedMeshes per arbor!)
-    const folInst = new THREE.InstancedMesh(arborFoliageGeo, ivyInstMat, 24);
-    const roseInst = new THREE.InstancedMesh(rosePetalGeo, whiteRoseMat, 12);
-    const coreInst = new THREE.InstancedMesh(roseCoreGeo, roseCenterMat, 12);
-    const hydInst = new THREE.InstancedMesh(hydrangeaFloretGeo, hydrangeaInstMat, 48);
+    // Lush climbing curved ivy foliage + sculpted 3D white roses + lacy 4-petal hydrangea clusters
+    const folInst = new THREE.InstancedMesh(ivyLeafGeo, ivyInstMat, 64);
+    const roseInst = new THREE.InstancedMesh(roseSculptedGeo, whiteRoseMat, 14);
+    const hydInst = new THREE.InstancedMesh(hydrangeaClusterGeo, hydrangeaInstMat, 48);
     const dummyA = new THREE.Object3D();
+    let fIdx = 0;
     let rIdx = 0;
     let hIdx = 0;
     const hydPalette = [0xbae6fd, 0xdbeafe, 0x93c5fd, 0xc7d2fe];
@@ -1464,33 +2255,33 @@ function buildScene(THREE, ctx) {
     for (let i = 0; i < 24; i++) {
       const t = i / 23;
       const a = t * Math.PI;
-      const bx = Math.cos(a) * 1.18 + (rng() - 0.5) * 0.24;
-      const by = 3.55 + Math.sin(a) * 1.18 + (rng() - 0.5) * 0.18;
-      const bz = (rng() - 0.5) * 0.52;
+      const bx = Math.cos(a) * 1.18 + (rng() - 0.5) * 0.22;
+      const by = 3.55 + Math.sin(a) * 1.18 + (rng() - 0.5) * 0.16;
+      const bz = (rng() - 0.5) * 0.50;
 
-      dummyA.position.set(bx, by, bz);
-      dummyA.rotation.set(rng() * 2, rng() * 2, 0);
-      dummyA.scale.set(1.2, 0.85, 1.1);
-      dummyA.updateMatrix();
-      folInst.setMatrixAt(i, dummyA.matrix);
-      tmpCol.setHex(i % 2 === 0 ? 0x2d6a4f : 0x40916c);
-      folInst.setColorAt(i, tmpCol);
-
-      if (i % 2 === 0 && rIdx < 12) {
-        dummyA.position.set(bx, by + 0.04, bz + 0.16);
-        dummyA.scale.set(1.1, 0.85, 0.9);
+      // 2-3 layered curved ivy leaves at each arch node
+      for (let lf = 0; lf < 2 && fIdx < 64; lf++) {
+        dummyA.position.set(bx + (rng() - 0.5) * 0.18, by + (rng() - 0.5) * 0.14, bz + (rng() - 0.5) * 0.14);
+        dummyA.rotation.set(0.35 + (rng() - 0.5) * 0.9, (rng() - 0.5) * 2.2, a - Math.PI * 0.5 + (rng() - 0.5) * 0.7);
+        dummyA.scale.setScalar(1.05 + rng() * 0.45);
         dummyA.updateMatrix();
-        roseInst.setMatrixAt(rIdx, dummyA.matrix);
+        folInst.setMatrixAt(fIdx, dummyA.matrix);
+        tmpCol.setHex((i + lf) % 2 === 0 ? 0x2d6a4f : 0x40916c).offsetHSL(0, 0, (rng() - 0.5) * 0.06);
+        folInst.setColorAt(fIdx, tmpCol);
+        fIdx++;
+      }
 
-        dummyA.position.set(bx, by + 0.05, bz + 0.24);
-        dummyA.scale.setScalar(1.0);
+      if (i % 2 === 0 && rIdx < 14) {
+        dummyA.position.set(bx, by + 0.04, bz + 0.18);
+        dummyA.rotation.set(Math.PI * 0.42 + (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.7, rng() * Math.PI);
+        dummyA.scale.setScalar(1.22 + rng() * 0.32);
         dummyA.updateMatrix();
-        coreInst.setMatrixAt(rIdx, dummyA.matrix);
-        rIdx++;
+        roseInst.setMatrixAt(rIdx++, dummyA.matrix);
       } else {
         for (let f = 0; f < 4 && hIdx < 48; f++) {
-          dummyA.position.set(bx + (rng() - 0.5) * 0.2, by + (rng() - 0.5) * 0.18, bz + 0.15 + rng() * 0.08);
-          dummyA.scale.setScalar(0.85 + rng() * 0.35);
+          dummyA.position.set(bx + (rng() - 0.5) * 0.22, by + (rng() - 0.5) * 0.20, bz + 0.15 + rng() * 0.10);
+          dummyA.rotation.set(Math.PI * 0.4 + (rng() - 0.5) * 0.6, rng() * Math.PI * 2, (rng() - 0.5) * 0.5);
+          dummyA.scale.setScalar(1.08 + rng() * 0.38);
           dummyA.updateMatrix();
           hydInst.setMatrixAt(hIdx, dummyA.matrix);
           tmpCol.setHex(hydPalette[(i + f) % hydPalette.length]);
@@ -1499,13 +2290,28 @@ function buildScene(THREE, ctx) {
         }
       }
     }
+    // Climbing side ivy leaves along both upright trellises
+    [-1.15, 1.15].forEach((ox) => {
+      for (let k = 0; k < 8 && fIdx < 64; k++) {
+        dummyA.position.set(ox + (rng() - 0.5) * 0.18, 0.9 + k * 0.34, (rng() - 0.5) * 0.42);
+        dummyA.rotation.set(0.5 + rng() * 0.5, rng() * Math.PI * 2, (rng() - 0.5) * 0.6);
+        dummyA.scale.setScalar(0.95 + rng() * 0.38);
+        dummyA.updateMatrix();
+        folInst.setMatrixAt(fIdx, dummyA.matrix);
+        tmpCol.setHex(k % 2 === 0 ? 0x266341 : 0x3d8b5c);
+        folInst.setColorAt(fIdx, tmpCol);
+        fIdx++;
+      }
+    });
+    folInst.count = fIdx;
+    roseInst.count = rIdx;
+    hydInst.count = hIdx;
     folInst.instanceMatrix.needsUpdate = true;
     if (folInst.instanceColor) folInst.instanceColor.needsUpdate = true;
     roseInst.instanceMatrix.needsUpdate = true;
-    coreInst.instanceMatrix.needsUpdate = true;
     hydInst.instanceMatrix.needsUpdate = true;
     if (hydInst.instanceColor) hydInst.instanceColor.needsUpdate = true;
-    ag.add(folInst, roseInst, coreInst, hydInst);
+    ag.add(folInst, roseInst, hydInst);
 
     group.add(ag);
     return ag;
@@ -1884,16 +2690,18 @@ function buildScene(THREE, ctx) {
     }
     bouquetGroup.add(stemWrap);
   }
-  // Tied Silver-Blue Satin Ribbon Collar & Bow around the vase neck / bouquet stems
+  // Tied Silver-Blue Satin Ribbon Collar & Sculpted Looped Bow around the vase neck / bouquet stems
   const ribbonCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.102, 0.024, 8, 18)), ribbonMat);
   ribbonCollar.rotation.x = Math.PI * 0.5;
   ribbonCollar.position.y = -0.05;
-  const bowL = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.065, 0.16, 6)), ribbonMat);
-  bowL.position.set(-0.08, -0.06, 0.11);
-  bowL.rotation.z = 1.25;
+  const bowLoopGeo = tracker.geo(new THREE.TorusGeometry(0.052, 0.018, 6, 16));
+  const bowL = new THREE.Mesh(bowLoopGeo, ribbonMat);
+  bowL.position.set(-0.068, -0.055, 0.115);
+  bowL.scale.set(1.25, 0.72, 0.65);
+  bowL.rotation.z = 0.22;
   const bowR = bowL.clone();
-  bowR.position.x = 0.08;
-  bowR.rotation.z = -1.25;
+  bowR.position.x = 0.068;
+  bowR.rotation.z = -0.22;
   bouquetGroup.add(ribbonCollar, bowL, bowR);
 
   const bouquetHaloMat = tracker.mat(new THREE.SpriteMaterial({
@@ -1930,13 +2738,18 @@ function buildScene(THREE, ctx) {
 
   const baseBench = H.createWoodenBench(tracker, { scale: 1.08 });
   // Restyle bench slats to soft ivory-white conservatory enamel & vine-painted frame
-  const benchWhiteMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.48, metalness: 0.12 }));
+  const benchWhiteMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xf4f7fb,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.22, 0.22) } : {}),
+    roughness: 0.44,
+    metalness: 0.14,
+  }));
   baseBench.traverse((ch) => {
     if (ch.isMesh) ch.material = benchWhiteMat;
   });
   vineBenchWrap.add(baseBench);
 
-  // Decorative white wrought-iron crest + climbing ivy garland & blossoms woven along bench backrest
+  // Decorative white wrought-iron crest + curved ivy leaves & sculpted 3D white roses woven along bench backrest
   const benchCrest = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.48, 0.032, 8, 18, Math.PI)), whiteIronMat);
   benchCrest.position.set(0, 1.12, -0.34);
   vineBenchWrap.add(benchCrest);
@@ -1946,17 +2759,22 @@ function buildScene(THREE, ctx) {
     const vy = 1.12 + Math.sin(t * Math.PI) * 0.22 + (rng() - 0.5) * 0.08;
     const lf = new THREE.Mesh(ivyLeafGeo, v % 2 === 0 ? ivyLeafMatA : ivyLeafMatB);
     lf.position.set(vx, vy, -0.31);
-    lf.scale.set(1.25, 0.7, 1.0);
+    lf.rotation.set(0.32, (v - 6.5) * 0.14, (v % 2 === 0 ? 0.35 : -0.35));
+    lf.scale.setScalar(0.95);
     vineBenchWrap.add(lf);
     if (v % 3 === 0) {
-      const fl = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.055, 6, 6)), whiteRoseMat);
+      const fl = new THREE.Mesh(roseSculptedGeo, whiteRoseMat);
       fl.position.set(vx, vy + 0.04, -0.24);
+      fl.rotation.x = Math.PI * 0.44;
+      fl.scale.setScalar(0.68);
       vineBenchWrap.add(fl);
     }
   }
   // Folded ice-blue shawl & porcelain teacup on bench corner
-  const shawl = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.52, 0.08, 0.36)), tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xbfdbfe, roughness: 0.85,
+  const shawl = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.52, 0.08, 0.36, 0.022), tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xbfdbfe,
+    ...(resolveNormalTex(null, 'tapestry', 2, 2) ? { normalMap: resolveNormalTex(null, 'tapestry', 2, 2), normalScale: new THREE.Vector2(0.32, 0.32) } : {}),
+    roughness: 0.85,
   })));
   shawl.position.set(0.64, 0.56, 0.0);
   shawl.rotation.y = 0.18;
@@ -1965,13 +2783,14 @@ function buildScene(THREE, ctx) {
   vineBenchWrap.add(shawl, cup);
   group.add(vineBenchWrap);
 
-  // Warm European Conservatory Pendant Lamp suspended above the Vine Bench
+  // Warm European Conservatory Pendant Lamp suspended above the Vine Bench (Lathe Scalloped Brass Bell Shade!)
+  const pendantShadeGeo = createVictorianBellShadeGeo(THREE, tracker, 0.46, 0.36);
   const pendantGroup = new THREE.Group();
   pendantGroup.position.set(8.8, 5.4, -1.9);
   const pendantChain = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, 4.9, 6)), brassMat);
   pendantChain.position.y = 2.45;
-  const pendantCage = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.46, 0.34, 8, 1, true)), brassMat);
-  pendantCage.position.y = 0.18;
+  const pendantCage = new THREE.Mesh(pendantShadeGeo, brassMat);
+  pendantCage.position.y = 0.04;
   const pendantGlobeMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfff8e1,
     emissive: new THREE.Color(0xffcf7a),
@@ -2001,8 +2820,9 @@ function buildScene(THREE, ctx) {
   leftLampGroup.position.set(-8.6, 5.4, -2.1);
   const leftChain = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, 4.9, 6)), brassMat);
   leftChain.position.y = 2.45;
-  const leftShade = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.44, 0.32, 8, 1, true)), brassMat);
-  leftShade.position.y = 0.18;
+  const leftShade = new THREE.Mesh(pendantShadeGeo, brassMat);
+  leftShade.position.y = 0.04;
+  leftShade.scale.setScalar(0.95);
   const leftGlobeMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xf4fbff,
     emissive: new THREE.Color(0xbce8ff),
@@ -2567,6 +3387,9 @@ function buildScene(THREE, ctx) {
     }
 
     const baseBellGlow = (fxState.bellflowerStarSea ? 1.15 : 0.34) + nightF * 0.58 + duskF * 0.22;
+    const lotusPulse = 0.90 + 0.10 * Math.sin(elapsed * 2.1);
+    snowLotusPetalMat.emissiveIntensity = (0.20 + nightF * 0.42 + duskF * 0.14 + (fxState.bellflowerStarSea ? 0.55 : 0)) * lotusPulse;
+    snowLotusCoreMat.emissiveIntensity = (0.38 + nightF * 0.58 + (fxState.bellflowerStarSea ? 0.72 : 0)) * lotusPulse;
     for (let i = 0; i < bellflowerClusters.length; i++) {
       const bf = bellflowerClusters[i];
       if (fxState.waveActive) {

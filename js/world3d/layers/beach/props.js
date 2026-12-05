@@ -366,6 +366,63 @@ export function enhanceProps(THREE, ctx, built) {
   const scatterClusters = [];
   const interactMarkers = [];
 
+  // 0. 可逆清理落在野餐毯保护区内的基底野花草甸实例（scenes/beach.js meadow InstancedMesh），
+  //    杜绝高草叶片捅穿野餐布面，dispose() 时 100% 恢复原矩阵
+  const meadowRestorers = [];
+  const PICNIC_CX = -2.95;
+  const PICNIC_CZ = 1.95;
+  const PICNIC_ROT_Y = 0.16;
+  const PICNIC_COS = Math.cos(-PICNIC_ROT_Y);
+  const PICNIC_SIN = Math.sin(-PICNIC_ROT_Y);
+  // 毯面尺寸 2.38 × 1.78（半宽 1.19, 半深 0.89），外扩 ~0.38m 防止风摆草卡片斜插边缘
+  const CLEAR_HALF_X = 1.58;
+  const CLEAR_HALF_Z = 1.26;
+
+  if (built && built.group && typeof built.group.traverse === 'function') {
+    built.group.updateMatrixWorld(true);
+    const tmpInstMat = new THREE.Matrix4();
+    const tmpWorldMat = new THREE.Matrix4();
+    const tmpPos = new THREE.Vector3();
+    const tmpHideMat = new THREE.Matrix4().compose(
+      new THREE.Vector3(0, -12, 0),
+      new THREE.Quaternion(),
+      new THREE.Vector3(0, 0, 0)
+    );
+
+    built.group.traverse((obj) => {
+      if (!obj || !obj.isInstancedMesh || !obj.count) return;
+      const isMeadow =
+        (obj.parent && obj.parent.userData && obj.parent.userData.isWildflowerMeadow) ||
+        (obj.userData && obj.userData.isWildflowerMeadow);
+      if (!isMeadow) return;
+
+      const savedEntries = [];
+      for (let i = 0; i < obj.count; i++) {
+        obj.getMatrixAt(i, tmpInstMat);
+        tmpWorldMat.multiplyMatrices(obj.matrixWorld, tmpInstMat);
+        tmpPos.setFromMatrixPosition(tmpWorldMat);
+        const dx = tmpPos.x - PICNIC_CX;
+        const dz = tmpPos.z - PICNIC_CZ;
+        // 将草簇坐标旋入野餐毯局部坐标系（逆绕 Y 轴旋转 -PICNIC_ROT_Y）
+        const lx = dx * PICNIC_COS - dz * PICNIC_SIN;
+        const lz = dx * PICNIC_SIN + dz * PICNIC_COS;
+        if (Math.abs(lx) < CLEAR_HALF_X && Math.abs(lz) < CLEAR_HALF_Z) {
+          savedEntries.push({ idx: i, mat: tmpInstMat.clone() });
+          obj.setMatrixAt(i, tmpHideMat);
+        }
+      }
+      if (savedEntries.length > 0) {
+        obj.instanceMatrix.needsUpdate = true;
+        meadowRestorers.push(() => {
+          for (let k = 0; k < savedEntries.length; k++) {
+            obj.setMatrixAt(savedEntries[k].idx, savedEntries[k].mat);
+          }
+          obj.instanceMatrix.needsUpdate = true;
+        });
+      }
+    });
+  }
+
   /* ==========================================================================
    * 【一】英雄道具组 A：海崖雪瓷野餐茶歇席 @ (-2.95, 0, 1.95)
    *    坐落于主道南侧野花草甸，避开蜿蜒石径与默认出生点 (-1.6, 0.7)，
@@ -373,13 +430,40 @@ export function enhanceProps(THREE, ctx, built) {
    * ========================================================================== */
   const picnicGroup = new THREE.Group();
   picnicGroup.name = 'beach_picnic_spread';
-  picnicGroup.position.set(-2.95, 0, 1.95);
-  picnicGroup.rotation.y = 0.16;
+  picnicGroup.position.set(PICNIC_CX, 0, PICNIC_CZ);
+  picnicGroup.rotation.y = PICNIC_ROT_Y;
   group.add(picnicGroup);
 
-  // 1. 顶点褶皱精织亚麻野餐毯 + 底层柔和接触阴影
+  // 1. 厚实绗缝内衬垫层 + 顶点褶皱精织亚麻野餐毯（高出相邻白沙湾顶面 y=0.06，边缘柔和垂折贴地，零穿模）
+  const BLANKET_TOP_Y = 0.076;
+  const padShape = new THREE.Shape();
+  const pw = 1.12;
+  const pd = 0.82;
+  const pr = 0.08;
+  padShape.moveTo(-pw + pr, -pd);
+  padShape.lineTo(pw - pr, -pd);
+  padShape.quadraticCurveTo(pw, -pd, pw, -pd + pr);
+  padShape.lineTo(pw, pd - pr);
+  padShape.quadraticCurveTo(pw, pd, pw - pr, pd);
+  padShape.lineTo(-pw + pr, pd);
+  padShape.quadraticCurveTo(-pw, pd, -pw, pd - pr);
+  padShape.lineTo(-pw, -pd + pr);
+  padShape.quadraticCurveTo(-pw, -pd, -pw + pr, -pd);
+  const blanketPadGeo = tracker.geo(new THREE.ExtrudeGeometry(padShape, {
+    depth: 0.044,
+    bevelEnabled: true,
+    bevelThickness: 0.012,
+    bevelSize: 0.024,
+    bevelSegments: 2,
+  }));
+  blanketPadGeo.rotateX(-Math.PI * 0.5);
+  const blanketPadMesh = new THREE.Mesh(blanketPadGeo, creamThrowMat);
+  blanketPadMesh.position.y = 0.014; // 顶面 y = 0.070，稳居主布面 y = 0.076 之下形成柔和绗缝厚边，零穿面
+  blanketPadMesh.castShadow = true;
+  blanketPadMesh.receiveShadow = true;
+
   const linenTex = createPicnicLinenTex(THREE, tracker);
-  const blanketGeo = tracker.geo(new THREE.PlaneGeometry(2.38, 1.78, 24, 18));
+  const blanketGeo = tracker.geo(new THREE.PlaneGeometry(2.42, 1.82, 28, 22));
   blanketGeo.rotateX(-Math.PI * 0.5);
   const bPos = blanketGeo.attributes.position;
   const blanketRestY = new Float32Array(bPos.count);
@@ -387,11 +471,15 @@ export function enhanceProps(THREE, ctx, built) {
   for (let i = 0; i < bPos.count; i++) {
     const vx = bPos.getX(i);
     const vz = bPos.getZ(i);
-    const nx = Math.abs(vx) / 1.19;
-    const nz = Math.abs(vz) / 0.89;
-    const edge = Math.max(0, Math.max(nx, nz) - 0.65) / 0.35;
-    const ripple = (Math.sin(vx * 5.2 + vz * 3.1) * 0.012 + Math.cos(vx * 8.4 - vz * 6.2) * 0.008) * (0.28 + edge * 1.15);
-    const py = 0.022 + Math.max(0, ripple) + edge * edge * 0.014;
+    const nx = Math.abs(vx) / 1.21;
+    const nz = Math.abs(vz) / 0.91;
+    const edgeMetric = Math.max(nx, nz);
+    const edge = Math.max(0, edgeMetric - 0.68) / 0.32;
+    const cornerBoost = Math.max(0, nx * nz - 0.58) * 1.4;
+    const ripple = (Math.sin(vx * 5.0 + vz * 3.1) * 0.008 + Math.cos(vx * 8.2 - vz * 6.0) * 0.005) * (0.24 + edge * 1.1);
+    // 中心平整微鼓在 y=0.076..0.084，最外缘自然垂折形成立体裙边褶皱，四角略轻扬
+    const drapeDrop = edgeMetric > 0.92 ? ((edgeMetric - 0.92) / 0.08) * 0.026 : 0;
+    const py = BLANKET_TOP_Y + Math.max(-0.002, ripple) + cornerBoost * 0.014 - drapeDrop;
     bPos.setY(i, py);
     blanketRestY[i] = py;
     blanketEdgeWeight[i] = edge * edge;
@@ -410,14 +498,16 @@ export function enhanceProps(THREE, ctx, built) {
   }));
   const blanketMesh = new THREE.Mesh(blanketGeo, blanketMat);
   blanketMesh.receiveShadow = true;
+  blanketMesh.castShadow = true;
   picnicGroup.add(
+    blanketPadMesh,
     blanketMesh,
-    H.createContactShadowDecal(tracker, { w: 2.66, d: 2.04, opacity: 0.36, y: 0.011, shape: 'rect' })
+    H.createContactShadowDecal(tracker, { w: 2.74, d: 2.12, opacity: 0.38, y: 0.014, shape: 'rect' })
   );
 
   // 2. 低矮藤编野餐匣（压住亚麻毯左后角：藤编箱体 + 微掀盖板 + 皮革扣带 + 黄铜锁扣 + 弧形提手 + 卷毯）
   const hamperGroup = new THREE.Group();
-  hamperGroup.position.set(-0.66, 0.024, -0.44);
+  hamperGroup.position.set(-0.66, 0.078, -0.44);
   hamperGroup.rotation.y = 0.24;
 
   const wickerTex = createWickerWeaveTex(THREE, tracker);
@@ -482,7 +572,7 @@ export function enhanceProps(THREE, ctx, built) {
 
   // 3. 雕花矮茶托盘 + H.createTeaServiceSet（雪瓷三层点心架 + 天鹅颈茶壶 + 三瓷杯 + 热气微升）
   const trayGroup = new THREE.Group();
-  trayGroup.position.set(0.24, 0.026, -0.06);
+  trayGroup.position.set(0.24, 0.078, -0.06);
   trayGroup.rotation.y = -0.18;
   const trayBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.96, 0.036, 0.72)), honeyOakMat);
   trayBase.position.y = 0.042;
@@ -530,7 +620,7 @@ export function enhanceProps(THREE, ctx, built) {
     seed: 29,
     withShadow: true,
   });
-  picnicBooks.position.set(-0.36, 0.032, 0.38);
+  picnicBooks.position.set(-0.36, 0.084, 0.38);
   picnicBooks.rotation.y = 0.38;
   picnicGroup.add(picnicBooks);
 
@@ -538,17 +628,17 @@ export function enhanceProps(THREE, ctx, built) {
   const penShaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.006, 0.009, 0.22, 8)), brassMat);
   penShaft.rotation.z = Math.PI * 0.5;
   penShaft.rotation.y = 0.62;
-  penShaft.position.set(0.18, 0.044, 0.48);
+  penShaft.position.set(0.18, 0.094, 0.48);
   picnicGroup.add(penShaft);
 
   // 5. 两只冰蓝/雪白刺绣坐垫 + 车床雪瓷小花瓶（插海崖野花）
   const cushionGeo = tracker.geo(new THREE.BoxGeometry(0.46, 0.11, 0.44));
   const c1 = new THREE.Mesh(cushionGeo, iceCushionMat);
-  c1.position.set(-0.82, 0.08, 0.34);
+  c1.position.set(-0.82, 0.132, 0.34);
   c1.rotation.y = 0.34;
   c1.scale.set(1.0, 0.92, 1.0);
   const c2 = new THREE.Mesh(cushionGeo, creamThrowMat);
-  c2.position.set(0.76, 0.08, 0.42);
+  c2.position.set(0.76, 0.132, 0.42);
   c2.rotation.y = -0.45;
   picnicGroup.add(c1, c2);
 
@@ -563,7 +653,7 @@ export function enhanceProps(THREE, ctx, built) {
     new THREE.Vector2(0.042, 0.240),
   ];
   const vaseGroup = new THREE.Group();
-  vaseGroup.position.set(0.84, 0.028, -0.38);
+  vaseGroup.position.set(0.84, 0.080, -0.38);
   const vaseMesh = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(vaseProfile, 16)), porcelainMat);
   const vaseBand = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.072, 0.005, 6, 18)), royalBlueMat);
   vaseBand.rotation.x = Math.PI * 0.5;
@@ -1025,7 +1115,8 @@ export function enhanceProps(THREE, ctx, built) {
    * ========================================================================== */
 
   const coastalFlowerSpecs = [
-    { x: -4.25, y: 0.062, z: 2.48, variant: 'flowerbed', style: 'frostBloom', w: 1.42, h: 0.66, d: 0.85, seed: 501 },
+    // 外移至野餐毯左外侧干净草坡，与野餐毯左缘保持 >= 0.25m 净距，杜绝花叶插进毯面与坐垫
+    { x: -4.92, y: 0.062, z: 2.52, variant: 'flowerbed', style: 'frostBloom', w: 1.16, h: 0.58, d: 0.78, seed: 501 },
     { x: 6.72, y: 0.012, z: -2.28, variant: 'flowerbed', style: 'rose', w: 1.38, h: 0.64, d: 0.82, seed: 502 },
     { x: -10.15, y: 0.012, z: 0.92, variant: 'bush', style: 'wisteria', w: 1.18, h: 0.74, d: 0.88, seed: 503 },
     { x: 15.85, y: 0.012, z: -2.48, variant: 'flowerbed', style: 'frostBloom', w: 1.48, h: 0.68, d: 0.90, seed: 504 },
@@ -1048,20 +1139,20 @@ export function enhanceProps(THREE, ctx, built) {
     foliageItems.push(fc);
   }
 
-  // 地面自然散落微细节（H.createGroundScatterCluster：贝砾、落瓣、风吹素描纸页）
+  // 地面自然散落微细节（H.createGroundScatterCluster：贝砾、落瓣、风吹素描纸页；严格避让野餐毯布面）
   const scatterSpecs = [
     // 白沙贝壳湾边缘细碎贝砾与海石
     { x: -5.85, z: 0.42, opts: { type: 'pebbles', count: 28, radius: 2.4, scale: 0.78, color: 0xcbd5e1, y: 0.064, seed: 601 } },
     { x: -8.65, z: 1.15, opts: { type: 'pebbles', count: 24, radius: 2.0, scale: 0.74, color: 0xd8e1ec, y: 0.064, seed: 602 } },
     // 崖顶蜿蜒小径两侧海石碎砾
     { x: 2.4, z: -0.65, opts: { type: 'pebbles', count: 26, width: 9.6, depth: 1.1, scale: 0.72, color: 0x8ea0b8, y: 0.018, seed: 603 } },
-    // 野餐毯、别墅石阶与观海长椅周边落瓣
-    { x: -2.85, z: 1.85, opts: { type: 'petals', count: 24, radius: 2.1, scale: 0.96, y: 0.016, seed: 604 } },
+    // 野餐毯外缘草坡、别墅石阶与观海长椅周边落瓣（避开野餐毯布面）
+    { x: -0.52, z: 2.24, opts: { type: 'petals', count: 22, radius: 0.95, scale: 0.94, y: 0.020, seed: 604 } },
     { x: -10.2, z: 0.15, opts: { type: 'petals', count: 20, radius: 1.8, scale: 0.92, y: 0.016, seed: 605 } },
     { x: 4.95, z: -1.65, opts: { type: 'petals', count: 22, radius: 2.0, scale: 0.94, y: 0.016, seed: 606 } },
-    // 风吹海崖写生草图纸页（落于画架与野餐素描本附近）
+    // 风吹海崖写生草图纸页（落于画架旁与野餐毯右前外侧草缘，零穿模）
     { x: 5.55, z: -0.92, opts: { type: 'papers', count: 5, radius: 0.98, scale: 0.88, color: 0x1658eb, y: 0.022, seed: 607 } },
-    { x: -2.25, z: 2.28, opts: { type: 'papers', count: 4, radius: 0.82, scale: 0.82, color: 0x1e40af, y: 0.022, seed: 608 } },
+    { x: -1.08, z: 2.52, opts: { type: 'papers', count: 4, radius: 0.50, scale: 0.82, color: 0x1e40af, y: 0.024, seed: 608 } },
   ];
 
   for (let i = 0; i < scatterSpecs.length; i++) {
@@ -1315,6 +1406,10 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   function dispose() {
+    for (let i = meadowRestorers.length - 1; i >= 0; i--) {
+      try { meadowRestorers[i](); } catch (_) {}
+    }
+    meadowRestorers.length = 0;
     scheduledEvents.length = 0;
     foliageItems.length = 0;
     scatterClusters.length = 0;

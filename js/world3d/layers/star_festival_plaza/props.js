@@ -979,9 +979,65 @@ export function enhanceProps(THREE, ctx, built) {
   galleryGroup.add(galPlanter, galPlanterTrim, galFlowers);
   foliageItems.push(galFlowers);
 
+  // 0. 可逆水平微移挡在 props 视角正右中前方的前景铸铁路灯 (2.8, 0, 3.45) -> (6.25, 0, 3.45)
+  //    彻底避开镜头正中央视线，同时完整保留 hero 视角的夜间暖金框景灯光氛围（dispose 100% 复原）
+  const shiftedLampRestorers = [];
+  const shiftedLampSet = new Set();
+  const OCCLUDING_LAMP_SRC_X = 2.8;
+  const OCCLUDING_LAMP_DST_X = 6.25;
+  const OCCLUDING_LAMP_Z = 3.45;
+  let nearShadowSynced = false;
+
+  function shiftOccludingForegroundLamp() {
+    if (built && built.group && Array.isArray(built.group.children)) {
+      const kids = built.group.children;
+      for (let i = 0; i < kids.length; i++) {
+        const obj = kids[i];
+        if (
+          obj &&
+          !shiftedLampSet.has(obj) &&
+          obj.isGroup &&
+          obj.position &&
+          Math.abs(obj.position.x - OCCLUDING_LAMP_SRC_X) < 0.25 &&
+          Math.abs(obj.position.z - OCCLUDING_LAMP_Z) < 0.25
+        ) {
+          const origX = obj.position.x;
+          obj.position.x = OCCLUDING_LAMP_DST_X;
+          shiftedLampSet.add(obj);
+          shiftedLampRestorers.push(() => { obj.position.x = origX; });
+        }
+      }
+    }
+    // 同步平移 near 层挂于同坐标的灯座接触阴影，避免地面残留空影
+    const rootScene = (built && built.group && built.group.parent) || group.parent || null;
+    if (rootScene && typeof rootScene.getObjectByName === 'function') {
+      const nearLayer = rootScene.getObjectByName('star_festival_plaza_near_layer');
+      if (nearLayer && typeof nearLayer.traverse === 'function') {
+        nearLayer.traverse((node) => {
+          if (
+            node &&
+            node !== nearLayer &&
+            !shiftedLampSet.has(node) &&
+            node.position &&
+            node.position.y < 0.08 &&
+            Math.abs(node.position.x - OCCLUDING_LAMP_SRC_X) < 0.22 &&
+            Math.abs(node.position.z - OCCLUDING_LAMP_Z) < 0.22
+          ) {
+            const origX = node.position.x;
+            node.position.x = OCCLUDING_LAMP_DST_X;
+            shiftedLampSet.add(node);
+            shiftedLampRestorers.push(() => { node.position.x = origX; });
+          }
+        });
+        nearShadowSynced = true;
+      }
+    }
+  }
+  shiftOccludingForegroundLamp();
+
   // 4 盏车床雕花节庆路灯（H.createCarvedLanternPost，严格 withLight: false，配地面暖金/冰蓝反光池）
   const carvedLanternSpecs = [
-    { x: 4.32,  z: -2.52, style: 'curved',   height: 2.95, ry: 0.12,            color: 0xffcf78, tag: 'candy' },
+    { x: 4.46,  z: -2.56, style: 'curved',   height: 2.95, ry: 0.12,            color: 0xffcf78, tag: 'candy' },
     { x: -5.32, z: -2.52, style: 'curved',   height: 2.95, ry: Math.PI - 0.12,  color: 0xffd685, tag: 'gallery' },
     { x: -3.62, z: 2.62,  style: 'standing', height: 3.18, ry: 0.0,             color: 0xffd07a, tag: 'wish' },
     { x: 9.55,  z: 2.62,  style: 'standing', height: 3.22, ry: 0.0,             color: 0x93c5fd, tag: 'east' },
@@ -1261,6 +1317,9 @@ export function enhanceProps(THREE, ctx, built) {
   let steamClock = 0;
 
   function update(dt, elapsed, env) {
+    if (!nearShadowSynced) {
+      shiftOccludingForegroundLamp();
+    }
     const safeEnv = env || {};
     const safeDt = Math.min(Math.max(dt || 0, 0), 0.25);
     const rain = safeEnv.rainIntensity || 0;
@@ -1428,6 +1487,11 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   function dispose() {
+    for (let i = shiftedLampRestorers.length - 1; i >= 0; i--) {
+      try { shiftedLampRestorers[i](); } catch (_) {}
+    }
+    shiftedLampRestorers.length = 0;
+    shiftedLampSet.clear();
     scheduledEvents.length = 0;
     foliageItems.length = 0;
     scatterClusters.length = 0;

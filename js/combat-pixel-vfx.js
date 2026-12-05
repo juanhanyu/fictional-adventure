@@ -651,6 +651,14 @@
     return out;
   }
 
+  function buildRunCycleSequence(runIndices) {
+    if (!Array.isArray(runIndices) || !runIndices.length) return [];
+    if (runIndices.length === 3) {
+      return [runIndices[0], runIndices[1], runIndices[2], runIndices[1]];
+    }
+    return runIndices.slice();
+  }
+
   function getRunFramesInfo(spriteIdOrBank, frameCountOverride) {
     const bank = resolveBankObj(spriteIdOrBank);
     const count = Math.max(1, frameCountOverride || (bank && Array.isArray(bank.frames) ? bank.frames.length : 7));
@@ -658,12 +666,13 @@
 
     if (am) {
       if (Array.isArray(am.run) && am.run.length) {
-        const frames = sanitizeFrameList(am.run, count);
-        if (frames.length) return { frames, fps: 9, isReal: true };
+        const frames = buildRunCycleSequence(sanitizeFrameList(am.run, count));
+        if (frames.length) return { frames, fps: frames.length >= 6 ? 12.5 : 9, isReal: true };
       } else if (am.run && typeof am.run === 'object' && Array.isArray(am.run.frames) && am.run.frames.length) {
-        const frames = sanitizeFrameList(am.run.frames, count);
+        const frames = buildRunCycleSequence(sanitizeFrameList(am.run.frames, count));
         if (frames.length) {
-          const fps = typeof am.run.fps === 'number' && am.run.fps > 0 ? clamp(am.run.fps, 4, 18) : 9;
+          const defaultFps = frames.length >= 6 ? 12.5 : 9;
+          const fps = typeof am.run.fps === 'number' && am.run.fps > 0 ? clamp(am.run.fps, 4, 18) : defaultFps;
           return { frames, fps, isReal: true };
         }
       }
@@ -672,7 +681,10 @@
         const v = am[`run${i}`];
         if (typeof v === 'number' && Number.isFinite(v)) seq.push(clamp(v | 0, 0, count - 1));
       }
-      if (seq.length) return { frames: seq, fps: 9, isReal: true };
+      if (seq.length) {
+        const frames = buildRunCycleSequence(seq);
+        return { frames, fps: frames.length >= 6 ? 12.5 : 9, isReal: true };
+      }
     }
 
     if (bank && Array.isArray(bank.frameNames) && bank.frameNames.length) {
@@ -680,7 +692,10 @@
       for (let i = 0; i < bank.frameNames.length && i < count; i++) {
         if (/^run\d*$/i.test(String(bank.frameNames[i] || ''))) seq.push(i);
       }
-      if (seq.length) return { frames: seq, fps: 9, isReal: true };
+      if (seq.length) {
+        const frames = buildRunCycleSequence(seq);
+        return { frames, fps: frames.length >= 6 ? 12.5 : 9, isReal: true };
+      }
     }
 
     // 无专用奔跑帧时优雅降级至呼吸/待机帧 [0, 1] 配疾步弹跳，绝不使用 3/4/5 施法/挥砍帧！
@@ -750,9 +765,10 @@
       if (mapped !== null) return mapped;
     }
 
-    if (key === 'run' || key === 'run1' || key === 'run2' || key === 'run3') {
+    const runMatch = key.match(/^run([1-6])?$/);
+    if (runMatch) {
       const runInfo = getRunFramesInfo(bank || spriteIdOrBank, count);
-      const slot = key === 'run2' ? 1 : key === 'run3' ? 2 : 0;
+      const slot = runMatch[1] ? (Number(runMatch[1]) - 1) : 0;
       return runInfo.frames[slot % runInfo.frames.length];
     }
 
@@ -6849,24 +6865,30 @@
         }
       } else if (st.poseOverride === 'run') {
         const runInfo = getRunFramesInfo(st.spriteId, frameCount);
+        const runSeq = buildRunCycleSequence(runInfo.frames);
         if (reduced) {
-          st.frame = runInfo.frames[0];
+          st.frame = runSeq.length ? runSeq[0] : 0;
           st.runBobY = 0;
           st.runTiltDeg = 0;
           st.runSX = 1;
           st.runSY = 1;
         } else {
           st.runElapsed += simDt;
-          const fps = runInfo.fps || 9;
-          const stepIdx = Math.floor(st.runElapsed * fps) % runInfo.frames.length;
-          st.frame = runInfo.frames[stepIdx];
-          const phase = st.runElapsed * Math.PI * fps;
+          const seqLen = runSeq.length || 1;
+          const fps = runInfo.fps || (seqLen >= 6 ? 12.5 : 9);
+          const cyclePos = st.runElapsed * fps;
+          const stepIdx = Math.floor(cyclePos) % seqLen;
+          st.frame = runSeq[stepIdx];
+          const normCycle = (cyclePos % seqLen) / seqLen;
+          const halfPhase = (normCycle * 2) % 1;
+          const rawSine = Math.abs(Math.sin(halfPhase * Math.PI));
+          const strideSine = rawSine < 1e-12 ? 0 : rawSine;
           const bobAmp = runInfo.isReal ? 2.2 : 5.8;
-          st.runBobY = -Math.abs(Math.sin(phase)) * bobAmp;
+          st.runBobY = -strideSine * bobAmp;
           const dirSign = (meta.facing === 'left' && !st.flipped) ? -1 : 1;
           st.runTiltDeg = dirSign * (runInfo.isReal ? 2.2 : 5.2);
           const strideBounce = runInfo.isReal ? 0.018 : 0.042;
-          const wave = Math.sin(phase * 2);
+          const wave = Math.sin(normCycle * Math.PI * 4);
           st.runSX = 1 + wave * strideBounce;
           st.runSY = 1 - wave * strideBounce;
         }
@@ -7397,6 +7419,7 @@
     hasEditionA,
     getManaAmpState,
     getSpriteMeta,
+    buildRunCycleSequence,
     getRunFramesInfo,
     hasMagicCastFrames,
     resolvePlayerSpriteId,

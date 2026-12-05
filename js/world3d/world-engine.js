@@ -36,6 +36,8 @@ const LAYER_SPECS = Object.freeze([
 
 export const INSPECT_CAMERA_PRESETS = Object.freeze(['hero', 'near', 'props', 'far']);
 
+const WINDOWLESS_INTERIOR_SCENES = Object.freeze(new Set(['cellar', 'secret']));
+
 /**
  * Explicit registry of scene IDs that ship optional 3-layer refinement plugins
  * under ./layers/<id>/{far,near,props}.js.
@@ -66,10 +68,11 @@ if (LAYER_MANIFEST && typeof LAYER_MANIFEST === 'object') {
 }
 
 /**
- * Lightweight HD-2D Tilt-Shift Circular Bokeh + Soft Luminous Vignette Shader.
+ * Lightweight HD-2D Tilt-Shift Circular Bokeh + Subtle Split-Toning + Soft Luminous Vignette Shader.
  * Runs in linear HDR space right after UnrealBloomPass and before OutputPass:
- * - Upper (far) and lower (near) viewport edges receive creamy circular bokeh
- * - Middle walking promenade stays strictly 100% razor-sharp (0 extra taps)
+ * - Middle walking promenade (screenY 0.36–0.70) stays strictly 100% razor-sharp (0 extra taps)
+ * - Upper (far) and lower (near) viewport edges receive creamy 13-tap circular bokeh
+ * - Subtle cool-shadow / warm-highlight split-toning enhances filmic depth without oversaturation
  * - Skipped automatically under SwiftShader software rendering to keep FPS smooth
  */
 function createWorldTiltShiftShader(width, height) {
@@ -79,9 +82,12 @@ function createWorldTiltShiftShader(width, height) {
       tDiffuse: { value: null },
       uResolution: { value: new THREE.Vector2(Math.max(1, width), Math.max(1, height)) },
       uStrength: { value: 1.0 },
-      uFocusCenter: { value: 0.54 },
-      uFocusBandHalf: { value: 0.21 },
-      uBlurRadiusPx: { value: 3.8 },
+      uFocusCenter: { value: 0.53 },
+      uFocusBandHalf: { value: 0.17 },
+      uBlurRadiusPx: { value: 4.8 },
+      uSplitToneStrength: { value: 0.56 },
+      uShadowTint: { value: new THREE.Color(0.955, 0.982, 1.045) },
+      uHighlightTint: { value: new THREE.Color(1.036, 1.012, 0.965) },
       uVignetteStrength: { value: 0.22 },
       uVignetteColor: { value: new THREE.Color(0.76, 0.84, 0.96) },
     },
@@ -99,6 +105,9 @@ function createWorldTiltShiftShader(width, height) {
       uniform float uFocusCenter;
       uniform float uFocusBandHalf;
       uniform float uBlurRadiusPx;
+      uniform float uSplitToneStrength;
+      uniform vec3 uShadowTint;
+      uniform vec3 uHighlightTint;
       uniform float uVignetteStrength;
       uniform vec3 uVignetteColor;
       varying vec2 vUv;
@@ -118,29 +127,29 @@ function createWorldTiltShiftShader(width, height) {
         vec2 sampleUv = clamp(baseUv + offsetUv, vec2(0.001), vec2(0.999));
         vec3 s = texture2D(tDiffuse, sampleUv).rgb;
         float lum = getLuma(s);
-        float bokehGain = 1.0 + smoothstep(0.65, 2.25, lum) * 0.95 * coc;
+        float bokehGain = 1.0 + smoothstep(0.60, 2.15, lum) * 1.15 * coc;
         float w = baseWeight * bokehGain;
         sumColor += s * w;
         sumWeight += w;
       }
 
       void main() {
-        // screenY: 0.0 = top far sky/spires, ~0.54 = sharp middle promenade, 1.0 = bottom foreground
+        // screenY: 0.0 = top far sky/spires, 0.36–0.70 = 100% razor-sharp protagonist promenade, 1.0 = bottom foreground
         float screenY = 1.0 - vUv.y;
 
         float topStart = clamp(uFocusCenter - uFocusBandHalf, 0.04, 0.94);
-        float topFull  = max(0.0, topStart - 0.30);
+        float topFull  = max(0.0, topStart - 0.28);
         float botStart = clamp(uFocusCenter + uFocusBandHalf, 0.06, 0.96);
         float botFull  = min(1.0, botStart + 0.22);
 
         // Strict edge0 < edge1 guards for cross-driver WebGL stability
         float farCoc  = 1.0 - smoothstep(min(topFull, topStart - 0.001), topStart, screenY);
-        float nearCoc = smoothstep(botStart, max(botStart + 0.001, botFull), screenY) * 0.92;
+        float nearCoc = smoothstep(botStart, max(botStart + 0.001, botFull), screenY) * 0.96;
         float coc = max(farCoc, nearCoc) * clamp(uStrength, 0.0, 2.0);
 
-        // Mild optical corner falloff strictly outside the sharp band (coc == 0 inside band)
+        // Mild optical corner falloff strictly outside the sharp band (coc == 0 inside 0.36–0.70)
         float dx = vUv.x - 0.5;
-        coc = clamp(coc * (1.0 + 0.14 * dx * dx), 0.0, 1.5);
+        coc = clamp(coc * (1.0 + 0.16 * dx * dx), 0.0, 1.5);
 
         vec4 centerTexel = texture2D(tDiffuse, vUv);
         vec3 col = centerTexel.rgb;
@@ -150,29 +159,38 @@ function createWorldTiltShiftShader(width, height) {
           float radiusV = (coc * uBlurRadiusPx) / 1080.0;
           vec2 scaleUv = vec2(radiusV * invAspect, radiusV);
 
-          vec3 sumColor = col * 1.18;
-          float sumWeight = 1.18;
+          vec3 sumColor = col * 1.00;
+          float sumWeight = 1.00;
 
-          // Inner ring (4 taps @ 22.5 deg)
-          accumBokehTap(vUv, vec2( 0.4435,  0.1837) * scaleUv, 0.94, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2(-0.1837,  0.4435) * scaleUv, 0.94, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2(-0.4435, -0.1837) * scaleUv, 0.94, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2( 0.1837, -0.4435) * scaleUv, 0.94, coc, sumColor, sumWeight);
+          // Inner ring (4 taps @ 22.5 deg, radius ~0.48)
+          accumBokehTap(vUv, vec2( 0.4435,  0.1837) * scaleUv, 0.92, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2(-0.1837,  0.4435) * scaleUv, 0.92, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2(-0.4435, -0.1837) * scaleUv, 0.92, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2( 0.1837, -0.4435) * scaleUv, 0.92, coc, sumColor, sumWeight);
 
-          // Outer ring (8 circular aperture taps)
-          accumBokehTap(vUv, vec2( 0.9800,  0.0000) * scaleUv, 0.76, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2( 0.6930,  0.6930) * scaleUv, 0.76, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2( 0.0000,  0.9800) * scaleUv, 0.76, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2(-0.6930,  0.6930) * scaleUv, 0.76, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2(-0.9800,  0.0000) * scaleUv, 0.76, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2(-0.6930, -0.6930) * scaleUv, 0.76, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2( 0.0000, -0.9800) * scaleUv, 0.76, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2( 0.6930, -0.6930) * scaleUv, 0.76, coc, sumColor, sumWeight);
+          // Outer ring (8 circular aperture taps, radius 1.0)
+          accumBokehTap(vUv, vec2( 1.0000,  0.0000) * scaleUv, 0.84, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2( 0.7071,  0.7071) * scaleUv, 0.84, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2( 0.0000,  1.0000) * scaleUv, 0.84, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2(-0.7071,  0.7071) * scaleUv, 0.84, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2(-1.0000,  0.0000) * scaleUv, 0.84, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2(-0.7071, -0.7071) * scaleUv, 0.84, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2( 0.0000, -1.0000) * scaleUv, 0.84, coc, sumColor, sumWeight);
+          accumBokehTap(vUv, vec2( 0.7071, -0.7071) * scaleUv, 0.84, coc, sumColor, sumWeight);
 
           col = sumColor / max(sumWeight, 1e-4);
         }
 
         col = max(col, vec3(0.0));
+
+        // Subtle cinematic split-toning (cool ice-blue shadows / warm champagne highlights, restrained & natural)
+        float luma = getLuma(col);
+        float shadowMask = 1.0 - smoothstep(0.03, 0.34, luma);
+        float highMask = smoothstep(0.38, 1.25, luma);
+        float splitAmt = clamp(uSplitToneStrength, 0.0, 1.0);
+        vec3 splitMul = mix(vec3(1.0), uShadowTint, shadowMask * splitAmt)
+                      * mix(vec3(1.0), uHighlightTint, highMask * splitAmt);
+        col *= splitMul;
 
         // Soft luminous vignette (preserves snow-porcelain clarity without muddy black corners)
         vec2 vp = (vUv - 0.5) * vec2(1.04, 1.0);
@@ -318,6 +336,10 @@ class WorldStage3DController {
     this.layerUpdaters = [];
     this.layerDisposers = [];
     this.activeLayers = [];
+    this.cinemaUpdaters = [];
+    this.cinemaShaftUpdaters = [];
+    this.cinemaDisposers = [];
+    this._hasWetGroundOverlay = false;
     this._registeredLayerMap = new Map();
     if (LAYER_MANIFEST && typeof LAYER_MANIFEST === 'object') {
       for (const [sceneId, layers] of Object.entries(LAYER_MANIFEST)) {
@@ -358,6 +380,19 @@ class WorldStage3DController {
     this._vigDawnCol = new THREE.Color(0.76, 0.84, 0.96);
     this._vigDuskCol = new THREE.Color(0.84, 0.72, 0.78);
     this._vigNightCol = new THREE.Color(0.58, 0.68, 0.88);
+    this._tmpShadowTint = new THREE.Color(0.955, 0.982, 1.045);
+    this._tmpHighlightTint = new THREE.Color(1.036, 1.012, 0.965);
+    this._shadowDawnCol = new THREE.Color(0.955, 0.982, 1.045);
+    this._shadowDuskCol = new THREE.Color(0.948, 0.968, 1.048);
+    this._shadowNightCol = new THREE.Color(0.935, 0.975, 1.062);
+    this._highDawnCol = new THREE.Color(1.036, 1.012, 0.965);
+    this._highDuskCol = new THREE.Color(1.058, 1.010, 0.942);
+    this._highNightCol = new THREE.Color(1.052, 1.016, 0.948);
+    this._tmpShaftWorldPos = new THREE.Vector3();
+    this._tmpShaftCol = new THREE.Color();
+    this._shaftDawnCol = new THREE.Color(0xbadcff);
+    this._shaftDuskCol = new THREE.Color(0xffb45c);
+    this._shaftNightCol = new THREE.Color(0x7aaeff);
   }
 
   init(containerEl, { mode = 'backdrop' } = {}) {
@@ -545,8 +580,8 @@ class WorldStage3DController {
         break;
       case 'hero':
       default:
-        u.uFocusCenter.value = 0.54;
-        u.uFocusBandHalf.value = 0.21;
+        u.uFocusCenter.value = 0.53;
+        u.uFocusBandHalf.value = 0.17;
         break;
     }
   }
@@ -1047,6 +1082,16 @@ class WorldStage3DController {
     return resolvedFns;
   }
 
+  _disposeCurrentCinema() {
+    for (let i = this.cinemaDisposers.length - 1; i >= 0; i--) {
+      try { this.cinemaDisposers[i](); } catch (_) {}
+    }
+    this.cinemaDisposers = [];
+    this.cinemaUpdaters = [];
+    this.cinemaShaftUpdaters = [];
+    this._hasWetGroundOverlay = false;
+  }
+
   _disposeCurrentLayers() {
     for (let i = this.layerDisposers.length - 1; i >= 0; i--) {
       try { this.layerDisposers[i](); } catch (_) {}
@@ -1054,6 +1099,193 @@ class WorldStage3DController {
     this.layerDisposers = [];
     this.layerUpdaters = [];
     this.activeLayers = [];
+  }
+
+  _attachCinemaEnhancements(sceneId, meta, sceneMeta, built) {
+    if (!built || !built.group || !this.helpers) return;
+
+    const H = this.helpers;
+    const wb = this.walkBounds || { minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 };
+    const isInterior = Boolean(meta && meta.isInterior);
+    const cinemaTracker = H.createTracker();
+    const cinemaGroup = new THREE.Group();
+    cinemaGroup.name = '__world3d_cinema_enhancements__';
+
+    const localDisposers = [];
+    const shaftUpdaterSet = new Set();
+    const existingShaftXs = [];
+    let existingShaftCount = 0;
+    let hasExistingWetOverlay = false;
+
+    // 1. Scan built scene + 3-layer plugins for existing volumetric shafts & wet overlays
+    built.group.updateMatrixWorld(true);
+    built.group.traverse((obj) => {
+      if (!obj || !obj.userData) return;
+      const ud = obj.userData;
+      if (ud.isWetGroundSheenOverlay || ud.isWetGroundOverlay) {
+        hasExistingWetOverlay = true;
+        if (typeof ud.update === 'function') {
+          this.cinemaUpdaters.push((elapsed, env) => ud.update(elapsed, env));
+        }
+      }
+      if (ud.isVolumetricShaft) {
+        existingShaftCount++;
+        this._tmpShaftWorldPos.setFromMatrixPosition(obj.matrixWorld);
+        existingShaftXs.push(this._tmpShaftWorldPos.x);
+        if (typeof ud.update === 'function') {
+          shaftUpdaterSet.add(ud.update);
+        }
+      }
+    });
+
+    // 2. Outdoor scenes (!meta.isInterior): auto-mount global rain/night wet-ground reflection sheen
+    if (!isInterior && !hasExistingWetOverlay && typeof H.createWetGroundSheenOverlay === 'function') {
+      try {
+        const centerX = (wb.minX + wb.maxX) * 0.5;
+        const centerZ = (wb.minZ + wb.maxZ) * 0.5 + 0.35;
+        const width = Math.max(32, (wb.maxX - wb.minX) + 12);
+        const depth = Math.max(10, (wb.maxZ - wb.minZ) + 6.5);
+        const overlay = H.createWetGroundSheenOverlay(cinemaTracker, {
+          width,
+          depth,
+          length: depth,
+          y: 0.018,
+          centerX,
+          centerZ,
+          walkBounds: wb,
+        });
+        const obj = (overlay && overlay.isObject3D)
+          ? overlay
+          : (overlay && (overlay.group || overlay.mesh)) || null;
+        if (obj && obj.isObject3D) {
+          if (Math.abs(obj.position.x) < 1e-4 && Math.abs(centerX) > 1e-3) {
+            obj.position.x = centerX;
+          }
+          if (Math.abs(obj.position.z) < 1e-4 && Math.abs(centerZ) > 1e-3) {
+            obj.position.z = centerZ;
+          }
+          cinemaGroup.add(obj);
+          this._hasWetGroundOverlay = true;
+        }
+        const updateFn =
+          (overlay && typeof overlay.update === 'function' && ((elapsed, env) => overlay.update(elapsed, env))) ||
+          (obj && obj.userData && typeof obj.userData.update === 'function' && ((elapsed, env) => obj.userData.update(elapsed, env))) ||
+          null;
+        if (updateFn) {
+          this.cinemaUpdaters.push(updateFn);
+        }
+        if (overlay && typeof overlay.dispose === 'function') {
+          localDisposers.push(() => overlay.dispose());
+        }
+      } catch (err) {
+        console.warn(`[WorldStage3D] Auto wet-ground sheen failed on "${sceneId}":`, err);
+      }
+    } else if (hasExistingWetOverlay) {
+      this._hasWetGroundOverlay = true;
+    }
+
+    // 3. Windowed interiors (meta.isInterior && not cellar/secret): reinforce up to 3 angled 35° high-window shafts
+    if (
+      isInterior &&
+      !WINDOWLESS_INTERIOR_SCENES.has(sceneId) &&
+      existingShaftCount < 3 &&
+      typeof H.createVolumetricShaft === 'function'
+    ) {
+      try {
+        const centerX = (wb.minX + wb.maxX) * 0.5;
+        const halfSpan = Math.min(9.6, Math.max(4.4, (wb.maxX - wb.minX) * 0.28));
+        const baseZ = wb.minZ - 0.6;
+        const candidateSlots = [
+          { x: centerX - halfSpan, y: 6.2, z: baseZ, topR: 0.78, botR: 2.45, height: 13.6, opacity: 0.16, color: 0xbadcff, phase: 0.0 },
+          { x: centerX,            y: 6.8, z: baseZ, topR: 0.92, botR: 2.80, height: 14.2, opacity: 0.18, color: 0xdbeafe, phase: 1.7 },
+          { x: centerX + halfSpan, y: 6.2, z: baseZ, topR: 0.78, botR: 2.45, height: 13.6, opacity: 0.16, color: 0xbadcff, phase: 3.4 },
+        ];
+        const needed = 3 - existingShaftCount;
+        let chosenSlots = candidateSlots;
+        if (existingShaftXs.length > 0 && needed < candidateSlots.length) {
+          chosenSlots = candidateSlots
+            .slice()
+            .sort((a, b) => {
+              const distA = Math.min(...existingShaftXs.map((ex) => Math.abs(a.x - ex)));
+              const distB = Math.min(...existingShaftXs.map((ex) => Math.abs(b.x - ex)));
+              return distB - distA;
+            })
+            .slice(0, needed);
+        }
+
+        for (const slot of chosenSlots) {
+          const sh = H.createVolumetricShaft(cinemaTracker, {
+            topR: slot.topR,
+            botR: slot.botR,
+            height: slot.height,
+            color: slot.color,
+            opacity: slot.opacity,
+          });
+          const mesh = (sh && sh.mesh) ? sh.mesh : (sh && sh.isObject3D ? sh : null);
+          if (!mesh) continue;
+          mesh.position.set(slot.x, slot.y, slot.z);
+          // ~35 deg diagonal fall from upper rear stained-glass windows into room center without blocking sightlines
+          mesh.rotation.set(-0.56, 0, 0.22);
+          mesh.userData = mesh.userData || {};
+          mesh.userData.isVolumetricShaft = true;
+          mesh.userData.isEngineAutoShaft = true;
+          mesh.userData.baseOpacity = slot.opacity;
+          if (typeof mesh.userData.update !== 'function' && sh && typeof sh.setState === 'function') {
+            const baseOp = slot.opacity;
+            const phase = slot.phase;
+            mesh.userData.update = (elapsed, env) => {
+              const dusk = env ? THREE.MathUtils.clamp(env.duskFactor || 0, 0, 1) : 0;
+              const night = env ? THREE.MathUtils.clamp(env.nightFactor || 0, 0, 1) : 0;
+              const fog = env ? THREE.MathUtils.clamp(env.fogDensity || 0, 0, 1) : 0;
+              this._tmpShaftCol.copy(this._shaftDawnCol);
+              if (dusk > 0.01) this._tmpShaftCol.lerp(this._shaftDuskCol, dusk);
+              if (night > 0.01) this._tmpShaftCol.lerp(this._shaftNightCol, night);
+              const pulse = 0.92 + 0.08 * Math.sin(elapsed * 0.72 + phase);
+              const timeGain = 1.0 + dusk * 0.18 - night * 0.14;
+              const weatherAtten = 1.0 - fog * 0.22;
+              sh.setState(this._tmpShaftCol, baseOp * timeGain * weatherAtten * pulse, elapsed + phase);
+            };
+          }
+          if (typeof mesh.userData.update === 'function') {
+            shaftUpdaterSet.add(mesh.userData.update);
+          }
+          cinemaGroup.add(mesh);
+        }
+      } catch (err) {
+        console.warn(`[WorldStage3D] Auto interior volumetric shafts failed on "${sceneId}":`, err);
+      }
+    }
+
+    for (const fn of shaftUpdaterSet) {
+      this.cinemaShaftUpdaters.push(fn);
+    }
+
+    if (cinemaGroup.children.length > 0) {
+      built.group.add(cinemaGroup);
+    }
+
+    let disposed = false;
+    const disposeCinema = () => {
+      if (disposed) return;
+      disposed = true;
+      for (let i = localDisposers.length - 1; i >= 0; i--) {
+        try { localDisposers[i](); } catch (_) {}
+      }
+      localDisposers.length = 0;
+      if (cinemaGroup.parent) {
+        cinemaGroup.parent.remove(cinemaGroup);
+      }
+      try { cinemaTracker.dispose(); } catch (_) {}
+    };
+
+    this.cinemaDisposers.push(disposeCinema);
+
+    // Also chain into built.dispose() so external callers disposing the scene clean up cinema overlays too
+    const origDispose = typeof built.dispose === 'function' ? built.dispose : null;
+    built.dispose = () => {
+      disposeCinema();
+      if (origDispose) origDispose.call(built);
+    };
   }
 
   async _applySceneLayers(sceneId, built, ctx, preloadedFns, isFileProto, seq) {
@@ -1168,7 +1400,8 @@ class WorldStage3DController {
       if (seq !== this.loadSeq) return false;
     }
 
-    // Cleanly dispose previous layers, scene & NPCs
+    // Cleanly dispose previous cinema overlays, layers, scene & NPCs
+    this._disposeCurrentCinema();
     this._disposeCurrentLayers();
     if (this.currentBuild) {
       if (this.currentBuild.group) this.scene.remove(this.currentBuild.group);
@@ -1212,6 +1445,9 @@ class WorldStage3DController {
     // Walk bounds & camera framing
     this.walkBounds = Object.assign({ minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 }, sceneMeta.walkBounds || {});
     this.camCfg = Object.assign({ height: 4.9, dist: 14.4, fov: 36, lookY: 2.1, minX: -11, maxX: 11 }, sceneMeta.camera || {});
+
+    // Engine-level cinematic auto-enhancements (outdoor wet-ground sheen + interior 35° volumetric shafts)
+    this._attachCinemaEnhancements(resolvedId, meta, sceneMeta, built);
 
     // Spawn player cleanly at matching arrival portal or default
     const sp = (built.spawns && (built.spawns[spawnId] || built.spawns.default)) || [0, 0.5];
@@ -1500,14 +1736,29 @@ class WorldStage3DController {
         this.bloomPass.strength = tp.bloom + ((env && env.lightningFlash) || 0) * 0.35;
       }
       if (this.tiltShiftPass && this.tiltShiftPass.uniforms && env) {
+        const u = this.tiltShiftPass.uniforms;
+        const dusk = THREE.MathUtils.clamp(env.duskFactor || 0, 0, 1);
+        const night = THREE.MathUtils.clamp(env.nightFactor || 0, 0, 1);
+
         this._tmpVignetteCol.copy(this._vigDawnCol);
-        if (env.duskFactor > 0.01) {
-          this._tmpVignetteCol.lerp(this._vigDuskCol, THREE.MathUtils.clamp(env.duskFactor, 0, 1));
+        if (dusk > 0.01) this._tmpVignetteCol.lerp(this._vigDuskCol, dusk);
+        if (night > 0.01) this._tmpVignetteCol.lerp(this._vigNightCol, night);
+        u.uVignetteColor.value.copy(this._tmpVignetteCol);
+
+        if (u.uShadowTint && u.uHighlightTint) {
+          this._tmpShadowTint.copy(this._shadowDawnCol);
+          this._tmpHighlightTint.copy(this._highDawnCol);
+          if (dusk > 0.01) {
+            this._tmpShadowTint.lerp(this._shadowDuskCol, dusk);
+            this._tmpHighlightTint.lerp(this._highDuskCol, dusk);
+          }
+          if (night > 0.01) {
+            this._tmpShadowTint.lerp(this._shadowNightCol, night);
+            this._tmpHighlightTint.lerp(this._highNightCol, night);
+          }
+          u.uShadowTint.value.copy(this._tmpShadowTint);
+          u.uHighlightTint.value.copy(this._tmpHighlightTint);
         }
-        if (env.nightFactor > 0.01) {
-          this._tmpVignetteCol.lerp(this._vigNightCol, THREE.MathUtils.clamp(env.nightFactor, 0, 1));
-        }
-        this.tiltShiftPass.uniforms.uVignetteColor.value.copy(this._tmpVignetteCol);
       }
       this.composer.render();
     } else if (this.renderer && this.scene && this.camera) {
@@ -1550,6 +1801,20 @@ class WorldStage3DController {
     for (const n of this.npcActors) {
       n.actor.update(dt, this.elapsed, { moving: false, sprinting: false, env });
     }
+    for (let i = 0; i < this.cinemaShaftUpdaters.length; i++) {
+      try {
+        this.cinemaShaftUpdaters[i](this.elapsed, env);
+      } catch (err) {
+        console.warn('[WorldStage3D] Volumetric shaft update error:', err);
+      }
+    }
+    for (let i = 0; i < this.cinemaUpdaters.length; i++) {
+      try {
+        this.cinemaUpdaters[i](this.elapsed, env);
+      } catch (err) {
+        console.warn('[WorldStage3D] Cinema overlay update error:', err);
+      }
+    }
     if (this.currentBuild && typeof this.currentBuild.update === 'function') {
       this.currentBuild.update(dt, this.elapsed, env);
     }
@@ -1583,6 +1848,8 @@ class WorldStage3DController {
       tiltShift: this.tiltShiftStrength,
       layers: this.activeLayers.slice(),
       shadowMapSize: this.keyLight ? this.keyLight.shadow.mapSize.x : 0,
+      wetGroundOverlay: this._hasWetGroundOverlay,
+      volumetricShaftCount: this.cinemaShaftUpdaters.length,
     };
   }
 }

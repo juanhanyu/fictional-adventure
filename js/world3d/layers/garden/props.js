@@ -110,124 +110,537 @@ function createLaceTableclothTex(THREE, tracker) {
   return tracker.tex(tex);
 }
 
-/** 2. 定制手绘《未完成的雪瓷玫瑰园水彩》CanvasTexture（用于花园写生画架） */
+/** 2. 定制手绘《雪瓷玫瑰园喷泉写生画》CanvasTexture（温柔清透水彩/油画风，用于花园写生画架） */
 function createGardenWatercolorTex(THREE, tracker) {
-  const w = 512;
-  const h = 384;
+  const w = 768;
+  const h = 576;
   const c = makeSafeCanvas(w, h);
   if (!c) return null;
   const ctx = c.getContext('2d');
   if (!ctx) return null;
 
-  // 温润冷压水彩纸底色
-  ctx.fillStyle = '#f8f4ea';
+  const rng = makeSeededRng(7331);
+
+  // 辅助：柔和多层水彩晕染笔触（用于树冠、花丛、云雾）
+  const paintWashDab = (x, y, rx, ry, rot, color, alpha) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  // 辅助：单朵多层水彩/油画玫瑰（深花心 + 卷瓣 + 亮边高光）
+  const paintRose = (x, y, r, palette) => {
+    const [deep, mid, light, rim] = palette;
+    paintWashDab(x + 1.5, y + 2.2, r * 1.12, r * 0.95, rng() * 3.14, 'rgba(34, 48, 38, 0.24)', 1);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + rng() * 0.4;
+      paintWashDab(
+        x + Math.cos(a) * r * 0.42,
+        y + Math.sin(a) * r * 0.36,
+        r * 0.72,
+        r * 0.56,
+        a,
+        mid,
+        0.78
+      );
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.5 + rng() * 0.35;
+      paintWashDab(
+        x + Math.cos(a) * r * 0.28,
+        y + Math.sin(a) * r * 0.24,
+        r * 0.52,
+        r * 0.38,
+        a + 0.4,
+        light,
+        0.84
+      );
+    }
+    paintWashDab(x - r * 0.08, y - r * 0.06, r * 0.34, r * 0.28, rng() * 3.14, deep, 0.88);
+    ctx.save();
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = Math.max(1.2, r * 0.14);
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.88;
+    ctx.beginPath();
+    ctx.arc(x - r * 0.12, y - r * 0.12, r * 0.44, Math.PI * 1.05, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + r * 0.06, y + r * 0.04, r * 0.24, Math.PI * 0.9, Math.PI * 1.75);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  // 1. 温润冷压水彩纸底色
+  ctx.fillStyle = '#f8f2e6';
   ctx.fillRect(0, 0, w, h);
 
-  // 1. 清晨水彩天光与淡蓝/暖金晕染（右上保留少量水彩纸留白）
-  const sky = ctx.createLinearGradient(0, 0, w, h * 0.56);
-  sky.addColorStop(0.0, 'rgba(125, 185, 245, 0.72)');
-  sky.addColorStop(0.45, 'rgba(186, 224, 255, 0.58)');
-  sky.addColorStop(0.82, 'rgba(255, 234, 190, 0.45)');
-  sky.addColorStop(1.0, 'rgba(248, 244, 234, 0.12)');
+  // 2. 淡蓝金黄昏晴空（清透天顶湛蓝 → 冰青过渡 → 暖杏香槟金霞）
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.58);
+  sky.addColorStop(0.0, '#5d9ce4');
+  sky.addColorStop(0.28, '#8ec3f2');
+  sky.addColorStop(0.56, '#c7e5fa');
+  sky.addColorStop(0.78, '#f6dfb9');
+  sky.addColorStop(1.0, '#f7c78e');
   ctx.fillStyle = sky;
-  ctx.fillRect(16, 16, w - 32, h * 0.52);
+  ctx.fillRect(0, 0, w, h * 0.58);
 
-  // 左侧淡金朝阳水彩晕斑
-  const sun = ctx.createRadialGradient(108, 108, 6, 108, 108, 92);
-  sun.addColorStop(0, 'rgba(255, 244, 198, 0.92)');
-  sun.addColorStop(0.5, 'rgba(255, 219, 152, 0.40)');
-  sun.addColorStop(1, 'rgba(255, 219, 152, 0)');
-  ctx.fillStyle = sun;
-  ctx.beginPath(); ctx.arc(108, 108, 92, 0, Math.PI * 2); ctx.fill();
+  // 左上方暖金黄昏日光辉晕
+  const sunGlow = ctx.createRadialGradient(240, 178, 12, 240, 178, 220);
+  sunGlow.addColorStop(0.0, 'rgba(255, 250, 224, 0.95)');
+  sunGlow.addColorStop(0.24, 'rgba(255, 232, 176, 0.72)');
+  sunGlow.addColorStop(0.56, 'rgba(253, 206, 146, 0.32)');
+  sunGlow.addColorStop(1.0, 'rgba(253, 206, 146, 0)');
+  ctx.fillStyle = sunGlow;
+  ctx.fillRect(0, 0, w, h * 0.62);
 
-  // 2. 远景覆雪山峦与巴洛克皇家蓝尖顶庄园轮廓
-  ctx.fillStyle = 'rgba(142, 178, 224, 0.52)';
+  // 蓬松水彩卷云（上缘暖金奶白，下缘淡紫天蓝）
+  const cloudBanks = [
+    [140, 118, 92, 24], [218, 102, 74, 22], [358, 96, 110, 26],
+    [458, 114, 88, 22], [584, 128, 96, 25], [292, 162, 78, 18], [496, 168, 86, 19],
+  ];
+  cloudBanks.forEach(([cx, cy, rx, ry]) => {
+    paintWashDab(cx, cy + ry * 0.32, rx * 1.02, ry * 0.84, -0.04, '#b8cae8', 0.34);
+    paintWashDab(cx - rx * 0.18, cy, rx * 0.78, ry * 0.82, 0.03, '#fff6e8', 0.62);
+    paintWashDab(cx + rx * 0.22, cy + 2, rx * 0.68, ry * 0.74, -0.05, '#ffe8c6', 0.48);
+    paintWashDab(cx - rx * 0.04, cy - ry * 0.22, rx * 0.56, ry * 0.58, 0.02, '#ffffff', 0.54);
+  });
+
+  // 3. 远景淡雾群山与柔和雪瓷廊亭轮廓（柔和连绵曲线，零尖锐几何硬角）
+  const farHill = ctx.createLinearGradient(0, 228, 0, 326);
+  farHill.addColorStop(0.0, 'rgba(138, 172, 218, 0.50)');
+  farHill.addColorStop(1.0, 'rgba(218, 206, 208, 0.26)');
+  ctx.fillStyle = farHill;
   ctx.beginPath();
-  ctx.moveTo(16, 198);
-  ctx.quadraticCurveTo(118, 128, 224, 172);
-  ctx.quadraticCurveTo(335, 118, 496, 168);
-  ctx.lineTo(496, 212);
-  ctx.lineTo(16, 212);
+  ctx.moveTo(0, 294);
+  ctx.bezierCurveTo(118, 232, 212, 258, 322, 274);
+  ctx.bezierCurveTo(438, 292, 548, 224, 676, 252);
+  ctx.bezierCurveTo(720, 262, 750, 272, w, 268);
+  ctx.lineTo(w, 336);
+  ctx.lineTo(0, 336);
   ctx.closePath();
   ctx.fill();
 
-  // 皇家蓝尖顶与雪瓷庄园剪影
-  ctx.fillStyle = 'rgba(235, 242, 252, 0.88)';
-  ctx.fillRect(284, 128, 146, 66);
-  ctx.fillStyle = 'rgba(30, 68, 156, 0.78)';
-  const spires = [[304, 128, 18, 42], [356, 124, 26, 66], [408, 128, 18, 44]];
-  spires.forEach(([sx, sy, sw, sh]) => {
+  // 远景薄雾绿篱带与拱形白瓷园亭微影
+  const hedgeMist = ctx.createLinearGradient(0, 280, 0, 342);
+  hedgeMist.addColorStop(0.0, 'rgba(104, 146, 132, 0.55)');
+  hedgeMist.addColorStop(1.0, 'rgba(72, 118, 96, 0.76)');
+  ctx.fillStyle = hedgeMist;
+  ctx.beginPath();
+  ctx.moveTo(0, 314);
+  ctx.bezierCurveTo(150, 286, 264, 298, 384, 304);
+  ctx.bezierCurveTo(504, 308, 632, 284, w, 308);
+  ctx.lineTo(w, 356);
+  ctx.lineTo(0, 356);
+  ctx.closePath();
+  ctx.fill();
+
+  // 远景右侧柔和圆顶白瓷园亭剪影（淡金受光与柔和拱门）
+  ctx.save();
+  ctx.globalAlpha = 0.56;
+  ctx.fillStyle = '#eef4fb';
+  ctx.beginPath();
+  ctx.arc(544, 272, 24, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = '#dfeaf7';
+  ctx.fillRect(520, 272, 48, 28);
+  ctx.fillStyle = 'rgba(116, 146, 186, 0.45)';
+  for (let i = 0; i < 3; i++) {
     ctx.beginPath();
-    ctx.moveTo(sx - sw, sy);
-    ctx.lineTo(sx, sy - sh);
-    ctx.lineTo(sx + sw, sy);
+    ctx.arc(529 + i * 15, 286, 4.5, Math.PI, 0);
+    ctx.lineTo(533.5 + i * 15, 300);
+    ctx.lineTo(524.5 + i * 15, 300);
     ctx.closePath();
     ctx.fill();
-  });
+  }
+  ctx.restore();
 
-  // 3. 中景绿意草坪与三层雪瓷喷泉水彩主体
-  const lawn = ctx.createLinearGradient(0, 200, 0, h - 16);
-  lawn.addColorStop(0, 'rgba(98, 154, 116, 0.56)');
-  lawn.addColorStop(0.65, 'rgba(134, 182, 142, 0.34)');
-  lawn.addColorStop(1, 'rgba(248, 244, 234, 0.05)');
-  ctx.fillStyle = lawn;
-  ctx.fillRect(16, 198, w - 32, h - 214);
+  // 4. 中景玫瑰园绿茵草坪与雪瓷阳光庭院地坪
+  const meadow = ctx.createLinearGradient(0, 326, 0, h);
+  meadow.addColorStop(0.0, '#6aa179');
+  meadow.addColorStop(0.42, '#518c67');
+  meadow.addColorStop(0.82, '#3a6e52');
+  meadow.addColorStop(1.0, '#2c5440');
+  ctx.fillStyle = meadow;
+  ctx.fillRect(0, 326, w, h - 326);
 
-  // 喷泉水池与三层雪瓷水盘
-  ctx.fillStyle = 'rgba(104, 178, 240, 0.65)';
-  ctx.beginPath(); ctx.ellipse(252, 266, 98, 26, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(214, 228, 246, 0.92)';
-  ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.ellipse(252, 266, 102, 28, 0, 0, Math.PI * 2); ctx.stroke();
+  // 草坪暖金黄昏光斑与湿润水彩笔触
+  for (let i = 0; i < 28; i++) {
+    const gx = rng() * w;
+    const gy = 336 + rng() * 220;
+    const isSun = rng() > 0.46;
+    paintWashDab(
+      gx,
+      gy,
+      26 + rng() * 58,
+      7 + rng() * 14,
+      (rng() - 0.5) * 0.16,
+      isSun ? '#e6d899' : '#335d49',
+      isSun ? 0.22 : 0.24
+    );
+  }
 
-  ctx.fillStyle = 'rgba(242, 247, 255, 0.92)';
-  ctx.fillRect(244, 182, 16, 84);
-  ctx.beginPath(); ctx.ellipse(252, 236, 44, 10, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(252, 206, 28, 7, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(252, 184, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
-
-  // 喷泉抛物线水丝（冰蓝水彩轻笔）
-  ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
-  ctx.lineWidth = 2.2;
-  [-1, 1].forEach((s) => {
-    ctx.beginPath();
-    ctx.moveTo(252, 182);
-    ctx.quadraticCurveTo(252 + s * 32, 164, 252 + s * 42, 234);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(252 + s * 36, 236);
-    ctx.quadraticCurveTo(252 + s * 68, 224, 252 + s * 82, 266);
-    ctx.stroke();
-  });
-
-  // 4. 左右前景雪白与酒红玫瑰水彩点染
-  const roseDots = [
-    [68, 286, 16, 'rgba(190, 24, 60, 0.62)'],
-    [96, 274, 13, 'rgba(252, 250, 255, 0.85)'],
-    [118, 298, 14, 'rgba(212, 56, 92, 0.56)'],
-    [76, 314, 12, 'rgba(248, 252, 255, 0.82)'],
-    [146, 316, 11, 'rgba(147, 197, 253, 0.64)'],
-  ];
-  roseDots.forEach(([rx, ry, rr, col]) => {
-    ctx.fillStyle = col;
-    ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI * 2); ctx.fill();
-  });
-
-  // 5. 右下角故意留白 + 细腻铅笔起稿线（表现「尚未画完的花园写生」）
-  ctx.strokeStyle = 'rgba(71, 85, 105, 0.42)';
-  ctx.lineWidth = 1.4;
-  ctx.setLineDash([5, 4]);
+  // 喷泉环绕象牙石庭院广场（透视椭圆 + 暖光青影）
+  const plazaGrad = ctx.createRadialGradient(360, 424, 34, 384, 434, 246);
+  plazaGrad.addColorStop(0.0, '#f7f1e3');
+  plazaGrad.addColorStop(0.58, '#e3e4df');
+  plazaGrad.addColorStop(1.0, 'rgba(176, 198, 214, 0.18)');
+  ctx.fillStyle = plazaGrad;
   ctx.beginPath();
-  ctx.moveTo(356, 312); ctx.quadraticCurveTo(408, 246, 464, 312);
-  ctx.moveTo(372, 312); ctx.quadraticCurveTo(412, 266, 452, 312);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  ctx.ellipse(384, 444, 252, 82, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-  // 纸缘轻微水彩测试色标
-  ctx.fillStyle = 'rgba(22, 88, 235, 0.35)';
-  ctx.fillRect(436, 344, 18, 10);
-  ctx.fillStyle = 'rgba(190, 24, 60, 0.38)';
-  ctx.fillRect(458, 344, 18, 10);
+  // 庭院前景散步石径光带
+  ctx.save();
+  ctx.fillStyle = 'rgba(246, 238, 224, 0.56)';
+  ctx.beginPath();
+  ctx.moveTo(318, 494);
+  ctx.quadraticCurveTo(384, 488, 452, 494);
+  ctx.lineTo(504, h);
+  ctx.lineTo(266, h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 5. 左右中后景粉蓝樱枫树冠剪影（左侧樱粉柔枝，右侧霜蓝樱枫，中段交融暖金天光）
+  // 细腻树干与枝桠
+  const drawBranch = (pts, width, color) => {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawBranch([[76, 368], [84, 294], [108, 226], [146, 178]], 13, 'rgba(84, 60, 56, 0.82)');
+  drawBranch([[92, 266], [52, 212], [28, 174]], 7, 'rgba(92, 66, 62, 0.72)');
+  drawBranch([[106, 234], [164, 206], [202, 188]], 5.5, 'rgba(96, 70, 68, 0.65)');
+  drawBranch([[694, 366], [682, 292], [654, 220], [608, 168]], 13, 'rgba(66, 68, 86, 0.80)');
+  drawBranch([[674, 268], [724, 216], [748, 174]], 7, 'rgba(72, 76, 98, 0.72)');
+  drawBranch([[656, 228], [594, 198], [556, 184]], 5.5, 'rgba(78, 84, 108, 0.65)');
+
+  // 左侧樱粉暖光树冠（多层水彩点染）
+  const pinkCanopyPalette = ['#c97b9d', '#e49ab8', '#f5bfd3', '#fde1ea', '#ffe9cf', '#9e6a90'];
+  for (let i = 0; i < 82; i++) {
+    const t = rng();
+    const cx = -18 + t * 268 + (rng() - 0.5) * 44;
+    const cy = 24 + Math.pow(t, 0.85) * 145 + (rng() - 0.5) * 96;
+    if (cy > 268) continue;
+    const rx = 18 + rng() * 34;
+    const ry = 13 + rng() * 24;
+    const col = pinkCanopyPalette[Math.floor(rng() * pinkCanopyPalette.length)];
+    paintWashDab(cx, cy, rx, ry, rng() * Math.PI, col, 0.38 + rng() * 0.34);
+  }
+  // 右侧霜蓝冰枫与淡紫樱树冠
+  const blueCanopyPalette = ['#4e7fc2', '#6ea4df', '#98c7f3', '#cbe5fc', '#e2c4df', '#fce5d4'];
+  for (let i = 0; i < 86; i++) {
+    const t = rng();
+    const cx = w + 18 - t * 282 + (rng() - 0.5) * 44;
+    const cy = 22 + Math.pow(t, 0.85) * 150 + (rng() - 0.5) * 98;
+    if (cy > 272) continue;
+    const rx = 18 + rng() * 34;
+    const ry = 13 + rng() * 24;
+    const col = blueCanopyPalette[Math.floor(rng() * blueCanopyPalette.length)];
+    paintWashDab(cx, cy, rx, ry, rng() * Math.PI, col, 0.38 + rng() * 0.34);
+  }
+  // 树冠逆光金边与散落飘瓣
+  for (let i = 0; i < 36; i++) {
+    const onLeft = i < 18;
+    const px = onLeft ? 95 + rng() * 185 : 488 + rng() * 185;
+    const py = 108 + rng() * 186;
+    paintWashDab(
+      px,
+      py,
+      3.5 + rng() * 4.5,
+      1.8 + rng() * 2.4,
+      rng() * Math.PI,
+      onLeft ? '#ffe4ee' : '#dff1ff',
+      0.72
+    );
+  }
+
+  // 6. 画面视觉中心 · 雪瓷多层喷泉与飞溅水弧（x = 384）
+  const fx = 384;
+
+  // 喷泉底层落影
+  paintWashDab(fx + 14, 434, 174, 48, 0, 'rgba(64, 92, 128, 0.28)', 1);
+
+  // 外圈雪瓷雕花池壁基座（带左右光影立体过渡）
+  const basinWallGrad = ctx.createLinearGradient(fx - 166, 396, fx + 166, 444);
+  basinWallGrad.addColorStop(0.0, '#fbfdff');
+  basinWallGrad.addColorStop(0.35, '#e8f0fa');
+  basinWallGrad.addColorStop(0.72, '#bdd0e6');
+  basinWallGrad.addColorStop(1.0, '#96aecb');
+  ctx.fillStyle = basinWallGrad;
+  ctx.beginPath();
+  ctx.ellipse(fx, 422, 162, 42, 0, 0, Math.PI);
+  ctx.lineTo(fx - 162, 398);
+  ctx.ellipse(fx, 398, 162, 42, 0, Math.PI, 0, true);
+  ctx.closePath();
+  ctx.fill();
+
+  // 外缘雪瓷池唇与淡金细线饰边
+  ctx.fillStyle = '#f8fbff';
+  ctx.beginPath();
+  ctx.ellipse(fx, 398, 164, 42, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(218, 188, 114, 0.65)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.ellipse(fx, 412, 160, 40, 0, 0.14, Math.PI - 0.14);
+  ctx.stroke();
+
+  // 喷泉碧蓝水池（清透蓝青渐变 + 暖金倒影 + 涟漪）
+  const waterGrad = ctx.createRadialGradient(fx - 26, 390, 14, fx, 398, 152);
+  waterGrad.addColorStop(0.0, '#d8f4ff');
+  waterGrad.addColorStop(0.34, '#88ccf4');
+  waterGrad.addColorStop(0.74, '#4c9ad8');
+  waterGrad.addColorStop(1.0, '#3675b5');
+  ctx.fillStyle = waterGrad;
+  ctx.beginPath();
+  ctx.ellipse(fx, 398, 148, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 池面暖金夕阳反光与同心涟漪
+  paintWashDab(fx - 46, 398, 48, 10, -0.05, '#ffe7b8', 0.42);
+  paintWashDab(fx + 52, 404, 42, 8, 0.04, '#d9f2ff', 0.36);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(240, 250, 255, 0.52)';
+  ctx.lineWidth = 1.6;
+  for (let r = 0; r < 3; r++) {
+    ctx.beginPath();
+    ctx.ellipse(fx, 398, 52 + r * 36, 11 + r * 8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 中央雪瓷凹槽立柱（左暖白受光、右冷蓝背光）
+  const pillarGrad = ctx.createLinearGradient(fx - 22, 0, fx + 22, 0);
+  pillarGrad.addColorStop(0.0, '#ffffff');
+  pillarGrad.addColorStop(0.42, '#eaf2fc');
+  pillarGrad.addColorStop(0.78, '#b6cbe4');
+  pillarGrad.addColorStop(1.0, '#8ba6c7');
+  ctx.fillStyle = pillarGrad;
+  ctx.beginPath();
+  ctx.moveTo(fx - 24, 398);
+  ctx.quadraticCurveTo(fx - 15, 342, fx - 12, 212);
+  ctx.lineTo(fx + 12, 212);
+  ctx.quadraticCurveTo(fx + 15, 342, fx + 24, 398);
+  ctx.closePath();
+  ctx.fill();
+
+  // 三层雕花雪瓷水盘（每层含阴影底托、亮瓷盘沿与金线箍环）
+  const tiers = [
+    { y: 334, rx: 92, ry: 20, bowlH: 18 },
+    { y: 274, rx: 62, ry: 14, bowlH: 14 },
+    { y: 224, rx: 35, ry: 9, bowlH: 10 },
+  ];
+  tiers.forEach(({ y, rx, ry, bowlH }) => {
+    const bowlGrad = ctx.createLinearGradient(fx - rx, y, fx + rx, y + bowlH);
+    bowlGrad.addColorStop(0.0, '#f4f9ff');
+    bowlGrad.addColorStop(0.45, '#d6e4f4');
+    bowlGrad.addColorStop(1.0, '#8da8c9');
+    ctx.fillStyle = bowlGrad;
+    ctx.beginPath();
+    ctx.ellipse(fx, y, rx, ry, 0, 0, Math.PI);
+    ctx.quadraticCurveTo(fx, y + ry + bowlH, fx - rx, y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(fx, y, rx + 2, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(128, 204, 248, 0.78)';
+    ctx.beginPath();
+    ctx.ellipse(fx, y, rx * 0.88, ry * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(220, 190, 118, 0.72)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(fx, y + 3, rx * 0.96, ry * 0.88, 0, 0.12, Math.PI - 0.12);
+    ctx.stroke();
+
+    // 溢流垂帘水幕丝缕
+    ctx.save();
+    ctx.strokeStyle = 'rgba(224, 246, 255, 0.62)';
+    ctx.lineWidth = 1.8;
+    for (let s = -4; s <= 4; s++) {
+      const sx = fx + (s / 4.4) * rx * 0.86;
+      ctx.beginPath();
+      ctx.moveTo(sx, y + ry * 0.65);
+      ctx.quadraticCurveTo(sx + s * 1.4, y + bowlH + 20, sx + s * 2.5, y + bowlH + 40);
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+
+  // 喷泉顶冠冰晶宝瓶饰顶
+  ctx.fillStyle = '#fffdf8';
+  ctx.beginPath();
+  ctx.ellipse(fx, 212, 11, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e4c370';
+  ctx.beginPath();
+  ctx.ellipse(fx, 222, 13, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 优雅对称的飞溅水弧（顶冠喷泉主水柱 + 三层交错抛物线水弧 + 冰白高光）
+  const drawWaterArc = (x0, y0, cx1, cy1, x1, y1, width) => {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(148, 218, 255, 0.48)';
+    ctx.lineWidth = width + 3.2;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(cx1, cy1, x1, y1);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(246, 252, 255, 0.88)';
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(cx1, cy1, x1, y1);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  // 顶冠高耸水柱与轻盈外扬双弧
+  drawWaterArc(fx, 202, fx - 6, 152, fx - 38, 224, 2.4);
+  drawWaterArc(fx, 202, fx + 6, 152, fx + 38, 224, 2.4);
+  drawWaterArc(fx, 202, fx - 14, 138, fx - 64, 272, 2.0);
+  drawWaterArc(fx, 202, fx + 14, 138, fx + 64, 272, 2.0);
+
+  // 中层与下层宽阔飞溅水弧落入主水池
+  [-1, 1].forEach((dir) => {
+    drawWaterArc(fx + dir * 24, 226, fx + dir * 64, 206, fx + dir * 82, 332, 2.1);
+    drawWaterArc(fx + dir * 48, 274, fx + dir * 98, 252, fx + dir * 114, 396, 2.3);
+    drawWaterArc(fx + dir * 76, 334, fx + dir * 124, 314, fx + dir * 134, 402, 2.0);
+  });
+
+  // 喷泉雾光、落水白浪与晶莹飞珠（含金色逆光亮点）
+  paintWashDab(fx, 184, 32, 26, 0, '#ffffff', 0.42);
+  [-134, -114, -78, 78, 114, 134].forEach((ox) => {
+    paintWashDab(fx + ox, 400 + (Math.abs(ox) > 120 ? 3 : -2), 14, 5, 0, '#f2fbff', 0.72);
+  });
+  for (let i = 0; i < 58; i++) {
+    const a = rng() * Math.PI * 2;
+    const dist = rng();
+    const dx = fx + Math.cos(a) * (18 + dist * 126);
+    const dy = 160 + rng() * 244;
+    if (Math.abs(dx - fx) > 48 + (dy - 160) * 0.48) continue;
+    paintWashDab(
+      dx,
+      dy,
+      1.6 + rng() * 2.2,
+      1.6 + rng() * 2.2,
+      0,
+      rng() > 0.25 ? '#ffffff' : '#fff0c8',
+      0.72 + rng() * 0.24
+    );
+  }
+
+  // 7. 前景浓郁红玫瑰与雪白/霜蓝花丛（左右环抱，留出中路通透构图）
+  const leafPalette = ['#1f4835', '#2e6347', '#44825c', '#6ba36e', '#26523d'];
+  const bushAnchors = [
+    // 左前景玫瑰灌木丛
+    [48, 468, 128, 78], [138, 502, 132, 74], [222, 542, 108, 58], [26, 548, 118, 66],
+    // 右前景玫瑰灌木丛
+    [718, 468, 128, 78], [628, 504, 134, 72], [546, 544, 108, 56], [738, 550, 118, 66],
+  ];
+  bushAnchors.forEach(([bx, by, brx, bry]) => {
+    for (let i = 0; i < 16; i++) {
+      const lx = bx + (rng() - 0.5) * brx * 1.5;
+      const ly = by + (rng() - 0.5) * bry * 1.4;
+      paintWashDab(
+        lx,
+        ly,
+        14 + rng() * 24,
+        10 + rng() * 18,
+        rng() * Math.PI,
+        leafPalette[Math.floor(rng() * leafPalette.length)],
+        0.58 + rng() * 0.30
+      );
+    }
+  });
+
+  // 手绘层次红玫瑰、柔粉玫瑰与雪瓷白玫瑰
+  const crimsonRose = ['#7c0f2f', '#be123c', '#e43760', '#ffc2d1'];
+  const blushRose = ['#a83459', '#db6688', '#f5a5bc', '#fff0f5'];
+  const snowRose = ['#9cb4cf', '#dbe8f7', '#f7fbff', '#ffffff'];
+  const frostRose = ['#4d7ec4', '#7db3ef', '#b8dcff', '#f0f8ff'];
+
+  const rosePlacements = [
+    // 左侧饱满红玫瑰花丛
+    [54, 444, 16, crimsonRose], [98, 430, 14, blushRose], [136, 462, 17, crimsonRose],
+    [78, 488, 18, crimsonRose], [122, 512, 15, snowRose], [176, 492, 16, crimsonRose],
+    [214, 524, 14, blushRose], [42, 528, 17, crimsonRose], [94, 548, 16, crimsonRose],
+    [156, 546, 15, crimsonRose], [198, 554, 13, snowRose], [250, 550, 12, frostRose],
+    // 右侧红玫瑰与雪白霜蓝玫瑰呼应
+    [714, 442, 16, crimsonRose], [666, 432, 14, snowRose], [630, 462, 17, crimsonRose],
+    [688, 488, 18, crimsonRose], [642, 514, 15, blushRose], [588, 494, 16, crimsonRose],
+    [552, 526, 14, crimsonRose], [728, 530, 17, crimsonRose], [674, 548, 16, crimsonRose],
+    [612, 548, 15, snowRose], [568, 554, 13, blushRose], [520, 552, 12, frostRose],
+  ];
+  rosePlacements.forEach(([rx, ry, rr, pal]) => {
+    paintRose(rx, ry, rr, pal);
+  });
+
+  // 8. 细腻水彩纸纹、轻笔触厚涂高光与画框柔和内阴影
+  ctx.save();
+  for (let i = 0; i < 160; i++) {
+    const tx = rng() * w;
+    const ty = rng() * h;
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255, 250, 240, 0.08)' : 'rgba(92, 78, 66, 0.045)';
+    ctx.fillRect(tx, ty, 8 + rng() * 28, 1.4 + rng() * 1.8);
+  }
+  ctx.restore();
+
+  // 雕金画框凹槽投射的柔和内阴影（上左略深，右下柔和环境光遮蔽）
+  const shadowTop = ctx.createLinearGradient(0, 0, 0, 42);
+  shadowTop.addColorStop(0.0, 'rgba(38, 28, 22, 0.36)');
+  shadowTop.addColorStop(0.45, 'rgba(54, 42, 34, 0.12)');
+  shadowTop.addColorStop(1.0, 'rgba(54, 42, 34, 0)');
+  ctx.fillStyle = shadowTop;
+  ctx.fillRect(0, 0, w, 42);
+
+  const shadowLeft = ctx.createLinearGradient(0, 0, 38, 0);
+  shadowLeft.addColorStop(0.0, 'rgba(38, 28, 22, 0.30)');
+  shadowLeft.addColorStop(0.5, 'rgba(54, 42, 34, 0.09)');
+  shadowLeft.addColorStop(1.0, 'rgba(54, 42, 34, 0)');
+  ctx.fillStyle = shadowLeft;
+  ctx.fillRect(0, 0, 38, h);
+
+  const shadowBottom = ctx.createLinearGradient(0, h, 0, h - 32);
+  shadowBottom.addColorStop(0.0, 'rgba(32, 26, 22, 0.26)');
+  shadowBottom.addColorStop(1.0, 'rgba(32, 26, 22, 0)');
+  ctx.fillStyle = shadowBottom;
+  ctx.fillRect(0, h - 32, w, 32);
+
+  const shadowRight = ctx.createLinearGradient(w, 0, w - 30, 0);
+  shadowRight.addColorStop(0.0, 'rgba(32, 26, 22, 0.22)');
+  shadowRight.addColorStop(1.0, 'rgba(32, 26, 22, 0)');
+  ctx.fillStyle = shadowRight;
+  ctx.fillRect(w - 30, 0, 30, h);
+
+  // 极细象牙纸内框高光边
+  ctx.strokeStyle = 'rgba(255, 250, 238, 0.38)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, w - 8, h - 8);
 
   const tex = new THREE.CanvasTexture(c);
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;

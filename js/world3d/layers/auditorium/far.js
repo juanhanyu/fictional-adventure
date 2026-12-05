@@ -872,14 +872,16 @@ export function enhanceFar(THREE, ctx, built) {
     const vx = vPos.getX(i); // -23.4 .. +23.4
     const vz = vPos.getZ(i); // -17.7 .. +17.7
     const worldZ = vz - 6.0; // -23.7 .. +11.7
-    const zNorm = (11.7 - worldZ) / 35.4; // 0 在最前, 1 在最深处
-    const xNorm = Math.min(1.0, Math.abs(vx) / 23.4);
+    const zNorm = THREE.MathUtils.clamp((11.7 - worldZ) / 35.4, 0.0, 1.0); // 0 在最前, 1 在最深处（钳位防 Float32 负微偏导致 Math.pow NaN）
+    const xNorm = THREE.MathUtils.clamp(Math.abs(vx) / 23.4, 0.0, 1.0);
     const spineY = 12.6 + Math.pow(zNorm, 0.82) * 11.4 + Math.sin(zNorm * Math.PI) * 1.45;
     const archDrop = (1.0 - Math.cos(xNorm * Math.PI * 0.5)) * (3.2 + zNorm * 2.4);
     vPos.setXYZ(i, vx, spineY - archDrop, worldZ);
   }
   vPos.needsUpdate = true;
   vaultGeo.computeVertexNormals();
+  vaultGeo.computeBoundingBox();
+  vaultGeo.computeBoundingSphere();
   const starVaultMesh = new THREE.Mesh(vaultGeo, starVaultMat);
   starVaultMesh.renderOrder = -8;
   group.add(starVaultMesh);

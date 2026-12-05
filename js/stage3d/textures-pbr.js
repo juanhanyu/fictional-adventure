@@ -445,8 +445,9 @@ export function heightToNormalCanvas(heightData, w, h, strength = 3.0, wrap = tr
 /**
  * Helper to create and register a configured THREE.CanvasTexture
  */
-function makeTextureFactory(THREE, registry) {
-  return function createTex(canvas, { isColor = false, repeat = false, anisotropy = 4 } = {}) {
+function makeTextureFactory(THREE, registry, maxAniso = 8) {
+  const defaultAniso = Math.min(8, Math.max(1, Number(maxAniso) || 8));
+  return function createTex(canvas, { isColor = false, repeat = false, anisotropy = defaultAniso } = {}) {
     const tex = new THREE.CanvasTexture(canvas);
     if (isColor) {
       if (THREE.SRGBColorSpace) {
@@ -458,7 +459,7 @@ function makeTextureFactory(THREE, registry) {
     const wrapMode = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
     tex.wrapS = wrapMode;
     tex.wrapT = wrapMode;
-    tex.anisotropy = anisotropy;
+    tex.anisotropy = Math.min(8, Math.max(1, Number(anisotropy) || defaultAniso));
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
@@ -469,12 +470,12 @@ function makeTextureFactory(THREE, registry) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. courtyardStone — 256x256 Royal Snow-Porcelain Limestone Flagstones
+// 1. courtyardStone — 512x512 Royal Snow-Porcelain Limestone Flagstones
 // ---------------------------------------------------------------------------
 
 function buildCourtyardStone(createTex) {
-  const w = 256;
-  const h = 256;
+  const w = 512;
+  const h = 512;
   const invW = 1 / w;
   const invH = 1 / h;
 
@@ -517,11 +518,11 @@ function buildCourtyardStone(createTex) {
   // Precomputed fast periodic lattice samplers
   const warpXNoise = createPeriodicNoiseGrid(8, 8, 1101).sample;
   const warpYNoise = createPeriodicNoiseGrid(8, 8, 1207).sample;
-  const chipNoise = createPeriodicNoiseGrid(32, 32, 1303).sample;
+  const chipNoise = createPeriodicNoiseGrid(64, 64, 1303).sample;
   const macroWeatherFBM = createPeriodicFBM(4, 4, 3, 0.55, 1409);
-  const medGrainFBM = createPeriodicFBM(16, 16, 2, 0.52, 1511);
-  const fineSpeckNoise = createPeriodicNoiseGrid(64, 64, 1607).sample;
-  const snowFBM = createPeriodicFBM(8, 8, 2, 0.55, 1811);
+  const medGrainFBM = createPeriodicFBM(16, 16, 3, 0.52, 1511);
+  const fineSpeckNoise = createPeriodicNoiseGrid(128, 128, 1607).sample;
+  const snowFBM = createPeriodicFBM(8, 8, 3, 0.55, 1811);
   const frostFBM = createPeriodicFBM(4, 4, 3, 0.54, 1913);
 
   const mortarHalf = 0.0072;
@@ -672,7 +673,7 @@ function buildCourtyardStone(createTex) {
 
   mapCtx.putImageData(mapImg, 0, 0);
   roughCtx.putImageData(roughImg, 0, 0);
-  const normalCanvas = heightToNormalCanvas(height, w, h, 3.6, true);
+  const normalCanvas = heightToNormalCanvas(height, w, h, 4.8, true);
 
   return {
     map: createTex(mapCanvas, { isColor: true, repeat: true }),
@@ -682,12 +683,12 @@ function buildCourtyardStone(createTex) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. marble — 256x256 Ivory Snow-Porcelain Marble + Ice-Blue Veins & Gold Inlay
+// 2. marble — 512x512 Ivory Snow-Porcelain Marble + Ice-Blue Veins & Gold Inlay
 // ---------------------------------------------------------------------------
 
 function buildMarble(createTex) {
-  const w = 256;
-  const h = 256;
+  const w = 512;
+  const h = 512;
   const invW = 1 / w;
   const invH = 1 / h;
 
@@ -703,11 +704,11 @@ function buildMarble(createTex) {
 
   const height = new Float32Array(w * h);
 
-  // Precomputed fast periodic lattice samplers (3-octave high-contrast veining)
+  // Precomputed fast periodic lattice samplers (high-res crystalline veining)
   const warpXFBM = createPeriodicFBM(4, 4, 3, 0.55, 2101);
   const warpYFBM = createPeriodicFBM(4, 4, 3, 0.55, 2203);
-  const fineRidgeFBM = createPeriodicFBM(8, 8, 3, 0.52, 2411, true);
-  const polishFBM = createPeriodicFBM(8, 8, 2, 0.5, 2609);
+  const fineRidgeFBM = createPeriodicFBM(8, 8, 4, 0.52, 2411, true);
+  const polishFBM = createPeriodicFBM(8, 8, 3, 0.5, 2609);
 
   for (let y = 0; y < h; y++) {
     const v = y * invH;
@@ -846,7 +847,7 @@ function buildMarble(createTex) {
 
   mapCtx.putImageData(mapImg, 0, 0);
   roughCtx.putImageData(roughImg, 0, 0);
-  const normalCanvas = heightToNormalCanvas(height, w, h, 1.9, true);
+  const normalCanvas = heightToNormalCanvas(height, w, h, 2.7, true);
 
   return {
     map: createTex(mapCanvas, { isColor: true, repeat: true }),
@@ -856,12 +857,12 @@ function buildMarble(createTex) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. iceCrystal — 256x256 Translucent Faceted Ice Crystal + Internal Star Glow
+// 3. iceCrystal — 512x512 Translucent Faceted Ice Crystal + Internal Star Glow
 // ---------------------------------------------------------------------------
 
 function buildIceCrystal(createTex) {
-  const w = 256;
-  const h = 256;
+  const w = 512;
+  const h = 512;
   const invW = 1 / w;
   const invH = 1 / h;
 
@@ -885,7 +886,7 @@ function buildIceCrystal(createTex) {
   // Two scales of padded seamless Worley cellular facets for cut-gem refraction
   const macroCells = createPeriodicWorley(7, 7, 3109, 0.74);
   const subCells = createPeriodicWorley(14, 14, 3217, 0.70);
-  const fractureFBM = createPeriodicFBM(8, 8, 3, 0.55, 3313, true);
+  const fractureFBM = createPeriodicFBM(8, 8, 4, 0.55, 3313, true);
 
   for (let y = 0; y < h; y++) {
     const v = y * invH;
@@ -988,7 +989,7 @@ function buildIceCrystal(createTex) {
   mapCtx.putImageData(mapImg, 0, 0);
   roughCtx.putImageData(roughImg, 0, 0);
   emisCtx.putImageData(emisImg, 0, 0);
-  const normalCanvas = heightToNormalCanvas(height, w, h, 4.2, true);
+  const normalCanvas = heightToNormalCanvas(height, w, h, 5.4, true);
 
   return {
     map: createTex(mapCanvas, { isColor: true, repeat: true }),
@@ -999,12 +1000,12 @@ function buildIceCrystal(createTex) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. snowGround — 256x256 Far-North Wind-Swept Plateau Snowfield
+// 4. snowGround — 512x512 Far-North Wind-Swept Plateau Snowfield
 // ---------------------------------------------------------------------------
 
 function buildSnowGround(createTex) {
-  const w = 256;
-  const h = 256;
+  const w = 512;
+  const h = 512;
   const invW = 1 / w;
   const invH = 1 / h;
 
@@ -1022,10 +1023,10 @@ function buildSnowGround(createTex) {
 
   // Precomputed fast periodic lattice samplers
   const windWarpNoise = createPeriodicNoiseGrid(4, 4, 4103).sample;
-  const macroDriftFBM = createPeriodicFBM(2, 2, 2, 0.52, 4201);
+  const macroDriftFBM = createPeriodicFBM(2, 2, 3, 0.52, 4201);
   const rippleFBM = createPeriodicFBM(4, 16, 3, 0.52, 4307);
-  const rippleCrestFBM = createPeriodicFBM(2, 8, 2, 0.48, 4409, true);
-  const fineCrustNoise = createPeriodicNoiseGrid(32, 32, 4507).sample;
+  const rippleCrestFBM = createPeriodicFBM(2, 8, 3, 0.48, 4409, true);
+  const fineCrustNoise = createPeriodicNoiseGrid(64, 64, 4507).sample;
 
   for (let y = 0; y < h; y++) {
     const v = y * invH;
@@ -1059,7 +1060,7 @@ function buildSnowGround(createTex) {
 
       // Micro-crystalline diamond-dust snow sparkle (deterministic per-pixel crystal facet glints)
       const glintRand = hash2i(x, y, 4603);
-      const glintChance = 0.981 - crestT * 0.012;
+      const glintChance = 0.987 - crestT * 0.009;
       const isSparkle = glintRand > glintChance;
       const sparkleStrength = isSparkle ? (glintRand - glintChance) / (1.0 - glintChance) : 0;
 
@@ -1091,7 +1092,7 @@ function buildSnowGround(createTex) {
 
   mapCtx.putImageData(mapImg, 0, 0);
   roughCtx.putImageData(roughImg, 0, 0);
-  const normalCanvas = heightToNormalCanvas(height, w, h, 2.6, true);
+  const normalCanvas = heightToNormalCanvas(height, w, h, 3.6, true);
 
   return {
     map: createTex(mapCanvas, { isColor: true, repeat: true }),
@@ -1101,12 +1102,12 @@ function buildSnowGround(createTex) {
 }
 
 // ---------------------------------------------------------------------------
-// 5. darkBark — 256x256 Snow-Dusted Boreal Pine / Silver-Birch Bark
+// 5. darkBark — 512x512 Snow-Dusted Boreal Pine / Silver-Birch Bark
 // ---------------------------------------------------------------------------
 
 function buildDarkBark(createTex) {
-  const w = 256;
-  const h = 256;
+  const w = 512;
+  const h = 512;
   const invW = 1 / w;
   const invH = 1 / h;
 
@@ -1126,12 +1127,12 @@ function buildDarkBark(createTex) {
 
   // Precomputed fast periodic lattice samplers
   const warpUFBM = createPeriodicFBM(8, 2, 2, 0.55, 5101);
-  const mainFurrowFBM = createPeriodicFBM(16, 4, 3, 0.55, 5209);
-  const sharpCreviceFBM = createPeriodicFBM(16, 2, 2, 0.52, 5303, true);
+  const mainFurrowFBM = createPeriodicFBM(16, 4, 4, 0.55, 5209);
+  const sharpCreviceFBM = createPeriodicFBM(16, 2, 3, 0.52, 5303, true);
   const crossScaleNoise = createPeriodicNoiseGrid(4, 32, 5407).sample;
-  const fiberNoise = createPeriodicNoiseGrid(64, 16, 5501).sample;
-  const patchFBM = createPeriodicFBM(4, 4, 2, 0.55, 5603);
-  const silverNoise = createPeriodicNoiseGrid(8, 8, 5701).sample;
+  const fiberNoise = createPeriodicNoiseGrid(128, 32, 5501).sample;
+  const patchFBM = createPeriodicFBM(4, 4, 3, 0.55, 5603);
+  const silverNoise = createPeriodicNoiseGrid(16, 16, 5701).sample;
 
   // Pass 1: Compute deeply furrowed vertical bark heightfield
   for (let y = 0; y < h; y++) {
@@ -1184,7 +1185,7 @@ function buildDarkBark(createTex) {
       // Windward slope (facing -X) & upward bark ledge (facing -Y) catch clinging rime frost
       const slopeX = hVal - height[rowBase + xm];
       const slopeY = hVal - height[rowUp + x];
-      const windwardCatch = clamp01(slopeX * 4.5 + slopeY * 3.2);
+      const windwardCatch = clamp01(slopeX * 7.6 + slopeY * 5.4);
 
       const ridgeT = smoothstep(0.18, 0.80, hVal);
       const silverT = smoothstep(0.45, 0.82, silverPatch[idx]) * ridgeT;
@@ -1229,7 +1230,7 @@ function buildDarkBark(createTex) {
 
   mapCtx.putImageData(mapImg, 0, 0);
   roughCtx.putImageData(roughImg, 0, 0);
-  const normalCanvas = heightToNormalCanvas(height, w, h, 4.6, true);
+  const normalCanvas = heightToNormalCanvas(height, w, h, 6.2, true);
 
   return {
     map: createTex(mapCanvas, { isColor: true, repeat: true }),
@@ -2221,6 +2222,12 @@ function buildBannerFabric(createTex) {
   const mapCtx = mapCanvas.getContext('2d');
   const mapImg = mapCtx.createImageData(w, h);
   const mapDst = mapImg.data;
+
+  const roughCanvas = createCanvas(w, h);
+  const roughCtx = roughCanvas.getContext('2d');
+  const roughImg = roughCtx.createImageData(w, h);
+  const roughDst = roughImg.data;
+
   const height = new Float32Array(w * h);
 
   const foldWarpFBM = createPeriodicFBM(2, 4, 2, 0.5, 8101);
@@ -2240,7 +2247,7 @@ function buildBannerFabric(createTex) {
     uPi10LUT[x] = u * Math.PI * 10.0 + 1.2;
   }
 
-  // Compose rich royal-blue velvet weave + hanging drapery folds + raised gold embroidery
+  // Compose rich royal-blue velvet weave + hanging drapery folds + raised gold embroidery + roughnessMap
   for (let y = 0; y < h; y++) {
     const v = y * invH;
     const rowBase = y * w;
@@ -2282,6 +2289,9 @@ function buildBannerFabric(createTex) {
       let g = 88 * foldLight + sheen * 56 + damask * 18 + (weave - 0.5) * 10 + (velvetNap - 0.5) * 6;
       let b = 235 * foldLight + sheen * 32 + damask * 16 + (weave - 0.5) * 12 + (velvetNap - 0.5) * 8;
 
+      // Matte velvet ground roughness (0.78..0.92), subtly sleeker on jacquard damask & fold crowns
+      let rough = 0.85 + (0.5 - weave) * 0.08 + (velvetNap - 0.5) * 0.05 - damask * 0.10 - sheen * 0.18;
+
       // Deep shadowed background between hanging bottom tassels
       if (isFringeZone) {
         const centerDrop = (1.0 - Math.abs(x - w * 0.5) / (w * 0.5)) * 14;
@@ -2289,6 +2299,7 @@ function buildBannerFabric(createTex) {
           r *= 0.28;
           g *= 0.30;
           b *= 0.40;
+          rough = 0.96;
         }
       }
 
@@ -2305,6 +2316,12 @@ function buildBannerFabric(createTex) {
         r = lerp(r, oR * goldLight, oa);
         g = lerp(g, oG * goldLight, oa);
         b = lerp(b, oB * goldLight, oa);
+        // Metallic gold-thread sheen (0.20..0.28) vs silver-ice silk snowflake thread (0.32..0.38)
+        const isWarmGold = oR > oB + 24;
+        const threadRough = isWarmGold
+          ? 0.21 + (1.0 - weave) * 0.07 + (velvetNap - 0.5) * 0.04
+          : 0.31 + (1.0 - weave) * 0.07;
+        rough = lerp(rough, threadRough, oa);
       }
 
       // Height combines soft drapery + micro weave + damask + raised gold thread embroidery
@@ -2314,15 +2331,23 @@ function buildBannerFabric(createTex) {
       mapDst[p + 1] = clamp(g, 0, 255) | 0;
       mapDst[p + 2] = clamp(b, 0, 255) | 0;
       mapDst[p + 3] = 255;
+
+      const roughByte = (clamp01(rough) * 255 + 0.5) | 0;
+      roughDst[p] = roughByte;
+      roughDst[p + 1] = roughByte;
+      roughDst[p + 2] = roughByte;
+      roughDst[p + 3] = 255;
     }
   }
 
   mapCtx.putImageData(mapImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
   const normalCanvas = heightToNormalCanvas(height, w, h, 3.2, false);
 
   return {
     map: createTex(mapCanvas, { isColor: true, repeat: false }),
     normalMap: createTex(normalCanvas, { isColor: false, repeat: false }),
+    roughnessMap: createTex(roughCanvas, { isColor: false, repeat: false }),
   };
 }
 
@@ -2466,9 +2491,9 @@ function buildSoftGlowDisc(createTex) {
  * Calling `dispose()` only disposes textures that were actually generated.
  * @param {object} THREE - Three.js module namespace
  */
-export function createPBRTextureLibrary(THREE) {
+export function createPBRTextureLibrary(THREE, maxAniso = 8) {
   const textures = [];
-  const createTex = makeTextureFactory(THREE, textures);
+  const createTex = makeTextureFactory(THREE, textures, maxAniso);
   const cache = Object.create(null);
 
   let disposed = false;

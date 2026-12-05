@@ -281,8 +281,20 @@ def remove_orphans(grid: Image.Image) -> Image.Image:
     return out
 
 
-def fit_canonical(grid: Image.Image, target_w: int, target_h: int, ground_y: int, target_char_h: int | None = None) -> Image.Image:
-    """Crop opaque bbox, rescale nearest-neighbor ONLY if needed, lock feet to exact ground_y."""
+def fit_canonical(
+    grid: Image.Image,
+    target_w: int,
+    target_h: int,
+    ground_y: int,
+    target_char_h: int | None = None,
+    allow_upscale: bool = True,
+) -> Image.Image:
+    """Crop opaque bbox, rescale nearest-neighbor ONLY if needed, lock feet to exact ground_y.
+
+    Pass ``allow_upscale=False`` (e.g. when exporting crouched running / extra pose frames under
+    a locked pitch) to disable the ``abs(ch - target_char_h) / target_char_h > 0.14`` reverse
+    upscale branch while still clamping overflows to canvas bounds.
+    """
     bbox = grid.getbbox()
     canvas = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
     if not bbox:
@@ -295,7 +307,7 @@ def fit_canonical(grid: Image.Image, target_w: int, target_h: int, ground_y: int
     scale = 1.0
     if ch > max_h or cw > max_w:
         scale = min(max_h / ch, max_w / cw)
-    elif target_char_h and abs(ch - target_char_h) / target_char_h > 0.14:
+    elif allow_upscale and target_char_h and abs(ch - target_char_h) / target_char_h > 0.14:
         scale = min(target_char_h / ch, max_w / cw)
 
     if abs(scale - 1.0) > 0.02:
@@ -312,6 +324,105 @@ def fit_canonical(grid: Image.Image, target_w: int, target_h: int, ground_y: int
         dy = target_h - ch
     canvas.paste(crop, (dx, dy))
     return canvas
+
+
+def measure_head_height_hint(grid: Image.Image) -> dict:
+    """Estimate head top/bottom/height/width & bbox metrics for cross-frame proportion audits.
+
+    Combines crown-centered face-skin clustering (in the upper 44% of the sprite, above swinging
+    hands) with a silhouette neck-pinch fallback for non-human / armored / beast sprites.
+    """
+    rgba = grid if grid.mode == "RGBA" else grid.convert("RGBA")
+    bbox = rgba.getbbox()
+    if not bbox:
+        return {
+            "valid": False,
+            "bbox": None,
+            "char_h": 0,
+            "char_w": 0,
+            "feet_y": None,
+            "head_top_y": None,
+            "head_bottom_y": None,
+            "head_h": 0,
+            "head_w": 0,
+            "head_ratio": 0.0,
+            "method": "empty",
+        }
+
+    x0, y0, x1, y1 = bbox
+    cw, ch = x1 - x0, y1 - y0
+    px = rgba.load()
+
+    # Estimate crown x-center from top 22% of opaque pixels (robust against trailing hair/limbs)
+    crown_lim = min(y1, y0 + max(3, int(round(ch * 0.22))))
+    crown_xs = [
+        x for y in range(y0, crown_lim) for x in range(x0, x1)
+        if px[x, y][3] >= 128
+    ]
+    crown_cx = (sum(crown_xs) / len(crown_xs)) if crown_xs else (x0 + cw * 0.5)
+    head_half_x = max(10.0, ch * 0.22)
+
+    upper_lim = min(y1, y0 + max(4, int(round(ch * 0.44))))
+    skin_rows: dict[int, int] = {}
+    row_cnts: list[int] = []
+    for y in range(y0, y1):
+        cnt = 0
+        skin_c = 0
+        for x in range(x0, x1):
+            r, g, b, a = px[x, y]
+            if a >= 128:
+                cnt += 1
+                if y < upper_lim and abs(x - crown_cx) <= head_half_x:
+                    if r >= 205 and g >= 158 and b >= 130 and r > g >= b and 16 <= (r - b) <= 95:
+                        skin_c += 1
+        row_cnts.append(cnt)
+        if skin_c >= 2:
+            skin_rows[y] = skin_c
+
+    head_bottom_y: int | None = None
+    method = "silhouette"
+    if sum(skin_rows.values()) >= 8 and len(skin_rows) >= 3:
+        ys_sorted = sorted(skin_rows.keys())
+        max_gap = max(6, int(round(ch * 0.09)))
+        clusters: list[list[int]] = []
+        for y in ys_sorted:
+            if not clusters or y - clusters[-1][-1] > max_gap:
+                clusters.append([y])
+            else:
+                clusters[-1].append(y)
+        best = max(clusters, key=lambda cl: sum(skin_rows[yy] for yy in cl))
+        if (best[-1] - y0 + 1) >= max(6, int(ch * 0.18)):
+            head_bottom_y = best[-1]
+            method = "face_skin"
+
+    if head_bottom_y is None:
+        peak_end = max(2, min(ch, int(round(ch * 0.36))))
+        peak_i = max(range(0, peak_end), key=lambda i: row_cnts[i])
+        neck_lo = min(ch - 1, max(peak_i + 1, int(round(ch * 0.24))))
+        neck_hi = min(ch, max(neck_lo + 1, int(round(ch * 0.46))))
+        neck_i = min(range(neck_lo, neck_hi), key=lambda i: row_cnts[i])
+        head_bottom_y = y0 + neck_i
+
+    head_h = max(1, head_bottom_y - y0 + 1)
+    head_xs = [
+        x for y in range(y0, min(y1, head_bottom_y + 1))
+        for x in range(x0, x1)
+        if px[x, y][3] >= 128 and abs(x - crown_cx) <= head_half_x * 1.45
+    ]
+    head_w = (max(head_xs) - min(head_xs) + 1) if head_xs else 0
+    return {
+        "valid": True,
+        "bbox": [x0, y0, x1, y1],
+        "char_h": ch,
+        "char_w": cw,
+        "feet_y": y1 - 1,
+        "head_top_y": y0,
+        "head_bottom_y": head_bottom_y,
+        "head_h": head_h,
+        "head_w": head_w,
+        "head_ratio": round(head_h / ch, 4) if ch > 0 else 0.0,
+        "method": method,
+    }
 
 
 def quantize_palette(images: list[Image.Image], max_colors: int = 28) -> tuple[list[Image.Image], list[str]]:
@@ -574,6 +685,7 @@ def convert_single(
     target_char_h: int | None,
     patch_path: Path | None,
     lock_pitch: float = 0.0,
+    allow_upscale: bool = True,
 ) -> tuple[Image.Image, Image.Image, dict]:
     src_img = Image.open(src_path).convert("RGBA")
     bg_rgb, use_alpha = detect_bg_color(src_img)
@@ -586,7 +698,14 @@ def convert_single(
     sampled = sample_grid(src_img, pitch, ox, oy)
     cut = chroma_cutout(sampled, bg_rgb, use_alpha)
     clean = remove_orphans(cut)
-    fitted = fit_canonical(clean, grid_w, grid_h, ground_y, target_char_h=target_char_h)
+    fitted = fit_canonical(
+        clean,
+        grid_w,
+        grid_h,
+        ground_y,
+        target_char_h=target_char_h,
+        allow_upscale=allow_upscale,
+    )
     patched = apply_pixel_patches(fitted, patch_path)
     info = {
         "src": str(src_path),
@@ -611,14 +730,29 @@ def main() -> None:
     ap.add_argument("--colors", type=int, default=28, help="最大色板数 (默认 28)")
     ap.add_argument("--facing", choices=["right", "left"], default="right")
     ap.add_argument("--lock-pitch", type=float, default=0.0, help="锁定全部帧使用同一逻辑像素格距 (0=按idle自动锁)")
+    ap.add_argument(
+        "--no-char-h-rescale",
+        action="store_true",
+        help="禁用按 --char-h 的反向缩放/拉伸（配合 --lock-pitch 导出奔跑/附加帧保持头身比一致）",
+    )
     ap.add_argument("--patch-dir", type=Path, default=None, help="手动逐像素修补 JSON 目录")
     ap.add_argument("--audit-dir", type=Path, default=Path("./audit"), help="输出坐标核对图目录")
     ap.add_argument("--out-js", type=Path, required=True, help="输出真像素 JS 模块路径 (js/sprites/<id>.js)")
     args = ap.parse_args()
 
-    char_h = args.char_h if args.char_h > 0 else None
+    allow_upscale = not args.no_char_h_rescale
+    char_h = None if args.no_char_h_rescale else (args.char_h if args.char_h > 0 else None)
     idle_patch = (args.patch_dir / f"{args.id}_idle.json") if args.patch_dir else None
-    src_idle, idle_grid, info_idle = convert_single(args.idle, args.w, args.h, args.ground_y, char_h, idle_patch, lock_pitch=args.lock_pitch)
+    src_idle, idle_grid, info_idle = convert_single(
+        args.idle,
+        args.w,
+        args.h,
+        args.ground_y,
+        char_h,
+        idle_patch,
+        lock_pitch=args.lock_pitch,
+        allow_upscale=allow_upscale,
+    )
     # Lock strike/windup/hurt to the exact same pitch as idle so character head/body never shrinks mid-animation!
     frame_pitch = args.lock_pitch if args.lock_pitch > 0 else float(info_idle["detected_pitch"])
 
@@ -636,18 +770,45 @@ def main() -> None:
     strike_grid = idle_grid.copy()
     if args.strike and args.strike.exists():
         sp = (args.patch_dir / f"{args.id}_strike.json") if args.patch_dir else None
-        src_strike, strike_grid, info_strike = convert_single(args.strike, args.w, args.h, args.ground_y, char_h, sp, lock_pitch=frame_pitch)
+        src_strike, strike_grid, info_strike = convert_single(
+            args.strike,
+            args.w,
+            args.h,
+            args.ground_y,
+            char_h,
+            sp,
+            lock_pitch=frame_pitch,
+            allow_upscale=allow_upscale,
+        )
         print("Strike:", json.dumps(info_strike, ensure_ascii=False))
 
     windup_grid = idle_grid.copy()
     if args.windup and args.windup.exists():
         wp = (args.patch_dir / f"{args.id}_windup.json") if args.patch_dir else None
-        _, windup_grid, _ = convert_single(args.windup, args.w, args.h, args.ground_y, char_h, wp, lock_pitch=frame_pitch)
+        _, windup_grid, _ = convert_single(
+            args.windup,
+            args.w,
+            args.h,
+            args.ground_y,
+            char_h,
+            wp,
+            lock_pitch=frame_pitch,
+            allow_upscale=allow_upscale,
+        )
 
     hurt_grid = idle_grid.copy()
     if args.hurt and args.hurt.exists():
         hp = (args.patch_dir / f"{args.id}_hurt.json") if args.patch_dir else None
-        _, hurt_grid, _ = convert_single(args.hurt, args.w, args.h, args.ground_y, char_h, hp, lock_pitch=frame_pitch)
+        _, hurt_grid, _ = convert_single(
+            args.hurt,
+            args.w,
+            args.h,
+            args.ground_y,
+            char_h,
+            hp,
+            lock_pitch=frame_pitch,
+            allow_upscale=allow_upscale,
+        )
 
     all_frames = [idle_grid, idle2_grid, blink_grid, windup_grid, strike_grid, hurt_grid]
     q_frames, shared_pal = quantize_palette(all_frames, max_colors=min(48, args.colors + 6))

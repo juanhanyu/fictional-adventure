@@ -43,7 +43,7 @@ function setSrgb(THREE, tex) {
  * Pass 2 Procedural Textures: 温室湿润花砖、维多利亚铁艺蕾丝、园艺台亚麻花谱
  * ============================================================================ */
 function createConservatoryPavingTextures(THREE, tracker) {
-  const sz = 512;
+  const sz = 1024;
   const c = document.createElement('canvas');
   c.width = sz; c.height = sz;
   const ctx = c.getContext('2d');
@@ -54,83 +54,194 @@ function createConservatoryPavingTextures(THREE, tracker) {
 
   const rng = makeRng(20260417);
 
-  // Moist mossy mortar base
-  ctx.fillStyle = '#4e5d56';
+  // Ultra-fine light silver-gray marble grout base (#c2d0de)
+  ctx.fillStyle = '#c2d0de';
   ctx.fillRect(0, 0, sz, sz);
-  rctx.fillStyle = '#a8a8a8';
+  rctx.fillStyle = '#a4a4a4';
   rctx.fillRect(0, 0, sz, sz);
 
-  // Alternating white limestone flagstones & inlaid river pebble mosaics
-  const tile = 128;
+  // Natural fractal mineral clouding + broken hairline capillary veins (zero repeating toothpaste ribbons!)
+  function drawNaturalMarble(x, y, size, palette) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, size, size);
+    ctx.clip();
+
+    // 1. Multi-octave soft mineral cloud drift washes (varied scales & aspect ratios per tile)
+    for (let m = 0; m < 16; m++) {
+      const mx = x + rng() * size;
+      const my = y + rng() * size;
+      const rx = size * (0.14 + rng() * 0.34);
+      const ry = size * (0.08 + rng() * 0.22);
+      const rot = rng() * Math.PI;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(rot);
+      ctx.scale(rx, ry);
+      const mg = ctx.createRadialGradient(0, 0, 0.08, 0, 0, 1.0);
+      const cloudCol = palette.clouds[m % palette.clouds.length];
+      mg.addColorStop(0.0, cloudCol);
+      mg.addColorStop(0.65, cloudCol.replace(/[\d.]+\)$/, '0.04)'));
+      mg.addColorStop(1.0, 'rgba(255,255,255,0)');
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Broken organic hairline capillary mineral veins (jittered random-walk micro-segments with natural gaps & forks)
+    const veinCount = 5 + Math.floor(rng() * 4);
+    for (let v = 0; v < veinCount; v++) {
+      const col = palette.veins[v % palette.veins.length];
+      let vx = x + rng() * size;
+      let vy = y + rng() * size;
+      let heading = rng() * Math.PI * 2;
+      const steps = 14 + Math.floor(rng() * 14);
+      const stepLen = 8 + rng() * 9;
+
+      // Subtle discontinuous whisper-soft mineral feather along fracture path
+      for (let s = 0; s < steps; s++) {
+        heading += (rng() - 0.5) * 0.68;
+        const nx = vx + Math.cos(heading) * stepLen;
+        const ny = vy + Math.sin(heading) * stepLen;
+        // Natural discontinuity breaks (skip ~22% of segments so veins fade & resume organically)
+        if (rng() > 0.22) {
+          ctx.strokeStyle = col.soft;
+          ctx.lineWidth = 1.6 + rng() * 2.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(vx, vy);
+          ctx.lineTo(nx, ny);
+          ctx.stroke();
+
+          ctx.strokeStyle = col.crisp;
+          ctx.lineWidth = 0.45 + rng() * 0.85;
+          ctx.beginPath();
+          ctx.moveTo(vx + (rng() - 0.5) * 1.5, vy + (rng() - 0.5) * 1.5);
+          ctx.lineTo(nx + (rng() - 0.5) * 1.5, ny + (rng() - 0.5) * 1.5);
+          ctx.stroke();
+        }
+        // Occasional fine secondary capillary fork
+        if (rng() > 0.78) {
+          const fa = heading + (rng() > 0.5 ? 0.55 : -0.55) + (rng() - 0.5) * 0.3;
+          const flen = 6 + rng() * 14;
+          ctx.strokeStyle = col.crisp;
+          ctx.lineWidth = 0.45 + rng() * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(nx, ny);
+          ctx.lineTo(nx + Math.cos(fa) * flen, ny + Math.sin(fa) * flen);
+          ctx.stroke();
+        }
+        vx = nx;
+        vy = ny;
+      }
+    }
+
+    // 3. Delicate crystalline mineral micro-flecks
+    for (let f = 0; f < 22; f++) {
+      ctx.fillStyle = palette.fleck;
+      ctx.fillRect(x + rng() * size, y + rng() * size, 1.2 + rng() * 1.5, 1.2 + rng() * 1.5);
+    }
+    ctx.restore();
+  }
+
+  // Alternating Snow-Porcelain White Marble & Peacock-Jade / Ice-Teal Natural Marble Tiles
+  const tile = 256;
+  const grout = 2;
+  const whitePalette = {
+    clouds: [
+      'rgba(206, 220, 236, 0.20)',
+      'rgba(246, 251, 255, 0.24)',
+      'rgba(196, 212, 228, 0.16)',
+      'rgba(222, 214, 198, 0.12)',
+    ],
+    veins: [
+      { soft: 'rgba(154, 174, 196, 0.08)', crisp: 'rgba(132, 156, 180, 0.19)' },
+      { soft: 'rgba(176, 190, 206, 0.07)', crisp: 'rgba(156, 174, 194, 0.16)' },
+      { soft: 'rgba(196, 184, 156, 0.07)', crisp: 'rgba(178, 162, 128, 0.14)' },
+    ],
+    fleck: 'rgba(255, 255, 255, 0.26)',
+  };
+  const jadePalette = {
+    clouds: [
+      'rgba(92, 152, 158, 0.22)',
+      'rgba(40, 86, 92, 0.20)',
+      'rgba(132, 188, 192, 0.14)',
+      'rgba(62, 118, 124, 0.18)',
+    ],
+    veins: [
+      { soft: 'rgba(148, 202, 208, 0.09)', crisp: 'rgba(192, 228, 234, 0.20)' },
+      { soft: 'rgba(34, 76, 82, 0.11)', crisp: 'rgba(24, 58, 64, 0.22)' },
+      { soft: 'rgba(208, 228, 236, 0.08)', crisp: 'rgba(224, 240, 246, 0.18)' },
+    ],
+    fleck: 'rgba(210, 238, 242, 0.16)',
+  };
+
   for (let gy = 0; gy < 4; gy++) {
     for (let gx = 0; gx < 4; gx++) {
-      const x = gx * tile;
-      const y = gy * tile;
-      const isFlagstone = (gx + gy) % 2 === 0;
-      if (isFlagstone) {
-        const lum = 216 + Math.floor((rng() - 0.5) * 18);
-        ctx.fillStyle = `rgb(${lum - 2}, ${lum + 3}, ${Math.min(255, lum + 8)})`;
-        ctx.fillRect(x + 4, y + 4, tile - 8, tile - 8);
-        // Subtle bevel & botanical corner rosette inlay
-        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x + 7, y + 7, tile - 14, tile - 14);
-        ctx.strokeStyle = 'rgba(130,155,168,0.28)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(x + tile * 0.5, y + tile * 0.5, 22, 0, Math.PI * 2);
-        ctx.stroke();
+      const x = gx * tile + grout;
+      const y = gy * tile + grout;
+      const tw = tile - grout * 2;
+      const isSnowMarble = (gx + gy) % 2 === 0;
 
-        // Smooth wet limestone roughness
-        const rv = 92 + Math.floor(rng() * 44);
+      if (isSnowMarble) {
+        const baseLum = 230 + Math.floor((rng() - 0.5) * 10);
+        const grad = ctx.createLinearGradient(x, y, x + tw, y + tw);
+        grad.addColorStop(0, `rgb(${baseLum - 2}, ${baseLum + 2}, ${Math.min(248, baseLum + 7)})`);
+        grad.addColorStop(0.55, `rgb(${baseLum - 6}, ${baseLum - 1}, ${Math.min(246, baseLum + 5)})`);
+        grad.addColorStop(1, `rgb(${baseLum - 3}, ${baseLum + 1}, ${Math.min(247, baseLum + 6)})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, tw, tw);
+
+        drawNaturalMarble(x, y, tw, whitePalette);
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(x + 2, y + 2, tw - 4, tw - 4);
+        ctx.strokeStyle = 'rgba(182, 198, 216, 0.20)';
+        ctx.lineWidth = 1.0;
+        ctx.strokeRect(x + 12, y + 12, tw - 24, tw - 24);
+
+        const rv = 132 + Math.floor(rng() * 28);
         rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
-        rctx.fillRect(x + 4, y + 4, tile - 8, tile - 8);
+        rctx.fillRect(x, y, tw, tw);
       } else {
-        // River cobble pebble inlay bed
-        ctx.fillStyle = '#5c6965';
-        ctx.fillRect(x + 3, y + 3, tile - 6, tile - 6);
-        for (let py = 0; py < 4; py++) {
-          for (let px = 0; px < 4; px++) {
-            const cx = x + 16 + px * 30 + (rng() - 0.5) * 6;
-            const cy = y + 16 + py * 30 + (rng() - 0.5) * 6;
-            const rx = 10 + rng() * 3.5;
-            const ry = 8 + rng() * 3.5;
-            const tone = 152 + Math.floor((rng() - 0.5) * 42);
-            ctx.fillStyle = `rgb(${tone - 4}, ${tone + 4}, ${Math.min(245, tone + 12)})`;
-            ctx.beginPath();
-            ctx.ellipse(cx, cy, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = 'rgba(240,250,255,0.28)';
-            ctx.beginPath();
-            ctx.ellipse(cx - 2, cy - 2, rx * 0.45, ry * 0.35, 0, 0, Math.PI * 2);
-            ctx.fill();
+        const shift = Math.floor((rng() - 0.5) * 14);
+        const r0 = 56 + Math.floor(shift * 0.4);
+        const g0 = 104 + shift;
+        const b0 = 108 + shift;
+        const grad = ctx.createLinearGradient(x, y, x + tw, y + tw);
+        grad.addColorStop(0, `rgb(${r0 + 5}, ${g0 + 9}, ${b0 + 10})`);
+        grad.addColorStop(0.5, `rgb(${r0}, ${g0}, ${b0 + 3})`);
+        grad.addColorStop(1, `rgb(${r0 - 5}, ${g0 - 7}, ${b0 - 4})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, tw, tw);
 
-            const rv = 68 + Math.floor(rng() * 55);
-            rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
-            rctx.beginPath();
-            rctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-            rctx.fill();
-          }
-        }
-      }
-      // Fine emerald moss accents along mortar seams
-      for (let m = 0; m < 6; m++) {
-        const mx = x + (rng() > 0.5 ? rng() * tile : (rng() > 0.5 ? 2 : tile - 4));
-        const my = y + (rng() > 0.5 ? (rng() > 0.5 ? 2 : tile - 4) : rng() * tile);
-        ctx.fillStyle = `rgba(74, 136, 86, ${0.28 + rng() * 0.32})`;
-        ctx.beginPath();
-        ctx.arc(mx, my, 2.5 + rng() * 4.5, 0, Math.PI * 2);
-        ctx.fill();
+        drawNaturalMarble(x, y, tw, jadePalette);
+
+        ctx.strokeStyle = 'rgba(218, 236, 244, 0.20)';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(x + 2, y + 2, tw - 4, tw - 4);
+        ctx.strokeStyle = 'rgba(212, 198, 152, 0.18)';
+        ctx.lineWidth = 1.0;
+        ctx.strokeRect(x + 13, y + 13, tw - 26, tw - 26);
+
+        const rv = 120 + Math.floor(rng() * 28);
+        rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rctx.fillRect(x, y, tw, tw);
       }
     }
   }
 
-  // Soft glossy mist dampness patches in roughnessMap
-  for (let i = 0; i < 8; i++) {
-    const px = rng() * sz, py = rng() * sz, pr = 42 + rng() * 68;
-    const g = rctx.createRadialGradient(px, py, 4, px, py, pr);
-    g.addColorStop(0, 'rgba(24,24,24,0.85)');
-    g.addColorStop(1, 'rgba(160,160,160,0)');
+  // Subtle satin honed-marble micro-roughness variation (no glossy slippery puddles!)
+  for (let i = 0; i < 10; i++) {
+    const px = rng() * sz;
+    const py = rng() * sz;
+    const pr = 80 + rng() * 140;
+    const g = rctx.createRadialGradient(px, py, 8, px, py, pr);
+    g.addColorStop(0, 'rgba(118,118,118,0.22)');
+    g.addColorStop(1, 'rgba(148,148,148,0)');
     rctx.fillStyle = g;
     rctx.beginPath();
     rctx.arc(px, py, pr, 0, Math.PI * 2);
@@ -140,14 +251,14 @@ function createConservatoryPavingTextures(THREE, tracker) {
   const map = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(9, 4.5);
-  map.anisotropy = 4;
+  map.repeat.set(7.5, 3.75);
+  map.anisotropy = 8;
 
   const roughnessMap = tracker.tex(new THREE.CanvasTexture(rc));
   roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(9, 4.5);
-  roughnessMap.anisotropy = 4;
+  roughnessMap.repeat.set(7.5, 3.75);
+  roughnessMap.anisotropy = 8;
 
   return { map, roughnessMap };
 }
@@ -159,8 +270,8 @@ function createVictorianFiligreeTexture(THREE, tracker) {
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, w, h);
 
-  ctx.strokeStyle = '#f4f8fc';
-  ctx.fillStyle = '#edf4fa';
+  ctx.strokeStyle = '#dce8f4';
+  ctx.fillStyle = '#d4e2f0';
   // Top & bottom cast-iron border rails
   ctx.fillRect(0, 4, w, 10);
   ctx.fillRect(0, h - 14, w, 10);
@@ -204,35 +315,67 @@ function createBotanicalLinenTexture(THREE, tracker) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
 
-  // Cream woven linen background
-  ctx.fillStyle = '#f6f2e9';
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = 'rgba(180,170,152,0.22)';
+  // Soft warm snow-ivory linen cloth body with subtle rollover & draped pleat shading
+  const bodyH = h - 38;
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, bodyH);
+  baseGrad.addColorStop(0.00, '#dfe5ef');
+  baseGrad.addColorStop(0.16, '#f1f5fa');
+  baseGrad.addColorStop(0.82, '#f7f9fc');
+  baseGrad.addColorStop(1.00, '#eaeff6');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(10, 0, w - 20, bodyH);
+
+  // Soft vertical cloth pleat shadow bands (banishes stiff flat white board!)
+  for (let p = 0; p < 10; p++) {
+    const px = 26 + p * ((w - 52) / 9);
+    const foldGrad = ctx.createLinearGradient(px - 20, 0, px + 20, 0);
+    foldGrad.addColorStop(0.0, 'rgba(128, 148, 178, 0.0)');
+    foldGrad.addColorStop(0.5, 'rgba(128, 148, 178, 0.14)');
+    foldGrad.addColorStop(1.0, 'rgba(128, 148, 178, 0.0)');
+    ctx.fillStyle = foldGrad;
+    ctx.fillRect(px - 20, 0, 40, bodyH);
+  }
+
+  // Delicate linen weave
+  ctx.strokeStyle = 'rgba(156, 178, 206, 0.18)';
   ctx.lineWidth = 1;
-  for (let x = 0; x < w; x += 6) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  for (let x = 14; x < w - 14; x += 6) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, bodyH); ctx.stroke();
   }
-  for (let y = 0; y < h; y += 6) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  for (let y = 4; y < bodyH; y += 6) {
+    ctx.beginPath(); ctx.moveTo(10, y); ctx.lineTo(w - 10, y); ctx.stroke();
   }
-  // Embroidered ice-blue hem borders
-  ctx.strokeStyle = '#7db8e8';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(14, 14, w - 28, h - 28);
-  ctx.strokeStyle = '#b9dcfa';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(24, 24, w - 48, h - 48);
 
-  // Subtle botanical corner sprigs
-  const corners = [[42, 42], [w - 42, 42], [42, h - 42], [w - 42, h - 42]];
-  corners.forEach(([cx, cy]) => {
-    ctx.fillStyle = '#5c9c72';
-    ctx.beginPath(); ctx.ellipse(cx, cy, 12, 5, 0.6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#e0f2fe';
-    ctx.beginPath(); ctx.arc(cx + 8, cy - 6, 4.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx - 7, cy + 5, 4, 0, Math.PI * 2); ctx.fill();
-  });
+  // Embroidered ice-blue & champagne-gold hem stitch lines
+  ctx.strokeStyle = 'rgba(104, 162, 220, 0.76)';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(16, bodyH - 20); ctx.lineTo(w - 16, bodyH - 20); ctx.stroke();
+  ctx.strokeStyle = 'rgba(208, 180, 114, 0.84)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(16, bodyH - 12); ctx.lineTo(w - 16, bodyH - 12); ctx.stroke();
+
+  // Crisp scalloped soft-edge Victorian lace trim along bottom edge
+  const scallops = 20;
+  const step = (w - 20) / scallops;
+  for (let i = 0; i < scallops; i++) {
+    const sx = 10 + (i + 0.5) * step;
+    ctx.fillStyle = 'rgba(246, 250, 255, 0.96)';
+    ctx.beginPath();
+    ctx.arc(sx, bodyH + 2, step * 0.54, 0, Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(164, 186, 212, 0.72)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Crisp lace eyelet perforation
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.arc(sx, bodyH + step * 0.22, step * 0.19, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
 
   const tex = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
   return tex;
@@ -298,16 +441,488 @@ function createBotanicalSketchPageTexture(THREE, tracker) {
   return tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
 }
 
+/** Graceful Arctic Bellflower leaf texture with parallel botanical veins & frost-sheen tip gradient */
+function createBellflowerLeafTexture(THREE, tracker) {
+  const w = 128, h = 256;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  // Tapered graceful lance leaf mask
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5, h * 0.99);
+  ctx.bezierCurveTo(w * 0.14, h * 0.78, w * 0.08, h * 0.34, w * 0.5, h * 0.02);
+  ctx.bezierCurveTo(w * 0.92, h * 0.34, w * 0.86, h * 0.78, w * 0.5, h * 0.99);
+  ctx.closePath();
+  ctx.clip();
+
+  // Rich emerald base -> vibrant conservatory jade -> frost-kissed pale tip
+  const g = ctx.createLinearGradient(0, h, 0, 0);
+  g.addColorStop(0.0, '#1e5c40');
+  g.addColorStop(0.32, '#2e7c54');
+  g.addColorStop(0.72, '#4ba070');
+  g.addColorStop(0.92, '#7bc49a');
+  g.addColorStop(1.0, '#c6ecdd');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle translucent longitudinal sheen across left/right blade halves
+  const sideGrad = ctx.createLinearGradient(0, 0, w, 0);
+  sideGrad.addColorStop(0.0, 'rgba(18, 56, 38, 0.24)');
+  sideGrad.addColorStop(0.46, 'rgba(195, 245, 224, 0.16)');
+  sideGrad.addColorStop(0.50, 'rgba(220, 252, 240, 0.36)');
+  sideGrad.addColorStop(0.54, 'rgba(145, 215, 182, 0.12)');
+  sideGrad.addColorStop(1.0, 'rgba(18, 56, 38, 0.24)');
+  ctx.fillStyle = sideGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Parallel curving lily-of-the-valley leaf veins (signature botanical readability!)
+  ctx.strokeStyle = 'rgba(204, 246, 228, 0.42)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5, h * 0.98);
+  ctx.lineTo(w * 0.5, h * 0.04);
+  ctx.stroke();
+
+  const veinOffsets = [-0.28, -0.17, -0.08, 0.08, 0.17, 0.28];
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = 'rgba(188, 238, 216, 0.28)';
+  for (let v = 0; v < veinOffsets.length; v++) {
+    const off = veinOffsets[v];
+    ctx.beginPath();
+    ctx.moveTo(w * (0.5 + off * 0.18), h * 0.96);
+    ctx.bezierCurveTo(
+      w * (0.5 + off * 1.12), h * 0.68,
+      w * (0.5 + off * 1.05), h * 0.34,
+      w * (0.5 + off * 0.12), h * 0.05
+    );
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const tex = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** 80+ leaf fine botanical trailing ivy spray texture (banishes rigid plastic diamonds on straight ropes!) */
+function createTrailingIvySprayTexture(THREE, tracker) {
+  const w = 512, h = 512;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  const rng = makeRng(314159);
+  const leafPalette = ['#235a3c', '#2e724c', '#3c885c', '#4fa070', '#69b887', '#8fd0a8'];
+
+  // Draw 4 graceful arching & branching slender stems sweeping down across the card
+  const stems = [
+    { x0: w * 0.24, cx: w * 0.18, x1: w * 0.30, y1: h * 0.92, count: 22 },
+    { x0: w * 0.46, cx: w * 0.54, x1: w * 0.42, y1: h * 0.96, count: 26 },
+    { x0: w * 0.68, cx: w * 0.76, x1: w * 0.62, y1: h * 0.88, count: 22 },
+    { x0: w * 0.84, cx: w * 0.80, x1: w * 0.88, y1: h * 0.72, count: 16 },
+  ];
+
+  function drawIvyLeaf(x, y, sz, angle, fillCol) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = fillCol;
+    ctx.beginPath();
+    // Delicate 3-lobed heart-shaped English ivy silhouette
+    ctx.moveTo(0, -sz * 0.35);
+    ctx.bezierCurveTo(sz * 0.55, -sz * 0.55, sz * 0.92, -sz * 0.08, sz * 0.52, sz * 0.22);
+    ctx.bezierCurveTo(sz * 0.62, sz * 0.55, sz * 0.22, sz * 0.75, 0, sz * 1.0);
+    ctx.bezierCurveTo(-sz * 0.22, sz * 0.75, -sz * 0.62, sz * 0.55, -sz * 0.52, sz * 0.22);
+    ctx.bezierCurveTo(-sz * 0.92, -sz * 0.08, -sz * 0.55, -sz * 0.55, 0, -sz * 0.35);
+    ctx.closePath();
+    ctx.fill();
+
+    // Fine pale midrib & side veins
+    ctx.strokeStyle = 'rgba(218, 248, 232, 0.34)';
+    ctx.lineWidth = Math.max(0.8, sz * 0.07);
+    ctx.beginPath();
+    ctx.moveTo(0, -sz * 0.2);
+    ctx.lineTo(0, sz * 0.78);
+    ctx.moveTo(0, sz * 0.08);
+    ctx.lineTo(sz * 0.34, sz * 0.24);
+    ctx.moveTo(0, sz * 0.08);
+    ctx.lineTo(-sz * 0.34, sz * 0.24);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  for (let s = 0; s < stems.length; s++) {
+    const st = stems[s];
+    ctx.strokeStyle = '#2d6245';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(st.x0, 6);
+    ctx.quadraticCurveTo(st.cx, st.y1 * 0.52, st.x1, st.y1);
+    ctx.stroke();
+
+    // 86 total delicate leaves distributed naturally along stems (larger near top, tiny buds near tips)
+    for (let i = 0; i < st.count; i++) {
+      const t = 0.04 + (i / st.count) * 0.93;
+      const omt = 1 - t;
+      const sx = omt * omt * st.x0 + 2 * omt * t * st.cx + t * t * st.x1;
+      const sy = 6 * omt * omt + 2 * omt * t * (st.y1 * 0.52) + t * t * st.y1;
+      const side = i % 2 === 0 ? -1 : 1;
+      const offset = (7 + rng() * 16) * (1.05 - t * 0.42);
+      const lx = sx + side * offset + (rng() - 0.5) * 6;
+      const ly = sy + (rng() - 0.5) * 8;
+      const leafSz = (16 + rng() * 11) * (1.06 - t * 0.48);
+      const ang = side * (0.45 + rng() * 0.55) + (rng() - 0.5) * 0.35;
+      const palIdx = Math.min(leafPalette.length - 1, Math.floor(t * 2.4 + rng() * 3.8));
+
+      // Tiny petiole connecting leaf to stem
+      ctx.strokeStyle = 'rgba(46, 108, 72, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(lx, ly);
+      ctx.stroke();
+
+      drawIvyLeaf(lx, ly, leafSz, ang, leafPalette[palIdx]);
+
+      // Occasional tiny frost-white blossom bud nestled in spray
+      if (rng() > 0.84) {
+        ctx.fillStyle = 'rgba(232, 246, 255, 0.86)';
+        ctx.beginPath();
+        ctx.arc(lx + side * 4, ly + 5, 3.2 + rng() * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const tex = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Natural rich conservatory humus & dappled moss bed texture (banishes uniform billiard-table felt!) */
+function createVelvetMossGroundTexture(THREE, tracker) {
+  const sz = 256;
+  const c = document.createElement('canvas');
+  c.width = sz; c.height = sz;
+  const ctx = c.getContext('2d');
+  const rng = makeRng(77123);
+
+  ctx.fillStyle = '#2c3d30';
+  ctx.fillRect(0, 0, sz, sz);
+
+  const soilMossCols = [
+    'rgba(52, 86, 62, 0.52)',
+    'rgba(66, 112, 78, 0.44)',
+    'rgba(38, 52, 40, 0.56)',
+    'rgba(82, 132, 96, 0.34)',
+    'rgba(46, 36, 28, 0.38)',
+  ];
+  for (let i = 0; i < 240; i++) {
+    const px = rng() * sz;
+    const py = rng() * sz;
+    const r = 6 + rng() * 20;
+    const g = ctx.createRadialGradient(px, py, 1, px, py, r);
+    g.addColorStop(0, soilMossCols[i % soilMossCols.length]);
+    g.addColorStop(1, 'rgba(44, 61, 48, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(5, 2);
+  return tex;
+}
+
+/** Soft feathered botanical grass blades & clover groundcover tuft texture (breaks rigid flowerbed box edges!) */
+function createGroundcoverTuftTexture(THREE, tracker) {
+  const sz = 256;
+  const c = document.createElement('canvas');
+  c.width = sz; c.height = sz;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, sz, sz);
+  const rng = makeRng(44921);
+
+  const bladeCols = ['#275c3e', '#34754e', '#448e61', '#58a877', '#72c292'];
+  // Arching feathery conservatory grass blades fanning naturally from bottom base
+  for (let i = 0; i < 38; i++) {
+    const bx = sz * (0.14 + rng() * 0.72);
+    const lean = (bx / sz - 0.5) * 120 + (rng() - 0.5) * 58;
+    const h = sz * (0.38 + rng() * 0.54);
+    const tipX = bx + lean;
+    const tipY = sz - h;
+    const bw = 4.5 + rng() * 5.0;
+    ctx.fillStyle = bladeCols[Math.floor(rng() * bladeCols.length)];
+    ctx.beginPath();
+    ctx.moveTo(bx - bw * 0.5, sz);
+    ctx.quadraticCurveTo(bx + lean * 0.36 - bw * 0.35, sz - h * 0.56, tipX, tipY);
+    ctx.quadraticCurveTo(bx + lean * 0.36 + bw * 0.35, sz - h * 0.56, bx + bw * 0.5, sz);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Soft 3-leaf conservatory clover rosettes nestled along lower/mid tuft
+  const cloverCols = ['#388456', '#4ba06c', '#63ba84'];
+  for (let k = 0; k < 14; k++) {
+    const cx = sz * (0.14 + rng() * 0.72);
+    const cy = sz * (0.48 + rng() * 0.42);
+    const r = 8 + rng() * 7;
+    const col = cloverCols[k % cloverCols.length];
+    ctx.fillStyle = col;
+    for (let p = 0; p < 3; p++) {
+      const a = (p / 3) * Math.PI * 2 + rng() * 0.4;
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72, r * 0.68, r * 0.56, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(218, 250, 230, 0.35)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Airy baby's-breath (满天星) & ice-blue forget-me-not (勿忘我) micro-blossom cluster texture */
+function createMicroBlossomTexture(THREE, tracker) {
+  const sz = 256;
+  const c = document.createElement('canvas');
+  c.width = sz; c.height = sz;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, sz, sz);
+  const rng = makeRng(82107);
+
+  // Delicate branching hair-thin stems
+  const tips = [];
+  ctx.strokeStyle = '#3b8259';
+  ctx.lineWidth = 2.0;
+  ctx.lineCap = 'round';
+  for (let b = 0; b < 14; b++) {
+    const sx = sz * (0.34 + rng() * 0.32);
+    const tx = sz * (0.10 + rng() * 0.80);
+    const ty = sz * (0.10 + rng() * 0.62);
+    const mx = (sx + tx) * 0.5 + (rng() - 0.5) * 28;
+    const my = (sz + ty) * 0.52;
+    ctx.beginPath();
+    ctx.moveTo(sx, sz - 2);
+    ctx.quadraticCurveTo(mx, my, tx, ty);
+    ctx.stroke();
+    tips.push([tx, ty], [mx + (rng() - 0.5) * 16, my - 10]);
+  }
+
+  // Dainty 5-petal ice-blue forget-me-nots & pure-white baby's-breath florets
+  for (let i = 0; i < tips.length; i++) {
+    const [fx, fy] = tips[i];
+    const isBlue = i % 3 === 0;
+    const r = isBlue ? (6.5 + rng() * 3.5) : (4.5 + rng() * 3.0);
+    const col = isBlue ? '#b6e2fe' : '#f7fbff';
+    ctx.fillStyle = col;
+    for (let p = 0; p < 5; p++) {
+      const a = (p / 5) * Math.PI * 2 + rng() * 0.3;
+      ctx.beginPath();
+      ctx.arc(fx + Math.cos(a) * r * 0.55, fy + Math.sin(a) * r * 0.55, r * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = isBlue ? '#fef08a' : '#dbeafe';
+    ctx.beginPath();
+    ctx.arc(fx, fy, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** High-craft embossed pinnate conservatory fern frond alpha texture (banishes sawtooth fishbone 3D triangles!) */
+function createPinnateFernFrondTexture(THREE, tracker) {
+  const w = 256, h = 512;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  // Tapering central rachis stem (bottom y=506 -> tip y=14)
+  const stemGrad = ctx.createLinearGradient(0, h, 0, 0);
+  stemGrad.addColorStop(0.0, '#205538');
+  stemGrad.addColorStop(0.55, '#3b8d5c');
+  stemGrad.addColorStop(1.0, '#7ed0a0');
+  ctx.strokeStyle = stemGrad;
+  ctx.lineWidth = 4.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5, h - 4);
+  ctx.quadraticCurveTo(w * 0.52, h * 0.48, w * 0.5, 14);
+  ctx.stroke();
+
+  // 22 pairs of soft organic veined pinnae tapering gracefully from base to curling apex
+  const pairs = 22;
+  for (let i = 0; i < pairs; i++) {
+    const t = 0.06 + (i / (pairs - 1)) * 0.90; // 0.06 base -> 0.96 apex
+    const py = h * (1.0 - t);
+    const px = w * 0.5 + Math.sin(t * Math.PI) * 3.0;
+    // Graceful diamond-lance frond envelope
+    const env = Math.sin(Math.pow(Math.max(0, t), 0.72) * Math.PI) * (1.05 - 0.16 * t);
+    const len = w * (0.08 + env * 0.40);
+    const pw = 6.0 + env * 7.8;
+
+    const rCol = Math.round(36 + t * 52);
+    const gCol = Math.round(108 + t * 76);
+    const bCol = Math.round(68 + t * 52);
+    const fillBase = `rgb(${rCol},${gCol},${bCol})`;
+    const fillTip = `rgb(${Math.min(220, rCol + 42)},${Math.min(242, gCol + 44)},${Math.min(218, bCol + 38)})`;
+
+    [-1, 1].forEach((side) => {
+      ctx.save();
+      ctx.translate(px, py);
+      const sweepAng = side * (0.28 + t * 0.34);
+      ctx.rotate(-sweepAng);
+
+      const g = ctx.createLinearGradient(0, 0, side * len, 0);
+      g.addColorStop(0, fillBase);
+      g.addColorStop(0.75, fillTip);
+      g.addColorStop(1, '#bcecd2');
+      ctx.fillStyle = g;
+
+      // Smooth organically lobed pinna leaflet
+      ctx.beginPath();
+      ctx.moveTo(0, -pw * 0.36);
+      ctx.bezierCurveTo(side * len * 0.35, -pw * 0.72, side * len * 0.78, -pw * 0.48, side * len, -pw * 0.08);
+      ctx.bezierCurveTo(side * len * 0.78, pw * 0.48, side * len * 0.35, pw * 0.62, 0, pw * 0.36);
+      ctx.closePath();
+      ctx.fill();
+
+      // Delicate central costa highlight & fine embossed sub-veins
+      ctx.strokeStyle = 'rgba(220, 252, 236, 0.36)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(side * len * 0.90, -pw * 0.04);
+      ctx.stroke();
+
+      ctx.restore();
+    });
+  }
+
+  const tex = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Delicate multi-leaf veined English ivy cluster card texture (banishes giant untextured plastic green triangles!) */
+function createIvyClusterCardTexture(THREE, tracker) {
+  const sz = 256;
+  const c = document.createElement('canvas');
+  c.width = sz; c.height = sz;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, sz, sz);
+  const rng = makeRng(61803);
+
+  function paintIvy(x, y, s, rot, colA, colB) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    const g = ctx.createLinearGradient(0, -s * 0.35, 0, s);
+    g.addColorStop(0, colA);
+    g.addColorStop(1, colB);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.36);
+    ctx.bezierCurveTo(s * 0.60, -s * 0.56, s * 0.96, -s * 0.04, s * 0.52, s * 0.24);
+    ctx.bezierCurveTo(s * 0.62, s * 0.56, s * 0.22, s * 0.78, 0, s * 1.0);
+    ctx.bezierCurveTo(-s * 0.22, s * 0.78, -s * 0.62, s * 0.56, -s * 0.52, s * 0.24);
+    ctx.bezierCurveTo(-s * 0.96, -s * 0.04, -s * 0.60, -s * 0.56, 0, -s * 0.36);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(218, 250, 232, 0.44)';
+    ctx.lineWidth = Math.max(0.9, s * 0.055);
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.22); ctx.lineTo(0, s * 0.82);
+    ctx.moveTo(0, s * 0.08); ctx.lineTo(s * 0.38, s * 0.24);
+    ctx.moveTo(0, s * 0.08); ctx.lineTo(-s * 0.38, s * 0.24);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.strokeStyle = '#2d6847';
+  ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  ctx.moveTo(128, 246);
+  ctx.bezierCurveTo(116, 174, 146, 108, 126, 36);
+  ctx.stroke();
+
+  const specs = [
+    [66, 174, 38, -1.05, '#256140', '#499d6d'],
+    [190, 170, 38, 1.05, '#256140', '#499d6d'],
+    [90, 142, 42, -0.58, '#2f784f', '#5bb480'],
+    [168, 138, 42, 0.56, '#2f784f', '#5bb480'],
+    [128, 130, 44, 0.04, '#348155', '#64be89'],
+    [74, 92, 34, -0.82, '#3d9060', '#74cc98'],
+    [182, 92, 34, 0.80, '#3d9060', '#74cc98'],
+    [104, 62, 32, -0.34, '#4aa270', '#89daa9'],
+    [152, 60, 32, 0.36, '#4aa270', '#89daa9'],
+    [128, 36, 28, 0.0, '#5bb482', '#a8e6c2'],
+    [126, 198, 40, -0.08, '#22593a', '#3f8a5e'],
+  ];
+  for (let i = 0; i < specs.length; i++) {
+    const [lx, ly, ls, lr, ca, cb] = specs[i];
+    paintIvy(lx + (rng() - 0.5) * 6, ly + (rng() - 0.5) * 6, ls, lr, ca, cb);
+  }
+
+  const tex = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Soft feathered contact shadow texture for Sylvia's boots */
+function createPlayerContactShadowTex(THREE, tracker) {
+  const sz = 128;
+  const c = document.createElement('canvas');
+  c.width = sz; c.height = sz;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, sz, sz);
+  const g = ctx.createRadialGradient(sz * 0.5, sz * 0.5, 4, sz * 0.5, sz * 0.5, sz * 0.48);
+  g.addColorStop(0.0, 'rgba(22, 38, 58, 0.88)');
+  g.addColorStop(0.38, 'rgba(26, 44, 68, 0.56)');
+  g.addColorStop(0.72, 'rgba(30, 50, 76, 0.18)');
+  g.addColorStop(1.0, 'rgba(30, 50, 76, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, sz, sz);
+  const tex = tracker.tex(new THREE.CanvasTexture(c));
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
 /* ============================================================================
  * Pass 2 Shared Geometries for Articulated 3D Arctic Bellflowers (北极铃兰)
  * ============================================================================ */
 function mergePlacedGeos(THREE, baseGeo, transforms) {
   const srcPos = baseGeo.attributes.position;
   const srcNorm = baseGeo.attributes.normal;
+  const srcUv = baseGeo.attributes.uv;
   const srcIdx = baseGeo.index;
   const vCount = srcPos.count;
   const positions = new Float32Array(vCount * transforms.length * 3);
   const normals = new Float32Array(vCount * transforms.length * 3);
+  const uvs = srcUv ? new Float32Array(vCount * transforms.length * 2) : null;
   const indices = [];
   const v = new THREE.Vector3();
   const n = new THREE.Vector3();
@@ -319,14 +934,22 @@ function mergePlacedGeos(THREE, baseGeo, transforms) {
     const vOff = t * vCount;
     for (let i = 0; i < vCount; i++) {
       v.fromBufferAttribute(srcPos, i).applyMatrix4(m);
-      positions[(vOff + i) * 3] = v.x;
-      positions[(vOff + i) * 3 + 1] = v.y;
-      positions[(vOff + i) * 3 + 2] = v.z;
+      positions[(vOff + i) * 3] = Number.isFinite(v.x) ? v.x : 0;
+      positions[(vOff + i) * 3 + 1] = Number.isFinite(v.y) ? v.y : 0;
+      positions[(vOff + i) * 3 + 2] = Number.isFinite(v.z) ? v.z : 0;
       if (srcNorm) {
-        n.fromBufferAttribute(srcNorm, i).applyMatrix3(nMat).normalize();
+        n.fromBufferAttribute(srcNorm, i).applyMatrix3(nMat);
+        if (n.lengthSq() > 1e-8) n.normalize();
+        else n.set(0, 1, 0);
         normals[(vOff + i) * 3] = n.x;
         normals[(vOff + i) * 3 + 1] = n.y;
         normals[(vOff + i) * 3 + 2] = n.z;
+      }
+      if (srcUv && uvs) {
+        const ux = srcUv.getX(i);
+        const uy = srcUv.getY(i);
+        uvs[(vOff + i) * 2] = Number.isFinite(ux) ? ux : 0;
+        uvs[(vOff + i) * 2 + 1] = Number.isFinite(uy) ? uy : 0;
       }
     }
     if (srcIdx) {
@@ -338,87 +961,106 @@ function mergePlacedGeos(THREE, baseGeo, transforms) {
   const merged = new THREE.BufferGeometry();
   merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  if (uvs) merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   merged.setIndex(indices);
   if (!srcNorm) merged.computeVertexNormals();
   return merged;
 }
 
 function createBellflowerSharedGeos(THREE, tracker) {
-  // 1. Flared bell-shaped lily-of-the-valley blossom cup (LatheGeometry, apex at y=0, hangs downward to -0.17)
+  // 1. Delicate translucent lily-of-the-valley blossom bell (refined ~1/2 scale, 16-seg smooth flared cup with 6-petal fluted rim!)
   const bellPts = [
-    new THREE.Vector2(0.008, 0.0),
-    new THREE.Vector2(0.032, -0.014),
-    new THREE.Vector2(0.068, -0.052),
-    new THREE.Vector2(0.088, -0.108),
-    new THREE.Vector2(0.104, -0.152),
-    new THREE.Vector2(0.118, -0.176),
-    new THREE.Vector2(0.098, -0.168),
+    new THREE.Vector2(0.004, 0.0),
+    new THREE.Vector2(0.017, -0.008),
+    new THREE.Vector2(0.036, -0.026),
+    new THREE.Vector2(0.048, -0.056),
+    new THREE.Vector2(0.052, -0.078),
+    new THREE.Vector2(0.058, -0.095),
+    new THREE.Vector2(0.050, -0.091),
   ];
-  const bellGeo = tracker.geo(new THREE.LatheGeometry(bellPts, 10));
+  const bellGeo = tracker.geo(new THREE.LatheGeometry(bellPts, 16));
+  // Subtle 6-petal fluted scallop along lower bell rim for botanical delicacy
+  const bPos = bellGeo.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    const bx = bPos.getX(i);
+    const by = bPos.getY(i);
+    const bz = bPos.getZ(i);
+    if (by < -0.068) {
+      const ang = Math.atan2(bz, bx);
+      const rimT = Math.min(1, (-by - 0.068) / 0.028);
+      const flute = Math.cos(ang * 6.0);
+      const radBoost = 1.0 + flute * 0.09 * rimT;
+      bPos.setXYZ(i, bx * radBoost, by - flute * 0.006 * rimT, bz * radBoost);
+    }
+  }
+  bellGeo.computeVertexNormals();
 
-  // 2. Gracefully curved broad lance leaf (PlaneGeometry bent along Z & Y)
-  const leafGeo = tracker.geo(new THREE.PlaneGeometry(0.24, 0.92, 3, 7));
+  // 2. Slender gracefully curled lance leaf (with UV preserved for parallel veined gradient texture — zero thick garlic leaves!)
+  const leafGeo = tracker.geo(new THREE.PlaneGeometry(0.145, 0.64, 4, 9));
   const lPos = leafGeo.attributes.position;
   for (let i = 0; i < lPos.count; i++) {
     const x = lPos.getX(i);
-    const y = lPos.getY(i); // -0.46 to +0.46
-    const t = Math.max(0, Math.min(1, (y + 0.46) / 0.92)); // 0 base -> 1 tip (clamped against Float32 -0.0)
-    // Taper to pointed lance silhouette
-    const widthProfile = Math.sin(Math.pow(t, 0.72) * Math.PI);
-    const nx = x * widthProfile * 1.15;
-    // Outward grace arch + gentle central rib cupping
-    const archZ = Math.pow(t, 1.85) * 0.42 + Math.abs(nx) * 0.14;
-    const ny = t * 0.88 - Math.pow(t, 2.8) * 0.14;
+    const y = lPos.getY(i); // -0.32 to +0.32
+    const t = Math.max(0, Math.min(1, (y + 0.32) / 0.64));
+    const widthProfile = Math.sin(Math.pow(t, 0.68) * Math.PI) * (0.95 - 0.12 * t);
+    const nx = x * widthProfile * 1.06;
+    // Graceful S-curl arch outward with delicate V-rib crease & gently drooping tip
+    const archZ = Math.pow(t, 1.75) * 0.34 + Math.abs(nx) * 0.16 + Math.sin(t * Math.PI * 1.2) * 0.025;
+    const ny = t * 0.60 - Math.pow(t, 3.1) * 0.13;
     lPos.setXYZ(i, nx, ny, archZ);
   }
   leafGeo.computeVertexNormals();
 
-  // 3. Arching slender flower stem (TubeGeometry along QuadraticBezierCurve3)
-  const stemCurve = new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0.06, 0.78, 0.18),
-    new THREE.Vector3(0.14, 0.86, 0.56)
-  );
-  const stemGeo = tracker.geo(new THREE.TubeGeometry(stemCurve, 12, 0.015, 5, false));
+  // 3. Slender S-curved arching bellflower stem (CatmullRomCurve3, delicate 8.2mm radius)
+  const stemCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.0, 0.0, 0.0),
+    new THREE.Vector3(-0.02, 0.24, 0.04),
+    new THREE.Vector3(0.04, 0.54, 0.14),
+    new THREE.Vector3(0.10, 0.72, 0.32),
+    new THREE.Vector3(0.15, 0.70, 0.52),
+  ]);
+  const stemGeo = tracker.geo(new THREE.TubeGeometry(stemCurve, 18, 0.0082, 6, false));
 
-  // Pre-sampled anchor points along upper arch of stem for 5 drooping flower bells
-  const bellAnchors = [0.46, 0.60, 0.73, 0.86, 0.98].map((t) => stemCurve.getPoint(t));
+  // Pre-sampled anchor points along upper S-arch for 6 gracefully graduated drooping bells
+  const bellAnchors = [0.40, 0.52, 0.64, 0.76, 0.88, 0.99].map((t) => stemCurve.getPoint(t));
 
   // 4. Tiny glowing crystal stamen bead inside each bell
-  const stamenGeo = tracker.geo(new THREE.OctahedronGeometry(0.028, 0));
+  const stamenGeo = tracker.geo(new THREE.OctahedronGeometry(0.014, 0));
 
-  // 5. Pre-merged 5-bell & 5-stamen cluster geometries for ultra-fast GPU rendering at 60 FPS!
+  // 5. Pre-merged 6-bell & 6-stamen cluster geometries for ultra-fast GPU rendering at 60 FPS
   const dummy = new THREE.Object3D();
   const bellMatrices = [];
   const stamenMatrices = [];
   bellAnchors.forEach((pt, b) => {
-    const bSc = 0.88 + (4 - b) * 0.06;
-    dummy.position.set(pt.x, pt.y - 0.01, pt.z);
-    dummy.rotation.set(0, 0, -0.14 - b * 0.04);
+    // Larger blossoms lower on the raceme, delicate buds toward the tip
+    const bSc = 1.06 - b * 0.09;
+    const hangDrop = 0.020 * bSc;
+    dummy.position.set(pt.x + 0.006, pt.y - hangDrop, pt.z + 0.012);
+    dummy.rotation.set(0.10 + b * 0.03, 0, -0.10 - b * 0.025);
     dummy.scale.setScalar(bSc);
     dummy.updateMatrix();
     bellMatrices.push(dummy.matrix.clone());
 
-    dummy.position.set(pt.x + Math.sin(0.14 + b * 0.04) * 0.12 * bSc, pt.y - 0.01 - Math.cos(0.14 + b * 0.04) * 0.12 * bSc, pt.z);
+    dummy.position.set(pt.x + 0.012, pt.y - hangDrop - 0.062 * bSc, pt.z + 0.014);
     dummy.rotation.set(0, 0, 0);
-    dummy.scale.setScalar(1.0);
+    dummy.scale.setScalar(bSc);
     dummy.updateMatrix();
     stamenMatrices.push(dummy.matrix.clone());
   });
   const stemBellsGeo = tracker.geo(mergePlacedGeos(THREE, bellGeo, bellMatrices));
   const stemStamensGeo = tracker.geo(mergePlacedGeos(THREE, stamenGeo, stamenMatrices));
 
-  // 6. Taller slender inner sheathing leaf for richer 2-tier Arctic Bellflower rosettes
-  const innerLeafGeo = tracker.geo(new THREE.PlaneGeometry(0.16, 1.06, 3, 7));
+  // 6. Slender inner upright sheathing leaf for airy multi-layered Arctic Bellflower rosettes
+  const innerLeafGeo = tracker.geo(new THREE.PlaneGeometry(0.105, 0.74, 4, 9));
   const ilPos = innerLeafGeo.attributes.position;
   for (let i = 0; i < ilPos.count; i++) {
     const x = ilPos.getX(i);
     const y = ilPos.getY(i);
-    const t = Math.max(0, Math.min(1, (y + 0.53) / 1.06));
-    const widthProfile = Math.sin(Math.pow(t, 0.78) * Math.PI);
-    const nx = x * widthProfile * 1.05;
-    const archZ = Math.pow(t, 2.05) * 0.28 + Math.abs(nx) * 0.16;
-    const ny = t * 1.02 - Math.pow(t, 3.0) * 0.1;
+    const t = Math.max(0, Math.min(1, (y + 0.37) / 0.74));
+    const widthProfile = Math.sin(Math.pow(t, 0.75) * Math.PI);
+    const nx = x * widthProfile * 1.02;
+    const archZ = Math.pow(t, 2.0) * 0.24 + Math.abs(nx) * 0.18;
+    const ny = t * 0.71 - Math.pow(t, 3.2) * 0.09;
     ilPos.setXYZ(i, nx, ny, archZ);
   }
   innerLeafGeo.computeVertexNormals();
@@ -535,16 +1177,42 @@ function createVictorianFinialGeo(THREE, tracker) {
 }
 
 function createVictorianBellShadeGeo(THREE, tracker, radius = 0.46, height = 0.36) {
+  // Bottom-to-top closed double-wall 32-seg smooth lotus-bell profile (outward-facing normals — zero backface culling!)
+  const wallT = Math.max(0.016, radius * 0.055);
   const pts = [
-    new THREE.Vector2(0.04, height),
-    new THREE.Vector2(0.11, height * 0.92),
-    new THREE.Vector2(0.18, height * 0.72),
-    new THREE.Vector2(0.32, height * 0.42),
-    new THREE.Vector2(radius * 0.92, height * 0.14),
-    new THREE.Vector2(radius, 0.0),
-    new THREE.Vector2(radius * 0.96, -0.02),
+    new THREE.Vector2(radius * 0.99, -0.012),
+    new THREE.Vector2(radius, 0.008),
+    new THREE.Vector2(radius * 0.94, height * 0.14),
+    new THREE.Vector2(radius * 0.80, height * 0.34),
+    new THREE.Vector2(radius * 0.60, height * 0.58),
+    new THREE.Vector2(radius * 0.42, height * 0.78),
+    new THREE.Vector2(radius * 0.28, height * 0.92),
+    new THREE.Vector2(radius * 0.22, height),
+    new THREE.Vector2(Math.max(0.05, radius * 0.22 - wallT), height),
+    new THREE.Vector2(Math.max(0.06, radius * 0.28 - wallT), height * 0.90),
+    new THREE.Vector2(radius * 0.42 - wallT, height * 0.76),
+    new THREE.Vector2(radius * 0.60 - wallT, height * 0.56),
+    new THREE.Vector2(radius * 0.80 - wallT, height * 0.32),
+    new THREE.Vector2(radius * 0.94 - wallT, height * 0.12),
+    new THREE.Vector2(radius - wallT, 0.002),
+    new THREE.Vector2(radius - wallT * 0.45, -0.016),
+    new THREE.Vector2(radius * 0.99, -0.012),
   ];
-  const geo = new THREE.LatheGeometry(pts, 16);
+  const geo = new THREE.LatheGeometry(pts, 32);
+  // Subtle 12-petal scalloped lotus fluting along the lower frosted-glass skirt
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i);
+    const py = pos.getY(i);
+    const pz = pos.getZ(i);
+    if (py < height * 0.44) {
+      const ang = Math.atan2(pz, px);
+      const skirtT = Math.max(0, Math.min(1, (height * 0.44 - py) / (height * 0.44)));
+      const flute = Math.cos(ang * 12.0);
+      const scaleR = 1.0 + flute * 0.032 * skirtT;
+      pos.setXYZ(i, px * scaleR, py - flute * 0.009 * skirtT, pz * scaleR);
+    }
+  }
   geo.computeVertexNormals();
   return tracker.geo(geo);
 }
@@ -569,8 +1237,8 @@ function createMediciUrnGeo(THREE, tracker) {
 }
 
 function createVictorianScrollBracketGeo(THREE, tracker) {
-  // Forged cast-iron spandrel bracket lying in the YZ plane: origin at column capital corner,
-  // sweeping upward (+Y) and outward (+Z) with twin C/S volute coils & filigree ring!
+  // Substantial forged cast-iron spandrel bracket lying in the YZ plane: origin at column capital corner,
+  // sweeping upward (+Y) and outward (+Z) with solid C/S volute coils & bossed filigree medallion!
   const parts = [];
   const tempGeos = [];
   const pushPart = (g, mat = null) => {
@@ -578,19 +1246,19 @@ function createVictorianScrollBracketGeo(THREE, tracker) {
     parts.push({ geo: g, matrix: mat });
   };
 
-  // 1. Primary concave diagonal arch strut
+  // 1. Primary concave diagonal arch strut (solid forged cast-iron profile)
   const chordCurve = new THREE.QuadraticBezierCurve3(
     new THREE.Vector3(0, 0.0, 0.02),
     new THREE.Vector3(0, 0.78, 0.42),
     new THREE.Vector3(0, 1.38, 1.42)
   );
-  pushPart(new THREE.TubeGeometry(chordCurve, 16, 0.042, 6, false));
+  pushPart(new THREE.TubeGeometry(chordCurve, 18, 0.064, 8, false));
 
   // 2. Vertical wall rail & top beam rail framing the spandrel triangle
   const vRail = new THREE.LineCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1.4, 0));
   const hRail = new THREE.LineCurve3(new THREE.Vector3(0, 1.4, 0), new THREE.Vector3(0, 1.4, 1.42));
-  pushPart(new THREE.TubeGeometry(vRail, 6, 0.032, 6, false));
-  pushPart(new THREE.TubeGeometry(hRail, 6, 0.032, 6, false));
+  pushPart(new THREE.TubeGeometry(vRail, 6, 0.052, 8, false));
+  pushPart(new THREE.TubeGeometry(hRail, 6, 0.052, 8, false));
 
   // 3. Large ornate Victorian S-scroll volute filling the spandrel heart
   const sScroll = new THREE.CatmullRomCurve3([
@@ -603,7 +1271,7 @@ function createVictorianScrollBracketGeo(THREE, tracker) {
     new THREE.Vector3(0, 0.86, 0.72),
     new THREE.Vector3(0, 1.00, 0.64),
   ]);
-  pushPart(new THREE.TubeGeometry(sScroll, 22, 0.026, 6, false));
+  pushPart(new THREE.TubeGeometry(sScroll, 24, 0.044, 8, false));
 
   // 4. Tight inner lower C-volute spiral
   const cScroll = new THREE.CatmullRomCurve3([
@@ -613,7 +1281,7 @@ function createVictorianScrollBracketGeo(THREE, tracker) {
     new THREE.Vector3(0, 1.24, 0.54),
     new THREE.Vector3(0, 1.08, 0.44),
   ]);
-  pushPart(new THREE.TubeGeometry(cScroll, 14, 0.022, 5, false));
+  pushPart(new THREE.TubeGeometry(cScroll, 16, 0.038, 7, false));
 
   // 5. Outer upper C-scroll near beam shoulder
   const uScroll = new THREE.CatmullRomCurve3([
@@ -622,13 +1290,16 @@ function createVictorianScrollBracketGeo(THREE, tracker) {
     new THREE.Vector3(0, 1.22, 1.24),
     new THREE.Vector3(0, 1.14, 1.08),
   ]);
-  pushPart(new THREE.TubeGeometry(uScroll, 10, 0.02, 5, false));
+  pushPart(new THREE.TubeGeometry(uScroll, 12, 0.036, 7, false));
 
-  // 6. Central wrought-iron filigree medallion ring
-  const ringGeo = new THREE.TorusGeometry(0.18, 0.024, 6, 16);
+  // 6. Central solid wrought-iron filigree medallion ring + raised boss
+  const ringGeo = new THREE.TorusGeometry(0.18, 0.038, 8, 20);
   const ringM = new THREE.Matrix4().makeRotationY(Math.PI * 0.5);
   ringM.setPosition(0, 0.98, 0.46);
   pushPart(ringGeo, ringM);
+  const bossSphere = new THREE.SphereGeometry(0.068, 10, 8);
+  const bossM = new THREE.Matrix4().makeTranslation(0, 0.98, 0.46);
+  pushPart(bossSphere, bossM);
 
   const merged = mergeGeosArray(THREE, parts);
   tempGeos.forEach((g) => g.dispose());
@@ -636,26 +1307,23 @@ function createVictorianScrollBracketGeo(THREE, tracker) {
 }
 
 function createCurvedIvyLeafGeo(THREE, tracker) {
-  // Sculpted 3-lobed curved ivy leaf blade with midrib crease and arching tip
-  const g = new THREE.PlaneGeometry(0.22, 0.26, 4, 4);
+  // Compact deeply cupped 3D botanical ivy spray card preserving full UVs (zero flat pale edge sticking out!)
+  const g = new THREE.PlaneGeometry(0.36, 0.38, 3, 4);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i); // -0.11..0.11
-    const y = pos.getY(i); // -0.13..0.13
-    const t = Math.max(0, Math.min(1, (y + 0.13) / 0.26));
-    const lobe = 0.72 + 0.36 * Math.sin(t * Math.PI * 1.35) + 0.18 * Math.sin(t * Math.PI * 2.4);
-    const taper = Math.sin(Math.pow(t, 0.65) * Math.PI);
-    const nx = x * taper * lobe * 1.18;
-    const ny = t * 0.24;
-    const cupZ = Math.pow(t, 1.7) * 0.065 + Math.abs(nx) * 0.22 - (1 - t) * 0.012;
-    pos.setXYZ(i, nx, ny, cupZ);
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const t = Math.max(0, Math.min(1, (y + 0.19) / 0.38));
+    const taper = 0.86 + 0.18 * Math.sin(t * Math.PI);
+    const cupZ = Math.pow(t, 1.60) * 0.12 + (x * x) * 0.62;
+    pos.setXYZ(i, x * taper, t * 0.38, cupZ);
   }
   g.computeVertexNormals();
   return tracker.geo(g);
 }
 
 function createSculptedRoseGeo(THREE, tracker) {
-  // Authentic multi-whorl cupped white rose rosette (15 curved petals, zero spheres/dodecahedrons)
+  // Authentic 4-whorl cupped white rose rosette (21 curved petals + warm-pearl rose-heart vertex shading!)
   const petal = new THREE.PlaneGeometry(0.11, 0.13, 3, 3);
   const pPos = petal.attributes.position;
   for (let i = 0; i < pPos.count; i++) {
@@ -674,9 +1342,10 @@ function createSculptedRoseGeo(THREE, tracker) {
   const dummy = new THREE.Object3D();
   const mats = [];
   const tiers = [
-    { count: 4, rad: 0.018, tilt: 0.30, sc: 0.66, yOff: 0.024, phase: 0.2 },
-    { count: 5, rad: 0.036, tilt: 0.62, sc: 0.88, yOff: 0.012, phase: 0.85 },
-    { count: 6, rad: 0.055, tilt: 0.98, sc: 1.08, yOff: 0.0, phase: 0.15 },
+    { count: 4, rad: 0.009, tilt: 0.14, sc: 0.48, yOff: 0.032, phase: 0.55 },
+    { count: 5, rad: 0.021, tilt: 0.34, sc: 0.68, yOff: 0.024, phase: 0.20 },
+    { count: 6, rad: 0.038, tilt: 0.64, sc: 0.90, yOff: 0.012, phase: 0.85 },
+    { count: 6, rad: 0.057, tilt: 0.98, sc: 1.08, yOff: 0.000, phase: 0.15 },
   ];
   tiers.forEach((tr) => {
     for (let k = 0; k < tr.count; k++) {
@@ -690,6 +1359,21 @@ function createSculptedRoseGeo(THREE, tracker) {
     }
   });
   const merged = mergePlacedGeos(THREE, petal, mats);
+  // Subtle champagne-pearl / soft ice-blue shadow inside the rose heart -> luminous snow-white outer petal tips
+  const mPos = merged.attributes.position;
+  const cols = new Float32Array(mPos.count * 3);
+  for (let i = 0; i < mPos.count; i++) {
+    const rx = mPos.getX(i);
+    const ry = mPos.getY(i);
+    const rz = mPos.getZ(i);
+    const radial = Math.min(1, Math.hypot(rx, rz) / 0.125);
+    const tipT = Math.min(1, Math.max(0, ry / 0.12));
+    const mixT = Math.min(1, radial * 0.74 + tipT * 0.36);
+    cols[i * 3] = 0.84 + 0.16 * mixT;
+    cols[i * 3 + 1] = 0.87 + 0.13 * mixT;
+    cols[i * 3 + 2] = 0.92 + 0.08 * mixT;
+  }
+  merged.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   petal.dispose();
   return tracker.geo(merged);
 }
@@ -733,20 +1417,20 @@ function createHydrangeaClusterGeo(THREE, tracker) {
 }
 
 function createSnowLotusGeo(THREE, tracker) {
-  // Multi-tier Arctic Snow Lotus (雪莲): 3 concentric rings of sculpted translucent pointed petals
-  const petal = new THREE.PlaneGeometry(0.14, 0.28, 3, 5);
+  // Soft cupped Alpine Snow Lotus (雪莲): 3 gracefully cupped rings of rounded-ovate translucent petals + basal green leaf rosette!
+  const petal = new THREE.PlaneGeometry(0.18, 0.24, 4, 5);
   const pPos = petal.attributes.position;
   for (let i = 0; i < pPos.count; i++) {
     const x = pPos.getX(i);
     const y = pPos.getY(i);
-    const u = x / 0.07;
-    const t = Math.max(0, Math.min(1, (y + 0.14) / 0.28));
-    // Pointed ovate lotus bract silhouette
-    const width = Math.sin(Math.pow(t, 0.68) * Math.PI) * (1.05 - 0.18 * t);
-    const nx = x * width * 1.18;
-    const ny = t * 0.28;
-    // Spoon-like inward cupping with gently flared pointed apex
-    const cupZ = (u * u) * 0.034 * Math.sin(t * Math.PI) - Math.pow(t, 2.2) * 0.025 + Math.pow(t, 1.35) * 0.055;
+    const u = x / 0.09; // -1..1
+    const t = Math.max(0, Math.min(1, (y + 0.12) / 0.24));
+    // Soft broad spoon-ovate lotus petal silhouette (goodbye rigid origami starfish!)
+    const width = Math.sin(Math.pow(t, 0.54) * Math.PI) * (0.94 + 0.12 * Math.sin(t * Math.PI));
+    const nx = x * width * 1.08;
+    const ny = t * 0.23;
+    // Deep gentle inward spoon cup curving softly upward around the lotus heart
+    const cupZ = (u * u) * 0.038 * Math.sin(t * Math.PI) - Math.pow(t, 2.0) * 0.055 + t * 0.028;
     pPos.setXYZ(i, nx, ny, cupZ);
   }
   petal.computeVertexNormals();
@@ -754,9 +1438,9 @@ function createSnowLotusGeo(THREE, tracker) {
   const dummy = new THREE.Object3D();
   const mats = [];
   const rings = [
-    { count: 9, rad: 0.055, tilt: 1.18, sc: 1.15, y: 0.01, phase: 0.0 },
-    { count: 7, rad: 0.042, tilt: 0.72, sc: 0.94, y: 0.035, phase: 0.45 },
-    { count: 5, rad: 0.024, tilt: 0.34, sc: 0.72, y: 0.058, phase: 0.9 },
+    { count: 10, rad: 0.044, tilt: 0.80, sc: 1.08, y: 0.016, phase: 0.0 },
+    { count: 8,  rad: 0.032, tilt: 0.52, sc: 0.90, y: 0.036, phase: 0.39 },
+    { count: 6,  rad: 0.020, tilt: 0.26, sc: 0.72, y: 0.054, phase: 0.82 },
   ];
   rings.forEach((rg) => {
     for (let k = 0; k < rg.count; k++) {
@@ -772,67 +1456,58 @@ function createSnowLotusGeo(THREE, tracker) {
   const petalsGeo = tracker.geo(mergePlacedGeos(THREE, petal, mats));
   petal.dispose();
 
-  // Crystalline golden-ice lotus heart crown
+  // Lush basal green leaf rosette grounding every snow lotus softly into the flowerbed!
+  const bLeaf = new THREE.PlaneGeometry(0.16, 0.28, 3, 4);
+  const blPos = bLeaf.attributes.position;
+  for (let i = 0; i < blPos.count; i++) {
+    const x = blPos.getX(i);
+    const y = blPos.getY(i);
+    const t = Math.max(0, Math.min(1, (y + 0.14) / 0.28));
+    const w = Math.sin(Math.pow(t, 0.62) * Math.PI);
+    blPos.setXYZ(i, x * w * 1.12, t * 0.26, Math.pow(t, 1.55) * 0.05 + Math.abs(x) * 0.15);
+  }
+  bLeaf.computeVertexNormals();
+  const leafMats = [];
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * Math.PI * 2 + 0.22;
+    dummy.position.set(Math.cos(a) * 0.032, 0.008, Math.sin(a) * 0.032);
+    dummy.rotation.set(0, -a + Math.PI * 0.5, 0);
+    dummy.rotateX(1.24 + (k % 2) * 0.10);
+    dummy.scale.setScalar(0.95 + (k % 3) * 0.10);
+    dummy.updateMatrix();
+    leafMats.push(dummy.matrix.clone());
+  }
+  const leafRosetteGeo = tracker.geo(mergePlacedGeos(THREE, bLeaf, leafMats));
+  bLeaf.dispose();
+
+  // Soft domed crystalline golden-ice lotus heart crown
   const corePts = [
     new THREE.Vector2(0.005, 0.02),
-    new THREE.Vector2(0.068, 0.05),
-    new THREE.Vector2(0.082, 0.11),
-    new THREE.Vector2(0.054, 0.16),
-    new THREE.Vector2(0.006, 0.19),
+    new THREE.Vector2(0.064, 0.05),
+    new THREE.Vector2(0.074, 0.10),
+    new THREE.Vector2(0.052, 0.14),
+    new THREE.Vector2(0.006, 0.16),
   ];
-  const coreGeo = tracker.geo(new THREE.LatheGeometry(corePts, 10));
-  return { petalsGeo, coreGeo };
+  const coreGeo = tracker.geo(new THREE.LatheGeometry(corePts, 14));
+  return { petalsGeo, coreGeo, leafRosetteGeo };
 }
 
 function createFernFrondGeo(THREE, tracker) {
-  // Arching pinnate conservatory fern frond (curved rachis + 10 pairs of sculpted curved pinnae!)
-  const rachisCurve = new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0, 0.62, 0.34),
-    new THREE.Vector3(0, 0.44, 1.08)
-  );
-  const rachisGeo = new THREE.TubeGeometry(rachisCurve, 12, 0.008, 4, false);
-
-  const pinnaGeo = new THREE.PlaneGeometry(0.075, 0.26, 2, 3);
-  const pp = pinnaGeo.attributes.position;
-  for (let i = 0; i < pp.count; i++) {
-    const x = pp.getX(i);
-    const y = pp.getY(i);
-    const t = Math.max(0, Math.min(1, (y + 0.13) / 0.26));
-    const taper = Math.sin(Math.pow(t, 0.62) * Math.PI);
-    pp.setXYZ(i, x * taper * 1.12, t * 0.25, Math.pow(t, 1.6) * 0.032 + Math.abs(x) * 0.12);
+  // Gracefully arching curved pinnate fern frond ribbon preserving clean UVs for embossed alpha frond texture!
+  const g = new THREE.PlaneGeometry(0.48, 1.28, 4, 12);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i); // -0.24..0.24
+    const y = pos.getY(i); // -0.64..0.64
+    const t = Math.max(0, Math.min(1, (y + 0.64) / 1.28)); // 0 base -> 1 tip
+    // Graceful botanical S-arch: rises steeply then cascades outward with delicate tip droop & midrib V-cup
+    const ny = Math.sin(t * Math.PI * 0.72) * 0.78 - Math.pow(t, 2.8) * 0.22;
+    const nz = Math.pow(t, 1.32) * 1.06 + Math.abs(x) * 0.18;
+    const nx = x * (0.85 + 0.20 * Math.sin(t * Math.PI));
+    pos.setXYZ(i, nx, ny, nz);
   }
-  pinnaGeo.computeVertexNormals();
-
-  const parts = [{ geo: rachisGeo, matrix: null }];
-  const dummy = new THREE.Object3D();
-  const tangent = new THREE.Vector3();
-  const pinnaMatrices = [];
-
-  for (let pair = 0; pair < 10; pair++) {
-    const u = 0.14 + (pair / 9) * 0.80;
-    const pt = rachisCurve.getPoint(u);
-    rachisCurve.getTangent(u, tangent);
-    const pitch = Math.atan2(tangent.y, Math.max(0.001, tangent.z));
-    const env = Math.sin(Math.pow(u, 0.72) * Math.PI);
-    const lenSc = 0.42 + env * 0.92;
-
-    [-1, 1].forEach((side) => {
-      dummy.position.set(pt.x, pt.y, pt.z);
-      dummy.rotation.set(Math.PI * 0.5 - pitch * 0.75, side * 0.34, -side * 1.24);
-      dummy.scale.set(0.85, lenSc, 1.0);
-      dummy.updateMatrix();
-      pinnaMatrices.push(dummy.matrix.clone());
-    });
-  }
-  const allPinnaeGeo = mergePlacedGeos(THREE, pinnaGeo, pinnaMatrices);
-  parts.push({ geo: allPinnaeGeo, matrix: null });
-
-  const merged = mergeGeosArray(THREE, parts);
-  rachisGeo.dispose();
-  pinnaGeo.dispose();
-  allPinnaeGeo.dispose();
-  return tracker.geo(merged);
+  g.computeVertexNormals();
+  return tracker.geo(g);
 }
 
 /* ============================================================================
@@ -899,11 +1574,11 @@ export function buildScene(THREE, ctx) {
         float h = clamp(vDir.y * 0.92 + 0.14, 0.0, 1.0);
         float az = atan(vDir.x, -vDir.z); // 0 directly behind conservatory center
 
-        // Dawn / Dusk / Night blended sky outside the conservatory glass
-        vec3 dawnTop = vec3(0.36, 0.65, 0.94);
-        vec3 dawnHor = vec3(0.91, 0.96, 0.99);
+        // Dawn / Dusk / Night blended sky outside the conservatory glass (controlled luminance — zero white blowout)
+        vec3 dawnTop = vec3(0.28, 0.54, 0.84);
+        vec3 dawnHor = vec3(0.68, 0.82, 0.94);
         vec3 duskTop = vec3(0.18, 0.21, 0.44);
-        vec3 duskHor = vec3(0.98, 0.64, 0.50);
+        vec3 duskHor = vec3(0.92, 0.62, 0.50);
         vec3 nightTop = vec3(0.05, 0.09, 0.22);
         vec3 nightHor = vec3(0.15, 0.25, 0.46);
 
@@ -916,9 +1591,9 @@ export function buildScene(THREE, ctx) {
         float cx = az * 3.4 + uTime * 0.018;
         float cloud = sin(cx * 2.1) * cos(cx * 3.5 + h * 11.0) * 0.5 + 0.5;
         float cloudBand = smoothstep(0.22, 0.46, h) * smoothstep(0.95, 0.50, h);
-        vec3 cloudCol = mix(vec3(1.0, 0.99, 0.97), vec3(1.0, 0.80, 0.68), uDusk);
+        vec3 cloudCol = mix(vec3(0.86, 0.92, 0.97), vec3(0.96, 0.78, 0.68), uDusk);
         cloudCol = mix(cloudCol, vec3(0.30, 0.42, 0.66), uNight);
-        col = mix(col, cloudCol, cloud * cloudBand * 0.34);
+        col = mix(col, cloudCol, cloud * cloudBand * 0.24);
 
         // Soft moon halo & twinkling stars outside at night
         if (uNight > 0.10) {
@@ -1014,69 +1689,98 @@ export function buildScene(THREE, ctx) {
   const ironNorm = resolveNormalTex(null, 'iron', 2, 2);
   const ironRough = resolveRoughTex(null, 'iron', 2, 2);
   const whiteIronMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xf4f8fc,
-    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.28, 0.28) } : {}),
-    ...(ironRough ? { roughnessMap: ironRough } : {}),
-    roughness: 0.34,
-    metalness: 0.28,
-  }));
-  const whiteIronTrimMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe3edf8,
-    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.32, 0.32) } : {}),
+    color: 0xe3edf7,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.24, 0.24) } : {}),
     ...(ironRough ? { roughnessMap: ironRough } : {}),
     roughness: 0.38,
     metalness: 0.24,
   }));
+  const whiteIronTrimMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xcbdbe9,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.28, 0.28) } : {}),
+    ...(ironRough ? { roughnessMap: ironRough } : {}),
+    roughness: 0.40,
+    metalness: 0.22,
+  }));
   const darkIronMullionMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xd6e4f2,
-    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.24, 0.24) } : {}),
-    roughness: 0.32,
-    metalness: 0.36,
+    color: 0xa4bcd4,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.22, 0.22) } : {}),
+    roughness: 0.36,
+    metalness: 0.34,
   }));
 
-  const basePorcelainStoneTex = worldTex.stoneWall('porcelain');
-  const marbleWallTex = cloneRepeatTex(basePorcelainStoneTex, 6, 1.2);
-  const ashlarNorm = resolveNormalTex(basePorcelainStoneTex, 'ashlar', 6, 1.2);
-  const ashlarRough = resolveRoughTex(basePorcelainStoneTex, 'ashlar', 6, 1.2);
+  const carvedMarbleRaw = worldTex?.carvedMarble?.() || null;
+  const baseCarvedMarbleTex = (carvedMarbleRaw && typeof carvedMarbleRaw.clone === 'function')
+    ? carvedMarbleRaw
+    : (carvedMarbleRaw?.map && typeof carvedMarbleRaw.map.clone === 'function' ? carvedMarbleRaw.map : null);
+  const carvedMarbleNormSrc = carvedMarbleRaw?.userData?.normalMap || carvedMarbleRaw?.normalMap || worldTex?.normals?.marble || null;
+  const carvedMarbleRoughSrc = carvedMarbleRaw?.userData?.roughnessMap || carvedMarbleRaw?.roughnessMap || worldTex?.roughness?.marble || null;
+
+  const marbleWallTex = cloneRepeatTex(baseCarvedMarbleTex, 2.5, 1.5);
+  const marbleWallNorm = cloneRepeatTex(carvedMarbleNormSrc, 2.5, 1.5);
+  const marbleWallRough = cloneRepeatTex(carvedMarbleRoughSrc, 2.5, 1.5);
 
   const whiteStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xf1f5fa,
-    map: marbleWallTex,
-    ...(ashlarNorm ? { normalMap: ashlarNorm, normalScale: new THREE.Vector2(0.68, 0.68) } : {}),
-    ...(ashlarRough ? { roughnessMap: ashlarRough } : {}),
-    roughness: 0.62,
+    color: 0xe5eef6,
+    ...(marbleWallTex ? { map: marbleWallTex } : {}),
+    ...(marbleWallNorm ? { normalMap: marbleWallNorm, normalScale: new THREE.Vector2(0.30, 0.30) } : {}),
+    ...(marbleWallRough ? { roughnessMap: marbleWallRough } : {}),
+    roughness: 0.50,
     metalness: 0.06,
   }));
 
-  const marbleNorm = resolveNormalTex(null, 'marble', 2, 2);
-  const marbleRough = resolveRoughTex(null, 'marble', 2, 2);
+  const marbleCopingTex = cloneRepeatTex(baseCarvedMarbleTex, 2, 2);
+  const marbleNorm = cloneRepeatTex(carvedMarbleNormSrc, 2, 2);
+  const marbleRough = cloneRepeatTex(carvedMarbleRoughSrc, 2, 2);
   const carvedCopingMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xf7fafd,
-    ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.36, 0.36) } : {}),
+    color: 0xecf3fa,
+    ...(marbleCopingTex ? { map: marbleCopingTex } : {}),
+    ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.26, 0.26) } : {}),
     ...(marbleRough ? { roughnessMap: marbleRough } : {}),
     roughness: 0.44,
-    metalness: 0.08,
+    metalness: 0.07,
   }));
+  const recessedPanelTex = cloneRepeatTex(baseCarvedMarbleTex, 2, 1);
+  const recessedPanelNorm = cloneRepeatTex(carvedMarbleNormSrc, 2, 1);
+  const recessedPanelRough = cloneRepeatTex(carvedMarbleRoughSrc, 2, 1);
   const recessedStonePanelMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xdce6f2,
-    map: cloneRepeatTex(basePorcelainStoneTex, 3, 1),
-    ...(ashlarNorm ? { normalMap: resolveNormalTex(basePorcelainStoneTex, 'ashlar', 3, 1), normalScale: new THREE.Vector2(0.58, 0.58) } : {}),
-    roughness: 0.68,
-    metalness: 0.05,
+    color: 0xd0deec,
+    ...(recessedPanelTex ? { map: recessedPanelTex } : {}),
+    ...(recessedPanelNorm ? { normalMap: recessedPanelNorm, normalScale: new THREE.Vector2(0.30, 0.30) } : {}),
+    ...(recessedPanelRough ? { roughnessMap: recessedPanelRough } : {}),
+    roughness: 0.56,
+    metalness: 0.06,
   }));
+  const velvetMossTex = createVelvetMossGroundTexture(THREE, tracker);
   const soilMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x263327,
-    ...(resolveNormalTex(null, 'cobble', 4, 2) ? { normalMap: resolveNormalTex(null, 'cobble', 4, 2), normalScale: new THREE.Vector2(0.45, 0.45) } : {}),
-    roughness: 0.94,
-    metalness: 0.02,
+    color: 0x89ba98,
+    map: velvetMossTex,
+    roughness: 0.92,
+    metalness: 0.01,
   }));
   const brassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xd9b056,
-    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.18, 0.18) } : {}),
-    roughness: 0.24,
-    metalness: 0.88,
-    clearcoat: 0.55,
+    color: 0xd8b668,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.16, 0.16) } : {}),
+    roughness: 0.26,
+    metalness: 0.86,
+    clearcoat: 0.50,
     clearcoatRoughness: 0.18,
+  }));
+  const antiqueBronzeMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0x625444,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.20, 0.20) } : {}),
+    roughness: 0.34,
+    metalness: 0.82,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.22,
+  }));
+  const copperPotMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xc27650,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.14, 0.14) } : {}),
+    roughness: 0.24,
+    metalness: 0.86,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.14,
   }));
   const woodBase = worldTex.woodPlanks('warm');
   const woodNorm = resolveNormalTex(woodBase?.map, 'walnut', 2, 2);
@@ -1090,16 +1794,16 @@ export function buildScene(THREE, ctx) {
     metalness: 0.05,
   }));
 
-  // 1C. Conservatory Ground & Moist Botanical Flagstone Paving (wide x ∈ [-28, 28], z ∈ [-15, 7])
+  // 1C. Conservatory Ground & Snow-Porcelain × Peacock-Jade Marble Mosaic Floor (wide x ∈ [-28, 28], z ∈ [-15, 7])
   const pavingTex = createConservatoryPavingTextures(THREE, tracker);
-  const floorNorm = resolveNormalTex(null, 'cobble', 9, 4.5);
+  const floorNorm = resolveNormalTex(null, 'marble', 9.5, 4.75);
   const floorMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xeef4fa,
+    color: 0xf4f8fc,
     map: pavingTex.map,
     roughnessMap: pavingTex.roughnessMap,
-    ...(floorNorm ? { normalMap: floorNorm, normalScale: new THREE.Vector2(0.38, 0.38) } : {}),
-    roughness: 0.72,
-    metalness: 0.08,
+    ...(floorNorm ? { normalMap: floorNorm, normalScale: new THREE.Vector2(0.14, 0.14) } : {}),
+    roughness: 0.64,
+    metalness: 0.04,
   }));
   const mainFloor = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(58, 24)), floorMat);
   mainFloor.rotation.x = -Math.PI * 0.5;
@@ -1107,23 +1811,76 @@ export function buildScene(THREE, ctx) {
   mainFloor.receiveShadow = true;
   group.add(mainFloor);
 
-  // Decorative white-marble compass medallion mosaic inlay beneath central fountain & walkway
+  // Solid 3D beveled low snow-marble stepped pedestal beneath central fountain (flat horizontal rim seats steam valve cleanly!)
+  const ivyClusterTex = createIvyClusterCardTexture(THREE, tracker);
   const inlayMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xf5f9ff,
-    ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.24, 0.24) } : {}),
-    roughness: 0.32,
-    metalness: 0.12,
+    color: 0xe6eff8,
+    ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.16, 0.16) } : {}),
+    roughness: 0.36,
+    metalness: 0.08,
   }));
-  const inlayRingOuter = new THREE.Mesh(tracker.geo(new THREE.RingGeometry(2.55, 2.88, 36)), inlayMat);
-  inlayRingOuter.rotation.x = -Math.PI * 0.5;
-  inlayRingOuter.position.set(0, 0.015, -3.2);
-  const walkwayBorderL = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 34, 0.10, 0.24, 0.028), carvedCopingMat);
-  walkwayBorderL.position.set(0, 0.05, 3.05);
+  const inlayGoldRingMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xdcc07a,
+    roughness: 0.30,
+    metalness: 0.78,
+  }));
+  const fountainPedestalStep = new THREE.Mesh(
+    tracker.geo(new THREE.LatheGeometry([
+      new THREE.Vector2(3.02, 0.000),
+      new THREE.Vector2(3.01, 0.046),
+      new THREE.Vector2(2.96, 0.064),
+      new THREE.Vector2(2.50, 0.064),
+      new THREE.Vector2(2.44, 0.056),
+    ], 48)),
+    inlayMat
+  );
+  fountainPedestalStep.position.set(0, 0, -3.2);
+  fountainPedestalStep.receiveShadow = true;
+  const fountainPedestalGoldRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(2.95, 0.014, 8, 48)), inlayGoldRingMat);
+  fountainPedestalGoldRim.rotation.x = Math.PI * 0.5;
+  fountainPedestalGoldRim.position.set(0, 0.062, -3.2);
   const walkwayBorderBackL = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 11.6, 0.11, 0.24, 0.028), carvedCopingMat);
   walkwayBorderBackL.position.set(-9.2, 0.055, -2.72);
   const walkwayBorderBackR = walkwayBorderBackL.clone();
   walkwayBorderBackR.position.x = 9.2;
-  group.add(inlayRingOuter, walkwayBorderL, walkwayBorderBackL, walkwayBorderBackR);
+  group.add(fountainPedestalStep, fountainPedestalGoldRim, walkwayBorderBackL, walkwayBorderBackR);
+
+  // Soft feathered dual-layer contact shadow grounding Sylvia's boots (follows env.playerX / env.playerZ in real time!)
+  const playerShadowTex = createPlayerContactShadowTex(THREE, tracker);
+  const playerShadowGroup = new THREE.Group();
+  playerShadowGroup.position.set(0, 0, 1.15);
+  const playerShadowOuter = new THREE.Mesh(
+    tracker.geo(new THREE.PlaneGeometry(1.06, 0.56)),
+    tracker.mat(new THREE.MeshBasicMaterial({
+      map: playerShadowTex,
+      transparent: true,
+      opacity: 0.40,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }))
+  );
+  playerShadowOuter.rotation.x = -Math.PI * 0.5;
+  playerShadowOuter.position.y = 0.012;
+  playerShadowOuter.renderOrder = 2;
+  const playerShadowCore = new THREE.Mesh(
+    tracker.geo(new THREE.PlaneGeometry(0.58, 0.30)),
+    tracker.mat(new THREE.MeshBasicMaterial({
+      map: playerShadowTex,
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    }))
+  );
+  playerShadowCore.rotation.x = -Math.PI * 0.5;
+  playerShadowCore.position.y = 0.014;
+  playerShadowCore.renderOrder = 2;
+  playerShadowGroup.add(playerShadowOuter, playerShadowCore);
+  group.add(playerShadowGroup);
 
   // 1D. Victorian Ashlar Stone Perimeter Dwarf Walls (with Molded Plinth, Dado Panels & Beveled Coping!)
   const rearPlinth = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 52.5, 0.26, 0.78, 0.04), carvedCopingMat);
@@ -1256,9 +2013,7 @@ export function buildScene(THREE, ctx) {
   ], 12));
   const colPlinthGeo = createBeveledBoxGeo(THREE, tracker, 0.52, 0.42, 0.52, 0.045);
   const colAbacusGeo = createBeveledBoxGeo(THREE, tracker, 0.56, 0.14, 0.56, 0.03);
-  const rearFanArchGeo = tracker.geo(new THREE.TorusGeometry(2.26, 0.046, 6, 22, Math.PI));
-  const rearBaySpokeGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.024, 4.2, 6));
-  const rearOculusGeo = tracker.geo(new THREE.TorusGeometry(0.38, 0.028, 6, 18));
+  const rearBaySpokeGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.022, 4.2, 6));
 
   ribXs.forEach((rx, idx) => {
     const isMajor = idx % 2 === 1 || rx === 0 || Math.abs(rx) === 24;
@@ -1291,46 +2046,28 @@ export function buildScene(THREE, ctx) {
     abacus.position.set(rx, 5.84, -11.08);
     group.add(col, pl, ringLow, ringHigh, cap, abacus);
 
-    // Ornate forged cast-iron scrollwork spandrel bracket under each vault rib shoulder!
+    // Ornate forged cast-iron scrollwork spandrel bracket under each vault rib shoulder
     if (Math.abs(rx) <= 20) {
       const vaultBracket = new THREE.Mesh(scrollBracketGeo, whiteIronTrimMat);
-      vaultBracket.position.set(rx, 4.75, -11.05);
-      vaultBracket.scale.setScalar(isMajor ? 1.08 : 0.78);
+      vaultBracket.position.set(rx, 4.82, -11.02);
+      vaultBracket.scale.setScalar(isMajor ? 1.14 : 0.88);
       group.add(vaultBracket);
     }
 
-    // Longitudinal Victorian scrollwork brackets & arched glazing tracery across every rear window bay
+    // Intermediate roof glazing ribs & clean rear glass mullions (conflicting semicircular bayArch/bayOculus/2D lace strips REMOVED!)
     if (idx < ribXs.length - 1) {
       const nextRx = ribXs[idx + 1];
-      const midX = (rx + nextRx) * 0.5;
-      // Intermediate fine arched roof glazing mullions (3 per bay for dense Kew glasshouse grid!)
       for (let sub = 1; sub <= 3; sub++) {
         const subX = rx + (nextRx - rx) * (sub / 4);
         const subRib = new THREE.Mesh(fineMullionRibGeo, darkIronMullionMat);
         subRib.position.x = subX;
         group.add(subRib);
 
-        // Rear glazed wall slender vertical mullion bars
+        // Rear glazed wall slender vertical mullion bars tucked cleanly behind Gothic arches
         const vMull = new THREE.Mesh(rearBaySpokeGeo, darkIronMullionMat);
-        vMull.position.set(subX, 3.65, -11.16);
+        vMull.position.set(subX, 3.65, -11.24);
         group.add(vMull);
       }
-
-      // Rear bay arched fanlight frame + delicate rosette tracery ring
-      const bayArch = new THREE.Mesh(rearFanArchGeo, whiteIronTrimMat);
-      bayArch.position.set(midX, 3.55, -11.12);
-      const bayOculus = new THREE.Mesh(rearOculusGeo, whiteIronTrimMat);
-      bayOculus.position.set(midX, 5.02, -11.10);
-      group.add(bayArch, bayOculus);
-
-      // Pair of symmetrical forged iron scroll brackets flanking each bay along the eaves beam
-      [-1, 1].forEach((dir) => {
-        const sideBr = new THREE.Mesh(scrollBracketGeo, whiteIronTrimMat);
-        sideBr.position.set(dir < 0 ? rx + 0.14 : nextRx - 0.14, 4.62, -11.06);
-        sideBr.rotation.y = dir < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-        sideBr.scale.setScalar(0.76);
-        group.add(sideBr);
-      });
     }
   });
 
@@ -1347,13 +2084,6 @@ export function buildScene(THREE, ctx) {
     bar.position.set(0, pt.y, pt.z);
     group.add(bar);
   });
-
-  // Victorian scroll-lace filigree frieze strips along rear eaves & apex lantern base
-  const eavesFiligree = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(49, 0.92)), filigreeMat);
-  eavesFiligree.position.set(0, 5.45, -10.92);
-  const apexFiligree = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(48, 0.82)), filigreeMat);
-  apexFiligree.position.set(0, 11.74, -4.0);
-  group.add(eavesFiligree, apexFiligree);
 
   // Raised Kew-Style Glazed Clerestory Cupola Lantern along apex (y = 11.35 ~ 12.62) with Lathe Finials!
   const ridgeBeam = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 48.8, 0.20, 0.26, 0.03), whiteIronMat);
@@ -1427,21 +2157,21 @@ export function buildScene(THREE, ctx) {
         vec3 V = normalize(vViewPos);
         float fresnel = pow(1.0 - abs(dot(normalize(vNormalW), V)), 2.1);
 
-        // Victorian fine white glazing bars (muntins)
+        // Victorian fine silver-white glazing bars (muntins)
         vec2 gUv = fract(vUv * uGridScale);
-        float barX = smoothstep(0.036, 0.012, min(gUv.x, 1.0 - gUv.x));
-        float barY = smoothstep(0.044, 0.014, min(gUv.y, 1.0 - gUv.y));
+        float barX = smoothstep(0.032, 0.010, min(gUv.x, 1.0 - gUv.x));
+        float barY = smoothstep(0.038, 0.012, min(gUv.y, 1.0 - gUv.y));
         float muntin = max(barX, barY);
 
-        // Time-of-day sky sheen reflected on curved glass
-        vec3 dawnTint = vec3(0.76, 0.90, 1.0);
-        vec3 duskTint = vec3(1.0, 0.72, 0.62);
-        vec3 nightTint = vec3(0.42, 0.62, 0.96);
+        // Crystal-clear sky sheen reflected on curved glass (low opacity so exterior cedar painting & arches stay razor-crisp!)
+        vec3 dawnTint = vec3(0.52, 0.70, 0.88);
+        vec3 duskTint = vec3(0.92, 0.68, 0.58);
+        vec3 nightTint = vec3(0.36, 0.56, 0.90);
         float wSum = max(0.001, uSun + uDusk + uNight);
         vec3 glassCol = (dawnTint * uSun + duskTint * uDusk + nightTint * uNight) / wSum;
 
-        // Soft dew condensation mist along lower panes
-        float mist = smoothstep(0.32, 0.0, vUv.y) * 0.24;
+        // Ultra-subtle condensation sheen along lowest rim only
+        float mist = smoothstep(0.24, 0.0, vUv.y) * 0.06;
 
         // Live sliding raindrop rivulets & sparkling water beads when raining or listening to rain
         float rainHighlight = 0.0;
@@ -1453,16 +2183,13 @@ export function buildScene(THREE, ctx) {
           float speed = 0.55 + rnd * 0.85;
           float dropY = fract(1.0 - (uTime * speed + rnd * 7.13));
           float dropX = 0.5 + 0.26 * sin(uTime * 1.4 + rnd * 19.0 + dropY * 6.0);
-          // Tear-shaped glistening drop bead
           vec2 dVec = vec2((f.x - dropX) * 1.9, (f.y - dropY) * 1.1);
           float bead = exp(-dot(dVec, dVec) * 42.0);
-          // Trailing wet streak behind the sliding drop
           float trailMask = smoothstep(dropY, dropY + 0.38, f.y) * smoothstep(dropY + 0.42, dropY + 0.04, f.y);
           float trail = exp(-pow((f.x - dropX) * 9.5, 2.0)) * trailMask * 0.45;
-          // Secondary tiny shimmering splash rings on dome roof
           float sp = hash21(cell + 19.7);
           float ripple = smoothstep(0.06, 0.0, abs(length(f - vec2(0.5)) - fract(uTime * 0.9 + sp) * 0.42)) * 0.28;
-          rainHighlight = (bead * 1.35 + trail + ripple) * clamp(uRain, 0.0, 1.2);
+          rainHighlight = (bead * 1.25 + trail + ripple) * clamp(uRain, 0.0, 1.2);
         }
 
         // Subtle iridescent prism sheen when greenhouse rainbow is active
@@ -1471,12 +2198,12 @@ export function buildScene(THREE, ctx) {
           0.5 + 0.5 * sin(vUv.x * 16.0 + uTime * 0.8 + 2.1),
           0.5 + 0.5 * sin(vUv.x * 16.0 + uTime * 0.8 + 4.2)
         );
-        glassCol = mix(glassCol, prismCol, uRainbowGlow * 0.16);
+        glassCol = mix(glassCol, prismCol, uRainbowGlow * 0.14);
 
-        vec3 finalCol = glassCol + vec3(0.92, 0.97, 1.0) * (fresnel * 0.42 + rainHighlight * 0.92 + uFlash * 0.65);
-        finalCol = mix(finalCol, vec3(0.94, 0.97, 1.0), muntin * 0.88);
+        vec3 finalCol = glassCol + vec3(0.84, 0.92, 0.98) * (fresnel * 0.14 + rainHighlight * 0.65 + uFlash * 0.40);
+        finalCol = mix(finalCol, vec3(0.82, 0.88, 0.94), muntin * 0.72);
 
-        float alpha = clamp(0.14 + fresnel * 0.22 + mist + rainHighlight * 0.44 + muntin * 0.72, 0.08, 0.92);
+        float alpha = clamp(0.05 + fresnel * 0.10 + mist + rainHighlight * 0.34 + muntin * 0.46, 0.04, 0.68);
         gl_FragColor = vec4(finalCol, alpha);
       }
     `,
@@ -1536,20 +2263,22 @@ export function buildScene(THREE, ctx) {
     group.add(sg);
   });
 
-  // 1G. Four Soft Volumetric Daylight / Moonlight Shafts Slanting Down from the Glass Dome
+  // 1G. Four Soft Morning Tyndall Volumetric Shafts Slanting Gracefully Top-Left -> Bottom-Right (rz > 0 tilts +Y left, -Y right!)
   const shaftConfigs = [
-    { x: -9.0, y: 5.5, z: -4.2, rx: 0.36, rz: 0.22, topR: 0.85, botR: 2.8, h: 12.5 },
-    { x: -2.4, y: 5.8, z: -4.6, rx: 0.32, rz: 0.16, topR: 1.05, botR: 3.3, h: 13.0 },
-    { x: 3.6, y: 5.7, z: -4.4, rx: 0.34, rz: 0.18, topR: 0.95, botR: 3.1, h: 12.8 },
-    { x: 9.8, y: 5.4, z: -4.0, rx: 0.36, rz: 0.21, topR: 0.85, botR: 2.7, h: 12.2 },
+    { x: -8.6, y: 5.8, z: -4.4, rx: 0.14, rz: 0.42, topR: 0.54, botR: 1.65, h: 13.8 },
+    { x: -2.8, y: 6.0, z: -4.8, rx: 0.15, rz: 0.39, topR: 0.64, botR: 1.92, h: 14.0 },
+    { x:  3.0, y: 5.9, z: -4.5, rx: 0.15, rz: 0.40, topR: 0.60, botR: 1.82, h: 13.8 },
+    { x:  8.8, y: 5.7, z: -4.1, rx: 0.14, rz: 0.43, topR: 0.52, botR: 1.60, h: 13.4 },
   ];
   const domeShafts = shaftConfigs.map((cfg) => {
     const sh = H.createVolumetricShaft(tracker, {
       topR: cfg.topR,
       botR: cfg.botR,
       height: cfg.h,
-      color: 0xe6f4ff,
-      opacity: 0.18,
+      color: 0xe6f1ff,
+      opacity: 0.068,
+      readabilityBoost: 0.72,
+      streakIntensity: 1.15,
     });
     sh.mesh.position.set(cfg.x, cfg.y, cfg.z);
     sh.mesh.rotation.set(cfg.rx, 0, cfg.rz);
@@ -1672,8 +2401,15 @@ export function buildScene(THREE, ctx) {
       backGlow.position.set(0, 2.8, -2.5);
       dg.add(backGlow);
     } else {
-      // Right exit -> Memorial Grove: sculpted curved climbing ivy leaves + 3D white rose rosettes (zero polyhedral balls!)
-      const doorIvyMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.62, side: THREE.DoubleSide }));
+      // Right exit -> Memorial Grove: multi-leaf veined ivy spray cards + 3D white rose rosettes (zero solid green triangles!)
+      const doorIvyMat = tracker.mat(new THREE.MeshStandardMaterial({
+        color: 0xeefcf4,
+        map: ivyClusterTex,
+        transparent: true,
+        alphaTest: 0.22,
+        roughness: 0.52,
+        side: THREE.DoubleSide,
+      }));
       const whiteBlossomMat = tracker.mat(new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: 0xdbeafe,
@@ -1764,6 +2500,28 @@ export function buildScene(THREE, ctx) {
   const urnPierCapGeo = createBeveledBoxGeo(THREE, tracker, 0.78, 0.14, 0.78, 0.032);
   const urnPierBaseGeo = createBeveledBoxGeo(THREE, tracker, 0.76, 0.14, 0.76, 0.03);
 
+  // Helper: hollow 4-rail beveled stone coping frame exposing true recessed planting soil trough!
+  function addHollowCopingFrame(parent, cx, yCenter, cz, outerW, outerD, copH, railW) {
+    const halfD = outerD * 0.5 - railW * 0.5;
+    const halfW = outerW * 0.5 - railW * 0.5;
+    const innerSpanD = Math.max(0.24, outerD - railW * 2 + 0.02);
+    const fbGeo = createBeveledBoxGeo(THREE, tracker, outerW, copH, railW, 0.032);
+    const lrGeo = createBeveledBoxGeo(THREE, tracker, railW, copH, innerSpanD, 0.032);
+    const frontRail = new THREE.Mesh(fbGeo, carvedCopingMat);
+    frontRail.position.set(cx, yCenter, cz + halfD);
+    frontRail.receiveShadow = true;
+    const backRail = new THREE.Mesh(fbGeo, carvedCopingMat);
+    backRail.position.set(cx, yCenter, cz - halfD);
+    backRail.receiveShadow = true;
+    const leftRail = new THREE.Mesh(lrGeo, carvedCopingMat);
+    leftRail.position.set(cx - halfW, yCenter, cz);
+    leftRail.receiveShadow = true;
+    const rightRail = new THREE.Mesh(lrGeo, carvedCopingMat);
+    rightRail.position.set(cx + halfW, yCenter, cz);
+    rightRail.receiveShadow = true;
+    parent.add(frontRail, backRail, leftRail, rightRail);
+  }
+
   function buildTerracedFlowerbedWing(side) {
     const wg = new THREE.Group();
     const tiers = [
@@ -1773,28 +2531,18 @@ export function buildScene(THREE, ctx) {
     ];
     tiers.forEach((tr) => {
       const cx = side * tr.xOff;
-      // Beveled ashlar planter body + molded base plinth + beveled overhanging stone coping frame!
+      // Beveled ashlar planter body + molded base plinth + HOLLOW 4-rail stone coping frame + recessed humus soil (top = tr.h + 0.08, 3cm below coping rim tr.h + 0.11!)
       const plinth = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, tr.w + 0.16, 0.12, tr.d + 0.16, 0.028), carvedCopingMat);
       plinth.position.set(cx, 0.06, tr.z);
       const wall = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, tr.w, tr.h, tr.d, 0.04), whiteStoneMat);
       wall.position.set(cx, tr.h * 0.5, tr.z);
       wall.receiveShadow = true;
       wall.castShadow = true;
-      const coping = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, tr.w + 0.24, 0.14, tr.d + 0.24, 0.04), carvedCopingMat);
-      coping.position.set(cx, tr.h + 0.04, tr.z);
-      const soil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(tr.w - 0.32, 0.08, tr.d - 0.32)), soilMat);
-      soil.position.set(cx, tr.h + 0.07, tr.z);
-      wg.add(plinth, wall, coping, soil);
-
-      // Carved stone pilasters & recessed front panels along each tier facade
-      const frontZ = tr.z + tr.d * 0.5 + 0.015;
-      const pilH = Math.max(0.24, tr.h - 0.1);
-      for (let p = 0; p <= 4; p++) {
-        const px = cx - tr.w * 0.46 + (p / 4) * (tr.w * 0.92);
-        const pil = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.20, pilH, 0.10, 0.022), carvedCopingMat);
-        pil.position.set(px, tr.h * 0.5, frontZ);
-        wg.add(pil);
-      }
+      addHollowCopingFrame(wg, cx, tr.h + 0.04, tr.z, tr.w + 0.24, tr.d + 0.24, 0.14, 0.22);
+      const soil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(tr.w - 0.14, 0.10, tr.d - 0.14)), soilMat);
+      soil.position.set(cx, tr.h + 0.03, tr.z);
+      soil.receiveShadow = true;
+      wg.add(plinth, wall, soil);
     });
 
     // Ornate beveled corner piers crowned with sculpted Lathe Medici Stone Urns
@@ -1817,109 +2565,295 @@ export function buildScene(THREE, ctx) {
   buildTerracedFlowerbedWing(-1);
   buildTerracedFlowerbedWing(1);
 
-  // Rear semicircular terraced bed wrapping behind the central fountain (with beveled stone coping ring!)
-  const rearTier1 = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(4.4, 4.6, 0.52, 28, 1, false, Math.PI * 0.92, Math.PI * 1.16)), whiteStoneMat);
+  // Rear symmetrical semicircular terraced bed wrapping cleanly BEHIND the central fountain (0.67m clearance & 100% supports both snow lotuses!)
+  const rearTier1 = new THREE.Mesh(
+    tracker.geo(new THREE.CylinderGeometry(3.95, 4.10, 0.52, 28, 1, false, Math.PI * 0.52, Math.PI * 0.96)),
+    whiteStoneMat
+  );
   rearTier1.position.set(0, 0.26, -6.2);
-  const rearTier1Rim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(4.46, 0.09, 8, 28, Math.PI * 1.16)), carvedCopingMat);
-  rearTier1Rim.rotation.x = Math.PI * 0.5;
-  rearTier1Rim.rotation.z = Math.PI * 0.42;
+  rearTier1.receiveShadow = true;
+  const rearTier1Rim = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(4.02, 0.09, 8, 28, Math.PI * 0.96)),
+    carvedCopingMat
+  );
+  rearTier1Rim.rotation.set(Math.PI * 0.5, 0, Math.PI * 1.02);
   rearTier1Rim.position.set(0, 0.54, -6.2);
+  // Rich mossy soil surface capping rearTier1 top (banishes stark white concrete top!)
+  const rearTier1Soil = new THREE.Mesh(
+    tracker.geo(new THREE.CircleGeometry(3.86, 28, Math.PI * 0.02, Math.PI * 0.96)),
+    soilMat
+  );
+  rearTier1Soil.rotation.x = -Math.PI * 0.5;
+  rearTier1Soil.position.set(0, 0.54, -6.2);
+  rearTier1Soil.receiveShadow = true;
+  // Sealed beveled stone front chords closing the partial-cylinder front V-edges cleanly
+  [-1, 1].forEach((side) => {
+    const chordWall = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 3.98, 0.52, 0.18, 0.025), whiteStoneMat);
+    chordWall.position.set(side * 1.97, 0.26, -6.325);
+    chordWall.rotation.y = side * 0.0634;
+    const chordCoping = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 4.04, 0.10, 0.24, 0.024), carvedCopingMat);
+    chordCoping.position.set(side * 1.97, 0.54, -6.325);
+    chordCoping.rotation.y = side * 0.0634;
+    group.add(chordWall, chordCoping);
+  });
+
   const rearTier2 = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 8.6, 0.96, 2.5, 0.045), whiteStoneMat);
   rearTier2.position.set(0, 0.48, -9.4);
-  const rearTier2Cop = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 8.9, 0.15, 2.78, 0.04), carvedCopingMat);
-  rearTier2Cop.position.set(0, 0.98, -9.4);
-  const rearSoil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.2, 0.08, 2.2)), soilMat);
-  rearSoil.position.set(0, 1.01, -9.4);
-  group.add(rearTier1, rearTier1Rim, rearTier2, rearTier2Cop, rearSoil);
+  rearTier2.receiveShadow = true;
+  addHollowCopingFrame(group, 0, 0.99, -9.4, 8.9, 2.78, 0.15, 0.24);
+  const rearSoil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.48, 0.10, 2.36)), soilMat);
+  rearSoil.position.set(0, 0.99, -9.4);
+  rearSoil.receiveShadow = true;
+  group.add(rearTier1, rearTier1Rim, rearTier1Soil, rearTier2, rearSoil);
+  // Carved pilasters & gold rosettes on rearTier2 facade (unique, zero duplicate slab from near.js!)
+  const rearPilGeo = tracker.geo(new THREE.BoxGeometry(0.18, 0.80, 0.08));
+  const rearMedGeo = tracker.geo(new THREE.CylinderGeometry(0.046, 0.046, 0.018, 12));
+  rearMedGeo.rotateX(Math.PI * 0.5);
+  for (let p = -2; p <= 2; p++) {
+    const pil = new THREE.Mesh(rearPilGeo, carvedCopingMat);
+    pil.position.set(p * 1.95, 0.48, -8.13);
+    const med = new THREE.Mesh(rearMedGeo, brassMat);
+    med.position.set(p * 1.95, 0.52, -8.08);
+    group.add(pil, med);
+  }
 
-  // Layered instanced conservatory moss & tiny meadow blooms seated accurately on Tier 1 (y=0.46) & Tier 2 (y=0.90)
-  const terraceMeadowL1 = H.createWildflowerMeadow(tracker, {
-    minX: -13.6, maxX: -3.6, minZ: -5.05, maxZ: -3.25,
-    count: 130,
-    grassColor: 0x2e6f4a,
-    flowerColors: [0xe0f2fe, 0xffffff, 0xbae6fd, 0xc7d2fe],
-  });
-  terraceMeadowL1.group.position.y = 0.46;
-  const terraceMeadowL2 = H.createWildflowerMeadow(tracker, {
-    minX: -13.4, maxX: -3.9, minZ: -7.55, maxZ: -5.65,
-    count: 110,
-    grassColor: 0x266341,
-    flowerColors: [0xe0f2fe, 0xffffff, 0xbae6fd],
-  });
-  terraceMeadowL2.group.position.y = 0.90;
-  const terraceMeadowR1 = H.createWildflowerMeadow(tracker, {
-    minX: 3.6, maxX: 13.6, minZ: -5.05, maxZ: -3.25,
-    count: 130,
-    grassColor: 0x2e6f4a,
-    flowerColors: [0xe0f2fe, 0xffffff, 0xbae6fd, 0xdcfce7],
-  });
-  terraceMeadowR1.group.position.y = 0.46;
-  const terraceMeadowR2 = H.createWildflowerMeadow(tracker, {
-    minX: 3.9, maxX: 13.4, minZ: -7.55, maxZ: -5.65,
-    count: 110,
-    grassColor: 0x266341,
-    flowerColors: [0xe0f2fe, 0xffffff, 0xdcfce7],
-  });
-  terraceMeadowR2.group.position.y = 0.90;
-  group.add(terraceMeadowL1.group, terraceMeadowL2.group, terraceMeadowR1.group, terraceMeadowR2.group);
-  updatables.push(terraceMeadowL1, terraceMeadowL2, terraceMeadowR1, terraceMeadowR2);
+  // Lush multi-layered organic botanical bed groundcover (banishes flat dark-green pool-table slabs!)
+  // Layer 1: Soft undulating moss cushions recessed cleanly inside stone coping + Layer 2: ~460 volumetric feathered grass/clover tufts
+  // + Layer 3: ~240 airy white baby's-breath & ice-blue forget-me-not micro-blossom sprays!
+  {
+    const mossMoundGeo = tracker.geo(new THREE.SphereGeometry(0.32, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.52));
+    mossMoundGeo.scale(1.22, 0.22, 0.98);
+    const mossMoundMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.92,
+      metalness: 0.01,
+    }));
+    // All mossZones inset >= 0.35m behind inner front coping edge (>= 0.57m behind outer stone rim) so ZERO moss clips or floats over stone!
+    const mossZones = [
+      { minX: -13.35, maxX: -3.85, minZ: -4.95, maxZ: -3.45, y: 0.49, n: 54 },
+      { minX: -13.35, maxX: -4.25, minZ: -7.38, maxZ: -5.80, y: 0.93, n: 40 },
+      { minX: -13.35, maxX: -4.65, minZ: -9.75, maxZ: -8.38, y: 1.39, n: 32 },
+      { minX:   3.85, maxX: 13.35, minZ: -4.95, maxZ: -3.45, y: 0.49, n: 54 },
+      { minX:   4.25, maxX: 13.35, minZ: -7.38, maxZ: -5.80, y: 0.93, n: 40 },
+      { minX:   4.65, maxX: 13.35, minZ: -9.75, maxZ: -8.38, y: 1.39, n: 32 },
+      { minX:  -3.75, maxX:  3.75, minZ: -10.20, maxZ: -8.62, y: 1.03, n: 24 },
+    ];
+    // Include rearTier1 semicircular moss cushions
+    const rearArcMossCount = 26;
+    const totalMoss = mossZones.reduce((acc, z) => acc + z.n, 0) + rearArcMossCount;
+    const mossInst = new THREE.InstancedMesh(mossMoundGeo, mossMoundMat, totalMoss);
+    const mossDummy = new THREE.Object3D();
+    const mossColor = new THREE.Color();
+    const mossPalette = [0x4c8a64, 0x5d9d74, 0x417d5a, 0x69ab82, 0x52926c];
+    let mIdx = 0;
+    mossZones.forEach((zone) => {
+      for (let i = 0; i < zone.n; i++) {
+        const mx = zone.minX + rng() * (zone.maxX - zone.minX);
+        const mz = zone.minZ + rng() * (zone.maxZ - zone.minZ);
+        mossDummy.position.set(mx, zone.y, mz);
+        mossDummy.rotation.set((rng() - 0.5) * 0.10, rng() * Math.PI * 2, (rng() - 0.5) * 0.10);
+        mossDummy.scale.set(0.68 + rng() * 0.72, 0.70 + rng() * 0.58, 0.62 + rng() * 0.52);
+        mossDummy.updateMatrix();
+        mossInst.setMatrixAt(mIdx, mossDummy.matrix);
+        mossColor.setHex(mossPalette[mIdx % mossPalette.length]).offsetHSL((rng() - 0.5) * 0.02, (rng() - 0.5) * 0.05, (rng() - 0.5) * 0.05);
+        mossInst.setColorAt(mIdx, mossColor);
+        mIdx++;
+      }
+    });
+    for (let i = 0; i < rearArcMossCount; i++) {
+      const a = Math.PI * (0.08 + (i / (rearArcMossCount - 1)) * 0.84);
+      const r = 1.65 + rng() * 1.82;
+      mossDummy.position.set(Math.cos(a) * r, 0.535, -6.2 - Math.sin(a) * r);
+      mossDummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      mossDummy.scale.set(0.74 + rng() * 0.58, 0.72 + rng() * 0.45, 0.66 + rng() * 0.50);
+      mossDummy.updateMatrix();
+      mossInst.setMatrixAt(mIdx, mossDummy.matrix);
+      mossColor.setHex(mossPalette[mIdx % mossPalette.length]);
+      mossInst.setColorAt(mIdx, mossColor);
+      mIdx++;
+    }
+    mossInst.instanceMatrix.needsUpdate = true;
+    if (mossInst.instanceColor) mossInst.instanceColor.needsUpdate = true;
+    mossInst.receiveShadow = true;
+    group.add(mossInst);
+
+    // Volumetric 3-plane crossed feathered grass & clover tuft geometry (UVs now preserved via mergePlacedGeos!)
+    const tuftBlade = new THREE.PlaneGeometry(0.56, 0.34, 2, 2);
+    tuftBlade.translate(0, 0.16, 0);
+    const tbPos = tuftBlade.attributes.position;
+    for (let i = 0; i < tbPos.count; i++) {
+      const ty = tbPos.getY(i);
+      const tf = Math.max(0, Math.min(1, ty / 0.34));
+      tbPos.setZ(i, Math.pow(tf, 1.6) * 0.06);
+    }
+    tuftBlade.computeVertexNormals();
+    const tuftMats = [];
+    const td = new THREE.Object3D();
+    for (let k = 0; k < 3; k++) {
+      td.position.set(0, 0, 0);
+      td.rotation.set(0.14, (k / 3) * Math.PI, 0);
+      td.scale.setScalar(1.0);
+      td.updateMatrix();
+      tuftMats.push(td.matrix.clone());
+    }
+    const crossTuftGeo = tracker.geo(mergePlacedGeos(THREE, tuftBlade, tuftMats));
+    tuftBlade.dispose();
+
+    const tuftTex = createGroundcoverTuftTexture(THREE, tracker);
+    const tuftMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xf4fff8,
+      map: tuftTex,
+      transparent: true,
+      alphaTest: 0.22,
+      roughness: 0.62,
+      metalness: 0.01,
+      side: THREE.DoubleSide,
+    }));
+
+    const microTex = createMicroBlossomTexture(THREE, tracker);
+    const microMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: microTex,
+      transparent: true,
+      alphaTest: 0.22,
+      roughness: 0.48,
+      metalness: 0.01,
+      side: THREE.DoubleSide,
+    }));
+
+    const tuftCoords = [];
+    const microCoords = [];
+    const bedDefList = [
+      { minX: -13.65, maxX: -3.55, minZ: -5.12, maxZ: -3.22, frontZ: -3.14, y: 0.49, n: 88, edgeN: 26, mN: 44 },
+      { minX: -13.65, maxX: -3.95, minZ: -7.56, maxZ: -5.56, frontZ: -5.48, y: 0.93, n: 64, edgeN: 20, mN: 34 },
+      { minX: -13.65, maxX: -4.35, minZ: -9.96, maxZ: -8.16, frontZ: -8.08, y: 1.39, n: 44, edgeN: 14, mN: 24 },
+      { minX:   3.55, maxX: 13.65, minZ: -5.12, maxZ: -3.22, frontZ: -3.14, y: 0.49, n: 88, edgeN: 26, mN: 44 },
+      { minX:   3.95, maxX: 13.65, minZ: -7.56, maxZ: -5.56, frontZ: -5.48, y: 0.93, n: 64, edgeN: 20, mN: 34 },
+      { minX:   4.35, maxX: 13.65, minZ: -9.96, maxZ: -8.16, frontZ: -8.08, y: 1.39, n: 44, edgeN: 14, mN: 24 },
+      { minX:  -4.05, maxX:  4.05, minZ: -10.42, maxZ: -8.38, frontZ: -8.30, y: 1.03, n: 34, edgeN: 12, mN: 22 },
+    ];
+    bedDefList.forEach((bd) => {
+      for (let i = 0; i < bd.n; i++) {
+        tuftCoords.push([
+          bd.minX + rng() * (bd.maxX - bd.minX),
+          bd.y,
+          bd.minZ + rng() * (bd.maxZ - bd.minZ),
+          0.78 + rng() * 0.56,
+          0.0,
+        ]);
+      }
+      // Front-edge foliage tufts rooted inside soil trough, gently arching toward inner stone lip
+      for (let i = 0; i < bd.edgeN; i++) {
+        const ex = bd.minX + (i / Math.max(1, bd.edgeN - 1)) * (bd.maxX - bd.minX) + (rng() - 0.5) * 0.22;
+        tuftCoords.push([ex, bd.y + 0.01, bd.frontZ, 0.80 + rng() * 0.42, 0.24 + rng() * 0.14]);
+      }
+      for (let i = 0; i < bd.mN; i++) {
+        const isEdge = i % 3 === 0;
+        const mx = bd.minX + rng() * (bd.maxX - bd.minX);
+        const mz = isEdge ? (bd.frontZ - 0.02) : (bd.minZ + rng() * (bd.maxZ - bd.minZ));
+        microCoords.push([mx, bd.y + 0.02, mz, 0.84 + rng() * 0.50, isEdge ? 0.20 : 0.05]);
+      }
+    });
+    // Rear semicircle bed lush tufts + spilling rim tufts + forget-me-nots
+    for (let i = 0; i < 34; i++) {
+      const a = Math.PI * (0.06 + (i / 33) * 0.88);
+      const r = 1.60 + rng() * 2.02;
+      tuftCoords.push([Math.cos(a) * r, 0.535, -6.2 - Math.sin(a) * r, 0.84 + rng() * 0.45, 0.12]);
+      if (i % 2 === 0) {
+        microCoords.push([Math.cos(a) * (r * 0.92), 0.55, -6.2 - Math.sin(a) * (r * 0.92), 0.90 + rng() * 0.40, 0.10]);
+      }
+    }
+
+    const tuftInst = new THREE.InstancedMesh(crossTuftGeo, tuftMat, tuftCoords.length);
+    const tuftPalette = [0xdffce9, 0xcff7de, 0xe8fff1, 0xc5f0d6];
+    tuftCoords.forEach(([tx, ty, tz, sc, tiltX], idx) => {
+      mossDummy.position.set(tx, ty, tz);
+      mossDummy.rotation.set(tiltX, rng() * Math.PI * 2, (rng() - 0.5) * 0.16);
+      mossDummy.scale.set(sc, sc * (0.85 + rng() * 0.45), sc);
+      mossDummy.updateMatrix();
+      tuftInst.setMatrixAt(idx, mossDummy.matrix);
+      mossColor.setHex(tuftPalette[idx % tuftPalette.length]).offsetHSL((rng() - 0.5) * 0.02, 0, (rng() - 0.5) * 0.05);
+      tuftInst.setColorAt(idx, mossColor);
+    });
+    tuftInst.instanceMatrix.needsUpdate = true;
+    if (tuftInst.instanceColor) tuftInst.instanceColor.needsUpdate = true;
+    group.add(tuftInst);
+
+    const microInst = new THREE.InstancedMesh(crossTuftGeo, microMat, microCoords.length);
+    microCoords.forEach(([mx, my, mz, sc, tiltX], idx) => {
+      mossDummy.position.set(mx, my, mz);
+      mossDummy.rotation.set(tiltX, rng() * Math.PI * 2, (rng() - 0.5) * 0.14);
+      mossDummy.scale.set(sc * 0.92, sc * (0.95 + rng() * 0.45), sc * 0.92);
+      mossDummy.updateMatrix();
+      microInst.setMatrixAt(idx, mossDummy.matrix);
+    });
+    microInst.instanceMatrix.needsUpdate = true;
+    group.add(microInst);
+  }
 
   /* --------------------------------------------------------------------------
-   * PASS 2: 再精细化 — 46 株 3D 北极铃兰花海、常春藤、白玫瑰绣球花架、水雾喷泉、园艺台、藤蔓长椅
+   * PASS 2: 再精细化 — 46 株 3D 北极铃兰花海、自然抛物线 80 叶常春藤、立体缠绕花架、透明水幕喷泉、雪瓷花艺台、藤蔓长椅
    * -------------------------------------------------------------------------- */
 
-  // 2A. 46 Articulated 3D Arctic Bellflower Clusters (北极铃兰 — The Star of the Conservatory!)
+  // 2A. 46 Articulated 3D Arctic Bellflower Clusters (北极铃兰 — Refined Delicate Translucent Pearly Bells + Veined Slender Leaves!)
   const bfGeos = createBellflowerSharedGeos(THREE, tracker);
+  const bfLeafTex = createBellflowerLeafTexture(THREE, tracker);
   const bfLeafMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x246b47,
-    roughness: 0.48,
-    metalness: 0.04,
+    color: 0xffffff,
+    map: bfLeafTex,
+    transparent: true,
+    alphaTest: 0.25,
+    roughness: 0.44,
+    metalness: 0.03,
     side: THREE.DoubleSide,
   }));
   const bfStemMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x439c68,
-    roughness: 0.52,
+    color: 0x4da874,
+    roughness: 0.48,
   }));
   const bfStamenMat = tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0xdff6ff,
+    color: 0xe6f8ff,
   }));
 
-  // Carefully curated 46-cluster layout across all 3 tiers + rear crescent + 4 carved stone corner urns!
+  // Carefully curated 46-cluster layout across all 3 tiers + rear crescent + 4 carved stone corner urns (aligned precisely to recessed soil tops!)
   const bellflowerCoords = [
-    // Left Tier 1 (front-mid hero bellflower sea near interaction point x = -3.6)
-    [-3.7, 0.48, -3.55, 1.12], [-4.5, 0.48, -3.95, 1.05], [-5.3, 0.48, -3.55, 1.15],
-    [-6.2, 0.48, -4.15, 1.08], [-7.1, 0.48, -3.65, 1.02], [-8.0, 0.48, -4.25, 1.10],
-    [-9.2, 0.48, -3.75, 1.06], [-10.4, 0.48, -4.25, 1.04], [-11.6, 0.48, -3.75, 1.08],
-    [-12.8, 0.48, -4.15, 0.98],
-    // Left Tier 2
-    [-4.2, 0.92, -6.05, 1.14], [-5.6, 0.92, -6.65, 1.10], [-7.0, 0.92, -6.15, 1.16],
-    [-8.6, 0.92, -6.75, 1.08], [-10.2, 0.92, -6.20, 1.12], [-11.8, 0.92, -6.70, 1.05],
-    // Left Tier 3
-    [-4.8, 1.38, -8.85, 1.18], [-6.8, 1.38, -9.15, 1.14], [-9.2, 1.38, -8.75, 1.12],
-    [-11.6, 1.38, -9.05, 1.08],
-    // Central Rear Crescent behind Fountain
-    [-2.8, 1.04, -8.85, 1.15], [-1.3, 1.04, -9.25, 1.22], [0.0, 1.04, -8.75, 1.24],
-    [1.4, 1.04, -9.20, 1.20], [2.9, 1.04, -8.85, 1.15],
-    // Right Tier 1
-    [3.7, 0.48, -3.60, 1.10], [4.6, 0.48, -4.05, 1.08], [5.5, 0.48, -3.55, 1.14],
-    [6.5, 0.48, -4.15, 1.04], [7.5, 0.48, -3.65, 1.08], [8.8, 0.48, -4.25, 1.02],
-    [10.2, 0.48, -3.75, 1.10], [11.5, 0.48, -4.20, 1.05], [12.8, 0.48, -3.80, 1.00],
-    // Right Tier 2
-    [4.4, 0.92, -6.10, 1.14], [6.0, 0.92, -6.65, 1.10], [7.8, 0.92, -6.15, 1.16],
-    [9.6, 0.92, -6.70, 1.08], [11.4, 0.92, -6.20, 1.10],
-    // Right Tier 3
-    [5.2, 1.38, -8.85, 1.16], [7.6, 1.38, -9.15, 1.14], [10.4, 1.38, -8.85, 1.12],
+    // Left Tier 1 (soil top = 0.50)
+    [-3.7, 0.50, -3.55, 1.06], [-4.5, 0.50, -3.95, 0.98], [-5.3, 0.50, -3.55, 1.08],
+    [-6.2, 0.50, -4.15, 1.00], [-7.1, 0.50, -3.65, 0.96], [-8.0, 0.50, -4.25, 1.04],
+    [-9.2, 0.50, -3.75, 1.00], [-10.4, 0.50, -4.25, 0.96], [-11.6, 0.50, -3.75, 1.02],
+    [-12.8, 0.50, -4.15, 0.92],
+    // Left Tier 2 (soil top = 0.94)
+    [-4.2, 0.94, -6.05, 1.08], [-5.6, 0.94, -6.65, 1.02], [-7.0, 0.94, -6.15, 1.10],
+    [-8.6, 0.94, -6.75, 1.02], [-10.2, 0.94, -6.20, 1.06], [-11.8, 0.94, -6.70, 0.98],
+    // Left Tier 3 (soil top = 1.40)
+    [-4.8, 1.40, -8.85, 1.10], [-6.8, 1.40, -9.15, 1.06], [-9.2, 1.40, -8.75, 1.04],
+    [-11.6, 1.40, -9.05, 1.00],
+    // Central Rear Crescent behind Fountain (rearSoil top = 1.04)
+    [-2.8, 1.04, -8.85, 1.06], [-1.3, 1.04, -9.25, 1.12], [0.0, 1.04, -8.75, 1.14],
+    [1.4, 1.04, -9.20, 1.10], [2.9, 1.04, -8.85, 1.06],
+    // Right Tier 1 (soil top = 0.50)
+    [3.7, 0.50, -3.60, 1.04], [4.6, 0.50, -4.05, 1.00], [5.5, 0.50, -3.55, 1.08],
+    [6.5, 0.50, -4.15, 0.98], [7.5, 0.50, -3.65, 1.02], [8.8, 0.50, -4.25, 0.96],
+    [10.2, 0.50, -3.75, 1.04], [11.5, 0.50, -4.20, 0.98], [12.8, 0.50, -3.80, 0.94],
+    // Right Tier 2 (soil top = 0.94)
+    [4.4, 0.94, -6.10, 1.06], [6.0, 0.94, -6.65, 1.02], [7.8, 0.94, -6.15, 1.08],
+    [9.6, 0.94, -6.70, 1.02], [11.4, 0.94, -6.20, 1.04],
+    // Right Tier 3 (soil top = 1.40)
+    [5.2, 1.40, -8.85, 1.08], [7.6, 1.40, -9.15, 1.06], [10.4, 1.40, -8.85, 1.04],
     // 4 Carved Stone Corner Urn Accent Bellflowers
-    [-3.25, 1.44, -3.15, 0.88], [-13.95, 1.44, -3.15, 0.86],
-    [3.25, 1.44, -3.15, 0.88], [13.95, 1.44, -3.15, 0.86],
+    [-3.25, 1.44, -3.15, 0.84], [-13.95, 1.44, -3.15, 0.82],
+    [3.25, 1.44, -3.15, 0.84], [13.95, 1.44, -3.15, 0.82],
   ];
 
   const bellflowerClusters = [];
-  // Batch all 161 basal emerald leaves across all 46 clusters into ONE InstancedMesh for silky-smooth 60fps!
+  // Batch all slender veined basal leaves across all 46 clusters into ONE InstancedMesh
   const bfLeafInstMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.48,
-    metalness: 0.04,
+    map: bfLeafTex,
+    transparent: true,
+    alphaTest: 0.24,
+    roughness: 0.44,
+    metalness: 0.03,
     side: THREE.DoubleSide,
   }));
   const leafMatsList = [];
@@ -1934,39 +2868,43 @@ export function buildScene(THREE, ctx) {
     cg.rotation.y = baseYaw;
     cg.scale.setScalar(sc);
 
-    // Individual glossy crystal-white bell material so radial frost-resonance wave lights each cluster smoothly!
+    // Individual pearly translucent milky-white / pale-ice-blue bell material (refined low base glow, radiant during 霜萤齐放!)
     const bellMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-      color: 0xf4fbff,
-      emissive: new THREE.Color(0x9be2ff),
-      emissiveIntensity: 0.42,
-      roughness: 0.16,
-      metalness: 0.04,
-      clearcoat: 0.95,
-      clearcoatRoughness: 0.12,
+      color: 0xf4faff,
+      emissive: new THREE.Color(0x7dd3fc),
+      emissiveIntensity: 0.24,
+      roughness: 0.18,
+      metalness: 0.02,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.14,
+      transparent: true,
+      opacity: 0.92,
       side: THREE.DoubleSide,
     }));
 
-    // 3–4 broad arching emerald basal leaves (collected into instanced batch)
-    const leafCount = 3 + (idx % 2);
+    // 4–5 slender curled veined emerald basal leaves (collected into instanced batch)
+    const leafCount = 4 + (idx % 2);
     for (let l = 0; l < leafCount; l++) {
-      const lyaw = baseYaw + (l / leafCount) * Math.PI * 2 + (rng() - 0.5) * 0.4;
+      const lyaw = baseYaw + (l / leafCount) * Math.PI * 2 + (rng() - 0.5) * 0.42;
       tmpLeafObj.position.set(bx, by, bz);
-      tmpLeafObj.rotation.set(0.08 + rng() * 0.14, lyaw, 0);
-      const lsc = sc * (0.85 + rng() * 0.3);
+      tmpLeafObj.rotation.set(0.10 + rng() * 0.16, lyaw, (rng() - 0.5) * 0.10);
+      const lsc = sc * (0.82 + rng() * 0.28);
       tmpLeafObj.scale.set(lsc, lsc, lsc);
       tmpLeafObj.updateMatrix();
       leafMatsList.push(tmpLeafObj.matrix.clone());
-      tmpCol.setHex(0x246b47).offsetHSL((rng() - 0.5) * 0.03, (rng() - 0.5) * 0.08, (rng() - 0.5) * 0.08);
+      tmpCol.setHex(0xe8fff2).offsetHSL((rng() - 0.5) * 0.02, (rng() - 0.5) * 0.04, (rng() - 0.5) * 0.06);
       leafColsList.push(tmpCol.clone());
     }
 
-    // 1–2 graceful arched stems, each hanging 5 sculpted crystal bell blossoms (merged per stem for 60fps!)
+    // 2–3 slender S-arched stems per cluster, each hanging 6 delicate graduated bells (rich airy sea of blossoms!)
     const stemPivot = new THREE.Group();
-    const stemsCount = idx % 3 === 0 ? 2 : 1;
+    const stemsCount = idx % 2 === 0 ? 2 : (idx % 5 === 0 ? 3 : 2);
     const subStems = [];
     for (let st = 0; st < stemsCount; st++) {
       const subStem = new THREE.Group();
-      subStem.rotation.y = st * 2.25 + (rng() - 0.5) * 0.4;
+      subStem.rotation.y = st * ((Math.PI * 2) / stemsCount) + (rng() - 0.5) * 0.5;
+      const stSc = 0.84 + st * 0.11 + (rng() - 0.5) * 0.10;
+      subStem.scale.setScalar(stSc);
       const stemMesh = new THREE.Mesh(bfGeos.stemGeo, bfStemMat);
       const bellsMesh = new THREE.Mesh(bfGeos.stemBellsGeo, bellMat);
       const stamensMesh = new THREE.Mesh(bfGeos.stemStamensGeo, bfStamenMat);
@@ -1976,18 +2914,18 @@ export function buildScene(THREE, ctx) {
     }
     cg.add(stemPivot);
 
-    // Soft micro halo sprite over hero clusters (activates strongly during 霜萤齐放!)
+    // Subtle micro halo sprite over clusters (quiet by default, blossoms radiantly during 霜萤齐放!)
     const haloMat = tracker.mat(new THREE.SpriteMaterial({
       map: worldTex.glowDisc(),
-      color: 0xc2f0ff,
+      color: 0xb6ecff,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.04,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const halo = new THREE.Sprite(haloMat);
-    halo.position.set(0.08, 0.72, 0.24);
-    halo.scale.set(1.25, 1.25, 1);
+    halo.position.set(0.06, 0.58, 0.22);
+    halo.scale.set(0.88, 0.88, 1);
     cg.add(halo);
 
     group.add(cg);
@@ -2016,19 +2954,19 @@ export function buildScene(THREE, ctx) {
   if (basalLeavesInst.instanceColor) basalLeavesInst.instanceColor.needsUpdate = true;
   group.add(basalLeavesInst);
 
-  // Secondary upright curved inner sheathing leaves for multi-layered bellflower depth
+  // Secondary slender upright sheathing leaves for graceful botanical rosette silhouette
   const innerLeafMatsList = [];
   const innerLeafColsList = [];
   bellflowerCoords.forEach(([bx, by, bz, sc], idx) => {
     for (let l = 0; l < 2; l++) {
       const lyaw = (idx * 1.17) + l * Math.PI + (rng() - 0.5) * 0.55;
       tmpLeafObj.position.set(bx, by + 0.01, bz);
-      tmpLeafObj.rotation.set(0.04 + rng() * 0.08, lyaw, 0);
-      const lsc = sc * (0.78 + rng() * 0.22);
+      tmpLeafObj.rotation.set(0.05 + rng() * 0.08, lyaw, 0);
+      const lsc = sc * (0.76 + rng() * 0.22);
       tmpLeafObj.scale.set(lsc, lsc, lsc);
       tmpLeafObj.updateMatrix();
       innerLeafMatsList.push(tmpLeafObj.matrix.clone());
-      tmpCol.setHex(0x318054).offsetHSL((rng() - 0.5) * 0.025, 0.04, (rng() - 0.5) * 0.06);
+      tmpCol.setHex(0xdffcef).offsetHSL((rng() - 0.5) * 0.02, 0.02, (rng() - 0.5) * 0.05);
       innerLeafColsList.push(tmpCol.clone());
     }
   });
@@ -2041,43 +2979,49 @@ export function buildScene(THREE, ctx) {
   if (innerLeavesInst.instanceColor) innerLeavesInst.instanceColor.needsUpdate = true;
   group.add(innerLeavesInst);
 
-  // 2A-2. 28 Sculpted 3D Arctic Snow Lotuses (雪莲) nestled across the terraced flowerbeds & Medici urns
+  // 2A-2. 26 Soft Cupped Arctic Snow Lotuses (雪莲) with Basal Green Leaf Rosettes (Corner Urns keep ONLY Bellflowers — zero clipping!)
   const snowLotusGeos = createSnowLotusGeo(THREE, tracker);
   const snowLotusPetalMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xf4fbff,
+    color: 0xf0f8ff,
     emissive: 0x7dd3fc,
-    emissiveIntensity: 0.28,
-    roughness: 0.18,
+    emissiveIntensity: 0.16,
+    roughness: 0.22,
     metalness: 0.02,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.14,
+    clearcoat: 0.84,
+    clearcoatRoughness: 0.16,
     side: THREE.DoubleSide,
   }));
   const snowLotusCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfef3c7,
     emissive: 0x93c5fd,
-    emissiveIntensity: 0.48,
-    roughness: 0.22,
+    emissiveIntensity: 0.30,
+    roughness: 0.24,
+  }));
+  const snowLotusLeafMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x2f764e,
+    roughness: 0.56,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
   }));
   const snowLotusSpots = [
-    // Tier 1 foreground showcase accents
-    [-4.1, 0.49, -3.35, 1.05], [-5.8, 0.49, -3.45, 0.96], [-7.6, 0.49, -3.38, 1.08],
-    [-9.8, 0.49, -3.48, 0.94], [-11.9, 0.49, -3.42, 1.0],
-    [4.1, 0.49, -3.38, 1.04], [5.9, 0.49, -3.45, 0.98], [8.1, 0.49, -3.40, 1.06],
-    [10.7, 0.49, -3.48, 0.95], [12.3, 0.49, -3.42, 0.98],
-    // Tier 2 terraced mid-level highlights
-    [-4.9, 0.93, -5.85, 1.12], [-7.8, 0.93, -5.92, 1.08], [-10.9, 0.93, -5.88, 1.04],
-    [5.1, 0.93, -5.88, 1.10], [8.5, 0.93, -5.90, 1.06], [11.2, 0.93, -5.85, 1.02],
-    // Rear crescent behind fountain (framing the fountain basin!)
-    [-3.4, 0.56, -7.25, 1.14], [-2.1, 1.05, -8.45, 1.22], [-0.6, 1.05, -8.35, 1.26],
-    [0.7, 1.05, -8.35, 1.24], [2.2, 1.05, -8.48, 1.20], [3.4, 0.56, -7.25, 1.12],
-    // Tier 3 & Medici Urn crowns
-    [-6.0, 1.39, -8.35, 1.16], [-10.4, 1.39, -8.40, 1.10],
-    [6.4, 1.39, -8.35, 1.15], [9.2, 1.39, -8.42, 1.12],
-    [-3.25, 1.76, -3.15, 0.92], [3.25, 1.76, -3.15, 0.92],
+    // Tier 1 foreground showcase accents (soil top = 0.50)
+    [-4.1, 0.50, -3.35, 0.92], [-5.8, 0.50, -3.45, 0.86], [-7.6, 0.50, -3.38, 0.94],
+    [-9.8, 0.50, -3.48, 0.84], [-11.9, 0.50, -3.42, 0.88],
+    [4.1, 0.50, -3.38, 0.92], [5.9, 0.50, -3.45, 0.86], [8.1, 0.50, -3.40, 0.94],
+    [10.7, 0.50, -3.48, 0.85], [12.3, 0.50, -3.42, 0.88],
+    // Tier 2 terraced mid-level highlights (soil top = 0.94)
+    [-4.9, 0.94, -5.85, 0.98], [-7.8, 0.94, -5.92, 0.95], [-10.9, 0.94, -5.88, 0.92],
+    [5.1, 0.94, -5.88, 0.96], [8.5, 0.94, -5.90, 0.94], [11.2, 0.94, -5.85, 0.90],
+    // Rear semicircle (0.54) & rearTier2 (1.04) behind fountain
+    [-3.4, 0.54, -7.25, 1.00], [-2.1, 1.04, -8.45, 1.06], [-0.6, 1.04, -8.35, 1.10],
+    [0.7, 1.04, -8.35, 1.08], [2.2, 1.04, -8.48, 1.04], [3.4, 0.54, -7.25, 0.98],
+    // Tier 3 highlights (soil top = 1.40)
+    [-6.0, 1.40, -8.35, 1.02], [-10.4, 1.40, -8.40, 0.96],
+    [6.4, 1.40, -8.35, 1.00], [9.2, 1.40, -8.42, 0.98],
   ];
   const lotusPetalInst = new THREE.InstancedMesh(snowLotusGeos.petalsGeo, snowLotusPetalMat, snowLotusSpots.length);
   const lotusCoreInst = new THREE.InstancedMesh(snowLotusGeos.coreGeo, snowLotusCoreMat, snowLotusSpots.length);
+  const lotusLeafInst = new THREE.InstancedMesh(snowLotusGeos.leafRosetteGeo, snowLotusLeafMat, snowLotusSpots.length);
   const lotusDummy = new THREE.Object3D();
   snowLotusSpots.forEach(([lx, ly, lz, sc], idx) => {
     lotusDummy.position.set(lx, ly, lz);
@@ -2086,55 +3030,61 @@ export function buildScene(THREE, ctx) {
     lotusDummy.updateMatrix();
     lotusPetalInst.setMatrixAt(idx, lotusDummy.matrix);
     lotusCoreInst.setMatrixAt(idx, lotusDummy.matrix);
+    lotusLeafInst.setMatrixAt(idx, lotusDummy.matrix);
   });
   lotusPetalInst.instanceMatrix.needsUpdate = true;
   lotusCoreInst.instanceMatrix.needsUpdate = true;
-  group.add(lotusPetalInst, lotusCoreInst);
+  lotusLeafInst.instanceMatrix.needsUpdate = true;
+  group.add(lotusPetalInst, lotusCoreInst, lotusLeafInst);
 
-  // 2A-3. 38 Multi-Tier Arching Conservatory Fern Rosettes (蕨类曲线叶片 — Pinnate Curved Fronds!)
+  // 2A-3. 38 Lush Embossed Pinnate Conservatory Fern Rosettes (高清羽状压纹 alpha 弯曲蕨叶卡告别锯齿鱼骨!)
   const fernFrondGeo = createFernFrondGeo(THREE, tracker);
+  const fernFrondTex = createPinnateFernFrondTexture(THREE, tracker);
   const fernMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.54,
-    metalness: 0.03,
+    color: 0xf4fff8,
+    map: fernFrondTex,
+    transparent: true,
+    alphaTest: 0.22,
+    roughness: 0.48,
+    metalness: 0.02,
     side: THREE.DoubleSide,
   }));
   const fernSpots = [
-    // Tier 3 lush conservatory fern backdrop
-    [-4.1, 1.38, -9.55, 1.25], [-5.8, 1.38, -9.65, 1.32], [-7.9, 1.38, -9.50, 1.28],
-    [-10.2, 1.38, -9.65, 1.24], [-12.6, 1.38, -9.50, 1.20], [-13.4, 1.38, -8.65, 1.12],
-    [4.2, 1.38, -9.55, 1.26], [6.2, 1.38, -9.65, 1.30], [8.6, 1.38, -9.52, 1.28],
-    [11.2, 1.38, -9.60, 1.22], [13.2, 1.38, -9.35, 1.18],
-    // Rear fountain backdrop ferns
-    [-3.6, 1.03, -9.95, 1.32], [-1.9, 1.03, -10.10, 1.38], [0.0, 1.03, -10.15, 1.42],
-    [1.9, 1.03, -10.10, 1.36], [3.6, 1.03, -9.95, 1.30],
-    // Tier 2 mid-bed ferns framing bellflowers & snow lotuses
-    [-4.6, 0.92, -7.25, 1.05], [-6.6, 0.92, -7.30, 1.10], [-9.2, 0.92, -7.25, 1.08],
-    [-12.4, 0.92, -7.15, 1.04], [-13.5, 0.92, -6.10, 0.96],
-    [4.8, 0.92, -7.25, 1.06], [7.0, 0.92, -7.30, 1.12], [9.8, 0.92, -7.25, 1.08],
-    [12.5, 0.92, -7.10, 1.04], [13.5, 0.92, -6.10, 0.96],
-    // Tier 1 flanking & corner urn accent ferns
-    [-3.7, 0.48, -4.80, 0.88], [-6.7, 0.48, -4.85, 0.90], [-10.0, 0.48, -4.85, 0.88],
-    [-13.2, 0.48, -4.75, 0.92],
-    [3.8, 0.48, -4.80, 0.88], [7.0, 0.48, -4.85, 0.90], [10.4, 0.48, -4.85, 0.88],
-    [13.2, 0.48, -4.75, 0.92],
+    // Tier 3 lush conservatory fern backdrop (soil top = 1.40)
+    [-4.1, 1.40, -9.55, 1.18], [-5.8, 1.40, -9.65, 1.24], [-7.9, 1.40, -9.50, 1.20],
+    [-10.2, 1.40, -9.65, 1.18], [-12.6, 1.40, -9.50, 1.14], [-13.4, 1.40, -8.65, 1.06],
+    [4.2, 1.40, -9.55, 1.18], [6.2, 1.40, -9.65, 1.22], [8.6, 1.40, -9.52, 1.20],
+    [11.2, 1.40, -9.60, 1.16], [13.2, 1.40, -9.35, 1.12],
+    // Rear fountain backdrop ferns (rearSoil top = 1.04)
+    [-3.6, 1.04, -9.95, 1.22], [-1.9, 1.04, -10.10, 1.28], [0.0, 1.04, -10.15, 1.32],
+    [1.9, 1.04, -10.10, 1.26], [3.6, 1.04, -9.95, 1.20],
+    // Tier 2 mid-bed ferns framing bellflowers & snow lotuses (soil top = 0.94)
+    [-4.6, 0.94, -7.25, 0.96], [-6.6, 0.94, -7.30, 1.02], [-9.2, 0.94, -7.25, 1.00],
+    [-12.4, 0.94, -7.15, 0.96], [-13.5, 0.94, -6.10, 0.88],
+    [4.8, 0.94, -7.25, 0.98], [7.0, 0.94, -7.30, 1.04], [9.8, 0.94, -7.25, 1.00],
+    [12.5, 0.94, -7.10, 0.96], [13.5, 0.94, -6.10, 0.88],
+    // Tier 1 back-row framing ferns (soil top = 0.50)
+    [-3.7, 0.50, -4.92, 0.80], [-6.7, 0.50, -4.95, 0.82], [-10.0, 0.50, -4.95, 0.80],
+    [-13.2, 0.50, -4.85, 0.84],
+    [3.8, 0.50, -4.92, 0.80], [7.0, 0.50, -4.95, 0.82], [10.4, 0.50, -4.95, 0.80],
+    [13.2, 0.50, -4.85, 0.84],
     // Outer wing dwarf wall ferns beside doorways
-    [-15.2, 0.04, -5.2, 1.18], [-15.2, 0.04, -8.4, 1.24],
-    [15.2, 0.04, -5.2, 1.18], [15.2, 0.04, -8.4, 1.24],
+    [-15.2, 0.04, -5.2, 1.08], [-15.2, 0.04, -8.4, 1.14],
+    [15.2, 0.04, -5.2, 1.08], [15.2, 0.04, -8.4, 1.14],
   ];
-  const frondsPerFern = 8;
+  const frondsPerFern = 9;
   const fernInst = new THREE.InstancedMesh(fernFrondGeo, fernMat, fernSpots.length * frondsPerFern);
   const fernDummy = new THREE.Object3D();
-  const fernPalette = [0x1f6b43, 0x2a8252, 0x34965f, 0x1d5c3b];
+  const fernPalette = [0xe8fff1, 0xd8f8e6, 0xf2fff8, 0xcff2de];
   let fernIdx = 0;
   fernSpots.forEach(([fx, fy, fz, fsc], ci) => {
     const baseA = ci * 0.73;
     for (let k = 0; k < frondsPerFern; k++) {
-      const tierUp = k % 2 === 0 ? 0.0 : 0.24;
-      const yaw = baseA + (k / frondsPerFern) * Math.PI * 2 + (rng() - 0.5) * 0.28;
-      fernDummy.position.set(fx, fy + 0.02, fz);
-      fernDummy.rotation.set(-tierUp + (rng() - 0.5) * 0.08, yaw, (rng() - 0.5) * 0.1);
-      const sc = fsc * (k % 2 === 0 ? 1.0 : 0.78) * (0.9 + rng() * 0.22);
+      const tierUp = k % 2 === 0 ? 0.02 : 0.24;
+      const yaw = baseA + (k / frondsPerFern) * Math.PI * 2 + (rng() - 0.5) * 0.24;
+      fernDummy.position.set(fx, fy + 0.01, fz);
+      fernDummy.rotation.set(-tierUp + (rng() - 0.5) * 0.08, yaw, (rng() - 0.5) * 0.12);
+      const sc = fsc * (k % 2 === 0 ? 1.0 : 0.76) * (0.88 + rng() * 0.22);
       fernDummy.scale.set(sc, sc, sc);
       fernDummy.updateMatrix();
       fernInst.setMatrixAt(fernIdx, fernDummy.matrix);
@@ -2147,61 +3097,131 @@ export function buildScene(THREE, ctx) {
   if (fernInst.instanceColor) fernInst.instanceColor.needsUpdate = true;
   group.add(fernInst);
 
-  // 2B. 14 Swaying Hanging Ivy Garlands Cascading from the Conservatory Purlins (Curved Lobed Ivy Leaves!)
-  const ivyVineMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x265c3e, roughness: 0.78 }));
+  // 2B. Natural Parabolic Catenary Ceiling Ivy Swags + Multi-Leaf Veined Botanical Spray Cards
+  const ivyVineMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x346e4b, roughness: 0.72 }));
   const ivyLeafGeo = createCurvedIvyLeafGeo(THREE, tracker);
-  const ivyLeafMatA = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x2f7a4e, roughness: 0.58, side: THREE.DoubleSide }));
-  const ivyLeafMatB = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x4ca66b, roughness: 0.56, side: THREE.DoubleSide }));
-  const ivyInstMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, side: THREE.DoubleSide }));
-  const hangingIvies = [];
-  const tmpIvyObj = new THREE.Object3D();
-
-  for (let i = 0; i < 14; i++) {
-    const ix = -17.5 + i * 2.7 + (rng() - 0.5) * 0.55;
-    const iz = i % 2 === 0 ? -9.55 : -6.9;
-    const iy = i % 2 === 0 ? 8.2 : 9.45;
-    const len = i % 2 === 0 ? (2.3 + rng() * 1.9) : (2.7 + rng() * 1.8);
-
-    const pivot = new THREE.Group();
-    pivot.position.set(ix, iy, iz);
-    const cord = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.015, 0.012, len, 5)), ivyVineMat);
-    cord.position.y = -len * 0.5;
-    pivot.add(cord);
-
-    const leavesCount = Math.floor(len * 7.5);
-    const vineLeaves = new THREE.InstancedMesh(ivyLeafGeo, ivyInstMat, leavesCount);
-    for (let k = 0; k < leavesCount; k++) {
-      const ly = -0.16 - (k / leavesCount) * (len - 0.12);
-      const ang = k * 1.48;
-      tmpIvyObj.position.set(Math.cos(ang) * 0.08, ly, Math.sin(ang) * 0.08);
-      const lsc = 0.85 + (1 - k / leavesCount) * 0.35;
-      tmpIvyObj.scale.set(lsc, lsc, lsc);
-      tmpIvyObj.rotation.set(Math.PI * 0.72, ang, 0.25);
-      tmpIvyObj.updateMatrix();
-      vineLeaves.setMatrixAt(k, tmpIvyObj.matrix);
-      tmpCol.setHex(k % 2 === 0 ? 0x2f7a4e : 0x4ca66b).offsetHSL(0, 0, (rng() - 0.5) * 0.08);
-      vineLeaves.setColorAt(k, tmpCol);
+  const ivyLeafMatA = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xe6fcee,
+    map: ivyClusterTex,
+    transparent: true,
+    alphaTest: 0.22,
+    roughness: 0.54,
+    side: THREE.DoubleSide,
+  }));
+  const ivyLeafMatB = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xf4fff8,
+    map: ivyClusterTex,
+    transparent: true,
+    alphaTest: 0.22,
+    roughness: 0.52,
+    side: THREE.DoubleSide,
+  }));
+  const ivyInstMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xc2e6ce,
+    map: ivyClusterTex,
+    transparent: true,
+    alphaTest: 0.24,
+    roughness: 0.54,
+    side: THREE.DoubleSide,
+  }));
+  const ivySprayTex = createTrailingIvySprayTexture(THREE, tracker);
+  const ivySprayMat = tracker.mat(new THREE.MeshStandardMaterial({
+    map: ivySprayTex,
+    color: 0xeaf8ef,
+    transparent: true,
+    alphaTest: 0.22,
+    roughness: 0.58,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  }));
+  // Gently curved hanging spray card geometry (natural parabolic belly curve so sprays feel volumetric!)
+  const sprayCardGeo = tracker.geo(new THREE.PlaneGeometry(1.0, 1.0, 4, 6));
+  {
+    const spPos = sprayCardGeo.attributes.position;
+    for (let i = 0; i < spPos.count; i++) {
+      const px = spPos.getX(i);
+      const py = spPos.getY(i);
+      const down = 0.5 - py; // 0 top -> 1 bottom
+      const curveZ = Math.sin(down * Math.PI) * 0.14 + Math.abs(px) * 0.06;
+      const swayX = Math.sin(down * Math.PI * 1.4) * 0.06;
+      spPos.setXYZ(i, px + swayX, -down, curveZ);
     }
-    vineLeaves.instanceMatrix.needsUpdate = true;
-    if (vineLeaves.instanceColor) vineLeaves.instanceColor.needsUpdate = true;
-    pivot.add(vineLeaves);
-
-    group.add(pivot);
-    hangingIvies.push({ pivot, phase: rng() * Math.PI * 2, speed: 1.1 + rng() * 0.7 });
+    sprayCardGeo.computeVertexNormals();
   }
 
-  // 2C. Left & Right White Rose & Ice-Blue Hydrangea Wrought-Iron Arbors (Sculpted Petals & Curved Leaves — Zero Polyhedral Balls!)
+  const hangingIvies = [];
+  // Graceful parabolic festoon arcs spanning between vault ribs (leaves central dome glass view open & airy!)
+  const swagArcSpecs = [
+    { x0: -19.2, x1: -14.4, y: 8.85, z: -8.95, dip: 1.05, sprays: 3 },
+    { x0: -14.4, x1:  -9.6, y: 9.05, z: -8.60, dip: 1.25, sprays: 3 },
+    { x0:  -9.6, x1:  -4.8, y: 9.25, z: -8.40, dip: 1.10, sprays: 2 },
+    { x0:   4.8, x1:   9.6, y: 9.25, z: -8.40, dip: 1.10, sprays: 2 },
+    { x0:   9.6, x1:  14.4, y: 9.05, z: -8.60, dip: 1.25, sprays: 3 },
+    { x0:  14.4, x1:  19.2, y: 8.85, z: -8.95, dip: 1.05, sprays: 3 },
+  ];
+  swagArcSpecs.forEach((sa, si) => {
+    const midX = (sa.x0 + sa.x1) * 0.5;
+    const pivot = new THREE.Group();
+    pivot.position.set(midX, sa.y, sa.z);
+
+    // Primary natural catenary parabolic vine branch spanning rib-to-rib
+    const halfSpan = (sa.x1 - sa.x0) * 0.5;
+    const catCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-halfSpan, 0.0, 0.0),
+      new THREE.Vector3(-halfSpan * 0.52, -sa.dip * 0.76, 0.14),
+      new THREE.Vector3(0.0, -sa.dip, 0.22),
+      new THREE.Vector3(halfSpan * 0.52, -sa.dip * 0.74, 0.12),
+      new THREE.Vector3(halfSpan, 0.0, 0.0),
+    ]);
+    const mainStem = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(catCurve, 20, 0.016, 6, false)), ivyVineMat);
+    pivot.add(mainStem);
+
+    // Secondary gracefully arching trailing tendrils branching off the catenary curve + 80-leaf botanical spray cards
+    for (let k = 0; k < sa.sprays; k++) {
+      const u = (k + 0.5) / sa.sprays;
+      const anchor = catCurve.getPoint(0.18 + u * 0.64);
+      const dropLen = 1.15 + rng() * 0.85;
+      const driftX = (rng() - 0.5) * 0.45;
+      const tendrilCurve = new THREE.CatmullRomCurve3([
+        anchor.clone(),
+        anchor.clone().add(new THREE.Vector3(driftX * 0.35, -dropLen * 0.42, 0.14)),
+        anchor.clone().add(new THREE.Vector3(driftX * 0.85, -dropLen * 0.78, 0.04)),
+        anchor.clone().add(new THREE.Vector3(driftX, -dropLen, 0.18)),
+      ]);
+      const tendril = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(tendrilCurve, 12, 0.008, 5, false)), ivyVineMat);
+      pivot.add(tendril);
+
+      // Pair of softly crossed curved 80-leaf spray cards draped naturally along each parabolic tendril
+      for (let c = 0; c < 2; c++) {
+        const card = new THREE.Mesh(sprayCardGeo, ivySprayMat);
+        card.position.copy(anchor);
+        card.position.y += 0.08;
+        card.rotation.y = (c === 0 ? 0.18 : -0.42) + (rng() - 0.5) * 0.35;
+        card.rotation.z = (rng() - 0.5) * 0.16;
+        const cw = 0.78 + rng() * 0.34;
+        const ch = dropLen * (0.95 + rng() * 0.25);
+        card.scale.set(cw, ch, 1.0);
+        pivot.add(card);
+      }
+    }
+
+    group.add(pivot);
+    hangingIvies.push({ pivot, phase: si * 1.15 + rng() * 0.6, speed: 0.95 + rng() * 0.45 });
+  });
+
+  // 2C. Left & Right White Rose & Ice-Blue Hydrangea Wrought-Iron Arbors (3D Spiraling Vine Branches + Lush Rose/Bellflower Crown!)
   const whiteRoseMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xfffdfd,
-    emissive: 0xfff5f5,
-    emissiveIntensity: 0.16,
-    roughness: 0.34,
+    color: 0xfbfdff,
+    emissive: 0xe6f2ff,
+    emissiveIntensity: 0.06,
+    roughness: 0.36,
+    vertexColors: true,
     side: THREE.DoubleSide,
   }));
   const hydrangeaInstMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0x60a5fa,
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.14,
     roughness: 0.38,
     side: THREE.DoubleSide,
   }));
@@ -2209,7 +3229,7 @@ export function buildScene(THREE, ctx) {
   const hydrangeaClusterGeo = createHydrangeaClusterGeo(THREE, tracker);
   const arborPostGeo = tracker.geo(new THREE.CylinderGeometry(0.04, 0.045, 3.6, 8));
   const arborRungGeo = tracker.geo(new THREE.BoxGeometry(0.04, 0.04, 0.5));
-  const arborArchGeo = tracker.geo(new THREE.TorusGeometry(1.15, 0.048, 8, 22, Math.PI));
+  const arborArchGeo = tracker.geo(new THREE.TorusGeometry(1.15, 0.048, 8, 24, Math.PI));
 
   function buildRoseHydrangeaArbor(ax, az, rotY = 0) {
     const ag = new THREE.Group();
@@ -2233,6 +3253,20 @@ export function buildScene(THREE, ctx) {
       sBr.rotation.y = ox < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
       sBr.scale.setScalar(0.42);
       ag.add(sBr);
+
+      // 3D spiraling vine branch winding organically up each trellis pillar (replaces flat green screen!)
+      const spirePts = [];
+      for (let sp = 0; sp <= 14; sp++) {
+        const st = sp / 14;
+        const ang = st * Math.PI * 5.2 + (ox < 0 ? 0.3 : 2.1);
+        spirePts.push(new THREE.Vector3(
+          ox + Math.cos(ang) * 0.14,
+          0.35 + st * 3.32,
+          Math.sin(ang) * 0.29
+        ));
+      }
+      const pillarVineCurve = new THREE.CatmullRomCurve3(spirePts);
+      ag.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(pillarVineCurve, 26, 0.015, 5, false)), ivyVineMat));
     });
     const archF = new THREE.Mesh(arborArchGeo, whiteIronMat);
     archF.position.set(0, 3.6, 0.25);
@@ -2240,46 +3274,70 @@ export function buildScene(THREE, ctx) {
     archB.position.set(0, 3.6, -0.25);
     ag.add(archF, archB);
 
-    // Lush climbing curved ivy foliage + sculpted 3D white roses + lacy 4-petal hydrangea clusters
-    const folInst = new THREE.InstancedMesh(ivyLeafGeo, ivyInstMat, 64);
-    const roseInst = new THREE.InstancedMesh(roseSculptedGeo, whiteRoseMat, 14);
-    const hydInst = new THREE.InstancedMesh(hydrangeaClusterGeo, hydrangeaInstMat, 48);
+    // 3D intertwined vine garlands spiraling naturally along the arched top frame
+    const crownVinePts = [];
+    for (let cv = 0; cv <= 18; cv++) {
+      const ct = cv / 18;
+      const ca = ct * Math.PI;
+      const twist = ct * Math.PI * 6.0;
+      crownVinePts.push(new THREE.Vector3(
+        Math.cos(ca) * (1.16 + Math.sin(twist) * 0.09),
+        3.6 + Math.sin(ca) * (1.16 + Math.cos(twist) * 0.09),
+        Math.cos(twist) * 0.28
+      ));
+    }
+    const crownVineCurve = new THREE.CatmullRomCurve3(crownVinePts);
+    ag.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(crownVineCurve, 30, 0.017, 5, false)), ivyVineMat));
+
+    // Lush multi-leaf veined ivy spray cards + sculpted white roses + lacy ice-blue hydrangeas (banishes plastic triangles!)
+    const folInst = new THREE.InstancedMesh(ivyLeafGeo, ivyInstMat, 116);
+    const roseInst = new THREE.InstancedMesh(roseSculptedGeo, whiteRoseMat, 32);
+    const hydInst = new THREE.InstancedMesh(hydrangeaClusterGeo, hydrangeaInstMat, 68);
     const dummyA = new THREE.Object3D();
     let fIdx = 0;
     let rIdx = 0;
     let hIdx = 0;
     const hydPalette = [0xbae6fd, 0xdbeafe, 0x93c5fd, 0xc7d2fe];
 
-    for (let i = 0; i < 24; i++) {
-      const t = i / 23;
-      const a = t * Math.PI;
-      const bx = Math.cos(a) * 1.18 + (rng() - 0.5) * 0.22;
-      const by = 3.55 + Math.sin(a) * 1.18 + (rng() - 0.5) * 0.16;
-      const bz = (rng() - 0.5) * 0.50;
+    // Cross-arch iron tie rungs & gilded finial collars enriching trellis depth
+    for (let t = 0; t < 7; t++) {
+      const ca = (0.12 + (t / 6) * 0.76) * Math.PI;
+      const tie = new THREE.Mesh(arborRungGeo, whiteIronTrimMat);
+      tie.position.set(Math.cos(ca) * 1.15, 3.6 + Math.sin(ca) * 1.15, 0);
+      ag.add(tie);
+    }
 
-      // 2-3 layered curved ivy leaves at each arch node
-      for (let lf = 0; lf < 2 && fIdx < 64; lf++) {
-        dummyA.position.set(bx + (rng() - 0.5) * 0.18, by + (rng() - 0.5) * 0.14, bz + (rng() - 0.5) * 0.14);
-        dummyA.rotation.set(0.35 + (rng() - 0.5) * 0.9, (rng() - 0.5) * 2.2, a - Math.PI * 0.5 + (rng() - 0.5) * 0.7);
-        dummyA.scale.setScalar(1.05 + rng() * 0.45);
+    for (let i = 0; i < 30; i++) {
+      const t = i / 29;
+      const a = t * Math.PI;
+      const crownFull = 0.84 + Math.sin(a) * 0.28;
+      const bx = Math.cos(a) * 1.14 + (rng() - 0.5) * 0.16;
+      const by = 3.58 + Math.sin(a) * 1.14 + (rng() - 0.5) * 0.13;
+      const bz = (rng() - 0.5) * 0.44;
+
+      for (let lf = 0; lf < 2 && fIdx < 116; lf++) {
+        dummyA.position.set(bx + (rng() - 0.5) * 0.14, by + (rng() - 0.5) * 0.12, bz + (rng() - 0.5) * 0.14);
+        dummyA.rotation.set(0.32 + (rng() - 0.5) * 0.72, (rng() - 0.5) * 2.2, a - Math.PI * 0.5 + (rng() - 0.5) * 0.6);
+        dummyA.scale.setScalar((0.76 + rng() * 0.28) * crownFull);
         dummyA.updateMatrix();
         folInst.setMatrixAt(fIdx, dummyA.matrix);
-        tmpCol.setHex((i + lf) % 2 === 0 ? 0x2d6a4f : 0x40916c).offsetHSL(0, 0, (rng() - 0.5) * 0.06);
+        tmpCol.setHex((i + lf) % 2 === 0 ? 0xaad4b9 : 0xc0e4cc).offsetHSL(0, 0.02, (rng() - 0.5) * 0.05);
         folInst.setColorAt(fIdx, tmpCol);
         fIdx++;
       }
 
-      if (i % 2 === 0 && rIdx < 14) {
-        dummyA.position.set(bx, by + 0.04, bz + 0.18);
-        dummyA.rotation.set(Math.PI * 0.42 + (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.7, rng() * Math.PI);
-        dummyA.scale.setScalar(1.22 + rng() * 0.32);
+      if (rIdx < 32 && (i % 2 === 0 || (t > 0.22 && t < 0.78))) {
+        dummyA.position.set(bx + (rng() - 0.5) * 0.14, by + 0.05, bz + 0.18 + (rng() - 0.5) * 0.08);
+        dummyA.rotation.set(Math.PI * 0.40 + (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.8, rng() * Math.PI);
+        dummyA.scale.setScalar((1.16 + rng() * 0.32) * crownFull);
         dummyA.updateMatrix();
         roseInst.setMatrixAt(rIdx++, dummyA.matrix);
-      } else {
-        for (let f = 0; f < 4 && hIdx < 48; f++) {
-          dummyA.position.set(bx + (rng() - 0.5) * 0.22, by + (rng() - 0.5) * 0.20, bz + 0.15 + rng() * 0.10);
+      }
+      if (i % 2 === 1 || (t > 0.20 && t < 0.80)) {
+        for (let f = 0; f < 3 && hIdx < 68; f++) {
+          dummyA.position.set(bx + (rng() - 0.5) * 0.22, by + (rng() - 0.5) * 0.18, bz + 0.14 + rng() * 0.12);
           dummyA.rotation.set(Math.PI * 0.4 + (rng() - 0.5) * 0.6, rng() * Math.PI * 2, (rng() - 0.5) * 0.5);
-          dummyA.scale.setScalar(1.08 + rng() * 0.38);
+          dummyA.scale.setScalar((1.00 + rng() * 0.32) * crownFull);
           dummyA.updateMatrix();
           hydInst.setMatrixAt(hIdx, dummyA.matrix);
           tmpCol.setHex(hydPalette[(i + f) % hydPalette.length]);
@@ -2288,15 +3346,29 @@ export function buildScene(THREE, ctx) {
         }
       }
     }
-    // Climbing side ivy leaves along both upright trellises
+    // Delicate hanging ivy sprays draped organically from both arbor shoulders
+    [-1.08, 1.08].forEach((ox) => {
+      const drape = new THREE.Mesh(sprayCardGeo, ivySprayMat);
+      drape.position.set(ox, 3.68, 0.24);
+      drape.rotation.y = ox < 0 ? 0.32 : -0.32;
+      drape.scale.set(0.54, 1.02, 1.0);
+      ag.add(drape);
+    });
+    // Climbing multi-leaf veined ivy clusters wrapping both upright trellises
     [-1.15, 1.15].forEach((ox) => {
-      for (let k = 0; k < 8 && fIdx < 64; k++) {
-        dummyA.position.set(ox + (rng() - 0.5) * 0.18, 0.9 + k * 0.34, (rng() - 0.5) * 0.42);
-        dummyA.rotation.set(0.5 + rng() * 0.5, rng() * Math.PI * 2, (rng() - 0.5) * 0.6);
-        dummyA.scale.setScalar(0.95 + rng() * 0.38);
+      for (let k = 0; k < 24 && fIdx < 116; k++) {
+        const kt = k / 23;
+        const ang = kt * Math.PI * 5.2 + (ox < 0 ? 0.3 : 2.1);
+        dummyA.position.set(
+          ox + Math.cos(ang) * 0.16 + (rng() - 0.5) * 0.05,
+          0.45 + kt * 3.10,
+          Math.sin(ang) * 0.28
+        );
+        dummyA.rotation.set(0.36 + rng() * 0.42, ang + Math.PI * 0.5, (rng() - 0.5) * 0.42);
+        dummyA.scale.setScalar(0.76 + rng() * 0.28);
         dummyA.updateMatrix();
         folInst.setMatrixAt(fIdx, dummyA.matrix);
-        tmpCol.setHex(k % 2 === 0 ? 0x266341 : 0x3d8b5c);
+        tmpCol.setHex(k % 2 === 0 ? 0xa4cfb4 : 0xbae0c7);
         folInst.setColorAt(fIdx, tmpCol);
         fIdx++;
       }
@@ -2320,61 +3392,110 @@ export function buildScene(THREE, ctx) {
   const rightMidArbor = buildRoseHydrangeaArbor(4.8, -3.3, -0.06);
   buildRoseHydrangeaArbor(12.2, -3.5, -0.18);
 
-  // Hanging Crystal Glass Wind Chime on the right-mid White Rose Arbor (x: 4.8, z: -3.05; interactive at x: 4.8, z: -1.6)
+  // Hanging Crystal Glass Wind Chime with Sculpted Gilded Rose Crown on right-mid Arbor (x: 4.8, z: -3.05; interactive at x: 4.8, z: -1.6)
   const windChimePivot = new THREE.Group();
-  windChimePivot.position.set(0, 4.55, 0.25);
+  windChimePivot.position.set(0, 4.58, 0.26);
   const chimeGlassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0xe6f6ff,
     emissive: 0x7dd3fc,
-    emissiveIntensity: 0.45,
-    roughness: 0.08,
-    metalness: 0.1,
+    emissiveIntensity: 0.30,
+    roughness: 0.06,
+    metalness: 0.08,
     clearcoat: 1.0,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.84,
   }));
-  const chimeRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.22, 0.02, 8, 18)), brassMat);
+  // Sculpted white rose & gilded filigree top crown medallion crowning the wind chime!
+  const chimeCrownRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.14, 0.018, 8, 20)), brassMat);
+  chimeCrownRing.rotation.x = Math.PI * 0.5;
+  chimeCrownRing.position.y = -0.04;
+  windChimePivot.add(chimeCrownRing);
+  for (let cr = 0; cr < 5; cr++) {
+    const ca = (cr / 5) * Math.PI * 2;
+    const crRose = new THREE.Mesh(roseSculptedGeo, whiteRoseMat);
+    crRose.position.set(Math.cos(ca) * 0.13, -0.04, Math.sin(ca) * 0.13);
+    crRose.rotation.set(Math.PI * 0.32, -ca, 0);
+    crRose.scale.setScalar(0.82);
+    windChimePivot.add(crRose);
+  }
+  const chimeRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.24, 0.018, 8, 24)), brassMat);
   chimeRing.rotation.x = Math.PI * 0.5;
-  chimeRing.position.y = -0.35;
-  const chimeCord = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.36, 5)), brassMat);
-  chimeCord.position.y = -0.18;
-  windChimePivot.add(chimeCord, chimeRing);
+  chimeRing.position.y = -0.34;
+  const chimeInnerRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.12, 0.010, 6, 16)), brassMat);
+  chimeInnerRing.rotation.x = Math.PI * 0.5;
+  chimeInnerRing.position.y = -0.34;
+  const chimeCord = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.34, 6)), brassMat);
+  chimeCord.position.y = -0.17;
+  windChimePivot.add(chimeCord, chimeRing, chimeInnerRing);
   const chimeTubes = [];
-  for (let c = 0; c < 5; c++) {
-    const a = (c / 5) * Math.PI * 2;
-    const tubeLen = 0.38 + (c % 3) * 0.1;
-    const tube = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.018, 0.018, tubeLen, 8)), chimeGlassMat);
-    tube.position.set(Math.cos(a) * 0.19, -0.38 - tubeLen * 0.5, Math.sin(a) * 0.19);
+  for (let c = 0; c < 6; c++) {
+    const a = (c / 6) * Math.PI * 2;
+    const tubeLen = 0.36 + (c % 3) * 0.11;
+    const tube = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.015, 0.015, tubeLen, 6)), chimeGlassMat);
+    tube.position.set(Math.cos(a) * 0.21, -0.37 - tubeLen * 0.5, Math.sin(a) * 0.21);
+    const tipBead = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.022, 0)), brassMat);
+    tipBead.position.set(0, -tubeLen * 0.5 - 0.018, 0);
+    tube.add(tipBead);
     windChimePivot.add(tube);
     chimeTubes.push(tube);
   }
-  const windCatcher = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.11, 0)), chimeGlassMat);
-  windCatcher.position.y = -1.06;
+  // Faceted star-crystal wind catcher suspended below center
+  const windCatcher = new THREE.Group();
+  windCatcher.position.y = -1.04;
+  const catcherCore = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.095, 0)), chimeGlassMat);
+  catcherCore.scale.set(0.85, 1.45, 0.85);
+  const catcherHalo = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.11, 0.008, 6, 18)), brassMat);
+  windCatcher.add(catcherCore, catcherHalo);
   windChimePivot.add(windCatcher);
   rightMidArbor.add(windChimePivot);
 
-  // 2D. Central Three-Tier Crystal Glass Mist Fountain (x: 0.0, z: -3.2) + Brass Mist Control Valve
+  // 2D. Central Three-Tier Crystal-Water & Snow-Porcelain Fountain (x: 0.0, z: -3.2) + Integrated Antique-Bronze Steam Valve Assembly
   const fountainGroup = new THREE.Group();
   fountainGroup.position.set(0, 0, -3.2);
 
-  // Carved octagonal white-stone outer basin rim
-  const basinBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(2.35, 2.52, 0.56, 16)), whiteStoneMat);
-  basinBase.position.y = 0.28;
+  // Carved hollow concave snow-porcelain outer basin (LatheGeometry: outer rim top 0.58, inner pool depth 0.22 — releases crystal water pool!)
+  const basinPlinth = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(2.52, 2.56, 0.14, 32)), carvedCopingMat);
+  basinPlinth.position.y = 0.07;
+  const basinHollowPts = [
+    new THREE.Vector2(2.54, 0.10),
+    new THREE.Vector2(2.52, 0.18),
+    new THREE.Vector2(2.44, 0.25),
+    new THREE.Vector2(2.42, 0.45),
+    new THREE.Vector2(2.48, 0.53),
+    new THREE.Vector2(2.45, 0.58),
+    new THREE.Vector2(2.26, 0.58),
+    new THREE.Vector2(2.21, 0.55),
+    new THREE.Vector2(2.18, 0.26),
+    new THREE.Vector2(2.12, 0.22),
+    new THREE.Vector2(0.46, 0.22),
+    new THREE.Vector2(0.004, 0.22),
+  ];
+  const basinBase = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(basinHollowPts, 32)), whiteStoneMat);
   basinBase.castShadow = true;
   basinBase.receiveShadow = true;
-  const basinRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(2.3, 0.14, 10, 24)), carvedCopingMat);
+  // Deep glacial-blue glazed mosaic basin floor lining (gives rich translucent water depth beneath poolDisc)
+  const poolFloorLiner = new THREE.Mesh(
+    tracker.geo(new THREE.CircleGeometry(2.12, 32)),
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0x1a567a, roughness: 0.32, metalness: 0.06 }))
+  );
+  poolFloorLiner.rotation.x = -Math.PI * 0.5;
+  poolFloorLiner.position.y = 0.228;
+  const basinRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(2.34, 0.105, 10, 32)), carvedCopingMat);
   basinRim.rotation.x = Math.PI * 0.5;
-  basinRim.position.y = 0.56;
-  fountainGroup.add(basinBase, basinRim);
+  basinRim.position.y = 0.59;
+  const basinGoldBand = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(2.45, 0.018, 6, 32)), brassMat);
+  basinGoldBand.rotation.x = Math.PI * 0.5;
+  basinGoldBand.position.y = 0.49;
+  fountainGroup.add(basinPlinth, basinBase, poolFloorLiner, basinRim, basinGoldBand);
 
-  // Custom Shimmering Circular Fountain Water Pool Shader (with splash ripples + rainbow reflection!)
+  // Custom Shimmering Circular Fountain Water Pool Shader (clear teal-ice depth + splash ripples + rainbow glint)
   const poolMat = tracker.mat(new THREE.ShaderMaterial({
     transparent: true,
     uniforms: {
       uTime: { value: 0 },
-      uShallow: { value: new THREE.Color(0x67d8f7) },
-      uDeep: { value: new THREE.Color(0x16537e) },
-      uSparkle: { value: new THREE.Color(0xe0f8ff) },
+      uShallow: { value: new THREE.Color(0x52c4e4) },
+      uDeep: { value: new THREE.Color(0x134a70) },
+      uSparkle: { value: new THREE.Color(0xd2f2ff) },
       uMistBoost: { value: 0.0 },
       uRippleT: { value: -10.0 },
     },
@@ -2397,231 +3518,660 @@ export function buildScene(THREE, ctx) {
         vec2 p = (vUv - 0.5) * 2.0;
         float r = length(p);
         if (r > 1.0) discard;
-        vec3 col = mix(uDeep, uShallow, smoothstep(0.15, 0.95, r));
-        // Concentric fountain splash rings
-        float rings = sin(r * 28.0 - uTime * 4.4) * 0.5 + 0.5;
-        float caustics = sin(p.x * 18.0 + uTime * 2.3) * cos(p.y * 18.0 - uTime * 1.9);
-        col += uSparkle * (rings * 0.18 + max(0.0, caustics) * 0.22);
-        // Rainbow reflection glint on water surface when mist rainbow is active
+        vec3 col = mix(uDeep, uShallow, smoothstep(0.14, 0.96, r));
+        float rings = sin(r * 28.0 - uTime * 4.2) * 0.5 + 0.5;
+        float caustics = sin(p.x * 18.0 + uTime * 2.2) * cos(p.y * 18.0 - uTime * 1.8);
+        col += uSparkle * (rings * 0.14 + max(0.0, caustics) * 0.16);
         if (uMistBoost > 0.02) {
           vec3 rb = vec3(
             0.5 + 0.5 * sin(p.x * 5.0 + uTime),
             0.5 + 0.5 * sin(p.x * 5.0 + uTime + 2.1),
             0.5 + 0.5 * sin(p.x * 5.0 + uTime + 4.2)
           );
-          col = mix(col, rb * 1.15, uMistBoost * 0.26 * (1.0 - r * 0.4));
+          col = mix(col, rb * 1.05, uMistBoost * 0.24 * (1.0 - r * 0.4));
         }
-        // Interactive burst ripple
         float dt = uTime - uRippleT;
         if (dt > 0.0 && dt < 2.6) {
           float wave = smoothstep(0.08, 0.0, abs(r - dt * 0.55)) * (1.0 - dt / 2.6);
-          col += vec3(0.95, 1.0, 1.0) * wave * 0.9;
+          col += vec3(0.88, 0.98, 1.0) * wave * 0.75;
         }
-        gl_FragColor = vec4(col, 0.88);
+        gl_FragColor = vec4(col, 0.86);
       }
     `,
   }));
-  const poolDisc = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(2.22, 32)), poolMat);
+  const poolDisc = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(2.21, 36)), poolMat);
   poolDisc.rotation.x = -Math.PI * 0.5;
-  poolDisc.position.y = 0.52;
+  poolDisc.position.y = 0.53;
+  poolDisc.renderOrder = 2;
   fountainGroup.add(poolDisc);
 
-  // Three-tier Crystal Glass Fountain Bowls (MeshPhysicalMaterial clearcoat crystal)
-  const crystalGlassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xdff6ff,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 0.22,
-    roughness: 0.06,
+  // Inner Carved Snow-Porcelain Fountain Column & Fluted European Tiers (emissiveIntensity <= 0.08 — visible clearly through translucent ice-water!)
+  const fountainPorcelainMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xe6eff8,
+    ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.22, 0.22) } : {}),
+    emissive: new THREE.Color(0x6ec3e8),
+    emissiveIntensity: 0.06,
+    roughness: 0.28,
+    metalness: 0.05,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.18,
+  }));
+  const fountainCrystalMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xbde8fa,
+    emissive: new THREE.Color(0x4cb8e8),
+    emissiveIntensity: 0.12,
+    roughness: 0.08,
+    metalness: 0.06,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    transparent: true,
+    opacity: 0.68,
+  }));
+  const tierWaterMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0x3ea8ce,
+    emissive: new THREE.Color(0x1f6e96),
+    emissiveIntensity: 0.10,
+    roughness: 0.08,
     metalness: 0.08,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
     transparent: true,
     opacity: 0.78,
   }));
-  const waterVeilMat = tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0xcffafe,
-    transparent: true,
-    opacity: 0.36,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  }));
 
-  const fountainPedestal = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.18, 0.36, 2.95, 12)), crystalGlassMat);
-  fountainPedestal.position.y = 1.62;
+  // Sculpted LatheGeometry inner porcelain baluster column (anchored solidly down into recessed basin floor y = 0.20!)
+  const colProfile = [
+    new THREE.Vector2(0.56, 0.20),
+    new THREE.Vector2(0.50, 0.36),
+    new THREE.Vector2(0.46, 0.48),
+    new THREE.Vector2(0.42, 0.58),
+    new THREE.Vector2(0.28, 0.78),
+    new THREE.Vector2(0.32, 0.94),
+    new THREE.Vector2(0.24, 1.12),
+    new THREE.Vector2(0.32, 1.24),
+    new THREE.Vector2(0.24, 1.48),
+    new THREE.Vector2(0.19, 1.72),
+    new THREE.Vector2(0.24, 1.88),
+    new THREE.Vector2(0.18, 2.08),
+    new THREE.Vector2(0.22, 2.24),
+    new THREE.Vector2(0.15, 2.52),
+    new THREE.Vector2(0.18, 2.74),
+    new THREE.Vector2(0.13, 2.95),
+    new THREE.Vector2(0.16, 3.08),
+    new THREE.Vector2(0.08, 3.16),
+  ];
+  const fountainPedestal = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(colProfile, 20)), fountainPorcelainMat);
+  fountainPedestal.castShadow = true;
+  fountainPedestal.receiveShadow = true;
   fountainGroup.add(fountainPedestal);
 
+  // Delicate gilded collar rings along the inner snow-porcelain column
+  [
+    { y: 0.94, r: 0.325 },
+    { y: 1.88, r: 0.245 },
+    { y: 2.74, r: 0.185 },
+  ].forEach((cr) => {
+    const ring = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(cr.r, 0.016, 8, 24)), brassMat);
+    ring.rotation.x = Math.PI * 0.5;
+    ring.position.y = cr.y;
+    fountainGroup.add(ring);
+  });
+
+  // Translucent Vertical-Streaming Ice-Water Curtain Shader (Fresnel cyan refraction + clear gaps revealing inner column, zero white blowout!)
+  const waterVeilShaderMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.NormalBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uMistBoost: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mv.xyz;
+        vNormalV = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uMistBoost;
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+
+      void main() {
+        vec3 V = normalize(vViewPos);
+        float ndotv = abs(dot(normalize(vNormalV), V));
+        float fresnel = pow(1.0 - ndotv, 2.2);
+
+        // Crisp separated vertical ice-water filaments with clear transparent air gaps between streams!
+        float ang = vUv.x * 6.2831853;
+        float s1 = 0.5 + 0.5 * sin(ang * 24.0 + sin(vUv.y * 6.0 + uTime * 4.4) * 0.38);
+        float s2 = 0.5 + 0.5 * sin(ang * 42.0 - vUv.y * 4.0 + uTime * 2.8);
+        float flowA = 0.5 + 0.5 * sin(vUv.y * 22.0 + uTime * 7.4 + sin(ang * 12.0) * 1.2);
+        float flowB = 0.5 + 0.5 * sin(vUv.y * 36.0 + uTime * 11.2 - cos(ang * 18.0) * 1.1);
+        float strands = pow(s1, 3.2) * 0.68 + pow(s2, 3.8) * 0.32;
+        float droplets = pow(flowA * flowB, 2.2) * (0.35 + 0.65 * strands);
+
+        // Delicate aerated foam lip at rim (vUv.y ~ 1) & frothy splash mist at landing (vUv.y ~ 0)
+        float lipFoam = smoothstep(0.84, 0.99, vUv.y) * (0.34 + 0.32 * strands);
+        float splashFoam = smoothstep(0.18, 0.0, vUv.y) * (0.28 + 0.34 * flowA);
+        float endFade = smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.96, vUv.y);
+
+        vec3 bodyCol = mix(vec3(0.36, 0.76, 0.92), vec3(0.88, 0.97, 1.0), clamp(strands * 0.52 + fresnel * 0.58 + droplets * 0.48 + lipFoam * 0.55, 0.0, 1.0));
+        float alpha = (0.018 + strands * 0.34 + fresnel * 0.20 + droplets * 0.22 + lipFoam * 0.28 + splashFoam * 0.26) * endFade;
+        alpha = clamp(alpha * (1.0 + uMistBoost * 0.18), 0.0, 0.60);
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(bodyCol, alpha);
+      }
+    `,
+  }));
+
+  // Churning White-Cyan Foam Ring Shader where falling curtains meet lower bowls & main pool
+  const foamRingMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.NormalBlending,
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        float a = atan(p.y, p.x);
+        float radialBand = exp(-pow((r - 0.78) * 6.5, 2.0));
+        float bubbles = 0.5 + 0.5 * sin(a * 22.0 + uTime * 3.4) * cos(r * 36.0 - uTime * 5.2);
+        float churn = 0.5 + 0.5 * sin(a * 37.0 - uTime * 4.6 + sin(r * 20.0));
+        float foam = radialBand * (0.35 + 0.65 * pow(bubbles * 0.6 + churn * 0.4, 1.3));
+        vec3 col = mix(vec3(0.62, 0.88, 0.97), vec3(0.92, 0.98, 1.0), bubbles);
+        float alpha = clamp(foam * 0.46, 0.0, 0.48);
+        if (alpha < 0.01) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  }));
+
+  // Helper: sculpted scalloped thin-walled porcelain basin profile (LatheGeometry)
+  function createFountainBowlGeo(rTop, rBot, h) {
+    const pts = [
+      new THREE.Vector2(rBot, -h * 0.55),
+      new THREE.Vector2(rBot * 1.15, -h * 0.46),
+      new THREE.Vector2(rTop * 0.58, -h * 0.30),
+      new THREE.Vector2(rTop * 0.86, -h * 0.08),
+      new THREE.Vector2(rTop * 1.02, h * 0.24),
+      new THREE.Vector2(rTop * 1.04, h * 0.38),
+      new THREE.Vector2(rTop * 0.95, h * 0.38),
+      new THREE.Vector2(rTop * 0.84, h * 0.10),
+      new THREE.Vector2(rBot * 0.92, -h * 0.22),
+    ];
+    return tracker.geo(new THREE.LatheGeometry(pts, 28));
+  }
+
+  // Helper: parabolic arching translucent water curtain spilling smoothly from rim (rTop) to lower splash radius (rLanding)
+  function createParabolicWaterVeilGeo(rRim, rLanding, dropH) {
+    const pts = [];
+    const steps = 10;
+    for (let s = 0; s <= steps; s++) {
+      const f = s / steps; // 0 bottom -> 1 top rim
+      const fall = 1.0 - f; // 0 rim -> 1 landing
+      const rad = rRim + (rLanding - rRim) * Math.pow(fall, 0.65);
+      const y = f * dropH;
+      pts.push(new THREE.Vector2(rad, y));
+    }
+    return tracker.geo(new THREE.LatheGeometry(pts, 28));
+  }
+
   const bowlTiers = [
-    { y: 1.25, rTop: 1.28, rBot: 0.36, h: 0.32, veilH: 0.75 },
-    { y: 2.18, rTop: 0.88, rBot: 0.26, h: 0.26, veilH: 0.90 },
-    { y: 2.92, rTop: 0.52, rBot: 0.18, h: 0.20, veilH: 0.72 },
+    { y: 1.28, rTop: 1.24, rBot: 0.30, h: 0.28, veilDrop: 0.845, rLand: 1.48 },
+    { y: 2.18, rTop: 0.84, rBot: 0.22, h: 0.24, veilDrop: 0.90, rLand: 1.00 },
+    { y: 2.94, rTop: 0.48, rBot: 0.15, h: 0.18, veilDrop: 0.74, rLand: 0.60 },
   ];
   const waterVeils = [];
-  bowlTiers.forEach((bt) => {
-    const bowl = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(bt.rTop, bt.rBot, bt.h, 20, 1, false)), crystalGlassMat);
+  bowlTiers.forEach((bt, tierIdx) => {
+    const bowl = new THREE.Mesh(createFountainBowlGeo(bt.rTop, bt.rBot, bt.h), fountainPorcelainMat);
     bowl.position.y = bt.y;
-    const rim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(bt.rTop, 0.036, 8, 24)), brassMat);
+    bowl.castShadow = true;
+    bowl.receiveShadow = true;
+
+    // Translucent teal-ice water surface filling each sculpted basin
+    const bowlWater = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(bt.rTop * 0.94, 28)), tierWaterMat);
+    bowlWater.rotation.x = -Math.PI * 0.5;
+    bowlWater.position.y = bt.y + bt.h * 0.32;
+
+    // Fine gilded brass rim ring encircling the sculpted porcelain lip
+    const rim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(bt.rTop * 1.02, 0.022, 8, 32)), brassMat);
     rim.rotation.x = Math.PI * 0.5;
-    rim.position.y = bt.y + bt.h * 0.45;
-    const veil = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(bt.rTop * 0.96, bt.rTop * 1.04, bt.veilH, 18, 1, true)), waterVeilMat);
-    veil.position.y = bt.y - bt.veilH * 0.5 + 0.08;
-    fountainGroup.add(bowl, rim, veil);
+    rim.position.y = bt.y + bt.h * 0.35;
+
+    // Parabolic transparent streaming water curtain spilling from rim
+    const veil = new THREE.Mesh(createParabolicWaterVeilGeo(bt.rTop * 0.99, bt.rLand, bt.veilDrop), waterVeilShaderMat);
+    veil.position.y = bt.y + bt.h * 0.34 - bt.veilDrop;
+    veil.renderOrder = 4;
+
+    // Churning water-foam splash ring right where this curtain lands (bottom pool foam at y = 0.545 above poolDisc 0.53!)
+    const foam = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(bt.rLand * 2.55, bt.rLand * 2.55)), foamRingMat);
+    foam.rotation.x = -Math.PI * 0.5;
+    foam.position.y = tierIdx === 0 ? 0.545 : (bt.y + bt.h * 0.34 - bt.veilDrop + 0.025);
+    foam.renderOrder = 4;
+
+    fountainGroup.add(bowl, bowlWater, rim, veil, foam);
     waterVeils.push(veil);
   });
 
-  // Crystal finial nozzle at top of fountain
-  const finialSpire = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.18, 0)), crystalGlassMat);
-  finialSpire.position.y = 3.28;
-  finialSpire.scale.set(0.8, 1.5, 0.8);
-  fountainGroup.add(finialSpire);
+  // Finely Lathe-Turned Snow-Porcelain Lotus-Bud Nozzle embraced OUTSIDE by 6 Warm-Gilded DoubleSide Calyx Petals
+  // + Airy Slender Parabolic Crystal Water Jet (banishes black-eyed ghost & striped shower cap!)
+  const finialCrownBase = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.115, 0.00),
+    new THREE.Vector2(0.145, 0.045),
+    new THREE.Vector2(0.102, 0.11),
+    new THREE.Vector2(0.118, 0.155),
+  ], 24)), brassMat);
+  finialCrownBase.position.y = 3.06;
 
-  // Soft underwater cyan light inside fountain
-  const fountainLight = new THREE.PointLight(0x7dd3fc, 2.2, 12, 1.6);
-  fountainLight.position.set(0, 1.4, 0.2);
+  const lotusNozzleBud = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.088, 0.00),
+    new THREE.Vector2(0.116, 0.075),
+    new THREE.Vector2(0.106, 0.16),
+    new THREE.Vector2(0.064, 0.24),
+    new THREE.Vector2(0.040, 0.295),
+    new THREE.Vector2(0.048, 0.32),
+    new THREE.Vector2(0.028, 0.32),
+  ], 24)), fountainPorcelainMat);
+  lotusNozzleBud.position.y = 3.18;
+
+  const lotusCalyxGoldMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xe6c87a,
+    emissive: new THREE.Color(0x8c6d2c),
+    emissiveIntensity: 0.12,
+    roughness: 0.28,
+    metalness: 0.62,
+    side: THREE.DoubleSide,
+  }));
+  const calyxCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.112, 0.015, 8, 24)), lotusCalyxGoldMat);
+  calyxCollar.rotation.x = Math.PI * 0.5;
+  calyxCollar.position.y = 3.20;
+  fountainGroup.add(calyxCollar);
+
+  // 6 sculpted warm-gilded calyx petals placed cleanly OUTSIDE the porcelain bud at radius 0.128!
+  const calyxPetalGeo = tracker.geo(new THREE.PlaneGeometry(0.084, 0.175, 3, 4));
+  {
+    const cp = calyxPetalGeo.attributes.position;
+    for (let i = 0; i < cp.count; i++) {
+      const cx = cp.getX(i);
+      const cy = cp.getY(i);
+      const ct = Math.max(0, Math.min(1, (cy + 0.0875) / 0.175));
+      const cw = Math.sin(Math.pow(ct, 0.58) * Math.PI) * (1.04 - 0.14 * ct);
+      const cupZ = Math.pow(ct, 1.55) * 0.036 + (cx * cx) * 2.2;
+      cp.setXYZ(i, cx * cw * 1.08, ct * 0.175, cupZ);
+    }
+    calyxPetalGeo.computeVertexNormals();
+  }
+  for (let k = 0; k < 6; k++) {
+    const ka = (k / 6) * Math.PI * 2;
+    const petal = new THREE.Mesh(calyxPetalGeo, lotusCalyxGoldMat);
+    petal.position.set(Math.cos(ka) * 0.128, 3.19, Math.sin(ka) * 0.128);
+    petal.rotation.order = 'YXZ';
+    petal.rotation.set(0.24, -ka + Math.PI * 0.5, 0);
+    fountainGroup.add(petal);
+  }
+
+  // Airy, light translucent parabolic crystal water jet leaping gracefully from the lotus orifice (zero shower-cap stripes!)
+  const crownJetMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.NormalBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uMistBoost: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mv.xyz;
+        vNormalV = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uMistBoost;
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      void main() {
+        vec3 V = normalize(vViewPos);
+        float ndotv = abs(dot(normalize(vNormalV), V));
+        float fresnel = pow(1.0 - ndotv, 1.8);
+        float ang = vUv.x * 6.2831853;
+        float jetFlow = 0.5 + 0.5 * sin(vUv.y * 18.0 - uTime * 9.5 + sin(ang * 7.0) * 0.9);
+        float spray = 0.5 + 0.5 * sin(ang * 11.0 + vUv.y * 10.0 - uTime * 6.2);
+        float endFade = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.84, vUv.y);
+        vec3 col = mix(vec3(0.56, 0.88, 0.98), vec3(0.92, 0.99, 1.0), clamp(fresnel * 0.62 + jetFlow * 0.35 + spray * 0.25, 0.0, 1.0));
+        float alpha = (0.08 + fresnel * 0.26 + jetFlow * spray * 0.22) * endFade * (1.0 + uMistBoost * 0.20);
+        alpha = clamp(alpha, 0.0, 0.48);
+        if (alpha < 0.015) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  }));
+  const crownPlumeGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.016, 0.00),
+    new THREE.Vector2(0.022, 0.14),
+    new THREE.Vector2(0.036, 0.28),
+    new THREE.Vector2(0.058, 0.39),
+    new THREE.Vector2(0.095, 0.33),
+    new THREE.Vector2(0.132, 0.16),
+    new THREE.Vector2(0.156, -0.02),
+  ], 24));
+  const crownPlume = new THREE.Mesh(crownPlumeGeo, crownJetMat);
+  crownPlume.position.y = 3.49;
+  crownPlume.renderOrder = 4;
+  const crownSpireGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.014, 0.00),
+    new THREE.Vector2(0.012, 0.22),
+    new THREE.Vector2(0.007, 0.42),
+    new THREE.Vector2(0.002, 0.46),
+  ], 14));
+  const crownSpire = new THREE.Mesh(crownSpireGeo, crownJetMat);
+  crownSpire.position.y = 3.48;
+  crownSpire.renderOrder = 4;
+  fountainGroup.add(finialCrownBase, lotusNozzleBud, crownPlume, crownSpire);
+
+  // Restrained underwater/inner-column cyan light tucked up & back so zero specular white dot hits floor between Sylvia's boots!
+  const fountainLight = new THREE.PointLight(0x6ecdf5, 0.55, 8.0, 2.0);
+  fountainLight.position.set(0, 2.35, -0.35);
   fountainGroup.add(fountainLight);
 
-  // Ornate Brass Mist-Control Valve Stand beside fountain (x = 0.65, z = -1.78 in world coords -> local 0.65, 0, 1.42)
+  // Integrated Antique-Bronze Steam Valve & Dual Pressure-Hygrometer Assembly
+  // Shifted +0.15m radially outward onto flat horizontal fountain pedestal step: local (2.17, 0.062, 1.64) -> world (2.17, 0.062, -1.56)!
   const valveGroup = new THREE.Group();
-  valveGroup.position.set(0.68, 0, 1.48);
-  const pipeStem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.055, 0.075, 1.12, 10)), brassMat);
-  pipeStem.position.y = 0.56;
-  const pipeFlange = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.16, 0.2, 0.12, 10)), brassMat);
-  pipeFlange.position.y = 0.06;
-  const valveBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.2, 0.2, 0.24)), brassMat);
-  valveBody.position.y = 1.08;
-  // Rotating spoked brass handwheel
+  valveGroup.position.set(2.17, 0.062, 1.64);
+  valveGroup.rotation.y = -0.52;
+
+  // Stepped antique-bronze flange plinth + twin collars + solid radially-embedded copper feed pipe into fountain stone wall!
+  const pipeFlange = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.15, 0.0),
+    new THREE.Vector2(0.142, 0.05),
+    new THREE.Vector2(0.106, 0.09),
+    new THREE.Vector2(0.088, 0.14),
+    new THREE.Vector2(0.052, 0.16),
+  ], 16)), antiqueBronzeMat);
+  const pipeStem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.042, 0.054, 0.78, 12)), antiqueBronzeMat);
+  pipeStem.position.y = 0.48;
+  const pipeCollarA = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.056, 0.012, 6, 16)), brassMat);
+  pipeCollarA.rotation.x = Math.PI * 0.5;
+  pipeCollarA.position.y = 0.26;
+  const pipeCollarB = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.050, 0.011, 6, 16)), brassMat);
+  pipeCollarB.rotation.x = Math.PI * 0.5;
+  pipeCollarB.position.y = 0.72;
+
+  // Copper feed pipe extended radially to reach cleanly into the hollow fountain stone wall + brass wall escutcheon flush on stone
+  const feedPipeCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.28, 0),
+    new THREE.Vector3(-0.20, 0.28, -0.022),
+    new THREE.Vector3(-0.42, 0.26, -0.048),
+    new THREE.Vector3(-0.62, 0.24, -0.072),
+  ]);
+  const feedPipe = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(feedPipeCurve, 14, 0.034, 8, false)), copperPotMat);
+  const wallEscutcheon = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.068, 0.074, 0.038, 14)), brassMat);
+  wallEscutcheon.rotation.z = Math.PI * 0.5;
+  wallEscutcheon.rotation.y = 0.12;
+  wallEscutcheon.position.set(-0.28, 0.272, -0.032);
+  valveGroup.add(wallEscutcheon);
+
+  // Compact machined bronze valve manifold block
+  const valveBody = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.14, 0.15, 0.15, 0.022), antiqueBronzeMat);
+  valveBody.position.y = 0.86;
+
+  // Refined compact 6-spoke antique-bronze & brass handwheel (radius 0.135m — elegant steamcraft, never a pirate ship wheel!)
   const valveWheel = new THREE.Group();
-  valveWheel.position.set(0, 1.08, 0.16);
-  const wheelRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.24, 0.032, 8, 20)), brassMat);
-  valveWheel.add(wheelRim);
-  for (let sp = 0; sp < 4; sp++) {
-    const spoke = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.016, 0.016, 0.46, 6)), brassMat);
-    spoke.rotation.z = (sp / 4) * Math.PI;
+  valveWheel.position.set(0, 0.86, 0.115);
+  const wheelRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.135, 0.017, 8, 22)), antiqueBronzeMat);
+  const wheelGoldLip = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.135, 0.008, 6, 22)), brassMat);
+  wheelGoldLip.position.z = 0.012;
+  valveWheel.add(wheelRim, wheelGoldLip);
+  for (let sp = 0; sp < 3; sp++) {
+    const spoke = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.009, 0.009, 0.255, 6)), brassMat);
+    spoke.rotation.z = (sp / 3) * Math.PI;
     valveWheel.add(spoke);
   }
-  const wheelHub = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.055, 8, 8)), brassMat);
+  const wheelHub = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.028, 0.032, 0.04, 10)), brassMat);
+  wheelHub.rotation.x = Math.PI * 0.5;
   valveWheel.add(wheelHub);
-  // Pressure gauge crystal dial on top
-  const gaugeDial = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 12)), tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xfffdf2, emissive: 0xbae6fd, emissiveIntensity: 0.35, roughness: 0.2,
+
+  // Integrated side-mounted compact Victorian brass steam pressure & hygrometer dial (replaces separate lollipop stand!)
+  const gaugeArmCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.04, 0.90, 0),
+    new THREE.Vector3(0.10, 0.97, 0.01),
+    new THREE.Vector3(0.08, 1.05, 0.01),
+  ]);
+  const gaugeArm = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(gaugeArmCurve, 8, 0.013, 6, false)), brassMat);
+  const gaugeCase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.078, 0.078, 0.042, 18)), antiqueBronzeMat);
+  gaugeCase.rotation.x = Math.PI * 0.5;
+  gaugeCase.position.set(0.08, 1.11, 0.01);
+  const gaugeBezel = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.074, 0.009, 6, 20)), brassMat);
+  gaugeBezel.position.set(0.08, 1.11, 0.030);
+  const gaugeDial = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.065, 18)), tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xfbf7ea, emissive: 0xbae6fd, emissiveIntensity: 0.14, roughness: 0.24,
   })));
-  gaugeDial.rotation.x = Math.PI * 0.5;
-  gaugeDial.position.set(0, 1.32, 0.02);
-  valveGroup.add(pipeStem, pipeFlange, valveBody, valveWheel, gaugeDial);
+  gaugeDial.position.set(0.08, 1.11, 0.033);
+  const gNeedle = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.008, 0.052, 0.006)), tracker.mat(new THREE.MeshBasicMaterial({ color: 0x1658eb })));
+  gNeedle.position.set(0.08, 1.11, 0.037);
+
+  // Companion mini top pressure cap on left shoulder of manifold
+  const subGauge = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.042, 0.042, 0.032, 14)), brassMat);
+  subGauge.rotation.x = Math.PI * 0.5;
+  subGauge.position.set(-0.07, 1.00, 0.01);
+
+  valveGroup.add(pipeFlange, pipeStem, pipeCollarA, pipeCollarB, feedPipe, valveBody, valveWheel, gaugeArm, gaugeCase, gaugeBezel, gaugeDial, gNeedle, subGauge);
   fountainGroup.add(valveGroup);
 
   group.add(fountainGroup);
 
-  // 2E. 90 Iridescent Fountain Water Mist Particles (billowing continuously + surging when rainbow valve opens!)
-  const mistCount = 90;
+  // 2E. 120 Delicate Translucent Fountain Crown-Jet Droplets, Rim Beads & Fine Splash Mist Particles
+  const mistCount = 120;
   const mistSprites = [];
   const mistBaseTex = worldTex.glowDisc();
-  const mistPalette = [0xe0f8ff, 0xf0f9ff, 0xcffafe, 0xe0e7ff, 0xfdf4ff];
+  const mistPalette = [0xdaf5ff, 0xe8f9ff, 0xbceafe, 0xf2fbff];
   for (let i = 0; i < mistCount; i++) {
+    const kind = i % 4 === 0 ? 'crown' : (i % 4 === 3 ? 'splash' : 'droplet');
     const mMat = tracker.mat(new THREE.SpriteMaterial({
       map: mistBaseTex,
       color: mistPalette[i % mistPalette.length],
       transparent: true,
-      opacity: 0.32,
-      blending: THREE.AdditiveBlending,
+      opacity: kind === 'splash' ? 0.15 : 0.30,
+      blending: THREE.NormalBlending,
       depthWrite: false,
     }));
     const sp = new THREE.Sprite(mMat);
-    sp.renderOrder = 6;
+    sp.renderOrder = 5;
     const life = rng();
     const ang = rng() * Math.PI * 2;
-    const radSpd = 0.45 + rng() * 1.15;
-    sp.position.set(0, 3.25, -3.2);
+    const tierIdx = i % 3;
+    const radSpd = kind === 'crown' ? (0.30 + rng() * 0.26) : (kind === 'droplet' ? (0.42 + rng() * 0.55) : (0.55 + rng() * 0.95));
+    sp.position.set(0, 3.48, -3.2);
     group.add(sp);
     mistSprites.push({
       sp,
       mat: mMat,
       life,
-      speed: 0.26 + rng() * 0.22,
+      kind,
+      tierIdx,
+      speed: kind === 'crown' ? (0.82 + rng() * 0.36) : (kind === 'droplet' ? (0.52 + rng() * 0.34) : (0.30 + rng() * 0.20)),
       ang,
       radSpd,
-      baseScale: 0.48 + rng() * 0.85,
+      baseScale: kind === 'crown' ? (0.055 + rng() * 0.05) : (kind === 'droplet' ? (0.065 + rng() * 0.07) : (0.16 + rng() * 0.18)),
       colorIdx: i % mistPalette.length,
     });
   }
 
-  // 2F. Botanical Florist Workbench (x: -8.6, z: -2.2) with Watering Can, Shears, Porcelain Vase & Dynamic Bouquet
+  // 2F. Sculpted Victorian Snow-Porcelain Wrought-Iron Florist Stand (x: -8.6, z: -2.2) — Replaces 6-plank blocky brown table & yellow plastic can!
   const benchWorkGroup = new THREE.Group();
   benchWorkGroup.position.set(-8.6, 0, -2.2);
 
-  const tableTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.45, 0.12, 1.05)), darkWoodMat);
-  tableTop.position.y = 0.98;
+  // Beveled snow-porcelain marble tabletop + champagne-gold edging band + openwork lower iron filigree shelf
+  const tableTop = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 2.38, 0.075, 0.98, 0.028), carvedCopingMat);
+  tableTop.position.y = 0.99;
   tableTop.castShadow = true;
   tableTop.receiveShadow = true;
-  const lowerShelf = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.22, 0.08, 0.85)), darkWoodMat);
-  lowerShelf.position.y = 0.34;
-  benchWorkGroup.add(tableTop, lowerShelf);
+  const tableGoldTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.41, 0.018, 1.01)), brassMat);
+  tableGoldTrim.position.y = 0.96;
+  const tableApron = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 2.22, 0.095, 0.84, 0.018), whiteIronTrimMat);
+  tableApron.position.y = 0.91;
 
-  [[-1.08, -0.42], [1.08, -0.42], [-1.08, 0.42], [1.08, 0.42]].forEach(([lx, lz]) => {
-    const leg = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.1, 0.96, 0.1)), darkWoodMat);
-    leg.position.set(lx, 0.48, lz);
-    benchWorkGroup.add(leg);
+  // Lower wrought-iron scrollwork slatted shelf
+  const lowerFrameF = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.04, 0.032, 0.032)), whiteIronMat);
+  lowerFrameF.position.set(0, 0.32, 0.34);
+  const lowerFrameB = lowerFrameF.clone();
+  lowerFrameB.position.z = -0.34;
+  benchWorkGroup.add(tableTop, tableGoldTrim, tableApron, lowerFrameF, lowerFrameB);
+  for (let sl = -0.92; sl <= 0.93; sl += 0.185) {
+    const slat = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.022, 0.016, 0.68)), whiteIronTrimMat);
+    slat.position.set(sl, 0.32, 0);
+    benchWorkGroup.add(slat);
+  }
+
+  // Four gracefully curved Victorian cabriole snow-iron legs with gilded foot ferrules & corner scrollwork
+  [[-1.02, -0.38], [1.02, -0.38], [-1.02, 0.38], [1.02, 0.38]].forEach(([lx, lz]) => {
+    const sx = lx < 0 ? -1 : 1;
+    const sz = lz < 0 ? -1 : 1;
+    const legCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(lx + sx * 0.05, 0.0, lz + sz * 0.04),
+      new THREE.Vector3(lx - sx * 0.03, 0.32, lz - sz * 0.02),
+      new THREE.Vector3(lx + sx * 0.04, 0.68, lz + sz * 0.03),
+      new THREE.Vector3(lx, 0.95, lz),
+    ]);
+    const legMesh = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(legCurve, 14, 0.028, 8, false)), whiteIronMat);
+    legMesh.castShadow = true;
+    const ferrule = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.036, 0.042, 0.06, 10)), brassMat);
+    ferrule.position.set(lx + sx * 0.05, 0.03, lz + sz * 0.04);
+    const kneeCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.034, 0.008, 6, 14)), brassMat);
+    kneeCollar.rotation.x = Math.PI * 0.5;
+    kneeCollar.position.set(lx + sx * 0.02, 0.82, lz + sz * 0.02);
+    benchWorkGroup.add(legMesh, ferrule, kneeCollar);
   });
 
-  // Embroidered Linen Cloth draped over workbench
+  // Soft-edge Scalloped Lace Linen Cloth draped gracefully over the marble tabletop
   const linenMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: createBotanicalLinenTexture(THREE, tracker),
-    roughness: 0.82,
+    transparent: true,
+    alphaTest: 0.16,
+    roughness: 0.78,
+    side: THREE.DoubleSide,
   }));
-  const linenTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.75, 0.025, 1.09)), linenMat);
-  linenTop.position.set(-0.08, 1.055, 0);
-  const linenDropF = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(1.75, 0.36)), linenMat);
-  linenDropF.position.set(-0.08, 0.88, 0.55);
-  benchWorkGroup.add(linenTop, linenDropF);
+  const linenTop = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(1.62, 1.01)), linenMat);
+  linenTop.rotation.x = -Math.PI * 0.5;
+  linenTop.position.set(-0.08, 1.032, 0);
+  // Sculpted soft-pleated scalloped lace valance cloth with smooth edge rollover & wavy bottom hem
+  const laceDropGeo = tracker.geo(new THREE.PlaneGeometry(1.62, 0.27, 40, 8));
+  {
+    const dp = laceDropGeo.attributes.position;
+    const scallops = 20;
+    for (let i = 0; i < dp.count; i++) {
+      const x = dp.getX(i);
+      const y = dp.getY(i);
+      const downT = Math.max(0, Math.min(1, 0.5 - y / 0.27));
+      const uNorm = Math.max(0, Math.min(1, (x + 0.81) / 1.62));
+      const rollover = -Math.pow(Math.max(0, 1.0 - downT * 5.0), 2.0) * 0.014;
+      const pleats = Math.sin(x * 11.5) * 0.026 * Math.pow(downT, 1.55) + Math.cos(x * 19.0) * 0.009 * downT;
+      const hemMask = Math.max(0, (downT - 0.72) / 0.28);
+      const scallopWave = Math.abs(Math.sin(uNorm * scallops * Math.PI));
+      const scallopedY = y - scallopWave * 0.020 * hemMask + (1.0 - scallopWave) * 0.009 * hemMask;
+      dp.setXYZ(i, x, scallopedY, rollover + pleats + downT * 0.016);
+    }
+    laceDropGeo.computeVertexNormals();
+  }
+  const linenDropF = new THREE.Mesh(laceDropGeo, linenMat);
+  linenDropF.position.set(-0.08, 0.898, 0.506);
+  const linenDropB = new THREE.Mesh(laceDropGeo, linenMat);
+  linenDropB.position.set(-0.08, 0.898, -0.506);
+  linenDropB.rotation.y = Math.PI;
+  benchWorkGroup.add(linenTop, linenDropF, linenDropB);
 
   // Open Botanical Sketch Ledger
   const ledgerMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: createBotanicalSketchPageTexture(THREE, tracker),
     roughness: 0.78,
   }));
-  const ledger = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.56, 0.035, 0.4)), ledgerMat);
-  ledger.position.set(-0.76, 1.085, 0.14);
+  const ledger = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.54, 0.032, 0.38)), ledgerMat);
+  ledger.position.set(-0.74, 1.052, 0.12);
   ledger.rotation.y = 0.14;
   benchWorkGroup.add(ledger);
 
-  // Terracotta Pots & Twine Spools on lower shelf
-  const terraMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xb56547, roughness: 0.78 }));
-  [-0.75, -0.42, 0.65].forEach((px, pi) => {
-    const pot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.14, 0.1, 0.24, 10)), terraMat);
-    pot.position.set(px, 0.5, pi === 1 ? -0.1 : 0.08);
+  // Delicate Glazed Porcelain & Terracotta Seedling Pots seated cleanly on lower shelf (ample clearance!)
+  const terraMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xb87458, roughness: 0.74 }));
+  const shelfPotGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.085, 0.0),
+    new THREE.Vector2(0.115, 0.17),
+    new THREE.Vector2(0.126, 0.18),
+    new THREE.Vector2(0.126, 0.205),
+    new THREE.Vector2(0.105, 0.205),
+  ], 14));
+  [-0.72, -0.36, 0.62].forEach((px, pi) => {
+    const pot = new THREE.Mesh(shelfPotGeo, pi === 1 ? carvedCopingMat : terraMat);
+    pot.position.set(px, 0.33, pi === 1 ? -0.08 : 0.06);
     benchWorkGroup.add(pot);
   });
 
-  // Pruning Shears & Satin Silver-Blue Ribbon Spools
-  const steelMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.88 }));
-  const shear1 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32, 0.02, 0.04)), steelMat);
-  shear1.position.set(-0.34, 1.08, 0.3);
+  // Pruning Shears & Satin Silver-Blue Ribbon Spool
+  const steelMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xd0dae6, roughness: 0.26, metalness: 0.88 }));
+  const shear1 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.28, 0.014, 0.032)), steelMat);
+  shear1.position.set(-0.34, 1.046, 0.28);
   shear1.rotation.y = 0.42;
   const shear2 = shear1.clone();
   shear2.rotation.y = 0.05;
   const ribbonMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.34, metalness: 0.18 }));
-  const spool = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.08, 0.08, 0.11, 12)), ribbonMat);
-  spool.position.set(-0.46, 1.12, -0.22);
+  const spool = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.065, 0.065, 0.095, 14)), ribbonMat);
+  spool.position.set(-0.46, 1.082, -0.20);
   benchWorkGroup.add(shear1, shear2, spool);
 
-  // Vintage Long-Spout Brass Watering Can (animated when player arranges bouquet!)
-  const wateringCanPivot = new THREE.Group();
-  wateringCanPivot.position.set(0.76, 1.06, 0.06);
-  const canBody = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.15, 0.17, 0.32, 12)), brassMat);
-  canBody.position.y = 0.16;
-  const canSpout = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.018, 0.036, 0.46, 8)), brassMat);
-  canSpout.position.set(-0.24, 0.24, 0);
-  canSpout.rotation.z = 1.05;
-  const canRose = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.055, 0.07, 8)), brassMat);
-  canRose.position.set(-0.44, 0.36, 0);
-  canRose.rotation.z = -0.52;
-  const canHandle = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.12, 0.02, 6, 14, Math.PI * 1.25)), brassMat);
-  canHandle.position.set(0.16, 0.22, 0);
-  canHandle.rotation.z = -Math.PI * 0.6;
-  wateringCanPivot.add(canBody, canSpout, canRose, canHandle);
-  benchWorkGroup.add(wateringCanPivot);
+  // Delicate Glazed Snow-Porcelain Floral Dew Carafe & Gilded Tray (replaces duplicate copper watering can; Aino's table keeps the unique copper can!)
+  const carafeGroup = new THREE.Group();
+  carafeGroup.position.set(0.72, 1.03, 0.04);
+  const trayMesh = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.18, 0.16, 0.016, 20)), brassMat);
+  trayMesh.position.y = 0.008;
+  const carafeGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.072, 0.0),
+    new THREE.Vector2(0.102, 0.08),
+    new THREE.Vector2(0.092, 0.18),
+    new THREE.Vector2(0.042, 0.27),
+    new THREE.Vector2(0.056, 0.33),
+    new THREE.Vector2(0.048, 0.34),
+  ], 18));
+  const carafeMesh = new THREE.Mesh(carafeGeo, fountainCrystalMat);
+  carafeMesh.position.y = 0.016;
+  const carafeNeckRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.045, 0.007, 6, 16)), brassMat);
+  carafeNeckRing.rotation.x = Math.PI * 0.5;
+  carafeNeckRing.position.y = 0.275;
+  carafeGroup.add(trayMesh, carafeMesh, carafeNeckRing);
+  benchWorkGroup.add(carafeGroup);
 
-  // Sparkle Water Droplets pouring from Watering Can into Vase during bouquet interaction
+  // Shimmering Ice-Dew Mist Droplets sparkling around the Porcelain Vase during bouquet arrangement interaction
   const pourDrops = [];
   const dropMat = tracker.mat(new THREE.MeshBasicMaterial({
     color: 0xbaf2ff,
@@ -2630,7 +4180,7 @@ export function buildScene(THREE, ctx) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
-  const dropGeo = tracker.geo(new THREE.SphereGeometry(0.028, 6, 6));
+  const dropGeo = tracker.geo(new THREE.SphereGeometry(0.020, 6, 6));
   for (let d = 0; d < 14; d++) {
     const dm = new THREE.Mesh(dropGeo, dropMat);
     dm.visible = false;
@@ -2638,61 +4188,65 @@ export function buildScene(THREE, ctx) {
     pourDrops.push({ mesh: dm, phase: d / 14 });
   }
 
-  // Glazed Porcelain Vase + Dynamic Growing 3D Arctic Bellflower Bouquet (tied with silver-blue satin ribbon!)
+  // Glazed Porcelain Vase + Lush First-Bloom 3D Arctic Bellflower Bouquet (hero centerpiece at bouquetScale = 0.78!)
   const porcelainMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xf4f9ff,
-    roughness: 0.12,
+    color: 0xf0f7fe,
+    roughness: 0.14,
     metalness: 0.04,
     clearcoat: 1.0,
     clearcoatRoughness: 0.06,
   }));
   const vasePts = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.11, 0.0),
-    new THREE.Vector2(0.16, 0.14),
-    new THREE.Vector2(0.13, 0.30),
-    new THREE.Vector2(0.085, 0.42),
-    new THREE.Vector2(0.115, 0.48),
+    new THREE.Vector2(0.12, 0.0),
+    new THREE.Vector2(0.18, 0.15),
+    new THREE.Vector2(0.14, 0.32),
+    new THREE.Vector2(0.092, 0.44),
+    new THREE.Vector2(0.125, 0.50),
   ];
-  const vase = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(vasePts, 16)), porcelainMat);
-  vase.position.set(0.12, 1.06, -0.02);
-  benchWorkGroup.add(vase);
+  const vase = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(vasePts, 20)), porcelainMat);
+  vase.position.set(0.12, 1.03, -0.02);
+  const vaseGoldRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.122, 0.008, 8, 22)), brassMat);
+  vaseGoldRim.rotation.x = Math.PI * 0.5;
+  vaseGoldRim.position.set(0.12, 1.525, -0.02);
+  benchWorkGroup.add(vase, vaseGoldRim);
 
-  // Bouquet group inside the porcelain vase (starts minimal at scale 0.25, blooms dynamically to 1.05 on interact!)
+  // Full lush Arctic Bellflower Bouquet inside the porcelain vase (starts visibly blooming at scale 0.78!)
   const bouquetGroup = new THREE.Group();
   bouquetGroup.position.set(0.12, 1.48, -0.02);
   const bouquetBellMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xf8fdff,
-    emissive: 0x9be7ff,
-    emissiveIntensity: 0.85,
-    roughness: 0.15,
+    color: 0xf6fbff,
+    emissive: 0x7fd4ff,
+    emissiveIntensity: 0.34,
+    roughness: 0.16,
     clearcoat: 1.0,
+    transparent: true,
+    opacity: 0.94,
     side: THREE.DoubleSide,
   }));
-  for (let s = 0; s < 5; s++) {
-    const a = (s / 5) * Math.PI * 2 + 0.2;
+  for (let s = 0; s < 6; s++) {
+    const a = (s / 6) * Math.PI * 2 + 0.2;
     const stemWrap = new THREE.Group();
     stemWrap.rotation.y = a;
-    stemWrap.rotation.x = 0.18 + (s % 2) * 0.08;
+    stemWrap.rotation.x = 0.16 + (s % 2) * 0.09;
     const lf = new THREE.Mesh(bfGeos.leafGeo, bfLeafMat);
-    lf.scale.setScalar(0.56);
+    lf.scale.setScalar(0.72);
     const st = new THREE.Mesh(bfGeos.stemGeo, bfStemMat);
-    st.scale.setScalar(0.62);
+    st.scale.setScalar(0.76);
     stemWrap.add(lf, st);
-    for (let b = 0; b < 3; b++) {
+    for (let b = 0; b < 5; b++) {
       const pt = bfGeos.bellAnchors[b + 1];
       const bl = new THREE.Mesh(bfGeos.bellGeo, bouquetBellMat);
-      bl.position.set(pt.x * 0.62, pt.y * 0.62, pt.z * 0.62);
-      bl.scale.setScalar(0.68);
+      bl.position.set(pt.x * 0.76, pt.y * 0.76, pt.z * 0.76);
+      bl.scale.setScalar(0.88 - b * 0.05);
       stemWrap.add(bl);
     }
     bouquetGroup.add(stemWrap);
   }
-  // Tied Silver-Blue Satin Ribbon Collar & Sculpted Looped Bow around the vase neck / bouquet stems
-  const ribbonCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.102, 0.024, 8, 18)), ribbonMat);
+  const ribbonCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.102, 0.022, 8, 18)), ribbonMat);
   ribbonCollar.rotation.x = Math.PI * 0.5;
   ribbonCollar.position.y = -0.05;
-  const bowLoopGeo = tracker.geo(new THREE.TorusGeometry(0.052, 0.018, 6, 16));
+  const bowLoopGeo = tracker.geo(new THREE.TorusGeometry(0.052, 0.016, 6, 16));
   const bowL = new THREE.Mesh(bowLoopGeo, ribbonMat);
   bowL.position.set(-0.068, -0.055, 0.115);
   bowL.scale.set(1.25, 0.72, 0.65);
@@ -2712,16 +4266,16 @@ export function buildScene(THREE, ctx) {
   }));
   const bouquetHalo = new THREE.Sprite(bouquetHaloMat);
   bouquetHalo.position.set(0, 0.36, 0);
-  bouquetHalo.scale.set(1.45, 1.45, 1);
+  bouquetHalo.scale.set(1.25, 1.25, 1);
   bouquetGroup.add(bouquetHalo);
 
-  bouquetGroup.scale.setScalar(0.26);
+  bouquetGroup.scale.setScalar(0.78);
   benchWorkGroup.add(bouquetGroup);
 
-  // Fresh cut unarranged bellflower sprigs lying beside vase on the linen
+  // Fresh cut unarranged bellflower sprigs lying beside vase on the lace linen
   for (let f = 0; f < 2; f++) {
     const cutStem = new THREE.Mesh(bfGeos.stemGeo, bfStemMat);
-    cutStem.position.set(-0.22 + f * 0.14, 1.09, -0.18 + f * 0.12);
+    cutStem.position.set(-0.22 + f * 0.14, 1.055, -0.18 + f * 0.12);
     cutStem.rotation.set(Math.PI * 0.46, 0.6 + f * 0.4, 0);
     cutStem.scale.setScalar(0.45);
     benchWorkGroup.add(cutStem);
@@ -2729,154 +4283,384 @@ export function buildScene(THREE, ctx) {
 
   group.add(benchWorkGroup);
 
-  // 2G. White-Painted Vine-Carved Garden Bench (x: 8.8, z: -2.0) + Cozy Conservatory Pendant Lamp
+  // 2G. Warm Ivory-Wood & Mist-Blue Cast-Iron Vine-Crest Conservatory Bench (x: 8.8, z: -2.0) + Frosted Lotus Pendant Lamps
   const vineBenchWrap = new THREE.Group();
   vineBenchWrap.position.set(8.8, 0, -2.0);
   vineBenchWrap.rotation.y = -0.12;
 
   const baseBench = H.createWoodenBench(tracker, { scale: 1.08 });
-  // Restyle bench slats to soft ivory-white conservatory enamel & vine-painted frame
-  const benchWhiteMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xf4f7fb,
-    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.22, 0.22) } : {}),
-    roughness: 0.44,
-    metalness: 0.14,
+  // Distinct two-tone aristocratic finish: warm ivory wood slats + mist-blue cast-iron scrollwork + champagne-gold bolts (zero white-on-white!)
+  const benchIvoryWoodMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xf2e7d6,
+    map: woodBase?.map || null,
+    ...(woodNorm ? { normalMap: woodNorm, normalScale: new THREE.Vector2(0.32, 0.32) } : {}),
+    roughness: 0.54,
+    metalness: 0.02,
+  }));
+  const benchMistIronMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x6c84a0,
+    ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.28, 0.28) } : {}),
+    roughness: 0.36,
+    metalness: 0.68,
   }));
   baseBench.traverse((ch) => {
-    if (ch.isMesh) ch.material = benchWhiteMat;
+    if (!ch.isMesh || !ch.material) return;
+    if (ch.material.metalness < 0.2) {
+      ch.material = benchIvoryWoodMat;
+    } else if (ch.material.color && ch.material.color.r < 0.35) {
+      ch.material = benchMistIronMat;
+    } else {
+      ch.material = brassMat;
+    }
   });
   vineBenchWrap.add(baseBench);
 
-  // Decorative white wrought-iron crest + curved ivy leaves & sculpted 3D white roses woven along bench backrest
-  const benchCrest = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.48, 0.032, 8, 18, Math.PI)), whiteIronMat);
-  benchCrest.position.set(0, 1.12, -0.34);
-  vineBenchWrap.add(benchCrest);
-  for (let v = 0; v < 14; v++) {
-    const t = v / 13;
-    const vx = -1.02 + t * 2.04;
-    const vy = 1.12 + Math.sin(t * Math.PI) * 0.22 + (rng() - 0.5) * 0.08;
+  // Decorative mist-blue wrought-iron upper crest arch + clean restrained rose/ivy swag strictly ABOVE backrest slats (zero slat/grass clipping!)
+  const benchCrest = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.48, 0.030, 8, 22, Math.PI)), benchMistIronMat);
+  benchCrest.position.set(0, 1.08, -0.37);
+  const benchCrestFinial = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.036, 10, 8)), brassMat);
+  benchCrestFinial.position.set(0, 1.56, -0.37);
+  vineBenchWrap.add(benchCrest, benchCrestFinial);
+  for (let v = 0; v < 7; v++) {
+    const u = 0.12 + (v / 6) * 0.76;
+    const ang = Math.PI * u;
+    const vx = Math.cos(ang) * 0.49;
+    const vy = 1.12 + Math.sin(ang) * 0.49;
     const lf = new THREE.Mesh(ivyLeafGeo, v % 2 === 0 ? ivyLeafMatA : ivyLeafMatB);
-    lf.position.set(vx, vy, -0.31);
-    lf.rotation.set(0.32, (v - 6.5) * 0.14, (v % 2 === 0 ? 0.35 : -0.35));
-    lf.scale.setScalar(0.95);
+    lf.position.set(vx, vy, -0.33);
+    lf.rotation.set(0.18, (u - 0.5) * 0.5, ang - Math.PI * 0.5);
+    lf.scale.setScalar(0.50);
     vineBenchWrap.add(lf);
-    if (v % 3 === 0) {
+    if (v % 2 === 1) {
       const fl = new THREE.Mesh(roseSculptedGeo, whiteRoseMat);
-      fl.position.set(vx, vy + 0.04, -0.24);
-      fl.rotation.x = Math.PI * 0.44;
-      fl.scale.setScalar(0.68);
+      fl.position.set(vx, vy + 0.02, -0.29);
+      fl.rotation.x = Math.PI * 0.42;
+      fl.scale.setScalar(0.56);
       vineBenchWrap.add(fl);
     }
   }
-  // Folded ice-blue shawl & porcelain teacup on bench corner
-  const shawl = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.52, 0.08, 0.36, 0.022), tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xbfdbfe,
-    ...(resolveNormalTex(null, 'tapestry', 2, 2) ? { normalMap: resolveNormalTex(null, 'tapestry', 2, 2), normalScale: new THREE.Vector2(0.32, 0.32) } : {}),
-    roughness: 0.85,
-  })));
-  shawl.position.set(0.64, 0.56, 0.0);
-  shawl.rotation.y = 0.18;
-  const cup = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.055, 0.042, 0.085, 10)), porcelainMat);
-  cup.position.set(-0.74, 0.57, 0.06);
-  vineBenchWrap.add(shawl, cup);
+
+  // Soft Draped Pleated Knitted Cashmere Throw Blanket wrapping smoothly over backrest, seat & front knee-roll (replaces rigid brick!)
+  const throwGeo = tracker.geo(new THREE.PlaneGeometry(0.58, 0.88, 24, 26));
+  {
+    const tp = throwGeo.attributes.position;
+    const drapePts = [
+      new THREE.Vector2(-0.32, 0.82),
+      new THREE.Vector2(-0.27, 0.64),
+      new THREE.Vector2(-0.21, 0.525),
+      new THREE.Vector2(-0.02, 0.518),
+      new THREE.Vector2(0.18, 0.516),
+      new THREE.Vector2(0.285, 0.502),
+      new THREE.Vector2(0.322, 0.41),
+      new THREE.Vector2(0.335, 0.25),
+    ];
+    const drapeCurve = new THREE.SplineCurve(drapePts);
+    for (let i = 0; i < tp.count; i++) {
+      const x = tp.getX(i); // -0.29..0.29
+      const y = tp.getY(i); // -0.44..0.44
+      const t = Math.max(0, Math.min(1, 0.5 - y / 0.88)); // 0 backrest top -> 1 front hang hem
+      const uNorm = (x + 0.29) / 0.58;
+      const cp = drapeCurve.getPoint(t);
+      // Soft knitted pleats & gentle organic hem drape
+      const pleatAmp = 0.011 + 0.014 * Math.pow(t, 1.4);
+      const pleat = Math.sin(uNorm * Math.PI * 7.0 + t * 1.4) * pleatAmp + Math.cos(uNorm * Math.PI * 13.0) * 0.004;
+      const edgeTaper = Math.sin(uNorm * Math.PI);
+      const nx = x * (0.96 + 0.08 * t) + Math.sin(t * Math.PI) * 0.022;
+      const ny = cp.y + (t > 0.72 ? Math.sin(uNorm * Math.PI * 7.0) * 0.010 * (t - 0.72) : Math.abs(pleat) * 0.55 * edgeTaper);
+      const nz = cp.x + pleat * (t > 0.68 ? 1.15 : 0.45);
+      tp.setXYZ(i, nx, ny, nz);
+    }
+    throwGeo.computeVertexNormals();
+  }
+  const throwTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0.0, '#a6c4e2');
+    g.addColorStop(0.5, '#b6d2ec');
+    g.addColorStop(1.0, '#9ebcdd');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    // Soft knit rib weave
+    ctx.strokeStyle = 'rgba(244, 249, 255, 0.24)';
+    ctx.lineWidth = 2;
+    for (let kx = 4; kx < 256; kx += 8) {
+      ctx.beginPath(); ctx.moveTo(kx, 0); ctx.lineTo(kx, 256); ctx.stroke();
+    }
+    // Elegant warm-cream & pale-gold border stripes near hem
+    ctx.fillStyle = 'rgba(246, 241, 230, 0.82)';
+    ctx.fillRect(0, 212, 256, 12);
+    ctx.fillStyle = 'rgba(218, 192, 128, 0.78)';
+    ctx.fillRect(0, 228, 256, 5);
+    ctx.fillStyle = 'rgba(246, 241, 230, 0.76)';
+    ctx.fillRect(0, 238, 256, 8);
+    const t = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
+    t.wrapS = THREE.ClampToEdgeWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    return t;
+  })();
+  const shawlMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: throwTex,
+    ...(resolveNormalTex(null, 'tapestry', 3, 3) ? { normalMap: resolveNormalTex(null, 'tapestry', 3, 3), normalScale: new THREE.Vector2(0.36, 0.36) } : {}),
+    roughness: 0.90,
+    metalness: 0.01,
+    side: THREE.DoubleSide,
+  }));
+  const shawl = new THREE.Mesh(throwGeo, shawlMat);
+  shawl.position.set(0.56, 0.0, 0.0);
+  shawl.castShadow = true;
+  // Grounded porcelain teacup & matching saucer seated squarely on seat slat (y = 0.502)
+  const saucer = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.088, 0.062, 0.014, 16)), porcelainMat);
+  saucer.position.set(-0.74, 0.506, 0.04);
+  const cup = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.052, 0.038, 0.078, 14)), porcelainMat);
+  cup.position.set(-0.74, 0.550, 0.04);
+  const cupRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.052, 0.005, 6, 16)), brassMat);
+  cupRim.rotation.x = Math.PI * 0.5;
+  cupRim.position.set(-0.74, 0.588, 0.04);
+  vineBenchWrap.add(shawl, saucer, cup, cupRim);
   group.add(vineBenchWrap);
 
-  // Warm European Conservatory Pendant Lamp suspended above the Vine Bench (Lathe Scalloped Brass Bell Shade!)
-  const pendantShadeGeo = createVictorianBellShadeGeo(THREE, tracker, 0.46, 0.36);
+  // Warm Frosted Snow-Porcelain Glass Lotus Pendant Lamps with Gilded Meridional Ribs & Sockets (fixed outward normals!)
+  const pendantShadeGeo = createVictorianBellShadeGeo(THREE, tracker, 0.38, 0.32);
+  const pendantRibCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.382, -0.004, 0),
+    new THREE.Vector3(0.358, 0.046, 0),
+    new THREE.Vector3(0.305, 0.110, 0),
+    new THREE.Vector3(0.229, 0.186, 0),
+    new THREE.Vector3(0.160, 0.250, 0),
+    new THREE.Vector3(0.086, 0.320, 0),
+  ]);
+  const pendantRibGeo = tracker.geo(new THREE.TubeGeometry(pendantRibCurve, 14, 0.0068, 6, false));
+  const pendantSocketGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.078, 0.00),
+    new THREE.Vector2(0.105, 0.02),
+    new THREE.Vector2(0.082, 0.065),
+    new THREE.Vector2(0.054, 0.11),
+    new THREE.Vector2(0.064, 0.14),
+    new THREE.Vector2(0.040, 0.18),
+  ], 18));
+  const pendantLowerRimGeo = tracker.geo(new THREE.TorusGeometry(0.376, 0.009, 8, 32));
+  pendantLowerRimGeo.rotateX(Math.PI * 0.5);
+
+  function addPendantShadeHardware(parent, scale = 1.0) {
+    const hw = new THREE.Group();
+    hw.position.y = 0.04;
+    hw.scale.setScalar(scale);
+    const sock = new THREE.Mesh(pendantSocketGeo, brassMat);
+    sock.position.y = 0.31;
+    hw.add(sock);
+    const rim = new THREE.Mesh(pendantLowerRimGeo, brassMat);
+    rim.position.y = 0.002;
+    hw.add(rim);
+    for (let r = 0; r < 8; r++) {
+      const rib = new THREE.Mesh(pendantRibGeo, brassMat);
+      rib.rotation.y = (r / 8) * Math.PI * 2;
+      hw.add(rib);
+    }
+    parent.add(hw);
+  }
+
+  // Right Pendant Lamp nudged slightly inward/forward (8.25, 5.25, -1.65) to clear rear hanging vine swag cleanly!
   const pendantGroup = new THREE.Group();
-  pendantGroup.position.set(8.8, 5.4, -1.9);
-  const pendantChain = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, 4.9, 6)), brassMat);
-  pendantChain.position.y = 2.45;
-  const pendantCage = new THREE.Mesh(pendantShadeGeo, brassMat);
+  pendantGroup.position.set(8.25, 5.25, -1.65);
+  const pendantRod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.028, 5.85, 10)), whiteIronMat);
+  pendantRod.position.y = 2.925;
+  const pendantAnchor = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.14, 0.09, 0.14, 16)), brassMat);
+  pendantAnchor.position.y = 5.80;
+  const pendantShadeMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xfbf5ea,
+    emissive: new THREE.Color(0xffd994),
+    emissiveIntensity: 0.22,
+    roughness: 0.28,
+    metalness: 0.02,
+    clearcoat: 0.86,
+    clearcoatRoughness: 0.18,
+    transparent: true,
+    opacity: 0.92,
+  }));
+  const pendantCage = new THREE.Mesh(pendantShadeGeo, pendantShadeMat);
   pendantCage.position.y = 0.04;
+  addPendantShadeHardware(pendantGroup, 1.0);
   const pendantGlobeMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfff8e1,
     emissive: new THREE.Color(0xffcf7a),
-    emissiveIntensity: 1.6,
-    roughness: 0.18,
+    emissiveIntensity: 0.72,
+    roughness: 0.20,
   }));
-  const pendantGlobe = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.28, 12, 10)), pendantGlobeMat);
-  pendantGlobe.position.y = -0.08;
+  const pendantGlobe = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.17, 16, 12)), pendantGlobeMat);
+  pendantGlobe.position.y = -0.02;
   const pendantHaloMat = tracker.mat(new THREE.SpriteMaterial({
     map: worldTex.glowDisc(),
     color: 0xffd280,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.14,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
   const pendantHalo = new THREE.Sprite(pendantHaloMat);
-  pendantHalo.position.y = -0.08;
-  pendantHalo.scale.set(2.8, 2.8, 1);
-  const pendantLight = new THREE.PointLight(0xffcf7a, 2.2, 13, 1.6);
+  pendantHalo.position.y = -0.02;
+  pendantHalo.scale.set(1.8, 1.8, 1);
+  const pendantLight = new THREE.PointLight(0xffcf7a, 0.85, 11, 1.7);
   pendantLight.position.set(0, -0.35, 0.25);
-  pendantGroup.add(pendantChain, pendantCage, pendantGlobe, pendantHalo, pendantLight);
+  pendantGroup.add(pendantRod, pendantAnchor, pendantCage, pendantGlobe, pendantHalo, pendantLight);
   group.add(pendantGroup);
 
-  // Companion Conservatory Pendant Lamp above the Left Workbench for visual & lighting symmetry
+  // Companion Left Frosted Snow-Porcelain Pendant Lamp above the Left Florist Stand
   const leftLampGroup = new THREE.Group();
   leftLampGroup.position.set(-8.6, 5.4, -2.1);
-  const leftChain = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, 4.9, 6)), brassMat);
-  leftChain.position.y = 2.45;
-  const leftShade = new THREE.Mesh(pendantShadeGeo, brassMat);
+  const leftRod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.028, 5.7, 10)), whiteIronMat);
+  leftRod.position.y = 2.85;
+  const leftAnchor = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.14, 0.09, 0.14, 16)), brassMat);
+  leftAnchor.position.y = 5.65;
+  const leftShadeMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xf4f9ff,
+    emissive: new THREE.Color(0xc8e8ff),
+    emissiveIntensity: 0.20,
+    roughness: 0.26,
+    metalness: 0.02,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.16,
+    transparent: true,
+    opacity: 0.92,
+  }));
+  const leftShade = new THREE.Mesh(pendantShadeGeo, leftShadeMat);
   leftShade.position.y = 0.04;
   leftShade.scale.setScalar(0.95);
+  addPendantShadeHardware(leftLampGroup, 0.95);
   const leftGlobeMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xf4fbff,
     emissive: new THREE.Color(0xbce8ff),
-    emissiveIntensity: 1.25,
-    roughness: 0.18,
+    emissiveIntensity: 0.62,
+    roughness: 0.20,
   }));
-  const leftGlobe = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.25, 12, 10)), leftGlobeMat);
-  leftGlobe.position.y = -0.06;
-  const leftLampLight = new THREE.PointLight(0xdbf2ff, 1.8, 12, 1.6);
+  const leftGlobe = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.16, 16, 12)), leftGlobeMat);
+  leftGlobe.position.y = -0.02;
+  const leftLampLight = new THREE.PointLight(0xdbf2ff, 0.72, 10, 1.7);
   leftLampLight.position.set(0, -0.3, 0.2);
-  leftLampGroup.add(leftChain, leftShade, leftGlobe, leftLampLight);
+  leftLampGroup.add(leftRod, leftAnchor, leftShade, leftGlobe, leftLampLight);
   group.add(leftLampGroup);
 
-  // 2H. Wrought-Iron Conservatory Lamps & Stone Garden Lanterns (using H helpers)
-  const lampL = H.createWroughtIronLamp(tracker, { height: 4.0, doubleHead: false, color: 0xffd584, withLight: true });
-  lampL.group.position.set(-13.2, 0, -2.9);
-  const lampR = H.createWroughtIronLamp(tracker, { height: 4.0, doubleHead: false, color: 0xffd584, withLight: true });
-  lampR.group.position.set(13.2, 0, -2.9);
+  // 2H. Flanking Snow-White European Doorway Lamps (recolored to snow-iron & cleanly anchored by side portals — zero headless floating lamp at hero left edge!)
+  const lampL = H.createWroughtIronLamp(tracker, { height: 3.85, doubleHead: false, color: 0xffe0a0, withLight: false });
+  lampL.group.position.set(-14.8, 0, -1.75);
+  const lampR = H.createWroughtIronLamp(tracker, { height: 3.85, doubleHead: false, color: 0xffe0a0, withLight: false });
+  lampR.group.position.set(14.8, 0, -1.75);
+  [lampL.group, lampR.group].forEach((lg) => {
+    lg.traverse((ch) => {
+      if (ch.isMesh && ch.material && ch.material.color && ch.material.color.r < 0.2 && ch.material.color.b < 0.3) {
+        ch.material = whiteIronMat;
+      }
+    });
+  });
   group.add(lampL.group, lampR.group);
   updatables.push(lampL, lampR);
 
-  const stoneLanternL = H.createStoneLantern(tracker, { height: 1.55, color: 0xbae6fd, withLight: false });
-  stoneLanternL.group.position.set(-5.8, 1.35, -9.2);
-  const stoneLanternR = H.createStoneLantern(tracker, { height: 1.55, color: 0xbae6fd, withLight: false });
-  stoneLanternR.group.position.set(5.8, 1.35, -9.2);
-  group.add(stoneLanternL.group, stoneLanternR.group);
-  updatables.push(stoneLanternL, stoneLanternR);
+  // European Carved Snow-Porcelain Crystal Garden Bollard Lamps (replaces jarring Japanese temple stone lanterns at ±5.8, 1.35, -9.2!)
+  const crystalBollards = [];
+  function buildVictorianCrystalBollardLamp(bx, by, bz) {
+    const bg = new THREE.Group();
+    bg.position.set(bx, by, bz);
 
-  // 2I. Victorian Brass Botanical Hygrometer & Thermometer Pedestal Stand (x = -2.45, z = -2.65)
-  const gaugeStand = new THREE.Group();
-  gaugeStand.position.set(-2.45, 0, -2.65);
-  const gFoot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.14, 0.24, 0.14, 12)), brassMat);
-  gFoot.position.y = 0.07;
-  const gPole = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.044, 1.48, 8)), brassMat);
-  gPole.position.y = 0.82;
-  const gCase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.19, 0.19, 0.08, 18)), brassMat);
-  gCase.rotation.x = Math.PI * 0.5;
-  gCase.position.set(0, 1.62, 0);
-  const gFace = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.155, 18)), tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xfffdf6, emissive: 0xbae6fd, emissiveIntensity: 0.35, roughness: 0.22,
-  })));
-  gFace.position.set(0, 1.62, 0.045);
-  const gNeedle = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.014, 0.12, 0.01)), tracker.mat(new THREE.MeshBasicMaterial({ color: 0x1d4ed8 })));
-  gNeedle.position.set(0, 1.62, 0.052);
-  gaugeStand.add(gFoot, gPole, gCase, gFace, gNeedle);
-  group.add(gaugeStand);
+    // Octagonal beveled snow-marble base + fluted turned porcelain bollard column + gilded collar rings
+    const baseProfile = [
+      new THREE.Vector2(0.002, 0.0),
+      new THREE.Vector2(0.28, 0.0),
+      new THREE.Vector2(0.27, 0.08),
+      new THREE.Vector2(0.21, 0.14),
+      new THREE.Vector2(0.16, 0.22),
+      new THREE.Vector2(0.14, 0.62),
+      new THREE.Vector2(0.17, 0.70),
+      new THREE.Vector2(0.22, 0.78),
+      new THREE.Vector2(0.20, 0.84),
+    ];
+    const shaft = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(baseProfile, 8)), carvedCopingMat);
+    shaft.castShadow = true;
+    shaft.receiveShadow = true;
+    bg.add(shaft);
 
-  // 2J. 48 Ambient Luminous Conservatory Dew-Dust Motes Dancing Inside the Volumetric Sunbeams
-  const dustCount = 48;
+    [
+      { y: 0.14, r: 0.215 },
+      { y: 0.78, r: 0.222 },
+    ].forEach((rg) => {
+      const collar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(rg.r, 0.014, 6, 16)), brassMat);
+      collar.rotation.x = Math.PI * 0.5;
+      collar.position.y = rg.y;
+      bg.add(collar);
+    });
+
+    // Hexagonal Victorian white-iron open lantern cage with 6 slender corner ribs
+    const cageFloor = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.18, 0.20, 0.05, 6)), whiteIronMat);
+    cageFloor.position.y = 0.86;
+    bg.add(cageFloor);
+    const ribGeo = tracker.geo(new THREE.CylinderGeometry(0.009, 0.009, 0.42, 6));
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const rib = new THREE.Mesh(ribGeo, whiteIronMat);
+      rib.position.set(Math.cos(a) * 0.165, 1.08, Math.sin(a) * 0.165);
+      bg.add(rib);
+    }
+
+    // Faceted ice-crystal lantern core (soft controlled crystal radiance, zero blown-out blob)
+    const coreMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0xe6f7ff,
+      emissive: new THREE.Color(0x88d4fc),
+      emissiveIntensity: 0.42,
+      roughness: 0.10,
+      metalness: 0.06,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.84,
+    }));
+    const crystalCore = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.115, 0)), coreMat);
+    crystalCore.scale.set(0.85, 1.55, 0.85);
+    crystalCore.position.y = 1.08;
+    const glassShade = new THREE.Mesh(
+      tracker.geo(new THREE.CylinderGeometry(0.168, 0.148, 0.38, 6)),
+      tracker.mat(new THREE.MeshPhysicalMaterial({
+        color: 0xeaf7ff,
+        roughness: 0.08,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.32,
+        depthWrite: false,
+      }))
+    );
+    glassShade.position.y = 1.08;
+    bg.add(crystalCore, glassShade);
+
+    // Ornate European domed cupola cap & gilded spire finial (100% Victorian, zero pagoda eaves!)
+    const domeCap = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry([
+      new THREE.Vector2(0.21, 0.0),
+      new THREE.Vector2(0.19, 0.05),
+      new THREE.Vector2(0.14, 0.12),
+      new THREE.Vector2(0.06, 0.19),
+      new THREE.Vector2(0.028, 0.26),
+      new THREE.Vector2(0.042, 0.30),
+      new THREE.Vector2(0.004, 0.38),
+    ], 12)), whiteIronMat);
+    domeCap.position.y = 1.28;
+    const capGoldRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.195, 0.012, 6, 18)), brassMat);
+    capGoldRing.rotation.x = Math.PI * 0.5;
+    capGoldRing.position.y = 1.29;
+    bg.add(domeCap, capGoldRing);
+
+    group.add(bg);
+    crystalBollards.push({ coreMat, crystalCore, phase: bx * 0.4 });
+  }
+  buildVictorianCrystalBollardLamp(-5.8, 1.40, -9.2);
+  buildVictorianCrystalBollardLamp(5.8, 1.40, -9.2);
+
+  // 2J. 44 Fine Crystalline Dew-Dust Motes Dancing Inside the Volumetric Sunbeams (refined delicate size!)
+  const dustCount = 44;
   const dustMotes = [];
   for (let i = 0; i < dustCount; i++) {
     const dMat = tracker.mat(new THREE.SpriteMaterial({
       map: mistBaseTex,
       color: i % 3 === 0 ? 0xe0f8ff : 0xfff8e6,
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.22,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
@@ -2885,7 +4669,7 @@ export function buildScene(THREE, ctx) {
     const by = 1.2 + rng() * 6.8;
     const bz = -8.5 + rng() * 9.5;
     dsp.position.set(bx, by, bz);
-    const dsc = 0.14 + rng() * 0.18;
+    const dsc = 0.055 + rng() * 0.065;
     dsp.scale.set(dsc, dsc, 1);
     dsp.renderOrder = 4;
     group.add(dsp);
@@ -3158,17 +4942,17 @@ export function buildScene(THREE, ctx) {
     bellflowerStarSea: false,
     waveActive: false,
     waveTime: 0,
-    waveOriginX: -3.6,
-    waveOriginZ: -1.4,
+    waveOriginX: -4.45,
+    waveOriginZ: -1.65,
     // ② Greenhouse Mist Rainbow Curtain (0 = off, 1 = soft misty bow, 2 = full vibrant double bow)
     rainbowMode: 0,
     rainbowOpacity: 0,
     valveAngle: 0,
     valveSpinVel: 0,
-    // ③ Florist Bouquet Arrangement
+    // ③ Florist Bouquet Arrangement (starts lush & blooming at 0.78!)
     bouquetStage: 0,
-    bouquetTargetScale: 0.26,
-    bouquetScale: 0.26,
+    bouquetTargetScale: 0.78,
+    bouquetScale: 0.78,
     wateringTimer: 0,
     // ④ Vine Bench Cozy Rain Listening
     benchRainMode: false,
@@ -3180,21 +4964,22 @@ export function buildScene(THREE, ctx) {
   };
 
   function addHotspotMarker(x, z, color) {
-    const mk = H.createFloorMarker(tracker, { color, radius: 0.76, isPortal: false });
+    const mk = H.createFloorMarker(tracker, { color, radius: 0.68, isPortal: false, opacity: 0.16 });
     mk.group.position.set(x, 0, z);
     group.add(mk.group);
     allMarkers.push(mk);
   }
 
-  addHotspotMarker(-3.6, -1.4, 0xbae6fd);
-  addHotspotMarker(0.4, -1.2, 0xfde68a);
+  // Offset bellflower marker cleanly left of Aino's watering can sightline; align valve marker with relocated bronze steam valve assembly!
+  addHotspotMarker(-4.45, -1.65, 0xbae6fd);
+  addHotspotMarker(1.95, -0.95, 0xfde68a);
   addHotspotMarker(-8.6, -0.9, 0xa5f3fc);
   addHotspotMarker(8.8, -0.9, 0xfef08a);
   addHotspotMarker(4.8, -1.6, 0xe0f2fe);
 
   const bouquetNotes = [
     '你剪去多余叶梗，用银蓝丝带系好一束凝着薄霜的北极铃兰——清冽花香拂散了所有疲惫。',
-    '你轻倾黄铜洒水壶为瓷瓶续上冰露，新绽的铃兰花铃轻轻晃动，像是想送给远方的姐姐们。',
+    '你轻倾紫铜洒水壶为瓷瓶续上冰露，新绽的铃兰花铃轻轻晃动，像是想送给远方的姐姐们。',
     '你整理好瓶中晶莹的铃兰花束，在花签上悄悄写下：「愿今年冬天也能在温室里悠闲晒太阳」。',
   ];
 
@@ -3203,15 +4988,15 @@ export function buildScene(THREE, ctx) {
       id: 'bellflower_bloom',
       label: '唤醒北极铃兰·霜萤齐放',
       prompt: '按 [E] 释放冰系微魔力·唤醒北极铃兰星海',
-      x: -3.6,
-      z: -1.4,
-      radius: 2.3,
+      x: -4.45,
+      z: -1.65,
+      radius: 2.35,
       onInteract(actCtx) {
         fxState.bellflowerStarSea = true;
         fxState.waveActive = true;
         fxState.waveTime = 0;
-        fxState.waveOriginX = actCtx.playerPos ? actCtx.playerPos.x : -3.6;
-        fxState.waveOriginZ = actCtx.playerPos ? actCtx.playerPos.z : -1.4;
+        fxState.waveOriginX = actCtx.playerPos ? actCtx.playerPos.x : -4.45;
+        fxState.waveOriginZ = actCtx.playerPos ? actCtx.playerPos.z : -1.65;
         pulseRingMesh.position.set(fxState.waveOriginX, 0.62, Math.min(-2.8, fxState.waveOriginZ - 1.5));
 
         // Launch 72 healing frost-firefly spores staggered by radial distance from player!
@@ -3231,10 +5016,10 @@ export function buildScene(THREE, ctx) {
     },
     {
       id: 'mist_rainbow_valve',
-      label: '旋转喷泉喷雾阀门·凝聚彩虹幕',
-      prompt: '按 [E] 旋转黄铜喷雾阀门·唤出温室悬浮彩虹',
-      x: 0.4,
-      z: -1.2,
+      label: '旋转喷泉蒸汽阀门·凝聚彩虹幕',
+      prompt: '按 [E] 旋转复古青铜蒸汽阀组·唤出温室悬浮彩虹',
+      x: 1.95,
+      z: -0.95,
       radius: 2.3,
       onInteract(actCtx) {
         fxState.rainbowMode = (fxState.rainbowMode + 1) % 3;
@@ -3244,26 +5029,26 @@ export function buildScene(THREE, ctx) {
         if (fxState.rainbowMode === 1) {
           scheduleSfx(() => actCtx.playSfx('chime'), 140);
           actCtx.triggerAtmospherePulse({ color: 0xe0f8ff, intensity: 4.8, x: 0, y: 4.5, z: -3.2 });
-          actCtx.notify('✦ 黄铜阀门轻转，细密水雾腾空散开——玻璃穹顶下缓缓浮现出一道晶莹的 3D 悬浮小彩虹！', 4400);
+          actCtx.notify('✦ 复古青铜蒸汽阀轻转，细密水雾腾空散开——玻璃穹顶下缓缓浮现出一道晶莹的 3D 悬浮小彩虹！', 4400);
         } else if (fxState.rainbowMode === 2) {
           scheduleSfx(() => actCtx.playSfx('crystal'), 120);
           actCtx.triggerAtmospherePulse({ color: 0xfef3c7, intensity: 5.8, x: 0, y: 5.2, z: -3.2 });
           actCtx.notify('✦ 喷雾调至全盛虹彩档——双重七彩弧形虹幕横跨温室穹顶，万千水雾折出璀璨星芒！', 4400);
         } else {
-          actCtx.notify('你轻轻关小了黄铜喷雾阀门，水雾渐散，悬浮彩虹在微光中温柔隐去。', 3400);
+          actCtx.notify('你轻轻关小了青铜蒸汽阀门，水雾渐散，悬浮彩虹在微光中温柔隐去。', 3400);
         }
       },
     },
     {
       id: 'florist_bouquet',
       label: '在园艺工作台插一束铃兰花束',
-      prompt: '按 [E] 在园艺工作台亲手插一束铃兰花束',
+      prompt: '按 [E] 在雪瓷花艺台亲手插一束铃兰花束',
       x: -8.6,
       z: -0.9,
       radius: 2.25,
       onInteract(actCtx) {
         fxState.bouquetStage = (fxState.bouquetStage % 3) + 1;
-        fxState.bouquetTargetScale = 0.72 + fxState.bouquetStage * 0.14;
+        fxState.bouquetTargetScale = 0.84 + fxState.bouquetStage * 0.10;
         fxState.wateringTimer = 2.6;
         actCtx.playSfx('paper');
         scheduleSfx(() => actCtx.playSfx('water'), 180);
@@ -3331,6 +5116,11 @@ export function buildScene(THREE, ctx) {
     const windS = env.windStrength ?? 0.25;
     const flash = env.lightningFlash ?? 0.0;
 
+    // 0. Keep Sylvia's feathered dual-layer boot contact shadow locked cleanly beneath her feet!
+    if (typeof env.playerX === 'number' && typeof env.playerZ === 'number') {
+      playerShadowGroup.position.set(env.playerX, 0, env.playerZ);
+    }
+
     // 1. Update portal & interactable floor markers + helper instances
     for (let i = 0; i < allMarkers.length; i++) allMarkers[i].update(elapsed);
     for (let i = 0; i < updatables.length; i++) updatables[i].update(elapsed, env);
@@ -3360,64 +5150,61 @@ export function buildScene(THREE, ctx) {
       gm.uniforms.uRainbowGlow.value = fxState.rainbowOpacity;
     });
 
-    // 4. Update 4 dome volumetric god-ray shafts across Dawn / Dusk / Night
-    const shaftCol = duskF > 0.45 ? 0xffc694 : nightF > 0.5 ? 0x93c5fd : 0xeef8ff;
-    const shaftOp = (0.11 + sunF * 0.11 + duskF * 0.12 + nightF * 0.07 + flash * 0.22) * (1 - fogD * 0.28);
+    // 4. Update 4 soft diagonal morning Tyndall shafts (opacity cut ~58% to preserve crisp ironwork & zero white blowout!)
+    const shaftCol = duskF > 0.45 ? 0xffc690 : nightF > 0.5 ? 0x8ab8f5 : 0xeaf4ff;
+    const shaftOp = (0.036 + sunF * 0.044 + duskF * 0.050 + nightF * 0.030 + flash * 0.085) * (1 - fogD * 0.25);
     for (let i = 0; i < domeShafts.length; i++) {
       domeShafts[i].setState(shaftCol, shaftOp, elapsed + i * 0.8);
     }
 
     // Door glass subtle mood reactivity
-    leftDoor.doorGlassMat.emissiveIntensity = 0.26 + nightF * 0.45 + flash * 0.6;
-    rightDoor.doorGlassMat.emissiveIntensity = 0.22 + sunF * 0.18 + duskF * 0.25 + nightF * 0.28;
+    leftDoor.doorGlassMat.emissiveIntensity = 0.18 + nightF * 0.42 + flash * 0.45;
+    rightDoor.doorGlassMat.emissiveIntensity = 0.16 + sunF * 0.12 + duskF * 0.20 + nightF * 0.26;
 
     // 5. Innovation ①: Arctic Bellflower Radial Resonance Wave & 72 Rising Frost Spores
     if (fxState.waveActive) {
       fxState.waveTime += dt;
-      const waveDist = fxState.waveTime * 7.2; // meters expanded
+      const waveDist = fxState.waveTime * 7.2;
       const normRad = Math.min(1.25, waveDist / 17.0);
       pulseRingMat.uniforms.uRadius.value = normRad;
-      pulseRingMat.uniforms.uAlpha.value = Math.max(0, 1.0 - fxState.waveTime / 2.8) * 0.72;
+      pulseRingMat.uniforms.uAlpha.value = Math.max(0, 1.0 - fxState.waveTime / 2.8) * 0.65;
       if (fxState.waveTime > 3.2) {
         fxState.waveActive = false;
         pulseRingMat.uniforms.uAlpha.value = 0;
       }
     }
 
-    const baseBellGlow = (fxState.bellflowerStarSea ? 1.15 : 0.34) + nightF * 0.58 + duskF * 0.22;
-    const lotusPulse = 0.90 + 0.10 * Math.sin(elapsed * 2.1);
-    snowLotusPetalMat.emissiveIntensity = (0.20 + nightF * 0.42 + duskF * 0.14 + (fxState.bellflowerStarSea ? 0.55 : 0)) * lotusPulse;
-    snowLotusCoreMat.emissiveIntensity = (0.38 + nightF * 0.58 + (fxState.bellflowerStarSea ? 0.72 : 0)) * lotusPulse;
+    const baseBellGlow = (fxState.bellflowerStarSea ? 0.92 : 0.22) + nightF * 0.46 + duskF * 0.16;
+    const lotusPulse = 0.92 + 0.08 * Math.sin(elapsed * 2.1);
+    snowLotusPetalMat.emissiveIntensity = (0.14 + nightF * 0.34 + duskF * 0.12 + (fxState.bellflowerStarSea ? 0.45 : 0)) * lotusPulse;
+    snowLotusCoreMat.emissiveIntensity = (0.26 + nightF * 0.48 + (fxState.bellflowerStarSea ? 0.58 : 0)) * lotusPulse;
     for (let i = 0; i < bellflowerClusters.length; i++) {
       const bf = bellflowerClusters[i];
       if (fxState.waveActive) {
         const d = Math.hypot(bf.x - fxState.waveOriginX, bf.z - fxState.waveOriginZ);
         const frontDist = Math.abs(d - fxState.waveTime * 7.2);
         if (frontDist < 1.35) {
-          bf.glowBoost = Math.max(bf.glowBoost, (1.0 - frontDist / 1.35) * 2.15);
-          bf.swayImpulse = Math.max(bf.swayImpulse, (1.0 - frontDist / 1.35) * 0.26);
+          bf.glowBoost = Math.max(bf.glowBoost, (1.0 - frontDist / 1.35) * 1.85);
+          bf.swayImpulse = Math.max(bf.swayImpulse, (1.0 - frontDist / 1.35) * 0.24);
         }
       }
       bf.glowBoost = Math.max(0, bf.glowBoost - dt * 0.55);
       bf.swayImpulse = Math.max(0, bf.swayImpulse - dt * 0.42);
 
-      const shimmer = 0.88 + 0.12 * Math.sin(elapsed * 2.6 + bf.phase);
-      const totalEmissive = (baseBellGlow + bf.glowBoost) * shimmer;
-      bf.bellMat.emissiveIntensity = totalEmissive;
+      const shimmer = 0.90 + 0.10 * Math.sin(elapsed * 2.6 + bf.phase);
+      bf.bellMat.emissiveIntensity = (baseBellGlow + bf.glowBoost) * shimmer;
 
-      // Halo glows brightly when star-sea is awakened or at night
-      const haloOp = Math.min(0.82, (fxState.bellflowerStarSea ? 0.28 : 0.06) + nightF * 0.16 + bf.glowBoost * 0.34);
+      const haloOp = Math.min(0.68, (fxState.bellflowerStarSea ? 0.22 : 0.03) + nightF * 0.14 + bf.glowBoost * 0.30);
       bf.haloMat.opacity = haloOp * shimmer;
-      const hSc = 1.05 + bf.glowBoost * 0.38;
+      const hSc = 0.88 + bf.glowBoost * 0.34;
       bf.halo.scale.set(hSc, hSc, 1);
 
-      // Gentle breeze + resonance bobbing sway + harmonic flower-stem chime tremble!
-      const swayAmt = 0.025 + windS * 0.035 + bf.swayImpulse;
+      const swayAmt = 0.022 + windS * 0.032 + bf.swayImpulse;
       bf.stemPivot.rotation.z = Math.sin(elapsed * (1.8 + bf.swayImpulse * 6.0) + bf.phase) * swayAmt;
       bf.stemPivot.rotation.x = Math.cos(elapsed * 1.4 + bf.phase) * swayAmt * 0.65;
       if (bf.swayImpulse > 0.01) {
         for (let s = 0; s < bf.subStems.length; s++) {
-          bf.subStems[s].rotation.z = Math.sin(elapsed * 10.5 + s * 1.9 + bf.phase) * bf.swayImpulse * 0.9;
+          bf.subStems[s].rotation.z = Math.sin(elapsed * 10.5 + s * 1.9 + bf.phase) * bf.swayImpulse * 0.85;
         }
       }
     }
@@ -3434,7 +5221,6 @@ export function buildScene(THREE, ctx) {
       sp.age += dt;
       const t = sp.age / sp.maxAge;
       if (t >= 1.0) {
-        // If Star-Sea mode is awakened, gently recycle 1/3 of spores as subtle ambient conservatory fireflies!
         if (fxState.bellflowerStarSea && i % 3 === 0) {
           sp.age = 0;
           sp.delay = rng() * 2.5;
@@ -3452,12 +5238,12 @@ export function buildScene(THREE, ctx) {
       sp.sp.position.set(nx, Math.min(10.8, ny), nz);
       const envFade = Math.sin(t * Math.PI);
       const twinkle = 0.72 + 0.28 * Math.sin(elapsed * 5.2 + sp.phase);
-      sp.mat.opacity = envFade * twinkle * 0.92;
+      sp.mat.opacity = envFade * twinkle * 0.88;
       const sc = sp.size * (0.75 + 0.45 * envFade);
       sp.sp.scale.set(sc, sc, 1);
     }
 
-    // 6. Innovation ②: Brass Valve Spin, Central Fountain Mist Surge & Floating 3D Arched Rainbow Curtain
+    // 6. Innovation ②: Antique-Bronze Valve Spin, Transparent Water Curtain Shader, Foam Rings, Soft Droplets & Floating 3D Rainbow
     if (Math.abs(fxState.valveSpinVel) > 0.02) {
       fxState.valveAngle += fxState.valveSpinVel * dt;
       fxState.valveSpinVel *= Math.exp(-dt * 2.6);
@@ -3470,10 +5256,10 @@ export function buildScene(THREE, ctx) {
     if (rainbowGroup.visible) {
       rainbowMat.uniforms.uTime.value = elapsed;
       rainbowMat.uniforms.uOpacity.value = fxState.rainbowOpacity;
-      rainbowMat.uniforms.uIntensity.value = fxState.rainbowMode === 2 ? 1.28 : 1.02;
+      rainbowMat.uniforms.uIntensity.value = fxState.rainbowMode === 2 ? 1.24 : 1.00;
       rainbowSecondaryMat.uniforms.uTime.value = elapsed * 0.85;
       rainbowSecondaryMat.uniforms.uOpacity.value = Math.max(0, fxState.rainbowOpacity - 0.15) * (fxState.rainbowMode === 2 ? 1.0 : 0.55);
-      rainbowLight.intensity = fxState.rainbowOpacity * (fxState.rainbowMode === 2 ? 3.2 : 1.9);
+      rainbowLight.intensity = fxState.rainbowOpacity * (fxState.rainbowMode === 2 ? 2.4 : 1.5);
 
       for (let i = 0; i < rainbowMotes.length; i++) {
         const m = rainbowMotes[i];
@@ -3483,80 +5269,121 @@ export function buildScene(THREE, ctx) {
       }
     }
 
-    // Update fountain pool caustics, water veils & 90 billowing mist particles
+    // Update fountain pool caustics, transparent streaming water veils, airy crown jet, churning foam rings & fine droplets
     poolMat.uniforms.uTime.value = elapsed;
     poolMat.uniforms.uMistBoost.value = fxState.rainbowOpacity;
-    fountainLight.intensity = 1.8 + nightF * 1.3 + fxState.rainbowOpacity * 1.4 + 0.22 * Math.sin(elapsed * 4.2);
-    for (let i = 0; i < waterVeils.length; i++) {
-      waterVeils[i].rotation.y = elapsed * (0.45 + i * 0.12);
-    }
+    waterVeilShaderMat.uniforms.uTime.value = elapsed;
+    waterVeilShaderMat.uniforms.uMistBoost.value = fxState.rainbowOpacity;
+    crownJetMat.uniforms.uTime.value = elapsed;
+    crownJetMat.uniforms.uMistBoost.value = fxState.rainbowOpacity;
+    foamRingMat.uniforms.uTime.value = elapsed;
+    fountainLight.intensity = 0.45 + nightF * 0.90 + fxState.rainbowOpacity * 0.80 + 0.08 * Math.sin(elapsed * 3.8);
 
-    const mistSurge = 1.0 + fxState.rainbowOpacity * 1.35;
+    const mistSurge = 1.0 + fxState.rainbowOpacity * 1.15;
     for (let i = 0; i < mistSprites.length; i++) {
       const m = mistSprites[i];
-      m.life += dt * m.speed * (0.85 + fxState.rainbowOpacity * 0.65);
+      m.life += dt * m.speed * (0.85 + fxState.rainbowOpacity * 0.45);
       if (m.life >= 1.0) m.life -= 1.0;
       const t = m.life;
-      const spread = (0.28 + Math.pow(t, 0.82) * 2.55 * mistSurge) * m.radSpd;
-      const mx = Math.cos(m.ang + elapsed * 0.25) * spread;
-      const mz = -3.2 + Math.sin(m.ang + elapsed * 0.25) * spread * 0.72;
-      const my = 3.22 + t * (2.65 + fxState.rainbowOpacity * 2.15) - Math.pow(t, 2.2) * 0.95;
-      m.sp.position.set(mx, my, mz);
-      const fade = Math.sin(t * Math.PI);
-      m.mat.opacity = fade * (0.22 + fxState.rainbowOpacity * 0.28);
-      const sc = m.baseScale * (0.55 + t * 1.45) * (1.0 + fxState.rainbowOpacity * 0.35);
-      m.sp.scale.set(sc, sc, 1);
+      if (m.kind === 'crown') {
+        // Sparkling crystal droplets leaping UP from the lotus-bud crown nozzle and arcing into top bowl!
+        const spread = 0.03 + t * 0.44 * m.radSpd;
+        const mx = Math.cos(m.ang + elapsed * 0.25) * spread;
+        const mz = -3.2 + Math.sin(m.ang + elapsed * 0.25) * spread;
+        const my = 3.48 + Math.sin(t * Math.PI) * (0.36 + fxState.rainbowOpacity * 0.14) - t * t * 0.48;
+        m.sp.position.set(mx, my, mz);
+        const fade = Math.sin(t * Math.PI);
+        m.mat.opacity = fade * (0.34 + fxState.rainbowOpacity * 0.16);
+        const sc = m.baseScale * (0.75 + 0.50 * fade);
+        m.sp.scale.set(sc, sc * 1.35, 1);
+      } else if (m.kind === 'droplet') {
+        // Delicate arcing crystal water droplets leaping from bowl rims down into lower basins
+        const tierR = m.tierIdx === 0 ? 0.50 : m.tierIdx === 1 ? 0.86 : 1.26;
+        const startY = m.tierIdx === 0 ? 3.00 : m.tierIdx === 1 ? 2.24 : 1.38;
+        const dropSpan = m.tierIdx === 0 ? 0.78 : m.tierIdx === 1 ? 0.92 : 0.84;
+        const spread = tierR + t * 0.42 * m.radSpd;
+        const mx = Math.cos(m.ang + elapsed * 0.16) * spread;
+        const mz = -3.2 + Math.sin(m.ang + elapsed * 0.16) * spread;
+        const my = startY + Math.sin(t * Math.PI) * 0.18 - t * t * dropSpan;
+        m.sp.position.set(mx, my, mz);
+        const fade = Math.sin(t * Math.PI);
+        m.mat.opacity = fade * (0.28 + fxState.rainbowOpacity * 0.16);
+        const sc = m.baseScale * (0.75 + 0.45 * fade);
+        m.sp.scale.set(sc, sc * 1.25, 1);
+      } else {
+        // Fine aerated white splash mist rising softly right where falling curtains hit lower pool
+        const landR = m.tierIdx === 0 ? 0.62 : m.tierIdx === 1 ? 1.02 : 1.48;
+        const landY = m.tierIdx === 0 ? 2.22 : m.tierIdx === 1 ? 1.34 : 0.56;
+        const spread = landR + Math.pow(t, 0.78) * 0.42 * mistSurge * m.radSpd;
+        const mx = Math.cos(m.ang + elapsed * 0.22) * spread;
+        const mz = -3.2 + Math.sin(m.ang + elapsed * 0.22) * spread;
+        const my = landY + Math.sin(t * Math.PI * 0.85) * (0.48 + fxState.rainbowOpacity * 0.55);
+        m.sp.position.set(mx, my, mz);
+        const fade = Math.sin(t * Math.PI);
+        m.mat.opacity = fade * (0.12 + fxState.rainbowOpacity * 0.14);
+        const sc = m.baseScale * (0.62 + t * 1.10) * (1.0 + fxState.rainbowOpacity * 0.24);
+        m.sp.scale.set(sc, sc, 1);
+      }
     }
 
-    // 7. Micro-Interaction ③: Florist Workbench Watering Can Pour & Growing Bellflower Bouquet
+    // 7. Micro-Interaction ③: Florist Stand Lush Bellflower Bouquet & Shimmering Ice-Dew Mist
     fxState.bouquetScale += (fxState.bouquetTargetScale - fxState.bouquetScale) * (1 - Math.exp(-dt * 3.4));
     bouquetGroup.scale.setScalar(fxState.bouquetScale);
     bouquetGroup.rotation.y = Math.sin(elapsed * 0.8) * 0.06;
-    bouquetHaloMat.opacity = Math.max(0, (fxState.bouquetScale - 0.3) * 0.55) * (0.85 + 0.15 * Math.sin(elapsed * 3.0));
+    bouquetHaloMat.opacity = Math.max(0, (fxState.bouquetScale - 0.72) * 0.48) * (0.85 + 0.15 * Math.sin(elapsed * 3.0));
 
     if (fxState.wateringTimer > 0) {
       fxState.wateringTimer = Math.max(0, fxState.wateringTimer - dt);
       const p = Math.sin(Math.min(1, fxState.wateringTimer / 2.6) * Math.PI);
-      wateringCanPivot.position.y = 1.06 + p * 0.52;
-      wateringCanPivot.position.x = 0.76 - p * 0.14;
-      wateringCanPivot.rotation.z = p * 0.48;
-      dropMat.opacity = p * 0.88;
+      carafeGroup.position.y = 1.03 + p * 0.36;
+      carafeGroup.position.x = 0.72 - p * 0.26;
+      carafeGroup.rotation.z = p * 0.42;
+      dropMat.opacity = p * 0.82;
       for (let d = 0; d < pourDrops.length; d++) {
         const dr = pourDrops[d];
         const ft = (elapsed * 2.1 + dr.phase) % 1.0;
+        const da = dr.phase * Math.PI * 2 + elapsed * 1.6;
         dr.mesh.visible = p > 0.15;
         dr.mesh.position.set(
-          0.10 + ft * 0.025 + Math.sin(ft * 6.0 + d) * 0.018,
-          1.70 - ft * 0.28,
-          0.02 - ft * 0.04 + Math.cos(ft * 5.0 + d) * 0.015
+          0.12 + Math.cos(da) * (0.14 + ft * 0.10),
+          1.56 + ft * 0.36,
+          -0.02 + Math.sin(da) * (0.14 + ft * 0.10)
         );
       }
     } else {
-      wateringCanPivot.position.set(0.76, 1.06, 0.06);
-      wateringCanPivot.rotation.z = 0;
+      carafeGroup.position.set(0.72, 1.03, 0.04);
+      carafeGroup.rotation.z = 0;
       dropMat.opacity = 0;
       for (let d = 0; d < pourDrops.length; d++) pourDrops[d].mesh.visible = false;
     }
 
-    // 8. Micro-Interaction ④: Warm Conservatory Pendant Lamp & Left Workbench Lamp
-    const warmLv = 0.45 + duskF * 0.55 + nightF * 0.95 + fxState.benchWarmth * 0.85;
+    // 8. Micro-Interaction ④: Restrained Daytime / Cozy Dusk-Night Conservatory Pendant Lamps & European Crystal Bollards
+    const warmLv = 0.22 + duskF * 0.58 + nightF * 0.98 + fxState.benchWarmth * 0.82;
     const lampFlicker = 0.96 + 0.04 * Math.sin(elapsed * 5.8);
-    pendantGlobeMat.emissiveIntensity = warmLv * 1.65 * lampFlicker;
-    pendantHaloMat.opacity = Math.min(0.92, warmLv * 0.48);
-    pendantLight.intensity = warmLv * 2.55 * lampFlicker;
-    const pScale = 2.5 + fxState.benchWarmth * 1.1;
+    pendantGlobeMat.emissiveIntensity = warmLv * 1.35 * lampFlicker;
+    pendantShadeMat.emissiveIntensity = (0.16 + warmLv * 0.24) * lampFlicker;
+    pendantHaloMat.opacity = Math.min(0.62, warmLv * 0.26);
+    pendantLight.intensity = warmLv * 1.75 * lampFlicker;
+    const pScale = 1.65 + fxState.benchWarmth * 0.85;
     pendantHalo.scale.set(pScale, pScale, 1);
 
-    const leftLv = 0.42 + duskF * 0.45 + nightF * 0.85;
-    leftGlobeMat.emissiveIntensity = leftLv * 1.45;
-    leftLampLight.intensity = leftLv * 1.95;
+    const leftLv = 0.20 + duskF * 0.48 + nightF * 0.88;
+    leftGlobeMat.emissiveIntensity = leftLv * 1.20;
+    leftShadeMat.emissiveIntensity = 0.14 + leftLv * 0.22;
+    leftLampLight.intensity = leftLv * 1.45;
 
-    // 9. Hanging Ivy Gentle Breeze Sway
+    for (let i = 0; i < crystalBollards.length; i++) {
+      const cb = crystalBollards[i];
+      cb.coreMat.emissiveIntensity = (0.28 + duskF * 0.35 + nightF * 0.72) * (0.94 + 0.06 * Math.sin(elapsed * 2.2 + cb.phase));
+      cb.crystalCore.rotation.y = elapsed * 0.35 + cb.phase;
+    }
+
+    // 9. Natural Parabolic Hanging Ivy Gentle Breeze Sway
     for (let i = 0; i < hangingIvies.length; i++) {
       const iv = hangingIvies[i];
-      const amp = 0.03 + windS * 0.065;
+      const amp = 0.018 + windS * 0.042;
       iv.pivot.rotation.z = Math.sin(elapsed * iv.speed + iv.phase) * amp;
-      iv.pivot.rotation.x = Math.cos(elapsed * iv.speed * 0.7 + iv.phase) * amp * 0.55;
+      iv.pivot.rotation.x = Math.cos(elapsed * iv.speed * 0.7 + iv.phase) * amp * 0.50;
     }
 
     // 10. Micro-Interaction ⑤: Rose Arbor Glass Wind Chime Physics & Falling Petals
@@ -3583,11 +5410,11 @@ export function buildScene(THREE, ctx) {
       }
     }
 
-    // 11. Hygrometer needle reactivity & 48 Ambient Sunbeam Dew-Dust Motes
+    // 11. Integrated Steam Valve Hygrometer Needle Reactivity & 48 Restrained Dew-Dust Motes
     const humidityLevel = Math.min(1.0, 0.35 + effectiveGlassRain * 0.35 + fxState.rainbowOpacity * 0.38);
     gNeedle.rotation.z = -0.75 + humidityLevel * 1.45 + Math.sin(elapsed * 0.9) * 0.03;
 
-    const dustAlphaBase = 0.16 + sunF * 0.16 + duskF * 0.14 + nightF * 0.12 + fxState.rainbowOpacity * 0.12;
+    const dustAlphaBase = 0.08 + sunF * 0.08 + duskF * 0.09 + nightF * 0.08 + fxState.rainbowOpacity * 0.08;
     for (let i = 0; i < dustMotes.length; i++) {
       const dm = dustMotes[i];
       dm.sp.position.x = dm.bx + Math.sin(elapsed * dm.spd + dm.phase) * 0.55;

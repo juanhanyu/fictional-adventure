@@ -305,43 +305,46 @@ function createMoonbowSeaShimmerBand(THREE, tracker) {
       }
 
       void main() {
-        // vUv.y: 0 远海平线(z=-69.5) -> 1 近海(z=-15.5)
-        float distFade = smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.80, vUv.y);
-        float sideFade = smoothstep(0.0, 0.11, vUv.x) * smoothstep(1.0, 0.89, vUv.x);
+        // vUv.y: 0 远海平线(z=-69.5) -> 1 近海(z=-15.5)，远近两端加宽柔边淡出消除硬断层
+        float distFade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+        float sideFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
 
-        float spd = 0.85 + uWind * 1.35;
-        float sway = sin(vWorldPos.z * 0.14 - uTime * (0.9 * spd)) * 1.4;
+        float spd = 0.68 + uWind * 0.95;
+        float sway = sin(vWorldPos.z * 0.11 - uTime * (0.65 * spd)) * 1.6;
 
-        // 两条交织的光道：中右主月虹海道（呼应 beach_far.webp 波光）+ 东侧灯塔映水金辉
-        float dMain = abs(vWorldPos.x - 4.8 + sway) / mix(19.0, 9.5, 1.0 - vUv.y);
-        float dTower = abs(vWorldPos.x - 16.5 - sway * 0.6) / mix(12.0, 6.5, 1.0 - vUv.y);
-        float dWest = abs(vWorldPos.x + 15.5 + sway * 0.5) / 14.0;
+        // 两条柔滑交织的月虹光道：中右主月虹海道（呼应 beach_far.webp 波光）+ 东侧灯塔映水微辉
+        float dMain = abs(vWorldPos.x - 4.6 + sway) / mix(20.0, 10.5, 1.0 - vUv.y);
+        float dTower = abs(vWorldPos.x - 16.0 - sway * 0.55) / mix(13.0, 7.2, 1.0 - vUv.y);
+        float dWest = abs(vWorldPos.x + 15.0 + sway * 0.45) / 15.0;
 
-        float mainEnv = exp(-dMain * dMain * 1.75);
-        float towerEnv = exp(-dTower * dTower * 2.1) * 0.68;
-        float westEnv = exp(-dWest * dWest * 2.4) * 0.34;
-        float horizonGlow = exp(-pow((vUv.y - 0.16) * 4.6, 2.0)) * 0.52;
+        float mainEnv = exp(-dMain * dMain * 1.55);
+        float towerEnv = exp(-dTower * dTower * 1.85) * 0.55;
+        float westEnv = exp(-dWest * dWest * 2.2) * 0.26;
+        float horizonGlow = exp(-pow((vUv.y - 0.22) * 3.8, 2.0)) * 0.36;
 
-        // 多频海浪波鳞与横向破碎光带
-        float w1 = sin(vWorldPos.z * 2.4 - uTime * (2.6 * spd) + sin(vWorldPos.x * 0.35 + uTime * 0.9) * 1.5);
-        float w2 = cos(vWorldPos.z * 4.9 - uTime * (3.8 * spd) - vWorldPos.x * 0.52);
-        float w3 = sin(vWorldPos.z * 8.6 + uTime * (4.4 * spd) + vWorldPos.x * 0.88);
-        float crest = pow(clamp(0.5 + 0.28 * w1 + 0.15 * w2 + 0.10 * w3, 0.0, 1.0), 2.8);
+        // 错相低频柔滑涌浪波光（彻底告别高频铁丝网格与方块像素噪点）
+        float w1 = sin(vWorldPos.z * 1.15 - uTime * (1.65 * spd) + sin(vWorldPos.x * 0.24 + uTime * 0.6) * 1.4);
+        float w2 = cos(vWorldPos.z * 2.15 - uTime * (2.25 * spd) - vWorldPos.x * 0.31 + sin(vWorldPos.z * 0.42) * 0.9);
+        float w3 = sin(vWorldPos.z * 3.45 + uTime * (2.55 * spd) + vWorldPos.x * 0.46);
+        float crest = pow(clamp(0.5 + 0.30 * w1 + 0.14 * w2 + 0.08 * w3, 0.0, 1.0), 2.4);
 
-        // 零星跳跃的碎金/冰青星辉高光微粒
-        vec2 glintCell = floor(vec2(vWorldPos.x * 1.45, vWorldPos.z * 2.1 - uTime * (2.2 * spd)));
-        float glint = step(0.84, hash21(glintCell)) * pow(max(0.0, w1 * 0.5 + 0.5), 1.8);
+        // 柔和星辉波鳞（平滑高斯而非硬 step 方格）
+        vec2 gUv = vec2(vWorldPos.x * 0.85, vWorldPos.z * 1.15 - uTime * (1.35 * spd));
+        vec2 gId = floor(gUv);
+        vec2 gF = fract(gUv) - 0.5;
+        float gRnd = hash21(gId);
+        float glint = smoothstep(0.76, 0.96, gRnd) * exp(-dot(gF, gF) * 18.0) * pow(max(0.0, w1 * 0.5 + 0.5), 1.4);
 
-        // 冰青 + 暖金 + 淡紫月虹色带交错
-        float rainbowWave = 0.5 + 0.5 * sin(vWorldPos.x * 0.14 + vWorldPos.z * 0.09 - uTime * 0.8);
-        vec3 roadCol = mix(uCyanColor, uGoldColor, clamp(towerEnv * 0.9 + rainbowWave * 0.48, 0.0, 1.0));
-        roadCol = mix(roadCol, uIrisColor, smoothstep(0.10, 0.45, 1.0 - vUv.y) * 0.28 * (1.0 - rainbowWave));
-        roadCol += vec3(0.75, 0.88, 1.0) * uFlash * 0.45;
+        // 冰青 + 暖金 + 淡紫月虹色带柔和交错
+        float rainbowWave = 0.5 + 0.5 * sin(vWorldPos.x * 0.12 + vWorldPos.z * 0.08 - uTime * 0.65);
+        vec3 roadCol = mix(uCyanColor, uGoldColor, clamp(towerEnv * 0.82 + rainbowWave * 0.42, 0.0, 1.0));
+        roadCol = mix(roadCol, uIrisColor, smoothstep(0.14, 0.52, 1.0 - vUv.y) * 0.26 * (1.0 - rainbowWave));
+        roadCol += vec3(0.75, 0.88, 1.0) * uFlash * 0.42;
 
         float roadWeight = mainEnv + towerEnv + westEnv;
-        float alpha = (roadWeight * (0.14 + crest * 0.72 + glint * 0.55) + horizonGlow * (0.35 + crest * 0.45))
+        float alpha = (roadWeight * (0.12 + crest * 0.48 + glint * 0.45) + horizonGlow * (0.28 + crest * 0.34))
           * distFade * sideFade * uIntensity;
-        gl_FragColor = vec4(roadCol * (0.85 + glint * 0.65), clamp(alpha, 0.0, 0.78));
+        gl_FragColor = vec4(roadCol * (0.82 + glint * 0.52), clamp(alpha, 0.0, 0.58));
       }
     `,
   }));
@@ -356,28 +359,27 @@ function createMoonbowSeaShimmerBand(THREE, tracker) {
  * 包含高空星穹散星、中右天际「威斯特利亚星冠」星座亮星与远岸孤灯微点。
  */
 function createConstellationStars(THREE, tracker, rng) {
-  // 精选 12 颗「威斯特利亚星冠与海航南十字」特征亮星（弧面分布于海天之上）
+  // 精选 12 颗「威斯特利亚星冠与海航南十字」特征亮星（弧面高悬于夜空之上，锐利星辉）
   const constellationPts = [
     // 中右主星座（海崖灯塔斜上方夜空）
-    { x: 6.5, y: 20.5, z: -63.0, size: 15.5, col: 0xfff5d6 },
-    { x: 12.2, y: 23.8, z: -63.8, size: 17.5, col: 0xbae6fd },
-    { x: 18.8, y: 21.4, z: -62.4, size: 14.5, col: 0xe0f2fe },
-    { x: 24.4, y: 24.6, z: -60.5, size: 16.0, col: 0xfde68a },
-    { x: 15.6, y: 17.2, z: -63.2, size: 13.5, col: 0x93c5fd },
-    { x: 10.4, y: 14.8, z: -63.5, size: 12.5, col: 0xfef3c7 },
+    { x: 6.5, y: 20.5, z: -63.0, size: 6.8, col: 0xfff5d6 },
+    { x: 12.2, y: 23.8, z: -63.8, size: 7.8, col: 0xbae6fd },
+    { x: 18.8, y: 21.4, z: -62.4, size: 6.4, col: 0xe0f2fe },
+    { x: 24.4, y: 24.6, z: -60.5, size: 7.2, col: 0xfde68a },
+    { x: 15.6, y: 17.2, z: -63.2, size: 6.0, col: 0x93c5fd },
+    { x: 10.4, y: 14.8, z: -63.5, size: 5.6, col: 0xfef3c7 },
     // 中左星弧（海滨别墅上空夜空）
-    { x: -18.5, y: 22.8, z: -62.0, size: 16.5, col: 0xe0f2fe },
-    { x: -11.4, y: 25.4, z: -63.4, size: 15.0, col: 0xfde68a },
-    { x: -4.2, y: 21.6, z: -64.0, size: 14.0, col: 0xbae6fd },
-    { x: -9.6, y: 17.8, z: -63.6, size: 13.0, col: 0xc4b5fd },
-    // 东西远海航标微星
-    { x: -34.0, y: 19.5, z: -57.5, size: 14.5, col: 0xbae6fd },
-    { x: 35.5, y: 19.8, z: -57.0, size: 15.0, col: 0xfff1cc },
+    { x: -18.5, y: 22.8, z: -62.0, size: 7.4, col: 0xe0f2fe },
+    { x: -11.4, y: 25.4, z: -63.4, size: 6.6, col: 0xfde68a },
+    { x: -4.2, y: 21.6, z: -64.0, size: 6.2, col: 0xbae6fd },
+    { x: -9.6, y: 17.8, z: -63.6, size: 5.8, col: 0xc4b5fd },
+    // 东西高空航标微星
+    { x: -34.0, y: 19.5, z: -57.5, size: 6.2, col: 0xbae6fd },
+    { x: 35.5, y: 19.8, z: -57.0, size: 6.6, col: 0xfff1cc },
   ];
 
-  const scatterSkyCount = 188;
-  const horizonGlimmerCount = 32;
-  const total = constellationPts.length + scatterSkyCount + horizonGlimmerCount;
+  const scatterSkyCount = 196;
+  const total = constellationPts.length + scatterSkyCount;
 
   const positions = new Float32Array(total * 3);
   const colors = new Float32Array(total * 3);
@@ -409,13 +411,13 @@ function createConstellationStars(THREE, tracker, rng) {
     idx++;
   }
 
-  // 2. 广域高空星辰散点（沿同心大弧铺陈，y: 9.5 ~ 37.5）
+  // 2. 广域高空星辰散点（严格限于高空星穹 y: 10.6 ~ 38.0，彻底杜绝海面漂浮假星点）
   for (let i = 0; i < scatterSkyCount; i++) {
     const theta = (rng() - 0.5) * 1.85;
     const rad = 112 + (rng() - 0.5) * 14;
     const px = Math.sin(theta) * rad;
     const pz = 52.0 - Math.cos(theta) * rad;
-    const py = 9.2 + Math.pow(rng(), 0.85) * 28.5;
+    const py = 10.6 + Math.pow(rng(), 0.85) * 27.4;
 
     positions[idx * 3] = px;
     positions[idx * 3 + 1] = py;
@@ -430,31 +432,9 @@ function createConstellationStars(THREE, tracker, rng) {
     colors[idx * 3] = tmpCol.r;
     colors[idx * 3 + 1] = tmpCol.g;
     colors[idx * 3 + 2] = tmpCol.b;
-    sizes[idx] = 5.0 + rng() * 8.8;
+    sizes[idx] = 2.4 + rng() * 3.8;
     phases[idx] = rng() * Math.PI * 2;
-    speeds[idx] = 1.0 + rng() * 2.6;
-    idx++;
-  }
-
-  // 3. 远海弧岸零星渔灯与彼岸灯塔微芒（贴近海平线 y: -1.8 ~ +5.4）
-  for (let i = 0; i < horizonGlimmerCount; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const px = side * (16.0 + rng() * 48.0);
-    const py = -1.6 + rng() * 6.8;
-    const pz = -62.5 + Math.abs(px) * 0.24 + (rng() - 0.5) * 3.0;
-
-    positions[idx * 3] = px;
-    positions[idx * 3 + 1] = py;
-    positions[idx * 3 + 2] = pz;
-
-    if (rng() < 0.75) tmpCol.copy(cGoldStar);
-    else tmpCol.copy(cSapphire);
-    colors[idx * 3] = tmpCol.r;
-    colors[idx * 3 + 1] = tmpCol.g;
-    colors[idx * 3 + 2] = tmpCol.b;
-    sizes[idx] = 6.5 + rng() * 6.5;
-    phases[idx] = rng() * Math.PI * 2;
-    speeds[idx] = 1.6 + rng() * 2.2;
+    speeds[idx] = 1.0 + rng() * 2.4;
     idx++;
   }
 
@@ -488,10 +468,10 @@ function createConstellationStars(THREE, tracker, rng) {
         vColor = aColor;
         float wA = sin(uTime * aSpeed + aPhase);
         float wB = cos(uTime * (aSpeed * 0.53) + aPhase * 1.9);
-        vTwinkle = 0.58 + 0.28 * wA + 0.16 * wB;
+        vTwinkle = 0.60 + 0.26 * wA + 0.14 * wB;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        float dist = max(18.0, -mv.z);
-        gl_PointSize = clamp(aSize * uPixelRatio * (68.0 / dist) * (0.88 + 0.18 * vTwinkle), 2.0, 24.0);
+        float dist = max(24.0, -mv.z);
+        gl_PointSize = clamp(aSize * uPixelRatio * (46.0 / dist) * (0.90 + 0.14 * vTwinkle), 1.3, 5.2);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -503,13 +483,13 @@ function createConstellationStars(THREE, tracker, rng) {
         vec2 p = gl_PointCoord - vec2(0.5);
         float d = length(p);
         if (d > 0.5) discard;
-        float core = exp(-d * d * 30.0);
-        float halo = smoothstep(0.5, 0.04, d) * 0.36;
-        float crossFlare = (exp(-abs(p.x) * 28.0) * exp(-abs(p.y) * 6.0) +
-                            exp(-abs(p.y) * 28.0) * exp(-abs(p.x) * 6.0)) * 0.34;
+        float core = exp(-d * d * 56.0);
+        float halo = smoothstep(0.42, 0.04, d) * 0.11;
+        float crossFlare = (exp(-abs(p.x) * 38.0) * exp(-abs(p.y) * 8.5) +
+                            exp(-abs(p.y) * 38.0) * exp(-abs(p.x) * 8.5)) * 0.20;
         float alpha = clamp((core + halo + crossFlare) * vTwinkle * uIntensity, 0.0, 1.0);
-        vec3 col = mix(vColor, vec3(1.0, 0.99, 0.96), core * 0.62);
-        gl_FragColor = vec4(col * (0.95 + core * 0.45), alpha);
+        vec3 col = mix(vColor, vec3(1.0, 0.99, 0.97), core * 0.72);
+        gl_FragColor = vec4(col * (0.92 + core * 0.42), alpha);
       }
     `,
   }));
@@ -678,55 +658,48 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 4. 远海礁石轮廓与低对比海雾弧层（2 层同心薄雾，柔化 3D 水面与弧幕地平线）
+   * 4. 纯净海面轻薄海雾带（彻底移除遮挡 beach_far.webp 海平面的平涂折纸礁坡剪影，
+   *    仅保留贴水轻雾丝带柔化 3D 深海与手绘海天画布的过渡）
    * ========================================================================== */
   const mistArcConfigs = [
     {
-      zPos: -57.8,
-      yPos: -0.6,
+      zPos: -59.0,
+      yPos: -2.1,
       width: 158,
-      height: 12.5,
-      baseOpacity: 0.30,
-      parallaxFactor: 0.22,
+      height: 5.4,
+      baseOpacity: 0.16,
+      parallaxFactor: 0.20,
       dayHex: 0xcbe4fc,
       duskHex: 0xb695b8,
-      nightHex: 0x2d4a7c,
+      nightHex: 0x3b64a0,
       texOpts: {
         seed: 307,
-        baseYRatio: 0.62,
+        baseYRatio: 0.68,
         reefColor: '#486694',
         mistColor: '#b8daf7',
         rimColor: '#e4f3ff',
-        mistOpacity: 0.72,
-        reefs: [
-          { u: 0.14, w: 0.10, h: 0.24 },
-          { u: 0.26, w: 0.08, h: 0.14 },
-          { u: 0.78, w: 0.11, h: 0.22 },
-          { u: 0.90, w: 0.09, h: 0.18 },
-        ],
+        mistOpacity: 0.55,
+        reefs: [],
       },
     },
     {
-      zPos: -49.5,
-      yPos: -2.0,
-      width: 144,
-      height: 8.6,
-      baseOpacity: 0.25,
-      parallaxFactor: 0.14,
+      zPos: -50.5,
+      yPos: -2.85,
+      width: 146,
+      height: 4.2,
+      baseOpacity: 0.13,
+      parallaxFactor: 0.12,
       dayHex: 0xd8ecff,
       duskHex: 0xb896aa,
-      nightHex: 0x25406e,
+      nightHex: 0x315690,
       texOpts: {
         seed: 541,
-        baseYRatio: 0.68,
+        baseYRatio: 0.72,
         reefColor: '#3f5b86',
         mistColor: '#c2e2fc',
         rimColor: '#edf7ff',
-        mistOpacity: 0.78,
-        reefs: [
-          { u: 0.10, w: 0.10, h: 0.14 },
-          { u: 0.88, w: 0.10, h: 0.15 },
-        ],
+        mistOpacity: 0.52,
+        reefs: [],
       },
     },
   ];
@@ -782,18 +755,18 @@ export function enhanceFar(THREE, ctx, built) {
   // 预分配复用色值（热路径严格零 new THREE.Color）
   const cDayBackdrop = new THREE.Color(0xf7fbff);
   const cDuskBackdrop = new THREE.Color(0xffdfc4);
-  const cNightBackdrop = new THREE.Color(0x688ec9);
+  const cNightBackdrop = new THREE.Color(0x32508c);
   const cFogDay = new THREE.Color(0xdbe9fa);
   const cFogDusk = new THREE.Color(0xc48f94);
-  const cFogNight = new THREE.Color(0x223b68);
+  const cFogNight = new THREE.Color(0x1f3a6e);
   const cFlash = new THREE.Color(0xdbeafe);
 
   const cCloudDay = new THREE.Color(0xf5faff);
   const cCloudDusk = new THREE.Color(0xdecce6);
-  const cCloudNight = new THREE.Color(0x5a7db8);
+  const cCloudNight = new THREE.Color(0x3b5c99);
   const cCloudGlowDay = new THREE.Color(0xfff5e0);
   const cCloudGlowDusk = new THREE.Color(0xffc088);
-  const cCloudGlowNight = new THREE.Color(0x90c0f8);
+  const cCloudGlowNight = new THREE.Color(0x6c9be0);
 
   const cSeaGoldDay = new THREE.Color(0xfff1c4);
   const cSeaGoldDusk = new THREE.Color(0xffba7a);
@@ -828,7 +801,7 @@ export function enhanceFar(THREE, ctx, built) {
       smoothCamX += (targetCamX - smoothCamX) * (1 - Math.exp(-safeDt * 5.0));
     }
 
-    // 1. 全景弧幕色彩、自发光亮度与大气雾融
+    // 1. 全景弧幕色彩、自发光亮度与大气雾融（夜幕压调为清澈深皇家星夜蓝，压住正午白云高光）
     backdropPivot.position.x = smoothCamX * 0.24;
     if (typeof backdrop.update === 'function') {
       backdrop.update(elapsed, e, smoothCamX);
@@ -836,37 +809,37 @@ export function enhanceFar(THREE, ctx, built) {
     if (backdrop.material) {
       tmpColA.copy(cDayBackdrop);
       if (dusk > 0.01) tmpColA.lerp(cDuskBackdrop, dusk * 0.74);
-      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.82);
+      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.92);
 
       tmpColB.copy(cFogDay);
       if (dusk > 0.01) tmpColB.lerp(cFogDusk, dusk * 0.84);
       if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.88);
 
-      const hazeMix = Math.min(0.40, fog * 0.32 + rain * 0.08);
+      const hazeMix = Math.min(0.34, fog * 0.28 + rain * 0.08);
       tmpColA.lerp(tmpColB, hazeMix);
       if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.48);
 
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      const dayLit = 0.72 + sun * 0.14;
+      const dayLit = 0.74 + sun * 0.14;
       const duskLit = 0.68;
-      const nightLit = 0.50;
+      const nightLit = 0.36;
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
-      emit *= (1.0 - fog * 0.15);
-      backdrop.material.emissiveIntensity = emit + lightning * 0.52;
+      emit *= (1.0 - fog * 0.14);
+      backdrop.material.emissiveIntensity = emit + lightning * 0.48;
     }
 
-    // 2. 高空无缝漫游海云带更新
+    // 2. 高空无缝漫游海云带更新（夜空柔化为轻薄月蓝微云，绝不泛白刺眼）
     tmpColA.copy(cCloudDay);
     if (dusk > 0.01) tmpColA.lerp(cCloudDusk, dusk * 0.80);
-    if (night > 0.01) tmpColA.lerp(cCloudNight, night * 0.84);
-    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.52);
+    if (night > 0.01) tmpColA.lerp(cCloudNight, night * 0.88);
+    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.50);
 
     tmpColB.copy(cCloudGlowDay);
     if (dusk > 0.01) tmpColB.lerp(cCloudGlowDusk, dusk * 0.86);
-    if (night > 0.01) tmpColB.lerp(cCloudGlowNight, night * 0.82);
+    if (night > 0.01) tmpColB.lerp(cCloudGlowNight, night * 0.86);
 
     for (let i = 0; i < cloudBands.length; i++) {
       const cb = cloudBands[i];
@@ -874,10 +847,10 @@ export function enhanceFar(THREE, ctx, built) {
       cb.mat.uniforms.uOffset.value = cb.offset;
       cb.mat.uniforms.uTint.value.copy(tmpColA);
       cb.mat.uniforms.uGlowTint.value.copy(tmpColB);
-      cb.mat.uniforms.uGlowMix.value = 0.28 + dusk * 0.52 + night * 0.26;
+      cb.mat.uniforms.uGlowMix.value = 0.26 + dusk * 0.50 + night * 0.22;
       cb.mat.uniforms.uOpacity.value = Math.min(
-        0.68,
-        cb.baseOpacity * (0.86 + fog * 0.34 + rain * 0.18) * (1.0 - night * 0.20) + lightning * 0.18
+        0.64,
+        cb.baseOpacity * (0.86 + fog * 0.34 + rain * 0.18) * (1.0 - night * 0.38) + lightning * 0.18
       );
       cb.mesh.position.x = smoothCamX * (0.22 - i * 0.04);
     }

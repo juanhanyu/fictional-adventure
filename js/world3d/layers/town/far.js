@@ -4,8 +4,8 @@
  *
  * 规范约束：
  *   - 零 import 语句；统一通过 enhanceFar(THREE, ctx, built) 注入依赖
- *   - 挂载 GPT 高清手绘全景远景 assets/world3d/backdrops/town_far.webp（抬高放宽同心弧幕精确对齐地平线）
- *   - 柔和掩隐原场景 z <= -32 处与弧幕硬穿模的 5 座低模圆锥远山（绝不触碰中景建筑/出口/交互，dispose 还原）
+ *   - 挂载 GPT 高清手绘全景远景 assets/world3d/backdrops/town_far.webp（同心弧幕精确对齐运河水岸与哥特大教堂/雪峰天际线）
+ *   - 可逆掩隐原场景 z <= -25 处无贴图纯平蓝灰 ExtrudeGeometry 山墙（z=-28.6/-31.8, width=92/104）及旧版低模圆锥远山（绝不触碰风车、剪影屋、中景建筑、运河、出口与交互，dispose 100% 还原）
  *   - 3 层低对比冰蓝/暮紫柔雾山脊 + 暮光低空水岸金霞柔雾带 + 远处哥特尖顶与暖窗微闪烁星点
  *   - 高空缓行微光云带 + 远空缓翔剪影海鸥/候鸟 InstancedMesh + 远岸运河倒影光带
  *   - 晨/昼/昏/夜/雨/闪电全气候精细色彩与通透度过渡（热循环零 GC）
@@ -285,22 +285,22 @@ function createSeamlessCloudBandTex(THREE, tracker, seed = 407) {
  * 构建远处哥特尖顶与暖光窗火微闪烁星点层（GLSL Shader Points）
  */
 function createDistantWindowStars(THREE, tracker, rng) {
-  // 建筑群集群锚点：精确匹配抬高放宽后的 town_far.webp 左侧大教堂高塔、中部阶梯高架城廓、右侧坡地尖顶与风车哨塔
+  // 建筑群集群锚点：精确匹配 town_far.webp（y=2.2, height=34 → y∈[-14.8,+19.2]）左侧大教堂高塔、中部阶梯高架城廓、右侧坡地尖顶与风车哨塔
   const clusters = [
     // 左远方哥特大教堂与露台城廓（从北岸礼拜堂与西商铺上方壮阔透出）
-    { cx: -27.5, cy: 7.4, cz: -31.2, sx: 6.8, sy: 3.4, sz: 2.2, count: 24, warmBias: 0.9 },
-    { cx: -16.8, cy: 10.6, cz: -32.2, sx: 6.2, sy: 4.2, sz: 1.8, count: 28, warmBias: 0.85 },
-    { cx: -11.8, cy: 13.4, cz: -33.0, sx: 4.2, sy: 2.8, sz: 1.4, count: 14, warmBias: 0.82 },
+    { cx: -27.5, cy: 5.8, cz: -31.2, sx: 6.8, sy: 2.8, sz: 2.2, count: 24, warmBias: 0.9 },
+    { cx: -16.8, cy: 8.2, cz: -32.2, sx: 6.2, sy: 3.2, sz: 1.8, count: 28, warmBias: 0.85 },
+    { cx: -11.8, cy: 10.6, cz: -33.0, sx: 4.2, sy: 2.4, sz: 1.4, count: 14, warmBias: 0.82 },
     // 中远方阶梯镇廓与拱桥高架（两侧与山墙外侧延展）
-    { cx: -5.2, cy: 5.8, cz: -29.6, sx: 6.8, sy: 2.6, sz: 2.0, count: 20, warmBias: 0.88 },
-    { cx: 6.4, cy: 6.4, cz: -30.2, sx: 7.2, sy: 2.9, sz: 2.0, count: 22, warmBias: 0.86 },
+    { cx: -5.2, cy: 4.6, cz: -29.6, sx: 6.8, sy: 2.2, sz: 2.0, count: 20, warmBias: 0.88 },
+    { cx: 6.4, cy: 5.0, cz: -30.2, sx: 7.2, sy: 2.4, sz: 2.0, count: 22, warmBias: 0.86 },
     // 右远方丘陵尖顶镇与雪坡风车哨塔
-    { cx: 17.4, cy: 7.0, cz: -31.0, sx: 6.4, sy: 3.0, sz: 2.0, count: 22, warmBias: 0.9 },
-    { cx: 28.6, cy: 8.2, cz: -29.4, sx: 6.2, sy: 3.6, sz: 2.2, count: 20, warmBias: 0.84 },
-    { cx: 34.0, cy: 11.4, cz: -30.6, sx: 4.8, sy: 2.6, sz: 1.6, count: 12, warmBias: 0.88 },
+    { cx: 17.4, cy: 5.6, cz: -31.0, sx: 6.4, sy: 2.4, sz: 2.0, count: 22, warmBias: 0.9 },
+    { cx: 28.6, cy: 6.6, cz: -29.4, sx: 6.2, sy: 2.8, sz: 2.2, count: 20, warmBias: 0.84 },
+    { cx: 34.0, cy: 8.8, cz: -30.6, sx: 4.8, sy: 2.2, sz: 1.6, count: 12, warmBias: 0.88 },
     // 近远岸河畔灯火（与既有剪影屋顶/水岸衔接，z: -24.6 ~ -26.8）
-    { cx: -18.5, cy: 2.6, cz: -25.2, sx: 8.8, sy: 1.3, sz: 1.2, count: 14, warmBias: 0.92 },
-    { cx: 18.2, cy: 2.7, cz: -25.4, sx: 9.2, sy: 1.4, sz: 1.2, count: 14, warmBias: 0.92 },
+    { cx: -18.5, cy: 2.4, cz: -25.2, sx: 8.8, sy: 1.2, sz: 1.2, count: 14, warmBias: 0.92 },
+    { cx: 18.2, cy: 2.5, cz: -25.4, sx: 9.2, sy: 1.3, sz: 1.2, count: 14, warmBias: 0.92 },
   ];
 
   let total = 0;
@@ -647,7 +647,7 @@ function createDistantGlidingBirds(THREE, tracker, rng) {
     birds.push({
       dir,
       baseX: (rng() - 0.5) * 68,
-      baseY: 13.0 + lane * 9.8 + (rng() - 0.5) * 1.8,
+      baseY: 11.2 + lane * 8.2 + (rng() - 0.5) * 1.6,
       baseZ: -25.8 - rng() * 9.8,
       speed: (1.15 + rng() * 1.1) * dir,
       ampY: 0.45 + rng() * 0.75,
@@ -752,52 +752,132 @@ export function enhanceFar(THREE, ctx, built) {
   const rng = makeSeededRng(20260417);
 
   /* ==========================================================================
-   * 1. 柔和掩隐原场景 z <= -32 处与手绘弧幕硬穿模的 5 座低模圆锥远山
-   *    （严格按几何特征精确匹配，绝不触碰风车、剪影屋、中景建筑、出口与交互）
+   * 1. 可逆掩隐原场景远山挡板（dispose() 100% 还原原可见性）：
+   *    - 兼容旧版 z <= -32 低模圆锥远山（ConeGeometry, radius >= 12）
+   *    - 精准命中 z <= -25 的无贴图纯平蓝灰远山山脊墙（town.js addSmoothMountainRidge:
+   *      ExtrudeGeometry @ z=-28.6 width=92 & z=-31.8 width=104），绝不误伤风车 Group、
+   *      剪影屋 Group(z=-22..-24.5, w<6)、运河河床(z=-14)及任何北岸教堂/钟楼/商铺/枫树
    * ========================================================================== */
-  const maskedFarCones = [];
-  if (built && built.group && Array.isArray(built.group.children)) {
-    const children = built.group.children;
-    for (let i = 0; i < children.length; i++) {
-      const obj = children[i];
-      if (
-        obj &&
-        obj.isMesh &&
-        obj.geometry &&
-        obj.geometry.type === 'ConeGeometry' &&
-        obj.position &&
-        obj.position.z <= -32 &&
-        obj.geometry.parameters &&
-        obj.geometry.parameters.radius >= 12
-      ) {
-        maskedFarCones.push({ obj, prevVisible: obj.visible });
-        obj.visible = false;
+  function hasDiffuseColorMap(material) {
+    if (!material) return false;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        if (material[i] && material[i].map) return true;
+      }
+      return false;
+    }
+    return !!material.map;
+  }
+
+  function isTransparentOrShaderMat(material) {
+    if (!material) return false;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        const m = material[i];
+        if (m && (m.isShaderMaterial || m.transparent)) return true;
+      }
+      return false;
+    }
+    return !!(material.isShaderMaterial || material.transparent);
+  }
+
+  function getMeshWorldSpanX(obj) {
+    const geo = obj && obj.geometry;
+    if (!geo) return 0;
+    if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+      geo.computeBoundingBox();
+    }
+    const sx = (obj.scale && Number.isFinite(obj.scale.x)) ? Math.abs(obj.scale.x) : 1;
+    if (geo.boundingBox) {
+      return (geo.boundingBox.max.x - geo.boundingBox.min.x) * sx;
+    }
+    if (geo.parameters && typeof geo.parameters.width === 'number') {
+      return geo.parameters.width * sx;
+    }
+    return 0;
+  }
+
+  function getMeshWorldCenterZ(obj, parentZ) {
+    const localZ = (obj && obj.position && Number.isFinite(obj.position.z)) ? obj.position.z : 0;
+    const geo = obj && obj.geometry;
+    let bbCenterZ = 0;
+    if (geo) {
+      if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+        geo.computeBoundingBox();
+      }
+      if (geo.boundingBox) {
+        const sz = (obj.scale && Number.isFinite(obj.scale.z)) ? obj.scale.z : 1;
+        bbCenterZ = ((geo.boundingBox.min.z + geo.boundingBox.max.z) * 0.5) * sz;
       }
     }
+    return parentZ + localZ + bbCenterZ;
+  }
+
+  function isFarPureColorRidgeWall(obj, worldZ) {
+    if (!obj || !obj.isMesh || obj.isInstancedMesh || !obj.geometry) return false;
+    const gType = obj.geometry.type || '';
+    if (gType !== 'PlaneGeometry' && gType !== 'ExtrudeGeometry' && gType !== 'BufferGeometry') return false;
+    if (worldZ > -25) return false;
+    if (hasDiffuseColorMap(obj.material) || isTransparentOrShaderMat(obj.material)) return false;
+    return getMeshWorldSpanX(obj) > 20;
+  }
+
+  const maskedFarCones = [];
+  function scanAndMaskFarBlockers(container, parentZ = 0, depth = 0) {
+    if (!container || !Array.isArray(container.children) || depth > 2) return;
+    const children = container.children;
+    for (let i = 0; i < children.length; i++) {
+      const obj = children[i];
+      if (!obj || obj === group) continue;
+      if (obj.isMesh) {
+        const worldZ = getMeshWorldCenterZ(obj, parentZ);
+        const isLegacyFarCone =
+          obj.geometry &&
+          obj.geometry.type === 'ConeGeometry' &&
+          worldZ <= -32 &&
+          obj.geometry.parameters &&
+          obj.geometry.parameters.radius >= 12;
+        if (isLegacyFarCone || isFarPureColorRidgeWall(obj, worldZ)) {
+          maskedFarCones.push({ obj, prevVisible: obj.visible });
+          obj.visible = false;
+        }
+      } else if (obj.isGroup && depth < 2 && obj.name !== 'town_far_layer') {
+        // 仅向下扫描位于原点的通用容器，绝不深入风车/剪影屋/商铺/教堂等有位移的建筑组
+        if (Math.abs(obj.position.x) < 0.01 && Math.abs(obj.position.y) < 0.01 && Math.abs(obj.position.z) < 0.01) {
+          scanAndMaskFarBlockers(obj, parentZ + (obj.position.z || 0), depth + 1);
+        }
+      }
+    }
+  }
+  if (built && built.group) {
+    scanAndMaskFarBlockers(built.group, 0, 0);
   }
 
   /* ==========================================================================
    * 2. GPT 高清手绘全景远景弧幕（town_far.webp）
    *    基准：z = -40.8, curveRadius = 63（共享同心弧心 Z_center = +22.2）
-   *    y = 7.0, width = 114, height = 44 → 远景哥特大教堂群、巍峨雪峰与雪坡风车
-   *    从北岸礼拜堂与商铺屋脊之间及上方气势磅礴地巍然露出，顶缘 18% 柔雾渐隐入天空穹顶
+   *    y = 2.2, width = 114, height = 34 → 竖直覆盖 y ∈ [-14.8, +19.2]：
+   *      - 底部深埋 y = -14.8，远低于运河水岸(y = -0.52 / -0.95, v ≈ 0.41..0.42)，主/远镜头均零缝断层；
+   *      - 远景哥特大教堂立面(v ≈ 0.60..0.82)、左侧晚霞落日(v ≈ 0.76)、阿尔卑斯雪峰群(v ≈ 0.60..0.84)
+   *        与雪坡风车群在 hero 主镜头(y_top = +12.77m, v = 0.811) 完整壮阔呈现且零提前裁切；
+   *      - 顶缘 18% 柔雾渐隐自 y = +13.08m 起平滑融入天空穹顶，教堂高尖塔(v ≈ 0.96, y = +17.8m) 在 far 镜头耸立云端。
    * ========================================================================== */
   const ARC_CENTER_Z = 22.2;
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 7.0, -40.8);
+  backdropPivot.position.set(0, 4.2, -40.8);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/town_far.webp',
     fallbackType: 'town',
-    width: 114,
-    height: 44,
+    width: 122,
+    height: 39,
     curveRadius: ARC_CENTER_Z - (-40.8),
     fog: false,
     opacity: 0.99,
     tint: 0xffffff,
     edgeFade: true,
     emissiveMap: null,
-    emissiveIntensity: 0.68,
+    emissiveIntensity: 0.72,
     parallax: 0.12,
     segsX: 44,
     segsY: 8,
@@ -865,39 +945,39 @@ export function enhanceFar(THREE, ctx, built) {
   if (cloudTexA) {
     cloudBands.push(buildCloudBand({
       zPos: -37.2,
-      yPos: 24.4,
+      yPos: 19.6,
       width: 108,
-      height: 13.0,
+      height: 11.6,
       tex: cloudTexA,
       repeatX: 1.55,
       speed: 0.0055,
-      baseOpacity: 0.42,
+      baseOpacity: 0.36,
     }));
   }
   if (cloudTexB) {
     cloudBands.push(buildCloudBand({
       zPos: -35.6,
-      yPos: 18.6,
+      yPos: 15.2,
       width: 104,
-      height: 10.2,
+      height: 8.8,
       tex: cloudTexB,
       repeatX: 1.85,
       speed: 0.0085,
-      baseOpacity: 0.34,
+      baseOpacity: 0.28,
     }));
   }
 
   /* ==========================================================================
    * 4. 多层次低对比冰蓝 / 暮紫柔雾山脊（z: -33.6 / -29.8 / -25.8 同心弧幕）
-   *    保持克制通透度，烘托远景空气透视而不遮蔽抬高后的手绘城堡与雪峰主体
+   *    保持克制通透度，烘托远景空气透视而不遮蔽手绘大教堂与阿尔卑斯雪峰主体
    * ========================================================================== */
   const ridgeConfigs = [
     {
       zPos: -33.6,
-      yPos: 4.5,
+      yPos: 3.4,
       width: 100,
-      height: 12.6,
-      baseOpacity: 0.28,
+      height: 10.6,
+      baseOpacity: 0.20,
       parallaxFactor: 0.24,
       dayHex: 0xc2daf8,
       dawnHex: 0xebd2d8,
@@ -910,7 +990,7 @@ export function enhanceFar(THREE, ctx, built) {
         ridgeColor: '#6984b8',
         mistColor: '#c8defa',
         rimColor: '#eaf4ff',
-        mistOpacity: 0.68,
+        mistOpacity: 0.64,
         gothicSpireHints: false,
         peaks: [
           { u: 0.14, w: 0.12, h: 0.65 },
@@ -922,10 +1002,10 @@ export function enhanceFar(THREE, ctx, built) {
     },
     {
       zPos: -29.8,
-      yPos: 3.0,
+      yPos: 2.2,
       width: 95,
-      height: 9.8,
-      baseOpacity: 0.26,
+      height: 8.4,
+      baseOpacity: 0.18,
       parallaxFactor: 0.16,
       dayHex: 0x9ec0ea,
       dawnHex: 0xd9bfd4,
@@ -938,7 +1018,7 @@ export function enhanceFar(THREE, ctx, built) {
         ridgeColor: '#4c5f94',
         mistColor: '#a6c4ec',
         rimColor: '#d9e6ff',
-        mistOpacity: 0.74,
+        mistOpacity: 0.68,
         gothicSpireHints: true,
         peaks: [
           { u: 0.20, w: 0.13, h: 0.52 },
@@ -949,10 +1029,10 @@ export function enhanceFar(THREE, ctx, built) {
     },
     {
       zPos: -25.8,
-      yPos: 1.55,
+      yPos: 1.2,
       width: 88,
-      height: 7.0,
-      baseOpacity: 0.23,
+      height: 6.2,
+      baseOpacity: 0.17,
       parallaxFactor: 0.09,
       dayHex: 0xd4e6fa,
       dawnHex: 0xecd8dc,
@@ -965,7 +1045,7 @@ export function enhanceFar(THREE, ctx, built) {
         ridgeColor: '#5f76a8',
         mistColor: '#cbe1fb',
         rimColor: '#e8f3ff',
-        mistOpacity: 0.82,
+        mistOpacity: 0.76,
         gothicSpireHints: false,
         peaks: [
           { u: 0.12, w: 0.15, h: 0.35 },
@@ -1073,16 +1153,16 @@ export function enhanceFar(THREE, ctx, built) {
   const cWaterDeepNight = new THREE.Color(0x091630);
   const cSkyReflDay = new THREE.Color(0x7eb6f0);
   const cSkyReflDawn = new THREE.Color(0xdbaeb6);
-  const cSkyReflDusk = new THREE.Color(0xc98b88);
+  const cSkyReflDusk = new THREE.Color(0x889ec9);
   const cSkyReflNight = new THREE.Color(0x2a467c);
 
   const cHazeBaseDay = new THREE.Color(0xcde2fa);
-  const cHazeBaseDawn = new THREE.Color(0xebd8e2);
-  const cHazeBaseDusk = new THREE.Color(0x9a8db8);
+  const cHazeBaseDawn = new THREE.Color(0xe6dae8);
+  const cHazeBaseDusk = new THREE.Color(0x8ea4cf);
   const cHazeBaseNight = new THREE.Color(0x243b6b);
   const cHazeGlowDay = new THREE.Color(0xf4f8ff);
-  const cHazeGlowDawn = new THREE.Color(0xffcfa8);
-  const cHazeGlowDusk = new THREE.Color(0xffbe7d);
+  const cHazeGlowDawn = new THREE.Color(0xf6d8c8);
+  const cHazeGlowDusk = new THREE.Color(0xf0d2bc);
   const cHazeGlowNight = new THREE.Color(0x6e98d6);
 
   const cBirdDay = new THREE.Color(0x526588);
@@ -1147,19 +1227,19 @@ export function enhanceFar(THREE, ctx, built) {
       if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.90);
       if (rain > 0.05) tmpColB.lerp(cRainDamp, rain * 0.26);
 
-      const hazeMix = Math.min(0.45, fog * 0.34 + rain * 0.12);
+      const hazeMix = Math.min(0.24, fog * 0.22 + rain * 0.08);
       tmpColA.lerp(tmpColB, hazeMix);
       if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.48);
 
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      const dayLit = 0.68 + sun * 0.12 - dawn * 0.04;
-      const duskLit = 0.64;
-      const nightLit = 0.34;
+      const dayLit = 0.72 + sun * 0.10 - dawn * 0.04;
+      const duskLit = 0.72;
+      const nightLit = 0.36;
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
-      emit *= (1.0 - fog * 0.15 - rain * 0.08);
+      emit *= (1.0 - fog * 0.12 - rain * 0.06);
       backdrop.material.emissiveIntensity = emit + lightning * 0.52;
     }
 
@@ -1203,35 +1283,35 @@ export function enhanceFar(THREE, ctx, built) {
       mr.mat.color.copy(tmpColA);
 
       const breathe = 0.94 + 0.06 * Math.sin(elapsed * 0.38 + mr.phase);
-      mr.mat.opacity = Math.min(0.62, mr.baseOpacity * (0.86 + fog * 0.72 + rain * 0.24) * breathe);
+      mr.mat.opacity = Math.min(0.46, mr.baseOpacity * (0.76 + fog * 0.58 + rain * 0.18) * breathe);
       mr.mesh.position.x = smoothCamX * mr.parallaxFactor + Math.sin(elapsed * 0.14 + mr.phase) * 0.45;
       mr.mesh.position.y = mr.baseY + Math.cos(elapsed * 0.22 + mr.phase) * 0.08;
     }
 
-    // 3B. 暮光低空水平水岸金霞柔雾带更新
+    // 3B. 克制冰紫—淡金远岸柔雾带（彻底消除平涂棕黄横条色带，保持东桥后方雪山教堂全景通透！）
     const uHaze = goldenHazeBand.material.uniforms;
     uHaze.uTime.value = elapsed;
     uHaze.uWind.value = wind;
     tmpColA.copy(cHazeBaseDay);
-    if (dawn > 0.01) tmpColA.lerp(cHazeBaseDawn, dawn * 0.82);
-    if (dusk > 0.01) tmpColA.lerp(cHazeBaseDusk, dusk * 0.88);
-    if (night > 0.01) tmpColA.lerp(cHazeBaseNight, night * 0.90);
-    if (rain > 0.05) tmpColA.lerp(cRainDamp, rain * 0.25);
-    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.40);
+    if (dawn > 0.01) tmpColA.lerp(cHazeBaseDawn, dawn * 0.72);
+    if (dusk > 0.01) tmpColA.lerp(cHazeBaseDusk, dusk * 0.80);
+    if (night > 0.01) tmpColA.lerp(cHazeBaseNight, night * 0.88);
+    if (rain > 0.05) tmpColA.lerp(cRainDamp, rain * 0.20);
+    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.36);
     uHaze.uBaseColor.value.copy(tmpColA);
 
     tmpColB.copy(cHazeGlowDay);
-    if (dawn > 0.01) tmpColB.lerp(cHazeGlowDawn, dawn * 0.88);
-    if (dusk > 0.01) tmpColB.lerp(cHazeGlowDusk, dusk * 0.92);
-    if (night > 0.01) tmpColB.lerp(cHazeGlowNight, night * 0.86);
-    if (lightning > 0.01) tmpColB.lerp(cFlash, lightning * 0.55);
+    if (dawn > 0.01) tmpColB.lerp(cHazeGlowDawn, dawn * 0.72);
+    if (dusk > 0.01) tmpColB.lerp(cHazeGlowDusk, dusk * 0.64);
+    if (night > 0.01) tmpColB.lerp(cHazeGlowNight, night * 0.82);
+    if (lightning > 0.01) tmpColB.lerp(cFlash, lightning * 0.50);
     uHaze.uGlowColor.value.copy(tmpColB);
 
-    uHaze.uGlowMix.value = THREE.MathUtils.clamp((0.22 + dawn * 0.52 + dusk * 0.72 + night * 0.16) * (1 - rain * 0.30), 0.12, 0.92);
+    uHaze.uGlowMix.value = THREE.MathUtils.clamp((0.18 + dawn * 0.28 + dusk * 0.34 + night * 0.14) * (1 - rain * 0.30), 0.10, 0.52);
     uHaze.uOpacity.value = THREE.MathUtils.clamp(
-      (0.16 + dawn * 0.14 + dusk * 0.20 + fog * 0.18 + rain * 0.08) * (1 - night * 0.24) + lightning * 0.14,
-      0.10,
-      0.46
+      (0.06 + dawn * 0.05 + dusk * 0.06 + fog * 0.09 + rain * 0.03) * (1 - night * 0.22) + lightning * 0.08,
+      0.05,
+      0.18
     );
     goldenHazeBand.mesh.position.x = smoothCamX * 0.20;
     goldenHazeBand.mesh.position.y = goldenHazeBand.baseY + Math.sin(elapsed * 0.26) * 0.09;

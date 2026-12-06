@@ -4,8 +4,8 @@
  *
  * 规范约束：
  *   - 零 import 语句；统一通过 enhanceFar(THREE, ctx, built) 注入依赖
- *   - 挂载全景弧幕 assets/world3d/backdrops/road_far.webp（fallbackType: 'road'），同心弧幕精准对齐雪原官道地平线与北境远山
- *   - 可逆掩隐 road.js 中与全景弧幕硬穿帮的超远低模圆锥山体（z <= -30, radius >= 11）与占位云片（z <= -38），绝不触碰中景雪松白桦、驿站、出口与交互；dispose() 100% 恢复
+ *   - 挂载全景弧幕 assets/world3d/backdrops/road_far.webp（fallbackType: 'road'），同心弧幕精准对齐雪原官道地平线、晨曦朝阳与北境阿尔卑斯雪峰
+ *   - 可逆掩隐 road.js 中 z <= -25 的无贴图/顶点色远山山脊（farAlpine@z=-74、midAlpine@z=-47）、旧版低模圆锥山体与占位云片（z <= -38），绝不触碰雪坡地面、官道、两侧近中景岩壁、雪松白桦、驿站、牌坊、出口与交互；dispose() 100% 恢复
  *   - 3 层低对比北境雪山寒雾同心弧带 + 2 层慢移雪原高空云带（GLSL Shader）+ 远岭哨塔轮廓与暖火星点（GLSL Points）+ 高空风雪微尘雾纱
  *   - 全程零每帧 GC、零新增 PointLight，所有新建资源交由 tracker 统一释放（绝不销毁共享 worldTex）
  */
@@ -294,8 +294,8 @@ function createDistantWatchtowerBeacons(THREE, tracker, rng) {
     { cx: 14.6,  cy: 5.8, cz: -34.8, sx: 2.8, sy: 1.0, sz: 1.4, count: 12, warmBias: 0.92, big: true },
     { cx: 28.4,  cy: 6.9, cz: -33.6, sx: 3.2, sy: 1.2, sz: 1.6, count: 14, warmBias: 0.90, big: true },
     { cx: 38.5,  cy: 5.4, cz: -31.8, sx: 3.6, sy: 1.0, sz: 1.4, count: 10, warmBias: 0.86, big: false },
-    // 极远山脊高寒霜晶星光微点
-    { cx: 0.0,   cy: 11.8, cz: -38.5, sx: 36.0, sy: 3.2, sz: 2.2, count: 24, warmBias: 0.16, big: false },
+    // 极远山脊高寒霜晶星光微点（匹配 y=2.8, h=32 调整后的雪峰脊线）
+    { cx: 0.0,   cy: 9.4, cz: -38.5, sx: 36.0, sy: 2.8, sz: 2.2, count: 24, warmBias: 0.16, big: false },
   ];
 
   let total = 0;
@@ -544,32 +544,99 @@ export function enhanceFar(THREE, ctx, built) {
   const rng = makeSeededRng(20260801);
 
   /* ==========================================================================
-   * 1. 可逆掩隐 road.js 中与手绘全景弧幕硬穿帮的超远低模圆锥山体与占位云片
-   *    精确识别 mountainGroup 内 z <= -30 的大型 ConeGeometry 与 z <= -38 云片 Sprite
-   *    绝不触碰中景雪松/白桦、雪坡地面、驿站、牌坊、出口与交互；dispose() 100% 复原
+   * 1. 可逆掩隐 road.js 中与手绘全景弧幕硬穿帮的远山挡板与占位云片（dispose() 100% 复原）：
+   *    - 精准命中 mountainGroup 内 z <= -25 的无贴图/顶点色纯色远山山脊（farAlpine@z=-74 width=230、
+   *      midAlpine@z=-47 width=204，防止 midAlpine 前坡直穿 z=-46 弧幕！）
+   *    - 兼容旧版 z <= -30 低模 ConeGeometry 与 z <= -38 云片 Sprite
+   *    - 绝不触碰雪坡地面(z=-10.5)、两侧岩壁(z=-21.5/-22.2)、雪松白桦、驿站、牌坊、出口与交互
    * ========================================================================== */
+  function hasDiffuseColorMap(material) {
+    if (!material) return false;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        if (material[i] && material[i].map) return true;
+      }
+      return false;
+    }
+    return !!material.map;
+  }
+
+  function isTransparentOrShaderMat(material) {
+    if (!material) return false;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        const m = material[i];
+        if (m && (m.isShaderMaterial || m.transparent)) return true;
+      }
+      return false;
+    }
+    return !!(material.isShaderMaterial || material.transparent);
+  }
+
+  function getMeshWorldSpanX(obj) {
+    const geo = obj && obj.geometry;
+    if (!geo) return 0;
+    if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+      geo.computeBoundingBox();
+    }
+    const sx = (obj.scale && Number.isFinite(obj.scale.x)) ? Math.abs(obj.scale.x) : 1;
+    if (geo.boundingBox) {
+      return (geo.boundingBox.max.x - geo.boundingBox.min.x) * sx;
+    }
+    if (geo.parameters && typeof geo.parameters.width === 'number') {
+      return geo.parameters.width * sx;
+    }
+    return 0;
+  }
+
+  function getMeshWorldCenterZ(obj, parentZ) {
+    const localZ = (obj && obj.position && Number.isFinite(obj.position.z)) ? obj.position.z : 0;
+    const geo = obj && obj.geometry;
+    let bbCenterZ = 0;
+    if (geo) {
+      if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+        geo.computeBoundingBox();
+      }
+      if (geo.boundingBox) {
+        const sz = (obj.scale && Number.isFinite(obj.scale.z)) ? obj.scale.z : 1;
+        bbCenterZ = ((geo.boundingBox.min.z + geo.boundingBox.max.z) * 0.5) * sz;
+      }
+    }
+    return parentZ + localZ + bbCenterZ;
+  }
+
+  function isFarPureColorRidgeWall(obj, worldZ) {
+    if (!obj || !obj.isMesh || obj.isInstancedMesh || !obj.geometry) return false;
+    const gType = obj.geometry.type || '';
+    if (gType !== 'PlaneGeometry' && gType !== 'ExtrudeGeometry' && gType !== 'BufferGeometry') return false;
+    if (worldZ > -25) return false;
+    if (hasDiffuseColorMap(obj.material) || isTransparentOrShaderMat(obj.material)) return false;
+    return getMeshWorldSpanX(obj) > 20;
+  }
+
   const maskedFarObjects = [];
-  function scanAndMaskFarLowPoly(container, depth = 0) {
+  function scanAndMaskFarLowPoly(container, parentZ = 0, depth = 0) {
     if (!container || !Array.isArray(container.children) || depth > 2) return;
     const list = container.children;
     for (let i = 0; i < list.length; i++) {
       const obj = list[i];
       if (!obj || obj === group) continue;
-      if (
-        obj.isMesh &&
-        obj.geometry &&
-        obj.geometry.type === 'ConeGeometry' &&
-        obj.position &&
-        obj.position.z <= -30 &&
-        obj.geometry.parameters &&
-        obj.geometry.parameters.radius >= 5.0
-      ) {
-        maskedFarObjects.push({ obj, prevVisible: obj.visible });
-        obj.visible = false;
+      if (obj.isMesh) {
+        const worldZ = getMeshWorldCenterZ(obj, parentZ);
+        const isLegacyFarCone =
+          obj.geometry &&
+          obj.geometry.type === 'ConeGeometry' &&
+          worldZ <= -30 &&
+          obj.geometry.parameters &&
+          obj.geometry.parameters.radius >= 5.0;
+        if (isLegacyFarCone || isFarPureColorRidgeWall(obj, worldZ)) {
+          maskedFarObjects.push({ obj, prevVisible: obj.visible });
+          obj.visible = false;
+        }
       } else if (
         obj.isSprite &&
         obj.position &&
-        obj.position.z <= -38 &&
+        (parentZ + obj.position.z) <= -38 &&
         obj.scale &&
         obj.scale.x >= 18
       ) {
@@ -578,30 +645,33 @@ export function enhanceFar(THREE, ctx, built) {
       } else if (obj.isGroup && depth < 2 && obj.name !== 'road_far_layer') {
         // 仅向下扫描位于原点的容器（road.js 的 mountainGroup position=(0,0,0)）
         if (Math.abs(obj.position.x) < 0.01 && Math.abs(obj.position.y) < 0.01 && Math.abs(obj.position.z) < 0.01) {
-          scanAndMaskFarLowPoly(obj, depth + 1);
+          scanAndMaskFarLowPoly(obj, parentZ + (obj.position.z || 0), depth + 1);
         }
       }
     }
   }
   if (built && built.group) {
-    scanAndMaskFarLowPoly(built.group, 0);
+    scanAndMaskFarLowPoly(built.group, 0, 0);
   }
 
   /* ==========================================================================
    * 2. 全景手绘远景同心弧幕（assets/world3d/backdrops/road_far.webp）
    *    基准：z = -46.0, curveRadius = 68.0（共享同心弧心 ARC_CENTER_Z = +22.0）
-   *    width = 118, height = 40, y = 5.4 → 雪原官道地平线精准落于北坡上沿，
-   *    连绵北境雪山完整占据 16:9 画面上三分之一，左右及顶部柔羽化融入天空穹顶
+   *    width = 122, height = 32, y = 2.8 → 竖直覆盖 y ∈ [-13.2, +18.8]：
+   *      - 底部深埋 y = -13.2，远低于中央雪谷地平投影(y = -0.27, v = 0.404)，主/远镜头均零空缝断层；
+   *      - 雪原白桦针叶林线(v ≈ 0.40..0.52) 与两侧雪坡顶(y = +5.88, v = 0.596) 无缝接壤；
+   *      - 左侧晨曦金阳(v ≈ 0.65, y = +7.6m) 与右侧阿尔卑斯雪峰主脉(v ≈ 0.60..0.85, y = +6.0..+14.0m)
+   *        完整落入 hero 主镜头上三分之一视野(y_top = +13.08m, v = 0.821)，顶缘 18% 自 y = +13.04m 柔羽融入穹顶。
    * ========================================================================== */
   const ARC_CENTER_Z = 22.0;
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 7.6, -46.0);
+  backdropPivot.position.set(0, 3.2, -46.0);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/road_far.webp',
     fallbackType: 'road',
     width: 122,
-    height: 44,
+    height: 32,
     curveRadius: ARC_CENTER_Z - (-46.0),
     fog: false,
     opacity: 0.99,
@@ -676,39 +746,39 @@ export function enhanceFar(THREE, ctx, built) {
   if (cloudTexA) {
     cloudBands.push(buildCloudBand({
       zPos: -41.6,
-      yPos: 23.2,
+      yPos: 19.2,
       width: 114,
-      height: 11.5,
+      height: 10.6,
       tex: cloudTexA,
       repeatX: 1.65,
       speed: 0.0052,
-      baseOpacity: 0.30,
+      baseOpacity: 0.28,
     }));
   }
   if (cloudTexB) {
     cloudBands.push(buildCloudBand({
       zPos: -37.8,
-      yPos: 18.4,
+      yPos: 15.0,
       width: 108,
-      height: 8.6,
+      height: 8.0,
       tex: cloudTexB,
       repeatX: 1.92,
       speed: 0.0082,
-      baseOpacity: 0.24,
+      baseOpacity: 0.22,
     }));
   }
 
   /* ==========================================================================
    * 4. 3 层克制低矮北境谷雾同心弧带（z: -38.8 / -33.6 / -27.8）
-   *    保持通透克制，仅柔和衔接北坡山脚与地平线，绝不盖死全景雪峰画幅
+   *    保持通透克制，柔和衔接 z=-38.5 北坡山脚与地平线，绝不盖死全景雪峰与晨曦画幅
    * ========================================================================== */
   const ridgeConfigs = [
     {
       zPos: -38.8,
-      yPos: 3.4,
+      yPos: 3.1,
       width: 112,
-      height: 9.8,
-      baseOpacity: 0.16,
+      height: 9.2,
+      baseOpacity: 0.14,
       parallaxFactor: 0.24,
       dayHex: 0xcbe2fa,
       duskHex: 0xb79ec8,
@@ -732,10 +802,10 @@ export function enhanceFar(THREE, ctx, built) {
     },
     {
       zPos: -33.6,
-      yPos: 2.3,
+      yPos: 2.1,
       width: 104,
-      height: 8.2,
-      baseOpacity: 0.15,
+      height: 7.8,
+      baseOpacity: 0.13,
       parallaxFactor: 0.16,
       dayHex: 0xaac9ef,
       duskHex: 0x8e7fa8,
@@ -758,10 +828,10 @@ export function enhanceFar(THREE, ctx, built) {
     },
     {
       zPos: -27.8,
-      yPos: 1.2,
+      yPos: 1.1,
       width: 98,
-      height: 5.8,
-      baseOpacity: 0.18,
+      height: 5.4,
+      baseOpacity: 0.16,
       parallaxFactor: 0.08,
       dayHex: 0xd9ebff,
       duskHex: 0xb098bc,

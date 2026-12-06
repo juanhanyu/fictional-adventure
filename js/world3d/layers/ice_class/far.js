@@ -20,7 +20,7 @@ const FROST_WINDOWS = [
   { x: 15.5, y: 4.95, w: 2.55, h: 6.1, az: -0.14 },
 ];
 
-const ROSE_WINDOW = { x: 0.0, y: 7.65, radius: 1.95 };
+const ROSE_WINDOW = { x: 0.0, y: 6.48, radius: 1.26 };
 
 export function enhanceFar(THREE, ctx, built) {
   const { H, worldTex } = ctx || {};
@@ -90,19 +90,6 @@ export function enhanceFar(THREE, ctx, built) {
         return;
       }
 
-      // 4 扇哥特霜窗彩色玻璃主体：PlaneGeometry(2.55, 6.1) at z = -11.42
-      if (
-        gType === 'PlaneGeometry' &&
-        Math.abs((params.width || 0) - 2.55) < 0.08 &&
-        Math.abs((params.height || 0) - 6.1) < 0.08 &&
-        Math.abs(tmpWorld.z - (-11.42)) < 0.25 &&
-        obj.material &&
-        obj.material.isMeshStandardMaterial
-      ) {
-        found.gothicPanes.push(obj);
-        return;
-      }
-
       // 4 扇窗面六角冰花透明覆层：PlaneGeometry(2.5, 6.02) at z = -11.33（仅只读感知深霜态）
       if (
         gType === 'PlaneGeometry' &&
@@ -115,19 +102,43 @@ export function enhanceFar(THREE, ctx, built) {
         return;
       }
 
-      // 中央哥特玫瑰花窗玻璃盘：CircleGeometry(1.95) at (0, 7.65, -11.35)
+      // 4 扇哥特霜窗彩色玻璃主体：createGothicWindow 使用 ShapeGeometry 嵌于 (wx, 4.95, -11.465)
+      if (
+        (gType === 'ShapeGeometry' ||
+          (gType === 'PlaneGeometry' &&
+            Math.abs((params.width || 0) - 2.55) < 0.08 &&
+            Math.abs((params.height || 0) - 6.1) < 0.08)) &&
+        Math.abs(tmpWorld.z - (-11.465)) < 0.35 &&
+        Math.abs(tmpWorld.y - 4.95) < 0.65 &&
+        FROST_WINDOWS.some((w) => Math.abs(tmpWorld.x - w.x) < 0.55) &&
+        obj.material &&
+        obj.material.isMeshStandardMaterial &&
+        (obj.material.userData?.isIceClassGothicGlass || obj.material.map || obj.material.emissiveMap)
+      ) {
+        found.gothicPanes.push(obj);
+        return;
+      }
+
+      // 中央哥特玫瑰花窗玻璃盘：CircleGeometry(1.26*0.99) at (0, 6.48, -11.40)
       if (
         gType === 'CircleGeometry' &&
-        Math.abs((params.radius || 0) - ROSE_WINDOW.radius) < 0.12 &&
+        Math.abs((params.radius || 0) - ROSE_WINDOW.radius) < 0.22 &&
         Math.abs(tmpWorld.x) < 0.3 &&
-        Math.abs(tmpWorld.y - ROSE_WINDOW.y) < 0.25 &&
-        Math.abs(tmpWorld.z - (-11.35)) < 0.25 &&
+        Math.abs(tmpWorld.y - ROSE_WINDOW.y) < 0.35 &&
+        Math.abs(tmpWorld.z - (-11.40)) < 0.30 &&
         obj.material
       ) {
         found.roseDisc = obj;
       }
     });
   }
+  group.userData.farProbeMatched = {
+    backWall: !!found.backWall,
+    dadoRail: !!found.dadoRail,
+    gothicPanes: found.gothicPanes.length,
+    frostOverlays: found.frostOverlays.length,
+    roseDisc: !!found.roseDisc,
+  };
 
   // 共享深石窗洞内衬、雪瓷外檐与凝霜琉璃材质（无 DOM 环境下安全降级为 null）
   const safeTex = (fn) => { try { return fn(); } catch (_) { return null; } };
@@ -191,13 +202,13 @@ export function enhanceFar(THREE, ctx, built) {
 
     for (let i = 0; i < FROST_WINDOWS.length; i++) {
       const ws = FROST_WINDOWS[i];
-      // 与 near.js 中斜角哥特尖拱窗框（y=1.90, h=7.45, springRatio=0.78）严格同心内缩 0.03m，零角缝零穿帮
-      const halfOpenW = 1.23;
+      // 与 createGothicWindow(2.55, 6.1) @ y=4.95（bottomY=1.90, springY=7.085, apexY=9.074）严格毫米级同心内缩，零角缝
+      const halfOpenW = 1.25;
       const x0 = ws.x - halfOpenW;
       const x1 = ws.x + halfOpenW;
-      const yBot = 1.95;
-      const ySpring = 7.71;
-      const yApex = 9.08;
+      const yBot = 1.92;
+      const ySpring = 7.085;
+      const yApex = 9.05;
       const ctrlY = ySpring + (yApex - ySpring) * 0.62;
 
       // 尖拱哥特窗洞开孔（直立窗身 + 尖拱顶，完整透出雪峰蓝天且零肩缝）
@@ -243,30 +254,18 @@ export function enhanceFar(THREE, ctx, built) {
       const soffit = new THREE.Mesh(soffitGeo, revealStoneMat);
       soffit.position.set(ws.x, 0, revealZ);
 
-      // 深窗洞外侧冰银细窗格（赋予前后双层真实建筑视差）
-      const outerV = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(0.055, yApex - yBot, 0.07)),
-        revealStoneMat
-      );
-      outerV.position.set(ws.x, (yBot + yApex) * 0.5, BACK_WALL_Z - 0.36);
-
-      const outerH1 = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(halfOpenW * 2, 0.05, 0.07)),
-        revealStoneMat
-      );
-      outerH1.position.set(ws.x, yBot + jambH * 0.48, BACK_WALL_Z - 0.36);
-
+      // 深窗洞外侧冰银细横楣（仅于起拱线 ySpring 轻衬建筑纵深，不横切中央雪峰景框）
       const outerH2 = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(halfOpenW * 2, 0.04, 0.08)),
+        tracker.geo(new THREE.BoxGeometry(halfOpenW * 2, 0.036, 0.06)),
         revealSilverMat
       );
-      outerH2.position.set(ws.x, ySpring - 0.02, BACK_WALL_Z - 0.33);
+      outerH2.position.set(ws.x, ySpring, BACK_WALL_Z - 0.36);
 
-      group.add(leftRev, rightRev, botRev, soffit, outerV, outerH1, outerH2);
+      group.add(leftRev, rightRev, botRev, soffit, outerH2);
     }
 
     // 中央哥特玫瑰花窗圆形透光开孔与深石圆筒内衬
-    const roseHoleR = ROSE_WINDOW.radius - 0.07; // 1.88m
+    const roseHoleR = ROSE_WINDOW.radius - 0.05;
     const roseHole = new THREE.Path();
     roseHole.absarc(ROSE_WINDOW.x, ROSE_WINDOW.y, roseHoleR, 0, Math.PI * 2, true);
     wallShape.holes.push(roseHole);
@@ -309,24 +308,89 @@ export function enhanceFar(THREE, ctx, built) {
     }
   }
 
-  // 1c. 将 4 扇霜窗与玫瑰花窗玻璃调整为半透凝霜琉璃，留存冰蓝彩璃光韵并清透映出窗外雪峰全景
+  // 1c. 彩绘边框 + 澄澈半透中窗透景贴图：保留外缘精致冰蓝彩璃边饰，中央双尖拱窗心极通透映出 ice_class_far.webp 雪峰全景
+  function makeLancetBorderAlphaTex() {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const w = 256;
+    const h = 512;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+
+    // 外围哥特尖拱彩璃画框默认高不透明度（清晰保留圣礼拜堂级钴蓝金边纹饰）
+    g.fillStyle = '#e8e8e8';
+    g.fillRect(0, 0, w, h);
+
+    // 挖空左右双尖拱清晰观景窗心（仅留约 13% 清冷霜蓝滤光，100% 透见窗外雪峰与冬空！）
+    g.fillStyle = '#222222';
+    const panes = [
+      [34, 120],
+      [136, 222],
+    ];
+    for (let p = 0; p < panes.length; p++) {
+      const x0 = panes[p][0];
+      const x1 = panes[p][1];
+      const xm = (x0 + x1) * 0.5;
+      g.beginPath();
+      g.moveTo(x0, 456);
+      g.lineTo(x0, 168);
+      g.quadraticCurveTo(x0, 122, xm, 96);
+      g.quadraticCurveTo(x1, 122, x1, 168);
+      g.lineTo(x1, 456);
+      g.closePath();
+      g.fill();
+    }
+
+    // 拱顶中央三叶玫瑰透光眼（轻透雪山高空）
+    g.beginPath();
+    g.arc(w * 0.5, 58, 26, 0, Math.PI * 2);
+    g.fillStyle = '#505050';
+    g.fill();
+
+    // 窗心极细菱形铅条暗影（保留古典学院琉璃工艺感而不遮挡雪峰轮廓）
+    g.strokeStyle = 'rgba(130, 130, 130, 0.55)';
+    g.lineWidth = 1.4;
+    for (let y = 160; y <= 440; y += 56) {
+      g.beginPath();
+      g.moveTo(34, y);
+      g.lineTo(120, y);
+      g.moveTo(136, y);
+      g.lineTo(222, y);
+      g.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tracker.tex(tex);
+  }
+
+  const lancetAlphaTex = makeLancetBorderAlphaTex();
   const translucentGlassMats = [];
   for (let i = 0; i < found.gothicPanes.length; i++) {
     const mat = found.gothicPanes[i].material;
     const prev = {
       transparent: mat.transparent,
       opacity: mat.opacity,
+      alphaMap: mat.alphaMap,
       depthWrite: mat.depthWrite,
+      emissiveIntensity: mat.emissiveIntensity,
     };
     mat.transparent = true;
-    mat.opacity = 0.18;
+    mat.alphaMap = lancetAlphaTex;
+    mat.opacity = lancetAlphaTex ? 0.92 : 0.22;
     mat.depthWrite = false;
+    mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 0.24, 0.26);
     mat.needsUpdate = true;
     translucentGlassMats.push(mat);
     restorers.push(() => {
       mat.transparent = prev.transparent;
       mat.opacity = prev.opacity;
+      mat.alphaMap = prev.alphaMap;
       mat.depthWrite = prev.depthWrite;
+      mat.emissiveIntensity = prev.emissiveIntensity;
       mat.needsUpdate = true;
     });
   }
@@ -338,45 +402,45 @@ export function enhanceFar(THREE, ctx, built) {
       transparent: mat.transparent,
       opacity: mat.opacity,
       depthWrite: mat.depthWrite,
+      emissiveIntensity: mat.emissiveIntensity,
     };
     mat.transparent = true;
-    mat.opacity = 0.36;
+    mat.opacity = 0.58;
     mat.depthWrite = false;
+    mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 0.28, 0.34);
     mat.needsUpdate = true;
     roseGlassMat = mat;
     restorers.push(() => {
       mat.transparent = prev.transparent;
       mat.opacity = prev.opacity;
       mat.depthWrite = prev.depthWrite;
+      mat.emissiveIntensity = prev.emissiveIntensity;
       mat.needsUpdate = true;
     });
   }
 
   // ---------------------------------------------------------------------------
   // 2. 窗外微弧雪峰全景画幅（assets/world3d/backdrops/ice_class_far.webp）
-  //    几何校核：width=84, curveRadius=118 => thetaMax = 42/118 = 0.3559 rad =>
-  //    弧端前凸 deltaZ = (1 - cos(0.3559)) * 118 = 7.40m；中心放 z = -23.5 =>
-  //    弧端最前处 z = -16.10m < BACK_WALL_Z - 1.5 (-13.10m)，零穿墙、零漏边。
-  //    高度 25.5m 抬高中心至 y = 8.45（覆盖 y∈[-4.30, +21.20]），精准对齐
-  //    hero / far 镜头透过高窗与玫瑰花窗望出的视线区间，雪峰古堡与冰空清晰可赏、不沉底！
+  //    几何校核：width=84, curveRadius=118 => 弧端最前处 z = -16.10m < BACK_WALL_Z - 1.5 (-13.10m)
+  //    高度 24.5m、中心 y = 7.65，精准使雪峰主峰落入 4 扇高窗与中央玫瑰花窗透景视线中央，且严格控亮防泛白过曝
   // ---------------------------------------------------------------------------
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/ice_class_far.webp',
     fallbackType: 'academy',
     width: 84,
-    height: 25.5,
+    height: 24.5,
     curveRadius: 118,
     fog: true,
     opacity: 1.0,
-    tint: 0xf6fbff,
+    tint: 0xecf6ff,
     edgeFade: false,
-    emissiveIntensity: 0.68,
+    emissiveIntensity: 0.42,
     parallax: 0.11,
     segsX: 40,
     segsY: 4,
     depthWrite: true,
   });
-  backdrop.group.position.set(0, 8.45, -23.5);
+  backdrop.group.position.set(0, 7.65, -23.5);
   group.add(backdrop.group);
 
   // ---------------------------------------------------------------------------
@@ -427,18 +491,18 @@ export function enhanceFar(THREE, ctx, built) {
     exteriorGroup.add(bt, cap);
   });
 
-  // 4 扇高窗外上檐垂挂细长晶莹冰棱（从窗内仰望极具极寒冬日静室氛围）
+  // 4 扇高窗外上檐垂挂细长晶莹冰棱（精确贴合窗外石拱顶 ySpring=7.085, yApex=9.05）
   const icicleGeo = tracker.geo(new THREE.ConeGeometry(0.052, 0.52, 6));
   icicleGeo.rotateX(Math.PI);
   for (let i = 0; i < FROST_WINDOWS.length; i++) {
     const ws = FROST_WINDOWS[i];
     const icicleOffsets = [-0.92, -0.58, -0.22, 0.24, 0.62, 0.94];
-    const ySpring = 7.71;
-    const yApex = 9.08;
+    const ySpring = 7.085;
+    const yApex = 9.05;
     const ctrlY = ySpring + (yApex - ySpring) * 0.62;
     for (let k = 0; k < icicleOffsets.length; k++) {
       const ox = icicleOffsets[k];
-      const u = Math.min(0.98, Math.abs(ox) / 1.23);
+      const u = Math.min(0.98, Math.abs(ox) / 1.25);
       const t = Math.sqrt(Math.max(0, 1 - u));
       const oneMinusT = 1 - t;
       const archY = oneMinusT * oneMinusT * ySpring + 2 * oneMinusT * t * ctrlY + t * t * yApex;
@@ -564,18 +628,18 @@ export function enhanceFar(THREE, ctx, built) {
   const moteHandles = [];
   const moteScale = isSoftware ? 0.65 : 1.0;
 
-  // 4a. 沿 4 扇澄蓝霜窗斜射静室的冰白×浅青×淡金体积光尘束
+  // 4a. 沿 4 扇澄蓝霜窗斜射静室的轻盈微尘束（克制通透，不糊窗景）
   for (let i = 0; i < FROST_WINDOWS.length; i++) {
     const ws = FROST_WINDOWS[i];
     const beamMotes = H.createSunbeamDustMotes(tracker, {
-      count: Math.round(44 * moteScale),
-      width: ws.w * 1.18,
-      height: 6.2,
-      depth: 3.8,
+      count: Math.round(36 * moteScale),
+      width: ws.w * 1.12,
+      height: 5.8,
+      depth: 3.6,
       colors: [0xf4faff, 0xbae6fd, 0x7dd3fc, 0xfff3cb],
-      size: 21,
-      opacity: 0.64,
-      speed: 0.24,
+      size: 16,
+      opacity: 0.36,
+      speed: 0.22,
       seed: 409 + i * 37,
     });
     beamMotes.group.position.set(
@@ -585,25 +649,25 @@ export function enhanceFar(THREE, ctx, built) {
     );
     beamMotes.group.rotation.set(0.42, 0, ws.az);
     group.add(beamMotes.group);
-    moteHandles.push({ handle: beamMotes, baseOpacity: 0.64, kind: 'interior' });
+    moteHandles.push({ handle: beamMotes, baseOpacity: 0.36, kind: 'interior' });
   }
 
-  // 4b. 中央哥特玫瑰花窗斜洒至寒晶棱镜上空的冰青淡金微尘束
+  // 4b. 中央哥特玫瑰花窗斜洒的冰青淡金微尘束
   const roseMotes = H.createSunbeamDustMotes(tracker, {
-    count: Math.round(52 * moteScale),
-    width: 3.6,
-    height: 6.4,
-    depth: 4.2,
+    count: Math.round(38 * moteScale),
+    width: 2.8,
+    height: 5.2,
+    depth: 3.8,
     colors: [0xf8fcff, 0xbae6fd, 0x93c5fd, 0xfff1c6],
-    size: 23,
-    opacity: 0.66,
-    speed: 0.22,
+    size: 17,
+    opacity: 0.34,
+    speed: 0.20,
     seed: 613,
   });
-  roseMotes.group.position.set(0, 5.15, -7.85);
-  roseMotes.group.rotation.set(0.46, 0, -0.06);
+  roseMotes.group.position.set(0, 4.55, -7.85);
+  roseMotes.group.rotation.set(0.44, 0, -0.04);
   group.add(roseMotes.group);
-  moteHandles.push({ handle: roseMotes, baseOpacity: 0.66, kind: 'interior' });
+  moteHandles.push({ handle: roseMotes, baseOpacity: 0.34, kind: 'interior' });
 
   // 4c. 窗外远景极寒冰星尘（z = -15.8，映衬雪峰冰空与玫瑰花窗透景）
   const extStarMotes = H.createSunbeamDustMotes(tracker, {
@@ -656,38 +720,38 @@ export function enhanceFar(THREE, ctx, built) {
   const snowPoints = new THREE.Points(snowGeo, snowMat);
   group.add(snowPoints);
 
-  // 4e. 4 扇高窗与玫瑰花窗内沿清冽霜辉晕光精灵（柔和衔接室内外明暗过渡）
+  // 4e. 4 扇高窗与玫瑰花窗极克制清冷辉晕（严格 opacity <= 0.08，彻底杜绝 #FFFFFF 死白过曝）
   const winGlowSprites = [];
   for (let i = 0; i < FROST_WINDOWS.length; i++) {
     const ws = FROST_WINDOWS[i];
     const spMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
-      color: 0xcbeeff,
+      color: 0x9bd6ff,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.05,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const sp = new THREE.Sprite(spMat);
-    sp.position.set(ws.x, ws.y + 0.35, -11.45);
-    sp.scale.set(ws.w * 2.15, ws.h * 1.25, 1);
+    sp.position.set(ws.x, ws.y + 0.2, -11.45);
+    sp.scale.set(ws.w * 1.65, ws.h * 1.05, 1);
     group.add(sp);
-    winGlowSprites.push({ mat: spMat, phase: i * 1.45, baseOp: 0.24 });
+    winGlowSprites.push({ mat: spMat, phase: i * 1.45, baseOp: 0.05 });
   }
   {
     const roseSpMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
-      color: 0xbae6fd,
+      color: 0x9bd6ff,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.05,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const roseSp = new THREE.Sprite(roseSpMat);
     roseSp.position.set(ROSE_WINDOW.x, ROSE_WINDOW.y, -11.46);
-    roseSp.scale.set(ROSE_WINDOW.radius * 3.4, ROSE_WINDOW.radius * 3.4, 1);
+    roseSp.scale.set(ROSE_WINDOW.radius * 2.4, ROSE_WINDOW.radius * 2.4, 1);
     group.add(roseSp);
-    winGlowSprites.push({ mat: roseSpMat, phase: 2.8, baseOp: 0.26 });
+    winGlowSprites.push({ mat: roseSpMat, phase: 2.8, baseOp: 0.05 });
   }
 
   // ---------------------------------------------------------------------------
@@ -718,8 +782,8 @@ export function enhanceFar(THREE, ctx, built) {
 
   function sampleDeepFrostMix() {
     if (found.frostOverlays.length > 0 && found.frostOverlays[0].material) {
-      const op = found.frostOverlays[0].material.opacity || 0.48;
-      return THREE.MathUtils.clamp((op - 0.56) / 0.34, 0, 1);
+      const op = found.frostOverlays[0].material.opacity || 0.26;
+      return THREE.MathUtils.clamp((op - 0.30) / 0.26, 0, 1);
     }
     return 0;
   }
@@ -735,7 +799,7 @@ export function enhanceFar(THREE, ctx, built) {
     const lightning = e.lightningFlash || 0;
     const frostMix = sampleDeepFrostMix();
 
-    // 5a. 更新窗外雪峰弧幕（相机 X 视差 + 昼夜极寒冷辉色调融合）
+    // 5a. 更新窗外雪峰弧幕（相机 X 视差 + 克制自然色调，雪峰明暗清晰零死白过曝）
     const rawCamX = typeof e.cameraX === 'number' ? e.cameraX : (e.playerX || 0);
     const camX = THREE.MathUtils.clamp(rawCamX, camMeta.minX ?? -9.5, camMeta.maxX ?? 9.5);
     backdrop.update(elapsed, e, camX);
@@ -745,17 +809,21 @@ export function enhanceFar(THREE, ctx, built) {
       if (dusk > 0.01) tmpColA.lerp(colBackdropEmDusk, dusk * 0.52);
       if (night > 0.01) tmpColA.lerp(colBackdropEmNight, night * 0.72);
       backdrop.material.emissive.copy(tmpColA);
-      backdrop.material.emissiveIntensity =
-        0.62 + sun * 0.24 + dusk * 0.14 + night * 0.20 + frostMix * 0.14 + lightning * 0.52;
+      backdrop.material.emissiveIntensity = Math.min(
+        0.64,
+        0.40 + sun * 0.14 + dusk * 0.08 + night * 0.12 + frostMix * 0.06 + lightning * 0.28
+      );
     }
 
-    // 5b. 同步高窗半透琉璃微调（深霜演练态微微加厚晶蓝透射感，平常极通透清晰赏雪峰）
-    const targetPaneOp = 0.17 + frostMix * 0.14 + night * 0.04;
+    // 5b. 同步高窗彩框半透琉璃微调（alphaMap 保留精致外缘彩窗边框 + 窗心清透赏雪峰）
+    const targetPaneOp = lancetAlphaTex
+      ? Math.min(0.98, 0.90 + frostMix * 0.06 + night * 0.02)
+      : (0.20 + frostMix * 0.12 + night * 0.04);
     for (let i = 0; i < translucentGlassMats.length; i++) {
       translucentGlassMats[i].opacity = targetPaneOp;
     }
     if (roseGlassMat) {
-      roseGlassMat.opacity = 0.34 + frostMix * 0.12 + night * 0.06;
+      roseGlassMat.opacity = Math.min(0.72, 0.56 + frostMix * 0.10 + night * 0.04);
     }
 
     // 5c. 窗外冰雾飘带与高空极寒冷辉 Shader
@@ -828,16 +896,16 @@ export function enhanceFar(THREE, ctx, built) {
     }
     posAttr.needsUpdate = true;
 
-    // 5g. 窗沿霜辉精灵轻柔呼吸
+    // 5g. 窗沿霜辉精灵极克制微呼吸（严格锁定 opacity <= 0.08，绝不泛白过曝）
     tmpColA.copy(colWinDawn);
     if (dusk > 0.01) tmpColA.lerp(colWinDusk, dusk * 0.65);
     if (night > 0.01) tmpColA.lerp(colWinNight, night * 0.72);
-    const glowBoost = 0.85 + sun * 0.35 + dusk * 0.28 + night * 0.22 + frostMix * 0.42 + lightning * 0.85;
+    const glowBoost = 0.85 + sun * 0.18 + dusk * 0.15 + night * 0.15 + frostMix * 0.2 + lightning * 0.25;
     for (let i = 0; i < winGlowSprites.length; i++) {
       const wg = winGlowSprites[i];
-      const breathe = 0.9 + 0.1 * Math.sin(elapsed * 1.9 + wg.phase);
+      const breathe = 0.92 + 0.08 * Math.sin(elapsed * 1.9 + wg.phase);
       wg.mat.color.copy(tmpColA);
-      wg.mat.opacity = Math.min(0.68, wg.baseOp * glowBoost * breathe);
+      wg.mat.opacity = Math.min(0.08, wg.baseOp * glowBoost * breathe);
     }
   }
 

@@ -3,12 +3,13 @@
  * 转折点 · 逃亡雪夜与火光庄园（manor_escape_night）— 远景精修层（R1 + R7）
  *
  * 严格遵循零 import、纯 LF、零新增 PointLight、零每帧 GC 与 headless Node 安全退化铁律：
- *   1. 可逆掩隐原场景 backdropGroup 中 z <= -24 的低模圆锥山体、粗糙占位主堡方块与错位火幕，
- *      dispose() 时 100% 复原，绝不触碰中景雪松、出口、微交互、动态火光光源与前景火星。
+ *   1. 可逆掩隐原场景 backdropGroup 中 z <= -24 的非 Cone 远山墙（farAlpineRidge / midAlpineRidge）、
+ *      低模圆锥山体、粗糙占位主堡方块与错位火幕，dispose() 时 100% 复原，绝不触碰庄园锻铁大门、
+ *      可走雪地、中景雪松、出口、微交互、动态火光光源与前景火星。
  *   2. 挂载 GPT 高清手绘全景远景弧幕 assets/world3d/backdrops/manor_escape_night_far.webp，
- *      共享同心弧心（ARC_CENTER_Z = 21.2），精准对齐暴雪蓝夜、左侧冲天火光庄园与右上银月地平线；
- *      使用极细外缘柔化遮罩，完整保留左翼火海、主殿灯火与右上满月壮阔可见度。
- *   3. 叠加同心多层远景纵深：火映雪岭谷雾层 + 谷底飘行暴雪雾带 + 被下层烈焰染成琥珀绯红的双层暴雪浓烟云带。
+ *      共享同心弧心（ARC_CENTER_Z = 21.2），精调弧幕高度对齐暴雪蓝夜、左侧冲天火光庄园与右上银月地平线；
+ *      使用极细外缘柔化遮罩与同心大气雾融合幕，完整保留左翼火海、主殿灯火与右上满月壮阔可见度。
+ *   3. 叠加同心多层远景纵深：轻柔火映谷雾层 + 谷底飘行暴雪雾带 + 被下层烈焰染成琥珀绯红的双层暴雪浓烟云带。
  *   4. 叠加对齐原画左翼火场的动态呼吸火光晕、公爵府远窗与火焰星点微闪、右上冷月光晕，
  *      以及 GPU 驱动的高空斜飞暖橙余烬与暴雪雪沫双色微粒流。
  */
@@ -83,6 +84,13 @@ function createGentleVistaAlphaMask(THREE, tracker) {
   ctx.fillStyle = tg;
   ctx.fillRect(0, 0, w, h * 0.065);
 
+  // 底部极薄柔和消边，避免大俯角出现硬底边
+  const bg = ctx.createLinearGradient(0, h, 0, h * 0.955);
+  bg.addColorStop(0, '#000000');
+  bg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, h * 0.955, w, h * 0.045);
+
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -92,6 +100,51 @@ function createGentleVistaAlphaMask(THREE, tracker) {
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   return tracker.tex(tex);
+}
+
+/**
+ * 构建下缘大气雾融合幕（将雪坡山脚平滑化入场景 FogExp2，并保留左翼微弱火光散射）
+ */
+function createHorizonFogVeil(THREE, tracker, { width, height, radius }) {
+  const geo = createConcentricArcGeo(THREE, tracker, width, height, radius, 32, 4);
+  const mat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uFogColor: { value: new THREE.Color(0x21355e) },
+      uFireColor: { value: new THREE.Color(0xd95826) },
+      uOpacity: { value: 0.32 },
+      uFireGlow: { value: 0.28 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uFogColor;
+      uniform vec3 uFireColor;
+      uniform float uOpacity;
+      uniform float uFireGlow;
+      varying vec2 vUv;
+      void main() {
+        float sideFade = smoothstep(0.0, 0.10, vUv.x) * smoothstep(1.0, 0.90, vUv.x);
+        float bottomRise = smoothstep(0.0, 0.14, vUv.y);
+        float vertical = exp(-pow(max(0.0, vUv.y - 0.10) * 2.55, 1.65)) * bottomRise;
+        float fireZone = exp(-pow((vUv.x - 0.24) / 0.20, 2.0));
+        vec3 col = mix(uFogColor, uFireColor, fireZone * uFireGlow * (0.4 + 0.6 * vUv.y));
+        float alpha = clamp(vertical * sideFade * uOpacity, 0.0, 0.72);
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  }));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = -9;
+  return { mesh, mat };
 }
 
 /**
@@ -382,12 +435,12 @@ function createFirePulseGlowMesh(THREE, tracker, { width, height, radius, center
 function createDistantManorLightStars(THREE, tracker, rng, { baseX, zBase }) {
   const clusters = [
     // 左翼烈焰塔楼与火舌跳动光芯（对齐原画 u = 0.13..0.34）
-    { cx: baseX - 24.5, cy: 7.4, cz: zBase + 3.2, sx: 6.2, sy: 4.8, sz: 1.6, count: 34, mode: 'fire' },
-    { cx: baseX - 16.0, cy: 6.0, cz: zBase + 1.8, sx: 5.4, sy: 3.6, sz: 1.4, count: 28, mode: 'fire' },
+    { cx: baseX - 24.5, cy: 6.1, cz: zBase + 3.2, sx: 6.0, sy: 4.4, sz: 1.6, count: 34, mode: 'fire' },
+    { cx: baseX - 16.0, cy: 4.9, cz: zBase + 1.8, sx: 5.2, sy: 3.3, sz: 1.4, count: 28, mode: 'fire' },
     // 主殿正面暖窗与露台守夜灯火（对齐原画 u = 0.38..0.82）
-    { cx: baseX - 3.5, cy: 4.8, cz: zBase + 0.6, sx: 7.8, sy: 2.2, sz: 1.0, count: 24, mode: 'window' },
-    { cx: baseX + 10.5, cy: 5.2, cz: zBase + 1.2, sx: 8.6, sy: 2.6, sz: 1.2, count: 26, mode: 'window' },
-    { cx: baseX + 24.0, cy: 4.4, cz: zBase + 3.4, sx: 6.4, sy: 2.0, sz: 1.4, count: 16, mode: 'window' },
+    { cx: baseX - 3.5, cy: 3.7, cz: zBase + 0.6, sx: 7.6, sy: 2.0, sz: 1.0, count: 24, mode: 'window' },
+    { cx: baseX + 10.5, cy: 4.1, cz: zBase + 1.2, sx: 8.4, sy: 2.3, sz: 1.2, count: 26, mode: 'window' },
+    { cx: baseX + 24.0, cy: 3.4, cz: zBase + 3.4, sx: 6.2, sy: 1.8, sz: 1.4, count: 16, mode: 'window' },
   ];
 
   let total = 0;
@@ -620,28 +673,68 @@ function createFarEmberAndSnowStream(THREE, tracker, rng, count = 220) {
 }
 
 /**
- * 可逆掩隐原场景 backdropGroup 中 z <= -24 的低模远山圆锥、粗糙占位主堡与错位火幕，
- * 释放高清手绘全景弧幕 manor_escape_night_far.webp 的壮阔视野。
+ * 可逆掩隐原场景 backdropGroup 中 z <= -24 的非 Cone 纯色远山墙（farAlpineRidge / midAlpineRidge）、
+ * 低模远山圆锥、粗糙占位主堡与错位火幕，释放高清手绘全景弧幕 manor_escape_night_far.webp 的壮阔视野。
+ * 严格避开 z > -24 的一切近中景结构（庄园锻铁大门 z=-7.6、可走雪坡 groundMesh z=-3.0、松林与出口）。
  */
-function maskClashingFarPlaceholders(built) {
+function maskClashingFarPlaceholders(THREE, built) {
   const masked = [];
   if (!built || !built.group || !Array.isArray(built.group.children)) return masked;
+
+  try {
+    built.group.updateMatrixWorld(true);
+  } catch (_) {}
+
+  const seen = new Set();
+  const wp = new THREE.Vector3();
+  const hideObj = (obj) => {
+    if (!obj || seen.has(obj)) return;
+    seen.add(obj);
+    masked.push({ obj, prevVisible: obj.visible });
+    obj.visible = false;
+  };
+
+  const isFarMountainMesh = (obj, zVal) => {
+    if (!obj || !obj.isMesh || obj.isPoints || obj.isInstancedMesh) return false;
+    if (zVal > -24) return false;
+    const geoType = obj.geometry ? obj.geometry.type : '';
+    const gw = obj.geometry && obj.geometry.parameters ? (obj.geometry.parameters.width || 0) : 0;
+    const hasVertexCols = !!(obj.material && obj.material.vertexColors);
+    if (hasVertexCols) return true;
+    if (geoType === 'ConeGeometry') return true;
+    if ((geoType === 'PlaneGeometry' || geoType === 'BufferGeometry') && (gw >= 60 || zVal <= -26)) {
+      return true;
+    }
+    return false;
+  };
 
   const rootChildren = built.group.children;
   for (let i = 0; i < rootChildren.length; i++) {
     const child = rootChildren[i];
-    if (!child || !child.isGroup || !Array.isArray(child.children)) continue;
+    if (!child) continue;
 
-    // 精确识别原场景远景 backdropGroup：含 z <= -28 的远山圆锥或 z <= -24 的占位主堡组
+    // 防御兜底：若远景非 Cone 纯色远山直接挂在根组且 worldZ <= -24，则精准可逆隐藏
+    if (child.isMesh && !child.isPoints && !child.isInstancedMesh) {
+      child.getWorldPosition(wp);
+      if (wp.z <= -24 && child.material && child.material.vertexColors) {
+        hideObj(child);
+      }
+      continue;
+    }
+
+    if (!child.isGroup || !Array.isArray(child.children)) continue;
+
+    // 精确识别原场景远景 backdropGroup：含 z <= -24 的占位主堡组、远山圆锥或程序化远山墙（farAlpineRidge/midAlpineRidge）
     let looksLikeFarBackdropGroup = false;
     for (let j = 0; j < child.children.length; j++) {
       const sub = child.children[j];
       if (!sub || !sub.position) continue;
-      if (sub.isGroup && sub.position.z <= -24) {
+      sub.getWorldPosition(wp);
+      if (sub.isGroup && wp.z <= -24) {
         looksLikeFarBackdropGroup = true;
         break;
       }
-      if (sub.isMesh && sub.geometry && sub.geometry.type === 'ConeGeometry' && sub.position.z <= -28) {
+      if (isFarMountainMesh(sub, wp.z)) {
         looksLikeFarBackdropGroup = true;
         break;
       }
@@ -652,12 +745,17 @@ function maskClashingFarPlaceholders(built) {
     for (let j = 0; j < child.children.length; j++) {
       const sub = child.children[j];
       if (!sub || !sub.position) continue;
-      const isFarCone = sub.isMesh && sub.geometry && sub.geometry.type === 'ConeGeometry' && sub.position.z <= -28;
-      const isFarFireSky = sub.isMesh && sub.geometry && sub.geometry.type === 'PlaneGeometry' && sub.position.z <= -33;
-      const isFarManorGroup = sub.isGroup && sub.position.z <= -24;
-      if (isFarCone || isFarFireSky || isFarManorGroup) {
-        masked.push({ obj: sub, prevVisible: sub.visible });
-        sub.visible = false;
+      sub.getWorldPosition(wp);
+      const isFarRidgeWall = isFarMountainMesh(sub, wp.z);
+      const isFarFireSky = !!(
+        sub.isMesh &&
+        sub.geometry &&
+        sub.geometry.type === 'PlaneGeometry' &&
+        wp.z <= -33
+      );
+      const isFarManorGroup = !!(sub.isGroup && wp.z <= -24);
+      if (isFarRidgeWall || isFarFireSky || isFarManorGroup) {
+        hideObj(sub);
       }
     }
   }
@@ -683,20 +781,19 @@ export function enhanceFar(THREE, ctx, built) {
   const rng = makeSeededRng(20261205);
 
   /* ==========================================================================
-   * 1. 可逆隐藏原场景粗糙低模占位远山/主堡方块（dispose 100% 复原）
+   * 1. 可逆隐藏原场景非 Cone 远山墙（farAlpineRidge/midAlpineRidge）及占位主堡（dispose 100% 复原）
    * ========================================================================== */
-  const maskedObjects = maskClashingFarPlaceholders(built);
+  const maskedObjects = maskClashingFarPlaceholders(THREE, built);
 
   /* ==========================================================================
    * 2. 挂载 GPT 高清手绘全景远景弧幕（manor_escape_night_far.webp）
-   *    同心弧心 ARC_CENTER_Z = 21.2，z = -40.8, curveRadius = 62.0
-   *    width = 104, height = 39, baseX = 6.5, baseY = 6.8：
-   *    - 庄园石台基线（v≈0.32）精准贴合悬崖观望地平线
-   *    - 左翼冲天火海与主殿在前景松冠上方壮阔呈现，far 广角仰拍完整收入右上冷月与浓烟天际
+   *    P1-5：微调 BACKDROP_BASE_X = 13.8、BACKDROP_BASE_Y = 5.8、width = 108，
+   *    配合中景左侧松林视野缺口，让熊熊燃烧的西翼塔楼、冲天火光天穹与灯火主殿
+   *    在出生点（-4.2）与中心观望视角下同时壮阔穿透并高悬于锻铁庄园大门上方！
    * ========================================================================== */
   const ARC_CENTER_Z = 21.2;
-  const BACKDROP_BASE_X = 6.5;
-  const BACKDROP_BASE_Y = 6.8;
+  const BACKDROP_BASE_X = 13.8;
+  const BACKDROP_BASE_Y = 5.8;
   const BACKDROP_Z = -40.8;
 
   const backdropPivot = new THREE.Group();
@@ -705,15 +802,15 @@ export function enhanceFar(THREE, ctx, built) {
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/manor_escape_night_far.webp',
     fallbackType: 'night',
-    width: 104,
-    height: 39,
+    width: 108,
+    height: 36.8,
     curveRadius: ARC_CENTER_Z - BACKDROP_Z,
     fog: false,
     opacity: 0.99,
     tint: 0xffffff,
     edgeFade: false,
     emissiveMap: null,
-    emissiveIntensity: 0.84,
+    emissiveIntensity: 0.92,
     parallax: 0.12,
     segsX: 44,
     segsY: 8,
@@ -734,25 +831,36 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(backdropPivot);
 
   /* ==========================================================================
-   * 3. 同心火映雪岭层 & 谷底暴雪飘雾带（z = -34.2 / -28.5）
+   * 2.5 同心下缘大气雾融合幕（将山脚雪松坡平滑融入 scene.fog 大气透视）
+   * ========================================================================== */
+  const horizonFogVeil = createHorizonFogVeil(THREE, tracker, {
+    width: 100,
+    height: 18.0,
+    radius: ARC_CENTER_Z - (-38.2),
+  });
+  horizonFogVeil.mesh.position.set(BACKDROP_BASE_X * 0.6, 1.4, -38.2);
+  group.add(horizonFogVeil.mesh);
+
+  /* ==========================================================================
+   * 3. 轻柔同心火映谷雾岭层（z = -34.2，低调不遮挡燃烧公爵府立面）
    * ========================================================================== */
   const ridgeTex = createFirelitSnowRidgeTex(THREE, tracker, 317);
   let firelitRidge = null;
   if (ridgeTex) {
-    const ridgeGeo = createConcentricArcGeo(THREE, tracker, 94, 11.4, ARC_CENTER_Z - (-34.2), 34, 2);
+    const ridgeGeo = createConcentricArcGeo(THREE, tracker, 94, 10.2, ARC_CENTER_Z - (-34.2), 34, 2);
     const ridgeMat = tracker.mat(new THREE.MeshBasicMaterial({
       map: ridgeTex,
       color: new THREE.Color(0xc8daf4),
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.22,
       depthWrite: false,
       fog: false,
     }));
     const ridgeMesh = new THREE.Mesh(ridgeGeo, ridgeMat);
-    ridgeMesh.position.set(2.0, 1.35, -34.2);
+    ridgeMesh.position.set(2.0, 0.75, -34.2);
     ridgeMesh.renderOrder = -8;
     group.add(ridgeMesh);
-    firelitRidge = { mesh: ridgeMesh, mat: ridgeMat, baseX: 2.0, baseY: 1.35 };
+    firelitRidge = { mesh: ridgeMesh, mat: ridgeMat, baseX: 2.0, baseY: 0.75 };
   }
 
   /* ==========================================================================
@@ -816,10 +924,10 @@ export function enhanceFar(THREE, ctx, built) {
       `,
     }));
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(2.5, yPos, zPos);
+    mesh.position.set(8.2, yPos, zPos);
     mesh.renderOrder = renderOrder;
     group.add(mesh);
-    return { mesh, mat, speed, baseOpacity, fireBias, baseX: 2.5, offset: rng() };
+    return { mesh, mat, speed, baseOpacity, fireBias, baseX: 8.2, offset: rng() };
   }
 
   if (smokeTexA) {
@@ -870,13 +978,13 @@ export function enhanceFar(THREE, ctx, built) {
    * 5. 左翼冲天火光呼吸脉动晕 + 远方公爵府灯火/焰芯星点 + 右上银月微晕
    * ========================================================================== */
   const firePulseGlow = createFirePulseGlowMesh(THREE, tracker, {
-    width: 92,
-    height: 32,
+    width: 96,
+    height: 31,
     radius: ARC_CENTER_Z - (-36.0),
-    centerU: 0.24,
-    centerV: 0.42,
+    centerU: 0.25,
+    centerV: 0.44,
   });
-  firePulseGlow.mesh.position.set(BACKDROP_BASE_X, 9.2, -36.0);
+  firePulseGlow.mesh.position.set(BACKDROP_BASE_X, 8.2, -36.0);
   group.add(firePulseGlow.mesh);
 
   const manorLightStars = createDistantManorLightStars(THREE, tracker, rng, {
@@ -899,11 +1007,11 @@ export function enhanceFar(THREE, ctx, built) {
       fog: false,
     }));
     const moonSp = new THREE.Sprite(moonMat);
-    moonSp.position.set(BACKDROP_BASE_X + 33.8, 21.8, -32.2);
+    moonSp.position.set(BACKDROP_BASE_X + 35.0, 20.2, -32.2);
     moonSp.scale.set(14.5, 14.5, 1);
     moonSp.renderOrder = -5;
     group.add(moonSp);
-    moonHalo = { sprite: moonSp, mat: moonMat, baseX: BACKDROP_BASE_X + 33.8 };
+    moonHalo = { sprite: moonSp, mat: moonMat, baseX: BACKDROP_BASE_X + 35.0 };
   }
 
   /* ==========================================================================
@@ -921,11 +1029,13 @@ export function enhanceFar(THREE, ctx, built) {
   let smoothCamX = 0;
   let hasInitCam = false;
 
-  // 预分配复用色彩（热循环零 GC）
+  // 预分配复用色彩（热循环零 GC，严格对齐 world-atmosphere.js 四时雾色）
   const cNightTint = new THREE.Color(0xf6f9ff);
   const cDuskTint = new THREE.Color(0xffe6d2);
   const cDawnTint = new THREE.Color(0xdce8fa);
-  const cFogTint = new THREE.Color(0x283e66);
+  const cFogNight = new THREE.Color(0x21355e);
+  const cFogDusk = new THREE.Color(0xb87c74);
+  const cFogDay = new THREE.Color(0xd8e8f8);
   const cFlash = new THREE.Color(0xdbeafe);
 
   const cCloudColdNight = new THREE.Color(0x284982);
@@ -941,6 +1051,7 @@ export function enhanceFar(THREE, ctx, built) {
 
   const tmpColA = new THREE.Color();
   const tmpColB = new THREE.Color();
+  const tmpFogCol = new THREE.Color();
 
   function update(dt, elapsed, env) {
     const e = env || {};
@@ -968,7 +1079,13 @@ export function enhanceFar(THREE, ctx, built) {
     const fireBreath = 0.86 + 0.10 * Math.sin(elapsed * 4.9) + 0.04 * Math.cos(elapsed * 11.7);
     const nightWeight = Math.max(0.35, night * 0.9 + dusk * 0.45);
 
-    // 1. 主手绘全景弧幕动态融合（暴雪蓝夜 × 冲天火光高清晰度常亮）
+    // 动态计算四时同步大气雾色
+    tmpFogCol.copy(cFogNight);
+    if (dusk > 0.01) tmpFogCol.lerp(cFogDusk, dusk * 0.72);
+    if (sun > 0.01) tmpFogCol.lerp(cFogDay, sun * 0.78);
+    if (lightning > 0.01) tmpFogCol.lerp(cFlash, lightning * 0.35);
+
+    // 1. 主手绘全景弧幕动态融合（暴雪蓝夜 × 冲天火光高清晰度常亮 + 大气雾同步）
     backdropPivot.position.x = BACKDROP_BASE_X + smoothCamX * 0.26;
     if (typeof backdrop.update === 'function') {
       backdrop.update(elapsed, null, smoothCamX);
@@ -977,31 +1094,42 @@ export function enhanceFar(THREE, ctx, built) {
       tmpColA.copy(cNightTint);
       if (sun > 0.01) tmpColA.lerp(cDawnTint, sun * 0.28);
       if (dusk > 0.01) tmpColA.lerp(cDuskTint, dusk * 0.34);
-      const hazeMix = Math.min(0.32, fog * 0.26 + rain * 0.06);
-      tmpColA.lerp(cFogTint, hazeMix);
+      const hazeMix = Math.min(0.40, 0.05 + fog * 0.32 + rain * 0.06);
+      tmpColA.lerp(tmpFogCol, hazeMix);
       if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.36);
 
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
       // 保持暴雪夜全景庄园与火光壮阔可见度，随火势微颤呼吸
-      const baseEmit = 0.82 + night * 0.14 + dusk * 0.08 - fog * 0.14;
+      const baseEmit = 0.84 + night * 0.14 + dusk * 0.08 - fog * 0.14;
       backdrop.material.emissiveIntensity = baseEmit * (0.96 + 0.04 * fireBreath) + lightning * 0.42;
     }
 
-    // 2. 同心火映雪岭层
+    // 1.5 同心下缘大气雾融合幕
+    horizonFogVeil.mat.uniforms.uFogColor.value.copy(tmpFogCol);
+    horizonFogVeil.mat.uniforms.uOpacity.value = THREE.MathUtils.clamp(
+      0.24 + fog * 0.40 + rain * 0.08,
+      0.16,
+      0.66
+    );
+    horizonFogVeil.mat.uniforms.uFireGlow.value = (0.24 + nightWeight * 0.14) * fireBreath * (1.0 - fog * 0.35);
+    horizonFogVeil.mesh.position.x = BACKDROP_BASE_X * 0.6 + smoothCamX * 0.22;
+
+    // 2. 同心火映雪岭谷雾层（轻柔衬托不遮盖主殿）
     if (firelitRidge) {
       tmpColA.copy(cRidgeNight);
       if (dusk > 0.01) tmpColA.lerp(cRidgeDusk, dusk * 0.65);
       if (sun > 0.01) tmpColA.lerp(cRidgeDawn, sun * 0.55);
+      tmpColA.lerp(tmpFogCol, Math.min(0.45, fog * 0.45));
       firelitRidge.mat.color.copy(tmpColA);
       firelitRidge.mat.opacity = THREE.MathUtils.clamp(
-        (0.34 + fog * 0.24 + rain * 0.08) * (0.94 + 0.06 * Math.sin(elapsed * 0.55)),
-        0.18,
-        0.58
+        (0.20 + fog * 0.22 + rain * 0.06) * (0.94 + 0.06 * Math.sin(elapsed * 0.55)),
+        0.12,
+        0.44
       );
       firelitRidge.mesh.position.x = firelitRidge.baseX + smoothCamX * 0.20;
-      firelitRidge.mesh.position.y = firelitRidge.baseY + Math.sin(elapsed * 0.28) * 0.06;
+      firelitRidge.mesh.position.y = firelitRidge.baseY + Math.sin(elapsed * 0.28) * 0.05;
     }
 
     // 3. 火染暴雪浓烟云带 & 谷底雪雾卷动

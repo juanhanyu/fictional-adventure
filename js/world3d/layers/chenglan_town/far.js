@@ -425,11 +425,11 @@ function createFarCreekReflections(THREE, tracker) {
       uTime: { value: 0 },
       uWind: { value: 0.32 },
       uWarmStrength: { value: 0.78 },
-      uWaterDeep: { value: new THREE.Color(0x133c48) },
-      uSkyReflect: { value: new THREE.Color(0x528f96) },
-      uWarmGlow: { value: new THREE.Color(0xffc56e) },
-      uJadeGlow: { value: new THREE.Color(0x88d8c6) },
-      uOpacity: { value: 0.76 },
+      uWaterDeep: { value: new THREE.Color(0x1a5c78) },
+      uSkyReflect: { value: new THREE.Color(0x72b6cf) },
+      uWarmGlow: { value: new THREE.Color(0xffbe68) },
+      uJadeGlow: { value: new THREE.Color(0x88e0d8) },
+      uOpacity: { value: 0.74 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -458,12 +458,21 @@ function createFarCreekReflections(THREE, tracker) {
         float sideFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
 
         float spd = 0.62 + uWind * 1.1;
-        float rippleA = sin(vWorldPos.z * 3.1 + uTime * (1.7 * spd) + sin(vWorldPos.x * 0.42 - uTime * 0.6) * 1.3);
-        float rippleB = cos(vWorldPos.z * 5.6 - uTime * (2.3 * spd) + vWorldPos.x * 0.78);
-        float wave = 0.5 + 0.30 * rippleA + 0.20 * rippleB;
+        // 低频 X/Z 交叉涡动相位扰动，彻底打散远溪机械平行横纹
+        float warpX = sin(vWorldPos.x * 0.23 + vWorldPos.z * 0.31 + uTime * 0.24) * 1.45
+                    + cos(vWorldPos.x * 0.11 - vWorldPos.z * 0.19 - uTime * 0.18) * 1.15;
+        float warpZ = cos(vWorldPos.x * 0.29 - vWorldPos.z * 0.27 + uTime * 0.21) * 1.35
+                    + sin(vWorldPos.x * 0.17 + vWorldPos.z * 0.14 - uTime * 0.15) * 1.10;
+        float px = vWorldPos.x + warpX * 0.62;
+        float pz = vWorldPos.z + warpZ * 0.54;
+
+        float rippleA = sin(pz * 2.35 + px * 0.68 + uTime * (1.45 * spd) + sin(px * 0.46 - pz * 0.38 - uTime * 0.52) * 1.55);
+        float rippleB = cos(pz * 3.85 - px * 1.12 - uTime * (1.95 * spd) + sin(px * 0.82 + pz * 0.54 + uTime * 0.44) * 1.25);
+        float crossPatch = 0.5 + 0.5 * sin(px * 0.34 - pz * 0.41 + uTime * 0.32) * cos(px * 0.51 + pz * 0.33 - uTime * 0.27);
+        float wave = clamp(0.48 + 0.26 * rippleA + 0.18 * rippleB + (crossPatch - 0.5) * 0.24, 0.0, 1.0);
 
         // 沿远岸溪桥与民居分布的暖黄灯影倒影带
-        float wx = vWorldPos.x + rippleA * 0.28;
+        float wx = vWorldPos.x + rippleA * 0.26 + warpX * 0.16;
         float colRefl = 0.0;
         colRefl += exp(-pow((wx + 21.0) * 0.22, 2.0)) * 0.82;
         colRefl += exp(-pow((wx + 8.5)  * 0.26, 2.0)) * 0.92;
@@ -472,8 +481,8 @@ function createFarCreekReflections(THREE, tracker) {
         colRefl += exp(-pow((wx - 22.0) * 0.22, 2.0)) * 0.80;
 
         float shimmerLine = smoothstep(0.52, 0.94, wave) * colRefl;
-        float horizonBand = exp(-pow((vUv.y - 0.36) * 3.6, 2.0));
-        float jadeGlint = smoothstep(0.66, 0.96, 0.5 + 0.5 * sin(vWorldPos.x * 1.4 - uTime * 1.6 + vWorldPos.z * 3.2)) * horizonBand;
+        float horizonBand = exp(-pow((vUv.y - 0.36 + warpZ * 0.025) * 3.6, 2.0));
+        float jadeGlint = smoothstep(0.64, 0.95, 0.5 + 0.5 * sin(px * 1.28 - uTime * 1.5 + pz * 2.15 + warpX * 0.4)) * horizonBand;
 
         vec3 col = mix(uWaterDeep, uSkyReflect, 0.28 + 0.38 * (1.0 - vUv.y));
         col += uWarmGlow * (shimmerLine * 0.92 + horizonBand * colRefl * 0.24) * uWarmStrength;
@@ -485,10 +494,10 @@ function createFarCreekReflections(THREE, tracker) {
     `,
   }));
 
-  const farBandGeo = tracker.geo(new THREE.PlaneGeometry(94, 17, 1, 1));
+  const farBandGeo = tracker.geo(new THREE.PlaneGeometry(94, 21, 1, 1));
   farBandGeo.rotateX(-Math.PI * 0.5);
   const farBand = new THREE.Mesh(farBandGeo, mat);
-  farBand.position.set(0, -0.43, -24.8);
+  farBand.position.set(0, -0.43, -24.5);
 
   // 主清溪东西极远端延伸水波反射光带（与主清溪 y = -0.42, z = 6.3 顺滑衔接）
   const wingGeo = tracker.geo(new THREE.PlaneGeometry(24, 6.5, 1, 1));
@@ -530,16 +539,21 @@ export function enhanceFar(THREE, ctx, built) {
     const children = built.group.children;
     for (let i = 0; i < children.length; i++) {
       const obj = children[i];
-      if (
-        obj &&
-        obj.isMesh &&
-        obj.geometry &&
+      if (!obj || !obj.isMesh || !obj.geometry) continue;
+      const isOldFarCone =
         obj.geometry.type === 'ConeGeometry' &&
         obj.geometry.parameters &&
         obj.geometry.parameters.radius >= 9 &&
         obj.position &&
-        obj.position.z <= -24
-      ) {
+        obj.position.z <= -24;
+      const isFarMountainBand =
+        (obj.userData && obj.userData.isFarMountainPlaceholder) ||
+        (obj.geometry.type === 'PlaneGeometry' &&
+          obj.geometry.parameters &&
+          obj.geometry.parameters.width >= 100 &&
+          obj.position &&
+          obj.position.z <= -24);
+      if (isOldFarCone || isFarMountainBand) {
         maskedFarCones.push({ obj, prevVisible: obj.visible });
         obj.visible = false;
       }
@@ -554,7 +568,7 @@ export function enhanceFar(THREE, ctx, built) {
    * ========================================================================== */
   const ARC_CENTER_Z = 20.5;
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 3.6, -39.5);
+  backdropPivot.position.set(0, 6.1, -39.5);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/chenglan_town_far.webp',
@@ -662,54 +676,52 @@ export function enhanceFar(THREE, ctx, built) {
    * ========================================================================== */
   const ridgeConfigs = [
     {
-      zPos: -33.2,
-      yPos: 1.25,
-      width: 90,
-      height: 7.4,
-      baseOpacity: 0.22,
-      parallaxFactor: 0.22,
-      dayHex: 0xb7d4d6,
-      duskHex: 0x9ca4b4,
+      zPos: -35.8,
+      yPos: 1.85,
+      width: 92,
+      height: 5.6,
+      baseOpacity: 0.10,
+      parallaxFactor: 0.20,
+      dayHex: 0xc2dce2,
+      duskHex: 0xb8a6b2,
       nightHex: 0x2c4260,
       texOpts: {
         seed: 419,
-        baseYRatio: 0.66,
-        ridgeAmp: 0.24,
-        ridgeColor: '#4c6d7a',
-        mistColor: '#c2dad8',
-        rimColor: '#f6d8b4',
-        mistOpacity: 0.56,
+        baseYRatio: 0.72,
+        ridgeAmp: 0.18,
+        ridgeColor: '#4e6f82',
+        mistColor: '#cbe0e4',
+        rimColor: '#f8d8b2',
+        mistOpacity: 0.42,
         eaveHints: false,
         peaks: [
-          { u: 0.14, w: 0.12, h: 0.58 },
-          { u: 0.34, w: 0.13, h: 0.30 },
-          { u: 0.72, w: 0.12, h: 0.56 },
-          { u: 0.89, w: 0.11, h: 0.48 },
+          { u: 0.12, w: 0.11, h: 0.44 },
+          { u: 0.88, w: 0.11, h: 0.42 },
         ],
       },
     },
     {
-      zPos: -27.6,
-      yPos: 0.55,
-      width: 82,
-      height: 5.2,
-      baseOpacity: 0.18,
+      zPos: -31.5,
+      yPos: 1.15,
+      width: 84,
+      height: 4.2,
+      baseOpacity: 0.07,
       parallaxFactor: 0.12,
-      dayHex: 0xc8dedc,
-      duskHex: 0xb4a4a6,
+      dayHex: 0xd0e4e6,
+      duskHex: 0xc4aba4,
       nightHex: 0x243852,
       texOpts: {
         seed: 733,
-        baseYRatio: 0.72,
-        ridgeAmp: 0.16,
-        ridgeColor: '#52707a',
-        mistColor: '#d0e2de',
-        rimColor: '#fae0be',
-        mistOpacity: 0.62,
-        eaveHints: true,
+        baseYRatio: 0.78,
+        ridgeAmp: 0.12,
+        ridgeColor: '#567484',
+        mistColor: '#d8e8ea',
+        rimColor: '#fce0bc',
+        mistOpacity: 0.46,
+        eaveHints: false,
         peaks: [
-          { u: 0.18, w: 0.14, h: 0.36 },
-          { u: 0.82, w: 0.14, h: 0.38 },
+          { u: 0.14, w: 0.12, h: 0.28 },
+          { u: 0.86, w: 0.12, h: 0.28 },
         ],
       },
     },
@@ -754,16 +766,16 @@ export function enhanceFar(THREE, ctx, built) {
   const farCreek = createFarCreekReflections(THREE, tracker);
   group.add(farCreek.group);
 
-  // 远巷暮色水汽微光尘（温暖杏金与柔水青，呼应澄岚水乡呼吸感）
+  // 远巷暮色水汽微光尘（温暖杏金低透明柔晕，告别死白星点）
   const farMistMotes = H.createSunbeamDustMotes(tracker, {
-    count: 58,
+    count: 48,
     width: 34.0,
-    height: 7.2,
+    height: 7.0,
     depth: 8.5,
-    colors: [0xffe0a6, 0xffca7a, 0xfff3d8, 0xb6e6d4],
-    size: 19,
-    opacity: 0.46,
-    speed: 0.24,
+    colors: [0xf0be72, 0xe4a454, 0xf2cf8a, 0x9ecdb8],
+    size: 9,
+    opacity: 0.26,
+    speed: 0.22,
     seed: 801,
   });
   farMistMotes.position.set(0, 5.4, -15.8);
@@ -794,12 +806,12 @@ export function enhanceFar(THREE, ctx, built) {
   const cCloudGlowDusk = new THREE.Color(0xffbe7c);
   const cCloudGlowNight = new THREE.Color(0x7ea2d4);
 
-  const cWaterDeepDay = new THREE.Color(0x16525c);
-  const cWaterDeepDusk = new THREE.Color(0x133c48);
-  const cWaterDeepNight = new THREE.Color(0x0b1f32);
-  const cSkyReflDay = new THREE.Color(0x74b8ba);
-  const cSkyReflDusk = new THREE.Color(0xc8947e);
-  const cSkyReflNight = new THREE.Color(0x284768);
+  const cWaterDeepDay = new THREE.Color(0x1f6e86);
+  const cWaterDeepDusk = new THREE.Color(0x1b5c78);
+  const cWaterDeepNight = new THREE.Color(0x0e2a44);
+  const cSkyReflDay = new THREE.Color(0x88cde0);
+  const cSkyReflDusk = new THREE.Color(0xe6a67c);
+  const cSkyReflNight = new THREE.Color(0x2e5178);
 
   const tmpColA = new THREE.Color();
   const tmpColB = new THREE.Color();

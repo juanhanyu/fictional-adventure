@@ -221,69 +221,141 @@ function createCrowFeatherTex(THREE, tracker) {
   return tracker.tex(tex);
 }
 
-/** 4. 古引水渠石雕水位标尺 CanvasTexture（水渍刻度 + 罗马水位标 + 冰晶水纹） */
+/** 4. 古引水渠石雕水位标尺 CanvasTexture（清晰阴刻罗马数字水位标 + 青苔高水位渍） */
 function createWaterGaugeTex(THREE, tracker) {
   const c = makeSafeCanvas(192, 512);
   if (!c) return null;
   const g = c.getContext('2d');
   if (!g) return null;
 
-  // 上部风化青灰石 -> 下部潮湿青苔水渍渐变
+  // 上部风化石灰岩 -> 下部潮湿青苔水渍渐变
   const bg = g.createLinearGradient(0, 0, 0, 512);
-  bg.addColorStop(0.0, '#a6b3c4');
-  bg.addColorStop(0.55, '#7c8b9f');
-  bg.addColorStop(0.76, '#465e5d');
-  bg.addColorStop(1.0, '#263b3e');
+  bg.addColorStop(0.0, '#b8c4d4');
+  bg.addColorStop(0.52, '#8d9cb0');
+  bg.addColorStop(0.74, '#4c6564');
+  bg.addColorStop(1.0, '#24383c');
   g.fillStyle = bg;
   g.fillRect(0, 0, 192, 512);
 
-  // 边框与刻度槽
-  g.strokeStyle = '#3b4a5e';
-  g.lineWidth = 6;
-  g.strokeRect(10, 10, 172, 492);
+  // 凹槽外框与明暗斜面高光
+  g.strokeStyle = '#243244';
+  g.lineWidth = 8;
+  g.strokeRect(8, 8, 176, 496);
+  g.strokeStyle = 'rgba(236, 245, 255, 0.55)';
+  g.lineWidth = 2;
+  g.strokeRect(16, 16, 160, 480);
 
-  // 顶部冰晶水波徽记
-  g.strokeStyle = '#dbeafe';
-  g.lineWidth = 2.5;
+  // 顶部威斯特利亚冰菱水纹徽记
+  g.strokeStyle = '#1e293b';
+  g.lineWidth = 3;
   g.beginPath();
   g.moveTo(96, 30);
-  g.lineTo(116, 56);
+  g.lineTo(118, 56);
   g.lineTo(96, 82);
-  g.lineTo(76, 56);
+  g.lineTo(74, 56);
   g.closePath();
   g.stroke();
 
-  // 罗马数字水位刻度线（IV -> I）
+  // 清晰高对比阴刻罗马数字水位刻度（IV -> I）
   const marks = ['IV', 'III', 'II', 'I'];
-  g.fillStyle = '#1e293b';
-  g.strokeStyle = '#1e293b';
-  g.font = 'bold 26px Georgia, serif';
+  g.font = 'bold 30px Georgia, serif';
   g.textAlign = 'right';
   for (let i = 0; i < marks.length; i++) {
     const y = 136 + i * 92;
-    g.lineWidth = 4;
+    g.strokeStyle = 'rgba(241, 248, 255, 0.55)';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(22, y + 1.5);
+    g.lineTo(96, y + 1.5);
+    g.stroke();
+    g.strokeStyle = '#0f172a';
+    g.lineWidth = 4.5;
     g.beginPath();
     g.moveTo(22, y);
     g.lineTo(96, y);
     g.stroke();
+
     // 细半刻度
-    g.lineWidth = 2;
+    g.lineWidth = 2.5;
     g.beginPath();
     g.moveTo(22, y + 46);
     g.lineTo(66, y + 46);
     g.stroke();
-    g.fillText(marks[i], 164, y + 9);
+
+    g.fillStyle = 'rgba(240, 247, 255, 0.65)';
+    g.fillText(marks[i], 169, y + 11.5);
+    g.fillStyle = '#0f172a';
+    g.fillText(marks[i], 167, y + 10);
   }
 
   // 明显湿润高水位横渍线
-  g.fillStyle = 'rgba(20, 42, 52, 0.44)';
-  g.fillRect(12, 342, 168, 14);
+  g.fillStyle = 'rgba(18, 38, 48, 0.52)';
+  g.fillRect(14, 342, 164, 16);
 
   const tex = new THREE.CanvasTexture(c);
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tracker.tex(tex);
+}
+
+/** 4B. 提灯玻璃暖琥珀/月蓝径向烛芯柔光贴图（防止玻璃块裁剪为纯白 #FFFFFF） */
+function createPropsLanternGlassTex(THREE, tracker, warm = true) {
+  const c = makeSafeCanvas(128, 192);
+  if (!c) return null;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const rad = g.createRadialGradient(64, 102, 8, 64, 96, 88);
+  if (warm) {
+    rad.addColorStop(0.0, '#fff0be');
+    rad.addColorStop(0.32, '#eba848');
+    rad.addColorStop(0.72, '#a35618');
+    rad.addColorStop(1.0, '#4d260b');
+  } else {
+    rad.addColorStop(0.0, '#e4f5ff');
+    rad.addColorStop(0.34, '#84c0f0');
+    rad.addColorStop(0.72, '#3a689c');
+    rad.addColorStop(1.0, '#1c304c');
+  }
+  g.fillStyle = rad;
+  g.fillRect(0, 0, 128, 192);
+  g.strokeStyle = 'rgba(20, 24, 34, 0.68)';
+  g.lineWidth = 4;
+  g.strokeRect(2, 2, 124, 188);
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(0, 96);
+  g.lineTo(128, 96);
+  g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/** 倒角风化石灰岩条块辅助（用于精雕线索石墩与嵌壁水标框，彻底告别 3-box Minecraft 堆叠） */
+function createChamferedPlinthBlock(THREE, tracker, w, h, d, bevel = 0.024) {
+  const bv = Math.min(bevel, w * 0.2, h * 0.24, d * 0.24);
+  const hw = Math.max(0.012, w * 0.5 - bv);
+  const hh = Math.max(0.012, h * 0.5 - bv);
+  const innerD = Math.max(0.012, d - bv * 2);
+  const sh = new THREE.Shape();
+  sh.moveTo(-hw, -hh);
+  sh.lineTo(hw, -hh);
+  sh.lineTo(hw, hh);
+  sh.lineTo(-hw, hh);
+  sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, {
+    depth: innerD,
+    bevelEnabled: true,
+    bevelThickness: bv,
+    bevelSize: bv,
+    bevelSegments: 2,
+    curveSegments: 2,
+  });
+  geo.translate(0, 0, -innerD * 0.5);
+  geo.computeVertexNormals();
+  return tracker.geo(geo);
 }
 
 /** 5. 翻开的守墓巡夜名册簿内页 CanvasTexture */
@@ -349,14 +421,17 @@ function buildHandCopperLantern(THREE, tracker, copperMat, ironMat, glowColor = 
     ], 10)),
     copperMat
   );
+  const glassTex = createPropsLanternGlassTex(THREE, tracker, true);
   const glassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xfff8e2,
+    map: glassTex,
+    color: 0xf4d29a,
     emissive: new THREE.Color(glowColor),
-    emissiveIntensity: 1.55,
-    roughness: 0.16,
-    clearcoat: 0.8,
+    emissiveMap: glassTex,
+    emissiveIntensity: 0.92,
+    roughness: 0.22,
+    clearcoat: 0.65,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.86,
   }));
   const glass = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.088, 0.072, 0.20, 6)), glassMat);
   glass.position.y = 0.185;
@@ -700,22 +775,69 @@ export function enhanceProps(THREE, ctx, built) {
   clueGroup.add(cluePool);
   carvedLanterns.push({ post: clueLanternPost, poolMat: cluePoolMat, phase: 0.5, tag: 'clue' });
 
-  // 2. 风化青石方墩案几（承载古铜提灯、潮湿名册簿、沾泥漆封残函与漆黑寒鸦羽）
+  // 为灯柱玻璃罩注入暖琥珀/月蓝径向芯光纹理，避免纯白裁剪过曝
+  const sharedWarmGlassTex = createPropsLanternGlassTex(THREE, tracker, true);
+  const sharedCoolGlassTex = createPropsLanternGlassTex(THREE, tracker, false);
+  function softenLanternPostGlass(postObj, isWarm = true) {
+    if (!postObj || typeof postObj.traverse !== 'function') return;
+    const gTex = isWarm ? sharedWarmGlassTex : sharedCoolGlassTex;
+    postObj.traverse((ch) => {
+      if (!ch || !ch.isMesh || !ch.material || !ch.material.transparent) return;
+      if (ch.material.isMeshStandardMaterial && ch.material.emissiveIntensity > 0.5) {
+        if (gTex) {
+          ch.material.map = gTex;
+          ch.material.emissiveMap = gTex;
+        }
+        ch.material.color.setHex(isWarm ? 0xf6cf94 : 0xc8e4ff);
+        ch.material.emissiveIntensity = 0.88;
+        ch.material.needsUpdate = true;
+      }
+    });
+  }
+  softenLanternPostGlass(clueLanternPost, true);
+
+  // 2. 精雕倒角石灰岩层砌方墩案几（五级线脚底座 + 阴槽雕板墩身 + 悬挑倒角檐板，顶面精确齐平 y=0.750）
   const plinthGroup = new THREE.Group();
   plinthGroup.position.set(0.24, 0, 0.08);
   plinthGroup.rotation.y = 0.22;
-  plinthGroup.add(H.createContactShadowDecal(tracker, { w: 1.24, d: 1.02, opacity: 0.46, shape: 'rect' }));
+  plinthGroup.add(H.createContactShadowDecal(tracker, { w: 1.28, d: 1.06, opacity: 0.46, shape: 'rect' }));
 
-  const plinthFoot = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.96, 0.14, 0.78)), mossStoneMat);
-  plinthFoot.position.y = 0.07;
-  const plinthShaft = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.82, 0.52, 0.66)), weatheredStoneMat);
-  plinthShaft.position.y = 0.40;
+  const plinthFooting = new THREE.Mesh(createChamferedPlinthBlock(THREE, tracker, 1.04, 0.11, 0.86, 0.022), mossStoneMat);
+  plinthFooting.position.y = 0.055;
+  plinthFooting.receiveShadow = true;
+
+  const plinthMolding = new THREE.Mesh(createChamferedPlinthBlock(THREE, tracker, 0.92, 0.09, 0.74, 0.020), weatheredStoneMat);
+  plinthMolding.position.y = 0.155;
+  plinthMolding.receiveShadow = true;
+
+  const plinthShaft = new THREE.Mesh(createChamferedPlinthBlock(THREE, tracker, 0.78, 0.36, 0.62, 0.022), weatheredStoneMat);
+  plinthShaft.position.y = 0.38;
   plinthShaft.castShadow = true;
   plinthShaft.receiveShadow = true;
-  const plinthCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.98, 0.09, 0.80)), snowMarbleMat);
-  plinthCap.position.y = 0.705;
+
+  // 四面内嵌阴槽雕板（赋予真实欧式石墩浮雕光影层次）
+  const sideRecessFB = createChamferedPlinthBlock(THREE, tracker, 0.52, 0.22, 0.035, 0.008);
+  const sideRecessLR = createChamferedPlinthBlock(THREE, tracker, 0.035, 0.22, 0.38, 0.008);
+  [-0.305, 0.305].forEach((rz) => {
+    const pan = new THREE.Mesh(sideRecessFB, mossStoneMat);
+    pan.position.set(0, 0.38, rz);
+    plinthGroup.add(pan);
+  });
+  [-0.385, 0.385].forEach((rx) => {
+    const pan = new THREE.Mesh(sideRecessLR, mossStoneMat);
+    pan.position.set(rx, 0.38, 0);
+    plinthGroup.add(pan);
+  });
+
+  const plinthNeck = new THREE.Mesh(createChamferedPlinthBlock(THREE, tracker, 0.88, 0.06, 0.72, 0.015), mossStoneMat);
+  plinthNeck.position.y = 0.59;
+
+  const plinthCap = new THREE.Mesh(createChamferedPlinthBlock(THREE, tracker, 1.02, 0.12, 0.84, 0.024), snowMarbleMat);
+  plinthCap.position.y = 0.69;
+  plinthCap.castShadow = true;
   plinthCap.receiveShadow = true;
-  plinthGroup.add(plinthFoot, plinthShaft, plinthCap);
+
+  plinthGroup.add(plinthFooting, plinthMolding, plinthShaft, plinthNeck, plinthCap);
 
   // 墩上潮湿墓园名册簿与旧书堆（H.createDetailedBookstack）
   const clueBooks = H.createDetailedBookstack(tracker, {
@@ -793,45 +915,36 @@ export function enhanceProps(THREE, ctx, built) {
    * 【三】R5 英雄级物品景 3：古引水渠石雕水标 + 苔石弧腿长椅与守墓提灯名册角
    * ========================================================================== */
 
-  // 3A. 古引水渠石雕水位标尺（紧贴东渠壁 (-4.76, -0.64, -2.18)，下端直入水面下）
+  // 3A. 嵌壁式古引水渠石雕水位标尺（平整嵌入东渠内侧石壁 (-5.00, -0.62, -3.55) 面向西岸与开场机位，远离桥栏！）
   const gaugeGroup = new THREE.Group();
   gaugeGroup.name = 'graveyard_aqueduct_water_gauge';
-  gaugeGroup.position.set(-4.76, -0.64, -2.18);
+  gaugeGroup.position.set(-5.00, -0.62, -3.55);
   group.add(gaugeGroup);
 
-  const gaugePedestalProfile = [
-    new THREE.Vector2(0.002, 0.0),
-    new THREE.Vector2(0.32, 0.0),
-    new THREE.Vector2(0.28, 0.18),
-    new THREE.Vector2(0.22, 0.32),
-    new THREE.Vector2(0.24, 0.54),
-    new THREE.Vector2(0.18, 0.66),
-    new THREE.Vector2(0.22, 0.80),
-  ];
-  const gaugePedestal = new THREE.Mesh(
-    tracker.geo(new THREE.LatheGeometry(gaugePedestalProfile, 12)),
-    mossStoneMat
-  );
-  gaugeGroup.add(gaugePedestal);
+  // 嵌壁石框背板 + 左右倒角附壁壁柱 + 衔入压顶石的石质门楣与锻铁卡箍
+  const gaugeBack = new THREE.Mesh(createChamferedPlinthBlock(THREE, tracker, 0.10, 1.38, 0.52, 0.016), mossStoneMat);
+  gaugeBack.position.set(0.02, 0.69, 0);
+  const gaugePilasterGeo = createChamferedPlinthBlock(THREE, tracker, 0.13, 1.34, 0.09, 0.014);
+  [-0.23, 0.23].forEach((pz) => {
+    const pil = new THREE.Mesh(gaugePilasterGeo, weatheredStoneMat);
+    pil.position.set(-0.02, 0.68, pz);
+    gaugeGroup.add(pil);
+  });
+  const gaugeLintel = new THREE.Mesh(createChamferedPlinthBlock(THREE, tracker, 0.18, 0.12, 0.62, 0.02), snowMarbleMat);
+  gaugeLintel.position.set(-0.02, 1.40, 0);
+  const gaugeCorbel = new THREE.Mesh(createChamferedPlinthBlock(THREE, tracker, 0.16, 0.10, 0.56, 0.018), mossStoneMat);
+  gaugeCorbel.position.set(-0.02, 0.04, 0);
+  const ironClamp = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.14, 0.036, 0.54)), ironMat);
+  ironClamp.position.set(-0.035, 1.24, 0);
 
-  const gaugeSlab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.38, 1.88, 0.28)), weatheredStoneMat);
-  gaugeSlab.position.y = 1.62;
-  gaugeSlab.castShadow = true;
-  const gaugeCap = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.28, 0.34, 4)), snowMarbleMat);
-  gaugeCap.rotation.y = Math.PI * 0.25;
-  gaugeCap.position.y = 2.72;
-  const gaugeOrb = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.08, 0)), silverAccentMat);
-  gaugeOrb.position.y = 2.96;
   const gaugeTex = createWaterGaugeTex(THREE, tracker);
-  const gaugeFaceMat = tracker.mat(new THREE.MeshStandardMaterial({ map: gaugeTex, roughness: 0.70, metalness: 0.06 }));
-  const gaugeFront = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.32, 1.72)), gaugeFaceMat);
-  gaugeFront.position.set(0, 1.62, 0.145);
-  const gaugeSide = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.24, 1.72)), gaugeFaceMat);
-  gaugeSide.rotation.y = -Math.PI * 0.5;
-  gaugeSide.position.set(-0.195, 1.62, 0);
-  gaugeGroup.add(gaugeSlab, gaugeCap, gaugeOrb, gaugeFront, gaugeSide);
+  const gaugeFaceMat = tracker.mat(new THREE.MeshStandardMaterial({ map: gaugeTex, roughness: 0.72, metalness: 0.05 }));
+  const gaugeFace = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.36, 1.22)), gaugeFaceMat);
+  gaugeFace.rotation.y = -Math.PI * 0.5;
+  gaugeFace.position.set(-0.042, 0.69, 0);
+  gaugeGroup.add(gaugeBack, gaugeLintel, gaugeCorbel, ironClamp, gaugeFace);
 
-  // 水位石标旁东岸弯臂守墓灯柱（(-3.88, 0, -2.18)，照亮水标刻度与渠面）
+  // 水位石标旁东岸弯臂守墓灯柱（(-3.88, 0, -2.18)，唯一欧式街灯，与墓园石灯零碰撞）
   const gaugeLantern = H.createCarvedLanternPost(tracker, {
     height: 2.75,
     style: 'curved',
@@ -844,6 +957,7 @@ export function enhanceProps(THREE, ctx, built) {
   });
   gaugeLantern.position.set(-3.88, 0, -2.18);
   gaugeLantern.rotation.y = Math.PI;
+  softenLanternPostGlass(gaugeLantern, false);
   group.add(gaugeLantern);
 
   const gaugePoolMat = tracker.mat(new THREE.MeshBasicMaterial({
@@ -938,6 +1052,7 @@ export function enhanceProps(THREE, ctx, built) {
     scale: 1.0,
   });
   keeperLanternPost.position.set(3.98, 0, -2.02);
+  softenLanternPostGlass(keeperLanternPost, true);
   group.add(keeperLanternPost);
 
   const keeperPoolMat = tracker.mat(new THREE.MeshBasicMaterial({
@@ -993,9 +1108,10 @@ export function enhanceProps(THREE, ctx, built) {
     { x: -4.2, z: -1.65, opts: { type: 'moss', count: 14, width: 2.2, depth: 2.6, scale: 0.82, color: 0x264840, seed: 606 } },
     { x: -15.5, z: 2.25, opts: { type: 'pebbles', count: 26, width: 7.4, depth: 0.8, scale: 0.82, color: 0x5c697d, seed: 607 } },
     { x: 5.8, z: 2.35, opts: { type: 'pebbles', count: 32, width: 16.0, depth: 0.75, scale: 0.78, color: 0x637185, seed: 608 } },
-    { x: -14.55, z: -0.22, opts: { type: 'papers', count: 5, radius: 0.95, scale: 0.82, color: 0x475569, y: 0.024, seed: 609 } },
+    { x: -14.55, z: -0.22, dampPapers: true, opts: { type: 'papers', count: 5, radius: 0.95, scale: 0.80, color: 0x475569, y: 0.024, seed: 609 } },
   ];
 
+  const dampPaperHexes = [0x8c8575, 0x7e7869, 0x948c7a, 0x767063, 0x867f70];
   scatterSpecs.forEach((sc) => {
     const cluster = H.createGroundScatterCluster(tracker, sc.opts);
     if (sc.recolorColdPetals && cluster.mesh && cluster.mesh.instanceColor) {
@@ -1004,6 +1120,20 @@ export function enhanceProps(THREE, ctx, built) {
         cluster.mesh.setColorAt(i, tmpColor);
       }
       cluster.mesh.instanceColor.needsUpdate = true;
+    }
+    if (sc.dampPapers && cluster.mesh) {
+      if (cluster.mesh.material) {
+        cluster.mesh.material.color.setHex(0x8c8575);
+        cluster.mesh.material.roughness = 0.94;
+        cluster.mesh.material.needsUpdate = true;
+      }
+      if (cluster.mesh.instanceColor) {
+        for (let i = 0; i < cluster.mesh.count; i++) {
+          tmpColor.setHex(dampPaperHexes[i % dampPaperHexes.length]);
+          cluster.mesh.setColorAt(i, tmpColor);
+        }
+        cluster.mesh.instanceColor.needsUpdate = true;
+      }
     }
     cluster.position.set(sc.x, 0, sc.z);
     group.add(cluster);
@@ -1048,15 +1178,28 @@ export function enhanceProps(THREE, ctx, built) {
     '借着微光望向引水渠东壁的水位石标，水渍高过刻度「II」半掌——昨夜雨势停得比镇上人以为的更早，留给某人从容行事的时间也更长。',
   ];
 
-  function addInteractMarker(x, z, color) {
-    const mk = H.createFloorMarker(tracker, { color, radius: 0.64, isPortal: false });
+  function addInteractMarker(x, z, color, tag) {
+    const mk = H.createFloorMarker(tracker, { color, radius: 0.60, isPortal: false });
     mk.group.position.set(x, 0, z);
+    let ringMesh = null;
+    if (mk && mk.group && Array.isArray(mk.group.children)) {
+      for (let i = 0; i < mk.group.children.length; i++) {
+        const ch = mk.group.children[i];
+        if (!ch || !ch.isMesh) continue;
+        if (ch.geometry && ch.geometry.type === 'OctahedronGeometry') {
+          ch.visible = false;
+        } else if (ch.material && ch.material.uniforms && ch.material.uniforms.uOpacity) {
+          ringMesh = ch;
+        }
+      }
+      mk.group.visible = false;
+    }
     group.add(mk.group);
-    interactMarkers.push(mk);
+    interactMarkers.push({ mk, x, z, tag, ringMesh });
   }
-  addInteractMarker(6.65, -0.92, 0xe0f2fe);
-  addInteractMarker(-14.65, 0.12, 0x93c5fd);
-  addInteractMarker(2.95, -0.78, 0xfde68a);
+  addInteractMarker(6.65, -0.92, 0xe0f2fe, 'memorial');
+  addInteractMarker(-14.65, 0.12, 0x93c5fd, 'clue');
+  addInteractMarker(2.95, -0.78, 0xfde68a, 'keeper');
 
   const interactables = [
     {
@@ -1175,13 +1318,13 @@ export function enhanceProps(THREE, ctx, built) {
       cl.poolMat.opacity = Math.min(0.56, (0.10 + nightWarm * 0.15 + rain * 0.12 + boost * 0.22) * breath);
     }
 
-    // 4. 古铜手提守墓提灯与纪念碑白蜡烛火摇曳
+    // 4. 古铜手提守墓提灯与纪念碑白蜡烛火摇曳（柔琥珀芯光，杜绝过曝纯白）
     for (let i = 0; i < handLanterns.length; i++) {
       const hl = handLanterns[i];
       const boost = hl.tag === 'clue' ? clueBoost : keeperBoost;
-      const flick = 0.90 + 0.10 * Math.sin(elapsed * 7.8 + hl.phase) + 0.05 * Math.cos(elapsed * 13.5 + hl.phase);
+      const flick = 0.92 + 0.08 * Math.sin(elapsed * 7.8 + hl.phase) + 0.04 * Math.cos(elapsed * 13.5 + hl.phase);
       hl.flame.scale.set(0.94 + 0.06 * flick, (0.86 + 0.24 * flick) * (1.0 + boost * 0.35), 0.94 + 0.06 * flick);
-      hl.glassMat.emissiveIntensity = (0.75 + nightWarm * 0.95 + boost * 1.2) * flick;
+      hl.glassMat.emissiveIntensity = Math.min(1.22, (0.58 + nightWarm * 0.42 + boost * 0.45) * flick);
     }
 
     for (let i = 0; i < candleFlames.length; i++) {
@@ -1210,9 +1353,20 @@ export function enhanceProps(THREE, ctx, built) {
       scatterClusters[i].update(elapsed, flutterEnvScratch);
     }
 
-    // 6. 微交互地面引导标动画
+    // 6. 微交互地面引导标近距渐隐（待机干净无调试圈与浮空八面体，靠近或触发时柔和显影）
+    const pX = typeof safeEnv.playerX === 'number' ? safeEnv.playerX : -13.5;
+    const pZ = typeof safeEnv.playerZ === 'number' ? safeEnv.playerZ : 0.8;
     for (let i = 0; i < interactMarkers.length; i++) {
-      interactMarkers[i].update(elapsed);
+      const im = interactMarkers[i];
+      const activeBoost = im.tag === 'memorial' ? memorialBoost : im.tag === 'clue' ? clueBoost : keeperBoost;
+      const dist = Math.hypot(pX - im.x, pZ - im.z);
+      const prox = THREE.MathUtils.clamp(1.0 - (dist - 0.45) / 0.70, 0, 1);
+      const vis = Math.max(prox, activeBoost);
+      im.mk.group.visible = vis > 0.02;
+      if (im.mk.group.visible) {
+        im.mk.update(elapsed);
+        if (im.ringMesh) im.ringMesh.material.uniforms.uOpacity.value *= vis * 0.75;
+      }
     }
   }
 

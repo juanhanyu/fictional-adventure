@@ -240,22 +240,22 @@ export function enhanceNear(THREE, ctx, built) {
     boughSwayers.push({ pivot, seed: seedBase * 0.67, dirSign });
   }
 
-  // 主画面左上枯松落地框景 + 右上霜枝斜探入镜（中心视锥 [-5.4, +5.4] 完全清空）
+  // 主画面左上枯松落地框景 + 右上霜枝斜探入镜（中心视锥 [-5.4, +5.4] 完全清空且严避顶部 UI 条）
   addFrostPineOverhang({
-    rootX: -8.65,
-    rootY: 6.15,
+    rootX: -8.85,
+    rootY: 6.45,
     rootZ: fgEdgeZ + 2.65, // 6.17
     dirSign: 1,
-    reach: 3.15,
+    reach: 3.05,
     withTrunk: true,
     seedBase: 801,
   });
   addFrostPineOverhang({
-    rootX: 8.85,
-    rootY: 6.35,
+    rootX: 9.05,
+    rootY: 6.60,
     rootZ: fgEdgeZ + 2.75, // 6.27
     dirSign: -1,
-    reach: 3.05,
+    reach: 2.95,
     withTrunk: false,
     seedBase: 811,
   });
@@ -342,17 +342,16 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(pg);
   }
 
-  buildForegroundMilestonePier(-6.65, fgEdgeZ + 1.48, 0.36, true);
-  buildForegroundMilestonePier(6.95, fgEdgeZ + 1.52, -0.40, true);
+  // P1-4 外移前景古石里程碑框景墩至外翼栏口缺口（x = -9.0 / +9.5，彻底消除左缘半切悬浮石墩！）
+  buildForegroundMilestonePier(-9.00, fgEdgeZ + 1.03, 0.30, true);
+  buildForegroundMilestonePier(9.50, fgEdgeZ + 1.03, -0.34, true);
 
-  // 3. 南缘粗糙石砌路界护桩与拴马横木栏（InstancedMesh 合批，严守 z = 3.88，留空中央 [-5.6, +5.6]）
+  // 3. 南缘唯一粗糙石砌路界护桩与拴马横木栏（严格收于外翼 |x| > 5.8 且严避远端矮石墙，零 2cm 双重穿模）
   const railSpans = [
-    [-22.2, -16.2],
-    [-14.8, -9.2],
-    [-8.4, -5.8],
-    [6.1, 11.4],
-    [12.6, 17.4],
-    [18.4, 22.8],
+    [-12.7, -9.4],
+    [-8.6, -6.0],
+    [6.2, 9.2],
+    [9.8, 12.1],
   ];
   const stonePierList = [];
   const timberPostList = [];
@@ -441,10 +440,10 @@ export function enhanceNear(THREE, ctx, built) {
       x: 5.20, y: 1.42, z: -6.70, ry: 0,
       opts: { width: 1.44, height: 1.38, frameWidth: 0.14, depth: 0.20, springRatio: 0.64, tracery: false, pillarBases: false, color: 0xcbd7e6, accentColor: 0xdcb45c },
     },
-    // (d) 澄岚谷道牌坊斜角石拱券（x=-1.5, z=-4.82, 顶高 3.84 严避 y=3.94..4.62「澄岚谷道」匾额）
+    // (d) 澄岚谷道牌坊斜角木石拱券（统一做旧深雪松木与淡金线脚，告别突兀薄荷绿内框）
     {
       x: -1.50, y: 0.02, z: -4.82, ry: 0,
-      opts: { width: 3.44, height: 3.80, frameWidth: 0.26, depth: 0.34, springRatio: 0.68, tracery: false, pillarBases: true, color: 0xbac9db, accentColor: 0x6ee7b7 },
+      opts: { width: 3.44, height: 3.80, frameWidth: 0.26, depth: 0.34, springRatio: 0.68, tracery: false, pillarBases: true, color: 0x6b4e38, accentColor: 0xdcb45c },
     },
     // (e) 北境雪松哨门斜角石拱（x=24.42, z=-1.4, ry=-PI/2 严避西面匾额 x=24.08）
     {
@@ -505,36 +504,51 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(collar, base);
   });
 
-  // 2. 驿站深蓝北境纹章布旗 + 避风粗呢暖帘 + 澄岚牌坊与哨门迎风垂旗（H.createDrapedFabricBanner）
+  // 2. 驿站霁馆鹤梅方旗 + 避风粗呢暖帘 + 澄岚牌坊与哨门迎风澄岚织锦长旗（H.createHeraldicBannerMesh，零拉伸）
   const bannerSpecs = [
-    // 雪松驿站左右前柱外侧深蓝北境驿路纹章布旗（严避正中木招牌）
-    { x: 3.04, y: 3.38, z: -2.62, ry: 0.08, style: 'banner', w: 0.68, h: 2.02, p: '#173b82', a: '#e5c16b', emblem: 'crystal', swallowtail: true, fringe: true },
-    { x: 9.96, y: 3.38, z: -2.62, ry: -0.08, style: 'banner', w: 0.68, h: 2.02, p: '#173b82', a: '#e5c16b', emblem: 'crystal', swallowtail: true, fringe: true },
+    // 雪松驿站左右前柱外侧霁馆鹤梅纹章方旗（crest_jikan_teahouse 1:1 零拉伸，严避正中木招牌）
+    { x: 3.04, y: 3.38, z: -2.62, ry: 0.08,  style: 'heraldic', key: 'crest_jikan_teahouse', w: 0.86, h: 0.88, fringe: true },
+    { x: 9.96, y: 3.38, z: -2.62, ry: -0.08, style: 'heraldic', key: 'crest_jikan_teahouse', w: 0.86, h: 0.88, fringe: true },
     // 驿站棚内右侧避风粗呢暖帘（褐红粗呢+淡金系带，增添旅途暖意）
     { x: 9.48, y: 3.36, z: -3.55, ry: -Math.PI * 0.42, style: 'curtain', w: 1.32, h: 2.82, p: '#6b3226', a: '#ddb66d', emblem: 'none', swallowtail: false, fringe: true },
-    // 澄岚谷道牌坊双侧翠金纹章旗
-    { x: -3.96, y: 3.88, z: -4.68, ry: 0.12, style: 'banner', w: 0.64, h: 1.98, p: '#1d4d44', a: '#d6b05c', emblem: 'fleur', swallowtail: true, fringe: true },
-    { x: 0.96, y: 3.88, z: -4.68, ry: -0.12, style: 'banner', w: 0.64, h: 1.98, p: '#1d4d44', a: '#d6b05c', emblem: 'fleur', swallowtail: true, fringe: true },
-    // 北境哨门迎风双蓝盾纹旗
-    { x: 24.08, y: 4.18, z: -3.56, ry: -Math.PI * 0.5, style: 'banner', w: 0.68, h: 2.15, p: '#164296', a: '#e5c16b', emblem: 'crest', swallowtail: true, fringe: true },
-    { x: 24.08, y: 4.18, z: 0.76, ry: -Math.PI * 0.5, style: 'banner', w: 0.68, h: 2.15, p: '#164296', a: '#e5c16b', emblem: 'crest', swallowtail: true, fringe: true },
+    // 澄岚谷道牌坊双侧澄岚水镇织锦长旗（banner_chenglan_town 1:2 零拉伸，底边自带织锦流苏）
+    { x: -3.96, y: 3.88, z: -4.68, ry: 0.12,  style: 'heraldic', key: 'banner_chenglan_town', w: 0.86, h: 1.72, fringe: false },
+    { x: 0.96,  y: 3.88, z: -4.68, ry: -0.12, style: 'heraldic', key: 'banner_chenglan_town', w: 0.86, h: 1.72, fringe: false },
+    // 北境哨门迎风双澄岚卫戍长旗（banner_chenglan_town 1:2 零拉伸）
+    { x: 24.08, y: 4.18, z: -3.56, ry: -Math.PI * 0.5, style: 'heraldic', key: 'banner_chenglan_town', w: 0.90, h: 1.80, fringe: false },
+    { x: 24.08, y: 4.18, z: 0.76,  ry: -Math.PI * 0.5, style: 'heraldic', key: 'banner_chenglan_town', w: 0.90, h: 1.80, fringe: false },
   ];
 
+  const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
   for (let i = 0; i < bannerSpecs.length; i++) {
     const bs = bannerSpecs[i];
-    const b = H.createDrapedFabricBanner(tracker, {
-      style: bs.style,
-      width: bs.w,
-      height: bs.h,
-      primaryColor: bs.p,
-      accentColor: bs.a,
-      emblem: bs.emblem,
-      swallowtail: bs.swallowtail,
-      tieBack: bs.style === 'curtain',
-      fringe: bs.fringe,
-      withRod: true,
-      anchor: 'top',
-    });
+    const b = (bs.style === 'heraldic' && useHeraldicBanner)
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: bs.key,
+          width: bs.w,
+          height: bs.h,
+          hemStyle: 'straight',
+          pleats: 3,
+          foldDepth: 0.055,
+          withRod: true,
+          withFringe: bs.fringe,
+          withBrackets: true,
+          goldColor: 0xe5c16b,
+          anchor: 'top',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: bs.style === 'curtain' ? 'curtain' : 'banner',
+          width: bs.w,
+          height: bs.h,
+          primaryColor: bs.p || '#164296',
+          accentColor: bs.a || '#e5c16b',
+          emblem: bs.emblem || 'none',
+          swallowtail: !!bs.swallowtail,
+          tieBack: bs.style === 'curtain',
+          fringe: bs.fringe,
+          withRod: true,
+          anchor: 'top',
+        });
     b.position.set(bs.x, bs.y, bs.z);
     if (bs.ry) b.rotation.y = bs.ry;
     group.add(b);
@@ -603,16 +617,15 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(5.05, plinthTopY, -5.58, 1.95, 0.86, 0.36, 'rect'); // 内凳
   addShadow(5.10, plinthTopY, -3.18, 1.90, 0.84, 0.36, 'rect'); // 前凳
 
-  // 拴马桩 + 柴火垛 + 储水桶 + 劈柴墩
+  // 拴马桩 + 东移柴火垛 + 储水桶 + 劈柴墩
   addShadow(11.8, roadY, -3.15, 2.95, 1.55, 0.42, 'rect');
-  addShadow(9.75, roadY, -4.70, 2.15, 1.45, 0.40, 'rect');
-  addShadow(10.80, roadY, -4.45, 0.96, 0.96, 0.38, 'oval');
-  addShadow(8.80, roadY, -4.28, 0.78, 0.78, 0.36, 'oval');
+  addShadow(11.95, roadY, -5.45, 2.15, 1.45, 0.40, 'rect');
+  addShadow(13.00, roadY, -5.20, 0.96, 0.96, 0.38, 'oval');
+  addShadow(11.00, roadY, -5.03, 0.78, 0.78, 0.36, 'oval');
 
-  // 古石里程碑 + 多向指路牌 + 旅人木手推车 + 「眷寒渔」大雪堆基部
+  // 古石里程碑 + 东移旅人木手推车 + 「眷寒渔」大雪堆基部（旧重复路牌残影已清理）
   addShadow(-8.5, roadY, -4.2, 2.30, 1.98, 0.44, 'rect');
-  addShadow(-7.15, roadY, -3.98, 0.88, 0.88, 0.36, 'oval');
-  addShadow(2.10, roadY, -4.10, 2.45, 1.65, 0.42, 'oval');
+  addShadow(14.85, roadY, -3.85, 2.45, 1.65, 0.42, 'oval');
   addShadow(-14.2, 0.011, -2.85, 5.4, 3.6, 0.24, 'oval');
 
   // 澄岚谷道牌坊双柱 + 北境雪松哨门双柱 + 西端界碑与石柱
@@ -626,17 +639,17 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(-20.2, roadY, -3.5, 1.05, 0.85, 0.38, 'rect');
   addShadow(-24.1, roadY, -2.85, 0.86, 0.86, 0.34, 'oval');
 
-  // 既有 3 盏铁艺风灯 + 5 座古旧石灯笼底座
-  [[2.9, -2.95], [-4.2, -3.2], [21.8, -2.85]].forEach(([lx, lz]) => {
+  // 迁移后 3 盏铁艺风灯 + 5 座古旧石灯笼底座
+  [[13.55, -2.75], [-11.25, -2.95], [21.8, -2.85]].forEach(([lx, lz]) => {
     addShadow(lx, roadY, lz, 1.12, 1.12, 0.38, 'oval');
   });
-  [[-21.8, -2.9], [-12.1, -3.3], [-6.2, -3.4], [14.5, -3.2], [-16.5, 3.45]].forEach(([lx, lz]) => {
+  [[-21.8, -2.9], [-16.8, -2.95], [10.65, -2.65], [16.5, -2.85], [-16.5, 3.45]].forEach(([lx, lz]) => {
     addShadow(lx, roadY, lz, 1.05, 1.05, 0.38, 'oval');
   });
 
-  // 前景左右里程碑框景墩
-  addShadow(-6.65, roadY, fgEdgeZ + 1.48, 1.72, 1.72, 0.42, 'oval');
-  addShadow(6.95, roadY, fgEdgeZ + 1.52, 1.72, 1.72, 0.42, 'oval');
+  // 前景外翼左右里程碑框景墩
+  addShadow(-9.00, roadY, fgEdgeZ + 1.03, 1.72, 1.72, 0.42, 'oval');
+  addShadow(9.50, roadY, fgEdgeZ + 1.03, 1.72, 1.72, 0.42, 'oval');
 
   /* ==========================================================================
    * 【R7】林隙斜射冷暖交错体积风雪光尘（H.createSunbeamDustMotes）

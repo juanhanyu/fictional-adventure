@@ -237,16 +237,18 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
   /**
    * Safely merge multiple temporary BufferGeometries (indexed or non-indexed) into one indexed BufferGeometry.
-   * Guarantees finite position/normal/uv attributes and disposes temporary inputs cleanly.
+   * Guarantees finite position/normal/uv (and optional vertex color) attributes and disposes temporary inputs cleanly.
    */
   function mergeIndexedGeometries(geos) {
     const valid = [];
     let totalVerts = 0;
     let totalIndices = 0;
+    let hasColors = false;
     for (let k = 0; k < geos.length; k++) {
       const g = geos[k];
       if (!g || !g.attributes || !g.attributes.position || g.attributes.position.count === 0) continue;
       if (!g.attributes.normal) g.computeVertexNormals();
+      if (g.attributes.color) hasColors = true;
       valid.push(g);
       const vc = g.attributes.position.count;
       totalVerts += vc;
@@ -259,6 +261,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const pos = new Float32Array(totalVerts * 3);
     const norm = new Float32Array(totalVerts * 3);
     const uv = new Float32Array(totalVerts * 2);
+    const col = hasColors ? new Float32Array(totalVerts * 3) : null;
     const idx = totalVerts > 65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices);
 
     let vOff = 0;
@@ -268,6 +271,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       const pAttr = g.attributes.position;
       const nAttr = g.attributes.normal;
       const uAttr = g.attributes.uv;
+      const cAttr = g.attributes.color;
       const vc = pAttr.count;
 
       for (let i = 0; i < vc; i++) {
@@ -286,6 +290,19 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         norm[p3] = nx;
         norm[p3 + 1] = ny;
         norm[p3 + 2] = nz;
+
+        if (col) {
+          if (cAttr) {
+            const cr = cAttr.getX(i), cg = cAttr.getY(i), cb = cAttr.getZ(i);
+            col[p3] = Number.isFinite(cr) ? cr : 1;
+            col[p3 + 1] = Number.isFinite(cg) ? cg : 1;
+            col[p3 + 2] = Number.isFinite(cb) ? cb : 1;
+          } else {
+            col[p3] = 1;
+            col[p3 + 1] = 1;
+            col[p3 + 2] = 1;
+          }
+        }
 
         const u2 = (vOff + i) * 2;
         const uu = uAttr ? uAttr.getX(i) : 0;
@@ -314,9 +331,941 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
     merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (col) {
+      merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    }
     merged.setIndex(new THREE.BufferAttribute(idx, 1));
     return merged;
   }
+
+  /**
+   * Zero-cost Baked Architectural Seam & Cavity Ambient Occlusion (Vertex Colors).
+   * Writes soft cool slate-blue stone crevice shadows (14%–22% occlusion at plinth feet,
+   * capital undercuts, arch intrados soffits, radial colonnette grooves, or velvet cloth folds)
+   * directly into `geo.attributes.color`. Pair with `mat.vertexColors = true`.
+   * 100% compatible with both SwiftShader and GPU WebGL with zero draw-call or shader overhead.
+   */
+  function applyVerticalCavityAO(geo, opts = {}) {
+    if (!geo || !geo.attributes || !geo.attributes.position) return geo;
+    const pos = geo.attributes.position;
+    const count = pos.count;
+    if (count === 0) return geo;
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    const norm = geo.attributes.normal;
+
+    const {
+      shadowColor = 0x5c7399,
+      baseColor = 0xffffff,
+      bottomBand = 0.16,
+      bottomStrength = 0.20,
+      topBand = 0.12,
+      topStrength = 0.14,
+      downwardStrength = 0.18,
+      cavityBands = null,
+      radialCrevice = 0,
+      radialMaxR = 0,
+      intradosArch = null,
+      pleatDepth = 0,
+      maxDarken = 0.34,
+      multiplyExisting = true,
+    } = opts || {};
+
+    let minY = Number.isFinite(opts.minY) ? opts.minY : Infinity;
+    let maxY = Number.isFinite(opts.maxY) ? opts.maxY : -Infinity;
+    let maxR = Number.isFinite(radialMaxR) && radialMaxR > 0 ? radialMaxR : 0;
+    if (!Number.isFinite(minY) || !Number.isFinite(maxY) || (radialCrevice > 0 && maxR <= 0)) {
+      for (let i = 0; i < count; i++) {
+        const y = pos.getY(i);
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (radialCrevice > 0 && radialMaxR <= 0) {
+          const r = Math.hypot(pos.getX(i), pos.getZ(i));
+          if (r > maxR) maxR = r;
+        }
+      }
+    }
+    const spanY = Math.max(1e-4, maxY - minY);
+    const invSpanY = 1.0 / spanY;
+    const safeMaxR = Math.max(1e-4, maxR);
+
+    const shCol = new THREE.Color(shadowColor);
+    const bsCol = new THREE.Color(baseColor);
+    const prevCol = multiplyExisting && geo.attributes.color ? geo.attributes.color : null;
+    const out = new Float32Array(count * 3);
+    const clampDark = Math.max(0.05, Math.min(0.55, Number(maxDarken) || 0.34));
+    const hasBands = Array.isArray(cavityBands) && cavityBands.length > 0;
+
+    for (let i = 0; i < count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const ny = norm ? norm.getY(i) : 0;
+      const tY = Math.max(0, Math.min(1, (y - minY) * invSpanY));
+
+      let occ = 0;
+      if (bottomBand > 0 && bottomStrength > 0 && tY < bottomBand) {
+        const u = 1.0 - tY / bottomBand;
+        occ += bottomStrength * u * u * (3.0 - 2.0 * u);
+      }
+      if (topBand > 0 && topStrength > 0 && tY > (1.0 - topBand)) {
+        const u = (tY - (1.0 - topBand)) / topBand;
+        occ += topStrength * u * u * (3.0 - 2.0 * u);
+      }
+      if (downwardStrength > 0 && ny < -0.05) {
+        const d = Math.min(1.0, (-ny - 0.05) / 0.85);
+        occ += downwardStrength * d * d;
+      }
+      if (hasBands) {
+        for (let b = 0; b < cavityBands.length; b++) {
+          const band = cavityBands[b];
+          if (!band) continue;
+          const halfSpan = Math.max(1e-3, Number(band.halfSpan) || 0.16);
+          const dy = Math.abs(y - (Number(band.y) || 0));
+          if (dy < halfSpan) {
+            const u = 1.0 - dy / halfSpan;
+            occ += (Number(band.strength) || 0.16) * u * u;
+          }
+        }
+      }
+      if (radialCrevice > 0) {
+        const rNorm = Math.min(1.0, Math.hypot(x, z) / safeMaxR);
+        // Inner flutes/valleys recessed between protruding colonnettes receive soft cool crease AO
+        if (rNorm < 0.94) {
+          const inset = Math.min(1.0, (0.94 - rNorm) / 0.34);
+          occ += radialCrevice * inset * inset;
+        }
+      }
+      if (intradosArch) {
+        const ihw = Math.max(0.1, Number(intradosArch.innerHalfW) || 1.0);
+        const sY = Number(intradosArch.springY) || 2.5;
+        const apexY = Math.max(sY + 0.2, Number(intradosArch.innerApexY) || 4.5);
+        const halfD = Math.max(0.05, (Number(intradosArch.depth) || 0.4) * 0.5);
+        const aStr = Number(intradosArch.strength) || 0.18;
+        const nx = norm ? norm.getX(i) : 0;
+        // Detect vertices facing inward toward the arch opening or recessed inside the jamb reveal
+        const facesInwardX = (x * nx) < -0.18;
+        const nearInnerReveal = Math.abs(Math.abs(x) - ihw) < ihw * 0.28 && y <= apexY + 0.25;
+        const innerZDepth = Math.max(0, 1.0 - Math.abs(z) / (halfD * 1.15));
+        if (facesInwardX && nearInnerReveal) {
+          occ += aStr * (0.55 + 0.45 * innerZDepth);
+        } else if (y > sY - 0.1 && y < apexY + 0.2 && ny < -0.15) {
+          occ += aStr * 0.85 * Math.min(1.0, -ny);
+        }
+      }
+      if (pleatDepth > 0) {
+        // Concave cloth fold valleys (negative Z) settle gently into cool velvet crease shadow
+        const valley = Math.max(0, Math.min(1.0, (-z) / Math.max(0.015, pleatDepth)));
+        occ += 0.18 * valley * valley;
+      }
+
+      const w = Math.max(0, Math.min(clampDark, occ));
+      let r = bsCol.r + (shCol.r - bsCol.r) * w;
+      let gCol = bsCol.g + (shCol.g - bsCol.g) * w;
+      let bCol = bsCol.b + (shCol.b - bsCol.b) * w;
+
+      if (prevCol) {
+        const pr = prevCol.getX(i), pg = prevCol.getY(i), pb = prevCol.getZ(i);
+        r *= Number.isFinite(pr) ? pr : 1;
+        gCol *= Number.isFinite(pg) ? pg : 1;
+        bCol *= Number.isFinite(pb) ? pb : 1;
+      }
+
+      const i3 = i * 3;
+      out[i3] = Number.isFinite(r) ? Math.max(0.45, Math.min(1.0, r)) : 1;
+      out[i3 + 1] = Number.isFinite(gCol) ? Math.max(0.45, Math.min(1.0, gCol)) : 1;
+      out[i3 + 2] = Number.isFinite(bCol) ? Math.max(0.45, Math.min(1.0, bCol)) : 1;
+    }
+
+    geo.setAttribute('color', new THREE.BufferAttribute(out, 3));
+    return geo;
+  }
+
+  /**
+   * Luminous Ghibli / Japanese-Western fantasy palette resolver shared by 3D volumetric
+   * foliage cores, curved spherical-cap fronds, flowering shrubs, sculpted bushes & vines.
+   */
+  function resolveFoliageStylePalette(style = 'oak') {
+    const key = String(style || 'oak').trim();
+    const map = {
+      mapleRed:   { coreMid: 0xd95738, corePal: ['#a63228', '#c64330', '#df603b', '#f2824c', '#ffba6c'], sssColor: 0xffd88c, innerTint: [1.02, 0.90, 0.96], conifer: false, flowering: false, blossomHexes: [0xffd288, 0xff9f68] },
+      mapleBlue:  { coreMid: 0x5c96da, corePal: ['#3d66aa', '#5084cc', '#6ca4e4', '#94c6f6', '#d8efff'], sssColor: 0xbce6ff, innerTint: [0.90, 0.96, 1.08], conifer: false, flowering: false, blossomHexes: [0xdbeafe, 0x93c5fd] },
+      cherry:     { coreMid: 0xee96bc, corePal: ['#c86892', '#df84ac', '#f2a4c6', '#fcc8df', '#fff4f9'], sssColor: 0xffe4f2, innerTint: [1.00, 0.92, 1.04], conifer: false, flowering: true,  blossomHexes: [0xfff5f9, 0xfbcfe8, 0xf9a8d4] },
+      sakura:     { coreMid: 0xee96bc, corePal: ['#c86892', '#df84ac', '#f2a4c6', '#fcc8df', '#fff4f9'], sssColor: 0xffe4f2, innerTint: [1.00, 0.92, 1.04], conifer: false, flowering: true,  blossomHexes: [0xfff5f9, 0xfbcfe8, 0xf9a8d4] },
+      birch:      { coreMid: 0x8cc252, corePal: ['#528238', '#74a846', '#98c858', '#c2e272', '#edf6b4'], sssColor: 0xf4ffb4, innerTint: [0.92, 1.00, 1.04], conifer: false, flowering: false, blossomHexes: [0xfef9c3, 0xffffff] },
+      oak:        { coreMid: 0x569648, corePal: ['#366e3a', '#488a44', '#64a850', '#84c25e', '#c0e482'], sssColor: 0xe2fa9e, innerTint: [0.91, 1.00, 1.06], conifer: false, flowering: false, blossomHexes: [0xfef08a, 0xffffff] },
+      willow:     { coreMid: 0x5ea252, corePal: ['#36703c', '#4c8e4a', '#6cae5a', '#94ce74', '#cceca0'], sssColor: 0xe6fbad, innerTint: [0.91, 1.00, 1.06], conifer: false, flowering: false, blossomHexes: [0xfef9c3, 0xd9f99d] },
+      frost:      { coreMid: 0x62a0de, corePal: ['#3c66a8', '#5288cc', '#70ace8', '#a0d4fa', '#ecf8ff'], sssColor: 0xd0f2ff, innerTint: [0.90, 0.96, 1.08], conifer: false, flowering: true,  blossomHexes: [0xf0f9ff, 0xbae6fd, 0x7dd3fc] },
+      frostBloom: { coreMid: 0x548fc4, corePal: ['#345e8e', '#467ab0', '#64a2d6', '#9ad0f6', '#ebf7ff'], sssColor: 0xd4f2ff, innerTint: [0.90, 0.96, 1.08], conifer: false, flowering: true,  blossomHexes: [0xf0f9ff, 0xbae6fd, 0x93c5fd] },
+      autumn:     { coreMid: 0xdc8230, corePal: ['#9e4a22', '#c46428', '#e48a30', '#f6b648', '#ffe28c'], sssColor: 0xffe088, innerTint: [1.02, 0.93, 0.94], conifer: false, flowering: false, blossomHexes: [0xfde68a, 0xfdba74] },
+      snowPine:   { coreMid: 0x4b8268, corePal: ['#2d5c48', '#3e765c', '#549272', '#a8cfe4', '#eff7ff'], sssColor: 0xdcf2ff, innerTint: [0.90, 0.98, 1.08], conifer: true,  flowering: false, blossomHexes: [0xf0f9ff, 0xe0f2fe] },
+      pine:       { coreMid: 0x45805a, corePal: ['#2a5844', '#397054', '#4e8c62', '#6ba674', '#9ecaa4'], sssColor: 0xbae6a4, innerTint: [0.90, 1.00, 1.06], conifer: true,  flowering: false, blossomHexes: [0xd9f99d, 0xffffff] },
+      cedar:      { coreMid: 0x488674, corePal: ['#2a5850', '#3a7264', '#508e7c', '#70ac98', '#a8d6c4'], sssColor: 0xc2eedc, innerTint: [0.90, 1.00, 1.07], conifer: true,  flowering: false, blossomHexes: [0xccfbf1, 0xffffff] },
+      cypress:    { coreMid: 0x457e56, corePal: ['#285640', '#387050', '#4c8c60', '#68a472', '#96cc90'], sssColor: 0xb0e29c, innerTint: [0.90, 1.00, 1.06], conifer: true,  flowering: false, blossomHexes: [0xd9f99d, 0xffffff] },
+      ivy:        { coreMid: 0x44864e, corePal: ['#285c38', '#387648', '#4e945a', '#74b472', '#a4d498'], sssColor: 0xd6f6aa, innerTint: [0.91, 1.00, 1.06], conifer: false, flowering: false, blossomHexes: [0xfef9c3, 0xffffff] },
+      wisteria:   { coreMid: 0x8674ce, corePal: ['#544698', '#7262bc', '#9888de', '#c4b8f8', '#f2eeff'], sssColor: 0xe6dcff, innerTint: [0.94, 0.92, 1.08], conifer: false, flowering: true,  blossomHexes: [0xf5f3ff, 0xddd6fe, 0xc4b5fd] },
+      rose:       { coreMid: 0x488450, corePal: ['#2b603a', '#3d7c4c', '#589862', '#d45878', '#f690ac'], sssColor: 0xffe0ea, innerTint: [0.94, 0.98, 1.04], conifer: false, flowering: true,  blossomHexes: [0xffe4e6, 0xfda4af, 0xf43f5e] },
+    };
+    return map[key] || map.oak;
+  }
+
+  /**
+   * 3A Volumetric Foliage Spherical Normal Transfer + Inner-Core Volume AO.
+   * Overwrites flat card normals with smooth outward radial spherical normals from the
+   * canopy/shrub mass center: normalize(pos - center + vec3(0, upBias, 0)).
+   * Simultaneously bakes soft radial volume AO into `geo.attributes.color` (cool inner core ~0.72,
+   * sunlit outer crown top ~1.04, 100% compatible with `mat.vertexColors = true`).
+   */
+  function applySphericalFoliageNormals(geo, center = null, opts = {}) {
+    if (!geo || !geo.attributes || !geo.attributes.position) return geo;
+    const pos = geo.attributes.position;
+    const count = pos.count;
+    if (count === 0) return geo;
+
+    let minX = Infinity, maxX = -Infinity;
+    let minY = Infinity, maxY = -Infinity;
+    let minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+
+    let cx = (minX + maxX) * 0.5;
+    let cy = (minY + maxY) * 0.5;
+    let cz = (minZ + maxZ) * 0.5;
+    if (center) {
+      if (Array.isArray(center)) {
+        if (Number.isFinite(center[0])) cx = center[0];
+        if (Number.isFinite(center[1])) cy = center[1];
+        if (Number.isFinite(center[2])) cz = center[2];
+      } else if (typeof center === 'object') {
+        if (Number.isFinite(center.x)) cx = center.x;
+        if (Number.isFinite(center.y)) cy = center.y;
+        if (Number.isFinite(center.z)) cz = center.z;
+      }
+    }
+
+    const halfX = Math.max(0.05, Math.max(maxX - cx, cx - minX));
+    const halfY = Math.max(0.05, Math.max(maxY - cy, cy - minY));
+    const halfZ = Math.max(0.05, Math.max(maxZ - cz, cz - minZ));
+    const spanY = Math.max(0.05, maxY - minY);
+    const maxR = Math.max(halfX, halfY, halfZ);
+
+    const {
+      upBias = undefined,
+      normalBlend = 1.0,
+      writeVertexAO = true,
+      innerAO = 0.72,
+      outerAO = 1.04,
+      innerTint = [0.92, 1.00, 1.06],
+      outerTint = [1.01, 1.00, 0.98],
+      radii = null,
+      multiplyExisting = false,
+      sunDir = [0.28, 0.86, 0.42],
+    } = opts || {};
+
+    const resolvedUpBias = Number.isFinite(upBias) ? upBias : maxR * 0.26;
+    const blend = Math.max(0, Math.min(1, Number.isFinite(normalBlend) ? normalBlend : 1.0));
+    const rx = Math.max(0.05, Number.isFinite(radii?.x) ? radii.x : halfX);
+    const ry = Math.max(0.05, Number.isFinite(radii?.y) ? radii.y : halfY);
+    const rz = Math.max(0.05, Number.isFinite(radii?.z) ? radii.z : halfZ);
+
+    const sLen = Math.hypot(sunDir[0], sunDir[1], sunDir[2]) || 1;
+    const sdx = sunDir[0] / sLen;
+    const sdy = sunDir[1] / sLen;
+    const sdz = sunDir[2] / sLen;
+
+    const prevNorm = blend < 0.999 && geo.attributes.normal ? geo.attributes.normal : null;
+    const normArr = new Float32Array(count * 3);
+    const prevCol = multiplyExisting && geo.attributes.color ? geo.attributes.color : null;
+    const colArr = writeVertexAO ? new Float32Array(count * 3) : null;
+
+    const safeInner = Math.max(0.55, Math.min(0.95, Number(innerAO) || 0.72));
+    const safeOuter = Math.max(0.92, Math.min(1.12, Number(outerAO) || 1.04));
+
+    let inR = 0.92, inG = 1.00, inB = 1.06;
+    if (Array.isArray(innerTint) && innerTint.length >= 3) {
+      inR = innerTint[0]; inG = innerTint[1]; inB = innerTint[2];
+    } else if (typeof innerTint === 'number' || typeof innerTint === 'string') {
+      const tc = new THREE.Color(innerTint);
+      const lum = Math.max(0.05, tc.r * 0.299 + tc.g * 0.587 + tc.b * 0.114);
+      inR = Math.max(0.75, Math.min(1.15, tc.r / lum));
+      inG = Math.max(0.75, Math.min(1.15, tc.g / lum));
+      inB = Math.max(0.75, Math.min(1.15, tc.b / lum));
+    }
+    const outR = Array.isArray(outerTint) ? outerTint[0] : 1.01;
+    const outG = Array.isArray(outerTint) ? outerTint[1] : 1.00;
+    const outB = Array.isArray(outerTint) ? outerTint[2] : 0.98;
+
+    for (let i = 0; i < count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const dx = x - cx;
+      const dy = y - cy;
+      const dz = z - cz;
+
+      let nx = dx;
+      let ny = dy + resolvedUpBias;
+      let nz = dz;
+      const len = Math.hypot(nx, ny, nz);
+      if (len > 1e-6) {
+        nx /= len; ny /= len; nz /= len;
+      } else {
+        nx = 0; ny = 1; nz = 0;
+      }
+
+      if (prevNorm) {
+        const ox = prevNorm.getX(i), oy = prevNorm.getY(i), oz = prevNorm.getZ(i);
+        nx = ox + (nx - ox) * blend;
+        ny = oy + (ny - oy) * blend;
+        nz = oz + (nz - oz) * blend;
+        const bLen = Math.hypot(nx, ny, nz);
+        if (bLen > 1e-6) { nx /= bLen; ny /= bLen; nz /= bLen; }
+        else { nx = 0; ny = 1; nz = 0; }
+      }
+
+      const i3 = i * 3;
+      normArr[i3] = Number.isFinite(nx) ? nx : 0;
+      normArr[i3 + 1] = Number.isFinite(ny) ? ny : 1;
+      normArr[i3 + 2] = Number.isFinite(nz) ? nz : 0;
+
+      if (colArr) {
+        const rNorm = Math.min(1.0, Math.hypot(dx / rx, dy / ry, dz / rz));
+        const hNorm = Math.max(0, Math.min(1, (y - minY) / spanY));
+        const sunLift = Math.max(0, Math.min(1, (nx * sdx + ny * sdy + nz * sdz) * 0.5 + 0.5));
+        const t = Math.max(0, Math.min(1, rNorm * 0.54 + hNorm * 0.28 + sunLift * 0.18));
+        const st = t * t * (3.0 - 2.0 * t);
+
+        const aoVal = safeInner + (safeOuter - safeInner) * st;
+        let r = aoVal * (inR + (outR - inR) * st);
+        let g = aoVal * (inG + (outG - inG) * st);
+        let b = aoVal * (inB + (outB - inB) * st);
+
+        if (prevCol) {
+          const pr = prevCol.getX(i), pg = prevCol.getY(i), pb = prevCol.getZ(i);
+          r *= Number.isFinite(pr) ? pr : 1;
+          g *= Number.isFinite(pg) ? pg : 1;
+          b *= Number.isFinite(pb) ? pb : 1;
+        }
+
+        colArr[i3] = Number.isFinite(r) ? Math.max(0.50, Math.min(1.15, r)) : 1;
+        colArr[i3 + 1] = Number.isFinite(g) ? Math.max(0.50, Math.min(1.15, g)) : 1;
+        colArr[i3 + 2] = Number.isFinite(b) ? Math.max(0.50, Math.min(1.15, b)) : 1;
+      }
+    }
+
+    geo.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+    if (colArr) {
+      geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+    }
+    return geo;
+  }
+
+  /**
+   * 3A Volumetric Foliage Shader Hook:
+   *  1) WebGL2 screen-space derivative geometric normal grazing-angle fade
+   *     (`geoN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)))`,
+   *      `smoothstep(0.14, 0.36, abs(dot(geoN, viewDir)))` multiplied into alpha before alphaTest),
+   *     automatically vanishing edge-on 1px paper slivers while preserving smooth spherical normals!
+   *  2) Un-flipped double-sided spherical outward normal preservation (zero dark X-card crossing seams!).
+   *  3) Soft backlit sunlit leaf subsurface translucency rim wrap.
+   */
+  function injectGrazingFadeFoliageShader(mat, opts = {}) {
+    if (!mat || !mat.isMaterial) return mat;
+    const {
+      grazingFade = true,
+      edgeMin = 0.14,
+      edgeMax = 0.36,
+      doubleSideSphericalNormal = true,
+      sssColor = 0xe6f8c8,
+      sssStrength = 0.36,
+      cacheTag = '',
+    } = opts || {};
+
+    const enableGrazing = !!grazingFade;
+    const enableSphNorm = !!doubleSideSphericalNormal;
+    const safeSssStr = Math.max(0, Number.isFinite(sssStrength) ? sssStrength : 0.36);
+    const enableSss = safeSssStr > 1e-4;
+
+    if (enableGrazing && !mat.transparent && !(mat.alphaTest > 0)) {
+      mat.alphaTest = 0.30;
+    }
+
+    const uniforms = {
+      uGfEdgeMin: { value: Math.max(0.01, Math.min(0.6, Number(edgeMin) || 0.14)) },
+      uGfEdgeMax: { value: Math.max(0.05, Math.min(0.9, Number(edgeMax) || 0.36)) },
+      uGfSssColor: { value: new THREE.Color(sssColor) },
+      uGfSssStrength: { value: safeSssStr },
+    };
+    if (uniforms.uGfEdgeMax.value <= uniforms.uGfEdgeMin.value + 0.02) {
+      uniforms.uGfEdgeMax.value = uniforms.uGfEdgeMin.value + 0.16;
+    }
+
+    const prevOnBeforeCompile = typeof mat.onBeforeCompile === 'function' ? mat.onBeforeCompile : null;
+    const prevCacheKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey : null;
+    const tagSuffix = `_w3d_gf_v1_${enableGrazing ? 1 : 0}_${enableSphNorm ? 1 : 0}_${enableSss ? 1 : 0}${cacheTag ? '_' + cacheTag : ''}`;
+
+    mat.customProgramCacheKey = () => {
+      const base = prevCacheKey ? String(prevCacheKey.call(mat) || '') : (mat.type || 'mat');
+      return base + tagSuffix;
+    };
+
+    mat.onBeforeCompile = (shader, renderer) => {
+      if (prevOnBeforeCompile) {
+        prevOnBeforeCompile.call(mat, shader, renderer);
+      }
+      if (shader.fragmentShader.includes('/* W3D_GRAZING_FADE_INJECTED */')) {
+        return;
+      }
+
+      shader.uniforms.uGfEdgeMin = uniforms.uGfEdgeMin;
+      shader.uniforms.uGfEdgeMax = uniforms.uGfEdgeMax;
+      shader.uniforms.uGfSssColor = uniforms.uGfSssColor;
+      shader.uniforms.uGfSssStrength = uniforms.uGfSssStrength;
+
+      const hasVViewPosition = /\bvarying\s+vec3\s+vViewPosition\b/.test(shader.fragmentShader);
+      const viewPosExpr = hasVViewPosition ? 'vViewPosition' : 'vGfViewPos';
+      if (!hasVViewPosition && shader.vertexShader.includes('#include <project_vertex>')) {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vGfViewPos;\n')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvGfViewPos = -mvPosition.xyz;\n');
+      }
+
+      const fragHeader = /* glsl */ `
+        #include <common>
+        /* W3D_GRAZING_FADE_INJECTED */
+        ${!hasVViewPosition ? 'varying vec3 vGfViewPos;' : ''}
+        uniform float uGfEdgeMin;
+        uniform float uGfEdgeMax;
+        uniform vec3 uGfSssColor;
+        uniform float uGfSssStrength;
+      `;
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', fragHeader);
+
+      if (enableGrazing && shader.fragmentShader.includes('#include <alphatest_fragment>')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <alphatest_fragment>',
+          /* glsl */ `
+          {
+            vec3 gfDx = dFdx(${viewPosExpr});
+            vec3 gfDy = dFdy(${viewPosExpr});
+            vec3 gfCross = cross(gfDx, gfDy);
+            float gfLen = length(gfCross);
+            vec3 gfGeoN = gfLen > 1e-7 ? (gfCross / gfLen) : vec3(0.0, 0.0, 1.0);
+            vec3 gfViewDir = ${viewPosExpr} / max(1e-6, length(${viewPosExpr}));
+            float gfViewEdge = abs(dot(gfGeoN, gfViewDir));
+            float gfEdgeFade = smoothstep(uGfEdgeMin, uGfEdgeMax, gfViewEdge);
+            diffuseColor.a *= gfEdgeFade;
+          }
+          #include <alphatest_fragment>
+          `
+        );
+      }
+
+      if (enableSphNorm && shader.fragmentShader.includes('#include <normal_fragment_maps>')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <normal_fragment_maps>',
+          /* glsl */ `
+          #include <normal_fragment_maps>
+          #if defined( DOUBLE_SIDED ) && ! defined( FLAT_SHADED )
+            vec3 gfSphN = normalize(vNormal);
+            #if defined( USE_NORMALMAP_TANGENTSPACE )
+              normal = normalize(mix(gfSphN, normal, 0.30));
+            #else
+              normal = gfSphN;
+            #endif
+            nonPerturbedNormal = gfSphN;
+          #endif
+          `
+        );
+      }
+
+      if (enableSss && shader.fragmentShader.includes('#include <emissivemap_fragment>')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          /* glsl */ `
+          #include <emissivemap_fragment>
+          {
+            vec3 gfLightN = normalize(normal);
+            vec3 gfViewV = ${viewPosExpr} / max(1e-6, length(${viewPosExpr}));
+            float gfNdotV = clamp(abs(dot(gfLightN, gfViewV)), 0.0, 1.0);
+            float gfRim = pow(1.0 - gfNdotV, 2.25);
+            vec3 gfWorldUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+            float gfUpSun = smoothstep(-0.25, 0.85, dot(gfLightN, gfWorldUpV));
+            float gfSss = (gfRim * (0.28 + 0.56 * gfUpSun) + 0.065 * gfUpSun) * uGfSssStrength;
+            totalEmissiveRadiance += diffuseColor.rgb * uGfSssColor * gfSss;
+          }
+          `
+        );
+      }
+    };
+
+    mat.userData = Object.assign({}, mat.userData, {
+      grazingFadeFoliage: true,
+      foliageUniforms: uniforms,
+    });
+    mat.needsUpdate = true;
+    return mat;
+  }
+
+  /**
+   * Build a convex spherical-cap / bowl dome foliage frond card (never a flat rectangle!).
+   * Edges wrap gracefully backward around the 3D organic volumetric core so silhouette fronds
+   * fuse seamlessly with the inner mass and never protrude as sharp flat paper corners.
+   */
+  function buildCurvedFoliageDomeCardGeo({
+    width = 1.0,
+    height = 1.0,
+    segX = 3,
+    segY = 3,
+    domeDepth = 0.24,
+    archBend = 0.05,
+    drapeWave = 0.0,
+    pivotY = 0.0,
+  } = {}) {
+    const sx = Math.max(2, Math.floor(segX));
+    const sy = Math.max(2, Math.floor(segY));
+    const geo = new THREE.PlaneGeometry(width, height, sx, sy);
+    const pos = geo.attributes.position;
+    const hw = Math.max(1e-4, width * 0.5);
+    const hh = Math.max(1e-4, height * 0.5);
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const u = x / hw; // [-1, 1]
+      const v = y / hh; // [-1, 1]
+      const r2 = Math.min(1.45, u * u + v * v);
+      let z = (1.0 - r2 * 0.76) * domeDepth;
+      if (archBend) {
+        z += (1.0 - v * v) * archBend;
+      }
+      if (drapeWave) {
+        // Organic vertical S-wave botanical drape for hanging vines
+        z += Math.sin((v + 1.0) * Math.PI * 0.95) * drapeWave;
+      }
+      pos.setZ(i, z);
+    }
+    if (pivotY) {
+      geo.translate(0, pivotY, 0);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  /**
+   * Build a low-poly multi-lobed 3D organic volumetric inner foliage core from lobe specs
+   * `[{ cx, cy, cz, rx, ry, rz, seed }]`. Displaces icosahedron vertices with smooth 3D
+   * botanical cloud billows (zero hard geometric spheres!) and merges into a single draw call.
+   */
+  function buildOrganicFoliageCoreGeo(lobes = [], {
+    detail = 1,
+    noiseAmp = 0.16,
+    flattenBottom = false,
+    uvScale = 1.25,
+  } = {}) {
+    const sub = Math.max(1, Math.min(2, Math.floor(detail)));
+    const amp = Math.max(0, Math.min(0.30, Number(noiseAmp) || 0.16));
+    const parts = [];
+
+    for (let k = 0; k < lobes.length; k++) {
+      const lb = lobes[k];
+      if (!lb) continue;
+      const rx = Math.max(0.04, Number(lb.rx) || 0.4);
+      const ry = Math.max(0.04, Number(lb.ry) || 0.4);
+      const rz = Math.max(0.04, Number(lb.rz) || 0.4);
+      const ph = Number.isFinite(lb.seed) ? lb.seed * 1.37 : (k * 2.13 + 0.7);
+
+      const g = new THREE.IcosahedronGeometry(1.0, sub);
+      const pos = g.attributes.position;
+      const uv = g.attributes.uv;
+
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        const len = Math.hypot(vx, vy, vz) || 1.0;
+        const nx = vx / len, ny = vy / len, nz = vz / len;
+
+        // Smooth multi-octave trigonometric billow displacement (soft cloud puffs, never spiky!)
+        const n1 = Math.sin(nx * 2.9 + ph) * Math.cos(ny * 2.5 - ph * 0.7) * Math.sin(nz * 2.7 + ph * 0.4);
+        const n2 = Math.sin((nx * 4.3 + nz * 3.7) + ph * 1.4) * Math.cos(ny * 3.9 - ph * 0.5);
+        const disp = 1.0 + (n1 * 0.68 + n2 * 0.32) * amp;
+
+        let py = ny * ry * disp;
+        if (flattenBottom && ny < -0.18) {
+          py = (-0.18 + (ny + 0.18) * 0.64) * ry * disp;
+        }
+        pos.setXYZ(
+          i,
+          (lb.cx || 0) + nx * rx * disp,
+          (lb.cy || 0) + py,
+          (lb.cz || 0) + nz * rz * disp
+        );
+        if (uv) {
+          const su = (Math.atan2(nz, nx) / (Math.PI * 2) + 0.5) * uvScale + (k * 0.23);
+          const sv = (Math.asin(Math.max(-1, Math.min(1, ny))) / Math.PI + 0.5) * uvScale + (k * 0.17);
+          uv.setXY(i, su, sv);
+        }
+      }
+      pos.needsUpdate = true;
+      if (uv) uv.needsUpdate = true;
+      g.computeVertexNormals();
+      parts.push(g);
+    }
+
+    return mergeIndexedGeometries(parts);
+  }
+
+  /**
+   * Seamless 256x256 tileable opaque dense micro-leaf canopy texture for 3D volumetric cores.
+   * Ensures every tiny glimpse through outer curved dome fronds hits lush overlapping leaves
+   * matching the species palette — never a flat untextured ball or black interior void!
+   */
+  function getFoliageCoreTex(style = 'oak') {
+    const styleKey = String(style || 'oak').trim();
+    const palInfo = resolveFoliageStylePalette(styleKey);
+    const cacheKey = 'vol_foliage_core_v1_' + styleKey;
+    return getSharedCanvasTex(cacheKey, 256, 256, (ctx, w, h) => {
+      const seed = cacheKey.split('').reduce((acc, ch) => ((acc * 33) + ch.charCodeAt(0)) | 0, 6131);
+      const rng = makeHelperRng(Math.abs(seed) + 41);
+      const pal = palInfo.corePal;
+
+      // Luminous shaded leaf-bed base (zero dark mud!)
+      ctx.fillStyle = pal[0];
+      ctx.fillRect(0, 0, w, h);
+
+      // Soft painterly mottled leaf-mass under-dapple
+      for (let m = 0; m < 28; m++) {
+        const mx = rng() * w;
+        const my = rng() * h;
+        const mr = 24 + rng() * 34;
+        const col = pal[1 + (m % Math.max(1, pal.length - 2))];
+        ctx.fillStyle = col;
+        for (let ox = -w; ox <= w; ox += w) {
+          for (let oy = -h; oy <= h; oy += h) {
+            if (mx + ox + mr < 0 || mx + ox - mr > w || my + oy + mr < 0 || my + oy - mr > h) continue;
+            ctx.beginPath();
+            ctx.arc(mx + ox, my + oy, mr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // 190 seamless overlapping soft Ghibli micro-leaves / pine needle tufts / petals
+      const leafCount = palInfo.conifer ? 200 : 185;
+      for (let i = 0; i < leafCount; i++) {
+        const lx = rng() * w;
+        const ly = rng() * h;
+        const rot = rng() * Math.PI * 2;
+        const ci = Math.min(pal.length - 1, Math.floor(Math.pow(rng(), 0.85) * pal.length));
+        const col = pal[ci];
+        const rw = palInfo.conifer ? 4 : (8 + rng() * 9);
+        const rh = palInfo.conifer ? (12 + rng() * 9) : (12 + rng() * 11);
+
+        for (let ox = -w; ox <= w; ox += w) {
+          for (let oy = -h; oy <= h; oy += h) {
+            const px = lx + ox, py = ly + oy;
+            if (px < -24 || px > w + 24 || py < -24 || py > h + 24) continue;
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(rot);
+            if (palInfo.conifer) {
+              ctx.strokeStyle = col;
+              ctx.lineWidth = 2.4;
+              ctx.lineCap = 'round';
+              for (let k = -2; k <= 2; k++) {
+                const ka = k * 0.28;
+                ctx.beginPath();
+                ctx.moveTo(0, 3);
+                ctx.lineTo(Math.sin(ka) * rh, -Math.cos(ka) * rh);
+                ctx.stroke();
+              }
+            } else {
+              ctx.fillStyle = col;
+              ctx.beginPath();
+              ctx.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+        }
+      }
+    }, { srgb: true, repeat: true });
+  }
+
+  /**
+   * Build true 3-segment curved tapered 3D solid grass blade bundle geometry (zero crossed flat cards!).
+   * Each blade tapers smoothly across 4 height rings (7 verts / 5 tris) with gentle outward tip droop,
+   * upward sky-blended dome normals, and lush cool-green root AO (~0.68, never black!) -> sunlit tips.
+   */
+  function build3DGrassBladeBundleGeo({
+    bladeCount = 9,
+    radius = 0.24,
+    minH = 0.28,
+    maxH = 0.56,
+    baseWidth = 0.044,
+    archMin = 0.22,
+    archMax = 0.54,
+    grassColor = 0x3f7d3a,
+    seed = 1,
+  } = {}) {
+    const count = Math.max(3, Math.min(28, Math.floor(bladeCount)));
+    const rng = makeHelperRng(Math.floor((Number(seed) || 1) * 613) + count * 47);
+
+    // Derive luminous botanical root -> mid -> sunlit-tip palette in linear RGB (zero black roots!)
+    const baseCol = new THREE.Color(grassColor);
+    const hsl = { h: 0.33, s: 0.4, l: 0.36 };
+    baseCol.getHSL(hsl);
+    // Keep very dark base hues clean & readable
+    if (hsl.l < 0.26) baseCol.setHSL(hsl.h, Math.min(0.68, hsl.s * 1.05), 0.28);
+    const isDryFrost = hsl.s < 0.22 || (hsl.h < 0.16 && hsl.s < 0.42);
+
+    const rootCol = baseCol.clone().lerp(new THREE.Color(isDryFrost ? 0x5c5346 : 0x1d4d3e), 0.34);
+    rootCol.multiplyScalar(0.76);
+    const midCol = baseCol.clone().lerp(new THREE.Color(isDryFrost ? 0xb4a88c : 0x62a84e), 0.24);
+    const tipTarget = isDryFrost ? new THREE.Color(0xe6dfc8) : new THREE.Color(0xbef282);
+    const tipCol = baseCol.clone().lerp(tipTarget, 0.52);
+
+    const vertsPerBlade = 7;
+    const indicesPerBlade = 15; // 5 triangles
+    const posArr = new Float32Array(count * vertsPerBlade * 3);
+    const normArr = new Float32Array(count * vertsPerBlade * 3);
+    const uvArr = new Float32Array(count * vertsPerBlade * 2);
+    const colArr = new Float32Array(count * vertsPerBlade * 3);
+    const idxArr = new Uint16Array(count * indicesPerBlade);
+
+    const goldenAngle = 2.399963229728653;
+    const tSteps = [0.0, 0.34, 0.68, 1.0];
+    const wScales = [1.0, 0.78, 0.44, 0.0];
+    const tmpCol = new THREE.Color();
+
+    for (let b = 0; b < count; b++) {
+      const az = b * goldenAngle + (rng() - 0.5) * 0.65;
+      const radialOff = Math.pow(rng(), 0.72) * radius;
+      const ox = Math.cos(az) * radialOff;
+      const oz = Math.sin(az) * radialOff;
+
+      // Blade arch direction leans outward from tuft center with natural scatter
+      const leanAng = az + (rng() - 0.5) * 0.92;
+      const lx = Math.cos(leanAng);
+      const lz = Math.sin(leanAng);
+      // Blade face cross-tangent twisted slightly so 3D blades read lush from every azimuth
+      const faceAng = leanAng + Math.PI * 0.5 + (rng() - 0.5) * 0.70;
+      const tx = Math.cos(faceAng);
+      const tz = Math.sin(faceAng);
+
+      const h = minH + rng() * Math.max(0.05, maxH - minH);
+      const w0 = baseWidth * (0.78 + rng() * 0.48);
+      const arch = archMin + rng() * Math.max(0.05, archMax - archMin);
+      const shadeJitter = 0.90 + rng() * 0.20;
+
+      const vBase = b * vertsPerBlade;
+      let vCursor = vBase;
+
+      for (let s = 0; s < 4; s++) {
+        const t = tSteps[s];
+        const bendR = h * arch * Math.pow(t, 1.82);
+        const py = s === 0 ? -0.014 : h * (t - 0.16 * arch * Math.pow(t, 2.35));
+        const cx = ox + lx * bendR;
+        const cz = oz + lz * bendR;
+
+        // Smooth sky-blended painterly normal (Zelda/Ghibli sunlit grass feel)
+        let nx = lx * (0.28 + t * 0.16);
+        let ny = 0.94 + t * 0.22;
+        let nz = lz * (0.28 + t * 0.16);
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        nx /= nLen; ny /= nLen; nz /= nLen;
+
+        if (t < 0.45) {
+          tmpCol.copy(rootCol).lerp(midCol, t / 0.45);
+        } else {
+          tmpCol.copy(midCol).lerp(tipCol, (t - 0.45) / 0.55);
+        }
+        const cr = Math.min(1.12, tmpCol.r * shadeJitter);
+        const cg = Math.min(1.12, tmpCol.g * shadeJitter);
+        const cb = Math.min(1.12, tmpCol.b * shadeJitter);
+
+        if (s < 3) {
+          const halfW = w0 * 0.5 * wScales[s];
+          // Left & right edge vertices of curved tapered blade
+          for (let side = -1; side <= 1; side += 2) {
+            const p3 = vCursor * 3;
+            const u2 = vCursor * 2;
+            posArr[p3] = cx + tx * halfW * side;
+            posArr[p3 + 1] = py;
+            posArr[p3 + 2] = cz + tz * halfW * side;
+            normArr[p3] = nx;
+            normArr[p3 + 1] = ny;
+            normArr[p3 + 2] = nz;
+            uvArr[u2] = side < 0 ? 0.0 : 1.0;
+            uvArr[u2 + 1] = t;
+            colArr[p3] = cr;
+            colArr[p3 + 1] = cg;
+            colArr[p3 + 2] = cb;
+            vCursor++;
+          }
+        } else {
+          // Pointed gracefully drooping tip vertex
+          const p3 = vCursor * 3;
+          const u2 = vCursor * 2;
+          posArr[p3] = cx;
+          posArr[p3 + 1] = py;
+          posArr[p3 + 2] = cz;
+          normArr[p3] = nx;
+          normArr[p3 + 1] = ny;
+          normArr[p3 + 2] = nz;
+          uvArr[u2] = 0.5;
+          uvArr[u2 + 1] = 1.0;
+          colArr[p3] = cr;
+          colArr[p3 + 1] = cg;
+          colArr[p3 + 2] = cb;
+          vCursor++;
+        }
+      }
+
+      // 2 quads (4 tris) + 1 pointed tip triangle = 5 tris
+      const iOff = b * indicesPerBlade;
+      idxArr[iOff]     = vBase + 0; idxArr[iOff + 1]  = vBase + 1; idxArr[iOff + 2]  = vBase + 3;
+      idxArr[iOff + 3] = vBase + 0; idxArr[iOff + 4]  = vBase + 3; idxArr[iOff + 5]  = vBase + 2;
+      idxArr[iOff + 6] = vBase + 2; idxArr[iOff + 7]  = vBase + 3; idxArr[iOff + 8]  = vBase + 5;
+      idxArr[iOff + 9] = vBase + 2; idxArr[iOff + 10] = vBase + 5; idxArr[iOff + 11] = vBase + 4;
+      idxArr[iOff + 12]= vBase + 4; idxArr[iOff + 13] = vBase + 5; idxArr[iOff + 14] = vBase + 6;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+    geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+    geo.setIndex(new THREE.BufferAttribute(idxArr, 1));
+    return geo;
+  }
+
+  /**
+   * Build delicate 3D arched wildflower stems + cupped 5-petal star blossoms & raised glowing stamens.
+   * Zero alpha-card planes! Encodes stem vs petal vs stamen in `uv.y` (`0..0.18` stem, `0.68` petal, `1.0` stamen).
+   */
+  function build3DWildflowerClusterGeo({
+    flowerCount = 3,
+    radius = 0.22,
+    minH = 0.36,
+    maxH = 0.64,
+    petalR = 0.058,
+    seed = 17,
+  } = {}) {
+    const count = Math.max(1, Math.min(8, Math.floor(flowerCount)));
+    const rng = makeHelperRng(Math.floor((Number(seed) || 17) * 751) + count * 89);
+    const pos = [];
+    const norm = [];
+    const uv = [];
+    const col = [];
+    const idx = [];
+    let vOff = 0;
+
+    const pushVert = (x, y, z, nx, ny, nz, u, v, r, g, b) => {
+      pos.push(x, y, z);
+      norm.push(nx, ny, nz);
+      uv.push(u, v);
+      col.push(r, g, b);
+      return vOff++;
+    };
+
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const dirVec = new THREE.Vector3();
+    const qTilt = new THREE.Quaternion();
+    const localPt = new THREE.Vector3();
+    const localN = new THREE.Vector3();
+
+    for (let f = 0; f < count; f++) {
+      const ang = (f / count) * Math.PI * 2 + rng() * 1.1;
+      const rad = (0.04 + rng() * 0.85) * radius;
+      const ox = Math.cos(ang) * rad;
+      const oz = Math.sin(ang) * rad;
+      const h = minH + rng() * Math.max(0.05, maxH - minH);
+      const lean = 0.14 + rng() * 0.22;
+      const lx = Math.cos(ang), lz = Math.sin(ang);
+      const tx = -lz, tz = lx;
+
+      // 2-segment slender curved 3D stem (5 verts, 3 tris, uv.y in [0..0.16])
+      const sw = 0.011;
+      const midX = ox + lx * h * lean * 0.38;
+      const midY = h * 0.52;
+      const midZ = oz + lz * h * lean * 0.38;
+      const tipX = ox + lx * h * lean;
+      const tipY = h;
+      const tipZ = oz + lz * h * lean;
+
+      const s0 = pushVert(ox - tx * sw, -0.01, oz - tz * sw, 0, 1, 0, 0, 0.00, 0.72, 0.82, 0.70);
+      const s1 = pushVert(ox + tx * sw, -0.01, oz + tz * sw, 0, 1, 0, 1, 0.00, 0.72, 0.82, 0.70);
+      const s2 = pushVert(midX - tx * sw * 0.72, midY, midZ - tz * sw * 0.72, 0, 1, 0, 0, 0.09, 0.92, 0.98, 0.88);
+      const s3 = pushVert(midX + tx * sw * 0.72, midY, midZ + tz * sw * 0.72, 0, 1, 0, 1, 0.09, 0.92, 0.98, 0.88);
+      const s4 = pushVert(tipX, tipY, tipZ, 0, 1, 0, 0.5, 0.16, 1.0, 1.0, 0.95);
+      idx.push(s0, s1, s3, s0, s3, s2, s2, s3, s4);
+
+      // Tilted cupped 5-petal 3D blossom facing gently skyward + outward
+      dirVec.set(lx * 0.36, 0.92, lz * 0.36).normalize();
+      qTilt.setFromUnitVectors(upVec, dirVec);
+      const pr = petalR * (0.82 + rng() * 0.44);
+      const pRot = rng() * Math.PI * 2;
+
+      for (let p = 0; p < 5; p++) {
+        const pa = pRot + (p / 5) * Math.PI * 2;
+        const ca = Math.cos(pa), sa = Math.sin(pa);
+        const paL = pa - 0.38, paR = pa + 0.38;
+        const pts = [
+          [ca * pr * 0.16, 0.002, sa * pr * 0.16, 0.58],
+          [Math.cos(paL) * pr * 0.62, pr * 0.16, Math.sin(paL) * pr * 0.62, 0.70],
+          [ca * pr * 1.05, pr * 0.22, sa * pr * 1.05, 0.78],
+          [Math.cos(paR) * pr * 0.62, pr * 0.16, Math.sin(paR) * pr * 0.62, 0.70],
+        ];
+        const pv = [];
+        for (let k = 0; k < 4; k++) {
+          localPt.set(pts[k][0], pts[k][1], pts[k][2]).applyQuaternion(qTilt);
+          localN.set(ca * 0.25, 0.95, sa * 0.25).normalize().applyQuaternion(qTilt);
+          pv.push(pushVert(
+            tipX + localPt.x, tipY + localPt.y, tipZ + localPt.z,
+            localN.x, localN.y, localN.z,
+            k === 2 ? 1.0 : 0.5, pts[k][3],
+            1.0, 1.0, 1.0
+          ));
+        }
+        idx.push(pv[0], pv[1], pv[2], pv[0], pv[2], pv[3]);
+      }
+
+      // Central raised glowing golden-cream stamen crown (5 verts, 4 tris, uv.y = 1.0)
+      const sr = pr * 0.28;
+      localPt.set(0, pr * 0.24, 0).applyQuaternion(qTilt);
+      const stTop = pushVert(
+        tipX + localPt.x, tipY + localPt.y, tipZ + localPt.z,
+        dirVec.x, dirVec.y, dirVec.z,
+        0.5, 1.0, 1.05, 1.02, 0.84
+      );
+      const stRing = [];
+      for (let k = 0; k < 4; k++) {
+        const ka = (k / 4) * Math.PI * 2;
+        localPt.set(Math.cos(ka) * sr, pr * 0.06, Math.sin(ka) * sr).applyQuaternion(qTilt);
+        stRing.push(pushVert(
+          tipX + localPt.x, tipY + localPt.y, tipZ + localPt.z,
+          dirVec.x, dirVec.y, dirVec.z,
+          0.5, 0.96, 1.02, 0.98, 0.78
+        ));
+      }
+      for (let k = 0; k < 4; k++) {
+        idx.push(stRing[k], stRing[(k + 1) % 4], stTop);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norm), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
+    geo.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    return geo;
+  }
+
 
   /**
    * Build a smooth, organically tapered 3D spline branch/trunk along a CatmullRomCurve3
@@ -608,14 +1557,15 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       if (raw.isTexture) {
         return {
           map: raw,
-          normalMap: raw.userData?.normalMap || worldTex?.normals?.walnut || null,
-          roughnessMap: raw.userData?.roughnessMap || worldTex?.roughness?.walnut || null,
+          normalMap: raw.userData?.normalMap || worldTex?.normals?.bark || worldTex?.normals?.walnut || null,
+          roughnessMap: raw.userData?.roughnessMap || worldTex?.roughness?.bark || worldTex?.roughness?.walnut || null,
         };
       }
+      const map = raw.map || null;
       return {
-        map: raw.map || null,
-        normalMap: raw.normalMap || raw.map?.userData?.normalMap || worldTex?.normals?.walnut || null,
-        roughnessMap: raw.roughnessMap || raw.map?.userData?.roughnessMap || worldTex?.roughness?.walnut || null,
+        map,
+        normalMap: raw.normalMap || map?.userData?.normalMap || worldTex?.normals?.bark || worldTex?.normals?.walnut || null,
+        roughnessMap: raw.roughnessMap || map?.userData?.roughnessMap || worldTex?.roughness?.bark || worldTex?.roughness?.walnut || null,
       };
     }
     if (style === 'birch') {
@@ -646,6 +1596,31 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     return { normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
   }
 
+  /**
+   * Pure monolithic carved snow-porcelain marble / fine stone PBR (zero ashlar brick grout or zebra stripes).
+   * Prefers `worldTex.carvedMarble?.()` when available, gracefully falling back to `marble` / `plaster` PBR channels.
+   */
+  function resolveCarvedMarblePbr(tone = 'porcelain') {
+    const raw = typeof worldTex?.carvedMarble === 'function' ? worldTex.carvedMarble(tone) : null;
+    if (raw) {
+      if (raw.isTexture) {
+        const nMap = raw.userData?.normalMap || worldTex?.normals?.marble || worldTex?.normals?.plaster || null;
+        const rMap = raw.userData?.roughnessMap || worldTex?.roughness?.marble || worldTex?.roughness?.plaster || null;
+        const bMap = !nMap ? (raw.userData?.bumpMap || getBumpTex('marble') || getBumpTex('plaster')) : null;
+        return { map: raw, normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
+      }
+      const map = raw.map || null;
+      const nMap = raw.normalMap || map?.userData?.normalMap || worldTex?.normals?.marble || worldTex?.normals?.plaster || null;
+      const rMap = raw.roughnessMap || map?.userData?.roughnessMap || worldTex?.roughness?.marble || worldTex?.roughness?.plaster || null;
+      const bMap = !nMap ? (raw.bumpMap || map?.userData?.bumpMap || getBumpTex('marble') || getBumpTex('plaster')) : null;
+      return { map, normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
+    }
+    const nMap = worldTex?.normals?.marble || worldTex?.normals?.plaster || texLib?.marble?.normalMap || null;
+    const rMap = worldTex?.roughness?.marble || worldTex?.roughness?.plaster || texLib?.marble?.roughnessMap || null;
+    const bMap = !nMap ? (getBumpTex('marble') || getBumpTex('plaster')) : null;
+    return { map: null, normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
+  }
+
   function resolveWoodPbr(tone = 'warm') {
     const wp = typeof worldTex?.woodPlanks === 'function' ? worldTex.woodPlanks(tone) : null;
     const map = wp?.map || (wp?.isTexture ? wp : null);
@@ -665,13 +1640,32 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
   /**
    * Ensure stained-glass lead cames remain rich dark iron (never glowing washed-out grey)
-   * by preferring tex.userData.emissiveMap, or deriving a dark-lead-masked emissive texture once.
+   * by preferring tex.userData.emissiveMap, binding async/Image-backed GPT textures directly
+   * so they update seamlessly on load, or deriving a dark-lead-masked emissive texture once for canvases.
+   */
+  function enforceClampUnitTex(tex) {
+    if (!tex || !tex.isTexture) return tex;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    if (tex.repeat && typeof tex.repeat.set === 'function') tex.repeat.set(1, 1);
+    if (tex.offset && typeof tex.offset.set === 'function') tex.offset.set(0, 0);
+    return tex;
+  }
+
+  /**
+   * Ensure stained-glass lead cames remain rich dark iron (never glowing washed-out grey)
+   * by preferring tex.userData.emissiveMap, binding async/WebP-backed GPT textures directly
+   * so they update seamlessly on load, or deriving a dark-lead-masked emissive texture once for canvases.
    */
   function getStainedGlassEmissiveTex(tex, cacheKey) {
     if (!tex) return null;
     if (tex.userData && tex.userData.emissiveMap) return tex.userData.emissiveMap;
+    if (tex.userData && (tex.userData.url || tex.userData.artKey || tex.userData.isAsync || tex.userData.isFallback || tex.userData.gptAsset || tex.userData.asyncUrl)) {
+      return tex;
+    }
     const img = tex.image;
     if (!img || typeof document === 'undefined' || !document.createElement) return tex;
+    if (typeof HTMLImageElement !== 'undefined' && img instanceof HTMLImageElement) return tex;
     const w = img.width || 0;
     const h = img.height || 0;
     if (!w || !h) return tex;
@@ -699,182 +1693,82 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   }
 
   /**
-   * Painterly Ghibli serrated leaf-cluster / needle-frond alpha card (256x256, cached once per style).
-   * Used automatically when worldTex.serratedLeafCluster is not provided.
+   * Soft painterly Ghibli micro-leaf cloud alpha card.
+   * Always delegates first to `worldTex.serratedLeafCluster` / `worldTex.foliageCluster`
+   * (5 baked 80-leaf GPT Ghibli atlases); fallback draws soft rounded micro-leaves (zero jagged spikes!).
    */
   function getSerratedLeafCardTex(style = 'mapleRed') {
-    const key = 'ghibli_serrated_leaf_' + style;
+    if (worldTex && typeof worldTex.serratedLeafCluster === 'function') {
+      const tex = worldTex.serratedLeafCluster(style);
+      if (tex) return tex;
+    }
+    if (worldTex && typeof worldTex.foliageCluster === 'function') {
+      const tex = worldTex.foliageCluster(style);
+      if (tex) return tex;
+    }
+    const key = 'ghibli_soft_leaf_' + style;
     return getSharedCanvasTex(key, 256, 256, (ctx, w, h) => {
       const seed = key.split('').reduce((acc, ch) => ((acc * 37) + ch.charCodeAt(0)) | 0, 4219);
       const rng = makeHelperRng(Math.abs(seed) + 19);
       ctx.clearRect(0, 0, w, h);
 
       const isConifer = style === 'snowPine' || style === 'pine' || style === 'cedar' || style === 'cypress';
-      const isMaple = style === 'mapleRed' || style === 'mapleBlue' || style === 'autumn';
       const isSakura = style === 'cherry' || style === 'sakura';
-      const isWillow = style === 'willow';
-      const isFrost = style === 'frost';
 
-      // Neutral-luminous painterly leaf tones (tinted further per-instance via InstancedMesh setColorAt!)
       const palettes = {
-        mapleRed: ['#7c2020', '#b53028', '#df523c', '#f58450', '#ffbe70'],
-        mapleBlue: ['#2a3b7a', '#3d5db8', '#5b8ee0', '#8ec2fa', '#d8eeff'],
-        cherry: ['#b04b75', '#d9739c', '#f4a2c4', '#fdd2e6', '#fff5fa'],
-        sakura: ['#b04b75', '#d9739c', '#f4a2c4', '#fdd2e6', '#fff5fa'],
-        birch: ['#4a7428', '#6e9c38', '#98c44e', '#c6de72', '#eff5b2'],
-        oak: ['#23542d', '#34743e', '#4f964e', '#76b868', '#a8d98a'],
-        willow: ['#2d6438', '#448548', '#68ab5e', '#94cc78', '#c6e89e'],
-        frost: ['#295a88', '#4688be', '#74bce8', '#b4e2fc', '#eef9ff'],
-        autumn: ['#7e3a16', '#b85c1e', '#e08426', '#f5b23e', '#ffe07e'],
-        snowPine: ['#1b3a3e', '#295458', '#3c6e72', '#a8c6dc', '#f0f7ff'],
-        pine: ['#183828', '#245238', '#367048', '#54925c', '#82ba78'],
-        cedar: ['#193c3a', '#265852', '#3c7a70', '#609e90', '#96c8b8'],
-        cypress: ['#163626', '#245036', '#386e48', '#568e5c', '#7eb276'],
+        mapleRed: ['#942b28', '#b83c2e', '#d95738', '#ee7a44', '#ffd288'],
+        mapleBlue: ['#345c9c', '#487ec4', '#65a2e2', '#8cc4f4', '#eaf6ff'],
+        cherry: ['#c4628c', '#de7fa8', '#f0a2c4', '#fac4dc', '#fff8fb'],
+        sakura: ['#c4628c', '#de7fa8', '#f0a2c4', '#fac4dc', '#fff8fb'],
+        birch: ['#4a7a34', '#6ea242', '#94c454', '#bede6e', '#eff5b2'],
+        oak: ['#346c38', '#468642', '#62a44c', '#82be58', '#c6e684'],
+        willow: ['#346c38', '#488846', '#68ab58', '#92cc72', '#cdeca0'],
+        frost: ['#345c9c', '#487ec4', '#65a2e2', '#9cd2fa', '#eef9ff'],
+        autumn: ['#94421e', '#c05e24', '#e0842c', '#f5b244', '#ffe086'],
+        snowPine: ['#285240', '#386c52', '#4c8660', '#a8cee2', '#f0f7ff'],
+        pine: ['#285240', '#356a4e', '#48845c', '#639f6c', '#98c49e'],
+        cedar: ['#26524a', '#366c5e', '#4c8876', '#6ca692', '#a4d2c0'],
+        cypress: ['#244e3a', '#34684a', '#48845a', '#649e6c', '#92c48c'],
       };
       const pal = palettes[style] || palettes.oak;
 
-      if (isConifer) {
-        // Feathery radiating pine/cedar needle fronds with crisp serrated tips
-        const frondCount = 26;
-        for (let f = 0; f < frondCount; f++) {
-          const ang = (f / frondCount) * Math.PI * 2 + (rng() - 0.5) * 0.25;
-          const dist = 16 + Math.pow(rng(), 0.72) * 52;
-          const cx = 128 + Math.cos(ang) * dist;
-          const cy = 128 + Math.sin(ang) * dist * 0.86;
-          const frondLen = 36 + rng() * 34;
-          const dir = ang + (rng() - 0.5) * 0.45;
-          const topBias = Math.max(0, Math.min(1, 1.0 - cy / h));
-
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(dir);
-          const needles = 14;
-          for (let k = 0; k < needles; k++) {
-            const nt = k / (needles - 1);
-            const nx = (nt - 0.25) * frondLen;
-            const spread = (1.0 - nt * 0.48) * (15 + rng() * 7);
-            const isSnow = style === 'snowPine' && (topBias * 0.7 + rng() * 0.45) > 0.62;
-            const ci = isSnow ? (rng() > 0.4 ? 4 : 3) : Math.min(2, Math.floor((topBias * 0.65 + rng() * 0.35) * 3));
-            ctx.strokeStyle = pal[ci];
-            ctx.lineWidth = isSnow ? 3.2 : 2.6;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(nx, 0);
-            ctx.lineTo(nx + 8, -spread);
-            ctx.moveTo(nx, 0);
-            ctx.lineTo(nx + 8, spread);
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
-        return;
-      }
-
-      if (isWillow) {
-        // Cascading slender willow sprigs with serrated hanging leaves
-        for (let s = 0; s < 9; s++) {
-          const sx = 32 + (s / 8) * 192 + (rng() - 0.5) * 18;
-          const len = 145 + rng() * 90;
-          ctx.strokeStyle = pal[0];
-          ctx.lineWidth = 2.0;
-          ctx.beginPath();
-          ctx.moveTo(sx, 10 + rng() * 20);
-          ctx.quadraticCurveTo(sx + (rng() - 0.5) * 26, len * 0.55, sx + (rng() - 0.5) * 20, len);
-          ctx.stroke();
-
-          for (let k = 0; k < 18; k++) {
-            const kt = k / 17;
-            const ly = 16 + kt * (len - 18);
-            const lx = sx + Math.sin(kt * 3.1 + s) * 10 + (k % 2 === 0 ? -1 : 1) * (5 + rng() * 10);
-            const ci = Math.min(pal.length - 1, Math.floor((1.0 - kt * 0.45) * 0.65 * pal.length + rng() * 1.6));
-            ctx.save();
-            ctx.translate(lx, ly);
-            ctx.rotate((k % 2 === 0 ? -0.45 : 0.45) + (rng() - 0.5) * 0.25);
-            ctx.fillStyle = pal[ci];
-            ctx.beginPath();
-            ctx.moveTo(0, -14);
-            ctx.quadraticCurveTo(6, -2, 0, 16);
-            ctx.quadraticCurveTo(-6, -2, 0, -14);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          }
-        }
-        return;
-      }
-
-      // Broadleaf Ghibli painterly sprig cluster: 52 crisp multi-lobed / serrated leaves forming an airy silhouette
-      const leafCount = isSakura ? 64 : 52;
-      for (let i = 0; i < leafCount; i++) {
-        const ang = (i / leafCount) * Math.PI * 2 + (rng() - 0.5) * 0.42;
-        const rad = Math.pow(rng(), 0.64) * 86;
+      const count = isConifer ? 96 : 92;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.5;
+        const rad = Math.pow(rng(), 0.68) * 86;
         const lx = 128 + Math.cos(ang) * rad * 1.04;
-        const ly = 128 + Math.sin(ang) * rad * 0.96;
-        const topLight = Math.max(0, Math.min(1, (1.0 - ly / h) * 0.65 + rng() * 0.35));
+        const ly = 128 + Math.sin(ang) * rad * 0.94;
+        const topLight = Math.max(0, Math.min(1, (1.0 - ly / h) * 0.60 + rng() * 0.40));
         const ci = Math.min(pal.length - 1, Math.max(0, Math.floor(topLight * pal.length)));
-        const sz = (14 + rng() * 15) * (1.12 - (rad / 128) * 0.28);
-
         ctx.save();
         ctx.translate(lx, ly);
-        ctx.rotate(ang + (rng() - 0.5) * 0.8);
+        ctx.rotate(ang + (rng() - 0.5) * 0.9);
         ctx.fillStyle = pal[ci];
-
-        if (isMaple || isFrost) {
-          // 5-pointed palmate serrated maple / frost crystal leaf silhouette
-          ctx.beginPath();
-          ctx.moveTo(0, -sz * 1.25);
-          ctx.lineTo(sz * 0.32, -sz * 0.48);
-          ctx.lineTo(sz * 1.05, -sz * 0.52);
-          ctx.lineTo(sz * 0.56, sz * 0.08);
-          ctx.lineTo(sz * 0.85, sz * 0.68);
-          ctx.lineTo(sz * 0.18, sz * 0.45);
-          ctx.lineTo(0, sz * 0.92);
-          ctx.lineTo(-sz * 0.18, sz * 0.45);
-          ctx.lineTo(-sz * 0.85, sz * 0.68);
-          ctx.lineTo(-sz * 0.56, sz * 0.08);
-          ctx.lineTo(-sz * 1.05, -sz * 0.52);
-          ctx.lineTo(-sz * 0.32, -sz * 0.48);
-          ctx.closePath();
-          ctx.fill();
-        } else if (isSakura) {
-          // Delicate notched 5-petal sakura blossom cluster mixed with small pointed leaves
-          if (i % 5 !== 0) {
-            for (let p = 0; p < 5; p++) {
-              const pa = (p / 5) * Math.PI * 2;
-              ctx.save();
-              ctx.rotate(pa);
-              ctx.beginPath();
-              ctx.moveTo(0, 0);
-              ctx.quadraticCurveTo(sz * 0.42, -sz * 0.45, sz * 0.16, -sz * 0.95);
-              ctx.lineTo(0, -sz * 0.78);
-              ctx.lineTo(-sz * 0.16, -sz * 0.95);
-              ctx.quadraticCurveTo(-sz * 0.42, -sz * 0.45, 0, 0);
-              ctx.fill();
-              ctx.restore();
-            }
-          } else {
+        if (isSakura && i % 3 !== 0) {
+          const pr = 6 + rng() * 6;
+          for (let p = 0; p < 5; p++) {
+            const pa = (p / 5) * Math.PI * 2;
             ctx.beginPath();
-            ctx.moveTo(0, -sz * 1.15);
-            ctx.quadraticCurveTo(sz * 0.62, -sz * 0.2, 0, sz * 0.95);
-            ctx.quadraticCurveTo(-sz * 0.62, -sz * 0.2, 0, -sz * 1.15);
+            ctx.ellipse(Math.cos(pa) * pr * 0.55, Math.sin(pa) * pr * 0.55, pr * 0.5, pr * 0.36, pa, 0, Math.PI * 2);
             ctx.fill();
           }
+        } else if (isConifer) {
+          const len = 10 + rng() * 9;
+          ctx.strokeStyle = pal[ci];
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = 'round';
+          for (let k = -2; k <= 2; k++) {
+            const ka = k * 0.28;
+            ctx.beginPath();
+            ctx.moveTo(0, 2);
+            ctx.lineTo(Math.sin(ka) * len, -Math.cos(ka) * len);
+            ctx.stroke();
+          }
         } else {
-          // Serrated pointed oak / birch botanical leaf with crisp tooth silhouette
+          const rw = 5 + rng() * 6;
+          const rh = 8 + rng() * 8;
           ctx.beginPath();
-          ctx.moveTo(0, -sz * 1.25);
-          ctx.lineTo(sz * 0.42, -sz * 0.72);
-          ctx.lineTo(sz * 0.28, -sz * 0.52);
-          ctx.lineTo(sz * 0.76, -sz * 0.16);
-          ctx.lineTo(sz * 0.46, sz * 0.12);
-          ctx.lineTo(sz * 0.64, sz * 0.52);
-          ctx.lineTo(0, sz * 0.96);
-          ctx.lineTo(-sz * 0.64, sz * 0.52);
-          ctx.lineTo(-sz * 0.46, sz * 0.12);
-          ctx.lineTo(-sz * 0.76, -sz * 0.16);
-          ctx.lineTo(-sz * 0.28, -sz * 0.52);
-          ctx.lineTo(-sz * 0.42, -sz * 0.72);
-          ctx.closePath();
+          ctx.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -895,7 +1789,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     shaft = true,
     shaftAngleX = 0.56,
     shaftAngleZ = 0.24,
-    frameColor = 0xcbd5e1,
+    frameColor = 0xdde5f0,
   } = {}) {
     const g = new THREE.Group();
     const safeW = Math.max(0.8, Number(width) || 2.6);
@@ -909,63 +1803,67 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const springY = halfH - rise * 0.46;
     const apexY = springY + rise;
 
-    const stonePbr = resolveStonePbr('ashlar');
+    // Pure monolithic carved snow-porcelain marble PBR with tactile micro-relief & baked crevice AO
+    const stonePbr = resolveCarvedMarblePbr('porcelain');
     const stoneMat = tracker.mat(new THREE.MeshStandardMaterial({
       color: frameColor,
+      map: stonePbr.map,
       normalMap: stonePbr.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      bumpMap: stonePbr.bumpMap,
-      bumpScale: 0.022,
+      normalScale: new THREE.Vector2(0.52, 0.52),
+      bumpMap: stonePbr.normalMap ? null : stonePbr.bumpMap,
+      bumpScale: 0.014,
       roughnessMap: stonePbr.roughnessMap,
-      roughness: 0.68,
-      metalness: 0.06,
+      roughness: stonePbr.map ? 0.62 : 0.58,
+      metalness: 0.05,
+      vertexColors: true,
     }));
-    const darkStoneCol = new THREE.Color(frameColor).multiplyScalar(0.84);
+    const darkStoneCol = new THREE.Color(frameColor).multiplyScalar(0.87);
     const chamferMat = tracker.mat(new THREE.MeshStandardMaterial({
       color: darkStoneCol,
+      map: stonePbr.map,
       normalMap: stonePbr.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      normalScale: new THREE.Vector2(0.46, 0.46),
+      bumpMap: stonePbr.normalMap ? null : stonePbr.bumpMap,
+      bumpScale: 0.012,
       roughnessMap: stonePbr.roughnessMap,
-      roughness: 0.74,
-      metalness: 0.06,
-    }));
-    const ironPbr = resolveIronPbr();
-    const ironMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x1b202b,
-      normalMap: ironPbr.normalMap,
-      roughnessMap: ironPbr.roughnessMap,
-      roughness: 0.46,
-      metalness: 0.84,
+      roughness: stonePbr.map ? 0.66 : 0.62,
+      metalness: 0.05,
+      vertexColors: true,
     }));
 
-    // 1. Exact-fit Lancet Stained Glass Pane (ShapeGeometry matching inner pointed arch 1:1)
-    const glassTex = typeof worldTex?.stainedGlass === 'function' ? worldTex.stainedGlass(theme) : null;
-    const glassEmissive = getStainedGlassEmissiveTex(glassTex, 'gothic_' + theme);
+    // 1. Exact-fit Lancet Sainte-Chapelle Stained Glass Pane embedded cleanly into the stone groove
+    const glassTex = enforceClampUnitTex(typeof worldTex?.stainedGlass === 'function' ? worldTex.stainedGlass(theme) : null);
+    const glassEmissive = enforceClampUnitTex(glassTex?.userData?.emissiveMap || getStainedGlassEmissiveTex(glassTex, 'gothic_' + theme));
+    const glassNormal = enforceClampUnitTex(glassTex?.userData?.normalMap || null);
     const glassMat = tracker.mat(new THREE.MeshStandardMaterial({
       map: glassTex,
       emissiveMap: glassEmissive,
-      normalMap: glassTex?.userData?.normalMap || null,
+      normalMap: glassNormal,
       emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.90,
+      emissiveIntensity: 0.76,
       roughness: 0.16,
       metalness: 0.08,
       side: THREE.DoubleSide,
     }));
 
-    const { shape: glassShape, arch: innerArch } = buildLancetArchShape(safeW, rise, bottomY, springY, 20);
-    const glassGeo = tracker.geo(new THREE.ShapeGeometry(glassShape, 20));
+    // Embed glass edge slightly into stone chamfer recess (zero side/top seam gaps) while keeping UV strictly normalized [0..1]
+    const { arch: innerArch } = buildLancetArchShape(safeW, rise, bottomY, springY, 24);
+    const { shape: glassShape } = buildLancetArchShape(safeW + 0.04, rise + 0.03, bottomY - 0.02, springY, 24);
+    const glassGeo = tracker.geo(new THREE.ShapeGeometry(glassShape, 24));
     const gPos = glassGeo.attributes.position;
     const gUv = glassGeo.attributes.uv;
     const totalPaneH = Math.max(0.1, apexY - bottomY);
     for (let i = 0; i < gPos.count; i++) {
-      gUv.setXY(i, (gPos.getX(i) + halfW) / safeW, (gPos.getY(i) - bottomY) / totalPaneH);
+      const u = Math.max(0, Math.min(1, (gPos.getX(i) + halfW) / safeW));
+      const v = Math.max(0, Math.min(1, (gPos.getY(i) - bottomY) / totalPaneH));
+      gUv.setXY(i, u, v);
     }
     gUv.needsUpdate = true;
     const pane = new THREE.Mesh(glassGeo, glassMat);
-    pane.position.z = -0.04;
+    pane.position.z = -0.045;
     g.add(pane);
 
-    // 2. Deep Recessed Splayed Stone Surround (Outer bevel reveal + inner chamfer molding)
+    // 2. Deep Recessed Splayed Stone Surround (Outer bevel reveal + inner chamfer molding — zero face occlusion)
     const outerPad = Math.max(0.24, Math.min(0.42, safeW * 0.135));
     const midPad = outerPad * 0.48;
     const outerSpan = safeW + outerPad * 2;
@@ -974,73 +1872,114 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const midRise = rise + midPad * 1.12;
 
     const { shape: outerFrameShape, outer: outerArch } = buildLancetArchFrameShape(
-      outerSpan, outerRise, midSpan, midRise, bottomY - 0.04, springY, 20
+      outerSpan, outerRise, midSpan, midRise, bottomY - 0.04, springY, 22
     );
     const outerFrameGeo = tracker.geo(new THREE.ExtrudeGeometry(outerFrameShape, {
-      depth: 0.34,
+      depth: 0.36,
       bevelEnabled: true,
-      bevelThickness: 0.045,
+      bevelThickness: 0.046,
       bevelSize: 0.038,
       bevelSegments: 3,
-      curveSegments: 20,
+      curveSegments: 22,
     }));
-    outerFrameGeo.translate(0, 0, -0.08);
+    outerFrameGeo.translate(0, 0, -0.09);
+    applyVerticalCavityAO(outerFrameGeo, {
+      minY: bottomY - 0.04,
+      maxY: outerArch.apexY,
+      bottomBand: 0.14,
+      bottomStrength: 0.20,
+      topBand: 0.08,
+      topStrength: 0.10,
+      downwardStrength: 0.18,
+      intradosArch: { innerHalfW: halfW, springY, innerApexY: apexY, depth: 0.36, strength: 0.17 },
+    });
     const outerFrameMesh = new THREE.Mesh(outerFrameGeo, stoneMat);
     outerFrameMesh.castShadow = true;
     outerFrameMesh.receiveShadow = true;
     g.add(outerFrameMesh);
 
     const { shape: chamferFrameShape } = buildLancetArchFrameShape(
-      midSpan + 0.02, midRise + 0.02, safeW - 0.02, rise - 0.02, bottomY - 0.02, springY, 20
+      midSpan + 0.02, midRise + 0.02, safeW - 0.015, rise - 0.015, bottomY - 0.02, springY, 22
     );
     const chamferGeo = tracker.geo(new THREE.ExtrudeGeometry(chamferFrameShape, {
-      depth: 0.22,
+      depth: 0.24,
       bevelEnabled: true,
       bevelThickness: 0.03,
-      bevelSize: 0.028,
+      bevelSize: 0.026,
       bevelSegments: 2,
-      curveSegments: 20,
+      curveSegments: 22,
     }));
-    chamferGeo.translate(0, 0, -0.06);
+    chamferGeo.translate(0, 0, -0.07);
+    applyVerticalCavityAO(chamferGeo, {
+      minY: bottomY - 0.02,
+      maxY: apexY,
+      bottomBand: 0.14,
+      bottomStrength: 0.22,
+      downwardStrength: 0.22,
+      intradosArch: { innerHalfW: halfW, springY, innerApexY: apexY, depth: 0.24, strength: 0.20 },
+    });
     g.add(new THREE.Mesh(chamferGeo, chamferMat));
 
-    // Protruding Gothic Dripstone Hood Mold (Label Archivolt) + carved springline label stops
-    const hoodArch = samplePointedArchPts(outerSpan + 0.14, outerRise + 0.14, springY, 20);
-    const hoodPts3 = hoodArch.pts.map((p) => new THREE.Vector3(p.x, p.y, 0.26));
+    // Protruding Gothic Dripstone Hood Mold (Label Archivolt) framing the exterior arch
+    const hoodArch = samplePointedArchPts(outerSpan + 0.14, outerRise + 0.14, springY, 22);
+    const hoodPts3 = hoodArch.pts.map((p) => new THREE.Vector3(p.x, p.y, 0.27));
     const hoodCurve = new THREE.CatmullRomCurve3(hoodPts3);
-    const hoodGeo = tracker.geo(new THREE.TubeGeometry(hoodCurve, 32, Math.max(0.055, outerPad * 0.22), 8, false));
+    const hoodGeo = tracker.geo(new THREE.TubeGeometry(hoodCurve, 34, Math.max(0.052, outerPad * 0.21), 8, false));
+    applyVerticalCavityAO(hoodGeo, { bottomStrength: 0.06, topStrength: 0.08, downwardStrength: 0.22 });
     g.add(new THREE.Mesh(hoodGeo, stoneMat));
 
     const detailGeos = [];
-    // Springline label stops + engaged jamb colonnettes with bases & capitals
-    const colR = Math.max(0.045, outerPad * 0.18);
+    // Springline chamfered label stops + engaged jamb colonnettes nestled strictly inside perimeter splays
+    const colR = Math.max(0.042, outerPad * 0.175);
     const colH = Math.max(0.4, springY - bottomY);
+    const stopProfile = [
+      new THREE.Vector2(0.002, -outerPad * 0.22),
+      new THREE.Vector2(outerPad * 0.14, -outerPad * 0.18),
+      new THREE.Vector2(outerPad * 0.24, -outerPad * 0.06),
+      new THREE.Vector2(outerPad * 0.30, outerPad * 0.06),
+      new THREE.Vector2(outerPad * 0.26, outerPad * 0.16),
+      new THREE.Vector2(0.002, outerPad * 0.18),
+    ];
     for (const side of [-1, 1]) {
-      // Label stop boss
-      const stop = new THREE.BoxGeometry(outerPad * 0.55, outerPad * 0.36, 0.14);
+      // Sculpted octagonal beveled label stop boss (zero raw 90-deg box!)
+      const stop = new THREE.LatheGeometry(stopProfile, 8);
+      stop.rotateY(Math.PI / 8);
       stop.translate(side * (hoodArch.halfSpan + 0.04), springY - 0.02, 0.27);
       detailGeos.push(stop);
 
       // Engaged colonnette shaft nestled inside the splay
-      const colX = side * (halfW + midPad * 0.65);
-      const shaftG = new THREE.CylinderGeometry(colR, colR * 1.06, colH, 10);
+      const colX = side * (halfW + midPad * 0.68);
+      const shaftG = new THREE.CylinderGeometry(colR, colR * 1.05, colH, 12);
       shaftG.translate(colX, bottomY + colH * 0.5, 0.15);
       detailGeos.push(shaftG);
 
-      // Colonnette capital & base
-      const capG = new THREE.CylinderGeometry(colR * 1.65, colR * 1.02, colR * 2.2, 8);
-      capG.translate(colX, springY - colR * 0.8, 0.15);
+      // Turned classical ogee colonnette capital & attic base
+      const capG = new THREE.LatheGeometry([
+        new THREE.Vector2(colR * 0.98, -colR * 1.25),
+        new THREE.Vector2(colR * 1.24, -colR * 0.95),
+        new THREE.Vector2(colR * 1.08, -colR * 0.62),
+        new THREE.Vector2(colR * 1.46, colR * 0.18),
+        new THREE.Vector2(colR * 1.72, colR * 0.68),
+        new THREE.Vector2(colR * 1.66, colR * 1.02),
+      ], 12);
+      capG.translate(colX, springY - colR * 0.68, 0.15);
       detailGeos.push(capG);
-      const baseG = new THREE.CylinderGeometry(colR * 1.15, colR * 1.55, colR * 1.8, 8);
-      baseG.translate(colX, bottomY + colR * 0.9, 0.15);
+      const baseG = new THREE.LatheGeometry([
+        new THREE.Vector2(colR * 1.66, 0),
+        new THREE.Vector2(colR * 1.66, colR * 0.45),
+        new THREE.Vector2(colR * 1.38, colR * 0.92),
+        new THREE.Vector2(colR * 1.44, colR * 1.32),
+        new THREE.Vector2(colR * 1.08, colR * 1.85),
+      ], 12);
+      baseG.translate(colX, bottomY, 0.15);
       detailGeos.push(baseG);
     }
 
-    // Sloped dripstone sill + twin sculpted corbel brackets beneath
+    // Sloped dripstone sill + twin sculpted scrolled corbel brackets beneath
     const sillW = outerSpan + 0.36;
     const sillShape = new THREE.Shape();
     sillShape.moveTo(-0.14, 0);
-    sillShape.lineTo(0.38, -0.06); // sloped drip top shedding rain outward
+    sillShape.lineTo(0.38, -0.06);
     sillShape.lineTo(0.38, -0.18);
     sillShape.lineTo(0.30, -0.24);
     sillShape.lineTo(-0.14, -0.24);
@@ -1050,7 +1989,6 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     sillGeo.translate(-sillW * 0.5, bottomY + 0.01, 0);
     detailGeos.push(sillGeo);
 
-    // Twin carved scrolled corbels under sill ends
     const corbelShape = new THREE.Shape();
     corbelShape.moveTo(0, 0);
     corbelShape.lineTo(0.32, 0);
@@ -1067,92 +2005,53 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     // Apex keystone finial boss
     const finial = new THREE.OctahedronGeometry(outerPad * 0.34, 0);
     finial.scale(0.85, 1.35, 0.65);
-    finial.translate(0, outerArch.apexY + 0.12, 0.22);
+    finial.translate(0, outerArch.apexY + 0.12, 0.23);
     detailGeos.push(finial);
 
-    // 3. True 3D Stone Tracery: Central Mullion + Twin Sub-Lancet Arches + 3D Quatrefoil Rosette
-    const ribR = Math.max(0.036, Math.min(0.068, safeW * 0.022));
-    const subSpan = halfW;
-    const subRise = Math.max(subSpan * 0.62, rise * 0.46);
-    const subSpringY = springY;
-    const subApexY = subSpringY + subRise;
+    // 3. Refined Perimeter Intrados Stone Rib + Slender Gothic Stone Springline Transom & Fine Central Mullion
+    const intradosR = Math.max(0.020, Math.min(0.038, safeW * 0.014));
+    const innerArchPts3 = innerArch.pts.map((p) => new THREE.Vector3(p.x, p.y, 0.032));
+    const innerArchCurve = new THREE.CatmullRomCurve3(innerArchPts3);
+    detailGeos.push(new THREE.TubeGeometry(innerArchCurve, 28, intradosR, 8, false));
 
-    // Central molded mullion rising cleanly from sill to sub-arch cusp
-    const mullionH = Math.max(0.3, subSpringY - bottomY + 0.08);
-    const mullion = new THREE.CylinderGeometry(ribR * 1.18, ribR * 1.24, mullionH, 8);
-    mullion.scale(0.85, 1.0, 1.45);
-    mullion.translate(0, bottomY + mullionH * 0.5, 0.04);
-    detailGeos.push(mullion);
-    const mulCap = new THREE.CylinderGeometry(ribR * 1.85, ribR * 1.25, ribR * 2.2, 8);
-    mulCap.translate(0, subSpringY - ribR * 0.5, 0.05);
-    detailGeos.push(mulCap);
-
-    // Twin 3D pointed sub-lancet stone tracery ribs (exact two-centered formula!)
+    // Slender vertical perimeter jamb beads hugging left/right inner glass groove edges
+    const jambBeadH = Math.max(0.3, springY - bottomY);
     for (const side of [-1, 1]) {
-      const subArch = samplePointedArchPts(subSpan, subRise, subSpringY, 12);
-      const cxOff = side * (subSpan * 0.5);
-      const subPts3 = subArch.pts.map((p) => new THREE.Vector3(p.x + cxOff, p.y, 0.045));
-      const subCurve = new THREE.CatmullRomCurve3(subPts3);
-      detailGeos.push(new THREE.TubeGeometry(subCurve, 20, ribR * 0.92, 7, false));
+      const bead = new THREE.CylinderGeometry(intradosR * 0.92, intradosR * 0.96, jambBeadH, 8);
+      bead.translate(side * (halfW - intradosR * 0.2), bottomY + jambBeadH * 0.5, 0.032);
+      detailGeos.push(bead);
     }
 
-    // 3D Sculpted Quatrefoil / Trefoil Rosette Tracery nestled in the pointed arch head
-    const oculusAvail = Math.max(0.16, (apexY - subApexY) * 0.82);
-    const oculusR = Math.min(halfW * 0.42, oculusAvail * 0.56);
-    const oculusY = subApexY + oculusR * 0.96;
-    if (oculusR > 0.12 && oculusY + oculusR < apexY - 0.04) {
-      const ocRing = new THREE.TorusGeometry(oculusR, ribR * 1.05, 8, 28);
-      ocRing.translate(0, oculusY, 0.05);
-      detailGeos.push(ocRing);
+    // Slender carved Gothic springline transom bar & delicate razor-slim central stone mullion (sits cleanly in front of glass)
+    const transomR = Math.max(0.013, intradosR * 0.62);
+    const transomBar = new THREE.CylinderGeometry(transomR, transomR, safeW - 0.02, 8);
+    transomBar.rotateZ(Math.PI * 0.5);
+    transomBar.translate(0, springY, 0.028);
+    detailGeos.push(transomBar);
 
-      // 4 interlocking 3D quatrefoil lobe cusps via TubeGeometry/Torus rings
-      const foilR = oculusR * 0.36;
-      const foilOff = oculusR * 0.48;
-      for (let q = 0; q < 4; q++) {
-        const qa = (q / 4) * Math.PI * 2 + Math.PI * 0.25;
-        const lobePts = [];
-        for (let s = 0; s <= 12; s++) {
-          const la = (s / 12) * Math.PI * 2;
-          lobePts.push(new THREE.Vector3(
-            Math.cos(qa) * foilOff + Math.cos(la) * foilR,
-            oculusY + Math.sin(qa) * foilOff + Math.sin(la) * foilR,
-            0.055
-          ));
-        }
-        const lobeCurve = new THREE.CatmullRomCurve3(lobePts, true);
-        detailGeos.push(new THREE.TubeGeometry(lobeCurve, 16, ribR * 0.62, 6, true));
-      }
-      // Carved center tracery boss
-      const boss = new THREE.OctahedronGeometry(ribR * 1.4, 0);
-      boss.translate(0, oculusY, 0.07);
-      detailGeos.push(boss);
-    }
-
-    // Horizontal stone transom bar at springline
-    const transom = new THREE.BoxGeometry(safeW + 0.04, ribR * 2.0, 0.13);
-    transom.translate(0, springY - 0.02, 0.045);
-    detailGeos.push(transom);
+    const mullionR = Math.max(0.012, Math.min(0.022, safeW * 0.0075));
+    const mullionShaft = new THREE.CylinderGeometry(mullionR, mullionR * 1.06, jambBeadH, 8);
+    mullionShaft.translate(0, bottomY + jambBeadH * 0.5, 0.024);
+    detailGeos.push(mullionShaft);
 
     const mergedDetails = tracker.geo(mergeIndexedGeometries(detailGeos));
+    applyVerticalCavityAO(mergedDetails, {
+      minY: bottomY - 0.5,
+      maxY: outerArch.apexY + 0.2,
+      bottomBand: 0.14,
+      bottomStrength: 0.20,
+      downwardStrength: 0.20,
+      cavityBands: [
+        { y: bottomY - 0.20, halfSpan: 0.24, strength: 0.18 },
+        { y: springY - colR * 0.6, halfSpan: 0.22, strength: 0.16 },
+      ],
+    });
     const detailMesh = new THREE.Mesh(mergedDetails, stoneMat);
     detailMesh.castShadow = true;
     detailMesh.receiveShadow = true;
     g.add(detailMesh);
 
-    // 4. Horizontal Forged-Iron Saddle Bars bracing the leaded glass bays
-    const ironGeos = [];
-    const barCount = Math.max(2, Math.min(5, Math.floor((springY - bottomY) / 1.05)));
-    for (let b = 1; b <= barCount; b++) {
-      const by = bottomY + (b / (barCount + 1)) * (springY - bottomY);
-      const bar = new THREE.CylinderGeometry(0.014, 0.014, safeW - 0.04, 6);
-      bar.rotateZ(Math.PI * 0.5);
-      bar.translate(0, by, 0.012);
-      ironGeos.push(bar);
-    }
-    const mergedIron = tracker.geo(mergeIndexedGeometries(ironGeos));
-    g.add(new THREE.Mesh(mergedIron, ironMat));
-
-    // 5. Preserve original Volumetric God-Ray Shaft logic
+    // 4. Preserve original Volumetric God-Ray Shaft logic
     let shaftHandle = null;
     if (shaft) {
       shaftHandle = createVolumetricShaft(tracker, {
@@ -1177,8 +2076,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         const sun = e.sunFactor || 0;
         const dusk = e.duskFactor || 0;
         const flash = e.lightningFlash || 0;
-        // Refined luminous stained-glass band (0.78 - 1.05, crisp lead lines, never blown out)
-        glassMat.emissiveIntensity = Math.min(1.22, 0.78 + sun * 0.16 + dusk * 0.11 + flash * 0.22);
+        // Jewel-rich Sainte-Chapelle stained-glass emissive band (0.68 - 0.90 normal; zero washed-out blowout)
+        glassMat.emissiveIntensity = Math.min(0.98, 0.68 + sun * 0.14 + dusk * 0.08 + flash * 0.12);
         if (shaftHandle) {
           shaftHandle.update(elapsed, e);
         }
@@ -1188,41 +2087,67 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
   /**
    * Notre-Dame / Sainte-Chapelle 3D Cathedral Rose Window
-   * Deep beveled carved stone surround + 24 radial stone voussoirs + 12 3D radiating spokes +
-   * concentric tracery rings + 12 3D trefoil pointed petal arches + central rosette boss + god-ray shaft.
+   * Strict [0..1] normalized CircleGeometry UVs + ClampToEdgeWrapping, deep beveled carved snow-porcelain
+   * marble surround + 24 radial voussoirs + slender 3D Gothic stone radial tracery (12 ribs aligned with the
+   * 12 rose petals at 15deg+i*30deg + inner medallion ring + mid arcade ring + outer perimeter bezel).
    */
   function createRoseWindow(tracker, { radius = 2.6, theme = 'cobalt' } = {}) {
     const g = new THREE.Group();
     const R = Math.max(0.6, Number(radius) || 2.6);
 
-    const tex = typeof worldTex?.roseWindow === 'function' ? worldTex.roseWindow(theme) : null;
-    const emTex = getStainedGlassEmissiveTex(tex, 'rose_' + theme);
+    const tex = enforceClampUnitTex(typeof worldTex?.roseWindow === 'function' ? worldTex.roseWindow(theme) : null);
+    const emTex = enforceClampUnitTex(tex?.userData?.emissiveMap || getStainedGlassEmissiveTex(tex, 'rose_' + theme));
+    const normTex = enforceClampUnitTex(tex?.userData?.normalMap || null);
     const mat = tracker.mat(new THREE.MeshStandardMaterial({
       map: tex,
       emissiveMap: emTex,
-      normalMap: tex?.userData?.normalMap || null,
+      normalMap: normTex,
       emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.86,
+      emissiveIntensity: 0.74,
       transparent: true,
-      roughness: 0.15,
+      roughness: 0.16,
       metalness: 0.06,
       side: THREE.DoubleSide,
     }));
 
-    const disc = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(R * 0.99, 48)), mat);
-    disc.position.z = -0.04;
+    const discGeo = tracker.geo(new THREE.CircleGeometry(R * 0.99, 64));
+    // Explicitly enforce exact [0..1] radial UV normalization across the rose disc
+    const dPos = discGeo.attributes.position;
+    const dUv = discGeo.attributes.uv;
+    const invDiam = 1 / (R * 1.98);
+    for (let i = 0; i < dPos.count; i++) {
+      const u = Math.max(0, Math.min(1, dPos.getX(i) * invDiam + 0.5));
+      const v = Math.max(0, Math.min(1, dPos.getY(i) * invDiam + 0.5));
+      dUv.setXY(i, u, v);
+    }
+    dUv.needsUpdate = true;
+    const disc = new THREE.Mesh(discGeo, mat);
+    disc.position.z = -0.05;
     g.add(disc);
 
-    const stonePbr = resolveStonePbr('ashlar');
+    // Pure monolithic carved snow-porcelain marble PBR (zero ashlar brick grout / dark blotches)
+    const stonePbr = resolveCarvedMarblePbr('porcelain');
     const stoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xd2dce8,
+      color: 0xe2e9f3,
+      map: stonePbr.map,
       normalMap: stonePbr.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      bumpMap: stonePbr.bumpMap,
-      bumpScale: 0.022,
+      normalScale: new THREE.Vector2(0.36, 0.36),
+      bumpMap: stonePbr.normalMap ? null : stonePbr.bumpMap,
+      bumpScale: 0.010,
       roughnessMap: stonePbr.roughnessMap,
-      roughness: 0.62,
-      metalness: 0.08,
+      roughness: stonePbr.map ? 0.52 : 0.48,
+      metalness: 0.06,
+    }));
+    const chamferMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xcbd6e5,
+      map: stonePbr.map,
+      normalMap: stonePbr.normalMap,
+      normalScale: new THREE.Vector2(0.30, 0.30),
+      bumpMap: stonePbr.normalMap ? null : stonePbr.bumpMap,
+      bumpScale: 0.008,
+      roughnessMap: stonePbr.roughnessMap,
+      roughness: stonePbr.map ? 0.58 : 0.54,
+      metalness: 0.06,
     }));
     const goldAccentMat = tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xe2c275,
@@ -1230,133 +2155,110 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       metalness: 0.82,
     }));
 
-    // 1. Deep recessed chamfered circular outer stone molding (ExtrudeGeometry with circular hole)
-    const rimW = Math.max(0.18, R * 0.125);
+    // 1. Deep recessed double-stepped chamfered circular outer stone molding
+    const rimW = Math.max(0.18, R * 0.13);
     const outerRingShape = new THREE.Shape();
     outerRingShape.absarc(0, 0, R + rimW, 0, Math.PI * 2, false);
     const outerHole = new THREE.Path();
-    outerHole.absarc(0, 0, R * 0.96, 0, Math.PI * 2, true);
+    outerHole.absarc(0, 0, R * 0.975, 0, Math.PI * 2, true);
     outerRingShape.holes.push(outerHole);
     const outerRingGeo = tracker.geo(new THREE.ExtrudeGeometry(outerRingShape, {
-      depth: 0.34,
+      depth: 0.36,
       bevelEnabled: true,
       bevelThickness: 0.048,
       bevelSize: 0.04,
       bevelSegments: 3,
-      curveSegments: 40,
+      curveSegments: 48,
     }));
-    outerRingGeo.translate(0, 0, -0.08);
-    g.add(new THREE.Mesh(outerRingGeo, stoneMat));
+    outerRingGeo.translate(0, 0, -0.09);
+    const outerRingMesh = new THREE.Mesh(outerRingGeo, stoneMat);
+    outerRingMesh.castShadow = true;
+    outerRingMesh.receiveShadow = true;
+    g.add(outerRingMesh);
 
-    // 2. Merged 3D Cathedral Tracery: 24 Voussoirs + 12 Spokes + Dual Concentric Rings + 12 Trefoil Petals + Boss
+    // Recessed inner chamfered stone reveal framing the stained glass edge cleanly
+    const innerRevealShape = new THREE.Shape();
+    innerRevealShape.absarc(0, 0, R * 0.995, 0, Math.PI * 2, false);
+    const innerRevealHole = new THREE.Path();
+    innerRevealHole.absarc(0, 0, R * 0.955, 0, Math.PI * 2, true);
+    innerRevealShape.holes.push(innerRevealHole);
+    const innerRevealGeo = tracker.geo(new THREE.ExtrudeGeometry(innerRevealShape, {
+      depth: 0.22,
+      bevelEnabled: true,
+      bevelThickness: 0.026,
+      bevelSize: 0.022,
+      bevelSegments: 2,
+      curveSegments: 48,
+    }));
+    innerRevealGeo.translate(0, 0, -0.07);
+    g.add(new THREE.Mesh(innerRevealGeo, chamferMat));
+
+    // 2. Sculpted Cathedral Stonework: 24 Radial Voussoirs + Outer Hood Mold + Slender 3D Gothic Radial Tracery
     const traceryGeos = [];
-    const spokeR = Math.max(0.028, R * 0.018);
-    const rInner = R * 0.25;
-    const rMid = R * 0.62;
-    const rOuter = R * 0.95;
+    const ribR = Math.max(0.018, R * 0.0115);
 
-    // 24 alternating radial stone voussoir arch blocks around the outer rim
+    // 24 alternating radial stone voussoir arch blocks strictly outside the glass opening
     const voussoirCount = 24;
     for (let v = 0; v < voussoirCount; v++) {
       const a = (v / voussoirCount) * Math.PI * 2;
-      const arcW = (Math.PI * 2 * (R + rimW * 0.6)) / voussoirCount * 0.84;
+      const arcW = (Math.PI * 2 * (R + rimW * 0.58)) / voussoirCount * 0.84;
       const vDepth = v % 2 === 0 ? 0.12 : 0.08;
-      const vb = new THREE.BoxGeometry(rimW * 1.05, arcW, vDepth);
+      const vb = new THREE.BoxGeometry(rimW * 1.02, arcW, vDepth);
       vb.rotateZ(a);
-      vb.translate(Math.cos(a) * (R + rimW * 0.56), Math.sin(a) * (R + rimW * 0.56), 0.24 + vDepth * 0.45);
+      vb.translate(Math.cos(a) * (R + rimW * 0.56), Math.sin(a) * (R + rimW * 0.56), 0.25 + vDepth * 0.45);
       traceryGeos.push(vb);
     }
 
-    // Concentric 3D molded stone rings (inner eye, mid wheel, outer chamfer bezel)
-    const innerRing = new THREE.TorusGeometry(rInner, spokeR * 1.45, 10, 32);
-    innerRing.translate(0, 0, 0.06);
-    traceryGeos.push(innerRing);
+    // Protruding outer dripstone hood torus encircling the voussoirs
+    const hoodRing = new THREE.TorusGeometry(R + rimW * 1.02, Math.max(0.036, rimW * 0.20), 10, 56);
+    hoodRing.translate(0, 0, 0.27);
+    traceryGeos.push(hoodRing);
 
-    const midRing = new THREE.TorusGeometry(rMid, spokeR * 1.35, 10, 44);
-    midRing.translate(0, 0, 0.055);
-    traceryGeos.push(midRing);
-
-    const outerBezel = new THREE.TorusGeometry(rOuter, spokeR * 1.65, 10, 48);
-    outerBezel.translate(0, 0, 0.09);
+    // Refined slender concentric Gothic stone rings (outer bezel + mid arcade ring + open inner medallion ring)
+    const outerBezel = new THREE.TorusGeometry(R * 0.962, ribR * 1.32, 10, 56);
+    outerBezel.translate(0, 0, 0.075);
     traceryGeos.push(outerBezel);
 
-    // 12 Sculpted 3D Radial Stone Spokes + 12 Trefoil Pointed Petal Arches + Spandrel Oculi
+    const midArcadeRing = new THREE.TorusGeometry(R * 0.71, ribR * 0.78, 8, 56);
+    midArcadeRing.translate(0, 0, 0.042);
+    traceryGeos.push(midArcadeRing);
+
+    const innerMedallionRing = new THREE.TorusGeometry(R * 0.215, ribR * 0.86, 8, 48);
+    innerMedallionRing.translate(0, 0, 0.048);
+    traceryGeos.push(innerMedallionRing);
+
+    // 12 slender 3D Gothic radial stone ribs aligned exactly between the 12 petals (15deg + i*30deg)
     const spokeCount = 12;
-    const sectorA = (Math.PI * 2) / spokeCount;
-    const spokeLen = rOuter - rInner;
+    const spokeStart = R * 0.215;
+    const spokeEnd = R * 0.962;
+    const spokeLen = spokeEnd - spokeStart;
+    const spokeMid = (spokeStart + spokeEnd) * 0.5;
     for (let i = 0; i < spokeCount; i++) {
-      const a = i * sectorA;
+      const a = ((i + 0.5) / spokeCount) * Math.PI * 2;
       const ca = Math.cos(a), sa = Math.sin(a);
-
-      // Tapered colonnette spoke shaft
-      const sp = new THREE.CylinderGeometry(spokeR * 0.92, spokeR * 1.08, spokeLen, 7);
-      sp.rotateZ(a - Math.PI * 0.5);
-      const midDist = (rInner + rOuter) * 0.5;
-      sp.translate(ca * midDist, sa * midDist, 0.055);
-      traceryGeos.push(sp);
-
-      // Tiny carved capital collars at inner, mid & outer junctions
-      [rInner + spokeR * 1.8, rMid, rOuter - spokeR * 2.0].forEach((cr) => {
-        const collar = new THREE.CylinderGeometry(spokeR * 1.55, spokeR * 1.35, spokeR * 1.8, 7);
-        collar.rotateZ(a - Math.PI * 0.5);
-        collar.translate(ca * cr, sa * cr, 0.065);
-        traceryGeos.push(collar);
-      });
-
-      // Trefoil pointed petal arch spanning outer bay from angle a -> a + sectorA
-      const aMid = a + sectorA * 0.5;
-      const aL = a + sectorA * 0.14;
-      const aR = a + sectorA * 0.86;
-      const aL2 = a + sectorA * 0.30;
-      const aR2 = a + sectorA * 0.70;
-      const petalCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(Math.cos(aL) * (rMid + spokeR), Math.sin(aL) * (rMid + spokeR), 0.065),
-        new THREE.Vector3(Math.cos(aL) * (rMid + (rOuter - rMid) * 0.56), Math.sin(aL) * (rMid + (rOuter - rMid) * 0.56), 0.075),
-        new THREE.Vector3(Math.cos(aL2) * (rMid + (rOuter - rMid) * 0.66), Math.sin(aL2) * (rMid + (rOuter - rMid) * 0.66), 0.08),
-        new THREE.Vector3(Math.cos(aMid) * (rOuter - spokeR * 1.5), Math.sin(aMid) * (rOuter - spokeR * 1.5), 0.085),
-        new THREE.Vector3(Math.cos(aR2) * (rMid + (rOuter - rMid) * 0.66), Math.sin(aR2) * (rMid + (rOuter - rMid) * 0.66), 0.08),
-        new THREE.Vector3(Math.cos(aR) * (rMid + (rOuter - rMid) * 0.56), Math.sin(aR) * (rMid + (rOuter - rMid) * 0.56), 0.075),
-        new THREE.Vector3(Math.cos(aR) * (rMid + spokeR), Math.sin(aR) * (rMid + spokeR), 0.065),
-      ]);
-      traceryGeos.push(new THREE.TubeGeometry(petalCurve, 14, spokeR * 0.78, 6, false));
-
-      // Inner lancet cusp arch spanning rInner -> rMid
-      const innerPetal = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(Math.cos(a + sectorA * 0.15) * (rInner + spokeR), Math.sin(a + sectorA * 0.15) * (rInner + spokeR), 0.055),
-        new THREE.Vector3(Math.cos(aMid) * (rMid - spokeR * 1.6), Math.sin(aMid) * (rMid - spokeR * 1.6), 0.068),
-        new THREE.Vector3(Math.cos(a + sectorA * 0.85) * (rInner + spokeR), Math.sin(a + sectorA * 0.85) * (rInner + spokeR), 0.055),
-      ]);
-      traceryGeos.push(new THREE.TubeGeometry(innerPetal, 10, spokeR * 0.62, 6, false));
-
-      // Delicate spandrel trefoil oculus nestled near outer perimeter
-      const ocDist = rOuter - (rOuter - rMid) * 0.28;
-      const ocR = Math.max(0.04, R * 0.042);
-      const spOculus = new THREE.TorusGeometry(ocR, spokeR * 0.52, 6, 12);
-      spOculus.translate(Math.cos(aMid) * ocDist, Math.sin(aMid) * ocDist, 0.072);
-      traceryGeos.push(spOculus);
+      const rib = new THREE.CylinderGeometry(ribR * 0.62, ribR * 0.74, spokeLen, 8);
+      rib.rotateZ(a - Math.PI * 0.5);
+      rib.translate(ca * spokeMid, sa * spokeMid, 0.036);
+      traceryGeos.push(rib);
     }
-
-    // Central carved stone rosette boss
-    const hub = new THREE.CylinderGeometry(rInner * 0.42, rInner * 0.52, 0.14, 12);
-    hub.rotateX(Math.PI * 0.5);
-    hub.translate(0, 0, 0.06);
-    traceryGeos.push(hub);
 
     const mergedTracery = tracker.geo(mergeIndexedGeometries(traceryGeos));
     g.add(new THREE.Mesh(mergedTracery, stoneMat));
 
-    // Delicate gilded star medallion on central stone boss
-    const bossGem = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(rInner * 0.24, 0)), goldAccentMat);
-    bossGem.scale.set(1, 1, 0.5);
-    bossGem.position.z = 0.14;
-    g.add(bossGem);
+    // Razor-fine gilded architectural perimeter inlay around outer surround (strictly outside glass)
+    const goldRim = new THREE.Mesh(
+      tracker.geo(new THREE.TorusGeometry(R + rimW * 0.06, Math.max(0.012, R * 0.0075), 8, 56)),
+      goldAccentMat
+    );
+    goldRim.position.z = 0.27;
+    g.add(goldRim);
 
     const shaft = createVolumetricShaft(tracker, {
       topR: R * 0.62,
       botR: R * 1.50,
       height: 15.5,
       color: theme === 'gold' ? 0xffe4b5 : 0xb6dcff,
-      opacity: 0.28,
+      opacity: 0.24,
       tintWeight: theme === 'gold' ? 0.16 : 0.08,
     });
     shaft.mesh.position.set(0, -3.2, 5.6);
@@ -1365,17 +2267,395 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
     return {
       group: g,
+      glassMat: mat,
       shaft,
       update(elapsed, env) {
         const e = env || {};
         const sun = e.sunFactor || 0;
         const dusk = e.duskFactor || 0;
         const flash = e.lightningFlash || 0;
-        // Luminous jewel-rich stained glass without whiteout (0.75 - 0.98)
-        mat.emissiveIntensity = Math.min(1.16, 0.75 + sun * 0.12 + dusk * 0.11 + flash * 0.18);
+        // Jewel-rich Sainte-Chapelle rose glass (0.66 - 0.88 normal; crisp tracery, zero lightbulb blowout)
+        mat.emissiveIntensity = Math.min(0.96, 0.66 + sun * 0.12 + dusk * 0.08 + flash * 0.12);
         shaft.update(elapsed, e);
       },
     };
+  }
+
+  /**
+   * AAA Authentic Cathedral Gothic Clustered Pier (Notre-Dame / Amiens / Gloucester standard)
+   * - Monolithic solid octagonal stone core interlocked seamlessly with 4 orthogonal main engaged shafts
+   *   (rOffset = coreR * 0.72, mainShaftR = coreR * 0.34) and 4 diagonal colonnettes (diagShaftR = coreR * 0.22):
+   *   100% solid cast stone with zero bamboo-cage gaps and zero dark fake groove cylinders.
+   * - High-subdivision LatheGeometry classical turned bell capital:
+   *   Astragal necking -> concave-convex flaring bell body -> 8 sculpted 3D corner scroll volutes
+   *   & collar ring -> sharp beveled octagonal Abacus crown plate flush at y = height (zero flat oval "potato-chip" leaves).
+   * - Pure monolithic carved snow-porcelain marble PBR (worldTex.carvedMarble?.() / worldTex.normals?.marble),
+   *   zero ashlar brick zebra stripes, zero dark blotches.
+   */
+  function createGothicClusteredPier(arg1, arg2) {
+    const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
+    const {
+      height = 10.5,
+      coreR = opts.radius ?? opts.coreRadius ?? 0.48,
+      color = 0xedf2f8,
+      trimColor = 0xe4ecf6,
+      goldColor = 0xe2c375,
+      goldAccents = true,
+      bandCount = undefined,
+      withShadow = false,
+      castShadow = true,
+      receiveShadow = true,
+      scale = 1.0,
+    } = opts;
+
+    const g = new THREE.Group();
+    const H = Math.max(2.2, Number(height) || 10.5);
+    const R = Math.max(0.16, Number(coreR) || 0.48);
+
+    // Pure monolithic carved snow-porcelain marble PBR with tactile micro-relief & baked crevice AO
+    const marblePbr = resolveCarvedMarblePbr('porcelain');
+    const metalPbr = resolveIronPbr();
+    const stoneMat = scope.mat(new THREE.MeshStandardMaterial({
+      color,
+      map: marblePbr.map,
+      normalMap: marblePbr.normalMap,
+      normalScale: new THREE.Vector2(0.54, 0.54),
+      bumpMap: marblePbr.normalMap ? null : marblePbr.bumpMap,
+      bumpScale: 0.014,
+      roughnessMap: marblePbr.roughnessMap,
+      roughness: marblePbr.map ? 0.64 : 0.60,
+      metalness: 0.05,
+      vertexColors: true,
+    }));
+    const trimMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: trimColor,
+      map: marblePbr.map,
+      normalMap: marblePbr.normalMap,
+      normalScale: new THREE.Vector2(0.48, 0.48),
+      bumpMap: marblePbr.normalMap ? null : marblePbr.bumpMap,
+      bumpScale: 0.012,
+      roughnessMap: marblePbr.roughnessMap,
+      roughness: marblePbr.map ? 0.58 : 0.54,
+      metalness: 0.05,
+      vertexColors: true,
+    }));
+    const goldMat = goldAccents
+      ? scope.mat(new THREE.MeshStandardMaterial({
+        color: goldColor,
+        normalMap: metalPbr.normalMap,
+        normalScale: new THREE.Vector2(0.28, 0.28),
+        roughnessMap: metalPbr.roughnessMap,
+        roughness: 0.42,
+        metalness: 0.88,
+        envMapIntensity: 1.35,
+      }))
+      : null;
+
+    // Proportional cathedral elevation zones spanning exact [0 .. H]
+    const baseH = Math.min(H * 0.165, Math.max(0.58, R * 2.15));
+    const capH = Math.min(H * 0.175, Math.max(0.56, R * 1.98));
+    const baseTopY = baseH;
+    const capBotY = Math.max(baseTopY + 0.5, H - capH);
+    const shaftH = Math.max(0.5, capBotY - baseTopY + 0.08);
+    const shaftMidY = (baseTopY + capBotY) * 0.5;
+
+    // Sharp faceted octagonal LatheGeometry helper (non-indexed for crisp architectural stone bevels)
+    const makeCrispOctLathe = (pts, yOffset = 0) => {
+      const raw = new THREE.LatheGeometry(pts, 8);
+      raw.rotateY(Math.PI / 8);
+      if (yOffset) raw.translate(0, yOffset, 0);
+      const sharp = raw.toNonIndexed();
+      raw.dispose();
+      sharp.computeVertexNormals();
+      return sharp;
+    };
+
+    const shaftGeos = [];
+    const trimGeos = [];
+    const goldGeos = [];
+
+    // 1. MONOLITHIC SOLID CLUSTERED SHAFT (Solid Octagonal Masonry Core + 4 Main + 4 Diagonal Interlocked Colonnettes)
+    // Solid octagonal core (circumradius 0.84*R -> apothem 0.776*R, crisp chamfer fillets between shafts, ZERO bamboo-cage gaps)
+    const coreGeo = new THREE.CylinderGeometry(R * 0.835, R * 0.855, shaftH, 8, 1, false);
+    coreGeo.rotateY(Math.PI / 8);
+    coreGeo.translate(0, shaftMidY, 0);
+    const sharpCore = coreGeo.toNonIndexed();
+    coreGeo.dispose();
+    sharpCore.computeVertexNormals();
+    shaftGeos.push(sharpCore);
+
+    // Strictly embedded shaft centers: rOffset = R * 0.72, mainShaftR = R * 0.34, diagShaftR = R * 0.22
+    // Adjacent center chord = 2 * 0.72 * sin(22.5°) = 0.551*R < (0.34 + 0.22)*R = 0.560*R -> hermetically locked solid masonry!
+    const rOffset = R * 0.72;
+    const mainShaftR = R * 0.34;
+    const diagShaftR = R * 0.22;
+
+    for (let i = 0; i < 4; i++) {
+      const aMain = i * Math.PI * 0.5;
+      const mx = Math.cos(aMain) * rOffset;
+      const mz = Math.sin(aMain) * rOffset;
+      const mainGeo = new THREE.CylinderGeometry(mainShaftR * 0.985, mainShaftR, shaftH, 16, 1, false);
+      mainGeo.translate(mx, shaftMidY, mz);
+      shaftGeos.push(mainGeo);
+
+      const aDiag = aMain + Math.PI * 0.25;
+      const dx = Math.cos(aDiag) * rOffset;
+      const dz = Math.sin(aDiag) * rOffset;
+      const diagGeo = new THREE.CylinderGeometry(diagShaftR * 0.985, diagShaftR, shaftH, 12, 1, false);
+      diagGeo.translate(dx, shaftMidY, dz);
+      shaftGeos.push(diagGeo);
+    }
+
+    // 2. MULTI-TIER OCTAGONAL PLINTH & TURNED ATTIC WATER-HOLDING BASE (y = 0 .. baseTopY)
+    const subPlinthH = baseH * 0.44;
+    const subPlinthPts = [
+      new THREE.Vector2(0.002, 0),
+      new THREE.Vector2(R * 1.66, 0),
+      new THREE.Vector2(R * 1.66, subPlinthH * 0.56),
+      new THREE.Vector2(R * 1.56, subPlinthH * 0.74),
+      new THREE.Vector2(R * 1.50, subPlinthH * 0.92),
+      new THREE.Vector2(R * 1.44, subPlinthH),
+      new THREE.Vector2(0.002, subPlinthH),
+    ];
+    trimGeos.push(makeCrispOctLathe(subPlinthPts, 0));
+
+    const atticH = baseH - subPlinthH * 0.94;
+    const atticY0 = subPlinthH * 0.94;
+    const atticPts = [
+      new THREE.Vector2(R * 1.44, 0),
+      new THREE.Vector2(R * 1.47, atticH * 0.14),
+      new THREE.Vector2(R * 1.42, atticH * 0.28),
+      new THREE.Vector2(R * 1.32, atticH * 0.36),
+      new THREE.Vector2(R * 1.24, atticH * 0.52),
+      new THREE.Vector2(R * 1.30, atticH * 0.68),
+      new THREE.Vector2(R * 1.31, atticH * 0.80),
+      new THREE.Vector2(R * 1.22, atticH * 0.92),
+      new THREE.Vector2(R * 1.10, atticH),
+    ];
+    const atticGeo = new THREE.LatheGeometry(atticPts, 28);
+    atticGeo.translate(0, atticY0, 0);
+    trimGeos.push(atticGeo);
+
+    // Individual turned engaged shaft bases cupping the foot of all 8 colonnettes
+    const miniBaseH = atticH * 0.58;
+    const miniBaseY = baseTopY - miniBaseH * 0.82;
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI * 0.25;
+      const isMain = (i % 2 === 0);
+      const sr = isMain ? mainShaftR : diagShaftR;
+      const mbPts = [
+        new THREE.Vector2(sr * 1.36, 0),
+        new THREE.Vector2(sr * 1.38, miniBaseH * 0.24),
+        new THREE.Vector2(sr * 1.18, miniBaseH * 0.52),
+        new THREE.Vector2(sr * 1.22, miniBaseH * 0.76),
+        new THREE.Vector2(sr * 1.02, miniBaseH),
+      ];
+      const mbGeo = new THREE.LatheGeometry(mbPts, isMain ? 14 : 12);
+      mbGeo.translate(Math.cos(a) * rOffset, miniBaseY, Math.sin(a) * rOffset);
+      trimGeos.push(mbGeo);
+    }
+
+    // 3. SCULPTED GOTHIC SHAFT ANNULET BAND RINGS
+    const resolvedBands = bandCount !== undefined
+      ? Math.max(0, Math.min(4, Math.floor(Number(bandCount) || 0)))
+      : (shaftH > 6.5 ? 2 : (shaftH > 3.2 ? 1 : 0));
+    if (resolvedBands > 0) {
+      const bandH = Math.max(0.14, R * 0.34);
+      const bandPts = [
+        new THREE.Vector2(R * 0.96, -bandH * 0.5),
+        new THREE.Vector2(R * 1.11, -bandH * 0.34),
+        new THREE.Vector2(R * 1.16, -bandH * 0.08),
+        new THREE.Vector2(R * 1.18, 0),
+        new THREE.Vector2(R * 1.16, bandH * 0.08),
+        new THREE.Vector2(R * 1.11, bandH * 0.34),
+        new THREE.Vector2(R * 0.96, bandH * 0.5),
+      ];
+      for (let b = 0; b < resolvedBands; b++) {
+        const by = baseTopY + ((b + 1) / (resolvedBands + 1)) * (capBotY - baseTopY);
+        const bandGeo = new THREE.LatheGeometry(bandPts, 28);
+        bandGeo.translate(0, by, 0);
+        trimGeos.push(bandGeo);
+
+        for (let i = 0; i < 4; i++) {
+          const a = i * Math.PI * 0.5;
+          const cPts = [
+            new THREE.Vector2(mainShaftR * 0.98, -bandH * 0.42),
+            new THREE.Vector2(mainShaftR * 1.24, -bandH * 0.14),
+            new THREE.Vector2(mainShaftR * 1.26, 0),
+            new THREE.Vector2(mainShaftR * 1.24, bandH * 0.14),
+            new THREE.Vector2(mainShaftR * 0.98, bandH * 0.42),
+          ];
+          const cGeo = new THREE.LatheGeometry(cPts, 14);
+          cGeo.translate(Math.cos(a) * rOffset, by, Math.sin(a) * rOffset);
+          trimGeos.push(cGeo);
+        }
+
+        if (goldMat) {
+          const gRing = new THREE.TorusGeometry(R * 1.165, Math.max(0.010, R * 0.022), 8, 32);
+          gRing.rotateX(Math.PI * 0.5);
+          gRing.translate(0, by, 0);
+          goldGeos.push(gRing);
+        }
+      }
+    }
+
+    // 4. HIGH-SUBDIVISION LATHE CLASSICAL TURNED BELL CAPITAL (Astragal -> Flaring Bell -> Scroll Volutes -> Octagonal Abacus)
+    // 4a. Astragal Necking + Concave-Convex Flaring Bell Body (32 radial segs)
+    const bellPts = [
+      new THREE.Vector2(R * 0.98, 0.00 * capH),
+      new THREE.Vector2(R * 1.16, 0.04 * capH),
+      new THREE.Vector2(R * 1.19, 0.08 * capH),
+      new THREE.Vector2(R * 1.13, 0.12 * capH),
+      new THREE.Vector2(R * 1.04, 0.16 * capH),
+      new THREE.Vector2(R * 1.07, 0.25 * capH),
+      new THREE.Vector2(R * 1.15, 0.36 * capH),
+      new THREE.Vector2(R * 1.28, 0.48 * capH),
+      new THREE.Vector2(R * 1.42, 0.58 * capH),
+      new THREE.Vector2(R * 1.54, 0.65 * capH),
+      new THREE.Vector2(R * 1.57, 0.69 * capH),
+      new THREE.Vector2(R * 1.46, 0.73 * capH),
+    ];
+    const bellGeo = new THREE.LatheGeometry(bellPts, 32);
+    bellGeo.translate(0, capBotY, 0);
+    trimGeos.push(bellGeo);
+
+    // 4b. Engaged sub-capital collars seamlessly linking the 4 proud main shafts into the astragal
+    const subCapH = capH * 0.22;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI * 0.5;
+      const scPts = [
+        new THREE.Vector2(mainShaftR * 0.98, -subCapH * 0.35),
+        new THREE.Vector2(mainShaftR * 1.24, 0),
+        new THREE.Vector2(mainShaftR * 1.16, subCapH * 0.28),
+        new THREE.Vector2(mainShaftR * 1.32, subCapH * 0.72),
+        new THREE.Vector2(mainShaftR * 1.12, subCapH),
+      ];
+      const scGeo = new THREE.LatheGeometry(scPts, 16);
+      scGeo.translate(Math.cos(a) * rOffset, capBotY + capH * 0.05, Math.sin(a) * rOffset);
+      trimGeos.push(scGeo);
+    }
+
+    // 4c. 8 Sculpted 3D Corner Scroll Volutes & Collar Ring (zero flat elliptical "potato-chip" leaves!)
+    const ribR = Math.max(0.022, R * 0.068);
+    for (let v = 0; v < 8; v++) {
+      const va = v * (Math.PI * 0.25) + Math.PI / 8;
+      const ca = Math.cos(va), sa = Math.sin(va);
+      const scrollCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ca * R * 1.07, capBotY + capH * 0.14, sa * R * 1.07),
+        new THREE.Vector3(ca * R * 1.15, capBotY + capH * 0.32, sa * R * 1.15),
+        new THREE.Vector3(ca * R * 1.34, capBotY + capH * 0.50, sa * R * 1.34),
+        new THREE.Vector3(ca * R * 1.56, capBotY + capH * 0.64, sa * R * 1.56),
+        new THREE.Vector3(ca * R * 1.50, capBotY + capH * 0.71, sa * R * 1.50),
+      ]);
+      trimGeos.push(new THREE.TubeGeometry(scrollCurve, 12, ribR, 7, false));
+
+      const volute = new THREE.TorusGeometry(ribR * 1.25, ribR * 0.56, 7, 12);
+      volute.rotateY(-va);
+      volute.translate(ca * R * 1.54, capBotY + capH * 0.65, sa * R * 1.54);
+      trimGeos.push(volute);
+    }
+
+    const collarRingPts = [
+      new THREE.Vector2(R * 1.38, capH * 0.59),
+      new THREE.Vector2(R * 1.49, capH * 0.63),
+      new THREE.Vector2(R * 1.50, capH * 0.67),
+      new THREE.Vector2(R * 1.42, capH * 0.70),
+    ];
+    const collarRingGeo = new THREE.LatheGeometry(collarRingPts, 32);
+    collarRingGeo.translate(0, capBotY, 0);
+    trimGeos.push(collarRingGeo);
+
+    // 4d. Sharp Chamfered Octagonal Abacus Crown Plate flush at exact y = H
+    const abacusPts = [
+      new THREE.Vector2(0.002, capH * 0.70),
+      new THREE.Vector2(R * 1.44, capH * 0.70),
+      new THREE.Vector2(R * 1.60, capH * 0.76),
+      new THREE.Vector2(R * 1.72, capH * 0.81),
+      new THREE.Vector2(R * 1.72, capH * 0.90),
+      new THREE.Vector2(R * 1.79, capH * 0.95),
+      new THREE.Vector2(R * 1.74, capH * 1.00),
+      new THREE.Vector2(0.002, capH * 1.00),
+    ];
+    trimGeos.push(makeCrispOctLathe(abacusPts, capBotY));
+
+    if (goldMat) {
+      const neckGold = new THREE.TorusGeometry(R * 1.18, Math.max(0.011, R * 0.025), 8, 32);
+      neckGold.rotateX(Math.PI * 0.5);
+      neckGold.translate(0, capBotY + capH * 0.08, 0);
+      goldGeos.push(neckGold);
+
+      const lipGold = new THREE.TorusGeometry(R * 1.555, Math.max(0.009, R * 0.020), 8, 32);
+      lipGold.rotateX(Math.PI * 0.5);
+      lipGold.translate(0, capBotY + capH * 0.67, 0);
+      goldGeos.push(lipGold);
+    }
+
+    const pierSeamBands = [
+      { y: baseTopY, halfSpan: Math.max(0.22, R * 0.55), strength: 0.19 },
+      { y: capBotY + capH * 0.06, halfSpan: Math.max(0.24, R * 0.58), strength: 0.21 },
+      { y: capBotY + capH * 0.72, halfSpan: Math.max(0.18, capH * 0.18), strength: 0.20 },
+    ];
+    if (resolvedBands > 0) {
+      for (let b = 0; b < resolvedBands; b++) {
+        const by = baseTopY + ((b + 1) / (resolvedBands + 1)) * (capBotY - baseTopY);
+        pierSeamBands.push({ y: by, halfSpan: Math.max(0.16, R * 0.42), strength: 0.15 });
+      }
+    }
+
+    const mergedShaftGeo = scope.geo(mergeIndexedGeometries(shaftGeos));
+    applyVerticalCavityAO(mergedShaftGeo, {
+      minY: baseTopY,
+      maxY: capBotY,
+      bottomBand: 0.11,
+      bottomStrength: 0.20,
+      topBand: 0.11,
+      topStrength: 0.19,
+      downwardStrength: 0.14,
+      radialCrevice: 0.18,
+      radialMaxR: rOffset + mainShaftR,
+      cavityBands: pierSeamBands,
+    });
+    const shaftMesh = new THREE.Mesh(mergedShaftGeo, stoneMat);
+    shaftMesh.castShadow = !!castShadow;
+    shaftMesh.receiveShadow = !!receiveShadow;
+    g.add(shaftMesh);
+
+    const mergedTrimGeo = scope.geo(mergeIndexedGeometries(trimGeos));
+    applyVerticalCavityAO(mergedTrimGeo, {
+      minY: 0,
+      maxY: H,
+      bottomBand: 0.08,
+      bottomStrength: 0.22,
+      topBand: 0.04,
+      topStrength: 0.08,
+      downwardStrength: 0.22,
+      cavityBands: pierSeamBands,
+    });
+    const trimMesh = new THREE.Mesh(mergedTrimGeo, trimMat);
+    trimMesh.castShadow = !!castShadow;
+    trimMesh.receiveShadow = !!receiveShadow;
+    g.add(trimMesh);
+
+    if (goldMat && goldGeos.length > 0) {
+      g.add(new THREE.Mesh(scope.geo(mergeIndexedGeometries(goldGeos)), goldMat));
+    }
+
+    if (withShadow) {
+      const sh = createContactShadowDecal(scope, R * 4.2, R * 4.2, 0.42);
+      sh.position.y = 0.008;
+      g.add(sh);
+    }
+
+    if (scale !== 1.0) g.scale.setScalar(scale);
+
+    return attachHelperApi(g, {
+      stoneMat,
+      trimMat,
+      goldMat,
+      height: H,
+      coreR: R,
+      totalRadius: R * 1.79,
+    }, () => scope.dispose());
   }
 
   /**
@@ -1622,13 +2902,13 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         map: typeof worldTex?.glowDisc === 'function' ? worldTex.glowDisc() : null,
         color,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.30,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }));
       const sp = new THREE.Sprite(spMat);
       sp.position.set(hx, hy + 0.24, hz);
-      sp.scale.set(2.1, 2.1, 1);
+      sp.scale.set(1.35, 1.35, 1);
       g.add(sp);
       halos.push(spMat);
     });
@@ -1641,7 +2921,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
     let light = null;
     if (withLight) {
-      light = new THREE.PointLight(color, 2.2, 14, 1.7);
+      light = new THREE.PointLight(color, 1.45, 14, 1.7);
       light.position.set(0, h + 0.14, 0.25);
       g.add(light);
     }
@@ -1657,13 +2937,13 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         const level = forcedOn
           ? 1.35
           : (0.28 + (e.duskFactor || 0) * 0.72 + (e.nightFactor || 0) * 1.05 + (e.fogDensity || 0) * 0.45);
-        glassMat.emissiveIntensity = level * 1.95 * flicker;
-        for (const hm of halos) hm.opacity = Math.min(0.92, level * 0.56 * flicker);
+        glassMat.emissiveIntensity = Math.min(1.85, level * 1.35 * flicker);
+        for (const hm of halos) hm.opacity = Math.min(0.34, level * 0.28 * flicker);
         for (let i = 0; i < flames.length; i++) {
           const fWave = 0.92 + 0.14 * Math.sin(elapsed * 9.5 + i * 2.1);
           flames[i].scale.set(0.95, fWave * Math.max(0.55, Math.min(1.25, level)), 0.95);
         }
-        if (light) light.intensity = level * 2.8 * flicker;
+        if (light) light.intensity = Math.min(forcedOn ? 1.95 : 1.65, level * 1.55 * flicker);
       },
     };
   }
@@ -1946,44 +3226,55 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const swMode = resolveIsSoftware();
     const rng = makeHelperRng(Math.floor((Number(seed) || 1) * 937) + style.length * 131);
 
+    // Calibrated Ghibli lighting-multiplier palettes for GPT 80+ micro-leaf foliage atlases:
+    // Warm sunlit crown top -> vibrant balanced mid -> cool translucent shadow belly (minimum core sRGB lum strictly 0.56-0.68, zero black holes!)
     const speciesMap = {
-      mapleRed:  { trunk: 0x5c3e2e, top: 0xffc688, mid: 0xe64833, low: 0x691b24, rim: 0xffd28a, fallback: 'mapleRed', conifer: false },
-      mapleBlue: { trunk: 0x4b4662, top: 0xd4ecff, mid: 0x5a8ce6, low: 0x22306b, rim: 0xa5ddff, fallback: 'mapleBlue', conifer: false },
-      cherry:    { trunk: 0x5c3739, top: 0xfff4f9, mid: 0xf7a8ca, low: 0x99426d, rim: 0xffdbed, fallback: 'cherry', conifer: false },
-      sakura:    { trunk: 0x5c3739, top: 0xfff4f9, mid: 0xf7a8ca, low: 0x99426d, rim: 0xffdbed, fallback: 'cherry', conifer: false },
-      birch:     { trunk: 0xf2f6fa, top: 0xf8fca8, mid: 0x8cc74e, low: 0x2f5927, rim: 0xf5ffad, fallback: 'birch', conifer: false, birch: true },
-      oak:       { trunk: 0x5a412e, top: 0xc2ed86, mid: 0x4c964d, low: 0x1c452b, rim: 0xdbf799, fallback: 'oak', conifer: false },
-      willow:    { trunk: 0x574434, top: 0xd6f4a0, mid: 0x6bb05b, low: 0x245234, rim: 0xe2faab, fallback: 'oak', conifer: false, weeping: true },
-      frost:     { trunk: 0x6b7c93, top: 0xf4fbff, mid: 0x7acdf7, low: 0x234c7e, rim: 0xc9f0ff, fallback: 'mapleBlue', conifer: false },
-      autumn:    { trunk: 0x583c29, top: 0xffe885, mid: 0xeb8e28, low: 0x75351a, rim: 0xffda78, fallback: 'mapleRed', conifer: false },
-      snowPine:  { trunk: 0x4f382b, top: 0xf2f8ff, mid: 0x45737a, low: 0x163138, rim: 0xdcf0ff, fallback: 'snowPine', conifer: true, snowTop: true },
-      pine:      { trunk: 0x543a2a, top: 0x7ab568, mid: 0x356b42, low: 0x153023, rim: 0xb2e096, fallback: 'snowPine', conifer: true, snowTop: false },
-      cedar:     { trunk: 0x593d30, top: 0x90c4b2, mid: 0x367565, low: 0x173834, rim: 0xbcead8, fallback: 'snowPine', conifer: true, cedar: true, snowTop: false },
-      cypress:   { trunk: 0x523c2e, top: 0x78b06a, mid: 0x306340, low: 0x143022, rim: 0xa6db92, fallback: 'snowPine', conifer: true, cypress: true, snowTop: false },
+      mapleRed:  { trunk: 0x6b4b38, top: 0xfff0c6, mid: 0xffd7c2, low: 0xab7894, rim: 0xffd48c, fallback: 'mapleRed', conifer: false },
+      mapleBlue: { trunk: 0x565272, top: 0xf4fbff, mid: 0xd4ebff, low: 0x7c97cc, rim: 0xaee0ff, fallback: 'mapleBlue', conifer: false },
+      cherry:    { trunk: 0x6c4347, top: 0xfff8fb, mid: 0xffe4f0, low: 0xb286a8, rim: 0xffdfef, fallback: 'cherry', conifer: false },
+      sakura:    { trunk: 0x6c4347, top: 0xfff8fb, mid: 0xffe4f0, low: 0xb286a8, rim: 0xffdfef, fallback: 'cherry', conifer: false },
+      birch:     { trunk: 0xf6f9fc, top: 0xfffad4, mid: 0xedf6cc, low: 0x7ca68d, rim: 0xf6ffb2, fallback: 'birch', conifer: false, birch: true },
+      oak:       { trunk: 0x6a4f3a, top: 0xfff4cf, mid: 0xe2f4d4, low: 0x709f96, rim: 0xe0fa9e, fallback: 'oak', conifer: false },
+      willow:    { trunk: 0x66503e, top: 0xfcf6d2, mid: 0xe6f6d4, low: 0x75a499, rim: 0xe4fbad, fallback: 'oak', conifer: false, weeping: true },
+      frost:     { trunk: 0x7689a3, top: 0xf6fcff, mid: 0xd8f0ff, low: 0x7ea2cc, rim: 0xcff2ff, fallback: 'mapleBlue', conifer: false },
+      autumn:    { trunk: 0x684832, top: 0xfff4c2, mid: 0xffdfb0, low: 0xb0847c, rim: 0xffdc7e, fallback: 'mapleRed', conifer: false },
+      snowPine:  { trunk: 0x5c4234, top: 0xf5faff, mid: 0xd8eaef, low: 0x7096a6, rim: 0xddf2ff, fallback: 'snowPine', conifer: true, snowTop: true },
+      pine:      { trunk: 0x624634, top: 0xecf5d4, mid: 0xcbe3c8, low: 0x709c95, rim: 0xb6e39c, fallback: 'snowPine', conifer: true, snowTop: false },
+      cedar:     { trunk: 0x67493a, top: 0xeaf7ec, mid: 0xc8e8dc, low: 0x6f9e9d, rim: 0xc0ecdc, fallback: 'snowPine', conifer: true, cedar: true, snowTop: false },
+      cypress:   { trunk: 0x5f4636, top: 0xeaf5d2, mid: 0xc8e0c4, low: 0x719b93, rim: 0xaade98, fallback: 'snowPine', conifer: true, cypress: true, snowTop: false },
     };
     const cfg = speciesMap[style] || speciesMap.mapleRed;
 
-    // 1. Bark PBR Material (worldTex.bark?.() -> texLib?.darkBark -> birch procedural -> walnut normal/roughness)
-    const barkPbr = resolveBarkPbr(style);
+    // 1. Bark PBR Material: bind worldTex.bark(style === 'birch' ? 'birch' : 'ancient') diffuse + _n + _r
+    const barkKind = style === 'birch' ? 'birch' : 'ancient';
+    const barkPbr = resolveBarkPbr(barkKind);
+    let trunkTint = cfg.birch ? 0xffffff : cfg.trunk;
+    if (barkPbr.map) {
+      if (cfg.birch) trunkTint = 0xffffff;
+      else if (style === 'frost') trunkTint = 0xdbeafe;
+      else if (style === 'mapleBlue') trunkTint = 0xd4daf0;
+      else if (style === 'cherry' || style === 'sakura') trunkTint = 0xebd3d8;
+      else trunkTint = new THREE.Color(cfg.trunk).lerp(new THREE.Color(0xffffff), 0.65).getHex();
+    }
     const trunkMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: cfg.birch ? 0xffffff : cfg.trunk,
+      color: trunkTint,
       map: barkPbr.map,
       normalMap: barkPbr.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(0.95, 0.95),
       roughnessMap: barkPbr.roughnessMap,
-      roughness: cfg.birch ? 0.82 : 0.90,
+      roughness: cfg.birch ? 0.80 : 0.88,
       metalness: 0.02,
     }));
 
     const barkGeos = [];
-    const cloudCenters = []; // { cx, cy, cz, rx, ry, rz } for broadleaf cloud puffs
+    const cloudCenters = []; // { cx, cy, cz, rx, ry, rz, isSummit }
 
-    // Natural trunk lean driven by seed
+    // Natural organic trunk lean driven by seed
     const leanX = (rng() - 0.5) * 0.42 * sc;
     const leanZ = (rng() - 0.5) * 0.36 * sc;
 
     if (cfg.conifer) {
-      // === CONIFER SKELETON: Gently curved tapered trunk + 4 buttress roots + 5-7 radial drooping tiers ===
+      // === CONIFER SKELETON: High-subdivision curved tapered trunk + buttress roots + 6-7 drooping radial bough tiers ===
       const trunkH = (cfg.cypress ? 6.4 : 6.0) * sc;
       const trunkCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, -0.14 * sc, 0),
@@ -1991,28 +3282,26 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         new THREE.Vector3(leanX * 0.65, trunkH * 0.64, leanZ * 0.58),
         new THREE.Vector3(leanX * 0.48, trunkH, leanZ * 0.45),
       ]);
-      barkGeos.push(buildTaperedSplineBranch(trunkCurve, 0.25 * sc, 0.028 * sc, 12, 8, 0.52, {
+      barkGeos.push(buildTaperedSplineBranch(trunkCurve, 0.25 * sc, 0.028 * sc, swMode ? 12 : 16, swMode ? 8 : 10, 0.56, {
         seedPhase: seed * 1.3,
         barkRidge: 0.06,
       }));
 
-      // 4 natural buttress roots digging into the earth
-      const rootCount = 4;
+      const rootCount = 5;
       for (let r = 0; r < rootCount; r++) {
-        const ra = (r / rootCount) * Math.PI * 2 + rng() * 0.55;
-        const rLen = (0.58 + rng() * 0.26) * sc;
+        const ra = (r / rootCount) * Math.PI * 2 + rng() * 0.48;
+        const rLen = (0.60 + rng() * 0.28) * sc;
         const rc = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(Math.cos(ra) * 0.06 * sc, 0.36 * sc, Math.sin(ra) * 0.06 * sc),
+          new THREE.Vector3(Math.cos(ra) * 0.06 * sc, 0.38 * sc, Math.sin(ra) * 0.06 * sc),
           new THREE.Vector3(Math.cos(ra) * rLen * 0.52, 0.14 * sc, Math.sin(ra) * rLen * 0.52),
           new THREE.Vector3(Math.cos(ra) * rLen, -0.16 * sc, Math.sin(ra) * rLen),
         ]);
-        barkGeos.push(buildTaperedSplineBranch(rc, 0.11 * sc, 0.025 * sc, 5, 5, 0, { barkRidge: 0.04, seedPhase: r * 2.1 }));
+        barkGeos.push(buildTaperedSplineBranch(rc, 0.115 * sc, 0.024 * sc, 6, 6, 0, { barkRidge: 0.04, seedPhase: r * 2.1 }));
       }
 
-      // 5-7 radial tiers of gracefully drooping curved boughs
       const tierCount = cfg.cypress ? 7 : 6;
       for (let tier = 0; tier < tierCount; tier++) {
-        const tf = tier / (tierCount - 1); // 0 = lowest tier, 1 = upper tier
+        const tf = tier / (tierCount - 1);
         const trunkT = 0.22 + tf * 0.68;
         const origin = trunkCurve.getPoint(trunkT);
         const maxReach = cfg.cypress
@@ -2035,9 +3324,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           const p2 = new THREE.Vector3(p0.x + ca * reach, p0.y - droop + upCurl, p0.z + sa * reach);
           const bc = new THREE.CatmullRomCurve3([p0, p1, p2]);
           const bR = Math.max(0.022, (0.078 - tf * 0.042) * sc);
-          barkGeos.push(buildTaperedSplineBranch(bc, bR, bR * 0.28, 6, 5, 0, { barkRidge: 0.03, seedPhase: b + tier }));
+          barkGeos.push(buildTaperedSplineBranch(bc, bR, bR * 0.26, 7, 6, 0, { barkRidge: 0.03, seedPhase: b + tier }));
 
-          // Register drooping bough foliage anchor points (mid-bough & tip)
           cloudCenters.push({
             cx: p1.x, cy: p1.y + 0.12 * sc, cz: p1.z,
             rx: reach * 0.52, ry: 0.34 * sc, rz: reach * 0.52,
@@ -2050,54 +3338,55 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           });
         }
       }
-      // Crown apex leader tuft
       const apexPt = trunkCurve.getPoint(0.98);
       cloudCenters.push({
         cx: apexPt.x, cy: apexPt.y + 0.32 * sc, cz: apexPt.z,
         rx: (cfg.cypress ? 0.42 : 0.62) * sc, ry: 0.72 * sc, rz: (cfg.cypress ? 0.42 : 0.62) * sc,
-        tierFrac: 1.0, boughAngle: 0,
+        tierFrac: 1.0, boughAngle: 0, isSummit: true,
       });
     } else {
-      // === BROADLEAF SKELETON: Organic curved trunk + 4-5 buttress roots + 4-6 primary boughs + 8-12 secondary twigs ===
+      // === BROADLEAF SKELETON: High-subdivision curved tapered trunk + 5 buttress roots + 4-6 primary boughs + 8-12 secondary twigs ===
       const trunkTopY = (2.75 + rng() * 0.45) * sc;
       const trunkCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, -0.14 * sc, 0),
-        new THREE.Vector3(leanX * 0.35, trunkTopY * 0.36, leanZ * 0.25),
-        new THREE.Vector3(leanX * 0.92, trunkTopY * 0.72, leanZ * 0.85),
+        new THREE.Vector3(leanX * 0.35, trunkTopY * 0.34, leanZ * 0.25),
+        new THREE.Vector3(leanX * 0.92, trunkTopY * 0.70, leanZ * 0.85),
         new THREE.Vector3(leanX * 0.72, trunkTopY, leanZ * 0.68),
       ]);
-      barkGeos.push(buildTaperedSplineBranch(trunkCurve, 0.28 * sc, 0.145 * sc, 12, 8, 0.68, {
+      barkGeos.push(buildTaperedSplineBranch(trunkCurve, 0.29 * sc, 0.145 * sc, swMode ? 12 : 16, swMode ? 8 : 10, 0.72, {
         seedPhase: seed * 1.7,
-        barkRidge: cfg.birch ? 0.03 : 0.065,
+        barkRidge: cfg.birch ? 0.03 : 0.068,
       }));
 
-      // 4-5 protruding Buttress Roots gripping into the terrain
-      const rootCount = 4 + (Math.abs(Math.floor(seed)) % 2);
+      // 5 organic protruding buttress roots gripping into the terrain
+      const rootCount = 5;
       for (let r = 0; r < rootCount; r++) {
-        const ra = (r / rootCount) * Math.PI * 2 + (rng() - 0.5) * 0.48 + seed * 0.4;
-        const rLen = (0.64 + rng() * 0.34) * sc;
+        const ra = (r / rootCount) * Math.PI * 2 + (rng() - 0.5) * 0.44 + seed * 0.4;
+        const rLen = (0.68 + rng() * 0.36) * sc;
         const rc = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(Math.cos(ra) * 0.08 * sc, (0.38 + rng() * 0.16) * sc, Math.sin(ra) * 0.08 * sc),
+          new THREE.Vector3(Math.cos(ra) * 0.08 * sc, (0.42 + rng() * 0.16) * sc, Math.sin(ra) * 0.08 * sc),
           new THREE.Vector3(Math.cos(ra) * rLen * 0.48, 0.18 * sc, Math.sin(ra) * rLen * 0.48),
           new THREE.Vector3(Math.cos(ra) * rLen, -0.18 * sc, Math.sin(ra) * rLen),
         ]);
-        barkGeos.push(buildTaperedSplineBranch(rc, 0.125 * sc, 0.026 * sc, 6, 5, 0, {
-          barkRidge: 0.04,
+        barkGeos.push(buildTaperedSplineBranch(rc, 0.13 * sc, 0.025 * sc, 7, 6, 0, {
+          barkRidge: 0.045,
           seedPhase: r * 2.3 + seed,
         }));
       }
 
-      // 5 asymmetric curved primary boughs (4-6 range) + 10 secondary forked branches (8-12 range)
+      // 4-6 asymmetric curved primary boughs + 2 forked secondary branches per bough (8-12 total secondary branches!)
       const primaryCount = 4 + (Math.abs(Math.floor(seed * 3)) % 3); // 4, 5, or 6
+      const maxSecondaryCenters = Math.min(primaryCount, 10 - primaryCount); // guarantees total cloud centers strictly in [8..12]
       const boughTips = [];
+      let secCenterCount = 0;
       for (let b = 0; b < primaryCount; b++) {
-        const ba = (b / primaryCount) * Math.PI * 2 + (rng() - 0.5) * 0.52 + seed * 0.91;
-        const attachT = 0.64 + (b / Math.max(1, primaryCount - 1)) * 0.34;
+        const ba = (b / primaryCount) * Math.PI * 2 + (rng() - 0.5) * 0.50 + seed * 0.91;
+        const attachT = 0.62 + (b / Math.max(1, primaryCount - 1)) * 0.35;
         const p0 = trunkCurve.getPoint(Math.min(0.98, attachT));
-        const reach = (1.55 + rng() * 0.72) * sc;
-        const riseH = cfg.weeping ? (1.15 + rng() * 0.55) * sc : (1.45 + rng() * 0.85) * sc;
+        const reach = (1.58 + rng() * 0.72) * sc;
+        const riseH = cfg.weeping ? (1.15 + rng() * 0.55) * sc : (1.48 + rng() * 0.85) * sc;
         const ca = Math.cos(ba), sa = Math.sin(ba);
-        const bend = (rng() - 0.5) * 0.45 * sc;
+        const bend = (rng() - 0.5) * 0.46 * sc;
 
         const p1 = new THREE.Vector3(
           p0.x + ca * reach * 0.46 - sa * bend,
@@ -2110,20 +3399,20 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           p0.z + sa * reach
         );
         const pCurve = new THREE.CatmullRomCurve3([p0, p1, p2]);
-        const rBase = (0.112 - (b % 3) * 0.012) * sc;
-        barkGeos.push(buildTaperedSplineBranch(pCurve, rBase, 0.036 * sc, 9, 6, 0, {
-          barkRidge: 0.04,
+        const rBase = (0.114 - (b % 3) * 0.012) * sc;
+        barkGeos.push(buildTaperedSplineBranch(pCurve, rBase, 0.034 * sc, swMode ? 8 : 10, swMode ? 6 : 7, 0, {
+          barkRidge: 0.042,
           seedPhase: b * 1.9 + seed,
         }));
         boughTips.push({ pos: p2, angle: ba, reach });
 
-        // 2 secondary forked branches & fine twigs per primary bough (8-12 total!)
+        // 2 secondary forked twigs per primary bough
         for (let f = 0; f < 2; f++) {
           const ft = 0.44 + f * 0.32 + rng() * 0.1;
           const fp0 = pCurve.getPoint(Math.min(0.92, ft));
           const forkSide = f === 0 ? 1 : -1;
           const fa = ba + forkSide * (0.48 + rng() * 0.46);
-          const fLen = (0.82 + rng() * 0.54) * sc;
+          const fLen = (0.84 + rng() * 0.54) * sc;
           const fRise = cfg.weeping ? (-0.25 + rng() * 0.35) * sc : (0.58 + rng() * 0.52) * sc;
           const fp1 = new THREE.Vector3(
             fp0.x + Math.cos(fa) * fLen * 0.55,
@@ -2136,50 +3425,54 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
             fp0.z + Math.sin(fa) * fLen
           );
           const fCurve = new THREE.CatmullRomCurve3([fp0, fp1, fp2]);
-          barkGeos.push(buildTaperedSplineBranch(fCurve, rBase * 0.52, 0.016 * sc, 6, 5, 0, {
+          barkGeos.push(buildTaperedSplineBranch(fCurve, rBase * 0.52, 0.015 * sc, 7, 5, 0, {
             barkRidge: 0.02,
             seedPhase: b * 3.1 + f,
           }));
-          if (f === 1) {
+          if (f === 1 && secCenterCount < maxSecondaryCenters) {
+            secCenterCount++;
             cloudCenters.push({
-              cx: fp2.x, cy: fp2.y + (cfg.weeping ? -0.35 : 0.25) * sc, cz: fp2.z,
-              rx: (1.05 + rng() * 0.35) * sc,
-              ry: (cfg.weeping ? 1.15 : 0.84 + rng() * 0.28) * sc,
-              rz: (1.05 + rng() * 0.35) * sc,
+              cx: fp2.x, cy: fp2.y + (cfg.weeping ? -0.32 : 0.24) * sc, cz: fp2.z,
+              rx: (0.98 + rng() * 0.34) * sc,
+              ry: (cfg.weeping ? 1.12 : 0.78 + rng() * 0.26) * sc,
+              rz: (0.98 + rng() * 0.34) * sc,
+              isSummit: false,
             });
           }
         }
       }
 
-      // Build 7-10 staggered sub-canopy cloud puffs anchored on primary tips + upper summit crown
+      // 8-12 staggered organic branch-tip canopy cloud centers (4-6 primary + 3-4 secondary + 2 upper summit puffs)
       for (let i = 0; i < boughTips.length; i++) {
         const bt = boughTips[i];
         cloudCenters.push({
           cx: bt.pos.x,
-          cy: bt.pos.y + (cfg.weeping ? -0.15 : 0.32) * sc,
+          cy: bt.pos.y + (cfg.weeping ? -0.14 : 0.30) * sc,
           cz: bt.pos.z,
-          rx: (1.28 + rng() * 0.42) * sc,
-          ry: (cfg.weeping ? 1.35 : 0.96 + rng() * 0.32) * sc,
-          rz: (1.28 + rng() * 0.42) * sc,
+          rx: (1.22 + rng() * 0.38) * 0.82 * sc,
+          ry: (cfg.weeping ? 1.32 : 0.92 + rng() * 0.30) * 0.82 * sc,
+          rz: (1.22 + rng() * 0.38) * 0.82 * sc,
+          isSummit: false,
         });
       }
-      // Grand asymmetrical upper summit puff(s)
       const topAnchor = trunkCurve.getPoint(0.98);
       cloudCenters.push({
         cx: topAnchor.x + (rng() - 0.5) * 0.45 * sc,
-        cy: topAnchor.y + (cfg.weeping ? 1.75 : 2.55) * sc,
+        cy: topAnchor.y + (cfg.weeping ? 1.72 : 2.48) * sc,
         cz: topAnchor.z + (rng() - 0.5) * 0.45 * sc,
-        rx: 1.65 * sc,
-        ry: 1.25 * sc,
-        rz: 1.58 * sc,
+        rx: 1.56 * sc,
+        ry: 1.18 * sc,
+        rz: 1.52 * sc,
+        isSummit: true,
       });
       cloudCenters.push({
-        cx: topAnchor.x + (rng() - 0.5) * 0.95 * sc,
-        cy: topAnchor.y + (cfg.weeping ? 1.35 : 2.05) * sc,
-        cz: topAnchor.z + (rng() - 0.5) * 0.95 * sc,
-        rx: 1.42 * sc,
-        ry: 1.05 * sc,
-        rz: 1.42 * sc,
+        cx: topAnchor.x + (rng() - 0.5) * 0.92 * sc,
+        cy: topAnchor.y + (cfg.weeping ? 1.32 : 1.98) * sc,
+        cz: topAnchor.z + (rng() - 0.5) * 0.92 * sc,
+        rx: 1.36 * sc,
+        ry: 1.00 * sc,
+        rz: 1.36 * sc,
+        isSummit: true,
       });
     }
 
@@ -2188,23 +3481,108 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     barkMesh.receiveShadow = true;
     g.add(barkMesh);
 
-    // 2. Single-InstancedMesh Spherical-Normal-Transferred Ghibli Leaf Canopy
+    // 2. Dual-Layer 3A Volumetric Canopy:
+    //    (a) Inner 3D organic multi-lobe volumetric core (eliminates hollow see-through gaps!)
+    //    (b) Outer convex spherical-cap dome fronds with spherical normal transfer + WebGL2 grazing-angle edge fade
     const canopy = new THREE.Group();
     g.add(canopy);
 
-    const leafTex = (typeof worldTex?.serratedLeafCluster === 'function' ? worldTex.serratedLeafCluster(style) : null)
-      || getSerratedLeafCardTex(style)
-      || (typeof worldTex?.foliageCluster === 'function' ? worldTex.foliageCluster(cfg.fallback) : null);
+    const stylePal = resolveFoliageStylePalette(style);
 
-    // Slightly cupped 2x2 leaf quad so cards catch airy volume without flat-billboard stiffness
-    const cardGeo = tracker.geo(new THREE.PlaneGeometry(1, 1, 2, 2));
-    const cPos = cardGeo.attributes.position;
-    for (let i = 0; i < cPos.count; i++) {
-      const x = cPos.getX(i), y = cPos.getY(i);
-      const r2 = x * x + y * y;
-      cPos.setZ(i, (0.22 - r2) * 0.16);
+    // Compute overall canopy center & vertical bounds for smooth spherical normal transfer & 3-tone volume ramp
+    let avgX = 0, avgY = 0, avgZ = 0;
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < cloudCenters.length; i++) {
+      const c = cloudCenters[i];
+      avgX += c.cx; avgY += c.cy; avgZ += c.cz;
+      minY = Math.min(minY, c.cy - c.ry);
+      maxY = Math.max(maxY, c.cy + c.ry);
     }
-    cardGeo.computeVertexNormals();
+    const nClouds = Math.max(1, cloudCenters.length);
+    avgX /= nClouds; avgY /= nClouds; avgZ /= nClouds;
+    const spanY = Math.max(0.5, maxY - minY);
+
+    // 2a. Inner 3D Organic Volumetric Core (tucked at ~0.58x inside outer dome fronds — zero rubber-ball outline, zero hollow gaps!)
+    const coreLobes = [];
+    if (cfg.conifer) {
+      // Sample every 2nd bough cushion + summit so conifer core stays lean & stepped along bough tiers
+      for (let i = 0; i < cloudCenters.length; i++) {
+        const c = cloudCenters[i];
+        if (!c.isSummit && (i % 2 !== 0)) continue;
+        coreLobes.push({
+          cx: c.cx,
+          cy: c.cy - 0.04 * sc,
+          cz: c.cz,
+          rx: Math.max(0.22 * sc, c.rx * 0.56),
+          ry: Math.max(0.14 * sc, c.ry * 0.58),
+          rz: Math.max(0.22 * sc, c.rz * 0.56),
+          seed: seed + i * 1.7,
+        });
+      }
+    } else {
+      for (let i = 0; i < cloudCenters.length; i++) {
+        const c = cloudCenters[i];
+        coreLobes.push({
+          cx: c.cx,
+          cy: c.cy,
+          cz: c.cz,
+          rx: Math.max(0.28 * sc, c.rx * 0.60),
+          ry: Math.max(0.24 * sc, c.ry * 0.58),
+          rz: Math.max(0.28 * sc, c.rz * 0.60),
+          seed: seed + i * 2.1,
+        });
+      }
+    }
+    if (coreLobes.length > 0) {
+      const coreGeo = tracker.geo(buildOrganicFoliageCoreGeo(coreLobes, {
+        detail: (swMode || cfg.conifer) ? 1 : 2,
+        noiseAmp: 0.16,
+        flattenBottom: !cfg.conifer,
+        uvScale: 1.45,
+      }));
+      applySphericalFoliageNormals(coreGeo, { x: avgX, y: avgY, z: avgZ }, {
+        upBias: 0.30 * sc,
+        innerAO: 0.72,
+        outerAO: 1.02,
+        innerTint: stylePal.innerTint,
+      });
+      const coreTex = getFoliageCoreTex(style);
+      const coreTint = coreTex ? (cfg.snowTop ? 0xe6f2fa : 0xf4f8f4) : stylePal.coreMid;
+      const coreMat = tracker.mat(new THREE.MeshStandardMaterial({
+        map: coreTex,
+        color: coreTint,
+        vertexColors: true,
+        roughness: cfg.conifer ? 0.86 : 0.82,
+        metalness: 0.01,
+      }));
+      injectGrazingFadeFoliageShader(coreMat, {
+        grazingFade: false,
+        doubleSideSphericalNormal: false,
+        sssColor: cfg.rim,
+        sssStrength: cfg.conifer ? 0.22 : 0.30,
+        cacheTag: 'tree_core',
+      });
+      const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+      coreMesh.castShadow = true;
+      coreMesh.receiveShadow = true;
+      canopy.add(coreMesh);
+    }
+
+    // 2b. Outer Convex Spherical-Cap Dome Fronds (zero flat crossed paper cards!)
+    const leafTex = enforceClampUnitTex(
+      (typeof worldTex?.serratedLeafCluster === 'function' ? worldTex.serratedLeafCluster(style) : null)
+      || (typeof worldTex?.foliageCluster === 'function' ? worldTex.foliageCluster(cfg.fallback) : null)
+      || getSerratedLeafCardTex(style)
+    );
+
+    const cardGeo = tracker.geo(buildCurvedFoliageDomeCardGeo({
+      width: 1.0,
+      height: 1.0,
+      segX: swMode ? 2 : 3,
+      segY: swMode ? 2 : 3,
+      domeDepth: 0.25,
+      archBend: 0.06,
+    }));
 
     const treeUniforms = {
       uTime: { value: 0 },
@@ -2212,18 +3590,18 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       uDusk: { value: 0.0 },
       uNight: { value: 0.0 },
       uRimColor: { value: new THREE.Color(cfg.rim) },
-      uRimStrength: { value: cfg.conifer ? 0.32 : 0.48 },
+      uRimStrength: { value: cfg.conifer ? 0.34 : 0.52 },
     };
 
     const leafMat = tracker.mat(new THREE.MeshStandardMaterial({
       map: leafTex,
       color: 0xffffff,
-      alphaTest: 0.42,
+      alphaTest: 0.34,
       side: THREE.DoubleSide,
-      roughness: cfg.conifer ? 0.80 : 0.76,
+      roughness: cfg.conifer ? 0.78 : 0.72,
       metalness: 0.02,
     }));
-    leafMat.customProgramCacheKey = () => 'w3d_ghibli_tree_sphere_norm_v1_' + (cfg.conifer ? 'c' : 'b');
+    leafMat.customProgramCacheKey = () => 'w3d_ghibli_tree_sphere_norm_v3_' + (cfg.conifer ? 'c' : 'b');
     leafMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = treeUniforms.uTime;
       shader.uniforms.uWind = treeUniforms.uWind;
@@ -2251,7 +3629,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           '#include <defaultnormal_vertex>',
           /* glsl */ `
           #include <defaultnormal_vertex>
-          vec3 ghibliObjN = normalize(aSphericalNormal + vec3(position.x * 0.20, position.y * 0.20, 0.0));
+          vec3 ghibliObjN = normalize(aSphericalNormal + vec3(position.x * 0.18, position.y * 0.18, 0.0));
           vSphereNormalV = normalize(normalMatrix * ghibliObjN);
           transformedNormal = vSphereNormalV;
           `
@@ -2264,7 +3642,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           vLeafH = aLeafMeta.z;
           float tipW = smoothstep(0.08, 0.96, uv.y);
           float wStr = clamp(uWind, 0.0, 2.2);
-          float flAmp = aLeafMeta.y * (0.042 + wStr * 0.088);
+          float flAmp = aLeafMeta.y * (0.040 + wStr * 0.086);
           float ph = aLeafMeta.x;
           float w1 = sin(uTime * (1.75 + wStr * 1.15) + ph + position.x * 2.4);
           float w2 = cos(uTime * (2.85 + wStr * 1.45) + ph * 1.63 - position.y * 2.0);
@@ -2300,7 +3678,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           '#include <normal_fragment_maps>',
           /* glsl */ `
           #include <normal_fragment_maps>
-          // Spherical normal transfer across front & back faces (zero dark card-crossing seams!)
+          // Spherical outward normal transfer across front & back faces (zero dark card-crossing seams!)
           normal = normalize(vSphereNormalV);
           nonPerturbedNormal = normal;
           `
@@ -2309,37 +3687,35 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           '#include <emissivemap_fragment>',
           /* glsl */ `
           #include <emissivemap_fragment>
-          // Warm backlit translucent Subsurface Rim Wrap around sunlit Ghibli crown silhouette
+          // Warm backlit translucent Subsurface Rim Wrap around sunlit Ghibli micro-leaf silhouette
           vec3 sN = normalize(vSphereNormalV);
-          vec3 sV = normalize(vLeafViewPos);
+          vec3 sV = vLeafViewPos / max(1e-6, length(vLeafViewPos));
           float ndotv = clamp(abs(dot(sN, sV)), 0.0, 1.0);
-          float rim = pow(1.0 - ndotv, 2.35);
-          float crownSun = smoothstep(0.18, 0.94, vLeafH);
-          float tipMask = smoothstep(0.16, 0.95, vLeafUv.y);
+          float rim = pow(1.0 - ndotv, 2.30);
+          float crownSun = smoothstep(0.16, 0.94, vLeafH);
+          float tipMask = smoothstep(0.14, 0.95, vLeafUv.y);
           vec3 rimTint = mix(uRimColor, vec3(1.0, 0.80, 0.48), clamp(uDusk, 0.0, 1.0) * 0.62);
           rimTint = mix(rimTint, vec3(0.56, 0.78, 1.0), clamp(uNight, 0.0, 1.0) * 0.74);
-          float sssAmt = (rim * (0.28 + 0.56 * crownSun) + 0.065 * crownSun * tipMask) * uRimStrength;
+          float sssAmt = (rim * (0.28 + 0.56 * crownSun) + 0.070 * crownSun * tipMask) * uRimStrength;
           totalEmissiveRadiance += diffuseColor.rgb * rimTint * sssAmt;
           `
         );
     };
 
-    // Compute overall canopy center & vertical bounds for smooth spherical normal transfer & 3-tone ramp
-    let avgX = 0, avgY = 0, avgZ = 0;
-    let minY = Infinity, maxY = -Infinity;
-    for (let i = 0; i < cloudCenters.length; i++) {
-      const c = cloudCenters[i];
-      avgX += c.cx; avgY += c.cy; avgZ += c.cz;
-      minY = Math.min(minY, c.cy - c.ry);
-      maxY = Math.max(maxY, c.cy + c.ry);
-    }
-    const nClouds = Math.max(1, cloudCenters.length);
-    avgX /= nClouds; avgY /= nClouds; avgZ /= nClouds;
-    const spanY = Math.max(0.5, maxY - minY);
+    // Compose WebGL2 screen-space derivative grazing-angle edge fade on top of tree shader
+    injectGrazingFadeFoliageShader(leafMat, {
+      grazingFade: true,
+      edgeMin: 0.14,
+      edgeMax: 0.36,
+      doubleSideSphericalNormal: false,
+      sssStrength: 0,
+      cacheTag: 'tree_dome',
+    });
 
+    // Broadleaf: 175-230 outward-wrapped dome fronds on HW (~132 on SW); Conifer: proportional needle-spray domes
     const cardCount = swMode
-      ? (cfg.conifer ? 84 : 92)
-      : (cfg.conifer ? 136 : (126 + Math.floor(rng() * 28))); // 126..153 cards on hardware GPU!
+      ? (cfg.conifer ? 118 : (128 + Math.floor(rng() * 14)))
+      : (cfg.conifer ? (168 + Math.floor(rng() * 34)) : (176 + Math.floor(rng() * 50)));
 
     const leafInst = new THREE.InstancedMesh(cardGeo, leafMat, cardCount);
     leafInst.castShadow = true;
@@ -2355,65 +3731,116 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const tmpCol = new THREE.Color();
     const sunDir = new THREE.Vector3(0.32, 0.84, 0.44).normalize();
     const sn = new THREE.Vector3();
+    const zAxis = new THREE.Vector3(0, 0, 1);
+    const outDir = new THREE.Vector3();
+    const qAlign = new THREE.Quaternion();
+    const qRoll = new THREE.Quaternion();
+    const qJitter = new THREE.Quaternion();
+    const tmpEuler = new THREE.Euler();
 
-    const coreCount = cfg.conifer ? Math.floor(cardCount * 0.16) : Math.floor(cardCount * 0.22);
+    // 3-tier broadleaf layering around the 3D core: ~14% inner transition, ~60% lush outer dome shell, ~26% delicate crown-tip tufts
+    const coreCount = cfg.conifer ? Math.floor(cardCount * 0.14) : Math.floor(cardCount * 0.14);
+    const outerEnd = cfg.conifer ? cardCount : Math.floor(cardCount * 0.74);
     const goldenAngle = 2.399963229728653;
+
+    // Helper: enforce warm/cool sRGB perceived brightness floor/ceiling without shifting hue
+    const clampSrgbLuma = (col, minL, maxL) => {
+      const sr = Math.pow(Math.max(0, col.r), 1 / 2.2);
+      const sg = Math.pow(Math.max(0, col.g), 1 / 2.2);
+      const sb = Math.pow(Math.max(0, col.b), 1 / 2.2);
+      const lum = sr * 0.299 + sg * 0.587 + sb * 0.114;
+      if (lum > 1e-4 && (lum < minL || lum > maxL)) {
+        const target = Math.max(minL, Math.min(maxL, lum));
+        const ratio = target / lum;
+        col.setRGB(
+          Math.pow(Math.min(1, sr * ratio), 2.2),
+          Math.pow(Math.min(1, sg * ratio), 2.2),
+          Math.pow(Math.min(1, sb * ratio), 2.2)
+        );
+      }
+    };
 
     for (let i = 0; i < cardCount; i++) {
       const isCore = i < coreCount;
+      const isTip = !cfg.conifer && i >= outerEnd;
       const cl = cloudCenters[i % nClouds];
 
       let px, py, pz, cardW, cardH;
       if (cfg.conifer) {
-        const localAng = (cl.boughAngle || 0) + (rng() - 0.5) * 2.2;
-        const radFrac = isCore ? (0.15 + rng() * 0.35) : (0.35 + Math.pow(rng(), 0.72) * 0.72);
+        const localAng = (cl.boughAngle || 0) + (rng() - 0.5) * 2.1;
+        const radFrac = isCore ? (0.36 + rng() * 0.26) : (0.50 + Math.pow(rng(), 0.72) * 0.58);
         px = cl.cx + Math.cos(localAng) * cl.rx * radFrac;
         pz = cl.cz + Math.sin(localAng) * cl.rz * radFrac;
-        py = cl.cy + (rng() - 0.45) * cl.ry * (isCore ? 0.75 : 1.15);
+        py = cl.cy + (rng() - 0.42) * cl.ry * (isCore ? 0.70 : 1.08);
 
         const tierSc = 1.08 - (cl.tierFrac || 0) * 0.34;
-        cardW = (cfg.cypress ? 0.95 : 1.38) * tierSc * (0.82 + rng() * 0.38) * sc;
-        cardH = (cfg.cypress ? 1.18 : 1.05) * tierSc * (0.82 + rng() * 0.36) * sc;
+        cardW = (cfg.cypress ? 0.68 : 0.94) * tierSc * (0.84 + rng() * 0.34) * sc;
+        cardH = (cfg.cypress ? 0.80 : 0.74) * tierSc * (0.84 + rng() * 0.34) * sc;
 
-        // Radiating bough-tilted needle fan orientation
-        const yaw = localAng + (rng() - 0.5) * 0.85;
-        const pitch = cfg.cypress ? ((rng() - 0.5) * 0.42) : (0.26 + (rng() - 0.5) * 0.48);
         dummy.position.set(px, py, pz);
-        dummy.rotation.set(pitch, yaw, (rng() - 0.5) * 0.55);
+        // Orient convex pine dome outward & gently skyward along bough fan
+        outDir.set(
+          Math.cos(localAng) * (cfg.cypress ? 0.90 : 0.74),
+          cfg.cypress ? 0.36 : 0.62,
+          Math.sin(localAng) * (cfg.cypress ? 0.90 : 0.74)
+        ).normalize();
+        qAlign.setFromUnitVectors(zAxis, outDir);
+        qRoll.setFromAxisAngle(zAxis, (rng() - 0.5) * Math.PI * 1.4);
+        tmpEuler.set((rng() - 0.5) * 0.44, (rng() - 0.5) * 0.44, 0);
+        qJitter.setFromEuler(tmpEuler);
+        dummy.quaternion.copy(qAlign).multiply(qRoll).multiply(qJitter);
       } else {
-        // Fibonacci-jittered cloud shell sampling (or inner shadow core!)
+        // Organic Fibonacci-jittered tangential shell distribution wrapping the 3D organic inner core
         const frac = (i + 0.5) / cardCount;
         const phi = Math.acos(Math.max(-1, Math.min(1, 1 - 2 * frac)));
-        const theta = i * goldenAngle + rng() * 0.55;
-        const rShell = isCore ? (0.12 + rng() * 0.36) : (0.54 + Math.pow(rng(), 0.65) * 0.52);
+        const theta = i * goldenAngle + rng() * 0.58;
+        const rShell = isCore
+          ? (0.56 + rng() * 0.20)
+          : isTip
+            ? (0.76 + rng() * 0.24)
+            : (0.64 + Math.pow(rng(), 0.72) * 0.34);
 
         const ux = Math.sin(phi) * Math.cos(theta);
         const uy = Math.cos(phi);
         const uz = Math.sin(phi) * Math.sin(theta);
 
         px = cl.cx + ux * cl.rx * rShell;
-        py = cl.cy + uy * cl.ry * rShell;
+        py = cl.cy + (uy * cl.ry * rShell) + (isTip ? cl.ry * 0.08 : 0);
         pz = cl.cz + uz * cl.rz * rShell;
 
-        const baseSize = isCore ? (1.35 + rng() * 0.42) : (1.02 + rng() * 0.54);
-        cardW = baseSize * sc;
-        cardH = baseSize * (cfg.weeping ? 1.48 : (0.88 + rng() * 0.24)) * sc;
+        // Plush overlapping convex dome proportions veiling the 3D organic core cleanly
+        const baseSize = isCore
+          ? (0.76 + rng() * 0.24)
+          : isTip
+            ? (0.48 + rng() * 0.22)
+            : (0.68 + rng() * 0.28);
+        cardW = baseSize * (0.94 + rng() * 0.14) * sc;
+        cardH = baseSize * (cfg.weeping ? (1.26 + rng() * 0.20) : (0.92 + rng() * 0.18)) * sc;
 
         dummy.position.set(px, py, pz);
-        // Varied painterly orientation facing outward & upward so canopy looks plush from every angle
-        const outYaw = Math.atan2(px - avgX, pz - avgZ) + (rng() - 0.5) * 1.45;
-        const pitch = cfg.weeping ? ((rng() - 0.5) * 0.22) : ((rng() - 0.5) * 0.78);
-        dummy.rotation.set(pitch, outYaw, (rng() - 0.5) * 0.75);
+        // Tangential outward dome orientation hugging the cloud surface (eliminates perpendicular paper blades!)
+        outDir.set(
+          ux * 0.74 + (px - avgX) * 0.14,
+          (cfg.weeping ? uy * 0.35 : uy * 0.72) + 0.18,
+          uz * 0.74 + (pz - avgZ) * 0.14
+        );
+        if (outDir.lengthSq() < 1e-6) outDir.set(0, 1, 0);
+        else outDir.normalize();
+        qAlign.setFromUnitVectors(zAxis, outDir);
+        qRoll.setFromAxisAngle(zAxis, rng() * Math.PI * 2);
+        tmpEuler.set((rng() - 0.5) * 0.42, (rng() - 0.5) * 0.42, 0);
+        qJitter.setFromEuler(tmpEuler);
+        dummy.quaternion.copy(qAlign).multiply(qRoll).multiply(qJitter);
       }
 
-      dummy.scale.set(cardW, cardH, 1);
+      dummy.scale.set(cardW, cardH, cardW * 0.92);
       dummy.updateMatrix();
       leafInst.setMatrixAt(i, dummy.matrix);
 
       // Compute transferred outward spherical normal (blending sub-cloud dome + overall canopy dome)
       const dxC = px - cl.cx, dyC = py - cl.cy, dzC = pz - cl.cz;
       const dxT = px - avgX, dyT = py - avgY, dzT = pz - avgZ;
-      sn.set(dxC * 0.65 + dxT * 0.35, dyC * 0.65 + dyT * 0.35 + 0.28 * sc, dzC * 0.65 + dzT * 0.35);
+      sn.set(dxC * 0.62 + dxT * 0.38, dyC * 0.62 + dyT * 0.38 + 0.30 * sc, dzC * 0.62 + dzT * 0.38);
       if (sn.lengthSq() < 1e-8) sn.set(0, 1, 0);
       else sn.normalize();
       sphNormArr[i * 3] = sn.x;
@@ -2422,13 +3849,17 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
       const hFrac = Math.max(0, Math.min(1, (py - minY) / spanY));
       const sunDot = Math.max(0, Math.min(1, sn.dot(sunDir) * 0.5 + 0.5));
-      const shadeT = Math.max(0, Math.min(1, hFrac * 0.58 + sunDot * 0.42));
+      const rawShade = hFrac * 0.56 + sunDot * 0.44 + (isTip ? 0.08 : 0);
+      const shadeT = Math.max(0, Math.min(1, rawShade));
 
-      // 3-Tone Ghibli color gradient via setColorAt (warm sunlit top -> saturated mid -> cool shaded belly)
+      // Natural Ghibli volume gradient via setColorAt (warm sunlit crown top -> vibrant mid -> cool airy belly)
       if (isCore) {
-        tmpCol.copy(colLow).multiplyScalar(0.68 + rng() * 0.14);
+        // Gentle cool shaded transition strictly clamped inside [0.60, 0.72] sRGB brightness — zero dark holes!
+        tmpCol.copy(colLow).lerp(colMid, Math.min(0.32, shadeT * 0.38));
+        tmpCol.offsetHSL((rng() - 0.5) * 0.018, (rng() - 0.5) * 0.04, 0);
+        const targetCoreLum = 0.60 + (hFrac * 0.55 + rng() * 0.45) * 0.12;
+        clampSrgbLuma(tmpCol, targetCoreLum, targetCoreLum);
       } else if (cfg.snowTop) {
-        // Snow-frosted pine: crisp alpine snow highlight on upward/top facets, deep pine-teal shadows beneath
         if (shadeT > 0.62 && sn.y > 0.18) {
           const snowAmt = Math.min(1, (shadeT - 0.56) * 2.1 + (sn.y - 0.15) * 0.45);
           tmpCol.copy(colMid).lerp(snowCol, Math.max(0, Math.min(0.95, snowAmt)));
@@ -2437,18 +3868,22 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         } else {
           tmpCol.copy(colMid).lerp(colTop, (shadeT - 0.42) / 0.58 * 0.55);
         }
-      } else if (shadeT < 0.46) {
-        tmpCol.copy(colLow).lerp(colMid, shadeT / 0.46);
+        tmpCol.offsetHSL((rng() - 0.5) * 0.018, (rng() - 0.5) * 0.05, (rng() - 0.5) * 0.03);
+        clampSrgbLuma(tmpCol, 0.62, 0.99);
       } else {
-        tmpCol.copy(colMid).lerp(colTop, (shadeT - 0.46) / 0.54);
+        if (shadeT < 0.46) {
+          tmpCol.copy(colLow).lerp(colMid, shadeT / 0.46);
+        } else {
+          tmpCol.copy(colMid).lerp(colTop, (shadeT - 0.46) / 0.54);
+        }
+        tmpCol.offsetHSL((rng() - 0.5) * 0.020, (rng() - 0.5) * 0.05, (rng() - 0.5) * 0.035);
+        clampSrgbLuma(tmpCol, 0.62, 0.99);
       }
-      // Subtle painterly brushstroke hue/lightness modulation
-      tmpCol.offsetHSL((rng() - 0.5) * 0.022, (rng() - 0.5) * 0.06, (rng() - 0.5) * 0.05);
       leafInst.setColorAt(i, tmpCol);
 
       leafMetaArr[i * 3] = rng() * Math.PI * 2;
-      leafMetaArr[i * 3 + 1] = isCore ? 0.35 : (0.72 + rng() * 0.58) * Math.min(1.5, sc);
-      leafMetaArr[i * 3 + 2] = isCore ? hFrac * 0.35 : shadeT;
+      leafMetaArr[i * 3 + 1] = isCore ? 0.34 : (isTip ? (0.92 + rng() * 0.54) : (0.68 + rng() * 0.48)) * Math.min(1.5, sc);
+      leafMetaArr[i * 3 + 2] = isCore ? Math.max(0.22, hFrac * 0.45) : shadeT;
     }
 
     cardGeo.setAttribute('aSphericalNormal', new THREE.InstancedBufferAttribute(sphNormArr, 3));
@@ -2477,10 +3912,11 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
 
   /**
-   * Cinema High-Density Gerstner-Wind Luminous Wildflower & Grass Sea
-   * Single-DrawCall InstancedMesh (up to 3,200 lush clusters on hardware GPU, lightweight cap on software),
-   * natural organic botanical drift clustering, tri-color glowing wildflower stamens (gold / ice-blue / snow-white),
-   * and multi-frequency Gerstner wind-wave undulation + twilight/moonlight stamen micro-glow via onBeforeCompile.
+   * Cinema High-Density Gerstner-Wind Luminous 3D Wildflower & Grass Sea
+   * Dual opaque InstancedMesh (true 3-segment curved tapered 3D grass blade tufts + 3D cupped 5-petal
+   * wildflower blossoms & glowing stamens, zero flat crossed paper cards, zero black roots!),
+   * natural organic botanical drift clustering, and synchronized multi-frequency Gerstner wind-wave
+   * undulation + twilight/moonlight blossom micro-glow via onBeforeCompile.
    */
   function createWildflowerMeadow(tracker, {
     minX = -18, maxX = 18, minZ = -6, maxZ = 4,
@@ -2494,72 +3930,37 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   } = {}) {
     const g = new THREE.Group();
     const swMode = resolveIsSoftware(isSoftware);
-    const grassHex = '#' + new THREE.Color(grassColor).getHexString();
     const safeFlowerPalette = Array.isArray(flowerColors) && flowerColors.length
       ? flowerColors
       : [0xfef08a, 0x93c5fd, 0xffffff];
-    const texPair = getWildflowerMeadowTexPair(grassHex, safeFlowerPalette);
-    const tuftTex = texPair.albedo || (typeof worldTex.wildflowerTuft === 'function'
-      ? worldTex.wildflowerTuft('#' + new THREE.Color(safeFlowerPalette[0] || 0xfef08a).getHexString(), grassHex)
-      : null);
-    const glowMaskTex = texPair.glowMask || null;
 
-    // 2-segment vertically subdivided star-crossed tuft cards (3 planes hardware / 2 planes software)
-    // Roots anchored at y=0, sky-splayed normals eliminate harsh X-card lighting seams!
-    const bladeH = 0.64;
-    const planeAngles = swMode ? [0, Math.PI * 0.48] : [0, Math.PI / 3, (Math.PI * 2) / 3];
-    const subPlanes = planeAngles.map((ang, idx) => {
-      const q = new THREE.PlaneGeometry(0.76, bladeH, 1, 2);
-      q.translate(0, bladeH * 0.5, 0);
-      if (idx > 0) q.rotateX((idx % 2 === 0 ? 1 : -1) * 0.08);
-      q.rotateY(ang);
-      return q;
-    });
+    // 1. True 3-segment curved tapered 3D grass blade bundle (opaque, zero flat X-card artifacts, zero black roots!)
+    const tuftGeo = tracker.geo(build3DGrassBladeBundleGeo({
+      bladeCount: swMode ? 7 : 10,
+      radius: 0.27,
+      minH: 0.28,
+      maxH: 0.62,
+      baseWidth: 0.048,
+      archMin: 0.22,
+      archMax: 0.54,
+      grassColor,
+      seed,
+    }));
 
-    const singlePosLen = subPlanes[0].attributes.position.array.length;
-    const singleUvLen = subPlanes[0].attributes.uv.array.length;
-    const singleIdxLen = subPlanes[0].index.array.length;
-    const singleVertCount = subPlanes[0].attributes.position.count;
-    const planeCount = subPlanes.length;
+    // 2. Delicate 3D arched wildflower stems + 3D cupped 5-petal blossoms & raised glowing stamens
+    const flowerGeo = tracker.geo(build3DWildflowerClusterGeo({
+      flowerCount: swMode ? 2 : 3,
+      radius: 0.22,
+      minH: 0.38,
+      maxH: 0.66,
+      petalR: 0.056,
+      seed: seed + 37,
+    }));
 
-    const mergedPos = new Float32Array(singlePosLen * planeCount);
-    const mergedNorm = new Float32Array(singlePosLen * planeCount);
-    const mergedUv = new Float32Array(singleUvLen * planeCount);
-    const mergedIdx = new Uint16Array(singleIdxLen * planeCount);
-
-    for (let p = 0; p < planeCount; p++) {
-      const sp = subPlanes[p];
-      const posArr = sp.attributes.position.array;
-      const uvArr = sp.attributes.uv.array;
-      const idxArr = sp.index.array;
-      mergedPos.set(posArr, p * singlePosLen);
-      mergedUv.set(uvArr, p * singleUvLen);
-      // Upward painterly dome normals so crossed planes receive soft cohesive sunlight & moonlight
-      for (let v = 0; v < singleVertCount; v++) {
-        const vi = p * singlePosLen + v * 3;
-        const vx = posArr[v * 3];
-        const vy = posArr[v * 3 + 1];
-        const vz = posArr[v * 3 + 2];
-        const nx = vx * 0.32;
-        const ny = 0.92 + (vy / bladeH) * 0.25;
-        const nz = vz * 0.32;
-        const inv = 1.0 / Math.hypot(nx, ny, nz);
-        mergedNorm[vi] = nx * inv;
-        mergedNorm[vi + 1] = ny * inv;
-        mergedNorm[vi + 2] = nz * inv;
-      }
-      const vOff = p * singleVertCount;
-      for (let i = 0; i < singleIdxLen; i++) {
-        mergedIdx[p * singleIdxLen + i] = idxArr[i] + vOff;
-      }
-      sp.dispose();
-    }
-
-    const tuftGeo = tracker.geo(new THREE.BufferGeometry());
-    tuftGeo.setAttribute('position', new THREE.BufferAttribute(mergedPos, 3));
-    tuftGeo.setAttribute('normal', new THREE.BufferAttribute(mergedNorm, 3));
-    tuftGeo.setAttribute('uv', new THREE.BufferAttribute(mergedUv, 2));
-    tuftGeo.setIndex(new THREE.BufferAttribute(mergedIdx, 1));
+    const stemBaseCol = new THREE.Color(grassColor);
+    const stemHsl = { h: 0.33, s: 0.4, l: 0.35 };
+    stemBaseCol.getHSL(stemHsl);
+    if (stemHsl.l < 0.26) stemBaseCol.setHSL(stemHsl.h, Math.min(0.65, stemHsl.s), 0.28);
 
     const meadowUniforms = {
       uTime: { value: 0 },
@@ -2568,30 +3969,74 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       uNight: { value: 0.0 },
       uSun: { value: 1.0 },
       uGlowStrength: { value: Math.max(0, Number(glowStrength) || 1.0) },
-      uFlowerGlowMap: { value: glowMaskTex },
+      uStemColor: { value: stemBaseCol },
     };
 
+    const gerstnerVertBegin = /* glsl */ `
+      #include <begin_vertex>
+      vMeadowUv = uv;
+      vFlowerMeta = aFlowerMeta;
+      float bladeH = clamp(position.y / 0.64, 0.0, 1.0);
+      vBladeH = bladeH;
+
+      vec3 instOrigin = vec3(0.0);
+      #ifdef USE_INSTANCING
+        instOrigin = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      #else
+        instOrigin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      #endif
+      vWorldXZ = instOrigin.xz;
+
+      // Multi-frequency Gerstner traveling wind waves synchronized across 3D grass blades & wildflowers
+      float wStr = clamp(uWind, 0.0, 2.2);
+      float windAmp = 0.065 + wStr * 0.155;
+      float bend = bladeH * bladeH;
+
+      vec2 d1 = vec2(0.9205, 0.3907);
+      float p1 = dot(instOrigin.xz, d1) * 0.34 - uTime * (1.55 + wStr * 1.15);
+      float g1x = cos(p1) * d1.x * 0.56;
+      float g1z = cos(p1) * d1.y * 0.56;
+      float g1y = sin(p1) * 0.14;
+
+      vec2 d2 = vec2(0.5525, -0.8335);
+      float p2 = dot(instOrigin.xz, d2) * 0.68 - uTime * (2.35 + wStr * 1.45) + aFlowerMeta.x * 0.35;
+      float g2x = cos(p2) * d2.x * 0.28;
+      float g2z = cos(p2) * d2.y * 0.28;
+      float g2y = sin(p2) * 0.09;
+
+      float p3 = dot(instOrigin.xz, vec2(-0.71, 0.70)) * 1.48 - uTime * (3.85 + wStr * 1.75) + aFlowerMeta.x;
+      float g3x = sin(p3) * 0.16;
+      float g3z = cos(p3 * 1.13) * 0.14;
+
+      vec2 worldDisp = vec2(g1x + g2x + g3x + 0.20 * wStr, g1z + g2z + g3z) * windAmp * bend;
+      #ifdef USE_INSTANCING
+        vec3 colX = vec3(instanceMatrix[0][0], instanceMatrix[0][1], instanceMatrix[0][2]);
+        vec3 colZ = vec3(instanceMatrix[2][0], instanceMatrix[2][1], instanceMatrix[2][2]);
+        float sxInv = 1.0 / max(0.01, dot(colX, colX));
+        float szInv = 1.0 / max(0.01, dot(colZ, colZ));
+        transformed.x += (colX.x * worldDisp.x + colX.z * worldDisp.y) * sxInv;
+        transformed.z += (colZ.x * worldDisp.x + colZ.z * worldDisp.y) * szInv;
+      #else
+        transformed.x += worldDisp.x;
+        transformed.z += worldDisp.y;
+      #endif
+      transformed.y += ((g1y + g2y) * windAmp * 0.34 - dot(worldDisp, worldDisp) * 0.42) * bend;
+    `;
+
     const tuftMat = tracker.mat(new THREE.MeshStandardMaterial({
-      map: tuftTex,
       color: 0xffffff,
-      transparent: true,
-      alphaTest: 0.30,
+      vertexColors: true,
       side: THREE.DoubleSide,
-      roughness: 0.84,
+      roughness: 0.78,
       metalness: 0.0,
     }));
-    if (glowMaskTex) {
-      tuftMat.defines = Object.assign({}, tuftMat.defines, { HAS_FLOWER_GLOW_MAP: 1 });
-    }
-    tuftMat.customProgramCacheKey = () => 'w3d_wildflower_meadow_cinema_v2_' + (glowMaskTex ? 'g1' : 'g0');
+    tuftMat.customProgramCacheKey = () => 'w3d_meadow_3d_grass_v3';
     tuftMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = meadowUniforms.uTime;
       shader.uniforms.uWind = meadowUniforms.uWind;
       shader.uniforms.uDusk = meadowUniforms.uDusk;
       shader.uniforms.uNight = meadowUniforms.uNight;
       shader.uniforms.uSun = meadowUniforms.uSun;
-      shader.uniforms.uGlowStrength = meadowUniforms.uGlowStrength;
-      if (glowMaskTex) shader.uniforms.uFlowerGlowMap = meadowUniforms.uFlowerGlowMap;
 
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -2607,59 +4052,91 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           varying vec2 vWorldXZ;
           `
         )
+        .replace('#include <begin_vertex>', gerstnerVertBegin);
+
+      shader.fragmentShader = shader.fragmentShader
         .replace(
-          '#include <begin_vertex>',
+          '#include <common>',
           /* glsl */ `
-          #include <begin_vertex>
-          vMeadowUv = uv;
-          vFlowerMeta = aFlowerMeta;
-          float bladeH = clamp(position.y / 0.64, 0.0, 1.0);
-          vBladeH = bladeH;
-
-          vec3 instOrigin = vec3(0.0);
-          #ifdef USE_INSTANCING
-            instOrigin = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-          #else
-            instOrigin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          #include <common>
+          uniform float uTime;
+          uniform float uDusk;
+          uniform float uNight;
+          uniform float uSun;
+          varying vec2 vMeadowUv;
+          varying float vBladeH;
+          varying vec2 vFlowerMeta;
+          varying vec2 vWorldXZ;
+          `
+        )
+        .replace(
+          '#include <color_fragment>',
+          /* glsl */ `
+          #include <color_fragment>
+          // Rolling sunlit Gerstner wave crest shimmer across 3D curved grass sea (soft lush AO baked in vertex colors)
+          float waveSheen = 0.93 + 0.14 * sin(vWorldXZ.x * 0.34 + vWorldXZ.y * 0.15 - uTime * 1.65);
+          diffuseColor.rgb *= mix(1.0, waveSheen, vBladeH);
+          `
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          /* glsl */ `
+          #include <normal_fragment_maps>
+          #if defined( DOUBLE_SIDED ) && ! defined( FLAT_SHADED )
+            // Keep sky-blended dome normal un-flipped on both faces of curved 3D blades
+            normal = normalize(vNormal);
+            nonPerturbedNormal = normal;
           #endif
-          vWorldXZ = instOrigin.xz;
-
-          // Multi-frequency Gerstner traveling wind waves across cliffside & forest meadow
-          float wStr = clamp(uWind, 0.0, 2.2);
-          float windAmp = 0.065 + wStr * 0.155;
-          float bend = bladeH * bladeH; // Roots locked at y=0, supple arc toward flower tips
-
-          vec2 d1 = vec2(0.9205, 0.3907);
-          float p1 = dot(instOrigin.xz, d1) * 0.34 - uTime * (1.55 + wStr * 1.15);
-          float g1x = cos(p1) * d1.x * 0.56;
-          float g1z = cos(p1) * d1.y * 0.56;
-          float g1y = sin(p1) * 0.14;
-
-          vec2 d2 = vec2(0.5525, -0.8335);
-          float p2 = dot(instOrigin.xz, d2) * 0.68 - uTime * (2.35 + wStr * 1.45) + aFlowerMeta.x * 0.35;
-          float g2x = cos(p2) * d2.x * 0.28;
-          float g2z = cos(p2) * d2.y * 0.28;
-          float g2y = sin(p2) * 0.09;
-
-          float p3 = dot(instOrigin.xz, vec2(-0.71, 0.70)) * 1.48 - uTime * (3.85 + wStr * 1.75) + aFlowerMeta.x;
-          float g3x = sin(p3) * 0.16;
-          float g3z = cos(p3 * 1.13) * 0.14;
-
-          vec2 worldDisp = vec2(g1x + g2x + g3x + 0.20 * wStr, g1z + g2z + g3z) * windAmp * bend;
-          #ifdef USE_INSTANCING
-            vec3 colX = vec3(instanceMatrix[0][0], instanceMatrix[0][1], instanceMatrix[0][2]);
-            vec3 colZ = vec3(instanceMatrix[2][0], instanceMatrix[2][1], instanceMatrix[2][2]);
-            float sxInv = 1.0 / max(0.01, dot(colX, colX));
-            float szInv = 1.0 / max(0.01, dot(colZ, colZ));
-            transformed.x += (colX.x * worldDisp.x + colX.z * worldDisp.y) * sxInv;
-            transformed.z += (colZ.x * worldDisp.x + colZ.z * worldDisp.y) * szInv;
-          #else
-            transformed.x += worldDisp.x;
-            transformed.z += worldDisp.y;
-          #endif
-          transformed.y += ((g1y + g2y) * windAmp * 0.34 - dot(worldDisp, worldDisp) * 0.42) * bend;
+          `
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          /* glsl */ `
+          #include <emissivemap_fragment>
+          // Delicate sunlit backlit translucency on arched grass tips
+          vec3 gView = vViewPosition / max(1e-6, length(vViewPosition));
+          float gRim = pow(1.0 - clamp(abs(dot(normalize(normal), gView)), 0.0, 1.0), 2.1);
+          float gTip = smoothstep(0.28, 0.96, vBladeH);
+          vec3 gSunTint = mix(vec3(0.95, 1.04, 0.78), vec3(1.0, 0.82, 0.56), clamp(uDusk, 0.0, 1.0) * 0.65);
+          gSunTint = mix(gSunTint, vec3(0.58, 0.80, 1.0), clamp(uNight, 0.0, 1.0) * 0.72);
+          float gSss = (gRim * 0.24 + 0.06 * clamp(uSun, 0.0, 1.0)) * gTip;
+          totalEmissiveRadiance += diffuseColor.rgb * gSunTint * gSss;
           `
         );
+    };
+
+    const flowerMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      roughness: 0.64,
+      metalness: 0.0,
+    }));
+    flowerMat.customProgramCacheKey = () => 'w3d_meadow_3d_wildflower_v3';
+    flowerMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = meadowUniforms.uTime;
+      shader.uniforms.uWind = meadowUniforms.uWind;
+      shader.uniforms.uDusk = meadowUniforms.uDusk;
+      shader.uniforms.uNight = meadowUniforms.uNight;
+      shader.uniforms.uSun = meadowUniforms.uSun;
+      shader.uniforms.uGlowStrength = meadowUniforms.uGlowStrength;
+      shader.uniforms.uStemColor = meadowUniforms.uStemColor;
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          /* glsl */ `
+          #include <common>
+          attribute vec2 aFlowerMeta;
+          uniform float uTime;
+          uniform float uWind;
+          varying vec2 vMeadowUv;
+          varying float vBladeH;
+          varying vec2 vFlowerMeta;
+          varying vec2 vWorldXZ;
+          `
+        )
+        .replace('#include <begin_vertex>', gerstnerVertBegin);
 
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -2671,9 +4148,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           uniform float uNight;
           uniform float uSun;
           uniform float uGlowStrength;
-          #ifdef HAS_FLOWER_GLOW_MAP
-            uniform sampler2D uFlowerGlowMap;
-          #endif
+          uniform vec3 uStemColor;
           varying vec2 vMeadowUv;
           varying float vBladeH;
           varying vec2 vFlowerMeta;
@@ -2684,47 +4159,61 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           '#include <color_fragment>',
           /* glsl */ `
           #include <color_fragment>
-          // Grounded root AO + rolling sunlit wave crest shimmer across grass canopy
-          float rootAO = mix(0.62, 1.07, smoothstep(0.0, 0.56, vBladeH));
-          float waveSheen = 0.94 + 0.12 * sin(vWorldXZ.x * 0.34 + vWorldXZ.y * 0.15 - uTime * 1.65);
-          diffuseColor.rgb *= rootAO * mix(1.0, waveSheen, vBladeH);
+          // Keep slender 3D stems natural grass-green while cupped petals & stamens shine with pure blossom hue
+          float isPetal = step(0.30, vMeadowUv.y);
+          float isStamen = smoothstep(0.86, 0.98, vMeadowUv.y);
+          vec3 stemRgb = uStemColor * mix(0.76, 1.08, vBladeH);
+          vec3 blossomRgb = mix(diffuseColor.rgb, vec3(1.0, 0.96, 0.74), isStamen * 0.72);
+          diffuseColor.rgb = mix(stemRgb, blossomRgb, isPetal);
+          `
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          /* glsl */ `
+          #include <normal_fragment_maps>
+          #if defined( DOUBLE_SIDED ) && ! defined( FLAT_SHADED )
+            normal = normalize(vNormal);
+            nonPerturbedNormal = normal;
+          #endif
           `
         )
         .replace(
           '#include <emissivemap_fragment>',
           /* glsl */ `
           #include <emissivemap_fragment>
-          // Delicate dreamy twilight & moonlight micro-glow strictly on wildflower blossoms & stamens
+          // Delicate dreamy twilight & moonlight micro-glow strictly on 3D wildflower petals & glowing stamens
+          float petalMask = smoothstep(0.38, 0.82, vMeadowUv.y);
+          float stamenBoost = 1.0 + smoothstep(0.86, 0.98, vMeadowUv.y) * 0.75;
           float twilightMask = clamp(uDusk * 0.74 + uNight * 1.08, 0.0, 1.18);
-          float dayPetalLift = 0.06 * clamp(uSun, 0.0, 1.0);
+          float dayPetalLift = 0.08 * clamp(uSun, 0.0, 1.0);
           float breathe = 0.76 + 0.24 * sin(uTime * 1.55 + vFlowerMeta.x * 2.3 + vWorldXZ.x * 0.28 - vWorldXZ.y * 0.22);
-          #ifdef HAS_FLOWER_GLOW_MAP
-            vec3 flowerGlowSample = texture2D(uFlowerGlowMap, vMeadowUv).rgb;
-            vec3 duskTint = vec3(1.16, 0.95, 0.76);
-            vec3 nightTint = vec3(0.92, 1.05, 1.26);
-            vec3 moodTint = mix(vec3(1.0), duskTint, clamp(uDusk, 0.0, 1.0));
-            moodTint = mix(moodTint, nightTint, clamp(uNight * (1.0 - uDusk * 0.45), 0.0, 1.0));
-            float glowAmt = (dayPetalLift + twilightMask * 0.78) * breathe * vFlowerMeta.y * uGlowStrength;
-            totalEmissiveRadiance += flowerGlowSample * moodTint * glowAmt;
-          #else
-            float tipGlow = smoothstep(0.54, 0.94, vBladeH) * twilightMask * 0.22 * breathe * vFlowerMeta.y * uGlowStrength;
-            totalEmissiveRadiance += diffuseColor.rgb * tipGlow;
-          #endif
+          vec3 duskTint = vec3(1.16, 0.95, 0.76);
+          vec3 nightTint = vec3(0.92, 1.05, 1.26);
+          vec3 moodTint = mix(vec3(1.0), duskTint, clamp(uDusk, 0.0, 1.0));
+          moodTint = mix(moodTint, nightTint, clamp(uNight * (1.0 - uDusk * 0.45), 0.0, 1.0));
+          float glowAmt = (dayPetalLift + twilightMask * 0.72) * breathe * vFlowerMeta.y * uGlowStrength * petalMask * stamenBoost;
+          totalEmissiveRadiance += diffuseColor.rgb * moodTint * glowAmt;
           `
         );
     };
 
-    // Hardware boosts density 1.6x up to 3,200 clusters (single DrawCall); software guards lightweight budget
+    // Opaque 3D curved grass tufts: lean SwiftShader budget (~360 tufts), lush GPU density (up to 2,000 tufts)
     const reqCount = Math.max(1, Math.round(Number(count) || 420));
     const instCount = swMode
-      ? Math.min(reqCount, 480)
-      : Math.min(3200, Math.round(reqCount * 1.6));
+      ? Math.min(reqCount, 360)
+      : Math.min(2000, Math.round(reqCount * 1.35));
+    const maxFlowers = Math.max(1, Math.ceil(instCount * 0.46));
 
     const mesh = new THREE.InstancedMesh(tuftGeo, tuftMat, instCount);
     mesh.receiveShadow = true;
     mesh.castShadow = false;
 
-    const flowerMetaArr = new Float32Array(instCount * 2);
+    const flowerMesh = new THREE.InstancedMesh(flowerGeo, flowerMat, maxFlowers);
+    flowerMesh.receiveShadow = true;
+    flowerMesh.castShadow = false;
+
+    const grassMetaArr = new Float32Array(instCount * 2);
+    const flowerMetaArr = new Float32Array(maxFlowers * 2);
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
     const tintTarget = new THREE.Color();
@@ -2751,12 +4240,12 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     }
 
     let placed = 0;
+    let placedFlowers = 0;
     const maxAttempts = instCount * 6;
     for (let i = 0; i < maxAttempts && placed < instCount; i++) {
       let x, z, patch = null;
       if (rnd() < 0.68) {
         patch = patches[Math.floor(rnd() * patches.length)];
-        // Soft natural cluster distribution (denser near drift heart, feathering outward)
         const ang = rnd() * Math.PI * 2;
         const rad = Math.pow(rnd(), 0.72);
         x = patch.cx + Math.cos(ang) * patch.rx * rad;
@@ -2768,37 +4257,61 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       }
       if (excludePath && excludePath(x, z)) continue;
 
+      const rotY = rnd() * Math.PI * 2;
+      const tiltZ = (rnd() - 0.5) * 0.06;
+      const baseSc = (0.72 + rnd() * 0.60) * (patch ? patch.tallBias : 0.96);
+      const sx = baseSc * (0.90 + rnd() * 0.24);
+      const sy = baseSc * (0.78 + rnd() * 0.44);
+      const sz = baseSc * (0.90 + rnd() * 0.24);
       dummy.position.set(x, 0, z);
-      dummy.rotation.set(0, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.06);
-      const baseSc = (0.68 + rnd() * 0.66) * (patch ? patch.tallBias : 0.96);
-      dummy.scale.set(baseSc * (0.9 + rnd() * 0.26), baseSc * (0.76 + rnd() * 0.48), baseSc * (0.9 + rnd() * 0.26));
+      dummy.rotation.set(0, rotY, tiltZ);
+      dummy.scale.set(sx, sy, sz);
       dummy.updateMatrix();
       mesh.setMatrixAt(placed, dummy.matrix);
 
-      // Gentle harmonious per-cluster modulation (keeps emerald blades natural while varying floral drift warmth)
-      if (patch && rnd() > 0.38) {
-        tintTarget.setHex(patch.colorHex);
-        col.copy(whiteCol).lerp(tintTarget, 0.24 + rnd() * 0.14);
-      } else if (rnd() > 0.52) {
-        tintTarget.setHex(safeFlowerPalette[Math.floor(rnd() * safeFlowerPalette.length)]);
-        col.copy(whiteCol).lerp(tintTarget, 0.20);
-      } else {
-        col.setHex(0xedf7e8).offsetHSL((rnd() - 0.5) * 0.025, 0, (rnd() - 0.5) * 0.09);
-      }
+      // Gentle per-tuft sunlight/freshness modulation on 3D grass blades
+      col.setHex(0xffffff).offsetHSL((rnd() - 0.5) * 0.024, (rnd() - 0.5) * 0.06, (rnd() - 0.5) * 0.08);
       mesh.setColorAt(placed, col);
 
-      flowerMetaArr[placed * 2] = rnd() * Math.PI * 2;
-      flowerMetaArr[placed * 2 + 1] = patch
+      const phase = rnd() * Math.PI * 2;
+      const bloomPower = patch
         ? Math.min(1.35, patch.bloomBias * (0.78 + rnd() * 0.48))
         : (0.42 + rnd() * 0.62);
+      grassMetaArr[placed * 2] = phase;
+      grassMetaArr[placed * 2 + 1] = bloomPower;
+
+      // Place synchronized 3D cupped wildflower blossom clusters concentrated in flower-drift patches
+      const flowerChance = patch ? 0.52 : 0.24;
+      if (placedFlowers < maxFlowers && rnd() < flowerChance) {
+        flowerMesh.setMatrixAt(placedFlowers, dummy.matrix);
+        const fHex = (patch && rnd() > 0.25)
+          ? patch.colorHex
+          : safeFlowerPalette[Math.floor(rnd() * safeFlowerPalette.length)];
+        tintTarget.setHex(fHex);
+        // Keep blossom petals bright & luminous (gentle lift toward crisp white for readability)
+        col.copy(tintTarget).lerp(whiteCol, 0.14 + rnd() * 0.12);
+        flowerMesh.setColorAt(placedFlowers, col);
+        flowerMetaArr[placedFlowers * 2] = phase;
+        flowerMetaArr[placedFlowers * 2 + 1] = bloomPower;
+        placedFlowers++;
+      }
+
       placed++;
     }
 
-    tuftGeo.setAttribute('aFlowerMeta', new THREE.InstancedBufferAttribute(flowerMetaArr, 2));
+    tuftGeo.setAttribute('aFlowerMeta', new THREE.InstancedBufferAttribute(grassMetaArr, 2));
     mesh.count = placed;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     g.add(mesh);
+
+    if (placedFlowers > 0) {
+      flowerGeo.setAttribute('aFlowerMeta', new THREE.InstancedBufferAttribute(flowerMetaArr, 2));
+      flowerMesh.count = placedFlowers;
+      flowerMesh.instanceMatrix.needsUpdate = true;
+      if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
+      g.add(flowerMesh);
+    }
 
     function updateMeadow(elapsed = 0, env = null) {
       const w = resolveTimeWeights(env);
@@ -2829,8 +4342,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   function createWaterPlane(tracker, {
     width = 30,
     depth = 16,
-    deepColor = 0x0f2d52,
-    shallowColor = 0x2563eb,
+    deepColor = 0x102d63,
+    shallowColor = 0x265dc2,
     moonPath = true,
   } = {}) {
     const geo = tracker.geo(new THREE.PlaneGeometry(width, depth, 48, 24));
@@ -2845,6 +4358,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         uReflectColor: { value: new THREE.Color(0xfff4df) },
         uSkyTint: { value: new THREE.Color(0x82a6d9) },
         uWarmGlowColor: { value: new THREE.Color(0xffb45c) },
+        uRippleColor: { value: new THREE.Color(0xdcf0ff) },
         uSun: { value: 1.0 },
         uDusk: { value: 0.0 },
         uNight: { value: 0.0 },
@@ -2864,10 +4378,10 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           vUv = uv;
           vec3 p = position;
           vLocalXZ = p.xz;
-          float amp = clamp(min(uSize.x, uSize.y) / 10.0, 0.25, 1.0);
-          float w1 = sin(p.x * 0.85 + p.z * 0.35 + uTime * 1.75) * 0.048;
-          float w2 = cos(p.z * 1.25 - p.x * 0.42 - uTime * 1.35) * 0.036;
-          float w3 = sin((p.x - p.z) * 1.9 + uTime * 2.3) * 0.016;
+          float amp = clamp(min(uSize.x, uSize.y) / 24.0, 0.22, 0.50);
+          float w1 = sin(p.x * 0.85 + p.z * 0.35 + uTime * 1.75) * 0.024;
+          float w2 = cos(p.z * 1.25 - p.x * 0.42 - uTime * 1.35) * 0.018;
+          float w3 = sin((p.x - p.z) * 1.9 + uTime * 2.3) * 0.008;
           float w = (w1 + w2 + w3) * amp;
           p.y += w;
           vWave = w;
@@ -2884,6 +4398,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         uniform vec3 uReflectColor;
         uniform vec3 uSkyTint;
         uniform vec3 uWarmGlowColor;
+        uniform vec3 uRippleColor;
         uniform float uSun;
         uniform float uDusk;
         uniform float uNight;
@@ -2917,86 +4432,107 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           float caustic = pow(max(0.0, sin(p.x * 1.45 + t * 0.85 + sin(p.y * 1.1 - t * 0.65)) * cos(p.y * 1.35 - t * 0.75 + cos(p.x * 0.95 + t * 0.55))), 2.0);
           waterBody += tunedShallow * caustic * (1.0 - depthMix * 0.62) * (0.10 + 0.14 * uSun);
 
-          float bankAO = mix(0.42, 1.0, smoothstep(0.0, bankScale * 0.78, edgeDist));
-          float duskNightDim = mix(1.0, 0.54, clamp(uNight + uDusk * 0.45, 0.0, 1.0));
+          float bankAO = mix(0.46, 1.0, smoothstep(0.0, bankScale * 0.78, edgeDist));
+          float duskNightDim = mix(1.0, 0.58, clamp(uNight + uDusk * 0.34, 0.0, 1.0));
           waterBody *= bankAO * duskNightDim;
 
-          // 2. Multi-octave analytic wave normals (world-scaled for crisp ripples on any aspect ratio)
-          float ph1 = p.x * 1.35 + p.y * 0.55 + t * 1.55;
-          float ph2 = p.x * -0.78 + p.y * 1.95 - t * 1.25;
-          float ph3 = p.x * 3.40 - p.y * 2.65 + t * 2.40;
-          float ph4 = p.x * 5.80 + p.y * 4.90 - t * 3.10;
-          float h1 = sin(ph1);
-          float h2 = cos(ph2);
-          float h3 = sin(ph3) * 0.55;
-          float h4 = cos(ph4) * 0.30;
+          // 2. Multi-octave analytic wave normals (silky fine capillary ripples, 0.38x damped low-freq swells)
+          float ph1 = p.x * 1.45 + p.y * 0.62 + t * 1.40;
+          float ph2 = p.x * -0.92 + p.y * 2.15 - t * 1.18;
+          float ph3 = p.x * 4.20 - p.y * 3.35 + t * 2.25;
+          float ph4 = p.x * 7.60 + p.y * 6.40 - t * 2.95;
+          float ph5 = p.x * -11.4 + p.y * 9.80 + t * 3.60;
+          float lowFreqAmp = 0.35 * 0.38;
+          float h1 = sin(ph1) * lowFreqAmp;
+          float h2 = cos(ph2) * lowFreqAmp;
+          float h3 = sin(ph3) * 0.56;
+          float h4 = cos(ph4) * 0.36;
+          float h5 = sin(ph5) * 0.22;
 
-          float dHx = 1.35 * cos(ph1) + 0.78 * sin(ph2) + 3.40 * 0.55 * cos(ph3) - 5.80 * 0.30 * sin(ph4);
-          float dHz = 0.55 * cos(ph1) - 1.95 * sin(ph2) - 2.65 * 0.55 * cos(ph3) - 4.90 * 0.30 * sin(ph4);
-          float waveDetail = mix(0.068, 0.115, uRain);
+          float dHx = 1.45 * lowFreqAmp * cos(ph1) + 0.92 * lowFreqAmp * sin(ph2) + 4.20 * 0.56 * cos(ph3) - 7.60 * 0.36 * sin(ph4) - 11.4 * 0.22 * cos(ph5);
+          float dHz = 0.62 * lowFreqAmp * cos(ph1) - 2.15 * lowFreqAmp * sin(ph2) - 3.35 * 0.56 * cos(ph3) - 6.40 * 0.36 * sin(ph4) + 9.80 * 0.22 * cos(ph5);
+          float waveDetail = mix(0.026, 0.044, uRain);
           vec3 N = normalize(vec3(-dHx * waveDetail, 1.0, -dHz * waveDetail));
 
-          // 3. Schlick Fresnel sky reflection + crisp sunlit/moonlit wave highlights
+          // 3. Schlick Fresnel sky reflection (clear translucent royal indigo at dusk) + silky water highlights
           vec3 V = normalize(cameraPosition - vWorldPos);
           float ndotv = clamp(dot(N, V), 0.0, 1.0);
-          float fresnel = 0.06 + 0.62 * pow(1.0 - ndotv, 3.1);
-          vec3 skyRefl = uSkyTint * mix(0.58, 0.94, farDepth);
-          vec3 col = mix(waterBody, skyRefl, fresnel * mix(0.45, 0.78, shoreFactor));
+          float fresnel = 0.05 + 0.48 * pow(1.0 - ndotv, 3.3);
+          vec3 duskIndigoSky = mix(uSkyTint, vec3(0.032, 0.092, 0.27), clamp(uDusk, 0.0, 1.0) * 0.52);
+          vec3 skyRefl = duskIndigoSky * mix(0.32, 0.54, farDepth);
+          vec3 col = mix(waterBody, skyRefl, fresnel * mix(0.22, 0.44, shoreFactor));
 
           vec3 L = normalize(mix(vec3(-0.35, 0.58, -0.73), vec3(0.45, 0.30, -0.84), clamp(uDusk, 0.0, 1.0)));
           L = normalize(mix(L, vec3(0.22, 0.52, -0.82), clamp(uNight, 0.0, 1.0)));
           vec3 H = normalize(L + V);
-          float specBroad = pow(max(dot(N, H), 0.0), 26.0) * 0.26;
-          float specCrisp = pow(max(dot(N, H), 0.0), 135.0) * 0.95;
-          float crestMix = max(0.0, h1 * 0.32 + h2 * 0.32 + h3 * 0.48 + h4 * 0.62 + vWave * 3.0);
-          float crestSparkle = pow(crestMix, 2.8) * (0.18 + 0.32 * fresnel);
-          col += uReflectColor * (specBroad + specCrisp + crestSparkle * 0.55) * mix(0.50, 1.0, shoreFactor);
+          float specBroad = pow(max(dot(N, H), 0.0), 22.0) * 0.06;
+          float specCrisp = pow(max(dot(N, H), 0.0), 68.0) * 0.20;
+          float crestMix = max(0.0, h1 * 0.18 + h2 * 0.18 + h3 * 0.48 + h4 * 0.56 + h5 * 0.52 + vWave * 2.8);
+          float crestSparkle = pow(crestMix, 3.2) * (0.11 + 0.18 * fresnel);
+          col += uReflectColor * (specBroad + specCrisp + crestSparkle * 0.22) * mix(0.48, 0.92, shoreFactor);
 
           // Delicate shoreline water-lip shimmer right against embankments
           float bankLip = exp(-edgeDist * (2.8 / max(bankScale * 0.45, 0.45))) * smoothstep(0.0, 0.12, edgeDist);
           float lipBreak = 0.45 + 0.55 * sin(p.x * 2.4 + p.y * 2.1 + t * 1.8);
-          col += mix(uSkyTint, uReflectColor, 0.45) * bankLip * lipBreak * 0.14 * mix(1.0, 0.55, uNight);
+          col += mix(duskIndigoSky, uReflectColor, 0.45) * bankLip * lipBreak * 0.12 * mix(1.0, 0.55, uNight);
 
           // 4. Dusk & night vertical warm streetlamp / window reflection ribbons
           float oceanDampen = mix(1.0, 0.35, smoothstep(32.0, 56.0, uSize.y));
           float warmReflMask = clamp(uDusk * 0.92 + uNight * 1.0 + (1.0 - uSun) * 0.22, 0.0, 1.0) * oceanDampen;
           if (warmReflMask > 0.02) {
-            float rx = p.x + N.x * 2.3 + sin(p.y * 2.2 - t * 2.1) * 0.14;
+            float rx = p.x + N.x * 2.1 + sin(p.y * 2.4 - t * 2.1) * 0.12;
             float colA = pow(0.5 + 0.5 * cos(rx * 0.82 + 0.6), 14.0);
             float colB = pow(0.5 + 0.5 * cos(rx * 1.37 - 1.4), 18.0) * 0.72;
             float lanternCols = clamp(colA + colB, 0.0, 1.25);
 
-            float streak1 = 0.5 + 0.5 * sin(p.y * 7.2 - t * 2.9 + N.z * 8.5 + rx * 0.65);
-            float streak2 = 0.5 + 0.5 * cos(p.y * 13.2 + t * 3.7 - N.x * 10.5);
+            float streak1 = 0.5 + 0.5 * sin(p.y * 7.8 - t * 2.9 + N.z * 7.5 + rx * 0.65);
+            float streak2 = 0.5 + 0.5 * cos(p.y * 14.0 + t * 3.7 - N.x * 9.0);
             float ribbon = smoothstep(0.22, 0.92, streak1 * 0.64 + streak2 * 0.46);
-            float glintPeak = pow(max(0.0, streak1 * streak2), 3.0) * 0.85;
+            float glintPeak = pow(max(0.0, streak1 * streak2), 3.0) * 0.75;
 
             float bankAnchor = smoothstep(0.02, 0.20, vUv.y) * smoothstep(1.0, 0.18, abs(vUv.y - 0.62));
             float sideFade = smoothstep(0.0, 0.08, vUv.x) * smoothstep(0.0, 0.08, 1.0 - vUv.x);
             float warmEnergy = lanternCols * (ribbon * 0.62 + glintPeak) * bankAnchor * sideFade * warmReflMask;
 
             vec3 warmCore = mix(uWarmGlowColor, vec3(1.0, 0.92, 0.72), clamp(glintPeak, 0.0, 0.75));
-            col += warmCore * warmEnergy * 0.80;
+            col += warmCore * warmEnergy * 0.54;
           }
 
           // 5. Moonlight / Sun specular path down center (broken by wave normals)
           if (uMoonPath > 0.5) {
-            float dx = abs(vUv.x - 0.5 + N.x * 0.16 + sin(vUv.y * 16.0 + t * 1.9) * 0.02);
+            float dx = abs(vUv.x - 0.5 + N.x * 0.14 + sin(vUv.y * 16.0 + t * 1.9) * 0.018);
             float beam = exp(-dx * dx * 52.0);
-            float sparkle = 0.38 + 0.62 * pow(0.5 + 0.5 * sin(p.y * 5.0 - t * 3.1 + N.z * 6.5), 2.0);
-            float pathScale = mix(0.40, 0.72, clamp(uNight + uDusk * 0.65, 0.0, 1.0));
+            float sparkle = 0.38 + 0.62 * pow(0.5 + 0.5 * sin(p.y * 5.6 - t * 3.1 + N.z * 6.0), 2.0);
+            float pathScale = mix(0.36, 0.66, clamp(uNight + uDusk * 0.58, 0.0, 1.0));
             col += uReflectColor * beam * sparkle * pathScale * smoothstep(0.02, 0.24, shoreFactor);
           }
 
-          // 6. World-scaled circular raindrop concentric ripples
+          // 6. Dual-layer staggered fine raindrop micro-ripples (physical diameter ~0.18-0.30m, soft view fade)
           if (uRain > 0.05) {
-            vec2 cellUv = p * 0.68;
-            vec2 cellId = floor(cellUv);
-            vec2 g = fract(cellUv) - 0.5;
-            float r = length(g);
-            float phase = fract(t * 1.25 + fract(sin(dot(cellId, vec2(12.9898, 78.233))) * 43758.5453));
-            float ring = smoothstep(0.036, 0.0, abs(r - phase * 0.44)) * (1.0 - phase);
-            col += vec3(0.76, 0.90, 1.0) * ring * uRain * 0.42;
+            vec2 uvA = p * 2.85;
+            vec2 idA = floor(uvA);
+            float hA1 = fract(sin(dot(idA, vec2(127.1, 311.7))) * 43758.5453);
+            float hA2 = fract(sin(dot(idA, vec2(269.5, 183.3))) * 43758.5453);
+            vec2 gA = fract(uvA) - 0.5 - (vec2(hA1, hA2) - 0.5) * 0.32;
+            float rA = length(gA);
+            float phA = fract(t * 1.45 + fract(sin(dot(idA, vec2(12.9898, 78.233))) * 43758.5453));
+            float envA = smoothstep(0.0, 0.12, phA) * (1.0 - phA) * (1.0 - phA);
+            float ringA = smoothstep(0.022, 0.0, abs(rA - phA * 0.38)) * envA;
+
+            vec2 uvB = (p + vec2(3.71, -2.19)) * 4.50;
+            vec2 idB = floor(uvB);
+            float hB1 = fract(sin(dot(idB, vec2(113.5, 271.9))) * 43758.5453);
+            float hB2 = fract(sin(dot(idB, vec2(246.1, 141.7))) * 43758.5453);
+            vec2 gB = fract(uvB) - 0.5 - (vec2(hB1, hB2) - 0.5) * 0.28;
+            float rB = length(gB);
+            float phB = fract(t * 1.75 + 0.37 + fract(sin(dot(idB, vec2(39.346, 11.135))) * 43758.5453));
+            float envB = smoothstep(0.0, 0.12, phB) * (1.0 - phB) * (1.0 - phB);
+            float ringB = smoothstep(0.022, 0.0, abs(rB - phB * 0.36)) * envB * 0.85;
+
+            float viewDist = length(cameraPosition - vWorldPos);
+            float rippleFade = smoothstep(30.0, 7.5, viewDist) * smoothstep(0.06, 0.38, ndotv);
+            vec3 rippleTint = mix(uReflectColor, uRippleColor, 0.78);
+            col += rippleTint * (ringA + ringB) * uRain * 0.58 * rippleFade;
           }
 
           // 7. Interactive stone-skipping / magic splash circular ripple
@@ -3008,7 +4544,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
             float fade = 1.0 - dt / 3.0;
             float ring1 = smoothstep(0.032, 0.0, abs(d - rad)) * fade;
             float ring2 = smoothstep(0.024, 0.0, abs(d - rad * 0.68)) * fade * 0.55;
-            col += vec3(0.86, 0.96, 1.0) * (ring1 + ring2) * 0.85;
+            col += uRippleColor * (ring1 + ring2) * 0.85;
           }
 
           // Gentle aerial horizon fusion on vast ocean planes
@@ -3017,19 +4553,27 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
           float alpha = clamp(mix(0.86, 0.95, depthMix) + fresnel * 0.06, 0.86, 0.97);
           gl_FragColor = vec4(col, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     }));
     const mesh = new THREE.Mesh(geo, mat);
     let lastTime = 0;
+    const baseDeep = new THREE.Color(deepColor);
+    const baseShallow = new THREE.Color(shallowColor);
+    const duskDeep = new THREE.Color(0x102d63);
+    const duskShallow = new THREE.Color(0x265dc2);
     const skyDay = new THREE.Color(0x82a6d9);
-    const skyDusk = new THREE.Color(0xc27a88);
+    const skyDusk = new THREE.Color(0x4270c2);
     const skyNight = new THREE.Color(0x1f3968);
     const reflDay = new THREE.Color(0xfff4df);
-    const reflDusk = new THREE.Color(0xffbe7d);
+    const reflDusk = new THREE.Color(0xebd8c4);
     const reflNight = new THREE.Color(0xcfe4ff);
     const warmDusk = new THREE.Color(0xffa64d);
     const warmNight = new THREE.Color(0xffbe68);
+    const tmpDeep = new THREE.Color();
+    const tmpShallow = new THREE.Color();
     const tmpSky = new THREE.Color();
     const tmpRefl = new THREE.Color();
     const tmpWarm = new THREE.Color();
@@ -3050,6 +4594,12 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         mat.uniforms.uDusk.value = dusk;
         mat.uniforms.uNight.value = night;
         mat.uniforms.uRain.value = e.rainIntensity || 0;
+
+        const duskBlend = Math.min(1, dusk) * 0.68;
+        tmpDeep.copy(baseDeep).lerp(duskDeep, duskBlend);
+        mat.uniforms.uDeepColor.value.copy(tmpDeep);
+        tmpShallow.copy(baseShallow).lerp(duskShallow, duskBlend);
+        mat.uniforms.uShallowColor.value.copy(tmpShallow);
 
         tmpSky.copy(skyDay).lerp(skyDusk, Math.min(1, dusk)).lerp(skyNight, Math.min(1, night));
         mat.uniforms.uSkyTint.value.copy(tmpSky);
@@ -3673,33 +5223,188 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
    * 6-12 S-curved TubeGeometry radial arms & diagonal suspension rods physically joining spindle to ring +
    * cascading faceted crystal teardrop swags + scalloped bobeches, beeswax candles & dual-layer flickering flames!
    */
-  function createChandelier(tracker, { radius = 1.45, candles = 8, withLight = true } = {}) {
+  /**
+   * Multi-faceted 8-sided beveled double-bipyramid cut crystal prism geometry
+   * with sharp flat per-facet normals (zero plastic clay cones!).
+   */
+  function buildFacetedCrystalBipyramidGeo(radius = 0.056, topH = 0.072, botH = 0.118, girdleH = 0.022) {
+    const r = Math.max(0.01, radius);
+    const halfG = Math.max(0.004, girdleH * 0.5);
+    const sides = 8;
+    const upperRing = [];
+    const lowerRing = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      const rMod = r * (i % 2 === 0 ? 1.04 : 0.96);
+      upperRing.push([Math.cos(a) * rMod * 0.94, halfG, Math.sin(a) * rMod * 0.94]);
+      lowerRing.push([Math.cos(a) * rMod, -halfG, Math.sin(a) * rMod]);
+    }
+    const topApex = [0, halfG + Math.max(0.015, topH), 0];
+    const botApex = [0, -halfG - Math.max(0.02, botH), 0];
+    const pos = [];
+    const uv = [];
+    const pushTri = (a, b, c, ua, ub, uc) => {
+      pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      uv.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
+    };
+    for (let i = 0; i < sides; i++) {
+      const ni = (i + 1) % sides;
+      const u0 = i / sides;
+      const u1 = (i + 1) / sides;
+      const um = (u0 + u1) * 0.5;
+      // Upper crown facet
+      pushTri(upperRing[i], upperRing[ni], topApex, [u0, 0.58], [u1, 0.58], [um, 1.0]);
+      // Equatorial beveled girdle facet (2 tris)
+      pushTri(lowerRing[i], lowerRing[ni], upperRing[ni], [u0, 0.42], [u1, 0.42], [u1, 0.58]);
+      pushTri(lowerRing[i], upperRing[ni], upperRing[i], [u0, 0.42], [u1, 0.58], [u0, 0.58]);
+      // Elongated lower pavilion jewel facet
+      pushTri(lowerRing[ni], lowerRing[i], botApex, [u1, 0.42], [u0, 0.42], [um, 0.0]);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  /**
+   * SwiftShader + GPU 100% compatible physical-feel Fresnel Ice-Crystal ShaderMaterial
+   * (NEVER uses MeshPhysicalMaterial.transmission; luminous crystalline rim + ice-cyan/violet core + candle glints).
+   */
+  function createCrystalPrismShaderMat(scopeOrTracker, {
+    coreColor = 0x2a76f0,
+    violetTint = 0x8668f6,
+    rimColor = 0xe8faff,
+    warmGlint = 0xffe4a8,
+    opacity = 0.86,
+  } = {}) {
+    return scopeOrTracker.mat(new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uCoreColor: { value: new THREE.Color(coreColor) },
+        uVioletTint: { value: new THREE.Color(violetTint) },
+        uRimColor: { value: new THREE.Color(rimColor) },
+        uWarmGlint: { value: new THREE.Color(warmGlint) },
+        uOpacity: { value: opacity },
+        uTime: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        varying vec3 vWorldNormal;
+        varying vec3 vLocalPos;
+        void main() {
+          vLocalPos = position;
+          vec4 localP = vec4(position, 1.0);
+          vec3 localN = normal;
+          #ifdef USE_INSTANCING
+            localP = instanceMatrix * localP;
+            localN = mat3(instanceMatrix) * localN;
+          #endif
+          vec4 mvPos = modelViewMatrix * localP;
+          vViewPos = -mvPos.xyz;
+          vNormalV = normalize(normalMatrix * localN);
+          vWorldNormal = normalize(mat3(modelMatrix) * localN);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uCoreColor;
+        uniform vec3 uVioletTint;
+        uniform vec3 uRimColor;
+        uniform vec3 uWarmGlint;
+        uniform float uOpacity;
+        uniform float uTime;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        varying vec3 vWorldNormal;
+        varying vec3 vLocalPos;
+        void main() {
+          vec3 N = normalize(vNormalV);
+          if (!gl_FrontFacing) N = -N;
+          vec3 V = normalize(vViewPos);
+          vec3 WN = normalize(vWorldNormal);
+
+          float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+          float fresnel = pow(1.0 - ndotv, 2.25);
+
+          // Prismatic internal dispersion across cut facets (sapphire -> ice-cyan -> cathedral violet)
+          float prismWave = 0.5 + 0.5 * sin(WN.x * 5.2 + WN.z * 4.4 + vLocalPos.y * 12.0 + uTime * 0.55);
+          vec3 coreCol = mix(uCoreColor, uVioletTint, prismWave * 0.46);
+          // Internal cyan luminescence concentrated around the crystal heart
+          float heartGlow = pow(ndotv, 1.45) * 0.58 + 0.34;
+          vec3 body = coreCol * (0.78 + heartGlow * 0.85) + vec3(0.18, 0.55, 0.78) * (0.35 + 0.35 * WN.y);
+
+          // Sharp dual synthetic cathedral specular glints (cool high-window + warm candle)
+          vec3 Lcool = normalize(vec3(-0.55, 0.72, 0.42));
+          vec3 Lwarm = normalize(vec3(0.42, 0.52, 0.74));
+          vec3 Hcool = normalize(Lcool + V);
+          vec3 Hwarm = normalize(Lwarm + V);
+          float specCool = pow(max(dot(N, Hcool), 0.0), 42.0) * 1.45;
+          float specWarm = pow(max(dot(N, Hwarm), 0.0), 34.0) * 0.82;
+          float facetSparkle = (0.90 + 0.10 * sin(uTime * 3.4 + WN.x * 9.0 - WN.z * 7.0));
+
+          vec3 col = mix(body, uRimColor * 1.28, clamp(fresnel * 0.92, 0.0, 1.0));
+          col += uRimColor * specCool * facetSparkle + uWarmGlint * specWarm * facetSparkle;
+
+          // Clear translucent jewel center with crisp luminous faceted edges
+          float alpha = clamp(mix(0.44, 0.95, clamp(fresnel * 1.15 + specCool * 0.55 + specWarm * 0.35, 0.0, 1.0)) * uOpacity, 0.24, 0.96);
+          gl_FragColor = vec4(col, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    }));
+  }
+
+  /**
+   * AAA Forged Antique-Gold & Faceted Fresnel Ice-Crystal Cathedral Chandelier
+   * Carved ceiling medallion + articulated oval chain links + central LatheGeometry turned brass spindle +
+   * hammered antique champagne-brass PBR (`envMapIntensity: 1.35`, baked crevice AO) + concentric cathedral halo ring +
+   * 6-12 S-curved radial arms, beaded rim bosses, graceful catenary filigree arcs, scalloped bobeches & beeswax candles +
+   * cascading multi-faceted double-bipyramid cut crystals with physical Fresnel ice-cyan/violet shader!
+   */
+  function createChandelier(arg1, arg2) {
+    const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
+    const { radius = 1.45, candles = 8, withLight = true } = opts;
     const g = new THREE.Group();
     const R = Math.max(0.42, Number(radius) || 1.45);
     const count = Math.max(4, Math.min(16, Math.round(Number(candles) || 8)));
     const ironPbr = resolveIronPbr();
 
-    const goldMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xdcb45c,
+    const goldMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xd6b062,
       normalMap: ironPbr.normalMap,
-      normalScale: new THREE.Vector2(0.28, 0.28),
-      roughness: 0.26,
-      metalness: 0.88,
+      normalScale: new THREE.Vector2(0.44, 0.44),
+      bumpMap: ironPbr.normalMap ? null : ironPbr.bumpMap,
+      bumpScale: 0.010,
+      roughnessMap: ironPbr.roughnessMap,
+      roughness: 0.46,
+      metalness: 0.90,
+      envMapIntensity: 1.35,
+      vertexColors: true,
     }));
-    const crystalMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-      color: 0xe6f6ff,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 0.16,
-      roughness: 0.05,
-      metalness: 0.08,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      transparent: true,
+    const chainGoldMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xcfa85a,
+      normalMap: ironPbr.normalMap,
+      normalScale: new THREE.Vector2(0.38, 0.38),
+      roughnessMap: ironPbr.roughnessMap,
+      roughness: 0.48,
+      metalness: 0.90,
+      envMapIntensity: 1.35,
+    }));
+    const crystalMat = createCrystalPrismShaderMat(scope, {
+      coreColor: 0x2674ee,
+      violetTint: 0x8a64f4,
+      rimColor: 0xecfbff,
+      warmGlint: 0xffe4a6,
       opacity: 0.88,
-    }));
-    const waxMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xfef5db, roughness: 0.56 }));
-    const innerFlameMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xfffce6, toneMapped: false }));
-    const outerFlameMat = tracker.mat(new THREE.MeshBasicMaterial({
+    });
+    const waxMat = scope.mat(new THREE.MeshStandardMaterial({ color: 0xfef5db, roughness: 0.56 }));
+    const innerFlameMat = scope.mat(new THREE.MeshBasicMaterial({ color: 0xfffce6, toneMapped: false }));
+    const outerFlameMat = scope.mat(new THREE.MeshBasicMaterial({
       color: 0xffa838,
       transparent: true,
       opacity: 0.58,
@@ -3739,29 +5444,46 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       new THREE.Vector2(0.065, 0.76),
       new THREE.Vector2(0.002, 0.82),
     ];
-    brassGeos.push(new THREE.LatheGeometry(spindleProfile, 14));
+    brassGeos.push(new THREE.LatheGeometry(spindleProfile, 16));
 
     // Crown suspension loop connecting spindle top to metal chain
     const topLoop = new THREE.TorusGeometry(0.065, 0.016, 7, 14);
     topLoop.translate(0, 0.87, 0);
     brassGeos.push(topLoop);
 
-    // 2. Ornate Beaded Outer Brass Ring + S-Curved Radial Arms + Upper Diagonal Suspension Rods
-    const mainRing = new THREE.TorusGeometry(R, 0.044, 10, 40);
+    // 2. Ornate Beaded Outer Brass Ring + Inner Cathedral Halo Ring + S-Curved Radial Arms + Suspension Struts
+    const mainRing = new THREE.TorusGeometry(R, 0.042, 10, 44);
     mainRing.rotateX(Math.PI * 0.5);
     brassGeos.push(mainRing);
 
-    const upperTrimRing = new THREE.TorusGeometry(R * 0.985, 0.016, 7, 40);
+    const upperTrimRing = new THREE.TorusGeometry(R * 0.985, 0.016, 7, 44);
     upperTrimRing.rotateX(Math.PI * 0.5);
-    upperTrimRing.translate(0, 0.045, 0);
+    upperTrimRing.translate(0, 0.046, 0);
     brassGeos.push(upperTrimRing);
 
-    const lowerTrimRing = new THREE.TorusGeometry(R * 0.985, 0.016, 7, 40);
+    const lowerTrimRing = new THREE.TorusGeometry(R * 0.985, 0.016, 7, 44);
     lowerTrimRing.rotateX(Math.PI * 0.5);
-    lowerTrimRing.translate(0, -0.045, 0);
+    lowerTrimRing.translate(0, -0.046, 0);
     brassGeos.push(lowerTrimRing);
 
-    // 6-8+ S-curved TubeGeometry radial arms firmly connecting central hub -> outer brass ring!
+    // Inner concentric cathedral astrolabe halo ring echoing grand vaulted fixtures
+    const innerHaloR = R * 0.58;
+    const innerHalo = new THREE.TorusGeometry(innerHaloR, 0.018, 8, 32);
+    innerHalo.rotateX(Math.PI * 0.5);
+    innerHalo.translate(0, 0.24, 0);
+    brassGeos.push(innerHalo);
+
+    // Delicate forged ornamental pearl/bead studs orbiting the outer ring between candles
+    const beadCount = count * 2;
+    for (let i = 0; i < beadCount; i++) {
+      const a = ((i + 0.5) / beadCount) * Math.PI * 2;
+      const stud = new THREE.OctahedronGeometry(0.022, 0);
+      stud.scale(1.0, 0.72, 1.0);
+      stud.translate(Math.cos(a) * (R + 0.042), 0.0, Math.sin(a) * (R + 0.042));
+      brassGeos.push(stud);
+    }
+
+    // 6-12 S-curved TubeGeometry radial arms firmly connecting central hub -> outer brass ring
     const armCount = Math.max(6, Math.min(12, count));
     for (let i = 0; i < armCount; i++) {
       const a = (i / armCount) * Math.PI * 2;
@@ -3773,7 +5495,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         new THREE.Vector3(ca * R * 0.92, -0.04, sa * R * 0.92),
         new THREE.Vector3(ca * R, 0.0, sa * R),
       ]);
-      brassGeos.push(new THREE.TubeGeometry(armCurve, 16, 0.022, 7, false));
+      brassGeos.push(new THREE.TubeGeometry(armCurve, 16, 0.021, 7, false));
 
       // Delicate inner filigree scroll curl tucked above each arm
       const curlCurve = new THREE.CatmullRomCurve3([
@@ -3781,28 +5503,38 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         new THREE.Vector3(ca * R * 0.44, -0.08, sa * R * 0.44),
         new THREE.Vector3(ca * R * 0.28, -0.04, sa * R * 0.28),
       ]);
-      brassGeos.push(new THREE.TubeGeometry(curlCurve, 10, 0.012, 6, false));
+      brassGeos.push(new THREE.TubeGeometry(curlCurve, 10, 0.011, 6, false));
     }
 
-    // Upper diagonal suspension struts anchoring outer ring up to the central upper collar
+    // Upper diagonal suspension struts + graceful catenary gold hanging arcs
     const strutCount = Math.max(4, Math.min(8, Math.floor(armCount / 2) * 2));
     for (let i = 0; i < strutCount; i++) {
       const a = (i / strutCount) * Math.PI * 2 + Math.PI / armCount;
       const ca = Math.cos(a), sa = Math.sin(a);
       const strut = new THREE.CatmullRomCurve3([
         new THREE.Vector3(ca * 0.11, 0.66, sa * 0.11),
-        new THREE.Vector3(ca * R * 0.56, 0.30, sa * R * 0.56),
+        new THREE.Vector3(ca * innerHaloR, 0.25, sa * innerHaloR),
         new THREE.Vector3(ca * R, 0.03, sa * R),
       ]);
-      brassGeos.push(new THREE.TubeGeometry(strut, 10, 0.012, 6, false));
+      brassGeos.push(new THREE.TubeGeometry(strut, 12, 0.012, 6, false));
+
+      // Graceful catenary brass chain arc draped between adjacent upper struts
+      const aNext = ((i + 1) / strutCount) * Math.PI * 2 + Math.PI / armCount;
+      const aMid = (a + aNext) * 0.5;
+      const chainArc = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(Math.cos(a) * R * 0.96, 0.04, Math.sin(a) * R * 0.96),
+        new THREE.Vector3(Math.cos(aMid) * R * 0.88, -0.14, Math.sin(aMid) * R * 0.88),
+        new THREE.Vector3(Math.cos(aNext) * R * 0.96, 0.04, Math.sin(aNext) * R * 0.96),
+      ]);
+      brassGeos.push(new THREE.TubeGeometry(chainArc, 10, 0.007, 5, false));
     }
 
     // 3. Articulated Oval Brass Suspension Chain Links (InstancedMesh, y = 0.92 .. 4.08)
-    const linkGeo = tracker.geo(new THREE.TorusGeometry(0.036, 0.011, 6, 12));
+    const linkGeo = scope.geo(new THREE.TorusGeometry(0.036, 0.011, 6, 12));
     linkGeo.scale(0.68, 1.28, 1.0);
     const linkSpacing = 0.072;
     const linkCount = Math.max(10, Math.floor((4.08 - 0.92) / linkSpacing));
-    const chainInst = new THREE.InstancedMesh(linkGeo, goldMat, linkCount);
+    const chainInst = new THREE.InstancedMesh(linkGeo, chainGoldMat, linkCount);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < linkCount; i++) {
       dummy.position.set(0, 0.93 + i * linkSpacing, 0);
@@ -3814,20 +5546,22 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     chainInst.instanceMatrix.needsUpdate = true;
     g.add(chainInst);
 
-    // 4. Scalloped Brass Bobeches, Beeswax Pillars & Dual-Layer Flickering Candle Flames
+    // 4. Sculpted Scalloped Brass Bobeche Saucers, Under-Mount Ringlets, Beeswax Pillars & Dual Flames
     const bobecheProfile = [
-      new THREE.Vector2(0.002, 0.0),
-      new THREE.Vector2(0.042, 0.0),
-      new THREE.Vector2(0.115, 0.032),
-      new THREE.Vector2(0.125, 0.052),
-      new THREE.Vector2(0.068, 0.044),
-      new THREE.Vector2(0.056, 0.088),
-      new THREE.Vector2(0.002, 0.088),
+      new THREE.Vector2(0.002, -0.024),
+      new THREE.Vector2(0.034, -0.018),
+      new THREE.Vector2(0.056, 0.0),
+      new THREE.Vector2(0.118, 0.026),
+      new THREE.Vector2(0.136, 0.052),
+      new THREE.Vector2(0.122, 0.058),
+      new THREE.Vector2(0.066, 0.042),
+      new THREE.Vector2(0.054, 0.092),
+      new THREE.Vector2(0.002, 0.092),
     ];
     const flamePairs = [];
-    const innerFlameGeo = tracker.geo(new THREE.ConeGeometry(0.026, 0.11, 7));
+    const innerFlameGeo = scope.geo(new THREE.ConeGeometry(0.026, 0.11, 7));
     innerFlameGeo.translate(0, 0.055, 0);
-    const outerFlameGeo = tracker.geo(new THREE.SphereGeometry(0.044, 8, 8));
+    const outerFlameGeo = scope.geo(new THREE.SphereGeometry(0.044, 8, 8));
     outerFlameGeo.scale(0.75, 1.75, 0.75);
     outerFlameGeo.translate(0, 0.068, 0);
 
@@ -3836,9 +5570,15 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       const cx = Math.cos(a) * R;
       const cz = Math.sin(a) * R;
 
-      const bob = new THREE.LatheGeometry(bobecheProfile, 12);
+      const bob = new THREE.LatheGeometry(bobecheProfile, 14);
       bob.translate(cx, 0.02, cz);
       brassGeos.push(bob);
+
+      // Tiny forged hanging eyelet beneath bobeche for cut-crystal prism suspension
+      const eyelet = new THREE.TorusGeometry(0.020, 0.005, 5, 10);
+      eyelet.rotateY(a);
+      eyelet.translate(cx, -0.025, cz);
+      brassGeos.push(eyelet);
 
       const wax = new THREE.CylinderGeometry(0.036, 0.042, 0.25, 8);
       wax.translate(cx, 0.20, cz);
@@ -3852,22 +5592,40 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       flamePairs.push({ inner: flIn, outer: flOut });
     }
 
+    const mergedBrassGeo = scope.geo(mergeIndexedGeometries(brassGeos));
+    applyVerticalCavityAO(mergedBrassGeo, {
+      shadowColor: 0x6b5336,
+      bottomBand: 0.12,
+      bottomStrength: 0.16,
+      topBand: 0.06,
+      topStrength: 0.10,
+      downwardStrength: 0.18,
+    });
     g.add(
-      new THREE.Mesh(tracker.geo(mergeIndexedGeometries(brassGeos)), goldMat),
-      new THREE.Mesh(tracker.geo(mergeIndexedGeometries(waxGeos)), waxMat)
+      new THREE.Mesh(mergedBrassGeo, goldMat),
+      new THREE.Mesh(scope.geo(mergeIndexedGeometries(waxGeos)), waxMat)
     );
 
-    // 5. Cascading Faceted Cut-Crystal Teardrop Swags & Pendants (InstancedMesh!)
-    const beadGeo = tracker.geo(new THREE.OctahedronGeometry(0.048, 0));
-    beadGeo.scale(0.72, 1.48, 0.72);
+    // 5. Multi-Faceted Double-Bipyramid Cut-Crystal Prisms & Cathedral Halo Diamonds (InstancedMesh + Fresnel Shader!)
+    const prismGeo = scope.geo(buildFacetedCrystalBipyramidGeo(0.056, 0.068, 0.115, 0.022));
     const crystalMatrices = [];
 
-    // Hanging teardrop crystal prism beneath every candle bobeche
+    // Hanging faceted crystal bipyramid prism beneath every candle bobeche
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2;
-      dummy.position.set(Math.cos(a) * R, -0.14, Math.sin(a) * R);
+      dummy.position.set(Math.cos(a) * R, -0.155, Math.sin(a) * R);
       dummy.rotation.set(0, a, 0);
-      dummy.scale.set(1.15, 1.35, 1.15);
+      dummy.scale.set(1.12, 1.32, 1.12);
+      dummy.updateMatrix();
+      crystalMatrices.push(dummy.matrix.clone());
+    }
+    // Mid-tier luminous cathedral crystal diamonds suspended along inner halo ring
+    const haloDrops = Math.max(4, Math.min(8, Math.floor(count * 0.6)));
+    for (let i = 0; i < haloDrops; i++) {
+      const a = ((i + 0.5) / haloDrops) * Math.PI * 2;
+      dummy.position.set(Math.cos(a) * innerHaloR, 0.06, Math.sin(a) * innerHaloR);
+      dummy.rotation.set(0, a + 0.3, 0);
+      dummy.scale.set(1.38, 1.56, 1.38);
       dummy.updateMatrix();
       crystalMatrices.push(dummy.matrix.clone());
     }
@@ -3881,9 +5639,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         const ab = a0 + (a1 - a0) * f;
         const sag = Math.sin(f * Math.PI) * Math.min(0.28, R * 0.22);
         const cr = R * (0.98 - Math.sin(f * Math.PI) * 0.04);
-        dummy.position.set(Math.cos(ab) * cr, -0.04 - sag, Math.sin(ab) * cr);
+        dummy.position.set(Math.cos(ab) * cr, -0.05 - sag, Math.sin(ab) * cr);
         dummy.rotation.set(0, ab, 0);
-        dummy.scale.set(0.68, 0.75, 0.68);
+        dummy.scale.set(0.56, 0.62, 0.56);
         dummy.updateMatrix();
         crystalMatrices.push(dummy.matrix.clone());
       }
@@ -3897,19 +5655,20 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         const yy = -0.44 + f * 0.14 - Math.sin(f * Math.PI) * 0.14;
         dummy.position.set(Math.cos(a) * rr, yy, Math.sin(a) * rr);
         dummy.rotation.set(0, a, 0);
-        dummy.scale.set(0.75, 0.85, 0.75);
+        dummy.scale.set(0.64, 0.72, 0.64);
         dummy.updateMatrix();
         crystalMatrices.push(dummy.matrix.clone());
       }
     }
-    // Grand central cut-crystal finial orb pendant at bottom of spindle
-    dummy.position.set(0, -0.71, 0);
+    // Grand central faceted cut-crystal bipyramid jewel finial at bottom of spindle
+    dummy.position.set(0, -0.74, 0);
     dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(2.15, 2.35, 2.15);
+    dummy.scale.set(2.05, 2.25, 2.05);
     dummy.updateMatrix();
     crystalMatrices.push(dummy.matrix.clone());
 
-    const crystalInst = new THREE.InstancedMesh(beadGeo, crystalMat, crystalMatrices.length);
+    const crystalInst = new THREE.InstancedMesh(prismGeo, crystalMat, crystalMatrices.length);
+    crystalInst.renderOrder = 3;
     for (let i = 0; i < crystalMatrices.length; i++) {
       crystalInst.setMatrixAt(i, crystalMatrices[i]);
     }
@@ -3926,6 +5685,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     let boost = 1.0;
     return {
       group: g,
+      goldMat,
+      crystalMat,
       setBoost(v) { boost = v; },
       update(elapsed) {
         const t = elapsed || 0;
@@ -3936,11 +5697,18 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           flamePairs[i].inner.scale.set(sx, sy, sx);
           flamePairs[i].outer.scale.set(sx * 1.05, sy * 1.06, sx * 1.05);
         }
+        if (crystalMat && crystalMat.uniforms && crystalMat.uniforms.uTime) {
+          crystalMat.uniforms.uTime.value = t;
+        }
         g.rotation.y = Math.sin(t * 0.35) * 0.04;
         if (light) light.intensity = 2.8 * s * boost;
       },
+      dispose() {
+        scope.dispose();
+      },
     };
   }
+  const createCrystalChandelier = createChandelier;
 
   /**
    * Aristocratic Carved Marble Fireplace
@@ -4741,7 +6509,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
    * Subtle Diegetic Feathered Ice-Cyan / Pale-Gold Star-Ring Floor Sigil
    * Normal-blended hairline star-ring (default opacity 0.24-0.32) that preserves carpet & floor craft.
    */
-  function createFloorMarker(tracker, { color = 0x60a5fa, radius = 0.72, isPortal = true, opacity } = {}) {
+  function createFloorMarker(tracker, { color = 0x60a5fa, radius = 0.72, isPortal = true, opacity, showIdleGem = false } = {}) {
     const g = new THREE.Group();
     const srcCol = new THREE.Color(color);
     const isWarm = srcCol.r > srcCol.b + 0.10;
@@ -4835,15 +6603,20 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const gem = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(isPortal ? 0.11 : 0.085, 0)), gemMat);
     gem.scale.set(0.76, 1.18, 0.76);
     gem.position.y = isPortal ? 1.45 : 1.18;
+    gem.visible = showIdleGem === true;
     g.add(gem);
 
     const gemBaseOp = isPortal ? 0.54 : 0.44;
     return {
       group: g,
+      ring,
+      gem,
       update(elapsed) {
-        gem.position.y = (isPortal ? 1.45 : 1.18) + Math.sin(elapsed * 2.4) * 0.10;
-        gem.rotation.y = elapsed * 1.25;
-        gemMat.opacity = gemBaseOp + 0.08 * Math.sin(elapsed * 2.4);
+        if (gem.visible) {
+          gem.position.y = (isPortal ? 1.45 : 1.18) + Math.sin(elapsed * 2.4) * 0.10;
+          gem.rotation.y = elapsed * 1.25;
+          gemMat.opacity = gemBaseOp + 0.08 * Math.sin(elapsed * 2.4);
+        }
         ringMat.uniforms.uTime.value = elapsed;
         ringMat.uniforms.uOpacity.value = baseOpacity + 0.02 * Math.sin(elapsed * 2.4);
       },
@@ -5036,13 +6809,25 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   function getContactShadowTex(shape = 'oval') {
     if (shape === 'rect') {
       return getSharedCanvasTex('ao_shadow_rect', 256, 256, (ctx, w, h) => {
-        ctx.clearRect(0, 0, w, h);
-        // Layered blurred rounded rectangle for architectural pillars & tables
-        for (let i = 10; i >= 1; i--) {
-          const pad = 16 + i * 7.2;
-          const alpha = 0.055 + (11 - i) * 0.016;
-          ctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(3)})`;
-          const x = pad, y = pad, rw = w - pad * 2, rh = h - pad * 2, rr = 22;
+        // Three.js alphaMap samples the RGB green channel; fill opaque black base so feather writes smooth 0..255 grayscale
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+        // Smooth layered rounded rectangle for architectural pillars & tables (center 0.85, 50% 0.38, 82% 0.08, 100% 0.0)
+        const steps = 48;
+        const sampleCurve = (t) => {
+          if (t >= 1.0) return 0.0;
+          if (t >= 0.82) return 0.08 * ((1.0 - t) / 0.18);
+          if (t >= 0.50) return 0.08 + 0.30 * ((0.82 - t) / 0.32);
+          return 0.38 + 0.47 * ((0.50 - t) / 0.50);
+        };
+        for (let i = 1; i <= steps; i++) {
+          const u = i / steps;
+          const t = 1.0 - u;
+          const pad = 8 + u * 68;
+          const v = Math.round(sampleCurve(t) * 255);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          const x = pad, y = pad, rw = w - pad * 2, rh = h - pad * 2;
+          const rr = Math.min(rw * 0.5, rh * 0.5, 44 - u * 26);
           ctx.beginPath();
           ctx.moveTo(x + rr, y);
           ctx.lineTo(x + rw - rr, y);
@@ -5060,12 +6845,13 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     }
     return getSharedCanvasTex('ao_shadow_oval', 256, 256, (ctx, w, h) => {
       const cx = w * 0.5, cy = h * 0.5;
-      ctx.clearRect(0, 0, w, h);
+      // Three.js alphaMap samples the RGB green channel; fill opaque black base so white gradient composites smooth 0..255 grayscale
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
       const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, cx * 0.96);
-      g.addColorStop(0.0, 'rgba(255,255,255,0.96)');
-      g.addColorStop(0.32, 'rgba(255,255,255,0.74)');
-      g.addColorStop(0.62, 'rgba(255,255,255,0.32)');
-      g.addColorStop(0.84, 'rgba(255,255,255,0.08)');
+      g.addColorStop(0.0, 'rgba(255,255,255,0.85)');
+      g.addColorStop(0.5, 'rgba(255,255,255,0.38)');
+      g.addColorStop(0.82, 'rgba(255,255,255,0.08)');
       g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
@@ -5125,9 +6911,10 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   }
 
   function getBotanicalCardTex(variant = 'canopy', style = 'oak') {
-    const existingTreeStyles = ['mapleRed', 'mapleBlue', 'birch', 'cherry', 'oak', 'snowPine'];
-    if (variant !== 'vine' && existingTreeStyles.includes(style) && worldTex && typeof worldTex.foliageCluster === 'function') {
-      return worldTex.foliageCluster(style);
+    const styleLow = String(style || 'oak').trim().toLowerCase();
+    const isFloweringCustom = styleLow === 'rose' || styleLow === 'wisteria';
+    if (variant !== 'vine' && !isFloweringCustom && worldTex && typeof worldTex.foliageCluster === 'function') {
+      return enforceClampUnitTex(worldTex.foliageCluster(style));
     }
     const key = `botanical_${variant}_${style}`;
     const w = 256;
@@ -5389,12 +7176,77 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     }, { srgb: true });
   }
 
+  /**
+   * Route painting subject & seed to curated Louvre-grade GPT museum artwork keys in `worldTex.artTexture(key)`.
+   */
+  function resolveOilPaintingArtKey(subject = 'alpine', seed = 1) {
+    const raw = String(subject || 'alpine').toLowerCase().trim();
+    const sIdx = Math.abs(Math.floor(Number(seed) || 1));
+
+    // 1. Aristocratic portraits / ancestors -> portrait_duke_1..6 (exact 1-based cycling matching portraitCanvas)
+    if (/(portrait|duke|noble|ancestor|duchess|lord|lady)/.test(raw)) {
+      const dukeNum = ((((sIdx - 1) % 6) + 6) % 6) + 1;
+      return `portrait_duke_${dukeNum}`;
+    }
+    // 2. Sisters / family / dormitory trio -> painting_sisters_trio
+    if (/(sister|family|trio|dorm)/.test(raw)) {
+      return 'painting_sisters_trio';
+    }
+    // 3. Sacred / chapel / liturgy -> painting_chapel_sacred_1 / 2
+    if (/(sacred|chapel|holy|lily|saint|cathedral|altar)/.test(raw)) {
+      return (sIdx % 2 === 0) ? 'painting_chapel_sacred_2' : 'painting_chapel_sacred_1';
+    }
+    // 4. Mural / Seven Mountains -> mural_septem_montes
+    if (/(mural|septem|montes|seven|fresco)/.test(raw)) {
+      return 'mural_septem_montes';
+    }
+    // 5. Heraldic tapestry / crest -> painting_gallery_tapestry
+    if (/(tapestry|crest|herald|woven)/.test(raw)) {
+      return 'painting_gallery_tapestry';
+    }
+    // 6. Seascape / coast / harbor / lighthouse / beach -> painting_gallery_seascape
+    if (/(sea|ocean|coast|harbor|harbour|lighthouse|beach|tide|maritime)/.test(raw)) {
+      return 'painting_gallery_seascape';
+    }
+    // 7. Star charts / arcane / celestial / sky -> painting_gallery_starchart
+    if (/(star|astral|chart|magic|arcane|celestial|sky|constellation|cosmos|night|nebula)/.test(raw)) {
+      return 'painting_gallery_starchart';
+    }
+    // 8. Still life / floral / tea / garden -> painting_gallery_stilllife or easel_garden_watercolor
+    if (/(garden|botanical|watercolor|easel|meadow|blossom)/.test(raw)) {
+      return 'easel_garden_watercolor';
+    }
+    if (/(still|flower|floral|rose|tea|vase|fruit|banquet|table)/.test(raw)) {
+      return (sIdx % 2 === 1) ? 'easel_garden_watercolor' : 'painting_gallery_stilllife';
+    }
+    // 9. Landscapes / alpine / estate / castle / forest / default:
+    //    Curated museum rotation across alpine / seascape / stilllife / watercolor / starchart by seed
+    if (raw === 'alpine' && sIdx <= 2) {
+      return 'painting_gallery_alpine';
+    }
+    const galleryPool = [
+      'painting_gallery_alpine',
+      'painting_gallery_seascape',
+      'painting_gallery_stilllife',
+      'easel_garden_watercolor',
+      'painting_gallery_starchart',
+    ];
+    const rotOffset = (raw === 'estate' || raw === 'manor') ? 3 : 0;
+    return galleryPool[(sIdx + rotOffset) % galleryPool.length];
+  }
+
   function getOilPaintingTex(subject = 'alpine', seed = 1) {
-    if (subject === 'portrait' && worldTex && typeof worldTex.portraitCanvas === 'function') {
-      return worldTex.portraitCanvas(seed);
+    if (worldTex && typeof worldTex.artTexture === 'function') {
+      const artKey = resolveOilPaintingArtKey(subject, seed);
+      const museumTex = worldTex.artTexture(artKey);
+      if (museumTex) return enforceClampUnitTex(museumTex);
+    }
+    const rawSubj = String(subject || 'alpine').toLowerCase();
+    if (/(portrait|duke|noble|ancestor)/.test(rawSubj) && worldTex && typeof worldTex.portraitCanvas === 'function') {
+      return enforceClampUnitTex(worldTex.portraitCanvas(seed));
     }
     const key = `oilPainting_${subject}_${seed}`;
-    const isPortrait = subject === 'stilllife' || subject === 'portrait';
+    const isPortrait = rawSubj === 'stilllife' || rawSubj === 'portrait';
     const w = isPortrait ? 192 : 256;
     const h = isPortrait ? 256 : 192;
     return getSharedCanvasTex(key, w, h, (ctx, cw, ch) => {
@@ -5890,9 +7742,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     let extTracker = null;
     let w = 1.4;
     let d = 1.4;
-    let opacity = 0.42;
+    let opacity = 0.30;
     let y = 0.008;
-    let color = 0x101828;
+    let color = 0x162238;
     let shape = 'oval';
 
     if (isTracker(arg1)) {
@@ -5900,9 +7752,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       if (arg2 && typeof arg2 === 'object') {
         w = arg2.w ?? arg2.width ?? 1.4;
         d = arg2.d ?? arg2.depth ?? w;
-        opacity = arg2.opacity ?? 0.42;
+        opacity = arg2.opacity ?? 0.30;
         y = arg2.y ?? 0.008;
-        color = arg2.color ?? 0x101828;
+        color = arg2.color ?? 0x162238;
         shape = arg2.shape ?? 'oval';
       } else {
         if (typeof arg2 === 'number') w = arg2;
@@ -5913,9 +7765,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       extTracker = isTracker(arg1.tracker) ? arg1.tracker : null;
       w = arg1.w ?? arg1.width ?? 1.4;
       d = arg1.d ?? arg1.depth ?? w;
-      opacity = arg1.opacity ?? 0.42;
+      opacity = arg1.opacity ?? 0.30;
       y = arg1.y ?? 0.008;
-      color = arg1.color ?? 0x101828;
+      color = arg1.color ?? 0x162238;
       shape = arg1.shape ?? 'oval';
     } else {
       if (typeof arg1 === 'number') w = arg1;
@@ -5985,18 +7837,29 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const outerRise = outerApexY - springY;
     const innerRise = innerApexY - springY;
 
+    // Pure monolithic carved marble / fine stone PBR with crisp micro-relief & baked seam AO
+    const stonePbr = resolveCarvedMarblePbr('porcelain');
+    const metalPbr = resolveIronPbr();
     const stoneMat = scope.mat(new THREE.MeshStandardMaterial({
       color,
-      bumpMap: getBumpTex('ashlar'),
-      bumpScale: 0.025,
-      roughnessMap: getRoughTex('ashlar'),
-      roughness: 0.72,
-      metalness: 0.06,
+      map: stonePbr.map,
+      normalMap: stonePbr.normalMap || worldTex?.normals?.marble || worldTex?.normals?.plaster || null,
+      normalScale: new THREE.Vector2(0.54, 0.54),
+      bumpMap: stonePbr.normalMap ? null : (getBumpTex('marble') || getBumpTex('plaster')),
+      bumpScale: 0.015,
+      roughnessMap: stonePbr.roughnessMap || getRoughTex('marble') || getRoughTex('plaster'),
+      roughness: stonePbr.map ? 0.64 : 0.68,
+      metalness: 0.05,
+      vertexColors: true,
     }));
     const goldMat = scope.mat(new THREE.MeshStandardMaterial({
       color: accentColor,
-      roughness: 0.32,
-      metalness: 0.82,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.42,
+      metalness: 0.88,
+      envMapIntensity: 1.35,
     }));
 
     // Single closed non-self-intersecting U-shaped Gothic pointed arch contour
@@ -6022,12 +7885,26 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       curveSegments: 24,
     }));
     archGeo.translate(0, 0, -depth * 0.5);
+    applyVerticalCavityAO(archGeo, {
+      minY: 0,
+      maxY: outerApexY,
+      bottomBand: 0.12,
+      bottomStrength: 0.21,
+      topBand: 0.06,
+      topStrength: 0.10,
+      downwardStrength: 0.18,
+      cavityBands: [
+        { y: 0.36, halfSpan: 0.22, strength: 0.15 },
+        { y: springY - 0.12, halfSpan: 0.26, strength: 0.19 },
+      ],
+      intradosArch: { innerHalfW, springY, innerApexY, depth, strength: 0.18 },
+    });
     const archMesh = new THREE.Mesh(archGeo, stoneMat);
     archMesh.castShadow = true;
     archMesh.receiveShadow = true;
     g.add(archMesh);
 
-    // Stepped inner archivolt molding for deep medieval masonry layering
+    // Stepped inner archivolt molding for deep medieval masonry layering + baked groove AO
     const stepW = fw * 0.42;
     const stepShape = new THREE.Shape();
     stepShape.moveTo(-(innerHalfW + stepW), 0);
@@ -6046,83 +7923,160 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const stepGeo = scope.geo(new THREE.ExtrudeGeometry(stepShape, {
       depth: stepDepth,
       bevelEnabled: true,
-      bevelThickness: 0.03,
-      bevelSize: 0.025,
+      bevelThickness: 0.032,
+      bevelSize: 0.026,
       bevelSegments: 2,
       curveSegments: 20,
     }));
     stepGeo.translate(0, 0, -stepDepth * 0.5);
+    applyVerticalCavityAO(stepGeo, {
+      minY: 0,
+      maxY: innerApexY + stepW * 1.05,
+      bottomBand: 0.12,
+      bottomStrength: 0.22,
+      topBand: 0.06,
+      topStrength: 0.12,
+      downwardStrength: 0.22,
+      cavityBands: [
+        { y: springY - 0.10, halfSpan: 0.24, strength: 0.20 },
+      ],
+      intradosArch: { innerHalfW, springY, innerApexY, depth: stepDepth, strength: 0.21 },
+    });
     g.add(new THREE.Mesh(stepGeo, stoneMat));
 
-    // Sculpted keystone boss + gilded crest inlay at arch apex
-    const keyGeo = scope.geo(new THREE.CylinderGeometry(fw * 0.44, fw * 0.28, fw * 0.92, 6));
+    // Sculpted beveled Gothic keystone shield corbel + gilded crest inlay at arch apex
+    const ksH = fw * 0.96;
+    const ksTopW = fw * 0.48;
+    const ksBotW = fw * 0.28;
+    const ksShape = new THREE.Shape();
+    ksShape.moveTo(-ksTopW, ksH * 0.5);
+    ksShape.lineTo(ksTopW, ksH * 0.5);
+    ksShape.lineTo(ksBotW, -ksH * 0.5);
+    ksShape.lineTo(-ksBotW, -ksH * 0.5);
+    ksShape.closePath();
+    const ksDepth = depth * 1.24;
+    const keyGeo = scope.geo(new THREE.ExtrudeGeometry(ksShape, {
+      depth: ksDepth,
+      bevelEnabled: true,
+      bevelThickness: Math.min(0.036, fw * 0.10),
+      bevelSize: Math.min(0.032, fw * 0.09),
+      bevelSegments: 2,
+    }));
+    keyGeo.translate(0, 0, -ksDepth * 0.5);
+    applyVerticalCavityAO(keyGeo, { bottomBand: 0.28, bottomStrength: 0.18, downwardStrength: 0.22 });
     const keystone = new THREE.Mesh(keyGeo, stoneMat);
     keystone.position.set(0, (outerApexY + innerApexY) * 0.5, 0);
-    keystone.scale.set(1.0, 1.0, (depth * 1.35) / Math.max(0.1, fw * 0.8));
     g.add(keystone);
     const keyGem = new THREE.Mesh(scope.geo(new THREE.OctahedronGeometry(fw * 0.22, 0)), goldMat);
-    keyGem.position.set(0, (outerApexY + innerApexY) * 0.5, depth * 0.52);
+    keyGem.position.set(0, (outerApexY + innerApexY) * 0.5, ksDepth * 0.52 + 0.02);
     g.add(keyGem);
 
-    // Carved beveled plinth bases & springline impost capitals
+    // Multi-tier classical stepped beveled ogee/cyma plinth bases & springline impost capitals (zero 90-deg plastic blocks!)
     if (pillarBases) {
       const plinthProfile = [
-        new THREE.Vector2(fw * 0.86, 0),
-        new THREE.Vector2(fw * 0.86, 0.14),
-        new THREE.Vector2(fw * 0.72, 0.24),
-        new THREE.Vector2(fw * 0.62, 0.36),
+        new THREE.Vector2(0.002, 0.0),
+        new THREE.Vector2(fw * 0.94, 0.0),
+        new THREE.Vector2(fw * 0.94, 0.09),
+        new THREE.Vector2(fw * 0.88, 0.13),
+        new THREE.Vector2(fw * 0.84, 0.19), // lower chamfered plinth
+        new THREE.Vector2(fw * 0.87, 0.23), // lower torus roll
+        new THREE.Vector2(fw * 0.78, 0.27),
+        new THREE.Vector2(fw * 0.70, 0.33), // concave Attic scotia waist
+        new THREE.Vector2(fw * 0.75, 0.39), // upper torus bead
+        new THREE.Vector2(fw * 0.67, 0.44),
+        new THREE.Vector2(fw * 0.61, 0.48),
       ];
-      const plinthGeo = scope.geo(new THREE.LatheGeometry(plinthProfile, 8));
+      const plinthGeo = scope.geo(new THREE.LatheGeometry(plinthProfile, 16));
+      applyVerticalCavityAO(plinthGeo, {
+        minY: 0.0,
+        maxY: 0.48,
+        bottomBand: 0.28,
+        bottomStrength: 0.22,
+        topBand: 0.14,
+        topStrength: 0.14,
+        downwardStrength: 0.18,
+        cavityBands: [
+          { y: 0.33, halfSpan: 0.075, strength: 0.19 }, // scotia waist recess
+        ],
+      });
+
       const capProfile = [
-        new THREE.Vector2(fw * 0.58, 0),
-        new THREE.Vector2(fw * 0.78, 0.12),
-        new THREE.Vector2(fw * 0.84, 0.22),
-        new THREE.Vector2(fw * 0.62, 0.26),
+        new THREE.Vector2(fw * 0.56, 0.0),   // shaft join
+        new THREE.Vector2(fw * 0.68, 0.03),  // lower astragal bead
+        new THREE.Vector2(fw * 0.66, 0.06),
+        new THREE.Vector2(fw * 0.60, 0.09),  // necking groove
+        new THREE.Vector2(fw * 0.66, 0.14),  // flaring classical cyma-recta bell
+        new THREE.Vector2(fw * 0.78, 0.21),
+        new THREE.Vector2(fw * 0.88, 0.27),
+        new THREE.Vector2(fw * 0.84, 0.30),  // undercut cavetto shadow recess
+        new THREE.Vector2(fw * 0.92, 0.34),  // stepped beveled abacus cornice
+        new THREE.Vector2(fw * 0.96, 0.39),
+        new THREE.Vector2(fw * 0.90, 0.43),
+        new THREE.Vector2(fw * 0.62, 0.45),
       ];
-      const capGeo = scope.geo(new THREE.LatheGeometry(capProfile, 8));
+      const capGeo = scope.geo(new THREE.LatheGeometry(capProfile, 16));
+      applyVerticalCavityAO(capGeo, {
+        minY: 0.0,
+        maxY: 0.45,
+        bottomBand: 0.22,
+        bottomStrength: 0.21,
+        topBand: 0.08,
+        topStrength: 0.10,
+        downwardStrength: 0.22,
+        cavityBands: [
+          { y: 0.09, halfSpan: 0.06, strength: 0.20 }, // astragal necking shadow
+          { y: 0.30, halfSpan: 0.055, strength: 0.21 }, // under-abacus cavetto shadow
+        ],
+      });
+
       for (const side of [-1, 1]) {
         const cx = side * (innerHalfW + fw * 0.5);
         const pl = new THREE.Mesh(plinthGeo, stoneMat);
         pl.position.set(cx, 0, 0);
         pl.rotation.y = Math.PI / 8;
+        pl.castShadow = true;
+        pl.receiveShadow = true;
         const cp = new THREE.Mesh(capGeo, stoneMat);
-        cp.position.set(cx, springY - 0.18, 0);
+        cp.position.set(cx, springY - 0.34, 0);
         cp.rotation.y = Math.PI / 8;
-        const goldRing = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(fw * 0.68, 0.024, 8, 16)), goldMat);
+        cp.castShadow = true;
+        cp.receiveShadow = true;
+        const goldRing = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(fw * 0.69, 0.022, 8, 20)), goldMat);
         goldRing.rotation.x = Math.PI * 0.5;
-        goldRing.position.set(cx, springY - 0.04, 0);
+        goldRing.position.set(cx, springY - 0.29, 0);
         g.add(pl, cp, goldRing);
 
         if (withShadow) {
-          const sh = createContactShadowDecal(scope, fw * 2.2, depth * 2.2, 0.38);
+          const sh = createContactShadowDecal(scope, fw * 2.3, depth * 2.3, 0.40);
           sh.position.set(cx, 0.008, 0);
           g.add(sh);
         }
       }
     }
 
-    // Gothic window tracery: slender center mullion, twin sub-lancet ribs & sculpted quatrefoil oculus
+    // Gothic window tracery: slender center mullion, twin sub-lancet ribs, beveled transom & sculpted quatrefoil oculus
     if (tracery) {
       const oculusR = Math.min(innerHalfW * 0.34, innerRise * 0.26);
       const oculusY = springY + innerRise * 0.48;
       const ribR = Math.max(0.032, fw * 0.11);
+      const traceryGeos = [];
 
       const mullionH = Math.max(0.2, oculusY - oculusR);
-      const mullion = new THREE.Mesh(scope.geo(new THREE.CylinderGeometry(ribR, ribR * 1.08, mullionH, 8)), stoneMat);
-      mullion.position.set(0, mullionH * 0.5, 0);
-      g.add(mullion);
+      const mullionGeo = new THREE.CylinderGeometry(ribR, ribR * 1.08, mullionH, 8);
+      mullionGeo.translate(0, mullionH * 0.5, 0);
+      traceryGeos.push(mullionGeo);
 
       // Oculus stone ring + inner 4-lobe quatrefoil cusps
-      const ocRing = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(oculusR, ribR * 1.15, 10, 28)), stoneMat);
-      ocRing.position.set(0, oculusY, 0);
-      g.add(ocRing);
+      const ocRingGeo = new THREE.TorusGeometry(oculusR, ribR * 1.15, 10, 28);
+      ocRingGeo.translate(0, oculusY, 0);
+      traceryGeos.push(ocRingGeo);
 
       const foilR = oculusR * 0.34;
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
-        const cusp = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(foilR, ribR * 0.65, 8, 16)), stoneMat);
-        cusp.position.set(Math.cos(a) * oculusR * 0.48, oculusY + Math.sin(a) * oculusR * 0.48, 0);
-        g.add(cusp);
+        const cuspGeo = new THREE.TorusGeometry(foilR, ribR * 0.65, 8, 16);
+        cuspGeo.translate(Math.cos(a) * oculusR * 0.48, oculusY + Math.sin(a) * oculusR * 0.48, 0);
+        traceryGeos.push(cuspGeo);
       }
 
       // Twin sub-lancet curved Gothic ribs flanking the central mullion
@@ -6134,14 +8088,44 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           new THREE.Vector3(side * innerHalfW * 0.18, springY + innerRise * 0.24, 0),
           new THREE.Vector3(0, springY - 0.04, 0),
         ]);
-        const subRib = new THREE.Mesh(scope.geo(new THREE.TubeGeometry(subArchCurve, 18, ribR * 0.9, 8, false)), stoneMat);
-        g.add(subRib);
+        traceryGeos.push(new THREE.TubeGeometry(subArchCurve, 18, ribR * 0.9, 8, false));
       }
 
-      // Delicate gilded transom ring band at springline
-      const transom = new THREE.Mesh(scope.geo(new THREE.BoxGeometry(innerHalfW * 1.98, ribR * 1.5, ribR * 1.8)), stoneMat);
-      transom.position.set(0, springY - 0.04, 0);
-      g.add(transom);
+      // Sculpted beveled stone transom molding at springline (replaces harsh 90-deg BoxGeometry!)
+      const trW = innerHalfW * 1.98;
+      const trH = ribR * 1.55;
+      const trD = ribR * 1.85;
+      const trShape = new THREE.Shape();
+      trShape.moveTo(-trD * 0.45, -trH * 0.5);
+      trShape.lineTo(trD * 0.45, -trH * 0.5);
+      trShape.lineTo(trD * 0.58, -trH * 0.12);
+      trShape.lineTo(trD * 0.58, trH * 0.22);
+      trShape.lineTo(trD * 0.40, trH * 0.5);
+      trShape.lineTo(-trD * 0.40, trH * 0.5);
+      trShape.lineTo(-trD * 0.58, trH * 0.22);
+      trShape.lineTo(-trD * 0.58, -trH * 0.12);
+      trShape.closePath();
+      const transomGeo = new THREE.ExtrudeGeometry(trShape, {
+        depth: trW,
+        bevelEnabled: true,
+        bevelThickness: ribR * 0.18,
+        bevelSize: ribR * 0.14,
+        bevelSegments: 2,
+      });
+      transomGeo.rotateY(Math.PI * 0.5);
+      transomGeo.translate(-trW * 0.5, springY - 0.04, 0);
+      traceryGeos.push(transomGeo);
+
+      const mergedTracery = scope.geo(mergeIndexedGeometries(traceryGeos));
+      applyVerticalCavityAO(mergedTracery, {
+        minY: 0,
+        maxY: innerApexY,
+        bottomBand: 0.12,
+        bottomStrength: 0.18,
+        downwardStrength: 0.20,
+        cavityBands: [{ y: springY - 0.04, halfSpan: 0.18, strength: 0.16 }],
+      });
+      g.add(new THREE.Mesh(mergedTracery, stoneMat));
     }
 
     // Optional pointed-arch stained glass pane cut precisely to inner Gothic contour
@@ -6156,21 +8140,26 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       glassShape.closePath();
 
       const gGeo = scope.geo(new THREE.ShapeGeometry(glassShape, 20));
-      // Normalize UVs to [0..1] across pointed lancet pane
+      // Strictly normalize & clamp UVs to [0..1] across pointed lancet pane
       const uv = gGeo.attributes.uv;
       const pos = gGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        uv.setXY(i, (pos.getX(i) + innerHalfW) / (innerHalfW * 2), pos.getY(i) / innerApexY);
+        const u = Math.max(0, Math.min(1, (pos.getX(i) + innerHalfW) / (innerHalfW * 2)));
+        const v = Math.max(0, Math.min(1, pos.getY(i) / innerApexY));
+        uv.setXY(i, u, v);
       }
       uv.needsUpdate = true;
 
-      const gTex = worldTex && typeof worldTex.stainedGlass === 'function' ? worldTex.stainedGlass(glassTheme) : null;
+      const gTex = enforceClampUnitTex(worldTex && typeof worldTex.stainedGlass === 'function' ? worldTex.stainedGlass(glassTheme) : null);
+      const gEmissive = enforceClampUnitTex(gTex?.userData?.emissiveMap || getStainedGlassEmissiveTex(gTex, 'ext_arch_' + glassTheme));
+      const gNorm = enforceClampUnitTex(gTex?.userData?.normalMap || null);
       glassMat = scope.mat(new THREE.MeshStandardMaterial({
         map: gTex,
-        emissiveMap: gTex,
+        emissiveMap: gEmissive,
+        normalMap: gNorm,
         emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: 1.25,
-        roughness: 0.15,
+        emissiveIntensity: 0.78,
+        roughness: 0.16,
         metalness: 0.08,
         side: THREE.DoubleSide,
       }));
@@ -6182,7 +8171,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
     function update(elapsed = 0, env = null) {
       if (glassMat && env) {
-        glassMat.emissiveIntensity = 0.85 + (env.sunFactor || 0) * 0.7 + (env.duskFactor || 0) * 0.55 + (env.lightningFlash || 0) * 1.6;
+        glassMat.emissiveIntensity = Math.min(1.06, 0.72 + (env.sunFactor || 0) * 0.14 + (env.duskFactor || 0) * 0.08 + (env.lightningFlash || 0) * 0.14);
       }
     }
 
@@ -6194,8 +8183,11 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   }
 
   /**
-   * 4. Layered Painterly Foliage Cluster / Hanging Vines / Blossom Bush
-   * Multi-plane intersecting alpha-tested botanical cards with organic breeze `sway(elapsed)`.
+   * 4. 3A Volumetric Foliage Cluster / Hanging Vines / Blossom Bush / Flowerbed
+   * Dual-layer zero-paper-card architecture:
+   *  - Inner 3D organic multi-lobe volumetric core (displaced icosahedron + seamless leaf core texture + spherical normals & inner AO)
+   *  - Outer convex spherical-cap dome frond shells (never flat PlaneGeometry!) with transferred spherical normals
+   *    and WebGL2 screen-space derivative grazing-angle edge fade + sunlit backlit leaf translucency.
    */
   function createLayeredFoliageCluster(arg1, arg2) {
     const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
@@ -6214,78 +8206,316 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     } = opts;
 
     const g = new THREE.Group();
-    const rng = makeHelperRng(seed * 419 + style.length * 31);
+    const swMode = resolveIsSoftware();
+    const rng = makeHelperRng(Math.floor((Number(seed) || 1) * 419) + String(style).length * 31);
     const cardTex = getBotanicalCardTex(variant, style);
-    const cardGeo = scope.geo(new THREE.PlaneGeometry(1, 1));
-    if (variant === 'vine') {
-      // Pivot vines at their top hanging edge (y = 0) so sway rocks naturally like real drapery
-      cardGeo.translate(0, -0.5, 0);
-    } else if (variant === 'bush' || variant === 'flowerbed') {
-      cardGeo.translate(0, 0.44, 0);
-    }
-
+    const stylePal = resolveFoliageStylePalette(style);
     const baseCol = new THREE.Color(color);
-    const cards = [];
-    const count = Math.max(3, Math.min(20, layers));
+    const whiteCol = new THREE.Color(0xffffff);
+    const count = Math.max(3, Math.min(20, Math.round(Number(layers) || 8)));
+    const safeW = Math.max(0.18, Number(width) || (variant === 'vine' ? 1.6 : 2.6));
+    const safeH = Math.max(0.18, Number(height) || (variant === 'vine' ? 3.2 : 2.1));
+    const safeD = Math.max(0.18, Number(depth) || (variant === 'vine' ? 0.5 : 2.2));
 
-    for (let i = 0; i < count; i++) {
-      const t = i / Math.max(1, count - 1);
-      // Slight luminance graduation: sunlit top cards brighter, inner/lower cards deeper
-      const shade = 0.80 + t * 0.25;
-      const mat = scope.mat(new THREE.MeshStandardMaterial({
-        map: cardTex,
-        color: baseCol.clone().multiplyScalar(shade),
-        transparent: true,
-        alphaTest: 0.32,
-        side: THREE.DoubleSide,
-        roughness: 0.84,
-        metalness: 0.02,
+    const swayParts = [];
+
+    if (variant === 'vine') {
+      // Cascading 3D arched & S-waved botanical drapery tendrils (pivot at top y = 0, zero flat razor slices!)
+      const vineGeo = scope.geo(buildCurvedFoliageDomeCardGeo({
+        width: 1.0,
+        height: 1.0,
+        segX: swMode ? 2 : 3,
+        segY: swMode ? 3 : 4,
+        domeDepth: 0.14,
+        archBend: 0.04,
+        drapeWave: 0.09,
+        pivotY: -0.5,
       }));
-      const m = new THREE.Mesh(cardGeo, mat);
+      applySphericalFoliageNormals(vineGeo, { x: 0, y: -0.46, z: -0.55 }, {
+        upBias: 0.34,
+        innerAO: 0.78,
+        outerAO: 1.04,
+        innerTint: stylePal.innerTint,
+      });
 
-      if (variant === 'vine') {
-        const px = (t - 0.5) * width + (rng() - 0.5) * 0.22;
-        const pz = (rng() - 0.5) * depth;
-        const cw = (width / Math.max(2.2, count * 0.55)) * (0.85 + rng() * 0.45);
-        const ch = height * (0.72 + rng() * 0.36);
-        m.position.set(px, (rng() - 0.5) * 0.14, pz);
-        m.scale.set(cw, ch, 1);
-        m.rotation.set((rng() - 0.5) * 0.14, (rng() - 0.5) * 0.55, (rng() - 0.5) * 0.08);
-      } else if (variant === 'bush' || variant === 'flowerbed') {
-        const ang = (i / count) * Math.PI * 2 + rng() * 0.4;
-        const rad = (0.12 + rng() * 0.32) * Math.min(width, depth);
-        m.position.set(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
-        const cw = width * (0.52 + rng() * 0.32);
-        const ch = height * (0.58 + rng() * 0.38);
-        m.scale.set(cw, ch, 1);
-        m.rotation.set((rng() - 0.5) * 0.22, ang + Math.PI * 0.25, (rng() - 0.5) * 0.14);
+      const vineMat = scope.mat(new THREE.MeshStandardMaterial({
+        map: cardTex,
+        color: baseCol,
+        vertexColors: true,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        roughness: 0.80,
+        metalness: 0.01,
+      }));
+      injectGrazingFadeFoliageShader(vineMat, {
+        grazingFade: true,
+        edgeMin: 0.12,
+        edgeMax: 0.32,
+        doubleSideSphericalNormal: true,
+        sssColor: stylePal.sssColor,
+        sssStrength: 0.36,
+        cacheTag: 'vine',
+      });
+
+      const tendrilCount = Math.max(3, Math.min(swMode ? 7 : 12, count));
+      for (let i = 0; i < tendrilCount; i++) {
+        const t = i / Math.max(1, tendrilCount - 1);
+        const m = new THREE.Mesh(vineGeo, vineMat);
+        const px = (t - 0.5) * safeW + (rng() - 0.5) * Math.min(0.22, safeW * 0.16);
+        const pz = (rng() - 0.5) * safeD;
+        const cw = (safeW / Math.max(2.0, tendrilCount * 0.52)) * (0.88 + rng() * 0.42);
+        const ch = safeH * (0.74 + rng() * 0.34);
+        m.position.set(px, (rng() - 0.5) * 0.12, pz);
+        m.scale.set(cw, ch, Math.max(0.25, Math.min(1.0, cw)));
+        m.rotation.set((rng() - 0.5) * 0.14, (rng() - 0.5) * 0.52, (rng() - 0.5) * 0.08);
+        g.add(m);
+        swayParts.push({
+          mesh: m,
+          baseRx: m.rotation.x,
+          baseRz: m.rotation.z,
+          phase: rng() * Math.PI * 2 + i * 0.75,
+          speed: 1.35 + rng() * 0.85,
+          ampMult: 1.0,
+        });
+      }
+    } else {
+      // Volumetric 3D multi-lobe core + outward-hugging curved spherical-cap dome frond shells
+      const isGrounded = variant === 'bush' || variant === 'flowerbed';
+      const centerY = isGrounded ? safeH * 0.44 : 0.0;
+      const maxDim = Math.max(safeW, safeH, safeD);
+      const minDim = Math.min(safeW, safeH, safeD);
+
+      // 1. Construct organic multi-lobe silhouette layout (handles round mounds, wide hedges & asymmetric canopies)
+      const outerLobes = [];
+      if (safeW > safeD * 1.55) {
+        const segs = safeW > safeD * 2.8 ? 4 : 3;
+        for (let k = 0; k < segs; k++) {
+          const u = (k / Math.max(1, segs - 1)) - 0.5;
+          const midLift = 1.0 - Math.abs(u) * 0.22;
+          outerLobes.push({
+            cx: u * safeW * 0.64 + (rng() - 0.5) * safeW * 0.06,
+            cy: centerY + (midLift - 0.88) * safeH * 0.26 + (rng() - 0.5) * safeH * 0.08,
+            cz: (rng() - 0.5) * safeD * 0.16,
+            rx: safeW * (0.31 + (k === 1 ? 0.04 : 0)),
+            ry: safeH * (0.44 * midLift + rng() * 0.06),
+            rz: safeD * (0.46 + rng() * 0.06),
+            seed: seed + k * 2.3,
+          });
+        }
+      } else if (safeD > safeW * 1.55) {
+        const segs = safeD > safeW * 2.8 ? 4 : 3;
+        for (let k = 0; k < segs; k++) {
+          const u = (k / Math.max(1, segs - 1)) - 0.5;
+          const midLift = 1.0 - Math.abs(u) * 0.22;
+          outerLobes.push({
+            cx: (rng() - 0.5) * safeW * 0.16,
+            cy: centerY + (midLift - 0.88) * safeH * 0.26 + (rng() - 0.5) * safeH * 0.08,
+            cz: u * safeD * 0.64 + (rng() - 0.5) * safeD * 0.06,
+            rx: safeW * (0.46 + rng() * 0.06),
+            ry: safeH * (0.44 * midLift + rng() * 0.06),
+            rz: safeD * (0.31 + (k === 1 ? 0.04 : 0)),
+            seed: seed + k * 2.3,
+          });
+        }
       } else {
-        // Multi-angle volumetric canopy cluster
-        const ang = (i / count) * Math.PI * 2 + rng() * 0.5;
-        const rad = (i === 0 ? 0 : 0.26 + rng() * 0.32);
-        m.position.set(
-          Math.cos(ang) * width * rad * 0.55,
-          (t - 0.45) * height * 0.48 + (rng() - 0.5) * 0.2,
-          Math.sin(ang) * depth * rad * 0.55
-        );
-        const cw = width * (0.55 + rng() * 0.34);
-        const ch = height * (0.55 + rng() * 0.32);
-        m.scale.set(cw, ch, 1);
-        m.rotation.set((rng() - 0.5) * 0.38, ang * 0.8 + rng() * 0.7, (rng() - 0.5) * 0.2);
+        // Central hero cloud + 2 asymmetric flanking shoulders for lush organic silhouette
+        outerLobes.push({
+          cx: (rng() - 0.5) * safeW * 0.08,
+          cy: centerY + safeH * 0.05,
+          cz: (rng() - 0.5) * safeD * 0.08,
+          rx: safeW * 0.44,
+          ry: safeH * 0.45,
+          rz: safeD * 0.44,
+          seed: seed * 1.1,
+        });
+        const shoulderCount = minDim < 0.65 ? 2 : 3;
+        for (let k = 0; k < shoulderCount; k++) {
+          const ang = (k / shoulderCount) * Math.PI * 2 + rng() * 0.75 + seed * 0.5;
+          outerLobes.push({
+            cx: Math.cos(ang) * safeW * (0.20 + rng() * 0.10),
+            cy: centerY + (isGrounded ? -safeH * 0.06 : (rng() - 0.5) * safeH * 0.18),
+            cz: Math.sin(ang) * safeD * (0.20 + rng() * 0.10),
+            rx: safeW * (0.32 + rng() * 0.08),
+            ry: safeH * (0.34 + rng() * 0.08),
+            rz: safeD * (0.32 + rng() * 0.08),
+            seed: seed + (k + 1) * 3.1,
+          });
+        }
       }
 
-      g.add(m);
-      cards.push({
-        mesh: m,
-        baseRx: m.rotation.x,
-        baseRz: m.rotation.z,
-        phase: rng() * Math.PI * 2 + i * 0.75,
-        speed: 1.35 + rng() * 0.85,
+      // 2. Inner 3D Organic Volumetric Core (tucked ~0.56-0.62x inside outer fronds — eliminates hollow gaps!)
+      const coreRatio = minDim < 0.70 ? 0.52 : (variant === 'flowerbed' ? 0.58 : 0.61);
+      const coreLobes = outerLobes.map((lb) => ({
+        cx: lb.cx,
+        cy: lb.cy,
+        cz: lb.cz,
+        rx: Math.max(0.06, lb.rx * coreRatio),
+        ry: Math.max(0.06, lb.ry * coreRatio),
+        rz: Math.max(0.06, lb.rz * coreRatio),
+        seed: lb.seed,
+      }));
+      const coreGeo = scope.geo(buildOrganicFoliageCoreGeo(coreLobes, {
+        detail: (swMode || maxDim < 1.35) ? 1 : 2,
+        noiseAmp: 0.16,
+        flattenBottom: isGrounded,
+        uvScale: Math.max(1.0, Math.min(2.6, maxDim * 0.85)),
+      }));
+      applySphericalFoliageNormals(coreGeo, { x: 0, y: centerY, z: 0 }, {
+        upBias: safeH * 0.24,
+        innerAO: 0.72,
+        outerAO: 1.00,
+        innerTint: stylePal.innerTint,
+        radii: { x: safeW * 0.5, y: safeH * 0.5, z: safeD * 0.5 },
       });
+      const coreTex = getFoliageCoreTex(style);
+      const coreCol = coreTex
+        ? baseCol.clone().lerp(whiteCol, 0.12)
+        : new THREE.Color(stylePal.coreMid).multiply(baseCol);
+      const coreMat = scope.mat(new THREE.MeshStandardMaterial({
+        map: coreTex,
+        color: coreCol,
+        vertexColors: true,
+        roughness: 0.86,
+        metalness: 0.01,
+      }));
+      injectGrazingFadeFoliageShader(coreMat, {
+        grazingFade: false,
+        doubleSideSphericalNormal: false,
+        sssColor: stylePal.sssColor,
+        sssStrength: 0.26,
+        cacheTag: 'cluster_core',
+      });
+      const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+      coreMesh.receiveShadow = true;
+      g.add(coreMesh);
+      swayParts.push({
+        mesh: coreMesh,
+        baseRx: 0,
+        baseRz: 0,
+        phase: rng() * Math.PI * 2,
+        speed: 1.25,
+        ampMult: 0.30,
+      });
+
+      // 3. Outer Convex Spherical-Cap Dome Fronds baked into 2-3 cohesive swaying shells
+      const unitDome = buildCurvedFoliageDomeCardGeo({
+        width: 1.0,
+        height: 1.0,
+        segX: swMode ? 2 : 3,
+        segY: swMode ? 2 : 3,
+        domeDepth: 0.26,
+        archBend: 0.05,
+      });
+      const frondCount = Math.max(9, Math.min(swMode ? 15 : 24, Math.round(count * 2.0)));
+      const shellCount = swMode ? 2 : 3;
+      const shellBuckets = Array.from({ length: shellCount }, () => []);
+
+      const goldenAngle = 2.399963229728653;
+      const zAxis = new THREE.Vector3(0, 0, 1);
+      const outDir = new THREE.Vector3();
+      const qAlign = new THREE.Quaternion();
+      const qRoll = new THREE.Quaternion();
+      const qJitter = new THREE.Quaternion();
+      const tmpEuler = new THREE.Euler();
+      const dummy = new THREE.Object3D();
+
+      for (let i = 0; i < frondCount; i++) {
+        const lb = outerLobes[i % outerLobes.length];
+        const frac = (i + 0.5) / frondCount;
+        // Grounded bushes/flowerbeds bias fronds over upper hemisphere & skirt; canopies cover 360deg sphere
+        const cosPhi = isGrounded
+          ? (1.0 - frac * 1.18) // uy in [-0.18, +1.0]
+          : (1.0 - frac * 1.85); // uy in [-0.85, +1.0]
+        const clampedCos = Math.max(-0.96, Math.min(0.98, cosPhi));
+        const sinPhi = Math.sqrt(Math.max(0, 1.0 - clampedCos * clampedCos));
+        const theta = i * goldenAngle + rng() * 0.55;
+
+        const ux = sinPhi * Math.cos(theta);
+        const uy = clampedCos;
+        const uz = sinPhi * Math.sin(theta);
+
+        const rShell = 0.68 + rng() * 0.30;
+        const px = lb.cx + ux * lb.rx * rShell;
+        let py = lb.cy + uy * lb.ry * rShell;
+        const pz = lb.cz + uz * lb.rz * rShell;
+        if (isGrounded) {
+          py = Math.max(safeH * 0.14, py);
+        }
+
+        const lobeAvg = (lb.rx + lb.ry + lb.rz) / 3.0;
+        const frondScale = lobeAvg * (1.28 + rng() * 0.44);
+        const fw = frondScale * (0.94 + rng() * 0.18);
+        const fh = frondScale * (0.90 + rng() * 0.18);
+
+        outDir.set(
+          ux * 0.78 + (px / Math.max(0.1, safeW)) * 0.22,
+          uy * 0.78 + 0.22,
+          uz * 0.78 + (pz / Math.max(0.1, safeD)) * 0.22
+        );
+        if (outDir.lengthSq() < 1e-6) outDir.set(0, 1, 0);
+        else outDir.normalize();
+
+        qAlign.setFromUnitVectors(zAxis, outDir);
+        qRoll.setFromAxisAngle(zAxis, rng() * Math.PI * 2);
+        tmpEuler.set((rng() - 0.5) * 0.38, (rng() - 0.5) * 0.38, 0);
+        qJitter.setFromEuler(tmpEuler);
+
+        dummy.position.set(px, py, pz);
+        dummy.quaternion.copy(qAlign).multiply(qRoll).multiply(qJitter);
+        dummy.scale.set(fw, fh, frondScale * 0.88);
+        dummy.updateMatrix();
+
+        const piece = unitDome.clone();
+        piece.applyMatrix4(dummy.matrix);
+        shellBuckets[i % shellCount].push(piece);
+      }
+      unitDome.dispose();
+
+      const frondMat = scope.mat(new THREE.MeshStandardMaterial({
+        map: cardTex,
+        color: baseCol,
+        vertexColors: true,
+        alphaTest: 0.30,
+        side: THREE.DoubleSide,
+        roughness: 0.78,
+        metalness: 0.01,
+      }));
+      injectGrazingFadeFoliageShader(frondMat, {
+        grazingFade: true,
+        edgeMin: 0.14,
+        edgeMax: 0.36,
+        doubleSideSphericalNormal: true,
+        sssColor: stylePal.sssColor,
+        sssStrength: 0.38,
+        cacheTag: 'cluster_frond',
+      });
+
+      for (let sIdx = 0; sIdx < shellBuckets.length; sIdx++) {
+        if (shellBuckets[sIdx].length === 0) continue;
+        const shellGeo = scope.geo(mergeIndexedGeometries(shellBuckets[sIdx]));
+        applySphericalFoliageNormals(shellGeo, { x: 0, y: centerY, z: 0 }, {
+          upBias: safeH * 0.26,
+          innerAO: 0.72,
+          outerAO: 1.04,
+          innerTint: stylePal.innerTint,
+          radii: { x: safeW * 0.52, y: safeH * 0.52, z: safeD * 0.52 },
+        });
+        const shellMesh = new THREE.Mesh(shellGeo, frondMat);
+        shellMesh.receiveShadow = true;
+        g.add(shellMesh);
+        swayParts.push({
+          mesh: shellMesh,
+          baseRx: 0,
+          baseRz: 0,
+          phase: rng() * Math.PI * 2 + sIdx * 1.45,
+          speed: 1.35 + rng() * 0.65,
+          ampMult: 0.68 + sIdx * 0.16,
+        });
+      }
     }
 
     if (withShadow) {
-      const sh = createContactShadowDecal(scope, width * 0.95, depth * 0.95, 0.36);
+      const sh = createContactShadowDecal(scope, safeW * 0.95, safeD * 0.95, 0.36);
       g.add(sh);
     }
 
@@ -6293,10 +8523,11 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
     function sway(elapsed = 0, strength = 1.0) {
       const amp = swayAmp * strength;
-      for (let i = 0; i < cards.length; i++) {
-        const c = cards[i];
-        c.mesh.rotation.z = c.baseRz + Math.sin(elapsed * c.speed + c.phase) * amp;
-        c.mesh.rotation.x = c.baseRx + Math.cos(elapsed * c.speed * 0.78 + c.phase) * amp * 0.55;
+      for (let i = 0; i < swayParts.length; i++) {
+        const c = swayParts[i];
+        const localAmp = amp * c.ampMult;
+        c.mesh.rotation.z = c.baseRz + Math.sin(elapsed * c.speed + c.phase) * localAmp;
+        c.mesh.rotation.x = c.baseRx + Math.cos(elapsed * c.speed * 0.78 + c.phase) * localAmp * 0.55;
       }
     }
 
@@ -6306,6 +8537,404 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     }
 
     return attachHelperApi(g, {
+      sway,
+      update,
+    }, () => scope.dispose());
+  }
+
+  /**
+   * 4b. Volumetric 3D Flowering Shrub Builder (Dual-Layer 3D Core + Curved Dome Fronds + 3D Cupped Blossoms)
+   * Ideal for palace gardens, courtyards, rose borders & frost-bloom beds — zero flat intersecting cards!
+   */
+  function createFloweringShrub(arg1, arg2) {
+    const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
+    const {
+      style = 'rose',
+      width = 1.65,
+      height = 1.15,
+      depth = 1.35,
+      layers = 9,
+      scale = 1.0,
+      seed = 1,
+      color = 0xffffff,
+      blossomColors = null,
+      blossomCount = 14,
+      swayAmp = 0.045,
+      withShadow = true,
+    } = opts;
+
+    const g = new THREE.Group();
+    const swMode = resolveIsSoftware();
+    const stylePal = resolveFoliageStylePalette(style);
+    const rng = makeHelperRng(Math.floor((Number(seed) || 1) * 523) + String(style).length * 41);
+
+    // Base dual-layer volumetric foliage mound (inner organic 3D core + outward-wrapped curved dome fronds)
+    const bush = createLayeredFoliageCluster(scope, {
+      variant: 'flowerbed',
+      style,
+      width,
+      height,
+      depth,
+      layers,
+      scale: 1.0,
+      seed,
+      color,
+      swayAmp,
+      withShadow,
+    });
+    g.add(bush);
+
+    // Scatter delicate 3D cupped 5-petal blossoms across the sunlit upper crown (single merged mesh!)
+    const bCount = Math.max(4, Math.min(swMode ? 12 : 24, Math.round(Number(blossomCount) || 14)));
+    const palette = Array.isArray(blossomColors) && blossomColors.length
+      ? blossomColors
+      : stylePal.blossomHexes;
+    const petalParts = [];
+    const safeW = Math.max(0.25, Number(width) || 1.65);
+    const safeH = Math.max(0.25, Number(height) || 1.15);
+    const safeD = Math.max(0.25, Number(depth) || 1.35);
+    const goldenAngle = 2.399963229728653;
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const outN = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const dummy = new THREE.Object3D();
+    const tmpCol = new THREE.Color();
+
+    // Unit 3D cupped 5-petal blossom bud (zero stems, sits directly on outer foliage crown)
+    const buildUnitBlossomGeo = (pr = 0.068) => {
+      const pos = [], norm = [], uv = [], col = [], idx = [];
+      let vOff = 0;
+      const push = (x, y, z, nx, ny, nz, u, v, r, gC, b) => {
+        pos.push(x, y, z); norm.push(nx, ny, nz); uv.push(u, v); col.push(r, gC, b);
+        return vOff++;
+      };
+      for (let p = 0; p < 5; p++) {
+        const pa = (p / 5) * Math.PI * 2;
+        const ca = Math.cos(pa), sa = Math.sin(pa);
+        const paL = pa - 0.38, paR = pa + 0.38;
+        const p0 = push(ca * pr * 0.14, 0, sa * pr * 0.14, ca * 0.2, 0.98, sa * 0.2, 0.5, 0.5, 1, 1, 1);
+        const p1 = push(Math.cos(paL) * pr * 0.62, pr * 0.18, Math.sin(paL) * pr * 0.62, ca * 0.25, 0.96, sa * 0.25, 0.2, 0.7, 1, 1, 1);
+        const p2 = push(ca * pr * 1.05, pr * 0.26, sa * pr * 1.05, ca * 0.30, 0.95, sa * 0.30, 0.5, 1.0, 1, 1, 1);
+        const p3 = push(Math.cos(paR) * pr * 0.62, pr * 0.18, Math.sin(paR) * pr * 0.62, ca * 0.25, 0.96, sa * 0.25, 0.8, 0.7, 1, 1, 1);
+        idx.push(p0, p1, p2, p0, p2, p3);
+      }
+      const stTop = push(0, pr * 0.26, 0, 0, 1, 0, 0.5, 1.0, 1.05, 1.00, 0.78);
+      const sr = pr * 0.26;
+      const ring = [];
+      for (let k = 0; k < 4; k++) {
+        const ka = (k / 4) * Math.PI * 2;
+        ring.push(push(Math.cos(ka) * sr, pr * 0.08, Math.sin(ka) * sr, 0, 1, 0, 0.5, 0.9, 1.02, 0.96, 0.74));
+      }
+      for (let k = 0; k < 4; k++) idx.push(ring[k], ring[(k + 1) % 4], stTop);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norm), 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
+      geo.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
+      return geo;
+    };
+
+    const unitBlossom = buildUnitBlossomGeo(Math.max(0.045, Math.min(0.11, Math.min(safeW, safeH) * 0.068)));
+    for (let i = 0; i < bCount; i++) {
+      const frac = (i + 0.5) / bCount;
+      const uy = 0.22 + (1.0 - frac) * 0.76;
+      const sinP = Math.sqrt(Math.max(0, 1.0 - uy * uy));
+      const th = i * goldenAngle + rng() * 0.7;
+      const ux = sinP * Math.cos(th);
+      const uz = sinP * Math.sin(th);
+      const rSurf = 0.44 + rng() * 0.12;
+      const px = ux * safeW * rSurf;
+      const py = safeH * 0.42 + uy * safeH * (0.44 + rng() * 0.10);
+      const pz = uz * safeD * rSurf;
+
+      outN.set(ux, uy + 0.35, uz).normalize();
+      q.setFromUnitVectors(upVec, outN);
+      dummy.position.set(px, py, pz);
+      dummy.quaternion.copy(q);
+      dummy.scale.setScalar(0.82 + rng() * 0.44);
+      dummy.updateMatrix();
+
+      const bp = unitBlossom.clone();
+      bp.applyMatrix4(dummy.matrix);
+      tmpCol.setHex(palette[i % palette.length]);
+      const cAttr = bp.attributes.color;
+      for (let v = 0; v < cAttr.count; v++) {
+        // Tint petals cleanly while preserving golden stamen vertices (where uv.y >= 0.9 & b < 0.85)
+        if (cAttr.getZ(v) > 0.9) {
+          cAttr.setXYZ(v, tmpCol.r, tmpCol.g, tmpCol.b);
+        }
+      }
+      petalParts.push(bp);
+    }
+    unitBlossom.dispose();
+
+    const blossomGeo = scope.geo(mergeIndexedGeometries(petalParts));
+    const blossomMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      roughness: 0.60,
+      metalness: 0.0,
+    }));
+    injectGrazingFadeFoliageShader(blossomMat, {
+      grazingFade: false,
+      doubleSideSphericalNormal: true,
+      sssColor: stylePal.sssColor,
+      sssStrength: 0.34,
+      cacheTag: 'shrub_blossom',
+    });
+    const blossomMesh = new THREE.Mesh(blossomGeo, blossomMat);
+    g.add(blossomMesh);
+
+    if (scale !== 1.0) g.scale.setScalar(scale);
+
+    function sway(elapsed = 0, strength = 1.0) {
+      bush.sway(elapsed, strength);
+      const amp = swayAmp * strength * 0.65;
+      blossomMesh.rotation.z = Math.sin(elapsed * 1.45 + seed) * amp;
+      blossomMesh.rotation.x = Math.cos(elapsed * 1.12 + seed) * amp * 0.5;
+    }
+
+    function update(elapsed = 0, env = null) {
+      const wind = env && typeof env.windStrength === 'number' ? env.windStrength : 0.35;
+      sway(elapsed, 0.65 + wind * 1.45);
+    }
+
+    return attachHelperApi(g, {
+      sway,
+      update,
+    }, () => scope.dispose());
+  }
+
+  /**
+   * 4c. Volumetric 3D Sculpted Garden Bush / Palace Hedge / Topiary Builder
+   * Supports `shape: 'mound' | 'hedge' | 'topiary'` with zero flat intersecting paper cards.
+   */
+  function createSculptedBush(arg1, arg2) {
+    const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
+    const {
+      style = 'oak',
+      shape = 'mound', // 'mound' | 'hedge' | 'topiary'
+      width = shape === 'hedge' ? 3.2 : 1.75,
+      height = shape === 'topiary' ? 1.85 : 1.20,
+      depth = shape === 'hedge' ? 0.95 : 1.45,
+      layers = shape === 'hedge' ? 12 : 9,
+      scale = 1.0,
+      seed = 1,
+      color = 0xffffff,
+      swayAmp = 0.036,
+      withShadow = true,
+    } = opts;
+
+    const g = new THREE.Group();
+    const swayTargets = [];
+
+    if (shape === 'topiary') {
+      // Short sculpted woody stem + 2 stacked volumetric crown puffs
+      const stemH = Math.max(0.32, height * 0.30);
+      const stemGeo = scope.geo(new THREE.CylinderGeometry(0.055, 0.085, stemH, 8));
+      stemGeo.translate(0, stemH * 0.5, 0);
+      const stemMat = scope.mat(new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.88 }));
+      const stem = new THREE.Mesh(stemGeo, stemMat);
+      stem.castShadow = true;
+      stem.receiveShadow = true;
+      g.add(stem);
+
+      const lowerCrown = createLayeredFoliageCluster(scope, {
+        variant: 'canopy',
+        style,
+        width: width * 0.86,
+        height: height * 0.44,
+        depth: depth * 0.86,
+        layers: Math.max(6, Math.round(layers * 0.8)),
+        seed,
+        color,
+        swayAmp,
+        withShadow: false,
+      });
+      lowerCrown.position.y = stemH + height * 0.18;
+      g.add(lowerCrown);
+      swayTargets.push(lowerCrown);
+
+      const upperCrown = createLayeredFoliageCluster(scope, {
+        variant: 'canopy',
+        style,
+        width: width * 0.56,
+        height: height * 0.34,
+        depth: depth * 0.56,
+        layers: Math.max(5, Math.round(layers * 0.65)),
+        seed: seed + 17,
+        color,
+        swayAmp: swayAmp * 1.15,
+        withShadow: false,
+      });
+      upperCrown.position.y = stemH + height * 0.52;
+      g.add(upperCrown);
+      swayTargets.push(upperCrown);
+
+      if (withShadow) {
+        g.add(createContactShadowDecal(scope, width * 0.82, depth * 0.82, 0.36));
+      }
+    } else {
+      const cluster = createLayeredFoliageCluster(scope, {
+        variant: 'bush',
+        style,
+        width,
+        height,
+        depth,
+        layers,
+        seed,
+        color,
+        swayAmp,
+        withShadow,
+      });
+      g.add(cluster);
+      swayTargets.push(cluster);
+    }
+
+    if (scale !== 1.0) g.scale.setScalar(scale);
+
+    function sway(elapsed = 0, strength = 1.0) {
+      for (let i = 0; i < swayTargets.length; i++) {
+        swayTargets[i].sway(elapsed + i * 0.55, strength);
+      }
+    }
+
+    function update(elapsed = 0, env = null) {
+      const wind = env && typeof env.windStrength === 'number' ? env.windStrength : 0.35;
+      sway(elapsed, 0.65 + wind * 1.45);
+    }
+
+    return attachHelperApi(g, {
+      sway,
+      update,
+    }, () => scope.dispose());
+  }
+
+  /**
+   * 4d. Standalone True 3D Curved Tapered Grass & Optional Wildflower Cluster
+   * 3-segment gracefully arched solid 3D grass blades with deep cool-green root AO (never black!)
+   * and sunlit drooping tips — zero flat crossed grass brush planes!
+   */
+  function createGrassCluster(arg1, arg2) {
+    const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
+    const {
+      bladeCount = 14,
+      width = 0.64,
+      height = 0.52,
+      depth = 0.64,
+      grassColor = 0x3f7d3a,
+      withFlowers = false,
+      flowerColors = [0xfef08a, 0x93c5fd, 0xffffff],
+      scale = 1.0,
+      seed = 1,
+      swayAmp = 0.06,
+      withShadow = false,
+    } = opts;
+
+    const g = new THREE.Group();
+    const swMode = resolveIsSoftware();
+    const safeR = Math.max(0.08, Math.min(Number(width) || 0.64, Number(depth) || 0.64) * 0.45);
+    const safeH = Math.max(0.14, Number(height) || 0.52);
+
+    const grassGeo = scope.geo(build3DGrassBladeBundleGeo({
+      bladeCount: swMode ? Math.min(10, Math.round(bladeCount)) : Math.max(6, Math.min(26, Math.round(bladeCount))),
+      radius: safeR,
+      minH: safeH * 0.52,
+      maxH: safeH * 1.06,
+      baseWidth: Math.max(0.026, safeH * 0.088),
+      archMin: 0.22,
+      archMax: 0.56,
+      grassColor,
+      seed,
+    }));
+    const grassMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      roughness: 0.78,
+      metalness: 0.0,
+    }));
+    injectGrazingFadeFoliageShader(grassMat, {
+      grazingFade: false,
+      doubleSideSphericalNormal: true,
+      sssColor: 0xe6fab8,
+      sssStrength: 0.28,
+      cacheTag: 'grass3d',
+    });
+    const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+    grassMesh.receiveShadow = true;
+    g.add(grassMesh);
+
+    let flowerMesh = null;
+    if (withFlowers) {
+      const fGeo = scope.geo(build3DWildflowerClusterGeo({
+        flowerCount: swMode ? 2 : 3,
+        radius: safeR * 0.85,
+        minH: safeH * 0.70,
+        maxH: safeH * 1.18,
+        petalR: Math.max(0.036, safeH * 0.105),
+        seed: seed + 29,
+      }));
+      const fPalette = Array.isArray(flowerColors) && flowerColors.length ? flowerColors : [0xfef08a, 0x93c5fd, 0xffffff];
+      const fTint = new THREE.Color(fPalette[Math.abs(Math.floor(seed)) % fPalette.length]);
+      const stemTint = new THREE.Color(grassColor);
+      const fColAttr = fGeo.attributes.color;
+      const fUvAttr = fGeo.attributes.uv;
+      for (let i = 0; i < fColAttr.count; i++) {
+        const uvY = fUvAttr.getY(i);
+        if (uvY < 0.25) {
+          const l = fColAttr.getX(i);
+          fColAttr.setXYZ(i, stemTint.r * l, stemTint.g * l, stemTint.b * l);
+        } else if (uvY < 0.88) {
+          fColAttr.setXYZ(i, fTint.r, fTint.g, fTint.b);
+        }
+      }
+      fColAttr.needsUpdate = true;
+      const fMat = scope.mat(new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        roughness: 0.62,
+        metalness: 0.0,
+      }));
+      injectGrazingFadeFoliageShader(fMat, {
+        grazingFade: false,
+        doubleSideSphericalNormal: true,
+        sssColor: 0xfff6d4,
+        sssStrength: 0.30,
+        cacheTag: 'grass_flower3d',
+      });
+      flowerMesh = new THREE.Mesh(fGeo, fMat);
+      g.add(flowerMesh);
+    }
+
+    if (withShadow) {
+      g.add(createContactShadowDecal(scope, width * 0.9, depth * 0.9, 0.26));
+    }
+
+    if (scale !== 1.0) g.scale.setScalar(scale);
+
+    function sway(elapsed = 0, strength = 1.0) {
+      const amp = swayAmp * strength;
+      const rz = Math.sin(elapsed * 1.75 + seed * 1.3) * amp;
+      const rx = Math.cos(elapsed * 1.32 + seed * 0.9) * amp * 0.55;
+      grassMesh.rotation.z = rz;
+      grassMesh.rotation.x = rx;
+      if (flowerMesh) {
+        flowerMesh.rotation.z = rz * 1.15;
+        flowerMesh.rotation.x = rx * 1.15;
+      }
+    }
+
+    function update(elapsed = 0, env = null) {
+      const wind = env && typeof env.windStrength === 'number' ? env.windStrength : 0.35;
+      sway(elapsed, 0.65 + wind * 1.45);
+    }
+
+    return attachHelperApi(g, {
+      mesh: grassMesh,
       sway,
       update,
     }, () => scope.dispose());
@@ -6355,9 +8984,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const glassMat = scope.mat(new THREE.MeshStandardMaterial({
       color: resolvedGlassColor,
       emissive: glowColObj.clone(),
-      emissiveIntensity: 1.35,
+      emissiveIntensity: 0.52,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.68,
       roughness: 0.18,
       metalness: 0.05,
       depthWrite: false,
@@ -6527,35 +9156,35 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       headGroup.add(wax, flame);
       flames.push(flame);
 
-      // Soft inner radial Additive core glow inside the translucent glass cage
+      // Soft inner radial Additive core glow inside the translucent glass cage (clamped to preserve hex iron ribs!)
       const innerGlowMat = scope.mat(new THREE.SpriteMaterial({
         map: glowTex,
-        color: isCoolGlow ? 0xdbf4ff : 0xffe9b0,
+        color: isCoolGlow ? 0xdbf4ff : 0xffd28a,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.16,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         depthTest: true,
       }));
       const innerGlow = new THREE.Sprite(innerGlowMat);
       innerGlow.position.y = 0.33;
-      innerGlow.scale.set(0.68, 0.78, 1);
+      innerGlow.scale.set(0.52, 0.60, 1);
       innerGlow.renderOrder = 2;
       headGroup.add(innerGlow);
       innerHalos.push({ mat: innerGlowMat, sprite: innerGlow });
 
-      // Soft outer atmospheric additive glow halo sprite
+      // Soft outer atmospheric warm-amber additive halo (clamped <= 0.24 to prevent whiteout blowout)
       const spMat = scope.mat(new THREE.SpriteMaterial({
         map: glowTex,
-        color: resolvedGlowColor,
+        color: isCoolGlow ? resolvedGlowColor : 0xffb85c,
         transparent: true,
-        opacity: 0.56,
+        opacity: 0.16,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }));
       const halo = new THREE.Sprite(spMat);
       halo.position.y = 0.34;
-      halo.scale.set(1.85, 1.85, 1);
+      halo.scale.set(1.36, 1.36, 1);
       halo.renderOrder = 3;
       headGroup.add(halo);
       halos.push({ mat: spMat, sprite: halo });
@@ -6585,19 +9214,19 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       const night = env ? (env.nightFactor || 0) : 0;
       const fog = env ? (env.fogDensity || 0) : 0;
 
-      // Preserve luminous warm/ice glow across dawn/day/indoor/dusk/night (never collapses dark)
+      // Calibrated warm/ice glow strictly clamped to preserve crisp hexagonal iron ribs without whiteout blowout
       const glassBoost = forcedOn
-        ? 1.85
+        ? 0.62
         : env
-          ? (1.28 + dusk * 0.38 + night * 0.62 + fog * 0.24)
-          : 1.35;
-      glassMat.emissiveIntensity = glassBoost * breath;
+          ? Math.min(0.62, 0.36 + dusk * 0.16 + night * 0.22 + fog * 0.06)
+          : 0.52;
+      glassMat.emissiveIntensity = Math.min(0.62, glassBoost * breath);
 
       const lv = forcedOn
-        ? 1.35
+        ? 1.15
         : env
-          ? (0.48 + dusk * 0.62 + night * 0.98 + fog * 0.38)
-          : 1.0;
+          ? (0.48 + dusk * 0.56 + night * 0.88 + fog * 0.30)
+          : 0.90;
 
       for (let i = 0; i < flames.length; i++) {
         const fl = flames[i];
@@ -6606,18 +9235,21 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       }
       for (let i = 0; i < innerHalos.length; i++) {
         const innerOp = forcedOn
-          ? 0.95
-          : Math.min(0.95, (0.68 + dusk * 0.16 + night * 0.24 + fog * 0.10) * breath);
-        innerHalos[i].mat.opacity = innerOp;
-        const isc = 0.66 + 0.08 * breath;
-        innerHalos[i].sprite.scale.set(isc, isc * 1.14, 1);
+          ? 0.22
+          : Math.min(0.22, (0.10 + dusk * 0.08 + night * 0.11 + fog * 0.03) * breath);
+        innerHalos[i].mat.opacity = Math.min(0.22, innerOp);
+        const isc = 0.50 + 0.05 * breath;
+        innerHalos[i].sprite.scale.set(isc, isc * 1.12, 1);
       }
       for (let i = 0; i < halos.length; i++) {
-        halos[i].mat.opacity = Math.min(0.92, (0.30 + lv * 0.42) * breath);
-        const sc = 1.65 + 0.24 * breath + (night * 0.22 + dusk * 0.12);
+        const outerOp = forcedOn
+          ? 0.24
+          : Math.min(0.24, (0.09 + dusk * 0.09 + night * 0.13 + fog * 0.04) * breath);
+        halos[i].mat.opacity = Math.min(0.24, outerOp);
+        const sc = 1.26 + 0.14 * breath + (night * 0.18 + dusk * 0.10);
         halos[i].sprite.scale.set(sc, sc, 1);
       }
-      if (light) light.intensity = lv * 2.55 * breath;
+      if (light) light.intensity = lv * 2.40 * breath;
     }
 
     return attachHelperApi(g, {
@@ -7196,13 +9828,14 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     liner.position.z = 0.015;
     g.add(liner);
 
-    // Stylized Canvas2D oil painting canvas with subtle woven bump
-    const artTex = getOilPaintingTex(subject, seed);
+    // Museum-grade oil painting canvas with subtle linen satin sheen
+    const artTex = enforceClampUnitTex(getOilPaintingTex(subject, seed));
     const artMat = scope.mat(new THREE.MeshStandardMaterial({
       map: artTex,
-      bumpMap: getBumpTex('tapestry'),
-      bumpScale: 0.005,
-      roughness: 0.48,
+      normalMap: enforceClampUnitTex(artTex?.userData?.normalMap || null),
+      bumpMap: artTex?.userData?.normalMap ? null : getBumpTex('tapestry'),
+      bumpScale: 0.004,
+      roughness: 0.44,
       metalness: 0.04,
     }));
     const canvasMesh = new THREE.Mesh(scope.geo(new THREE.PlaneGeometry(liw * 2.04, lih * 2.04)), artMat);
@@ -7515,18 +10148,28 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     uv.needsUpdate = true;
     puddleGeo.rotateX(-Math.PI * 0.5);
 
-    // Subtle darkened damp-stone wet perimeter rim beneath the puddle mirror
+    // Soft feathered darkened damp-stone wet perimeter rim beneath the puddle mirror
+    const dampFeatherTex = getSharedCanvasTex('wet_puddle_damp_feather', 128, 128, (ctx, w, h) => {
+      const gRad = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.16, w * 0.5, h * 0.5, w * 0.5);
+      gRad.addColorStop(0.0, 'rgba(255,255,255,0.92)');
+      gRad.addColorStop(0.62, 'rgba(255,255,255,0.58)');
+      gRad.addColorStop(0.86, 'rgba(255,255,255,0.18)');
+      gRad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = gRad;
+      ctx.fillRect(0, 0, w, h);
+    }, { linear: true });
     const dampRimMat = scope.mat(new THREE.MeshBasicMaterial({
       color: 0x162235,
+      map: dampFeatherTex || null,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.09,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }));
     const dampRim = new THREE.Mesh(puddleGeo, dampRimMat);
-    dampRim.scale.set(1.11, 1, 1.11);
+    dampRim.scale.set(1.09, 1, 1.09);
     dampRim.position.y = y - 0.003;
     g.add(dampRim);
 
@@ -7726,7 +10369,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       puddleUniforms.uSkyReflectColor.value.copy(tmpSky);
       tmpLamp.copy(lampDuskCol).lerp(lampNightCol, w.night * 0.65);
       puddleUniforms.uLampColor.value.copy(tmpLamp);
-      dampRimMat.opacity = 0.22 + activeRain * 0.20 + (w.dusk + w.night) * 0.05;
+      dampRimMat.opacity = 0.08 + activeRain * 0.06 + (w.dusk + w.night) * 0.015;
 
       if (env) {
         const c = baseCol.clone();
@@ -8013,7 +10656,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     let lastElapsed = 0;
     let hasUpdated = false;
     const skyDayCol = new THREE.Color(0x9bc4f6);
-    const skyDuskCol = new THREE.Color(0xe69f7f);
+    const skyDuskCol = new THREE.Color(0x8aa8dc);
     const skyNightCol = new THREE.Color(0x4b74ba);
     const lampDuskCol = new THREE.Color(lampColor);
     const lampNightCol = new THREE.Color(0xffca68);
@@ -8162,12 +10805,48 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       }));
       baseY = y + 0.004;
       flutter = true;
+    } else if (kind === 'grass' || kind === 'tufts' || kind === 'wildflowers' || kind === 'ferns' || kind === 'reeds') {
+      const swMode = resolveIsSoftware();
+      const isTall = kind === 'reeds' || kind === 'ferns';
+      geo = scope.geo(build3DGrassBladeBundleGeo({
+        bladeCount: swMode ? 6 : 9,
+        radius: isTall ? 0.18 : 0.16,
+        minH: isTall ? 0.34 : 0.22,
+        maxH: isTall ? 0.62 : 0.44,
+        baseWidth: isTall ? 0.046 : 0.038,
+        archMin: isTall ? 0.28 : 0.22,
+        archMax: isTall ? 0.62 : 0.52,
+        grassColor: color ?? 0x3f7d3a,
+        seed,
+      }));
+      mat = scope.mat(new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        roughness: 0.78,
+        metalness: 0.0,
+      }));
+      injectGrazingFadeFoliageShader(mat, {
+        grazingFade: false,
+        doubleSideSphericalNormal: true,
+        sssColor: 0xe6fab8,
+        sssStrength: 0.26,
+        cacheTag: 'scatter_grass',
+      });
+      baseY = 0.0;
     } else if (kind === 'moss') {
-      geo = scope.geo(new THREE.SphereGeometry(0.24, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.5));
-      geo.scale(1.3, 0.26, 1.05);
+      geo = scope.geo(buildOrganicFoliageCoreGeo([
+        { cx: 0, cy: 0.02, cz: 0, rx: 0.26, ry: 0.075, rz: 0.22, seed },
+      ], { detail: 1, noiseAmp: 0.18, flattenBottom: true, uvScale: 1.4 }));
+      applySphericalFoliageNormals(geo, { x: 0, y: 0.01, z: 0 }, {
+        upBias: 0.12,
+        innerAO: 0.76,
+        outerAO: 1.04,
+      });
       mat = scope.mat(new THREE.MeshStandardMaterial({
         color: color ?? 0x3b6e3e,
-        roughness: 0.95,
+        vertexColors: true,
+        roughness: 0.92,
       }));
       baseY = 0.0;
     } else if (kind === 'petals') {
@@ -8190,6 +10869,15 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         side: THREE.DoubleSide,
         depthWrite: false,
       }));
+      injectGrazingFadeFoliageShader(mat, {
+        grazingFade: true,
+        edgeMin: 0.06,
+        edgeMax: 0.20,
+        doubleSideSphericalNormal: false,
+        sssColor: 0xffeef2,
+        sssStrength: 0.20,
+        cacheTag: 'scatter_petal',
+      });
       baseY = y + 0.005;
       flutter = true;
     } else {
@@ -8213,6 +10901,15 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         side: THREE.DoubleSide,
         depthWrite: false,
       }));
+      injectGrazingFadeFoliageShader(mat, {
+        grazingFade: true,
+        edgeMin: 0.06,
+        edgeMax: 0.20,
+        doubleSideSphericalNormal: false,
+        sssColor: 0xffdf9a,
+        sssStrength: 0.18,
+        cacheTag: 'scatter_leaf',
+      });
       baseY = y + 0.006;
       flutter = true;
     }
@@ -8462,11 +11159,785 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     }, () => scope.dispose());
   }
 
+  /**
+   * 13. Cathedral Blue-Violet / Sapphire / Amber Stained-Glass Floor & Pillar Caustics Projector
+   * Zero extra lights, zero Z-fighting (`polygonOffset`), crisp Gothic lancet & optional rose-window
+   * lead-came tracery lattice, soft distance falloff, and gentle micro-dust breathing drift (`update(t, env)`).
+   * 100% compatible with both SwiftShader and GPU hardware WebGL.
+   */
+  function createStainedGlassCaustics(arg1, arg2) {
+    const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
+    const {
+      palette = 'cathedral_violet', // 'cathedral_violet' | 'family_chapel' | 'manor_minimal' | 'warm_amber'
+      width = 8.0,
+      length = 6.5,
+      skewX = 0.28,
+      skewZ = 0.0,
+      opacity = 0.62,
+      windowCount = 3,
+      hasRoseCenter = false,
+      elevation = 0.014,
+      pillarZones = null,
+      scale = 1.0,
+    } = opts;
+
+    const CAUSTIC_PALETTES = {
+      cathedral_violet: [0x3c8eff, 0x6ce8ff, 0xaa6cff, 0xffe08a],
+      family_chapel: [0x2c78f8, 0x7eeeff, 0x8ea4ff, 0xffedb8],
+      manor_minimal: [0xdcf0ff, 0xa2d6ff, 0xc8d8ff, 0xfff0c8],
+      warm_amber: [0xffbe56, 0xffe88e, 0xff8c78, 0x7898ff],
+    };
+
+    const resolvePalColors = (palName) => {
+      const k = String(palName || 'cathedral_violet').trim().toLowerCase();
+      return CAUSTIC_PALETTES[k] || CAUSTIC_PALETTES.cathedral_violet;
+    };
+
+    const palHex = resolvePalColors(palette);
+    const safeW = Math.max(0.6, Number(width) || 8.0);
+    const safeL = Math.max(0.6, Number(length) || 6.5);
+    const safeWinCount = Math.max(1, Math.min(10, Math.round(Number(windowCount) || 3)));
+    const baseOpacity = Math.max(0, Math.min(1.2, Number(opacity) || 0.62));
+
+    const mat = scope.mat(new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uColA: { value: new THREE.Color(palHex[0]) },
+        uColB: { value: new THREE.Color(palHex[1]) },
+        uColC: { value: new THREE.Color(palHex[2]) },
+        uColD: { value: new THREE.Color(palHex[3]) },
+        uOpacity: { value: baseOpacity },
+        uTime: { value: 0 },
+        uSkew: { value: new THREE.Vector2(Number(skewX) || 0, Number(skewZ) || 0) },
+        uWinCount: { value: safeWinCount },
+        uHasRose: { value: hasRoseCenter ? 1.0 : 0.0 },
+        uWarmShift: { value: 0.0 },
+        uNightDim: { value: 0.0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColA;
+        uniform vec3 uColB;
+        uniform vec3 uColC;
+        uniform vec3 uColD;
+        uniform float uOpacity;
+        uniform float uTime;
+        uniform vec2 uSkew;
+        uniform float uWinCount;
+        uniform float uHasRose;
+        uniform float uWarmShift;
+        uniform float uNightDim;
+        varying vec2 vUv;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        void main() {
+          if (uOpacity <= 0.002) discard;
+
+          // Apply diagonal sun-beam projection skew across the floor plane
+          vec2 uv = vUv;
+          float dist = uv.y; // 0 = near window sill, 1 = far edge across aisle
+          vec2 p = vec2(uv.x - (dist - 0.5) * uSkew.x, uv.y - (uv.x - 0.5) * uSkew.y);
+
+          // Soft outer perimeter feather so decal edges never show hard quads
+          float edgeX = smoothstep(0.0, 0.08, p.x) * smoothstep(0.0, 0.08, 1.0 - p.x);
+          float edgeY = smoothstep(0.0, 0.09, p.y) * smoothstep(0.0, 0.24, 1.0 - p.y);
+          float outerFade = edgeX * edgeY;
+          if (outerFade <= 0.002) discard;
+
+          // Repeat across Gothic lancet window bays with stone pier shadow gaps between bays
+          float bayPos = p.x * uWinCount;
+          float bayIdx = floor(bayPos);
+          float bx = fract(bayPos); // 0..1 inside one window bay
+          float by = clamp(p.y, 0.0, 1.0);
+          float halfBx = abs(bx - 0.5) * 2.0; // 0 center .. 1 pier edge
+
+          // Pointed two-centered Gothic lancet crown silhouette
+          float archT = smoothstep(0.56, 0.96, by);
+          float lancetHalfW = mix(0.76, 0.04, pow(archT, 1.35));
+          float blur = mix(0.045, 0.11, by);
+          float lancetMask = (1.0 - smoothstep(lancetHalfW - blur, lancetHalfW + blur, halfBx))
+            * smoothstep(0.02, 0.11, by)
+            * (1.0 - smoothstep(0.92, 0.99, by));
+
+          // Crisp Gothic stone central mullion + horizontal saddle-bars + diagonal diamond lead cames
+          float mullion = smoothstep(0.022, 0.062, abs(bx - 0.5));
+          float saddleBar = smoothstep(0.020, 0.065, abs(fract(by * 4.5) - 0.5));
+          vec2 dGrid = vec2((bx - 0.5) * 6.0 + by * 9.0, (bx - 0.5) * 6.0 - by * 9.0);
+          vec2 dCell = floor(dGrid);
+          vec2 dFrac = abs(fract(dGrid) - 0.5);
+          float leadLine = smoothstep(0.045, 0.115, 0.5 - max(dFrac.x, dFrac.y));
+          float leadMask = mix(0.14, 1.0, mullion * saddleBar * mix(0.28, 1.0, leadLine));
+
+          // Multi-hue jewel pane mosaic per leaded diamond cell
+          float cellRand = hash21(dCell + vec2(bayIdx * 7.3, 1.7));
+          vec3 glassCol = mix(uColA, uColB, smoothstep(0.15, 0.55, cellRand));
+          glassCol = mix(glassCol, uColC, smoothstep(0.45, 0.82, fract(cellRand * 2.3 + by * 0.4)));
+          float goldSpot = smoothstep(0.76, 0.94, hash21(dCell * 1.31 + vec2(3.1, bayIdx * 5.7)));
+          glassCol = mix(glassCol, uColD, goldSpot * 0.85);
+          // Bright luminous jewel pane heart inside each leaded diamond
+          float paneCore = 0.72 + 0.42 * smoothstep(0.48, 0.05, length(dFrac));
+          glassCol *= paneCore;
+
+          float mask = lancetMask * leadMask;
+
+          // Optional central Cathedral Rose Window 12-petal radial projection
+          if (uHasRose > 0.5) {
+            vec2 rp = (p - vec2(0.5, 0.48)) * vec2(1.55, 1.35);
+            float rr = length(rp);
+            float rAng = atan(rp.y, rp.x);
+            float roseDisc = 1.0 - smoothstep(0.36, 0.46, rr);
+            float spokeLead = smoothstep(0.03, 0.11, abs(fract((rAng / 6.2831853 + 0.5) * 12.0) - 0.5));
+            float ringLead = smoothstep(0.025, 0.065, abs(rr - 0.14)) * smoothstep(0.025, 0.065, abs(rr - 0.28));
+            float roseLead = mix(0.18, 1.0, spokeLead * ringLead);
+            float petalBand = 0.5 + 0.5 * sin(rAng * 6.0 + rr * 14.0);
+            vec3 roseCol = mix(mix(uColA, uColC, petalBand), uColD, smoothstep(0.16, 0.03, rr));
+            roseCol = mix(roseCol, uColB, smoothstep(0.18, 0.34, rr) * (1.0 - petalBand) * 0.65);
+            float roseWeight = roseDisc * roseLead;
+            glassCol = mix(glassCol, roseCol * 1.18, clamp(roseWeight * 1.15, 0.0, 1.0));
+            mask = max(mask, roseWeight * 1.08);
+          }
+
+          // Subtle drifting cathedral dust-mote shimmer & gentle dappled light breathing
+          float shimmer = 0.90
+            + 0.06 * sin(uTime * 0.85 + p.x * 11.0 + p.y * 6.0)
+            + 0.04 * cos(uTime * 1.35 - p.x * 17.0 + p.y * 13.0);
+          float distFalloff = mix(1.12, 0.46, pow(clamp(dist, 0.0, 1.0), 0.85));
+
+          // Time-of-day atmospheric tint modulation (dusk amber warmth / night silver-violet softness)
+          vec3 finalCol = mix(glassCol, mix(glassCol, vec3(1.0, 0.72, 0.44), 0.34), uWarmShift);
+          finalCol = mix(finalCol, finalCol * vec3(0.76, 0.86, 1.12), uNightDim);
+
+          float intensity = mask * outerFade * distFalloff * shimmer * uOpacity * mix(1.0, 0.56, uNightDim);
+          if (intensity <= 0.002) discard;
+          gl_FragColor = vec4(finalCol * intensity, clamp(intensity, 0.0, 0.95));
+        }
+      `,
+    }));
+
+    const g = new THREE.Group();
+    const floorGeo = scope.geo(new THREE.PlaneGeometry(safeW, safeL, 1, 1));
+    floorGeo.rotateX(-Math.PI * 0.5);
+    const mesh = new THREE.Mesh(floorGeo, mat);
+    mesh.position.y = Number(elevation) || 0.014;
+    mesh.renderOrder = 3;
+    g.add(mesh);
+
+    // Optional matched caustic spill wraps on nearby pillar bases/shafts (zero extra shaders!)
+    if (Array.isArray(pillarZones) && pillarZones.length > 0) {
+      for (let i = 0; i < pillarZones.length; i++) {
+        const pz = pillarZones[i];
+        if (!pz) continue;
+        const pRad = Math.max(0.2, (Number(pz.radius) || 0.56) + 0.024);
+        const pH = Math.max(0.5, Number(pz.height) || 2.8);
+        const arcLen = Number(pz.arcLength) || Math.PI * 0.85;
+        const arcStart = Number(pz.arcStart) || -arcLen * 0.5;
+        const wrapGeo = scope.geo(new THREE.CylinderGeometry(pRad, pRad * 1.03, pH, 16, 1, true, arcStart, arcLen));
+        const wrapMesh = new THREE.Mesh(wrapGeo, mat);
+        wrapMesh.position.set(Number(pz.x) || 0, (Number(pz.y) || 0) + pH * 0.5, Number(pz.z) || 0);
+        if (Number.isFinite(pz.rotY)) wrapMesh.rotation.y = pz.rotY;
+        wrapMesh.renderOrder = 3;
+        g.add(wrapMesh);
+      }
+    }
+
+    if (scale !== 1.0) g.scale.setScalar(scale);
+
+    let currentBaseOpacity = baseOpacity;
+    function setOpacity(v) {
+      currentBaseOpacity = Math.max(0, Math.min(1.5, Number(v) || 0));
+      mat.uniforms.uOpacity.value = currentBaseOpacity;
+    }
+    function setPalette(palName) {
+      const next = resolvePalColors(palName);
+      mat.uniforms.uColA.value.setHex(next[0]);
+      mat.uniforms.uColB.value.setHex(next[1]);
+      mat.uniforms.uColC.value.setHex(next[2]);
+      mat.uniforms.uColD.value.setHex(next[3]);
+    }
+    function update(t = 0, env = null) {
+      mat.uniforms.uTime.value = typeof t === 'number' && Number.isFinite(t) ? t : 0;
+      if (env && typeof env === 'object') {
+        const w = resolveTimeWeights(env);
+        mat.uniforms.uWarmShift.value = w.dusk;
+        mat.uniforms.uNightDim.value = w.night;
+        const boost = 0.88 + w.sun * 0.22 + w.dusk * 0.16 + w.flash * 0.35;
+        mat.uniforms.uOpacity.value = Math.min(1.25, currentBaseOpacity * boost);
+      }
+    }
+
+    return attachHelperApi(g, {
+      mesh,
+      material: mat,
+      setOpacity,
+      setPalette,
+      update,
+    }, () => scope.dispose());
+  }
+
+  /**
+   * 14. GPT Heraldic Relief Door Plaque & Hanging Shop Signboard Builder
+   * Mounts any whitelisted GPT plaque/crest/sign texture (`worldTex.heraldryTexture(textureKey)`)
+   * inside a beveled architectural frame with baked seam AO, optional wrought-iron hanging scroll
+   * bracket, and an independent razor-sharp Chinese typography overlay that stays crisp across
+   * asynchronous WebP upgrades!
+   */
+  function createHeraldicPlaqueMesh(arg1, arg2) {
+    const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
+    const {
+      textureKey = 'plaque_asra_water',
+      width = 1.35,
+      height = 0.62,
+      depth = 0.06,
+      title = '',
+      subtitle = '',
+      titleColor = '#f7e6b5',
+      subtitleColor = '#cfe6ff',
+      labelPlate = true,
+      frameStyle = 'gold', // 'gold' | 'stone' | 'wood' | 'iron'
+      frameColor = undefined,
+      mounting = 'wall', // 'wall' | 'hanging'
+      scale = 1.0,
+    } = opts;
+
+    const g = new THREE.Group();
+    const safeW = Math.max(0.32, Number(width) || 1.35);
+    const safeH = Math.max(0.22, Number(height) || 0.62);
+    const safeD = Math.max(0.025, Number(depth) || 0.06);
+    const hw = safeW * 0.5;
+    const hh = safeH * 0.5;
+    const fw = Math.min(safeW, safeH) * 0.095;
+    const iw = Math.max(0.10, hw - fw);
+    const ih = Math.max(0.08, hh - fw);
+
+    const metalPbr = resolveIronPbr();
+    const marblePbr = resolveCarvedMarblePbr('porcelain');
+    const woodPbr = resolveWoodPbr('dark');
+
+    const styleLow = String(frameStyle || 'gold').toLowerCase();
+    let frameMat;
+    if (styleLow === 'stone') {
+      frameMat = scope.mat(new THREE.MeshStandardMaterial({
+        color: frameColor ?? 0xdde6f2,
+        map: marblePbr.map,
+        normalMap: marblePbr.normalMap,
+        normalScale: new THREE.Vector2(0.48, 0.48),
+        roughnessMap: marblePbr.roughnessMap,
+        roughness: 0.62,
+        metalness: 0.05,
+        vertexColors: true,
+      }));
+    } else if (styleLow === 'wood') {
+      frameMat = scope.mat(new THREE.MeshStandardMaterial({
+        color: frameColor ?? 0x5c3e2a,
+        map: woodPbr.map,
+        normalMap: woodPbr.normalMap,
+        normalScale: new THREE.Vector2(0.44, 0.44),
+        roughnessMap: woodPbr.roughnessMap,
+        roughness: 0.66,
+        metalness: 0.06,
+        vertexColors: true,
+      }));
+    } else if (styleLow === 'iron') {
+      frameMat = scope.mat(new THREE.MeshStandardMaterial({
+        color: frameColor ?? 0x2c3444,
+        normalMap: metalPbr.normalMap,
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        roughnessMap: metalPbr.roughnessMap,
+        roughness: 0.48,
+        metalness: 0.84,
+        envMapIntensity: 1.25,
+        vertexColors: true,
+      }));
+    } else {
+      frameMat = scope.mat(new THREE.MeshStandardMaterial({
+        color: frameColor ?? 0xd6b062,
+        normalMap: metalPbr.normalMap,
+        normalScale: new THREE.Vector2(0.36, 0.36),
+        roughnessMap: metalPbr.roughnessMap,
+        roughness: 0.44,
+        metalness: 0.88,
+        envMapIntensity: 1.35,
+        vertexColors: true,
+      }));
+    }
+
+    // 1. Beveled sculpted architectural frame with chamfered corners
+    const ch = Math.min(fw * 0.9, 0.06);
+    const outerShape = new THREE.Shape();
+    outerShape.moveTo(-hw + ch, -hh);
+    outerShape.lineTo(hw - ch, -hh);
+    outerShape.lineTo(hw, -hh + ch);
+    outerShape.lineTo(hw, hh - ch);
+    outerShape.lineTo(hw - ch, hh);
+    outerShape.lineTo(-hw + ch, hh);
+    outerShape.lineTo(-hw, hh - ch);
+    outerShape.lineTo(-hw, -hh + ch);
+    outerShape.closePath();
+
+    const hole = new THREE.Path();
+    hole.moveTo(-iw, -ih);
+    hole.lineTo(iw, -ih);
+    hole.lineTo(iw, ih);
+    hole.lineTo(-iw, ih);
+    hole.closePath();
+    outerShape.holes.push(hole);
+
+    const frameGeo = scope.geo(new THREE.ExtrudeGeometry(outerShape, {
+      depth: safeD,
+      bevelEnabled: true,
+      bevelThickness: Math.min(0.022, safeD * 0.38),
+      bevelSize: Math.min(0.020, fw * 0.32),
+      bevelSegments: 2,
+    }));
+    frameGeo.translate(0, 0, -safeD * 0.5);
+    applyVerticalCavityAO(frameGeo, {
+      shadowColor: styleLow === 'stone' ? 0x5c7399 : 0x5c4a32,
+      bottomBand: 0.18,
+      bottomStrength: 0.16,
+      topBand: 0.12,
+      topStrength: 0.10,
+      downwardStrength: 0.20,
+    });
+    const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+    frameMesh.castShadow = true;
+    frameMesh.receiveShadow = true;
+    g.add(frameMesh);
+
+    // Backing slab + 4 forged corner rosette rivets
+    const backGeo = scope.geo(new THREE.BoxGeometry(safeW - fw * 0.5, safeH - fw * 0.5, safeD * 0.55));
+    applyVerticalCavityAO(backGeo, { bottomStrength: 0.14, downwardStrength: 0.16 });
+    const backMesh = new THREE.Mesh(backGeo, frameMat);
+    backMesh.position.z = -safeD * 0.16;
+    g.add(backMesh);
+
+    const studGeos = [];
+    const studOffsets = [
+      [-hw + fw * 0.52, -hh + fw * 0.52],
+      [hw - fw * 0.52, -hh + fw * 0.52],
+      [-hw + fw * 0.52, hh - fw * 0.52],
+      [hw - fw * 0.52, hh - fw * 0.52],
+    ];
+    for (let i = 0; i < studOffsets.length; i++) {
+      const sGeo = new THREE.OctahedronGeometry(Math.max(0.014, fw * 0.32), 0);
+      sGeo.scale(1.0, 1.0, 0.45);
+      sGeo.translate(studOffsets[i][0], studOffsets[i][1], safeD * 0.52 + 0.015);
+      studGeos.push(sGeo);
+    }
+    const mergedStuds = scope.geo(mergeIndexedGeometries(studGeos));
+    applyVerticalCavityAO(mergedStuds, { bottomStrength: 0.10, downwardStrength: 0.14 });
+    g.add(new THREE.Mesh(mergedStuds, frameMat));
+
+    // 2. GPT Heraldic Relief / Shop Sign Art Surface (lazy WebP + PBR normal/roughness)
+    const artTex = enforceClampUnitTex(
+      worldTex && typeof worldTex.heraldryTexture === 'function'
+        ? worldTex.heraldryTexture(textureKey)
+        : (worldTex && typeof worldTex.artTexture === 'function' ? worldTex.artTexture(textureKey) : null)
+    );
+    const artMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: artTex,
+      normalMap: enforceClampUnitTex(artTex?.userData?.normalMap || marblePbr.normalMap || null),
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughnessMap: enforceClampUnitTex(artTex?.userData?.roughnessMap || marblePbr.roughnessMap || null),
+      roughness: 0.52,
+      metalness: 0.08,
+      side: mounting === 'hanging' ? THREE.DoubleSide : THREE.FrontSide,
+    }));
+    const plateGeo = scope.geo(new THREE.PlaneGeometry(iw * 2.02, ih * 2.02));
+    const plateMesh = new THREE.Mesh(plateGeo, artMat);
+    plateMesh.position.z = safeD * 0.18;
+    plateMesh.receiveShadow = true;
+    g.add(plateMesh);
+
+    if (mounting === 'hanging') {
+      const backPlateMesh = new THREE.Mesh(plateGeo, artMat);
+      backPlateMesh.rotation.y = Math.PI;
+      backPlateMesh.position.z = -safeD * 0.46;
+      g.add(backPlateMesh);
+    }
+
+    // 3. Crisp Overlaid Chinese Typography Layer (survives async WebP art swap cleanly!)
+    let textMesh = null;
+    const titleStr = typeof title === 'string' ? title.trim() : '';
+    const subStr = typeof subtitle === 'string' ? subtitle.trim() : '';
+    if (titleStr.length > 0 || subStr.length > 0) {
+      const tw = 640;
+      const th = Math.max(220, Math.round(640 * (ih / Math.max(0.1, iw))));
+      const tc = makeSafeCanvas(tw, th);
+      if (tc) {
+        const ctx = tc.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, tw, th);
+          const isWidePlaque = (iw / Math.max(0.1, ih)) > 1.45;
+          const textCX = isWidePlaque ? tw * 0.61 : tw * 0.5;
+          const textCY = isWidePlaque ? th * 0.50 : th * 0.78;
+          const bandW = isWidePlaque ? tw * 0.68 : tw * 0.88;
+          const bandH = isWidePlaque ? th * 0.64 : th * 0.36;
+
+          if (labelPlate) {
+            const bx = textCX - bandW * 0.5;
+            const by = textCY - bandH * 0.5;
+            const bgGrad = ctx.createLinearGradient(bx, by, bx, by + bandH);
+            bgGrad.addColorStop(0, 'rgba(13, 28, 62, 0.86)');
+            bgGrad.addColorStop(0.5, 'rgba(20, 44, 96, 0.90)');
+            bgGrad.addColorStop(1, 'rgba(10, 22, 50, 0.88)');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(bx, by, bandW, bandH);
+            ctx.strokeStyle = 'rgba(232, 199, 118, 0.88)';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(bx + 2, by + 2, bandW - 4, bandH - 4);
+          }
+
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const titleSize = Math.max(24, Math.min(58, Math.round(bandH * (subStr ? 0.42 : 0.54))));
+          if (titleStr) {
+            ctx.font = `700 ${titleSize}px "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif`;
+            ctx.fillStyle = 'rgba(6, 12, 26, 0.82)';
+            ctx.fillText(titleStr, textCX + 2, textCY - (subStr ? bandH * 0.14 : 0) + 2, bandW * 0.90);
+            ctx.fillStyle = titleColor;
+            ctx.fillText(titleStr, textCX, textCY - (subStr ? bandH * 0.14 : 0), bandW * 0.90);
+          }
+          if (subStr) {
+            const subSize = Math.max(15, Math.min(28, Math.round(bandH * 0.22)));
+            ctx.font = `600 ${subSize}px "Cinzel", "Georgia", "Microsoft YaHei", serif`;
+            ctx.fillStyle = 'rgba(6, 12, 26, 0.72)';
+            ctx.fillText(subStr, textCX + 1.5, textCY + bandH * 0.24 + 1.5, bandW * 0.88);
+            ctx.fillStyle = subtitleColor;
+            ctx.fillText(subStr, textCX, textCY + bandH * 0.24, bandW * 0.88);
+          }
+        }
+        const textTex = scope.tex(new THREE.CanvasTexture(tc));
+        textTex.wrapS = THREE.ClampToEdgeWrapping;
+        textTex.wrapT = THREE.ClampToEdgeWrapping;
+        if ('SRGBColorSpace' in THREE) textTex.colorSpace = THREE.SRGBColorSpace;
+        textTex.anisotropy = 4;
+        textTex.needsUpdate = true;
+        const textMat = scope.mat(new THREE.MeshBasicMaterial({
+          map: textTex,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }));
+        textMesh = new THREE.Mesh(scope.geo(new THREE.PlaneGeometry(iw * 1.98, ih * 1.98)), textMat);
+        textMesh.position.z = safeD * 0.18 + 0.008;
+        textMesh.renderOrder = 2;
+        g.add(textMesh);
+      }
+    }
+
+    // 4. Optional Wrought-Iron Hanging Bracket & Dual Suspension Chains (for European shop signs)
+    if (mounting === 'hanging') {
+      const ironMat = scope.mat(new THREE.MeshStandardMaterial({
+        color: 0x262f3e,
+        normalMap: metalPbr.normalMap,
+        normalScale: new THREE.Vector2(0.40, 0.40),
+        roughnessMap: metalPbr.roughnessMap,
+        roughness: 0.46,
+        metalness: 0.86,
+        envMapIntensity: 1.25,
+      }));
+      const ironGeos = [];
+      const barY = hh + 0.22;
+      const bar = new THREE.CylinderGeometry(0.022, 0.022, safeW + 0.34, 10);
+      bar.rotateZ(Math.PI * 0.5);
+      bar.translate(-0.08, barY, 0);
+      ironGeos.push(bar);
+      // Scroll brace anchored to wall side (-X)
+      const scrollCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-hw - 0.22, barY + 0.36, 0),
+        new THREE.Vector3(-hw - 0.06, barY + 0.14, 0),
+        new THREE.Vector3(-hw + 0.24, barY, 0),
+      ]);
+      ironGeos.push(new THREE.TubeGeometry(scrollCurve, 12, 0.014, 6, false));
+      for (const sx of [-hw * 0.62, hw * 0.62]) {
+        const ringTop = new THREE.TorusGeometry(0.028, 0.008, 6, 12);
+        ringTop.translate(sx, barY - 0.04, 0);
+        ironGeos.push(ringTop);
+        const linkMid = new THREE.TorusGeometry(0.024, 0.007, 6, 10);
+        linkMid.rotateY(Math.PI * 0.5);
+        linkMid.translate(sx, barY - 0.11, 0);
+        ironGeos.push(linkMid);
+        const ringBot = new THREE.TorusGeometry(0.026, 0.008, 6, 12);
+        ringBot.translate(sx, hh + 0.02, 0);
+        ironGeos.push(ringBot);
+      }
+      g.add(new THREE.Mesh(scope.geo(mergeIndexedGeometries(ironGeos)), ironMat));
+    }
+
+    if (scale !== 1.0) g.scale.setScalar(scale);
+
+    function update(elapsed = 0, env = null) {
+      if (mounting === 'hanging') {
+        const wind = env && typeof env.windStrength === 'number' ? env.windStrength : 0.28;
+        g.rotation.z = Math.sin(elapsed * 1.45) * (0.018 + wind * 0.04);
+      }
+    }
+
+    return attachHelperApi(g, {
+      frameMesh,
+      plateMesh,
+      textMesh,
+      artTex,
+      update,
+    }, () => scope.dispose());
+  }
+
+  /**
+   * 15. GPT Embroidered Velvet Heraldic Banner Builder
+   * Maps any whitelisted GPT banner/crest texture (`worldTex.heraldryTexture(textureKey)`) onto
+   * gravity-draped pleated velvet with baked vertex fold/rod AO, slender forged champagne-gold
+   * crossbar rod + finials, golden tassel fringe hem, and gentle living breeze sway!
+   */
+  function createHeraldicBannerMesh(arg1, arg2) {
+    const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
+    const {
+      textureKey = 'banner_vesteria_hallway',
+      width = 1.25,
+      height = 3.2,
+      hemStyle = 'pointed', // 'pointed' | 'swallowtail' | 'straight'
+      pleats = 3,
+      foldDepth = 0.065,
+      withRod = true,
+      withFringe = true,
+      withBrackets = true,
+      goldColor = 0xd8b460,
+      tint = 0xffffff,
+      anchor = 'top', // 'top' | 'center'
+      scale = 1.0,
+    } = opts;
+
+    const g = new THREE.Group();
+    const safeW = Math.max(0.35, Number(width) || 1.25);
+    const safeH = Math.max(0.6, Number(height) || 3.2);
+    const inner = new THREE.Group();
+    if (anchor === 'top') inner.position.y = -safeH * 0.5;
+    g.add(inner);
+
+    const segsX = 20;
+    const segsY = 22;
+    const clothGeo = scope.geo(new THREE.PlaneGeometry(safeW, safeH, segsX, segsY));
+    const pos = clothGeo.attributes.position;
+    const restPos = new Float32Array(pos.array.length);
+
+    const hemLow = String(hemStyle || 'pointed').toLowerCase();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      let y = pos.getY(i);
+      const u = (x / safeW) + 0.5; // 0..1 left to right
+      const downT = 0.5 - (y / safeH); // 0 at top rod, 1 at bottom hem
+      const centerDist = Math.abs(u - 0.5) * 2.0; // 0 at center, 1 at side edges
+
+      // Natural gravity velvet drape folds (taut at top crossbar, gracefully deeper near lower hem)
+      const pleatWave = Math.sin(u * pleats * Math.PI * 2) * foldDepth * (0.20 + 0.80 * downT)
+        + Math.sin(u * pleats * Math.PI * 4 + 0.55) * (foldDepth * 0.22 * downT);
+      const z = pleatWave + Math.sin(downT * Math.PI) * 0.028;
+
+      if (hemLow === 'pointed' && downT > 0.78) {
+        const hf = (downT - 0.78) / 0.22;
+        y += centerDist * safeH * 0.14 * hf;
+      } else if (hemLow === 'swallowtail' && downT > 0.78) {
+        const hf = (downT - 0.78) / 0.22;
+        y += (1.0 - centerDist) * safeH * 0.13 * hf;
+      }
+
+      pos.setXYZ(i, x, y, z);
+      restPos[i * 3] = x;
+      restPos[i * 3 + 1] = y;
+      restPos[i * 3 + 2] = z;
+    }
+    pos.needsUpdate = true;
+    clothGeo.computeVertexNormals();
+
+    // Bake soft cool-indigo vertex AO under top crossbar rod + inside concave velvet pleat troughs
+    applyVerticalCavityAO(clothGeo, {
+      shadowColor: 0x263458,
+      minY: -safeH * 0.5,
+      maxY: safeH * 0.5,
+      bottomBand: 0.10,
+      bottomStrength: 0.12,
+      topBand: 0.15,
+      topStrength: 0.24,
+      downwardStrength: 0.08,
+      pleatDepth: Math.max(0.02, foldDepth),
+      maxDarken: 0.34,
+    });
+
+    const artTex = enforceClampUnitTex(
+      worldTex && typeof worldTex.heraldryTexture === 'function'
+        ? worldTex.heraldryTexture(textureKey)
+        : (worldTex && typeof worldTex.artTexture === 'function' ? worldTex.artTexture(textureKey) : null)
+    );
+    const clothMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: tint,
+      map: artTex,
+      normalMap: enforceClampUnitTex(artTex?.userData?.normalMap || worldTex?.normals?.tapestry || null),
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: enforceClampUnitTex(artTex?.userData?.roughnessMap || getRoughTex('tapestry') || null),
+      roughness: 0.82,
+      metalness: 0.08,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    }));
+    const clothMesh = new THREE.Mesh(clothGeo, clothMat);
+    clothMesh.castShadow = true;
+    clothMesh.receiveShadow = true;
+    inner.add(clothMesh);
+
+    const metalPbr = resolveIronPbr();
+    const goldMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: goldColor,
+      normalMap: metalPbr.normalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughnessMap: metalPbr.roughnessMap,
+      roughness: 0.42,
+      metalness: 0.90,
+      envMapIntensity: 1.35,
+    }));
+
+    // Top slender forged champagne-gold crossbar rod, spear finials, rings & brackets (1 merged draw call!)
+    if (withRod) {
+      const rodGeos = [];
+      const rodLen = safeW + 0.32;
+      const rodY = safeH * 0.5 + 0.032;
+      const rod = new THREE.CylinderGeometry(0.026, 0.026, rodLen, 12);
+      rod.rotateZ(Math.PI * 0.5);
+      rod.translate(0, rodY, 0);
+      rodGeos.push(rod);
+
+      const finialPts = [
+        new THREE.Vector2(0.002, 0.0),
+        new THREE.Vector2(0.048, 0.028),
+        new THREE.Vector2(0.028, 0.068),
+        new THREE.Vector2(0.042, 0.098),
+        new THREE.Vector2(0.012, 0.165),
+        new THREE.Vector2(0.002, 0.185),
+      ];
+      for (const side of [-1, 1]) {
+        const fin = new THREE.LatheGeometry(finialPts, 10);
+        fin.rotateZ(-side * Math.PI * 0.5);
+        fin.translate(side * (rodLen * 0.5), rodY, 0);
+        rodGeos.push(fin);
+      }
+
+      // Delicate hanging rings gripping top cloth hem
+      const ringCount = Math.max(4, Math.min(10, Math.round(safeW * 4.5)));
+      for (let i = 0; i < ringCount; i++) {
+        const u = (i + 0.5) / ringCount;
+        const rx = (u - 0.5) * safeW * 0.92;
+        const ring = new THREE.TorusGeometry(0.034, 0.007, 6, 12);
+        ring.rotateY(Math.PI * 0.5);
+        ring.translate(rx, rodY - 0.008, 0);
+        rodGeos.push(ring);
+      }
+
+      if (withBrackets) {
+        for (const side of [-1, 1]) {
+          const bx = side * (safeW * 0.44);
+          const arm = new THREE.CylinderGeometry(0.012, 0.014, 0.14, 8);
+          arm.rotateX(Math.PI * 0.5);
+          arm.translate(bx, rodY, -0.07);
+          rodGeos.push(arm);
+        }
+      }
+
+      g.add(inner); // ensure inner attached
+      inner.add(new THREE.Mesh(scope.geo(mergeIndexedGeometries(rodGeos)), goldMat));
+    }
+
+    // Golden tassel fringe hem merged into 1 draw call matching pointed / swallowtail / straight hem
+    let fringeMesh = null;
+    if (withFringe) {
+      const fringeGeos = [];
+      const tassels = Math.max(12, Math.round(safeW * 16));
+      for (let i = 0; i < tassels; i++) {
+        const u = i / Math.max(1, tassels - 1);
+        const centerDist = Math.abs(u - 0.5) * 2.0;
+        const tx = (u - 0.5) * safeW * 0.97;
+        let ty = -safeH * 0.5 - 0.068;
+        if (hemLow === 'pointed') {
+          ty += centerDist * safeH * 0.14;
+        } else if (hemLow === 'swallowtail') {
+          ty += (1.0 - centerDist) * safeH * 0.13;
+        }
+        const tz = Math.sin(u * pleats * Math.PI * 2) * foldDepth;
+        const tGeo = new THREE.CylinderGeometry(0.006, 0.011, 0.135, 6);
+        tGeo.translate(tx, ty, tz);
+        fringeGeos.push(tGeo);
+      }
+      if (hemLow === 'pointed') {
+        // Grand braided gold center tip tassel knot at V-point
+        const knot = new THREE.OctahedronGeometry(0.032, 0);
+        knot.scale(0.85, 1.45, 0.85);
+        knot.translate(0, -safeH * 0.5 - 0.15, 0);
+        fringeGeos.push(knot);
+      }
+      fringeMesh = new THREE.Mesh(scope.geo(mergeIndexedGeometries(fringeGeos)), goldMat);
+      inner.add(fringeMesh);
+    }
+
+    if (scale !== 1.0) g.scale.setScalar(scale);
+
+    function sway(elapsed = 0, strength = 1.0) {
+      const amp = 0.036 * strength;
+      for (let i = 0; i < pos.count; i++) {
+        const rx = restPos[i * 3];
+        const ry = restPos[i * 3 + 1];
+        const rz = restPos[i * 3 + 2];
+        const downT = Math.max(0, Math.min(1, 0.5 - (ry / safeH)));
+        const weight = downT * downT;
+        const wave = Math.sin(elapsed * 1.65 + rx * 2.1 - downT * 2.9) * amp * weight;
+        pos.setZ(i, rz + wave);
+        pos.setX(i, rx + Math.cos(elapsed * 1.20 + downT * 2.2) * amp * 0.22 * weight);
+      }
+      pos.needsUpdate = true;
+      if (fringeMesh) {
+        fringeMesh.position.z = Math.sin(elapsed * 1.65 - 2.9) * amp * 0.85;
+      }
+    }
+
+    function update(elapsed = 0, env = null) {
+      const wind = env && typeof env.windStrength === 'number' ? env.windStrength : 0.28;
+      sway(elapsed, 0.42 + wind * 1.35);
+    }
+
+    return attachHelperApi(g, {
+      clothMesh,
+      clothMat,
+      artTex,
+      sway,
+      update,
+    }, () => scope.dispose());
+  }
+
   return {
     createTracker,
     createVolumetricShaft,
+    applyVerticalCavityAO,
+    applySphericalFoliageNormals,
+    injectGrazingFadeFoliageShader,
     createGothicWindow,
     createRoseWindow,
+    createGothicClusteredPier,
     createWroughtIronLamp,
     createStoneLantern,
     createStylizedTree,
@@ -8475,16 +11946,20 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     createArchedBridge,
     createWoodenBench,
     createChandelier,
+    createCrystalChandelier,
     createFireplace,
     createBookshelf,
     createCrystalCluster,
     createFloorMarker,
     buildPortalsFromMeta,
-    // 12 High-Precision HD-2D Craft Builders
+    // 15 High-Precision HD-2D Craft Builders + 3A Volumetric Foliage Builders
     createPaintedBackdropPlane,
     createContactShadowDecal,
     createExtrudedGothicArch,
     createLayeredFoliageCluster,
+    createFloweringShrub,
+    createSculptedBush,
+    createGrassCluster,
     createCarvedLanternPost,
     createTeaServiceSet,
     createDetailedBookstack,
@@ -8494,5 +11969,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     createWetGroundSheenOverlay,
     createGroundScatterCluster,
     createSunbeamDustMotes,
+    createStainedGlassCaustics,
+    createHeraldicPlaqueMesh,
+    createHeraldicBannerMesh,
   };
 }

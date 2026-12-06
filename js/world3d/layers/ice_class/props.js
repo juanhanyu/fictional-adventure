@@ -5,13 +5,13 @@
  * 零 import 规范：完全通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次：
  * 1. R5 英雄级精雕器物组（LatheGeometry + ExtrudeGeometry）：
- *    - 东前「凝霜玻璃棱镜仪与寒晶研习器皿台」（高脚凝霜玻璃烧杯/分馏瓶、六棱冰花折射台、银质冰针卡尺、冰系讲义）
- *    - 西前「雪瓷暖茶与北极铃兰冰膜台」（雪瓷暖手热红茶与点心碟 + 覆薄冰膜的北极铃兰花盆 + 霜晶批注）
- *    - 艾诺讲台「寒晶教鞭银托座」与全部 8 座雪瓷研习台桌面精修（雪瓷书垫、罗马席号铜牌、典籍/器皿/暖茶）
- *    - 4 幅描金冰峰星穹画框（H.createOrnateFramePainting）与 4 盏银白冰焰立灯（新增 PointLight 严格 <= 2，isSoftware 为 0）
- * 2. R6 次级微细节与冬日雪瓷烟火气：窗隅冰莲花盆（frostBloom 严禁亮粉）、窗下微散晶雪与研习落页（snow/papers）
- * 3. R7 冰白×浅青×淡金体积光尘与零 GC 动态呼吸（折射棱镜悬浮自转、冰膜微辉、茶气袅袅）
- * 4. R8 2 处原著感 [E] 微交互（带 H.createFloorMarker，坐标严格在 walkBounds 内且距既有出口/交互 >= 1.8m）
+ *    - 东前「凝霜玻璃棱镜仪与寒晶研习器皿台」（高脚凝霜玻璃烧杯/分馏瓶、实体铜叉托六棱折射仪、银质冰针卡尺、冰系讲义）
+ *    - 西前「雪瓷暖茶与北极铃兰冰膜台」（雪瓷暖手热红茶与点心碟 + 覆薄冰膜的北极铃兰花盆 + 暖羊皮纸霜晶批注）
+ *    - 艾诺讲台「寒晶教鞭银托座」与全部 8 座研习台桌面器物精修（零叠压书垫与重复铭牌）
+ *    - 4 幅描金雪峰与星穹画框（H.createOrnateFramePainting，纯正 alpine / starchart）
+ * 2. R6 次级微细节与冬日雪瓷烟火气：窗隅冰莲花盆（frostBloom 严禁亮粉）、窗下微散晶雪（零地面碎纸）
+ * 3. R7 冰白×浅青×淡金体积光尘与零 GC 动态呼吸（折射棱镜实体耳轴自转、冰膜微辉、茶气袅袅）
+ * 4. R8 2 处原著感 [E] 微交互（带近距淡显 H.createFloorMarker，对称避开步道且距既有出口/交互 >= 2.5m）
  */
 
 const GLASSWARE_NOTES = [
@@ -106,43 +106,32 @@ export function enhanceProps(THREE, ctx, built) {
     return tracker.tex(tex);
   }
 
-  function makeSeatPlaqueTex(roman) {
-    if (typeof document === 'undefined' || !document.createElement) return null;
-    const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 64;
-    const g = c.getContext('2d');
-    g.fillStyle = '#162742';
-    g.fillRect(0, 0, 128, 64);
-    g.strokeStyle = '#cbe4ff';
-    g.lineWidth = 4;
-    g.strokeRect(4, 4, 120, 56);
-    g.fillStyle = '#f0f8ff';
-    g.font = 'bold 28px Georgia, serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(roman, 64, 33);
-    const tex = new THREE.CanvasTexture(c);
-    if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
-    tex.needsUpdate = true;
-    return tracker.tex(tex);
-  }
-
   function makeAinoSlipTex() {
     if (typeof document === 'undefined' || !document.createElement) return null;
     const c = document.createElement('canvas');
     c.width = 256;
     c.height = 192;
     const g = c.getContext('2d');
-    g.fillStyle = '#f4f8fd';
+    const bg = g.createLinearGradient(0, 0, 256, 192);
+    bg.addColorStop(0.0, '#f7eed9');
+    bg.addColorStop(0.55, '#f0e2c4');
+    bg.addColorStop(1.0, '#e5d2ae');
+    g.fillStyle = bg;
     g.fillRect(0, 0, 256, 192);
-    g.strokeStyle = '#93c5fd';
+
+    // 深墨褐手绘双细框与四角墨花装饰
+    g.strokeStyle = '#5c4228';
     g.lineWidth = 3;
     g.strokeRect(10, 10, 236, 172);
-    g.fillStyle = '#1e3a5f';
+    g.strokeStyle = 'rgba(92, 66, 40, 0.45)';
+    g.lineWidth = 1.2;
+    g.strokeRect(16, 16, 224, 160);
+
+    // 深棕墨水楷体批注与手写批注行
+    g.fillStyle = '#261a10';
     g.font = 'bold 22px "Microsoft YaHei", serif';
     g.fillText('三小时，够稳。', 34, 68);
-    g.strokeStyle = '#64748b';
+    g.strokeStyle = '#3b2a1a';
     g.lineWidth = 2;
     for (let y = 104; y <= 148; y += 22) {
       g.beginPath();
@@ -150,6 +139,12 @@ export function enhanceProps(THREE, ctx, built) {
       g.lineTo(208 - (y % 40), y);
       g.stroke();
     }
+    // 右下角细小靛蓝封印点
+    g.fillStyle = '#1e4278';
+    g.beginPath();
+    g.arc(216, 152, 8, 0, Math.PI * 2);
+    g.fill();
+
     const tex = new THREE.CanvasTexture(c);
     if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
@@ -232,18 +227,13 @@ export function enhanceProps(THREE, ctx, built) {
     prismCrystal: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0xd6f4ff,
       emissive: new THREE.Color(0x38bdf8),
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.36,
       roughness: 0.04,
       metalness: 0.04,
       clearcoat: 1.0,
       clearcoatRoughness: 0.03,
       transparent: true,
-      opacity: 0.86,
-    })),
-    prismEdge: tracker.mat(new THREE.LineBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.82,
+      opacity: 0.88,
     })),
     iceDome: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0xd8f3ff,
@@ -260,10 +250,11 @@ export function enhanceProps(THREE, ctx, built) {
     })),
     ainoSlip: tracker.mat(new THREE.MeshStandardMaterial({
       map: makeAinoSlipTex(),
-      color: 0xf6faff,
-      emissive: new THREE.Color(0x7dd3fc),
-      emissiveIntensity: 0.05,
-      roughness: 0.72,
+      color: 0xfbf2dd,
+      emissive: new THREE.Color(0x9a7b4f),
+      emissiveIntensity: 0.0,
+      roughness: 0.86,
+      metalness: 0.02,
     })),
     bellflowerPetal: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xeef8ff,
@@ -506,7 +497,7 @@ export function enhanceProps(THREE, ctx, built) {
     return gg;
   }
 
-  // 构建精雕「六棱冰花折射台」（ExtrudeGeometry 六角倒角底座 + 银游标环 + 悬浮自转六角寒晶棱镜）
+  // 构建精雕「六棱冰花折射台」（ExtrudeGeometry 六角倒角底座 + 实体黄铜叉臂耳轴托架 + 多面寒晶棱镜，零悬浮环零白线框）
   function createHexRefractometerStage(scale = 1.0) {
     const rg = new THREE.Group();
 
@@ -538,42 +529,72 @@ export function enhanceProps(THREE, ctx, built) {
     const vernierRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.112, 0.008, 8, 24)), mats.silver);
     vernierRing.rotation.x = Math.PI * 0.5;
     vernierRing.position.y = 0.06;
-    const gimbalRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.125, 0.007, 8, 28)), mats.brass);
-    gimbalRing.position.y = 0.21;
-    rg.add(vernierRing, gimbalRing);
+    rg.add(vernierRing);
 
-    // 悬浮自转六角多面体折射棱镜
+    // 实体旋转黄铜中轴与双曲臂托叉（物理支撑 gimbalRing 左右耳轴，严丝合缝零悬浮环！）
+    const gimbalFork = new THREE.Group();
+    const spindle = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.014, 0.022, 0.042, 10)), mats.brass);
+    spindle.position.y = 0.072;
+    gimbalFork.add(spindle);
+
+    [-1, 1].forEach((side) => {
+      const armCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.078, 0),
+        new THREE.Vector3(side * 0.088, 0.088, 0),
+        new THREE.Vector3(side * 0.136, 0.142, 0),
+        new THREE.Vector3(side * 0.136, 0.21, 0),
+      ]);
+      const armMesh = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(armCurve, 14, 0.0072, 8, false)), mats.brass);
+      const pinMesh = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.028, 8)), mats.silver);
+      pinMesh.rotation.z = Math.PI * 0.5;
+      pinMesh.position.set(side * 0.128, 0.21, 0);
+      gimbalFork.add(armMesh, pinMesh);
+    });
+
+    const gimbalRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.122, 0.007, 8, 28)), mats.brass);
+    gimbalRing.position.y = 0.21;
+    // 上下银轴钉将六角棱镜物理固定在黄铜环内
+    [-0.108, 0.108].forEach((py) => {
+      const vPin = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.004, 0.004, 0.026, 6)), mats.silver);
+      vPin.position.y = py;
+      gimbalRing.add(vPin);
+    });
+    gimbalFork.add(gimbalRing);
+    rg.add(gimbalFork);
+
+    // 精雕六角多面体折射棱镜（剥离生硬白色线框 EdgesGeometry，呈现纯粹通透物理清漆切面）
     const floatingCrystal = new THREE.Group();
     floatingCrystal.position.y = 0.21;
-    const cShaftGeo = tracker.geo(new THREE.CylinderGeometry(0.042, 0.042, 0.14, 6));
-    const cTipGeo = tracker.geo(new THREE.ConeGeometry(0.042, 0.055, 6));
+    const cShaftGeo = tracker.geo(new THREE.CylinderGeometry(0.04, 0.04, 0.13, 6));
+    const cTipGeo = tracker.geo(new THREE.ConeGeometry(0.04, 0.052, 6));
     const cShaft = new THREE.Mesh(cShaftGeo, mats.prismCrystal);
     const cTop = new THREE.Mesh(cTipGeo, mats.prismCrystal);
-    cTop.position.y = 0.0975;
+    cTop.position.y = 0.091;
     const cBot = new THREE.Mesh(cTipGeo, mats.prismCrystal);
     cBot.rotation.x = Math.PI;
-    cBot.position.y = -0.0975;
-    const cEdges = new THREE.LineSegments(tracker.geo(new THREE.EdgesGeometry(cShaftGeo)), mats.prismEdge);
-    floatingCrystal.add(cShaft, cTop, cBot, cEdges);
+    cBot.position.y = -0.091;
+    const cCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.043, 0.0038, 6, 12)), mats.silver);
+    cCollar.rotation.x = Math.PI * 0.5;
+    floatingCrystal.add(cShaft, cTop, cBot, cCollar);
     rg.add(floatingCrystal);
 
     const haloMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
       color: 0xbae6fd,
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.18,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const halo = new THREE.Sprite(haloMat);
     halo.position.y = 0.21;
-    halo.scale.set(0.46, 0.46, 1);
+    halo.scale.set(0.36, 0.36, 1);
     rg.add(halo);
 
     rg.add(H.createContactShadowDecal(tracker, { w: 0.34, d: 0.34, opacity: 0.32, y: 0.003 }));
 
     if (scale !== 1.0) rg.scale.setScalar(scale);
-    return { group: rg, floatingCrystal, gimbalRing, haloMat };
+    return { group: rg, floatingCrystal, gimbalFork, gimbalRing, haloMat };
   }
 
   // 构建精雕「银质冰针卡尺」（置于深蓝天鹅绒托盘上）
@@ -712,23 +733,23 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 1. R5 英雄级前景东/西双研习边台（精准落于 hero & props 镜头黄金区，零挡步道）
+  // 1. R5 英雄级前景东/西双研习边台（严格左右对称 x = ±3.15, z = 2.86，彻底避开十字地毯通道！）
   // =========================================================================
 
-  // 1A. 东前英雄器物台：「凝霜玻璃棱镜仪与寒晶研习器皿台」 at (2.15, 0, 2.72)
-  const glasswareBench = createPorcelainStudyConsole({ width: 1.96, depth: 0.68, height: 0.80 });
-  glasswareBench.group.position.set(2.15, 0, 2.72);
+  // 1A. 东前英雄器物台：「凝霜玻璃棱镜仪与寒晶研习器皿台」 at (3.15, 0, 2.86)
+  const glasswareBench = createPorcelainStudyConsole({ width: 1.88, depth: 0.66, height: 0.80 });
+  glasswareBench.group.position.set(3.15, 0, 2.86);
 
-  const heroGlassware = createFrostedGlasswareSet(1.18);
-  heroGlassware.position.set(-0.56, glasswareBench.surfaceY, -0.02);
+  const heroGlassware = createFrostedGlasswareSet(1.16);
+  heroGlassware.position.set(-0.54, glasswareBench.surfaceY, -0.02);
   glasswareBench.group.add(heroGlassware);
 
-  const heroRefractometer = createHexRefractometerStage(1.24);
+  const heroRefractometer = createHexRefractometerStage(1.22);
   heroRefractometer.group.position.set(0.02, glasswareBench.surfaceY, 0.02);
   glasswareBench.group.add(heroRefractometer.group);
 
-  const heroCaliper = createSilverIceCaliper(1.1);
-  heroCaliper.position.set(0.04, glasswareBench.surfaceY, -0.22);
+  const heroCaliper = createSilverIceCaliper(1.08);
+  heroCaliper.position.set(0.04, glasswareBench.surfaceY, -0.21);
   heroCaliper.rotation.y = 0.14;
   glasswareBench.group.add(heroCaliper);
 
@@ -738,11 +759,11 @@ export function enhanceProps(THREE, ctx, built) {
     openLayout: 'beside',
     bookmark: true,
     leaning: 0,
-    scale: 0.5,
+    scale: 0.48,
     seed: 8,
     withShadow: true,
   });
-  heroStudyBooks.position.set(0.56, glasswareBench.surfaceY, 0.02);
+  heroStudyBooks.position.set(0.54, glasswareBench.surfaceY, 0.02);
   heroStudyBooks.rotation.y = -0.18;
   glasswareBench.group.add(heroStudyBooks);
 
@@ -765,9 +786,9 @@ export function enhanceProps(THREE, ctx, built) {
     heroStudyBooks.update(elapsed);
   });
 
-  // 1B. 西前静谧茶叙与北极铃兰台：「雪瓷暖茶与北极铃兰冰膜台」 at (-2.45, 0, 2.72)
-  const bellflowerBench = createPorcelainStudyConsole({ width: 1.92, depth: 0.68, height: 0.80 });
-  bellflowerBench.group.position.set(-2.45, 0, 2.72);
+  // 1B. 西前静谧茶叙与北极铃兰台：「雪瓷暖茶与北极铃兰冰膜台」 at (-3.15, 0, 2.86)
+  const bellflowerBench = createPorcelainStudyConsole({ width: 1.88, depth: 0.66, height: 0.80 });
+  bellflowerBench.group.position.set(-3.15, 0, 2.86);
 
   // 左侧：暖手雪瓷红茶与点心碟（H.createTeaServiceSet）
   const benchTeaSet = H.createTeaServiceSet(tracker, {
@@ -821,10 +842,10 @@ export function enhanceProps(THREE, ctx, built) {
   });
 
   // =========================================================================
-  // 2. 艾诺讲台（x = -3.8, z = -3.2）寒晶教鞭银托座与雪瓷霜砚
+  // 2. 艾诺讲台（x = -3.8, z = -3.2）寒晶教鞭银托座（精确贴合哥特诵读台斜面上沿）
   // =========================================================================
   const pointerStand = new THREE.Group();
-  pointerStand.position.set(-3.8, 1.326, -3.52);
+  pointerStand.position.set(-3.8, 1.314, -3.50);
   pointerStand.rotation.x = 0.18;
 
   const cradleGeo = tracker.geo(new THREE.LatheGeometry([
@@ -864,47 +885,18 @@ export function enhanceProps(THREE, ctx, built) {
   group.add(pointerStand);
 
   // =========================================================================
-  // 3. 八座雪瓷研习台全员精修（雪瓷嵌入书垫 + 罗马席号铜牌 + 差异化讲义/器皿/暖茶）
+  // 3. 八座研习台桌面精修器物（严格复用 scenes 唯一写字垫与低矮镌刻席牌，零叠压、零重复铭牌！）
   // =========================================================================
-  const blotterGeo = tracker.geo(new THREE.BoxGeometry(1.38, 0.008, 0.68));
-  const blotterRimGeo = tracker.geo(new THREE.BoxGeometry(1.42, 0.005, 0.72));
-  const plaqueBackGeo = tracker.geo(new THREE.BoxGeometry(0.16, 0.08, 0.016));
-  const plaqueFaceGeo = tracker.geo(new THREE.PlaneGeometry(0.145, 0.068));
-
   const miniTeaSets = [];
   const deskBookstacks = [];
 
-  SEAT_SPECS.forEach((seat, idx) => {
+  SEAT_SPECS.forEach((seat) => {
     const dg = new THREE.Group();
     dg.position.set(seat.x, 0, seat.z);
-    const ty = 0.844;
-
-    // 雪瓷抛光研习书垫与银线压框（赋予八张胡桃木课桌雪瓷研习台质感）
-    const blotterRim = new THREE.Mesh(blotterRimGeo, mats.silver);
-    blotterRim.position.set(0, ty - 0.001, 0);
-    const blotter = new THREE.Mesh(blotterGeo, mats.snowPorcelain);
-    blotter.position.set(0, ty + 0.002, 0);
-    blotter.receiveShadow = true;
-    dg.add(blotterRim, blotter);
-
-    // 书桌前檐罗马席号牌（I .. VIII）
-    const plBack = new THREE.Mesh(plaqueBackGeo, mats.silver);
-    plBack.position.set(0.56, 0.76, 0.432);
-    const plFace = new THREE.Mesh(
-      plaqueFaceGeo,
-      tracker.mat(new THREE.MeshStandardMaterial({
-        map: makeSeatPlaqueTex(seat.roman),
-        roughness: 0.35,
-        metalness: 0.25,
-      }))
-    );
-    plFace.position.set(0.56, 0.76, 0.442);
-    dg.add(plBack, plFace);
-
-    const topY = ty + 0.007;
+    const topY = 0.846;
 
     if (seat.kind === 'sylvia') {
-      // 第一席（希尔维亚）：右侧加设雪瓷暖手红茶杯碟与袖珍凝霜试瓶
+      // 第一席（希尔维亚）：左后角加设雪瓷暖手红茶杯碟（严避书本与右前黄铜席牌）
       const tea = H.createTeaServiceSet(tracker, {
         scale: 0.34,
         includeStand: false,
@@ -915,7 +907,7 @@ export function enhanceProps(THREE, ctx, built) {
         goldColor: 0xd8e6f6,
         accentBlue: 0x1658eb,
       });
-      tea.position.set(0.48, topY, 0.16);
+      tea.position.set(-0.56, topY, -0.16);
       dg.add(tea);
       miniTeaSets.push(tea);
     } else if (seat.kind === 'beaker_books') {
@@ -928,13 +920,13 @@ export function enhanceProps(THREE, ctx, built) {
         seed: 12,
         withShadow: true,
       });
-      bs.position.set(-0.52, topY, -0.14);
+      bs.position.set(-0.54, topY, -0.14);
       dg.add(bs);
       deskBookstacks.push(bs);
 
       const bk = new THREE.Mesh(beakerGeo, mats.frostedGlass);
       bk.scale.setScalar(0.68);
-      bk.position.set(0.54, topY, 0.14);
+      bk.position.set(0.54, topY, -0.14);
       dg.add(bk);
     } else if (seat.kind === 'lens_openbook') {
       const bs = H.createDetailedBookstack(tracker, {
@@ -947,13 +939,13 @@ export function enhanceProps(THREE, ctx, built) {
         seed: 21,
         withShadow: true,
       });
-      bs.position.set(-0.5, topY, -0.12);
+      bs.position.set(-0.54, topY, -0.14);
       dg.add(bs);
       deskBookstacks.push(bs);
 
       const fl = new THREE.Mesh(flaskGeo, mats.frostedGlass);
       fl.scale.setScalar(0.62);
-      fl.position.set(0.56, topY, 0.12);
+      fl.position.set(0.54, topY, -0.14);
       dg.add(fl);
     } else if (seat.kind === 'caliper_books') {
       const bs = H.createDetailedBookstack(tracker, {
@@ -965,12 +957,12 @@ export function enhanceProps(THREE, ctx, built) {
         seed: 34,
         withShadow: true,
       });
-      bs.position.set(-0.52, topY, -0.1);
+      bs.position.set(-0.54, topY, -0.14);
       dg.add(bs);
       deskBookstacks.push(bs);
 
       const cal = createSilverIceCaliper(0.76);
-      cal.position.set(0.08, topY, 0.22);
+      cal.position.set(0.06, topY, 0.22);
       cal.rotation.y = -0.15;
       dg.add(cal);
     } else if (seat.kind === 'tea_flask') {
@@ -984,7 +976,7 @@ export function enhanceProps(THREE, ctx, built) {
         goldColor: 0xd8e6f6,
         accentBlue: 0x1658eb,
       });
-      tea.position.set(0.46, topY, -0.1);
+      tea.position.set(0.48, topY, -0.14);
       dg.add(tea);
       miniTeaSets.push(tea);
 
@@ -1003,13 +995,13 @@ export function enhanceProps(THREE, ctx, built) {
         seed: 45,
         withShadow: true,
       });
-      bs.position.set(-0.52, topY, -0.14);
+      bs.position.set(-0.54, topY, -0.16);
       dg.add(bs);
       deskBookstacks.push(bs);
 
       const bk = new THREE.Mesh(beakerGeo, mats.frostedGlass);
       bk.scale.setScalar(0.72);
-      bk.position.set(0.54, topY, 0.14);
+      bk.position.set(0.52, topY, -0.14);
       dg.add(bk);
     } else if (seat.kind === 'books_caliper') {
       const bs = H.createDetailedBookstack(tracker, {
@@ -1021,7 +1013,7 @@ export function enhanceProps(THREE, ctx, built) {
         seed: 57,
         withShadow: true,
       });
-      bs.position.set(-0.52, topY, -0.12);
+      bs.position.set(-0.54, topY, -0.16);
       dg.add(bs);
       deskBookstacks.push(bs);
 
@@ -1030,9 +1022,9 @@ export function enhanceProps(THREE, ctx, built) {
       cal.rotation.y = 0.2;
       dg.add(cal);
     } else {
-      // 第八席（x = 7.2, z = -7.4）：整套袖珍凝霜分馏器、冰系讲义与雪瓷红茶
+      // 第八席（x = 7.2, z = -7.4）：整套袖珍凝霜分馏器与冰系讲义
       const miniGlass = createFrostedGlasswareSet(0.68);
-      miniGlass.position.set(0.48, topY, -0.1);
+      miniGlass.position.set(0.48, topY, -0.14);
       dg.add(miniGlass);
 
       const bs = H.createDetailedBookstack(tracker, {
@@ -1045,7 +1037,7 @@ export function enhanceProps(THREE, ctx, built) {
         seed: 68,
         withShadow: true,
       });
-      bs.position.set(-0.5, topY, -0.12);
+      bs.position.set(-0.54, topY, -0.16);
       dg.add(bs);
       deskBookstacks.push(bs);
     }
@@ -1054,14 +1046,14 @@ export function enhanceProps(THREE, ctx, built) {
   });
 
   // =========================================================================
-  // 4. 4 幅描金冰峰与冰晶谱系画框（H.createOrnateFramePainting，withPointLight: false）
+  // 4. 4 幅描金雪峰与星穹典藏画框（seed: 1/2 严格锁定 painting_gallery_alpine 与 painting_gallery_starchart）
   //    精准落于后墙挂旗下方（y=4.70 以下）与腰线上方（y=2.35 以上）空墙段
   // =========================================================================
   const paintingSpecs = [
-    { x: -5.0, y: 3.36, z: -11.42, w: 1.38, h: 1.48, subject: 'alpine', seed: 12 },
-    { x: 5.0, y: 3.36, z: -11.42, w: 1.38, h: 1.48, subject: 'starry', seed: 24 },
-    { x: -21.2, y: 3.36, z: -11.42, w: 1.46, h: 1.54, subject: 'estate', seed: 18 },
-    { x: 21.2, y: 3.36, z: -11.42, w: 1.46, h: 1.54, subject: 'stilllife', seed: 31 },
+    { x: -5.0, y: 3.36, z: -11.42, w: 1.38, h: 1.48, subject: 'alpine', seed: 1 },
+    { x: 5.0, y: 3.36, z: -11.42, w: 1.38, h: 1.48, subject: 'starry', seed: 1 },
+    { x: -21.2, y: 3.36, z: -11.42, w: 1.46, h: 1.54, subject: 'alpine', seed: 2 },
+    { x: 21.2, y: 3.36, z: -11.42, w: 1.46, h: 1.54, subject: 'celestial', seed: 2 },
   ];
   const wallPaintings = [];
   for (let i = 0; i < paintingSpecs.length; i++) {
@@ -1082,43 +1074,16 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 5. 4 盏银白冰焰立灯（H.createCarvedLanternPost）
-  //    严格控光：仅中央左右 2 盏在非软渲染模式下启用 PointLight（总计 <= 2，isSoftware 为 0）
-  // =========================================================================
-  const lanternSpecs = [
-    { x: -11.4, z: 2.52, height: 2.34, withLight: false },
-    { x: -4.45, z: 2.52, height: 2.4, withLight: !isSoftware },
-    { x: 4.45, z: 2.52, height: 2.4, withLight: !isSoftware },
-    { x: 11.4, z: 2.52, height: 2.34, withLight: false },
-  ];
-  const lanternPosts = [];
-  for (let i = 0; i < lanternSpecs.length; i++) {
-    const ls = lanternSpecs[i];
-    const post = H.createCarvedLanternPost(tracker, {
-      height: ls.height,
-      style: 'standing',
-      color: 0xbae6fd,
-      ironColor: 0x627796,
-      goldTrim: true,
-      withLight: ls.withLight,
-      withShadow: true,
-      scale: 0.9,
-    });
-    post.position.set(ls.x, 0, ls.z);
-    group.add(post);
-    lanternPosts.push(post);
-  }
-
-  // =========================================================================
-  // 6. R6 次级微细节：窗隅与窗台冰莲花盆（frostBloom 严禁亮粉）+ 地面微雪与落页笔记
+  // 5. R6 次级微细节：窗隅与窗台冰莲花盆（frostBloom 严禁亮粉）+ 窗下微散晶雪
+  //    （已彻底删除 4 盏漆黑户外路灯与地面碎纸垃圾！）
   // =========================================================================
   const cornerPlanterSpecs = [
     { x: -10.8, y: 0, z: -10.35, scale: 1.05, seed: 19 },
     { x: 10.8, y: 0, z: -10.35, scale: 1.05, seed: 29 },
     { x: -14.35, y: 0, z: -3.55, scale: 0.96, seed: 39 },
     { x: 14.35, y: 0, z: -2.45, scale: 0.96, seed: 49 },
-    // 窗台上严丝合缝的袖珍冰莲（呼应窗台北极铃兰）
-    { x: -9.5, y: 1.96, z: -11.02, scale: 0.56, seed: 61 },
+    // 窗台上严丝合缝的袖珍冰莲（坐落于 createGothicWindow 石窗台面 y = 1.90, z = -11.16）
+    { x: -9.5, y: 1.90, z: -11.16, scale: 0.46, seed: 61 },
   ];
   cornerPlanterSpecs.forEach((cp) => {
     const p = createFrostBloomPlanter({ scale: cp.scale, seed: cp.seed, withIceDome: false });
@@ -1151,46 +1116,23 @@ export function enhanceProps(THREE, ctx, built) {
     scatterClusters.push(sc);
   }
 
-  // 散落于器物台边、艾诺讲台旁与东翼课桌间的少许研习笔记落页（冰蓝封蜡）
-  const paperScatterSpecs = [
-    { x: 1.22, z: 2.04, w: 0.95, d: 0.65, count: 4, scale: 0.68, seed: 211 },
-    { x: -4.55, z: -2.18, w: 1.15, d: 0.72, count: 4, scale: 0.68, seed: 223 },
-    { x: 8.2, z: -5.85, w: 1.25, d: 1.1, count: 5, scale: 0.66, seed: 239 },
-  ];
-  for (let i = 0; i < paperScatterSpecs.length; i++) {
-    const ps = paperScatterSpecs[i];
-    const pc = H.createGroundScatterCluster(tracker, {
-      type: 'papers',
-      count: ps.count,
-      width: ps.w,
-      depth: ps.d,
-      scale: ps.scale,
-      color: 0x1d4ed8,
-      y: 0.012,
-      seed: ps.seed,
-    });
-    pc.position.set(ps.x, 0, ps.z);
-    group.add(pc);
-    scatterClusters.push(pc);
-  }
-
   // =========================================================================
-  // 7. R7 前景双器物台悬浮冰花微尘（H.createSunbeamDustMotes）
+  // 6. R7 前景双器物台悬浮冰花微尘（H.createSunbeamDustMotes，对称对齐 x = ±3.15）
   // =========================================================================
   const localMotes = [];
   const moteDensity = isSoftware ? 0.65 : 1.0;
   [
-    { x: 2.15, y: 1.75, z: 2.38, seed: 311 },
-    { x: -2.45, y: 1.75, z: 2.38, seed: 337 },
+    { x: 3.15, y: 1.72, z: 2.60, seed: 311 },
+    { x: -3.15, y: 1.72, z: 2.60, seed: 337 },
   ].forEach((ms) => {
     const dm = H.createSunbeamDustMotes(tracker, {
-      count: Math.round(30 * moteDensity),
-      width: 2.4,
-      height: 2.2,
-      depth: 1.6,
+      count: Math.round(28 * moteDensity),
+      width: 2.2,
+      height: 2.0,
+      depth: 1.5,
       colors: [0xf8fcff, 0xbae6fd, 0x7dd3fc, 0xfff3cb],
-      size: 18,
-      opacity: 0.56,
+      size: 16,
+      opacity: 0.44,
       speed: 0.22,
       seed: ms.seed,
     });
@@ -1200,11 +1142,8 @@ export function enhanceProps(THREE, ctx, built) {
   });
 
   // =========================================================================
-  // 8. R8 新增 2 处原著感 [E] 微交互（带 H.createFloorMarker，间距 >= 1.8m）
-  //    校核：既有交互点 (0,-1.1) (5.4,-1.1) (10.2,-1.6) (-5.2,-1.4) (-8.6,-1.2)
-  //          既有出口 (-13.8,1.2) (-13.8,-1.4) (0,-2.0) (13.8,0.4)
-  //    新增点① (2.15, 1.65) 与新增点② (-2.45, 1.65) 距全部既有坐标均 >= 3.49m，
-  //    且距出生点 (0, 0.9) >= 2.28m，严格位于 walkBounds [-15..15, -2.4..2.6] 内！
+  // 7. R8 2 处对称原著感 [E] 微交互（带近距淡显 H.createFloorMarker，远离自动隐匿悬浮菱晶）
+  //    校核：对称落于 (±3.15, 2.05)，严格在 walkBounds [-15..15, -2.4..2.6] 内，距十字步道与出生点均 >= 3.35m！
   // =========================================================================
   const state = {
     glasswareIdx: 0,
@@ -1219,9 +1158,9 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'frost_glassware_bench',
       label: '检视雪瓷研习台与凝霜器皿',
       prompt: '按 [E] 检视凝霜玻璃棱镜仪与研习器皿',
-      x: 2.15,
-      z: 1.65,
-      radius: 1.45,
+      x: 3.15,
+      z: 2.05,
+      radius: 1.55,
       markerColor: 0x7dd3fc,
       onInteract(api) {
         const msg = GLASSWARE_NOTES[state.glasswareIdx % GLASSWARE_NOTES.length];
@@ -1232,7 +1171,7 @@ export function enhanceProps(THREE, ctx, built) {
           api.playSfx('chime');
         }
         if (api && typeof api.triggerAtmospherePulse === 'function') {
-          api.triggerAtmospherePulse({ color: 0x7dd3fc, intensity: 4.4, x: 2.15, y: 1.35, z: 2.58 });
+          api.triggerAtmospherePulse({ color: 0x7dd3fc, intensity: 4.4, x: 3.15, y: 1.35, z: 2.74 });
         }
         if (api && typeof api.notify === 'function') {
           api.notify(msg, 4800);
@@ -1243,9 +1182,9 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'arctic_bellflower_notes',
       label: '细读北极铃兰旁的霜晶批注',
       prompt: '按 [E] 端详北极铃兰冰膜与艾诺批注',
-      x: -2.45,
-      z: 1.65,
-      radius: 1.45,
+      x: -3.15,
+      z: 2.05,
+      radius: 1.55,
       markerColor: 0xbae6fd,
       onInteract(api) {
         const msg = BELLFLOWER_NOTES[state.bellflowerIdx % BELLFLOWER_NOTES.length];
@@ -1256,7 +1195,7 @@ export function enhanceProps(THREE, ctx, built) {
           api.playSfx('chime');
         }
         if (api && typeof api.triggerAtmospherePulse === 'function') {
-          api.triggerAtmospherePulse({ color: 0xbae6fd, intensity: 4.0, x: -2.45, y: 1.35, z: 2.58 });
+          api.triggerAtmospherePulse({ color: 0xbae6fd, intensity: 4.0, x: -3.15, y: 1.35, z: 2.74 });
         }
         if (api && typeof api.notify === 'function') {
           api.notify(msg, 4800);
@@ -1269,12 +1208,12 @@ export function enhanceProps(THREE, ctx, built) {
   const interactables = interactDefs.map((d) => {
     const mk = H.createFloorMarker(tracker, {
       color: d.markerColor,
-      radius: 0.56,
+      radius: 0.54,
       isPortal: false,
     });
     mk.group.position.set(d.x, 0, d.z);
     group.add(mk.group);
-    interactMarkers.push(mk);
+    interactMarkers.push({ mk, x: d.x, z: d.z });
     return {
       id: d.id,
       label: d.label,
@@ -1287,7 +1226,7 @@ export function enhanceProps(THREE, ctx, built) {
   });
 
   // =========================================================================
-  // 9. 零 GC 实时帧更新
+  // 8. 零 GC 实时帧更新
   // =========================================================================
   const indoorEnv = {
     sunFactor: 0.7,
@@ -1308,21 +1247,19 @@ export function enhanceProps(THREE, ctx, built) {
     indoorEnv.fogDensity = e.fogDensity || 0;
     indoorEnv.windStrength = e.windStrength || 0.16;
 
-    // 寒晶折射台六角棱镜悬浮自转 + 交互加速脉动
+    // 寒晶折射台实体铜叉托架与六角棱镜联动自转（铜叉与圆环耳轴始终严丝合缝物理相连）
     const prismSpin = 0.52 + state.glasswarePulse * 3.2;
     state.prismAngle += prismSpin * safeDt;
     heroRefractometer.floatingCrystal.rotation.y = state.prismAngle;
-    heroRefractometer.floatingCrystal.position.y =
-      0.21 + Math.sin(elapsed * 2.15) * (0.012 + state.glasswarePulse * 0.012);
-    heroRefractometer.gimbalRing.rotation.y = -state.prismAngle * 0.45;
-    heroRefractometer.gimbalRing.rotation.z = Math.sin(elapsed * 0.85) * 0.22;
+    heroRefractometer.gimbalFork.rotation.y = -state.prismAngle * 0.42;
+    heroRefractometer.gimbalRing.rotation.x = Math.sin(elapsed * 0.85) * 0.22;
     heroRefractometer.haloMat.opacity =
-      Math.min(0.82, 0.26 + nightF * 0.18 + state.glasswarePulse * 0.44 + Math.sin(elapsed * 2.6) * 0.04);
+      Math.min(0.62, 0.16 + nightF * 0.14 + state.glasswarePulse * 0.36 + Math.sin(elapsed * 2.6) * 0.03);
 
     if (state.glasswarePulse > 0.001) {
       state.glasswarePulse = Math.max(0, state.glasswarePulse - safeDt * 0.45);
       const p = Math.sin(state.glasswarePulse * Math.PI);
-      glasswarePulseMat.opacity = p * 0.46;
+      glasswarePulseMat.opacity = p * 0.42;
       const sc = 1.2 + (1.0 - state.glasswarePulse) * 0.42;
       glasswarePulseSprite.scale.set(sc, sc * 0.82, 1);
       mats.chilledLiquid.emissiveIntensity = 0.62 + p * 0.85;
@@ -1331,27 +1268,23 @@ export function enhanceProps(THREE, ctx, built) {
       mats.chilledLiquid.emissiveIntensity = 0.62;
     }
 
-    // 北极铃兰薄冰膜与批注笺微光脉动
+    // 北极铃兰薄冰膜与暖羊皮纸批注笺微光脉动
     if (state.bellflowerPulse > 0.001) {
       state.bellflowerPulse = Math.max(0, state.bellflowerPulse - safeDt * 0.45);
       const p = Math.sin(state.bellflowerPulse * Math.PI);
-      bellPulseMat.opacity = p * 0.44;
-      mats.iceDome.emissiveIntensity = 0.22 + p * 0.85;
-      mats.iceDome.opacity = 0.28 + p * 0.18;
-      mats.ainoSlip.emissiveIntensity = 0.05 + p * 0.55;
+      bellPulseMat.opacity = p * 0.40;
+      mats.iceDome.emissiveIntensity = 0.22 + p * 0.78;
+      mats.iceDome.opacity = 0.28 + p * 0.16;
+      mats.ainoSlip.emissiveIntensity = p * 0.32;
     } else if (bellPulseMat.opacity > 0) {
       bellPulseMat.opacity = 0;
       mats.iceDome.emissiveIntensity = 0.22;
       mats.iceDome.opacity = 0.28;
-      mats.ainoSlip.emissiveIntensity = 0.05;
+      mats.ainoSlip.emissiveIntensity = 0.0;
     }
 
     for (let i = 0; i < wallPaintings.length; i++) {
       wallPaintings[i].update(elapsed + i * 0.5, indoorEnv);
-    }
-
-    for (let i = 0; i < lanternPosts.length; i++) {
-      lanternPosts[i].update(elapsed + i * 0.68, indoorEnv);
     }
 
     for (let i = 0; i < miniTeaSets.length; i++) {
@@ -1374,8 +1307,23 @@ export function enhanceProps(THREE, ctx, built) {
       updaters[i](safeDt, elapsed, e);
     }
 
+    // 近距淡显 [E] 地面星环与悬浮菱晶（远离时完全隐匿悬浮菱晶，杜绝地坪干扰）
+    const pX = typeof e.playerX === 'number' ? e.playerX : 0;
+    const pZ = typeof e.playerZ === 'number' ? e.playerZ : 0.9;
     for (let i = 0; i < interactMarkers.length; i++) {
-      interactMarkers[i].update(elapsed + i * 0.95);
+      const item = interactMarkers[i];
+      item.mk.update(elapsed + i * 0.95);
+      const dist = Math.hypot(pX - item.x, pZ - item.z);
+      const prox = THREE.MathUtils.clamp(1.0 - (dist - 1.45) / 1.05, 0.0, 1.0);
+      const ringMesh = item.mk.group && item.mk.group.children && item.mk.group.children[0];
+      const gemMesh = item.mk.group && item.mk.group.children && item.mk.group.children[1];
+      if (ringMesh && ringMesh.material && ringMesh.material.uniforms && ringMesh.material.uniforms.uOpacity) {
+        ringMesh.material.uniforms.uOpacity.value *= (0.10 + 0.90 * prox);
+      }
+      if (gemMesh) {
+        gemMesh.visible = prox > 0.04;
+        if (gemMesh.material) gemMesh.material.opacity *= prox;
+      }
     }
   }
 

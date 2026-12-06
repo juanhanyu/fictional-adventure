@@ -44,88 +44,176 @@ function makeRng(seed) {
   };
 }
 
+/** 数学 100% 周期无缝 2D Value-Noise 与 FBM（保证 wrapS/wrapT 拼接处零透视拼缝） */
+function createPeriodicNoise2D(seed) {
+  const s0 = (seed >>> 0) || 1;
+  const hashInt = (ix, iy, period) => {
+    const px = ((ix % period) + period) % period;
+    const py = ((iy % period) + period) % period;
+    let h = Math.imul(px, 374761393) ^ Math.imul(py, 668265263) ^ Math.imul(s0 + period * 131, 1274126177);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const samplePeriodic = (u, v, period) => {
+    const fx = u * period;
+    const fy = v * period;
+    const ix = Math.floor(fx);
+    const iy = Math.floor(fy);
+    const tx = fx - ix;
+    const ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx);
+    const sy = ty * ty * (3 - 2 * ty);
+    const n00 = hashInt(ix, iy, period);
+    const n10 = hashInt(ix + 1, iy, period);
+    const n01 = hashInt(ix, iy + 1, period);
+    const n11 = hashInt(ix + 1, iy + 1, period);
+    const nx0 = n00 + (n10 - n00) * sx;
+    const nx1 = n01 + (n11 - n01) * sx;
+    return nx0 + (nx1 - nx0) * sy;
+  };
+  return (u, v, basePeriod = 4, octaves = 4) => {
+    let val = 0;
+    let amp = 0.52;
+    let norm = 0;
+    let p = basePeriod;
+    for (let o = 0; o < octaves; o++) {
+      val += amp * samplePeriodic(u, v, p);
+      norm += amp;
+      p *= 2;
+      amp *= 0.5;
+    }
+    return val / Math.max(0.001, norm);
+  };
+}
+
 function createForestFloorTextures(THREE, tracker) {
   const sz = 1024;
-  const cv = document.createElement('canvas');
-  cv.width = sz;
-  cv.height = sz;
-  const ctx = cv.getContext('2d');
+  const nSz = 256; // 像素级周期无缝 FBM 栅格，经双线性平滑放大至 1024 无缝底图
+  const ncv = document.createElement('canvas');
+  ncv.width = nSz;
+  ncv.height = nSz;
+  const nctx = ncv.getContext('2d');
+  const img = nctx.createImageData(nSz, nSz);
+  const data = img.data;
 
   const rcv = document.createElement('canvas');
   rcv.width = 512;
   rcv.height = 512;
   const rctx = rcv.getContext('2d');
-  const rng = makeRng(8052026);
+  const rncv = document.createElement('canvas');
+  rncv.width = nSz;
+  rncv.height = nSz;
+  const rnctx = rncv.getContext('2d');
+  const rImg = rnctx.createImageData(nSz, nSz);
+  const rData = rImg.data;
 
-  // 深青黑冻苔林地基底
-  const bg = ctx.createLinearGradient(0, 0, 0, sz);
-  bg.addColorStop(0, '#101d22');
-  bg.addColorStop(0.5, '#16262a');
-  bg.addColorStop(1, '#121d24');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, sz, sz);
-  rctx.fillStyle = '#c8c8c8';
-  rctx.fillRect(0, 0, 512, 512);
+  const fbmMoss = createPeriodicNoise2D(8052026);
+  const fbmSnow = createPeriodicNoise2D(8052099);
+  const fbmDetail = createPeriodicNoise2D(8052177);
 
-  // 苔藓斑块与潮湿泥土层
-  for (let i = 0; i < 420; i++) {
-    const x = rng() * sz;
-    const y = rng() * sz;
-    const rad = 18 + rng() * 58;
-    const g = ctx.createRadialGradient(x, y, 2, x, y, rad);
-    const kind = rng();
-    if (kind < 0.48) {
-      g.addColorStop(0, 'rgba(26, 56, 48, 0.55)');
-      g.addColorStop(1, 'rgba(18, 34, 34, 0)');
-    } else if (kind < 0.78) {
-      g.addColorStop(0, 'rgba(46, 39, 32, 0.42)');
-      g.addColorStop(1, 'rgba(30, 26, 22, 0)');
-    } else {
-      // 寒霜残雪薄斑
-      g.addColorStop(0, 'rgba(186, 212, 232, 0.38)');
-      g.addColorStop(0.55, 'rgba(138, 174, 200, 0.18)');
-      g.addColorStop(1, 'rgba(120, 150, 180, 0)');
+  for (let py = 0; py < nSz; py++) {
+    const v = py / nSz;
+    for (let px = 0; px < nSz; px++) {
+      const u = px / nSz;
+      const mVal = fbmMoss(u, v, 4, 4);
+      const sVal = fbmSnow(u, v, 3, 4);
+      const dVal = fbmDetail(u, v, 12, 3);
+
+      // 提润月照北林冻土 (#2e3a46) -> 幽润冷苔 (#2a4a44) -> 自然残雪斑 (#9ab2c8)，彻底消除前景死黑虚空
+      const mossMix = Math.max(0, Math.min(1, (mVal - 0.32) * 2.15));
+      const dirtMix = Math.max(0, Math.min(1, (0.48 - mVal) * 2.0));
+      let r = 42 + dirtMix * 20 - mossMix * 4;
+      let g = 56 + mossMix * 26 + dirtMix * 10;
+      let b = 64 + mossMix * 16 + dirtMix * 4;
+
+      // 细微微起伏层次（零波点、零圆斑）
+      const grain = (dVal - 0.5) * 20;
+      r += grain * 0.85;
+      g += grain * 0.95;
+      b += grain * 1.05;
+
+      // 柔和自然冻霜残雪斑（多尺度 FBM 软过渡，把路地明暗比拉顺至 ~2:1）
+      const snowField = sVal * 0.70 + dVal * 0.30;
+      const snowMix = Math.max(0, Math.min(0.72, (snowField - 0.48) * 2.30));
+      r = r + (154 - r) * snowMix;
+      g = g + (178 - g) * snowMix;
+      b = b + (200 - b) * snowMix;
+
+      const idx = (py * nSz + px) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      data[idx + 3] = 255;
+
+      // 哑光冻雪与寒苔粗糙度严格落在 0.84 - 0.96（214 - 245），彻底杜绝油漆圆斑反光
+      const roughNorm = 0.84 + (0.06 * mossMix + 0.05 * (1 - snowMix) + 0.03 * (dVal - 0.5));
+      const rByte = Math.max(214, Math.min(246, Math.round(roughNorm * 255)));
+      rData[idx] = rByte;
+      rData[idx + 1] = rByte;
+      rData[idx + 2] = rByte;
+      rData[idx + 3] = 255;
     }
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, rad, 0, Math.PI * 2);
-    ctx.fill();
   }
+  nctx.putImageData(img, 0, 0);
+  rnctx.putImageData(rImg, 0, 0);
 
-  // 细密落松针纹理
-  ctx.lineWidth = 1.6;
+  const cv = document.createElement('canvas');
+  cv.width = sz;
+  cv.height = sz;
+  const ctx = cv.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(ncv, 0, 0, sz, sz);
+
+  rctx.imageSmoothingEnabled = true;
+  rctx.drawImage(rncv, 0, 0, 512, 512);
+
+  // 细碎交叉落松针与微霜纤丝（全部 3x3 [-sz, 0, +sz] 无缝循环绘制，杜绝跨边裁切拼缝）
+  const rng = makeRng(8052026);
+  const drawWrappedLine = (target, size, x0, y0, x1, y1) => {
+    for (let ox = -size; ox <= size; ox += size) {
+      for (let oy = -size; oy <= size; oy += size) {
+        const ax = x0 + ox;
+        const ay = y0 + oy;
+        const bx = x1 + ox;
+        const by = y1 + oy;
+        if ((ax < -24 && bx < -24) || (ax > size + 24 && bx > size + 24)) continue;
+        if ((ay < -24 && by < -24) || (ay > size + 24 && by > size + 24)) continue;
+        target.beginPath();
+        target.moveTo(ax, ay);
+        target.lineTo(bx, by);
+        target.stroke();
+      }
+    }
+  };
+
+  ctx.lineCap = 'round';
   for (let i = 0; i < 2400; i++) {
     const x = rng() * sz;
     const y = rng() * sz;
     const ang = rng() * Math.PI * 2;
-    const len = 6 + rng() * 14;
-    ctx.strokeStyle = rng() > 0.45 ? 'rgba(64, 52, 36, 0.46)' : 'rgba(30, 62, 52, 0.42)';
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-    ctx.stroke();
+    const len = 5 + rng() * 12;
+    const kind = rng();
+    ctx.lineWidth = kind > 0.78 ? 1.15 : 1.5;
+    if (kind < 0.44) {
+      ctx.strokeStyle = 'rgba(66, 54, 38, 0.40)';
+    } else if (kind < 0.80) {
+      ctx.strokeStyle = 'rgba(32, 62, 52, 0.38)';
+    } else {
+      ctx.strokeStyle = 'rgba(164, 190, 212, 0.24)';
+    }
+    drawWrappedLine(ctx, sz, x, y, x + Math.cos(ang) * len, y + Math.sin(ang) * len);
   }
 
-  // 湿润冻霜砾石与低粗糙度反光斑
-  for (let i = 0; i < 650; i++) {
-    const x = rng() * sz;
-    const y = rng() * sz;
-    const r = 1.5 + rng() * 4.2;
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(110, 134, 152, 0.35)' : 'rgba(205, 226, 244, 0.28)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    if (i < 160) {
-      const rx = (x / sz) * 512;
-      const ry = (y / sz) * 512;
-      const rg = rctx.createRadialGradient(rx, ry, 2, rx, ry, 14 + rng() * 24);
-      rg.addColorStop(0, 'rgba(64,64,64,0.72)');
-      rg.addColorStop(1, 'rgba(200,200,200,0)');
-      rctx.fillStyle = rg;
-      rctx.beginPath();
-      rctx.arc(rx, ry, 34, 0, Math.PI * 2);
-      rctx.fill();
-    }
+  // 枯枝碎纤细纹理（3x3 无缝循环，零圆点）
+  rctx.lineCap = 'round';
+  for (let i = 0; i < 360; i++) {
+    const x = rng() * 512;
+    const y = rng() * 512;
+    const ang = rng() * Math.PI * 2;
+    const len = 4 + rng() * 9;
+    rctx.strokeStyle = 'rgba(238, 238, 238, 0.35)';
+    rctx.lineWidth = 1.4;
+    drawWrappedLine(rctx, 512, x, y, x + Math.cos(ang) * len, y + Math.sin(ang) * len);
   }
 
   const map = tracker.tex(new THREE.CanvasTexture(cv));
@@ -143,6 +231,213 @@ function createForestFloorTextures(THREE, tracker) {
   return { map, roughnessMap };
 }
 
+/** 有机蜿蜒踩踏冻泥/残雪/松针林径贴图（四周噪声柔边羽化 Alpha，彻底消灭水平刀切直线并清晰托出主角脚影） */
+function createOrganicTrailTextures(THREE, tracker) {
+  const w = 512;
+  const h = 256;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const d = img.data;
+
+  const fbmMain = createPeriodicNoise2D(91041);
+  const fbmEdge = createPeriodicNoise2D(91089);
+  const fbmFine = createPeriodicNoise2D(91153);
+
+  for (let py = 0; py < h; py++) {
+    const v = py / (h - 1); // 0 = 北侧边, 0.5 = 路心, 1 = 南侧边
+    const edgeDist = Math.abs(v - 0.5) * 2.0; // 0(中心) -> 1(边缘)
+    for (let px = 0; px < w; px++) {
+      const u = px / w;
+      const nMain = fbmMain(u, v, 4, 4);
+      const nEdge = fbmEdge(u, v, 6, 3);
+      const nFine = fbmFine(u, v, 14, 3);
+
+      // 路心压润踩实冷雪冻泥（反照率下压 30%，路地明暗比收敛至 ~2:1 彻底破除通屏亮白跑道感）
+      const rut = Math.exp(-Math.pow((edgeDist - 0.28) * 5.2, 2)) * 0.26;
+      const centerSnow = Math.max(0, 1.0 - edgeDist * 1.18);
+      const snowBias = Math.max(0, Math.min(1, centerSnow * 0.52 + (nMain - 0.36) * 0.86 - rut));
+
+      // 冻泥冷棕灰 (#3c4652) -> 踩实霜雪冷灰蓝 (#748a9e)
+      let r = 60 + (116 - 60) * snowBias + (nFine - 0.5) * 16 - rut * 16;
+      let g = 70 + (134 - 70) * snowBias + (nFine - 0.5) * 16 - rut * 15;
+      let b = 82 + (152 - 82) * snowBias + (nFine - 0.5) * 15 - rut * 12;
+
+      // 大幅有机噪声锯齿扰动羽化边缘 Alpha（彻底粉碎水平跑道分界直线）
+      const warpedEdge = edgeDist + (nEdge - 0.5) * 0.56 + (nFine - 0.5) * 0.16;
+      const tA = Math.max(0, Math.min(1, (1.0 - warpedEdge) / 0.58));
+      const softA = tA * tA * (3 - 2 * tA);
+      const alpha = Math.max(0, Math.min(1, softA * (0.68 + 0.18 * nMain)));
+
+      const idx = (py * w + px) * 4;
+      d[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      d[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      d[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      d[idx + 3] = Math.round(alpha * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // 沿路径边缘散落细碎松针与霜尘（横向无缝）
+  const rng = makeRng(91207);
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 620; i++) {
+    const x = rng() * w;
+    const edgePick = rng() > 0.35 ? (rng() > 0.5 ? 0.14 + rng() * 0.24 : 0.62 + rng() * 0.24) : 0.25 + rng() * 0.5;
+    const y = edgePick * h;
+    const ang = rng() * Math.PI * 2;
+    const len = 4 + rng() * 8;
+    ctx.strokeStyle = rng() > 0.42 ? 'rgba(54, 46, 36, 0.38)' : 'rgba(28, 52, 46, 0.32)';
+    ctx.lineWidth = 1.25;
+    for (const ox of [-w, 0, w]) {
+      ctx.beginPath();
+      ctx.moveTo(x + ox, y);
+      ctx.lineTo(x + ox + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  const map = tracker.tex(new THREE.CanvasTexture(cv));
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  if ('SRGBColorSpace' in THREE) map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return { map };
+}
+
+/** 保留树桩顶面：温暖风化雪松年轮断面 + 放射干裂 + 边沿柔霜贴图 */
+function createStumpCrossSectionTex(THREE, tracker) {
+  const sz = 256;
+  const cv = document.createElement('canvas');
+  cv.width = sz;
+  cv.height = sz;
+  const ctx = cv.getContext('2d');
+  const rng = makeRng(61423);
+  const cx = 128;
+  const cy = 128;
+
+  ctx.fillStyle = '#382a20';
+  ctx.fillRect(0, 0, sz, sz);
+
+  const bg = ctx.createRadialGradient(cx, cy, 6, cx, cy, 122);
+  bg.addColorStop(0.0, '#6e5038');
+  bg.addColorStop(0.45, '#8c694a');
+  bg.addColorStop(0.80, '#ab8967');
+  bg.addColorStop(0.90, '#4a3627');
+  bg.addColorStop(1.0, '#2a1f18');
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 124, 0, Math.PI * 2);
+  ctx.fill();
+
+  for (let r = 10; r < 108; r += 6) {
+    ctx.strokeStyle = r % 12 < 6 ? 'rgba(54, 34, 20, 0.52)' : 'rgba(92, 62, 38, 0.34)';
+    ctx.lineWidth = 1.2 + rng() * 1.1;
+    ctx.beginPath();
+    for (let a = 0; a <= 42; a++) {
+      const ang = (a / 42) * Math.PI * 2;
+      const wob = Math.sin(ang * 3 + r * 0.18) * 2.4 + Math.cos(ang * 5) * 1.2;
+      const px = cx + Math.cos(ang) * (r + wob);
+      const py = cy + Math.sin(ang) * (r + wob);
+      if (a === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  // 放射状风化木裂
+  ctx.strokeStyle = 'rgba(28, 18, 12, 0.65)';
+  ctx.lineWidth = 2.0;
+  for (let k = 0; k < 5; k++) {
+    const ang = k * 1.26 + 0.35;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * 8, cy + Math.sin(ang) * 8);
+    ctx.lineTo(cx + Math.cos(ang) * (76 + rng() * 26), cy + Math.sin(ang) * (76 + rng() * 26));
+    ctx.stroke();
+  }
+
+  // 偏侧自然薄霜残雪（让树桩顶面层次鲜明，绝不死黑）
+  const frost = ctx.createRadialGradient(cx - 28, cy - 26, 8, cx - 18, cy - 16, 86);
+  frost.addColorStop(0.0, 'rgba(202, 222, 238, 0.58)');
+  frost.addColorStop(0.55, 'rgba(176, 202, 224, 0.24)');
+  frost.addColorStop(1.0, 'rgba(176, 202, 224, 0.0)');
+  ctx.fillStyle = frost;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 114, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = tracker.tex(new THREE.CanvasTexture(cv));
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** 北境风化青灰花岗岩 PBR 纹理（层理、矿物颗粒、寒苔渍与风化裂纹，彻底告别无纹理煤块石） */
+function createWeatheredForestRockTex(THREE, tracker) {
+  const sz = 256;
+  const cv = document.createElement('canvas');
+  cv.width = sz;
+  cv.height = sz;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(sz, sz);
+  const d = img.data;
+  const fbmA = createPeriodicNoise2D(55213);
+  const fbmB = createPeriodicNoise2D(55291);
+
+  for (let py = 0; py < sz; py++) {
+    const v = py / sz;
+    for (let px = 0; px < sz; px++) {
+      const u = px / sz;
+      const n1 = fbmA(u, v, 4, 4);
+      const n2 = fbmB(u, v, 10, 3);
+      const streak = Math.sin((v * 5.0 + n1 * 2.2) * Math.PI * 2) * 0.5 + 0.5;
+      const moss = Math.max(0, (n1 - 0.58) * 1.9);
+
+      let r = 82 + n1 * 42 + (n2 - 0.5) * 28 + streak * 10 - moss * 26;
+      let g = 98 + n1 * 44 + (n2 - 0.5) * 28 + streak * 12 + moss * 6;
+      let b = 114 + n1 * 46 + (n2 - 0.5) * 26 + streak * 12 - moss * 14;
+
+      const idx = (py * sz + px) * 4;
+      d[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      d[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      d[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // 细微石裂纹
+  const rng = makeRng(55331);
+  ctx.strokeStyle = 'rgba(26, 36, 48, 0.42)';
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 14; i++) {
+    let x = rng() * sz;
+    let y = rng() * sz;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 5; s++) {
+      x += (rng() - 0.5) * 26;
+      y += 8 + rng() * 18;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  const tex = tracker.tex(new THREE.CanvasTexture(cv));
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function createBoundarySteleTextures(THREE, tracker) {
   const w = 512;
   const h = 768;
@@ -151,164 +446,533 @@ function createBoundarySteleTextures(THREE, tracker) {
   cv.height = h;
   const ctx = cv.getContext('2d');
 
+  const bcv = document.createElement('canvas');
+  bcv.width = w;
+  bcv.height = h;
+  const bctx = bcv.getContext('2d');
+
   const ecv = document.createElement('canvas');
   ecv.width = w;
   ecv.height = h;
   const ectx = ecv.getContext('2d');
   const rng = makeRng(4419);
 
-  // 风化青石基底
+  // 1. 风化北境青岩基底（提润中灰层理肌理，保证夜间石质可读、绝不死黑）
   const sg = ctx.createLinearGradient(0, 0, 0, h);
-  sg.addColorStop(0, '#5a6878');
-  sg.addColorStop(0.55, '#3e4c5c');
-  sg.addColorStop(1, '#273541');
+  sg.addColorStop(0, '#667687');
+  sg.addColorStop(0.45, '#4d5d6e');
+  sg.addColorStop(0.82, '#3a4857');
+  sg.addColorStop(1, '#2a3642');
   ctx.fillStyle = sg;
   ctx.fillRect(0, 0, w, h);
 
-  // 石纹斑驳、冻苔与冰裂
-  for (let i = 0; i < 650; i++) {
-    ctx.fillStyle = rng() > 0.6 ? 'rgba(20, 44, 38, 0.24)' : 'rgba(180, 206, 228, 0.11)';
-    ctx.fillRect(rng() * w, rng() * h, 4 + rng() * 18, 4 + rng() * 14);
-  }
-  ctx.strokeStyle = 'rgba(18, 24, 34, 0.55)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(18, 18, w - 36, h - 36);
-  ctx.strokeStyle = 'rgba(148, 184, 212, 0.35)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(30, 30, w - 60, h - 60);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, w, h);
 
-  // 发光贴图清黑
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, w, h);
 
-  // 猎人公会警戒符文（环形星阵 + 古典警戒字纹）
-  const drawRunes = (target, strokeCol, glowCol) => {
-    target.save();
-    target.strokeStyle = strokeCol;
-    target.fillStyle = strokeCol;
-    if (glowCol) {
-      target.shadowColor = glowCol;
-      target.shadowBlur = 18;
+  // 石材天然颗粒、矿物脉与风化微坑
+  for (let i = 0; i < 1200; i++) {
+    const px = rng() * w;
+    const py = rng() * h;
+    const pw = 2 + rng() * 16;
+    const ph = 2 + rng() * 10;
+    const kind = rng();
+    if (kind < 0.36) {
+      ctx.fillStyle = `rgba(18, 26, 36, ${(0.08 + rng() * 0.14).toFixed(3)})`;
+      bctx.fillStyle = `rgba(60, 60, 60, ${(0.12 + rng() * 0.16).toFixed(3)})`;
+    } else if (kind < 0.68) {
+      ctx.fillStyle = `rgba(148, 170, 192, ${(0.05 + rng() * 0.10).toFixed(3)})`;
+      bctx.fillStyle = `rgba(180, 180, 180, ${(0.10 + rng() * 0.14).toFixed(3)})`;
+    } else if (kind < 0.86) {
+      // 寒苔浸染（底部与边角偏浓）
+      const mossBias = py > h * 0.55 ? 0.24 : 0.10;
+      ctx.fillStyle = `rgba(34, 62, 54, ${(mossBias * rng()).toFixed(3)})`;
+      bctx.fillStyle = 'rgba(138, 138, 138, 0.08)';
+    } else {
+      // 缝隙浅霜斑
+      ctx.fillStyle = `rgba(206, 224, 240, ${(0.08 + rng() * 0.10).toFixed(3)})`;
+      bctx.fillStyle = 'rgba(165, 165, 165, 0.10)';
     }
-    target.lineWidth = 5;
-    // 上方猎人三角星戒阵
-    target.beginPath();
-    target.arc(256, 154, 72, 0, Math.PI * 2);
-    target.stroke();
-    target.beginPath();
-    target.arc(256, 154, 52, 0, Math.PI * 2);
-    target.stroke();
-    target.beginPath();
-    target.moveTo(256, 92);
-    target.lineTo(312, 188);
-    target.lineTo(200, 188);
-    target.closePath();
-    target.stroke();
-    target.beginPath();
-    target.moveTo(256, 214);
-    target.lineTo(212, 128);
-    target.lineTo(300, 128);
-    target.closePath();
-    target.stroke();
+    ctx.fillRect(px, py, pw, ph);
+    bctx.fillRect(px, py, pw, ph);
+  }
 
-    // 竖排警戒古碑铭文
-    target.font = 'bold 42px "Microsoft YaHei", serif';
-    target.textAlign = 'center';
-    target.textBaseline = 'middle';
-    const chars = ['澄', '岚', '北', '界', '·', '霜', '狼', '慎', '入'];
-    chars.forEach((ch, idx) => {
-      const col = idx < 4 ? 132 : idx === 4 ? 256 : 380;
-      const row = idx < 4 ? 320 + idx * 82 : idx === 4 ? 280 : 320 + (idx - 5) * 82;
-      target.fillText(ch, col, row);
-    });
-
-    // 底部防线符印线
-    target.lineWidth = 4;
-    for (let i = 0; i < 6; i++) {
-      const rx = 86 + i * 68;
-      target.beginPath();
-      target.moveTo(rx, 668);
-      target.lineTo(rx + 14, 694);
-      target.lineTo(rx, 720);
-      target.lineTo(rx - 14, 694);
-      target.closePath();
-      target.stroke();
-    }
-    target.restore();
-  };
-
-  drawRunes(ctx, 'rgba(218, 206, 162, 0.72)', null);
-  drawRunes(ectx, '#facc15', '#fef08a');
-
-  // 三道斜劈深邃魔兽巨爪抓痕（泛着微寒冰青光）
-  const claws = [
-    [[84, 242], [238, 372], [430, 502]],
-    [[64, 316], [224, 444], [412, 578]],
-    [[96, 394], [250, 514], [434, 636]],
-  ];
-  claws.forEach((pts) => {
-    // 漫反射深裂沟壑
-    ctx.save();
-    ctx.strokeStyle = '#0c1522';
-    ctx.lineWidth = 22;
-    ctx.lineCap = 'round';
+  // 纵向风化水痕与细微石裂
+  for (let i = 0; i < 18; i++) {
+    const sx = 24 + rng() * (w - 48);
+    const sy = 10 + rng() * 220;
+    const len = 120 + rng() * 340;
+    const grad = ctx.createLinearGradient(sx, sy, sx, sy + len);
+    grad.addColorStop(0, 'rgba(14, 20, 28, 0.22)');
+    grad.addColorStop(1, 'rgba(14, 20, 28, 0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2 + rng() * 5;
     ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    ctx.quadraticCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1]);
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + (rng() - 0.5) * 14, sy + len);
     ctx.stroke();
-    ctx.strokeStyle = '#7dd3fc';
-    ctx.lineWidth = 5;
-    ctx.stroke();
+  }
+
+  // 2. 凿刻石质内嵌双框（上左深阴影 + 下右冷月受光倒角，呈现真实浮雕凹槽）
+  const drawChiseledRect = (x, y, rw, rh, lw) => {
+    ctx.save();
+    ctx.lineWidth = lw;
+    // 凹槽背阴
+    ctx.strokeStyle = 'rgba(12, 18, 26, 0.78)';
+    ctx.strokeRect(x, y, rw, rh);
+    // 受光石唇
+    ctx.strokeStyle = 'rgba(182, 204, 224, 0.42)';
+    ctx.lineWidth = Math.max(1.5, lw * 0.55);
+    ctx.strokeRect(x + 2, y + 2, rw, rh);
     ctx.restore();
 
-    // 寒霜青光发光沟壑
+    bctx.save();
+    bctx.strokeStyle = '#323232';
+    bctx.lineWidth = lw + 1;
+    bctx.strokeRect(x, y, rw, rh);
+    bctx.restore();
+  };
+  drawChiseledRect(20, 20, w - 40, h - 40, 5);
+  drawChiseledRect(34, 34, w - 68, h - 68, 2.5);
+
+  // 3. 凿刻北境猎人星盘警戒浮雕（真实石雕阴阳面，告别生硬矢量线与黄色PPT菱形）
+  const drawEngravedPath = (drawFn, lineW, emissiveCol, emissiveAlpha = 0.65) => {
+    // (a) 漫反射下右石唇冷光倒角
+    ctx.save();
+    ctx.translate(2.2, 2.2);
+    ctx.strokeStyle = 'rgba(190, 212, 232, 0.44)';
+    ctx.fillStyle = 'rgba(190, 212, 232, 0.36)';
+    ctx.lineWidth = lineW;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    drawFn(ctx);
+    ctx.restore();
+
+    // (b) 漫反射深凿阴影槽
+    ctx.save();
+    ctx.strokeStyle = 'rgba(16, 24, 34, 0.88)';
+    ctx.fillStyle = 'rgba(18, 26, 36, 0.86)';
+    ctx.lineWidth = lineW;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    drawFn(ctx);
+    ctx.restore();
+
+    // (c) 槽底古铜/冷银嵌石微纹
+    ctx.save();
+    ctx.strokeStyle = 'rgba(166, 174, 152, 0.42)';
+    ctx.fillStyle = 'rgba(176, 182, 158, 0.38)';
+    ctx.lineWidth = Math.max(1.2, lineW * 0.36);
+    drawFn(ctx);
+    ctx.restore();
+
+    // (d) 凹凸深槽贴图
+    bctx.save();
+    bctx.strokeStyle = '#242424';
+    bctx.fillStyle = '#282828';
+    bctx.lineWidth = lineW + 1.5;
+    bctx.lineCap = 'round';
+    bctx.lineJoin = 'round';
+    drawFn(bctx);
+    bctx.restore();
+
+    // (e) 克制柔和的刻槽微光（仅槽底细线，净雪后优雅唤醒）
+    if (emissiveCol) {
+      ectx.save();
+      ectx.globalAlpha = emissiveAlpha;
+      ectx.strokeStyle = emissiveCol;
+      ectx.fillStyle = emissiveCol;
+      ectx.shadowColor = emissiveCol;
+      ectx.shadowBlur = 10;
+      ectx.lineWidth = Math.max(1.8, lineW * 0.55);
+      ectx.lineCap = 'round';
+      ectx.lineJoin = 'round';
+      drawFn(ectx);
+      ectx.restore();
+    }
+  };
+
+  // 上方北境猎人古星盾纹章
+  drawEngravedPath((t) => {
+    t.beginPath();
+    t.arc(256, 156, 74, 0, Math.PI * 2);
+    t.stroke();
+    t.beginPath();
+    t.arc(256, 156, 58, 0, Math.PI * 2);
+    t.stroke();
+    // 八芒罗盘刻度线
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const rIn = i % 2 === 0 ? 32 : 46;
+      const rOut = 72;
+      t.beginPath();
+      t.moveTo(256 + Math.cos(a) * rIn, 156 + Math.sin(a) * rIn);
+      t.lineTo(256 + Math.cos(a) * rOut, 156 + Math.sin(a) * rOut);
+      t.stroke();
+    }
+    // 中心北星尖盾
+    t.beginPath();
+    t.moveTo(256, 108);
+    t.lineTo(294, 156);
+    t.lineTo(256, 204);
+    t.lineTo(218, 156);
+    t.closePath();
+    t.stroke();
+  }, 4.2, '#e2c97e', 0.72);
+
+  // 竖排阴刻警戒古碑铭文（P0-3: 加宽加粗深凿槽 + 锐利亮石唇浮雕高对比，字字清晰锐利！）
+  drawEngravedPath((t) => {
+    t.font = 'bold 50px "Microsoft YaHei", "SimSun", serif';
+    t.textAlign = 'center';
+    t.textBaseline = 'middle';
+    const leftChars = ['澄', '岚', '北', '界'];
+    const rightChars = ['霜', '狼', '慎', '入'];
+    leftChars.forEach((ch, idx) => t.fillText(ch, 128, 304 + idx * 80));
+    rightChars.forEach((ch, idx) => t.fillText(ch, 384, 304 + idx * 80));
+    // 中央竖向分隔刻线
+    t.beginPath();
+    t.moveTo(256, 260);
+    t.lineTo(256, 596);
+    t.stroke();
+  }, 3.6, '#e8d8a2', 0.66);
+
+  // 叠加独立锐利亮石唇与深黑阴刻心，强化远距碑文锐度
+  ctx.save();
+  ctx.font = 'bold 50px "Microsoft YaHei", "SimSun", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const sharpL = ['澄', '岚', '北', '界'];
+  const sharpR = ['霜', '狼', '慎', '入'];
+  // 下右冷月亮石唇
+  ctx.fillStyle = 'rgba(218, 234, 248, 0.72)';
+  sharpL.forEach((ch, idx) => ctx.fillText(ch, 130.5, 306.5 + idx * 80));
+  sharpR.forEach((ch, idx) => ctx.fillText(ch, 386.5, 306.5 + idx * 80));
+  // 极深凿刻黑槽
+  ctx.fillStyle = '#090e15';
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = '#090e15';
+  sharpL.forEach((ch, idx) => { ctx.strokeText(ch, 128, 304 + idx * 80); ctx.fillText(ch, 128, 304 + idx * 80); });
+  sharpR.forEach((ch, idx) => { ctx.strokeText(ch, 384, 304 + idx * 80); ctx.fillText(ch, 384, 304 + idx * 80); });
+  // 刻底微浅古金岩色，保证字形在背光下仍清晰可读
+  ctx.fillStyle = 'rgba(216, 206, 174, 0.56)';
+  sharpL.forEach((ch, idx) => ctx.fillText(ch, 127.5, 303.5 + idx * 80));
+  sharpR.forEach((ch, idx) => ctx.fillText(ch, 383.5, 303.5 + idx * 80));
+  ctx.restore();
+
+  bctx.save();
+  bctx.font = 'bold 50px "Microsoft YaHei", "SimSun", serif';
+  bctx.textAlign = 'center';
+  bctx.textBaseline = 'middle';
+  bctx.fillStyle = '#dcdcdc';
+  sharpL.forEach((ch, idx) => bctx.fillText(ch, 130, 306 + idx * 80));
+  sharpR.forEach((ch, idx) => bctx.fillText(ch, 386, 306 + idx * 80));
+  bctx.fillStyle = '#121212';
+  sharpL.forEach((ch, idx) => bctx.fillText(ch, 128, 304 + idx * 80));
+  sharpR.forEach((ch, idx) => bctx.fillText(ch, 384, 304 + idx * 80));
+  bctx.restore();
+
+  // 底部古典北境石刻山字折线纹（取代廉价黄色PPT菱形）
+  drawEngravedPath((t) => {
+    t.beginPath();
+    t.moveTo(64, 650);
+    t.lineTo(448, 650);
+    t.moveTo(64, 706);
+    t.lineTo(448, 706);
+    t.stroke();
+    t.beginPath();
+    const segs = 12;
+    const stepX = (448 - 64) / segs;
+    for (let i = 0; i <= segs; i++) {
+      const rx = 64 + i * stepX;
+      const ry = i % 2 === 0 ? 696 : 660;
+      if (i === 0) t.moveTo(rx, ry);
+      else t.lineTo(rx, ry);
+    }
+    t.stroke();
+  }, 3.2, '#9ec5d8', 0.34);
+
+  // 4. P0-3: 三道粗粝凶猛巨兽撕裂爪痕（深黑宽裂沟 + 粗粝崩落碎岩碴 + 极克制断续晶光，彻底告别匀速青色霓虹线）
+  const clawPaths = [
+    { x0: 92, y0: 242, cx: 232, cy: 360, x1: 426, y1: 486, maxW: 24 },
+    { x0: 66, y0: 318, cx: 218, cy: 434, x1: 410, y1: 564, maxW: 28 },
+    { x0: 100, y0: 396, cx: 248, cy: 508, x1: 432, y1: 622, maxW: 21 },
+  ];
+  const quadPt = (p, t) => {
+    const u = 1 - t;
+    return {
+      x: u * u * p.x0 + 2 * u * t * p.cx + t * t * p.x1,
+      y: u * u * p.y0 + 2 * u * t * p.cy + t * t * p.y1,
+    };
+  };
+  clawPaths.forEach((cp, cIdx) => {
+    const steps = 46;
+    const leftPts = [];
+    const rightPts = [];
+    const centerPts = [];
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const pt = quadPt(cp, t);
+      const ptNext = quadPt(cp, Math.min(1, t + 0.02));
+      const dx = ptNext.x - pt.x;
+      const dy = ptNext.y - pt.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      // 入爪猛裂、中段深宽、尾端撕裂收尖 + 粗粝崩岩锯齿缺口
+      const envW = Math.pow(Math.sin(t * Math.PI), 0.68) * (1.22 - 0.56 * t);
+      const jagL = (Math.sin(t * 49 + cIdx * 3.1) * 0.24 + Math.cos(t * 97 + cIdx) * 0.16);
+      const jagR = (Math.cos(t * 57 + cIdx * 2.4) * 0.24 + Math.sin(t * 89 - cIdx) * 0.16);
+      const halfW = cp.maxW * 0.5 * envW;
+      centerPts.push(pt);
+      leftPts.push({ x: pt.x + nx * halfW * (1 + jagL), y: pt.y + ny * halfW * (1 + jagL) });
+      rightPts.push({ x: pt.x - nx * halfW * (1 + jagR), y: pt.y - ny * halfW * (1 + jagR) });
+    }
+
+    const traceGouge = (target, ox = 0, oy = 0, scaleW = 1.0) => {
+      target.beginPath();
+      for (let s = 0; s <= steps; s++) {
+        const cx = centerPts[s].x;
+        const cy = centerPts[s].y;
+        const lx = cx + (leftPts[s].x - cx) * scaleW + ox;
+        const ly = cy + (leftPts[s].y - cy) * scaleW + oy;
+        if (s === 0) target.moveTo(lx, ly);
+        else target.lineTo(lx, ly);
+      }
+      for (let s = steps; s >= 0; s--) {
+        const cx = centerPts[s].x;
+        const cy = centerPts[s].y;
+        const rx = cx + (rightPts[s].x - cx) * scaleW + ox;
+        const ry = cy + (rightPts[s].y - cy) * scaleW + oy;
+        target.lineTo(rx, ry);
+      }
+      target.closePath();
+    };
+
+    // (a) 粗粝崩落碎岩碴外缘（亮灰砸碎石屑唇）
+    ctx.save();
+    traceGouge(ctx, 2.8, 3.4, 1.36);
+    ctx.fillStyle = 'rgba(188, 208, 226, 0.50)';
+    ctx.fill();
+    ctx.restore();
+
+    // 沿爪槽边缘点凿不规则崩落碎岩碴棱角块
+    ctx.save();
+    for (let ch = 4; ch < steps - 4; ch += 3) {
+      const sidePt = ch % 2 === 0 ? leftPts[ch] : rightPts[ch];
+      const chipR = 3.5 + rng() * 6.0;
+      ctx.fillStyle = rng() > 0.45 ? 'rgba(202, 220, 236, 0.54)' : 'rgba(22, 30, 42, 0.72)';
+      ctx.beginPath();
+      ctx.moveTo(sidePt.x - chipR, sidePt.y - chipR * 0.4);
+      ctx.lineTo(sidePt.x + chipR * 0.8, sidePt.y - chipR * 0.7);
+      ctx.lineTo(sidePt.x + chipR, sidePt.y + chipR * 0.6);
+      ctx.lineTo(sidePt.x - chipR * 0.5, sidePt.y + chipR * 0.8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // (b) 深黑宽裂沟主体 + 极深中脊裂底
+    ctx.save();
+    traceGouge(ctx, 0, 0, 1.0);
+    ctx.fillStyle = '#070c13';
+    ctx.fill();
+    traceGouge(ctx, 0, 0, 0.46);
+    ctx.fillStyle = '#020408';
+    ctx.fill();
+    ctx.restore();
+
+    // (c) 崩裂侧向放射微石裂纹
+    ctx.save();
+    ctx.strokeStyle = 'rgba(10, 16, 24, 0.84)';
+    ctx.lineWidth = 1.9;
+    for (let k = 0; k < 8; k++) {
+      const idx = 5 + k * 5;
+      const p = centerPts[Math.min(steps, idx)];
+      const ang = (k % 2 === 0 ? -1 : 1) * (0.62 + rng() * 0.55) + 0.58;
+      const clen = 14 + rng() * 24;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + Math.cos(ang) * clen, p.y + Math.sin(ang) * clen);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // (d) 凹凸贴图粗粝深凿宽沟壑 + 亮唇
+    bctx.save();
+    traceGouge(bctx, 2.2, 2.6, 1.32);
+    bctx.fillStyle = '#cccccc';
+    bctx.fill();
+    traceGouge(bctx, 0, 0, 1.06);
+    bctx.fillStyle = '#060606';
+    bctx.fill();
+    bctx.restore();
+
+    // (e) 极克制断续残霜冰晶微光（彻底取消贯穿整沟的匀速青色霓虹带，仅留 4 段短促碎晶光）
     ectx.save();
-    ectx.strokeStyle = '#38bdf8';
-    ectx.shadowColor = '#7dd3fc';
-    ectx.shadowBlur = 22;
-    ectx.lineWidth = 10;
+    ectx.strokeStyle = 'rgba(128, 198, 232, 0.34)';
+    ectx.shadowColor = '#38bdf8';
+    ectx.shadowBlur = 4;
     ectx.lineCap = 'round';
-    ectx.beginPath();
-    ectx.moveTo(pts[0][0], pts[0][1]);
-    ectx.quadraticCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1]);
-    ectx.stroke();
-    ectx.strokeStyle = '#e0f2fe';
-    ectx.lineWidth = 3.5;
-    ectx.stroke();
+    for (let seg = 0; seg < 4; seg++) {
+      const s0 = 7 + seg * 9 + (cIdx % 2) * 2;
+      const s1 = Math.min(steps - 4, s0 + 3);
+      ectx.lineWidth = 2.0 + (seg % 2) * 1.1;
+      ectx.beginPath();
+      for (let s = s0; s <= s1; s++) {
+        if (s === s0) ectx.moveTo(centerPts[s].x, centerPts[s].y);
+        else ectx.lineTo(centerPts[s].x, centerPts[s].y);
+      }
+      ectx.stroke();
+    }
     ectx.restore();
   });
 
   const map = tracker.tex(new THREE.CanvasTexture(cv));
   if ('SRGBColorSpace' in THREE) map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const bumpMap = tracker.tex(new THREE.CanvasTexture(bcv));
+  bumpMap.anisotropy = 4;
+
   const emissiveMap = tracker.tex(new THREE.CanvasTexture(ecv));
   if ('SRGBColorSpace' in THREE) emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  return { map, emissiveMap };
+  return { map, bumpMap, emissiveMap };
 }
 
-function createSignpostTexture(THREE, tracker, title, sub, accentHex = '#fde68a') {
+/** P0-3: 碑面受光照薄冰霜材质（彻底废除四边矩形 rimFrost 发光白框，仅在顶肩与底脚自然落霜，吃真实光照与雾） */
+function createSteleFrostCoatMat(THREE, tracker) {
+  const w = 512;
+  const h = 768;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const ctx = cv.getContext('2d');
+  const rng = makeRng(78413);
+  ctx.clearRect(0, 0, w, h);
+
+  // 1. 仅在顶肩弧线下方自然滴落几缕不规则冰霜挂霜（零左右竖边矩形框！）
+  for (let i = 0; i < 18; i++) {
+    const fx = 64 + rng() * (w - 128);
+    const fy = 10 + rng() * 64;
+    const rx = 22 + rng() * 44;
+    const ry = 18 + rng() * 42;
+    const g = ctx.createRadialGradient(fx, fy, 2, fx, fy + ry * 0.25, Math.max(rx, ry));
+    g.addColorStop(0.0, 'rgba(198, 220, 238, 0.42)');
+    g.addColorStop(0.55, 'rgba(164, 194, 218, 0.18)');
+    g.addColorStop(1.0, 'rgba(150, 184, 212, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. 仅在底脚溅雪区自然积附不规则微霜（y > 88%）
+  for (let i = 0; i < 16; i++) {
+    const fx = 52 + rng() * (w - 104);
+    const fy = h - 18 - rng() * 54;
+    const rx = 24 + rng() * 48;
+    const ry = 14 + rng() * 28;
+    const g = ctx.createRadialGradient(fx, fy, 2, fx, fy, Math.max(rx, ry));
+    g.addColorStop(0.0, 'rgba(186, 210, 230, 0.36)');
+    g.addColorStop(0.60, 'rgba(156, 186, 212, 0.14)');
+    g.addColorStop(1.0, 'rgba(148, 178, 206, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 3. 零星极细微霜晶划痕（不遮挡碑心文字与爪痕）
+  ctx.strokeStyle = 'rgba(208, 228, 244, 0.16)';
+  ctx.lineWidth = 1.2;
+  for (let k = 0; k < 22; k++) {
+    const isTop = k < 12;
+    const sx = 86 + rng() * (w - 172);
+    const sy = isTop ? (18 + rng() * 90) : (h - 22 - rng() * 78);
+    const ang = rng() * Math.PI * 2;
+    const len = 8 + rng() * 18;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len);
+    ctx.stroke();
+  }
+
+  const frostTex = tracker.tex(new THREE.CanvasTexture(cv));
+  if ('SRGBColorSpace' in THREE) frostTex.colorSpace = THREE.SRGBColorSpace;
+  frostTex.needsUpdate = true;
+
+  return tracker.mat(new THREE.MeshStandardMaterial({
+    map: frostTex,
+    color: 0xa4bed4,
+    roughness: 0.78,
+    metalness: 0.04,
+    transparent: true,
+    opacity: 0.46,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  }));
+}
+
+function createSignpostTexture(THREE, tracker, title, sub, accentHex = '#e6cf98') {
   const cv = document.createElement('canvas');
   cv.width = 512;
-  cv.height = 192;
+  cv.height = 176;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#322217';
-  ctx.fillRect(0, 0, 512, 192);
-  for (let i = 0; i < 18; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,220,175,0.06)' : 'rgba(12,8,4,0.14)';
-    ctx.fillRect(0, i * 11, 512, 5);
+  const rng = makeRng(title.length * 733 + 19);
+
+  // 风化深雪松木板肌理
+  const bg = ctx.createLinearGradient(0, 0, 0, 176);
+  bg.addColorStop(0, '#443225');
+  bg.addColorStop(0.5, '#35261b');
+  bg.addColorStop(1, '#271c14');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 176);
+
+  // 细密水平木纹与年轮暗条
+  for (let i = 0; i < 44; i++) {
+    const wy = rng() * 176;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(220, 192, 156, 0.045)' : 'rgba(12, 8, 5, 0.13)';
+    ctx.fillRect(0, wy, 512, 1.5 + rng() * 3.5);
   }
+  // 顶部薄霜浸润
+  const frost = ctx.createLinearGradient(0, 0, 0, 26);
+  frost.addColorStop(0, 'rgba(196, 218, 238, 0.22)');
+  frost.addColorStop(1, 'rgba(196, 218, 238, 0)');
+  ctx.fillStyle = frost;
+  ctx.fillRect(0, 0, 512, 26);
+
+  // 细雅刻槽细线（克制不刺眼）
+  ctx.strokeStyle = 'rgba(14, 10, 7, 0.65)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(14, 14, 484, 148);
   ctx.strokeStyle = accentHex;
-  ctx.lineWidth = 6;
-  ctx.strokeRect(12, 12, 488, 168);
-  ctx.fillStyle = '#fef3c7';
-  ctx.font = 'bold 46px "Microsoft YaHei", serif';
+  ctx.globalAlpha = 0.44;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(20, 20, 472, 136);
+  ctx.globalAlpha = 1.0;
+
+  // 雕刻感文字（P2: 副标放大至 29px 并提亮清晰度，暗槽背影清晰锐利）
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(title, 256, 76);
+  ctx.font = 'bold 42px "Microsoft YaHei", "SimSun", serif';
+  ctx.fillStyle = 'rgba(10, 6, 4, 0.92)';
+  ctx.fillText(title, 258, 68, 444);
+  ctx.fillStyle = '#faf3e0';
+  ctx.fillText(title, 256, 66, 444);
+
+  ctx.font = 'bold 29px "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = 'rgba(10, 6, 4, 0.90)';
+  ctx.fillText(sub, 258, 128, 436);
   ctx.fillStyle = accentHex;
-  ctx.font = 'bold 28px "Microsoft YaHei", sans-serif';
-  ctx.fillText(sub, 256, 136);
+  ctx.fillText(sub, 256, 126, 436);
+
   const tex = tracker.tex(new THREE.CanvasTexture(cv));
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -551,7 +1215,7 @@ function createChamferedBlockGeo(THREE, tracker, w, h, d, bevel = 0.04) {
   return tracker.geo(geo);
 }
 
-/** 光滑有机风化溪石/林间巨岩（无缝方向噪声位移，告别尖锐多面体） */
+/** 光滑有机风化溪石/林间巨岩（无缝方向噪声位移 + 可选顶面法线薄雪顶点色，告别尖锐多面体与死黑煤块） */
 function createOrganicBoulderGeo(THREE, tracker, {
   radius = 0.46,
   segW = 18,
@@ -559,6 +1223,7 @@ function createOrganicBoulderGeo(THREE, tracker, {
   seed = 1,
   flattenBottom = 0.34,
   roughAmp = 0.16,
+  withSnowVertexColor = false,
 } = {}) {
   const geo = new THREE.SphereGeometry(radius, segW, segH);
   const pos = geo.attributes.position;
@@ -585,6 +1250,27 @@ function createOrganicBoulderGeo(THREE, tracker, {
   }
   pos.needsUpdate = true;
   geo.computeVertexNormals();
+
+  if (withSnowVertexColor) {
+    const norm = geo.attributes.normal;
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const ny = norm.getY(i);
+      const nx = norm.getX(i);
+      const nz = norm.getZ(i);
+      const snowNoise = 0.08 * Math.sin(nx * 5.2 + s1) * Math.cos(nz * 4.7 - s2);
+      const snowT = Math.max(0, Math.min(1, (ny + snowNoise - 0.42) / 0.36));
+      const ao = Math.max(0.58, Math.min(1.0, 0.78 + ny * 0.24));
+      // 侧面风化青灰 -> 顶面法线薄雪（柔灰冰白，不刺眼）
+      const r = (0.76 * ao) * (1 - snowT) + 0.92 * snowT;
+      const g = (0.82 * ao) * (1 - snowT) + 0.96 * snowT;
+      const b = (0.88 * ao) * (1 - snowT) + 1.00 * snowT;
+      cols[i * 3] = r;
+      cols[i * 3 + 1] = g;
+      cols[i * 3 + 2] = b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  }
   return tracker.geo(geo);
 }
 
@@ -647,27 +1333,98 @@ function createAlpineRidgeGeo(THREE, tracker, {
   return tracker.geo(geo);
 }
 
-/** 单 DrawCall 优美弧垂林下蕨丛几何（7 片拱弯 V 折羽叶，彻底告别圆锥蕨） */
+/** 高精手绘覆霜羽状冰蕨贴图（精细对生羽片 + 中肋寒霜 + Alpha 镂空，彻底消灭低模锯齿三角） */
+function createFrostedFernFrondTex(THREE, tracker) {
+  const w = 256;
+  const h = 512;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  // 柔和纤细的中肋叶轴（底 y=496 -> 顶 y=18）
+  const stemGrad = ctx.createLinearGradient(128, 496, 128, 18);
+  stemGrad.addColorStop(0, '#1d3b32');
+  stemGrad.addColorStop(0.55, '#3b6d5e');
+  stemGrad.addColorStop(1, '#98c7c4');
+  ctx.strokeStyle = stemGrad;
+  ctx.lineWidth = 4.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(128, 498);
+  ctx.quadraticCurveTo(130, 260, 128, 22);
+  ctx.stroke();
+
+  // 18 对细腻羽状小叶（基部略短 -> 中下宽展 -> 顶端柔美收尖，带叶脉与覆霜叶缘）
+  const pairs = 18;
+  for (let i = 0; i < pairs; i++) {
+    const t = i / (pairs - 1); // 0=底 1=顶
+    const py = 468 - t * 432;
+    const span = Math.sin(Math.pow(t * 0.92 + 0.08, 0.78) * Math.PI) * 108 * (1.0 - 0.16 * t);
+    const leafW = Math.max(5.5, (14.5 - t * 7.5));
+    const lift = 14 + t * 24;
+
+    for (const side of [-1, 1]) {
+      const tipX = 128 + side * span;
+      const tipY = py - lift;
+      const midX = 128 + side * span * 0.52;
+      const midY = py - lift * 0.42;
+
+      const grad = ctx.createLinearGradient(128, py, tipX, tipY);
+      grad.addColorStop(0, '#22473c');
+      grad.addColorStop(0.58, '#467d6c');
+      grad.addColorStop(0.86, '#7cb0a6');
+      grad.addColorStop(1.0, '#cfe8f0');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(128, py + 2);
+      ctx.quadraticCurveTo(midX, midY - leafW * 0.82, tipX, tipY);
+      ctx.quadraticCurveTo(midX, midY + leafW * 0.68, 128, py - 2);
+      ctx.closePath();
+      ctx.fill();
+
+      // 细微锯齿裂片与冷霜高光脉
+      ctx.strokeStyle = 'rgba(205, 234, 245, 0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(128 + side * 4, py);
+      ctx.quadraticCurveTo(midX, midY - 1, tipX - side * 3, tipY + 1);
+      ctx.stroke();
+    }
+  }
+
+  // 顶芽细羽尖
+  ctx.fillStyle = '#a8d6d6';
+  ctx.beginPath();
+  ctx.moveTo(122, 38);
+  ctx.quadraticCurveTo(128, 6, 134, 38);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = tracker.tex(new THREE.CanvasTexture(cv));
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** 细腻弧垂覆霜蕨丛几何（8 片光滑弯曲拱卡 + 精准 UV 映射羽状透明贴图，零低模三角锯齿） */
 function createArchedFernClusterGeo(THREE, tracker) {
   const frondGeos = [];
   const frondSpecs = [
-    { ang: 0.0, len: 0.76, width: 0.19, arch: 0.46, pitch: 0.55 },
-    { ang: 0.92, len: 0.68, width: 0.17, arch: 0.40, pitch: 0.62 },
-    { ang: 1.85, len: 0.80, width: 0.20, arch: 0.48, pitch: 0.50 },
-    { ang: 2.75, len: 0.64, width: 0.16, arch: 0.38, pitch: 0.66 },
-    { ang: 3.68, len: 0.74, width: 0.18, arch: 0.44, pitch: 0.54 },
-    { ang: 4.55, len: 0.70, width: 0.17, arch: 0.42, pitch: 0.58 },
-    { ang: 5.45, len: 0.62, width: 0.15, arch: 0.35, pitch: 0.68 },
-    // 中央 3 片挺拔嫩叶
-    { ang: 0.45, len: 0.46, width: 0.13, arch: 0.38, pitch: 0.88 },
-    { ang: 2.55, len: 0.44, width: 0.12, arch: 0.36, pitch: 0.92 },
-    { ang: 4.65, len: 0.48, width: 0.13, arch: 0.40, pitch: 0.85 },
+    { ang: 0.0, len: 0.56, width: 0.25, arch: 0.28, pitch: 0.42 },
+    { ang: 0.82, len: 0.50, width: 0.23, arch: 0.25, pitch: 0.48 },
+    { ang: 1.68, len: 0.58, width: 0.26, arch: 0.30, pitch: 0.38 },
+    { ang: 2.52, len: 0.48, width: 0.22, arch: 0.24, pitch: 0.52 },
+    { ang: 3.38, len: 0.54, width: 0.25, arch: 0.28, pitch: 0.44 },
+    { ang: 4.22, len: 0.52, width: 0.24, arch: 0.26, pitch: 0.46 },
+    { ang: 5.10, len: 0.46, width: 0.21, arch: 0.22, pitch: 0.54 },
+    // 中央 2 片略挺拔嫩蕨
+    { ang: 1.18, len: 0.36, width: 0.18, arch: 0.28, pitch: 0.72 },
+    { ang: 4.45, len: 0.38, width: 0.19, arch: 0.30, pitch: 0.68 },
   ];
-  const segs = 6;
-  const cRoot = new THREE.Color(0x284d42);
-  const cMid = new THREE.Color(0x6da68f);
-  const cTip = new THREE.Color(0xbce2df);
-  const tc = new THREE.Color();
+  const segs = 8;
 
   for (let f = 0; f < frondSpecs.length; f++) {
     const sp = frondSpecs[f];
@@ -676,33 +1433,22 @@ function createArchedFernClusterGeo(THREE, tracker) {
     const sideX = -sinA;
     const sideZ = cosA;
     const positions = [];
-    const colors = [];
     const uvs = [];
     const indices = [];
 
     for (let s = 0; s <= segs; s++) {
       const t = s / segs;
-      const horiz = sp.len * Math.pow(t, 0.92) * (1.0 - 0.14 * sp.pitch);
-      const y = sp.arch * Math.sin(t * Math.PI * 0.78) + sp.pitch * 0.36 * t * (1 - t * 0.52);
-      // 剑形蕨叶宽度包络：基部收细 -> 0.32 处宽展 -> 叶尖纤锐
-      const halfW = sp.width * Math.sin(Math.pow(t, 0.72) * Math.PI) * (1 - 0.25 * t);
+      const horiz = sp.len * Math.pow(t, 0.90) * (1.0 - 0.16 * sp.pitch);
+      const y = sp.arch * Math.sin(t * Math.PI * 0.80) + sp.pitch * 0.26 * t * (1 - t * 0.55);
+      const halfW = sp.width * 0.5;
       const cx = cosA * horiz;
       const cz = sinA * horiz;
-      const vLift = halfW * 0.26;
+      const cupLift = halfW * 0.14 * (1 - t * 0.4);
 
-      if (t < 0.6) tc.copy(cRoot).lerp(cMid, t / 0.6);
-      else tc.copy(cMid).lerp(cTip, (t - 0.6) / 0.4);
-
-      // 左缘、中脉、右缘 3 顶点，形成立体折痕羽叶
       positions.push(
-        cx - sideX * halfW, y + vLift, cz - sideZ * halfW,
+        cx - sideX * halfW, y + cupLift, cz - sideZ * halfW,
         cx, y, cz,
-        cx + sideX * halfW, y + vLift, cz + sideZ * halfW
-      );
-      colors.push(
-        tc.r, tc.g, tc.b,
-        tc.r * 0.88, tc.g * 0.90, tc.b * 0.92,
-        tc.r, tc.g, tc.b
+        cx + sideX * halfW, y + cupLift, cz + sideZ * halfW
       );
       uvs.push(0, t, 0.5, t, 1, t);
     }
@@ -715,13 +1461,574 @@ function createArchedFernClusterGeo(THREE, tracker) {
     }
     const fg = new THREE.BufferGeometry();
     fg.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    fg.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     fg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     fg.setIndex(indices);
     fg.computeVertexNormals();
     frondGeos.push(fg);
   }
   return tracker.geo(mergeGeometries(THREE, frondGeos));
+}
+
+/** 丰盈覆雪北境云杉枝簇贴图（用于充实中景雪松内膛冠层，杜绝稀疏黑铁丝晾衣架树冠） */
+function createSpruceBoughTex(THREE, tracker) {
+  const sz = 256;
+  const cv = document.createElement('canvas');
+  cv.width = sz;
+  cv.height = sz;
+  const ctx = cv.getContext('2d');
+  const rng = makeRng(9031);
+  ctx.clearRect(0, 0, sz, sz);
+
+  // 深层丰盈松针暗衬（营造厚重层次体积感）
+  const sprays = 24;
+  for (let i = 0; i < sprays; i++) {
+    const a = (i / sprays) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+    const len = 62 + rng() * 54;
+    const cx = 128 + Math.cos(a) * 16;
+    const cy = 128 + Math.sin(a) * 16;
+    const ex = 128 + Math.cos(a) * len;
+    const ey = 128 + Math.sin(a) * len;
+
+    // 支脉
+    ctx.strokeStyle = 'rgba(20, 38, 44, 0.85)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    // 两侧密生云杉针叶
+    const needles = 14;
+    for (let n = 0; n < needles; n++) {
+      const nt = (n + 1) / (needles + 1);
+      const nx = cx + (ex - cx) * nt;
+      const ny = cy + (ey - cy) * nt;
+      const nLen = (14 + rng() * 14) * (1.1 - nt * 0.45);
+      for (const s of [-1, 1]) {
+        const na = a + s * (0.58 + rng() * 0.32);
+        const shade = rng();
+        ctx.strokeStyle = shade < 0.45
+          ? 'rgba(24, 56, 58, 0.92)'
+          : shade < 0.78
+            ? 'rgba(42, 82, 84, 0.90)'
+            : 'rgba(130, 174, 192, 0.84)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(nx, ny);
+        ctx.lineTo(nx + Math.cos(na) * nLen, ny + Math.sin(na) * nLen);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // 上半部分自然覆霜薄雪笔触（严格收缩在松针主体半径内，杜绝孤立边缘漂浮碎点）
+  for (let i = 0; i < 28; i++) {
+    const ang = -Math.PI * 0.86 + rng() * Math.PI * 0.72;
+    const r = 14 + rng() * 52;
+    const sx = 128 + Math.cos(ang) * r;
+    const sy = 118 + Math.sin(ang) * r * 0.68;
+    const rad = 10 + rng() * 16;
+    const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, rad);
+    sg.addColorStop(0, 'rgba(218, 234, 248, 0.54)');
+    sg.addColorStop(0.55, 'rgba(170, 200, 224, 0.22)');
+    sg.addColorStop(1, 'rgba(170, 200, 224, 0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 外缘径向清理罩，杜绝任何碎像素孤岛脱出卡片边缘
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  const clipG = ctx.createRadialGradient(128, 128, 36, 128, 128, 118);
+  clipG.addColorStop(0.0, 'rgba(255,255,255,1)');
+  clipG.addColorStop(0.76, 'rgba(255,255,255,0.96)');
+  clipG.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = clipG;
+  ctx.fillRect(0, 0, sz, sz);
+  ctx.restore();
+
+  const tex = tracker.tex(new THREE.CanvasTexture(cv));
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** 为中景雪松补强贴干紧实多层云杉松针裙（严密包裹枝干、十字交叉双卡杜绝孤立悬浮碎叶与侧视竖线纸片） */
+function densifySnowPineCanopy(THREE, tracker, spruceMat, cardGeo, treeGroup, sc = 1.0, seed = 1) {
+  const rng = makeRng(seed * 617 + 13);
+  const skirt = new THREE.Group();
+  const tiers = 5;
+  for (let t = 0; t < tiers; t++) {
+    const tf = t / (tiers - 1);
+    const ty = (1.72 + tf * 3.60) * sc;
+    const radius = (0.76 - tf * 0.48) * sc;
+    const cardCount = t < 3 ? 4 : 3;
+    for (let c = 0; c < cardCount; c++) {
+      const a = (c / cardCount) * Math.PI * 2 + t * 1.05 + seed * 0.5;
+      // 严密抱紧树干半径（0.06..0.20），彻底杜绝远松树梢飘浮孤立毛球！
+      const dist = radius * (0.06 + rng() * 0.14);
+      const cw = (1.56 - tf * 0.72) * sc * (0.92 + rng() * 0.14);
+      const ch = (1.12 - tf * 0.36) * sc * (0.92 + rng() * 0.14);
+      const px = Math.cos(a) * dist;
+      const py = ty + (rng() - 0.5) * 0.12 * sc;
+      const pz = Math.sin(a) * dist;
+      for (let pair = 0; pair < 2; pair++) {
+        const card = new THREE.Mesh(cardGeo, spruceMat);
+        card.position.set(px, py, pz);
+        card.scale.set(cw, ch, 1);
+        card.rotation.set(0.20 + rng() * 0.12, a + pair * Math.PI * 0.5, (rng() - 0.5) * 0.12);
+        skirt.add(card);
+      }
+    }
+    for (let k = 0; k < 2; k++) {
+      const core = new THREE.Mesh(cardGeo, spruceMat);
+      core.position.set(0, ty + 0.12 * sc, 0);
+      core.scale.set((1.78 - tf * 0.90) * sc, (1.26 - tf * 0.40) * sc, 1);
+      core.rotation.set(0.12, t * 0.8 + k * Math.PI * 0.5, 0);
+      skirt.add(core);
+    }
+  }
+  treeGroup.add(skirt);
+}
+
+/** 北欧/西幻哥特石雕锻铁引路灯柱（P0-4: 风化粗石柱身 + 灯室/灯芯/辉晕/雪面反光池全显式 fog:false 浓郁暖琥珀金，零新增 PointLight） */
+function buildNordicWayfarerLantern(THREE, tracker, worldTex, pbr, {
+  height = 1.95,
+  color = 0xff9a2e,
+  withLight = false,
+} = {}) {
+  const g = new THREE.Group();
+  const glowDiscTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  const ironMat = pbr.ironMat;
+  const snowMat = pbr.fittedSnowMat;
+  const lanternBaseMat = pbr.lanternBaseMat || pbr.stoneDarkMat;
+  const lanternShaftMat = pbr.lanternStoneMat || pbr.stoneMat;
+
+  const h = Math.max(1.65, height);
+  const plinthH = 0.24;
+  const shaftTop = h * 0.68;
+  const sillTop = shaftTop + 0.11;
+  const chamberH = 0.36;
+  const chamberCenterY = sillTop + chamberH * 0.5;
+  const roofBaseY = sillTop + chamberH;
+  const roofH = 0.34;
+
+  // 1. 八角阶梯倒角风化粗石座 + 凹槽雕花粗石柱 + 挑檐石台（告别塑料国际象棋子感）
+  const baseBlock = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, 0.62, plinthH, 0.62, 0.035), lanternBaseMat);
+  baseBlock.position.y = plinthH * 0.5;
+  baseBlock.receiveShadow = true;
+  baseBlock.castShadow = true;
+  g.add(baseBlock);
+
+  const postProfile = [
+    new THREE.Vector2(0.002, plinthH - 0.01),
+    new THREE.Vector2(0.24, plinthH - 0.01),
+    new THREE.Vector2(0.22, plinthH + 0.08),
+    new THREE.Vector2(0.155, plinthH + 0.18),
+    new THREE.Vector2(0.135, shaftTop - 0.16),
+    new THREE.Vector2(0.165, shaftTop - 0.08),
+    new THREE.Vector2(0.14, shaftTop),
+    new THREE.Vector2(0.24, shaftTop + 0.06),
+    new THREE.Vector2(0.25, sillTop),
+    new THREE.Vector2(0.002, sillTop),
+  ];
+  const shaftMesh = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(postProfile, 8)), lanternShaftMat);
+  shaftMesh.rotation.y = Math.PI / 8;
+  shaftMesh.castShadow = true;
+  shaftMesh.receiveShadow = true;
+  g.add(shaftMesh);
+
+  // 柱颈锻铁箍环
+  const collarRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.162, 0.016, 6, 12)), ironMat);
+  collarRing.rotation.x = Math.PI * 0.5;
+  collarRing.position.y = shaftTop - 0.08;
+  g.add(collarRing);
+
+  // 2. 单层六角锻铁霜璃灯室（P0-4: 全部显式 fog:false，暖灯采用浓郁暖琥珀金 #ff9a2e / #ffae38 透雾而出）
+  const glassCol = new THREE.Color(color);
+  const isCool = glassCol.b > glassCol.r + 0.12;
+  const amberGlassHex = isCool ? color : 0xff9a2e;
+  const glassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: isCool ? 0xdcf4ff : 0xffae38,
+    emissive: new THREE.Color(amberGlassHex),
+    emissiveIntensity: isCool ? 1.68 : 2.45,
+    roughness: 0.14,
+    metalness: 0.04,
+    clearcoat: 0.88,
+    transparent: true,
+    opacity: isCool ? 0.86 : 0.92,
+    fog: false,
+  }));
+  const glassMesh = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.158, 0.132, chamberH - 0.02, 6)), glassMat);
+  glassMesh.position.y = chamberCenterY;
+  g.add(glassMesh);
+
+  const rimBot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.162, 0.168, 0.035, 6)), ironMat);
+  rimBot.position.y = sillTop + 0.018;
+  const rimTop = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.195, 0.172, 0.042, 6)), ironMat);
+  rimTop.position.y = roofBaseY - 0.015;
+  g.add(rimBot, rimTop);
+
+  const mullionGeo = tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, chamberH + 0.02, 5));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const mul = new THREE.Mesh(mullionGeo, ironMat);
+    mul.position.set(Math.sin(a) * 0.155, chamberCenterY, Math.cos(a) * 0.155);
+    mul.rotation.x = Math.cos(a) * -0.06;
+    mul.rotation.z = Math.sin(a) * 0.06;
+    g.add(mul);
+  }
+
+  const flameMat = tracker.mat(new THREE.MeshBasicMaterial({
+    color: isCool ? 0xe0f8ff : 0xffd268,
+    toneMapped: false,
+    fog: false,
+  }));
+  const flameMesh = new THREE.Mesh(
+    tracker.geo(new THREE.LatheGeometry([
+      new THREE.Vector2(0.002, 0.0),
+      new THREE.Vector2(0.046, 0.042),
+      new THREE.Vector2(0.038, 0.112),
+      new THREE.Vector2(0.016, 0.176),
+      new THREE.Vector2(0.002, 0.212),
+    ], 8)),
+    flameMat
+  );
+  flameMesh.position.y = sillTop + 0.062;
+  g.add(flameMesh);
+
+  // 灯室柔和加色 Sprite 暖辉晕（零新增 PointLight，显式 fog:false 夜晚透雾释放电影级琥珀金晕）
+  let haloMat = null;
+  let haloSprite = null;
+  if (glowDiscTex) {
+    haloMat = tracker.mat(new THREE.SpriteMaterial({
+      map: glowDiscTex,
+      color: isCool ? 0x7dd3fc : 0xff9a2e,
+      transparent: true,
+      opacity: isCool ? 0.42 : 0.66,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    }));
+    haloSprite = new THREE.Sprite(haloMat);
+    haloSprite.position.set(0, chamberCenterY + 0.01, 0);
+    haloSprite.scale.set(isCool ? 1.02 : 1.52, isCool ? 1.02 : 1.52, 1);
+    g.add(haloSprite);
+  }
+
+  // 3. 欧式哥特六棱锻铁尖坡屋顶 + 锻铁斜脊肋条 + 顶环（露出乌黑锻铁尖檐金属高光）
+  const roofProfile = [
+    new THREE.Vector2(0.285, 0.0),
+    new THREE.Vector2(0.245, 0.032),
+    new THREE.Vector2(0.165, 0.15),
+    new THREE.Vector2(0.078, 0.25),
+    new THREE.Vector2(0.028, 0.32),
+    new THREE.Vector2(0.002, roofH),
+  ];
+  const roofMesh = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(roofProfile, 6)), ironMat);
+  roofMesh.position.y = roofBaseY;
+  roofMesh.castShadow = true;
+  g.add(roofMesh);
+
+  const ridgeGeo = tracker.geo(new THREE.CylinderGeometry(0.007, 0.012, 0.37, 5));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const ridge = new THREE.Mesh(ridgeGeo, ironMat);
+    ridge.position.set(Math.sin(a) * 0.145, roofBaseY + 0.165, Math.cos(a) * 0.145);
+    ridge.rotation.x = Math.cos(a) * -0.66;
+    ridge.rotation.z = Math.sin(a) * 0.66;
+    g.add(ridge);
+  }
+
+  const finialRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.042, 0.011, 6, 12)), ironMat);
+  finialRing.position.y = roofBaseY + roofH + 0.036;
+  g.add(finialRing);
+
+  // 4. 削薄的局部斜坡融雪覆层
+  const snowProfile = [
+    new THREE.Vector2(0.212, 0.072),
+    new THREE.Vector2(0.218, 0.092),
+    new THREE.Vector2(0.172, 0.156),
+    new THREE.Vector2(0.106, 0.222),
+    new THREE.Vector2(0.056, 0.258),
+  ];
+  const snowCap = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(snowProfile, 6)), snowMat);
+  snowCap.position.y = roofBaseY;
+  g.add(snowCap);
+
+  // 5. 柔和地面反光池（零额外 PointLight，显式 fog:false 令暖金光池清晰映在雪面）
+  const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
+    map: glowDiscTex,
+    color: amberGlassHex,
+    transparent: true,
+    opacity: isCool ? 0.28 : 0.46,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  }));
+  const poolGeo = tracker.geo(new THREE.CircleGeometry(1.64, 20));
+  poolGeo.rotateX(-Math.PI * 0.5);
+  const pool = new THREE.Mesh(poolGeo, poolMat);
+  pool.position.y = 0.020;
+  g.add(pool);
+
+  let light = null;
+  if (withLight) {
+    light = new THREE.PointLight(amberGlassHex, isCool ? 1.35 : 1.75, 10.2, 1.68);
+    light.position.set(0, chamberCenterY, 0.18);
+    g.add(light);
+  }
+
+  const phase = (color % 17) * 0.63;
+  return {
+    group: g,
+    update(elapsed, env = {}) {
+      const night = env.nightFactor ?? 1.0;
+      const dusk = env.duskFactor ?? 0.0;
+      const fog = env.fogDensity ?? 0.85;
+      const lv = 0.52 + night * 0.98 + dusk * 0.62 + fog * 0.24;
+      const flick = 0.93 + 0.04 * Math.sin(elapsed * 4.8 + phase) + 0.03 * Math.cos(elapsed * 9.3 + phase);
+      glassMat.emissiveIntensity = lv * (isCool ? 1.24 : 1.72) * flick;
+      flameMesh.scale.set(
+        0.95 + 0.06 * Math.cos(elapsed * 6.4 + phase),
+        (0.92 + 0.14 * Math.sin(elapsed * 7.8 + phase)) * Math.max(0.75, lv * 0.76),
+        0.95 + 0.06 * Math.sin(elapsed * 6.0 + phase)
+      );
+      if (haloMat && haloSprite) {
+        haloMat.opacity = Math.min(isCool ? 0.48 : 0.74, (isCool ? 0.22 : 0.42 + lv * 0.17) * flick);
+        const hs = (isCool ? 1.00 : 1.48) * (0.95 + 0.06 * flick);
+        haloSprite.scale.set(hs, hs, 1);
+      }
+      poolMat.opacity = Math.min(0.56, (isCool ? 0.16 : 0.24 + lv * 0.15) * flick);
+      if (light) light.intensity = (0.85 + lv * 0.98) * flick;
+    },
+  };
+}
+
+/** 雕塑感雕刻多向木质林道指路牌（尖尾错层木箭板 + 锻铁包角 + 锁链吊挂带顶铁提灯，绝无遮字圆柱） */
+function buildSculpturalTrailSignpost(THREE, tracker, worldTex, pbr, {
+  x,
+  z,
+  rotY = 0,
+  arrows = [],
+  lampColor = 0xf59e0b,
+  lampSide = 1,
+} = {}) {
+  const sg = new THREE.Group();
+  sg.position.set(x, 0, z);
+  sg.rotation.y = rotY;
+  const ironMat = pbr.ironMat;
+  const snowMat = pbr.fittedSnowMat;
+
+  // 1. 夯实倒角暗石础 + 环绕小苔石
+  const footA = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, 0.58, 0.22, 0.58, 0.038), pbr.stoneDarkMat);
+  footA.position.y = 0.11;
+  footA.receiveShadow = true;
+  const footB = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, 0.42, 0.16, 0.42, 0.03), pbr.stoneMat);
+  footB.position.y = 0.29;
+  sg.add(footA, footB);
+
+  // 2. 削棱渐变粗杉木主立柱 + 铁箍 + 斜檐顶帽与覆雪
+  const postH = 3.18;
+  const pole = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.088, 0.132, postH, 8)), pbr.barkMat);
+  pole.position.y = 0.24 + postH * 0.5;
+  pole.castShadow = true;
+  pole.receiveShadow = true;
+  sg.add(pole);
+
+  [0.62, 2.74, 3.12].forEach((ry) => {
+    const band = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.106, 0.112, 0.055, 8)), ironMat);
+    band.position.y = ry;
+    sg.add(band);
+  });
+
+  // 立柱顶四坡木帽 + 贴合雪顶
+  const capRoof = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.22, 0.16, 4)), pbr.heartwoodMat);
+  capRoof.rotation.y = Math.PI * 0.25;
+  capRoof.position.y = 0.24 + postH + 0.07;
+  const capSnow = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.21, 0.11, 4)), snowMat);
+  capSnow.rotation.y = Math.PI * 0.25;
+  capSnow.position.y = 0.24 + postH + 0.105;
+  sg.add(capRoof, capSnow);
+
+  // 3. 错层雕刻尖尾指向木箭板（ExtrudeGeometry 真实五边形箭头 + 锻铁固定卡箍 + 上缘细雪）
+  const createArrowBladeGeo = (len, height, thick, dir) => {
+    const sh = new THREE.Shape();
+    const tipX = dir > 0 ? len * 0.5 : -len * 0.5;
+    const tailX = -tipX;
+    const shoulderX = tipX - dir * (height * 0.58);
+    const hh = height * 0.5;
+    sh.moveTo(tailX, -hh);
+    sh.lineTo(shoulderX, -hh);
+    sh.lineTo(tipX, 0);
+    sh.lineTo(shoulderX, hh);
+    sh.lineTo(tailX, hh);
+    sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, {
+      depth: thick,
+      bevelEnabled: true,
+      bevelThickness: 0.012,
+      bevelSize: 0.012,
+      bevelSegments: 2,
+    });
+    g.translate(0, 0, -thick * 0.5);
+    return tracker.geo(g);
+  };
+
+  arrows.forEach((ar) => {
+    const dir = ar.dir || -1;
+    const bladeLen = ar.len || 1.48;
+    const bladeH = ar.h || 0.44;
+    const ag = new THREE.Group();
+    ag.position.set(0, ar.y, 0);
+    ag.rotation.y = ar.yaw || 0;
+
+    // 箭板尾端固定在立柱外侧（榫位咬合铁箍），彻底让开立柱与全部汉字！
+    const offsetX = dir * (bladeLen * 0.5 + 0.09);
+    const bladeMesh = new THREE.Mesh(createArrowBladeGeo(bladeLen, bladeH, 0.068, dir), pbr.heartwoodMat);
+    bladeMesh.position.set(offsetX, 0, 0);
+    bladeMesh.castShadow = true;
+    ag.add(bladeMesh);
+
+    // 双面手绘刻字面板（严格收缩于立柱外侧安全区 |x| >= 0.18，100% 无立柱/铁箍遮挡）
+    const innerSafeEdge = 0.18;
+    const outerSafeEdge = bladeLen + 0.09 - bladeH * 0.58 - 0.04;
+    const textW = Math.max(0.56, outerSafeEdge - innerSafeEdge);
+    const textH = bladeH * 0.80;
+    const faceCenterX = dir * ((innerSafeEdge + outerSafeEdge) * 0.5);
+    const faceTex = createSignpostTexture(THREE, tracker, ar.title, ar.sub, ar.accentHex || '#e6cf98');
+    const faceMat = tracker.mat(new THREE.MeshStandardMaterial({
+      map: faceTex,
+      roughness: 0.76,
+      metalness: 0.03,
+    }));
+    const faceGeo = tracker.geo(new THREE.PlaneGeometry(textW, textH));
+    const fFront = new THREE.Mesh(faceGeo, faceMat);
+    fFront.position.set(faceCenterX, 0, 0.049);
+    const fBack = new THREE.Mesh(faceGeo, faceMat);
+    fBack.rotation.y = Math.PI;
+    fBack.position.set(faceCenterX, 0, -0.049);
+    ag.add(fFront, fBack);
+
+    // 锻铁包角铁箍（仅紧扣立柱榫位 |x| <= 0.15，绝不越界遮挡汉字）
+    const clamp = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.21, bladeH + 0.03, 0.21)), ironMat);
+    clamp.position.set(0, 0, 0);
+    const tenonEar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.06, bladeH * 0.82, 0.098)), ironMat);
+    tenonEar.position.set(dir * 0.125, 0, 0);
+    ag.add(clamp, tenonEar);
+
+    // 箭板上缘薄雪条（严格贴合直段安全区顶部）
+    const sBar = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, textW * 0.96, 0.040, 0.082, 0.015), snowMat);
+    sBar.position.set(faceCenterX, bladeH * 0.5 + 0.02, 0);
+    ag.add(sBar);
+
+    sg.add(ag);
+  });
+
+  // 4. 顶部高挑锻铁横臂（高于所有箭板，完全不遮挡文字）+ 锁链 + 带铁帽六棱吊灯
+  const armY = 3.06;
+  const armLen = 0.86;
+  const arm = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(armLen, 0.065, 0.065)), pbr.heartwoodMat);
+  arm.position.set(lampSide * (armLen * 0.46), armY, 0);
+  const braceCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(lampSide * 0.09, armY - 0.36, 0),
+    new THREE.Vector3(lampSide * 0.28, armY - 0.18, 0),
+    new THREE.Vector3(lampSide * 0.46, armY - 0.02, 0),
+  ]);
+  const brace = new THREE.Mesh(
+    createTaperedTubeGeo(THREE, tracker, braceCurve, { tubularSegs: 10, radialSegs: 6, rStart: 0.022, rEnd: 0.018 }),
+    ironMat
+  );
+  const hookX = lampSide * (armLen * 0.84);
+  const endCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.08, 0.09, 0.09)), ironMat);
+  endCap.position.set(hookX, armY, 0);
+  sg.add(arm, brace, endCap);
+
+  // 三环铁链
+  const chainGeo = tracker.geo(new THREE.TorusGeometry(0.024, 0.007, 5, 10));
+  for (let c = 0; c < 3; c++) {
+    const link = new THREE.Mesh(chainGeo, ironMat);
+    link.position.set(hookX, armY - 0.075 - c * 0.038, 0);
+    link.rotation.y = (c % 2) * Math.PI * 0.5;
+    sg.add(link);
+  }
+
+  // 带铁帽与护棱的六棱锻铁吊灯（P0-4: 玻璃/灯芯/辉晕/地面光池全显式 fog:false，浓郁暖琥珀金透雾）
+  const glowDiscTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  const lcObj = new THREE.Color(lampColor);
+  const isCoolLamp = lcObj.b > lcObj.r + 0.10 || lcObj.g > lcObj.r + 0.15;
+  const resolvedLampHex = isCoolLamp ? lampColor : 0xff9a2e;
+  const lGroup = new THREE.Group();
+  lGroup.position.set(hookX, armY - 0.44, 0);
+  const lHood = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.165, 0.14, 6)), ironMat);
+  lHood.position.y = 0.19;
+  const lSnow = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.155, 0.085, 6)), snowMat);
+  lSnow.position.y = 0.22;
+  const lBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.115, 0.075, 0.055, 6)), ironMat);
+  lBase.position.y = -0.14;
+  const lGlassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: isCoolLamp ? 0xdffef2 : 0xffae38,
+    emissive: new THREE.Color(resolvedLampHex),
+    emissiveIntensity: isCoolLamp ? 1.65 : 2.35,
+    roughness: 0.16,
+    clearcoat: 0.78,
+    transparent: true,
+    opacity: 0.92,
+    fog: false,
+  }));
+  const lGlass = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.105, 0.085, 0.24, 6)), lGlassMat);
+  lGlass.position.y = 0.005;
+  const lFlameMat = tracker.mat(new THREE.MeshBasicMaterial({
+    color: isCoolLamp ? 0xe0fff4 : 0xffd268,
+    toneMapped: false,
+    fog: false,
+  }));
+  const lFlame = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.042, 1)), lFlameMat);
+  lFlame.scale.set(0.72, 1.55, 0.72);
+  lFlame.position.y = 0.0;
+  lGroup.add(lHood, lSnow, lBase, lGlass, lFlame);
+  if (glowDiscTex) {
+    const lHaloMat = tracker.mat(new THREE.SpriteMaterial({
+      map: glowDiscTex,
+      color: resolvedLampHex,
+      transparent: true,
+      opacity: isCoolLamp ? 0.42 : 0.64,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    }));
+    const lHalo = new THREE.Sprite(lHaloMat);
+    lHalo.position.set(0, 0.01, 0);
+    lHalo.scale.set(isCoolLamp ? 0.92 : 1.32, isCoolLamp ? 0.92 : 1.32, 1);
+    lGroup.add(lHalo);
+
+    const lPoolMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: glowDiscTex,
+      color: resolvedLampHex,
+      transparent: true,
+      opacity: isCoolLamp ? 0.24 : 0.38,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    }));
+    const lPoolGeo = tracker.geo(new THREE.CircleGeometry(1.42, 18));
+    lPoolGeo.rotateX(-Math.PI * 0.5);
+    const lPool = new THREE.Mesh(lPoolGeo, lPoolMat);
+    lPool.position.set(hookX, 0.022, 0);
+    sg.add(lPool);
+  }
+  const ribGeo = tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.26, 5));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const rib = new THREE.Mesh(ribGeo, ironMat);
+    rib.position.set(Math.sin(a) * 0.102, 0.005, Math.cos(a) * 0.102);
+    lGroup.add(rib);
+  }
+  sg.add(lGroup);
+
+  return { group: sg, lampMat: lGlassMat, lanternPivot: lGroup };
 }
 
 /** 远景松林双交叉羽叶剪影卡几何（零圆锥，配合 foliageCluster 贴图） */
@@ -737,28 +2044,7 @@ function createCrossedBotanicalCardGeo(THREE, tracker, w = 4.6, h = 9.8) {
   return tracker.geo(mergeGeometries(THREE, [p1, p2, p3]));
 }
 
-/** 荧光伞菌完整茎+波纹菌盖合批几何（单 DrawCall） */
-function createMushroomGeo(THREE, tracker) {
-  const stemProfile = [
-    new THREE.Vector2(0.036, 0.0),
-    new THREE.Vector2(0.026, 0.06),
-    new THREE.Vector2(0.020, 0.14),
-    new THREE.Vector2(0.028, 0.20),
-  ];
-  const stem = new THREE.LatheGeometry(stemProfile, 7);
-  const capProfile = [
-    new THREE.Vector2(0.002, 0.285),
-    new THREE.Vector2(0.055, 0.278),
-    new THREE.Vector2(0.115, 0.245),
-    new THREE.Vector2(0.155, 0.198),
-    new THREE.Vector2(0.132, 0.184),
-    new THREE.Vector2(0.032, 0.194),
-  ];
-  const cap = new THREE.LatheGeometry(capProfile, 11);
-  return tracker.geo(mergeGeometries(THREE, [stem, cap]));
-}
-
-/** 根裙外扩的风化矮树桩（LatheGeometry + 微斜断口，告别直柱） */
+/** 根裙外扩的风化矮树桩侧壁（LatheGeometry + 微斜断口，配合独立年轮断面顶盖） */
 function createFlutedStumpGeo(THREE, tracker) {
   const prof = [
     new THREE.Vector2(0.42, 0.0),
@@ -766,9 +2052,8 @@ function createFlutedStumpGeo(THREE, tracker) {
     new THREE.Vector2(0.28, 0.24),
     new THREE.Vector2(0.25, 0.44),
     new THREE.Vector2(0.23, 0.58),
-    new THREE.Vector2(0.004, 0.56),
   ];
-  const geo = new THREE.LatheGeometry(prof, 10);
+  const geo = new THREE.LatheGeometry(prof, 12);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -776,7 +2061,7 @@ function createFlutedStumpGeo(THREE, tracker) {
     const z = pos.getZ(i);
     const ang = Math.atan2(z, x);
     const rootFlute = 1 + 0.16 * Math.sin(ang * 5.0) * Math.max(0, 1 - y / 0.42);
-    const topTilt = y > 0.46 ? x * 0.26 : 0;
+    const topTilt = y > 0.46 ? x * 0.24 : 0;
     pos.setXYZ(i, x * rootFlute, y + topTilt, z * rootFlute);
   }
   pos.needsUpdate = true;
@@ -784,8 +2069,30 @@ function createFlutedStumpGeo(THREE, tracker) {
   return tracker.geo(geo);
 }
 
-/** 盘根错节苍老古松（变径弯干 + 树皮 PBR + 多层羽状雪松叶簇，彻底消灭圆锥树冠） */
-function buildAncientRootTree(THREE, tracker, worldTex, pbr, { scale = 1.0, hasClawMarks = false, seed = 1 } = {}) {
+/** 配套风化矮树桩顶面微斜年轮断面圆盘几何（与 createFlutedStumpGeo 严丝合缝） */
+function createStumpTopCapGeo(THREE, tracker) {
+  const geo = new THREE.CircleGeometry(0.232, 14);
+  geo.rotateX(-Math.PI * 0.5);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    pos.setY(i, 0.582 + x * 0.24);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return tracker.geo(geo);
+}
+
+/** 盘根错节苍老古松（变径弯干 + 树皮 PBR + 多层羽状雪松叶簇；P0-2 彻底废除悬空发光爪管并支持世界空间古拱净空剪枝） */
+function buildAncientRootTree(THREE, tracker, worldTex, pbr, {
+  scale = 1.0,
+  hasClawMarks = false,
+  seed = 1,
+  worldX = 0,
+  yaw = 0,
+  maxWorldX = Infinity,
+} = {}) {
   const g = new THREE.Group();
   const barkMat = pbr.barkMat;
   const mossMat = pbr.mossMat;
@@ -854,7 +2161,7 @@ function buildAncientRootTree(THREE, tracker, worldTex, pbr, { scale = 1.0, hasC
     }
   }
 
-  // 3. 伸展粗壮松枝 + 多层手绘羽状雪松叶簇冠层（彻底告别圆锥堆叠）
+  // 3. 伸展粗壮松枝 + 贴干丰盈多层羽状云杉叶簇冠层（支持 maxWorldX 净空剪枝，确保距古拱 >= 0.55m 零穿拱！）
   const canopy = new THREE.Group();
   const clusterTex = worldTex && typeof worldTex.foliageCluster === 'function' ? worldTex.foliageCluster('snowPine') : null;
   const pineLeafMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -866,86 +2173,77 @@ function buildAncientRootTree(THREE, tracker, worldTex, pbr, { scale = 1.0, hasC
     roughness: 0.84,
     metalness: 0.02,
   }));
+  const spruceSkirtMat = pbr.spruceMat || pineLeafMat;
   const cardGeo = tracker.geo(new THREE.PlaneGeometry(1, 1));
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
 
   for (let tier = 0; tier < 5; tier++) {
-    const ty = (3.15 + tier * 1.25) * scale;
-    const reach = (3.4 - tier * 0.48) * scale;
-    const boughs = tier < 3 ? 4 : 3;
+    const ty = (2.88 + tier * 1.20) * scale;
+    const baseReach = (2.68 - tier * 0.38) * scale;
+    const boughs = tier < 3 ? 5 : 4;
     for (let b = 0; b < boughs; b++) {
       const a = (b / boughs) * Math.PI * 2 + tier * 0.85 + seed * 0.6;
+      // 计算该枝干沿世界 +X 方向的分量，若配置了 maxWorldX 则严格裁剪东侧伸展长度避免刺穿古拱！
+      const dirXLocal = Math.cos(a);
+      const dirZLocal = Math.sin(a);
+      const dirXWorld = dirXLocal * cosY + dirZLocal * sinY;
+      let reach = baseReach;
+      let leafTighten = 1.0;
+      if (Number.isFinite(maxWorldX) && dirXWorld > 0.12) {
+        const allowX = Math.max(0.55, maxWorldX - worldX - 0.58);
+        const maxR = allowX / dirXWorld;
+        if (reach > maxR) {
+          reach = Math.max(0.58 * scale, maxR);
+          leafTighten = Math.max(0.58, reach / baseReach);
+        }
+      }
       const bCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, ty, 0),
-        new THREE.Vector3(Math.cos(a) * reach * 0.45, ty - 0.18 * scale, Math.sin(a) * reach * 0.45),
-        new THREE.Vector3(Math.cos(a) * reach * 0.88, ty + 0.12 * scale, Math.sin(a) * reach * 0.88),
+        new THREE.Vector3(dirXLocal * reach * 0.45, ty - 0.14 * scale, dirZLocal * reach * 0.45),
+        new THREE.Vector3(dirXLocal * reach * 0.86, ty + 0.06 * scale, dirZLocal * reach * 0.86),
       ]);
       const limb = new THREE.Mesh(
         createTaperedTubeGeo(THREE, tracker, bCurve, {
           tubularSegs: 8,
           radialSegs: 6,
-          rStart: (0.14 - tier * 0.016) * scale,
-          rEnd: 0.035 * scale,
+          rStart: (0.135 - tier * 0.015) * scale,
+          rEnd: 0.032 * scale,
         }),
         barkMat
       );
       canopy.add(limb);
 
-      const cw = (2.65 - tier * 0.28) * scale;
-      const ch = (1.85 - tier * 0.16) * scale;
-      for (let c = 0; c < 2; c++) {
-        const card = new THREE.Mesh(cardGeo, pineLeafMat);
-        card.position.set(
-          Math.cos(a) * reach * (0.58 + c * 0.18),
-          ty + (0.28 + c * 0.12) * scale,
-          Math.sin(a) * reach * (0.58 + c * 0.18)
-        );
-        card.scale.set(cw, ch, 1);
-        card.rotation.set(0.10, a + c * Math.PI * 0.45, (c === 0 ? 0.06 : -0.06));
-        canopy.add(card);
+      const cw = (2.25 - tier * 0.25) * scale * leafTighten;
+      const ch = (1.62 - tier * 0.16) * scale * Math.max(0.75, leafTighten);
+      const fracs = [0.22, 0.48, 0.66];
+      for (let c = 0; c < fracs.length; c++) {
+        const fr = fracs[c];
+        const bp = bCurve.getPointAt(fr);
+        const sMod = c === 0 ? 0.88 : (c === 1 ? 0.94 : 0.74);
+        const useMat = c === 0 ? spruceSkirtMat : pineLeafMat;
+        for (let pair = 0; pair < 2; pair++) {
+          const card = new THREE.Mesh(cardGeo, useMat);
+          card.position.set(bp.x, bp.y + 0.06 * scale, bp.z);
+          card.scale.set(cw * sMod, ch * sMod, 1);
+          card.rotation.set(0.16, a + pair * Math.PI * 0.5 + c * 0.22, (c % 2 === 0 ? 0.06 : -0.06));
+          canopy.add(card);
+        }
       }
     }
-    // 中心丰盈松冠交叉羽卡
-    for (let k = 0; k < 2; k++) {
-      const crownCard = new THREE.Mesh(cardGeo, pineLeafMat);
-      crownCard.position.set(0, ty + 0.55 * scale, 0);
-      crownCard.scale.set((3.9 - tier * 0.55) * scale, (2.25 - tier * 0.16) * scale, 1);
-      crownCard.rotation.y = tier * 0.7 + k * Math.PI * 0.5;
+    for (let k = 0; k < 3; k++) {
+      const crownCard = new THREE.Mesh(cardGeo, k === 0 ? spruceSkirtMat : pineLeafMat);
+      crownCard.position.set(0, ty + 0.36 * scale, 0);
+      crownCard.scale.set((3.15 - tier * 0.44) * scale, (1.96 - tier * 0.16) * scale, 1);
+      crownCard.rotation.set(0.12, tier * 0.7 + k * (Math.PI / 3), 0);
       canopy.add(crownCard);
     }
   }
   g.add(canopy);
 
-  // 界碑旁古树干上的三道冰寒弯曲巨爪抓痕
-  let clawGlowMat = null;
-  if (hasClawMarks) {
-    clawGlowMat = tracker.mat(new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      transparent: true,
-      opacity: 0.78,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }));
-    for (let c = 0; c < 3; c++) {
-      const ox = (-0.22 + c * 0.22) * scale;
-      const slashCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(ox - 0.18 * scale, 2.92 * scale, 0.62 * scale),
-        new THREE.Vector3(ox + 0.02 * scale, 2.24 * scale, 0.74 * scale),
-        new THREE.Vector3(ox + 0.24 * scale, 1.56 * scale, 0.64 * scale),
-      ]);
-      const slash = new THREE.Mesh(
-        createTaperedTubeGeo(THREE, tracker, slashCurve, {
-          tubularSegs: 10,
-          radialSegs: 5,
-          rStart: 0.015 * scale,
-          rEnd: 0.012 * scale,
-          radiusFn: (t) => Math.max(0.008, Math.sin(t * Math.PI) * 0.042 * scale),
-        }),
-        clawGlowMat
-      );
-      g.add(slash);
-    }
-  }
-  return { group: g, canopy, clawGlowMat };
+  // P0-2: 彻底移除树干 3D 浮空爪痕管道（避免任意视角下离体悬浮或穿插，爪痕叙事由寒霜界碑深凿浮雕承载）
+  void hasClawMarks;
+  return { group: g, canopy, clawGlowMat: null };
 }
 
 /** 倒伏长苔古树干（曲线渐变主干 + 树皮 PBR + 裸露树根 + 厚苔藓垫 + 荧光灵芝木耳） */
@@ -1328,22 +2626,22 @@ function buildGothicWoodlandRuins(THREE, tracker, H, pbr, {
     });
   }
 
-  // 3. 垂挂常春藤帘与拱脚寒苔叶丛
+  // 3. 稀疏自然垂挂常春藤（去厚重绿幕窗帘感）
   if (H && typeof H.createLayeredFoliageCluster === 'function') {
     const pTipL = samplePointedArch(-1, Math.min(0.68, leftEndT));
     const vineDrapeL = H.createLayeredFoliageCluster(tracker, {
       variant: 'vine',
       style: 'ivy',
-      width: 1.35,
-      height: 2.45,
-      depth: 0.45,
-      layers: 5,
-      color: 0x3b6e5c,
-      swayAmp: 0.045,
+      width: 0.76,
+      height: 1.42,
+      depth: 0.34,
+      layers: 3,
+      color: 0x345a4e,
+      swayAmp: 0.038,
       seed: 610 + seed * 13,
       withShadow: false,
     });
-    vineDrapeL.position.set(pTipL.x, pTipL.y, 0.32);
+    vineDrapeL.position.set(pTipL.x, pTipL.y, 0.30);
     g.add(vineDrapeL);
     foliageClusters.push(vineDrapeL);
 
@@ -1351,16 +2649,16 @@ function buildGothicWoodlandRuins(THREE, tracker, H, pbr, {
     const vineDrapeR = H.createLayeredFoliageCluster(tracker, {
       variant: 'vine',
       style: 'ivy',
-      width: 1.15,
-      height: 2.05,
-      depth: 0.42,
-      layers: 5,
-      color: 0x336255,
-      swayAmp: 0.042,
+      width: 0.66,
+      height: 1.24,
+      depth: 0.30,
+      layers: 3,
+      color: 0x2d5048,
+      swayAmp: 0.036,
       seed: 640 + seed * 19,
       withShadow: false,
     });
-    vineDrapeR.position.set(pTipR.x, pTipR.y, -0.28);
+    vineDrapeR.position.set(pTipR.x, pTipR.y, -0.26);
     g.add(vineDrapeR);
     foliageClusters.push(vineDrapeR);
   }
@@ -1511,12 +2809,23 @@ function buildScene(THREE, ctx) {
   const foliageSwayers = [];
 
   // 安全可选链提取共享 PBR 通道（严禁向 tracker.tex 传入未克隆共享贴图）
-  const ashlarPbr = worldTex?.pbrMaps?.('ashlar') || null;
   const cobblePbr = worldTex?.pbrMaps?.('cobble') || null;
   const walnutPbr = worldTex?.pbrMaps?.('walnut') || null;
+  const marblePbr = worldTex?.pbrMaps?.('marble') || null;
+  const plasterPbr = worldTex?.pbrMaps?.('plaster') || null;
   const barkLib = texLib?.darkBark || null;
-  const stoneWallDarkTex = safeCloneTex(THREE, tracker, worldTex?.stoneWall?.('dark'), 2, 2);
-  const stoneWallPaleTex = safeCloneTex(THREE, tracker, worldTex?.stoneWall?.('porcelain'), 2, 2);
+  const resolveCarvedStoneSuite = (raw, fallbackPbr, rx = 1.5, ry = 1.5) => {
+    const diffuseRaw = raw?.isTexture ? raw : (raw?.map || null);
+    const normRaw = raw?.userData?.normalMap || raw?.normalMap || diffuseRaw?.userData?.normalMap || fallbackPbr?.normalMap || null;
+    const roughRaw = raw?.userData?.roughnessMap || raw?.roughnessMap || diffuseRaw?.userData?.roughnessMap || fallbackPbr?.roughnessMap || null;
+    return {
+      map: diffuseRaw ? safeCloneTex(THREE, tracker, diffuseRaw, rx, ry) : null,
+      normalMap: normRaw ? safeCloneTex(THREE, tracker, normRaw, rx, ry) : null,
+      roughnessMap: roughRaw ? safeCloneTex(THREE, tracker, roughRaw, rx, ry) : null,
+    };
+  };
+  const carvedLimestoneSuite = resolveCarvedStoneSuite(worldTex?.carvedLimestone?.(), plasterPbr || marblePbr, 1.5, 1.5);
+  const carvedMarbleSuite = resolveCarvedStoneSuite(worldTex?.carvedMarble?.(), marblePbr || plasterPbr, 1.5, 1.5);
   const barkMapTex = safeCloneTex(THREE, tracker, barkLib?.map, 1, 2);
   const barkNormTex = safeCloneTex(THREE, tracker, barkLib?.normalMap, 1, 2);
   const barkRoughTex = safeCloneTex(THREE, tracker, barkLib?.roughnessMap, 1, 2);
@@ -1541,42 +2850,34 @@ function buildScene(THREE, ctx) {
       metalness: 0.02,
     })),
     stoneMat: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x526375,
-      map: stoneWallDarkTex || null,
-      normalMap: ashlarPbr?.normalMap || null,
-      bumpMap: ashlarPbr?.bumpMap || null,
-      bumpScale: 0.032,
-      roughnessMap: ashlarPbr?.roughnessMap || null,
-      roughness: 0.84,
+      color: 0x5c6e80,
+      ...(carvedLimestoneSuite.map ? { map: carvedLimestoneSuite.map } : {}),
+      ...(carvedLimestoneSuite.normalMap ? { normalMap: carvedLimestoneSuite.normalMap, normalScale: new THREE.Vector2(0.55, 0.55) } : {}),
+      ...(carvedLimestoneSuite.roughnessMap ? { roughnessMap: carvedLimestoneSuite.roughnessMap } : {}),
+      roughness: 0.82,
       metalness: 0.06,
     })),
     stoneDarkMat: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x3b4858,
-      map: stoneWallDarkTex || null,
-      normalMap: ashlarPbr?.normalMap || null,
-      bumpMap: ashlarPbr?.bumpMap || null,
-      bumpScale: 0.034,
-      roughnessMap: ashlarPbr?.roughnessMap || null,
+      color: 0x415062,
+      ...(carvedLimestoneSuite.map ? { map: carvedLimestoneSuite.map } : {}),
+      ...(carvedLimestoneSuite.normalMap ? { normalMap: carvedLimestoneSuite.normalMap, normalScale: new THREE.Vector2(0.58, 0.58) } : {}),
+      ...(carvedLimestoneSuite.roughnessMap ? { roughnessMap: carvedLimestoneSuite.roughnessMap } : {}),
       roughness: 0.86,
       metalness: 0.06,
     })),
     stonePaleMat: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x798c9f,
-      map: stoneWallPaleTex || null,
-      normalMap: ashlarPbr?.normalMap || null,
-      bumpMap: ashlarPbr?.bumpMap || null,
-      bumpScale: 0.026,
-      roughnessMap: ashlarPbr?.roughnessMap || null,
-      roughness: 0.78,
+      color: 0x8699ad,
+      ...(carvedMarbleSuite.map ? { map: carvedMarbleSuite.map } : {}),
+      ...(carvedMarbleSuite.normalMap ? { normalMap: carvedMarbleSuite.normalMap, normalScale: new THREE.Vector2(0.45, 0.45) } : {}),
+      ...(carvedMarbleSuite.roughnessMap ? { roughnessMap: carvedMarbleSuite.roughnessMap } : {}),
+      roughness: 0.74,
       metalness: 0.05,
     })),
     stoneMossMat: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x3f5e58,
-      map: stoneWallDarkTex || null,
-      normalMap: cobblePbr?.normalMap || ashlarPbr?.normalMap || null,
-      bumpMap: cobblePbr?.bumpMap || null,
-      bumpScale: 0.035,
-      roughnessMap: ashlarPbr?.roughnessMap || null,
+      color: 0x43645d,
+      ...(carvedLimestoneSuite.map ? { map: carvedLimestoneSuite.map } : {}),
+      ...(carvedLimestoneSuite.normalMap ? { normalMap: carvedLimestoneSuite.normalMap, normalScale: new THREE.Vector2(0.6, 0.6) } : {}),
+      ...(carvedLimestoneSuite.roughnessMap ? { roughnessMap: carvedLimestoneSuite.roughnessMap } : {}),
       roughness: 0.88,
       metalness: 0.04,
     })),
@@ -1610,13 +2911,57 @@ function buildScene(THREE, ctx) {
       roughness: 0.35,
       side: THREE.DoubleSide,
     })),
+    ironMat: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x1b2330,
+      bumpMap: worldTex?.bumps?.iron || null,
+      bumpScale: 0.016,
+      roughnessMap: worldTex?.roughness?.iron || null,
+      roughness: 0.36,
+      metalness: 0.86,
+    })),
+    fittedSnowMat: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xcfe0f0,
+      roughness: 0.86,
+      metalness: 0.02,
+    })),
+    spruceMat: tracker.mat(new THREE.MeshStandardMaterial({
+      map: createSpruceBoughTex(THREE, tracker),
+      color: 0xcbe0ec,
+      transparent: true,
+      alphaTest: 0.34,
+      side: THREE.DoubleSide,
+      roughness: 0.86,
+      metalness: 0.02,
+    })),
   };
+  // P0-4: 为石灯柱身与底座挂载风化粗石纹理 PBR（彻底去除塑料国际象棋子质感）
+  const lanternRoughRockTex = createWeatheredForestRockTex(THREE, tracker);
+  pbr.lanternStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xaabcc9,
+    map: lanternRoughRockTex,
+    normalMap: cobblePbr?.normalMap || plasterPbr?.normalMap || null,
+    normalScale: new THREE.Vector2(0.62, 0.62),
+    bumpMap: cobblePbr?.bumpMap || null,
+    bumpScale: 0.055,
+    roughness: 0.94,
+    metalness: 0.02,
+  }));
+  pbr.lanternBaseMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x8295a6,
+    map: lanternRoughRockTex,
+    normalMap: cobblePbr?.normalMap || plasterPbr?.normalMap || null,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    bumpMap: cobblePbr?.bumpMap || null,
+    bumpScale: 0.06,
+    roughness: 0.95,
+    metalness: 0.02,
+  }));
 
   // ==========================================================================
   // Pass 1 · 精制（Architecture, Sculpted Terrain, River & Spatial Composition）
   // ==========================================================================
 
-  // 1.1 雕刻覆霜苔藓松针林地（宽 86 深 52，绝不露底，x = 2.2 平滑下凹形成溪谷河床）
+  // 1.1 雕刻覆霜苔藓松针林地（宽 86 深 52，修复 wz = gz - 6 坐标偏置，保证可走带 wz ∈ [-2.8, +3.2] 100% 平缓连贯！）
   const floorTex = createForestFloorTextures(THREE, tracker);
   const groundGeo = tracker.geo(new THREE.PlaneGeometry(86, 52, 72, 34));
   groundGeo.rotateX(-Math.PI * 0.5);
@@ -1624,20 +2969,22 @@ function buildScene(THREE, ctx) {
   for (let i = 0; i < gPos.count; i++) {
     const gx = gPos.getX(i);
     const gz = gPos.getZ(i);
-    // 蜿蜒溪涧中线（随 z 微弯）
-    const riverCx = 2.2 + Math.sin(gz * 0.13) * 0.65;
+    const wz = gz - 6; // ground 位于 z = -6，统一按世界坐标 wz 判定地形起伏！
+    // 蜿蜒溪涧中线（随 wz 微弯）
+    const riverCx = 2.2 + Math.sin(wz * 0.13) * 0.65;
     const distRiver = Math.abs(gx - riverCx);
     let y = 0;
     if (distRiver < 4.5) {
       const t = Math.cos((distRiver / 4.5) * Math.PI * 0.5);
       y -= t * t * 0.74;
     }
-    // 后方森林缓坡隆起与前方浅丘（保持可走带 z ∈ [-2.6, 3.0] 平坦）
-    if (gz < -4.2) {
-      const backH = Math.min(1, (-gz - 4.2) / 20);
-      y += backH * backH * 2.6 + Math.sin(gx * 0.22 + gz * 0.18) * 0.28 * backH;
-    } else if (gz > 4.2) {
-      y += Math.min(0.6, (gz - 4.2) * 0.08) + Math.sin(gx * 0.35) * 0.1;
+    // 后坡（wz < -4.2）与前景坡（wz > 3.6），保证整个可走带 wz ∈ [-2.8, +3.2] 平缓连贯零隆起吞影！
+    if (wz < -4.2) {
+      const backH = Math.min(1, (-wz - 4.2) / 20);
+      y += backH * backH * 2.6 + Math.sin(gx * 0.22 + wz * 0.18) * 0.28 * backH;
+    } else if (wz > 3.6) {
+      const fgT = Math.min(1, (wz - 3.6) / 10);
+      y += fgT * 0.52 + Math.sin(gx * 0.35 + wz * 0.2) * 0.08 * fgT;
     }
     gPos.setY(i, y);
   }
@@ -1645,32 +2992,166 @@ function buildScene(THREE, ctx) {
   const groundMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: floorTex.map,
     roughnessMap: floorTex.roughnessMap,
-    roughness: 0.88,
-    metalness: 0.06,
+    roughness: 1.0,
+    metalness: 0.02,
   }));
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.position.set(0, 0, -6);
   ground.receiveShadow = true;
   root.add(ground);
 
-  // 覆霜林道踩踏泥径带（清晰引导行走动线，左右自然衔接传送门）
+  // 显式接管并关闭荒野林地上的城市砖缝 wetGroundOverlay（彻底消灭城砖缝与假橙斑，仅保留 near.js 有机融雪暗镜水洼）
+  const wetGroundDisabledSentinel = new THREE.Group();
+  wetGroundDisabledSentinel.name = 'northforest_disable_city_wet_overlay';
+  wetGroundDisabledSentinel.visible = false;
+  wetGroundDisabledSentinel.userData = {
+    isWetGroundOverlay: true,
+    isWetGroundSheenOverlay: true,
+    update: null,
+  };
+  root.add(wetGroundDisabledSentinel);
+
+  // P0-5: 压低雪径反照率 30% + 加大 S 弯蜿蜒曲率与宽窄起伏 + 跨径残雪漂斑，彻底打破通屏水平跑道断层！
+  const trailTex = createOrganicTrailTextures(THREE, tracker);
   const trailMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x3b4856,
-    roughness: 0.82,
+    map: trailTex.map,
+    color: 0x9eb4c8,
+    roughness: 0.92,
+    metalness: 0.02,
     transparent: true,
-    opacity: 0.72,
+    vertexColors: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   }));
-  const trailLeft = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(21.5, 3.6)), trailMat);
-  trailLeft.rotation.x = -Math.PI * 0.5;
-  trailLeft.position.set(-11.2, 0.02, 0.15);
-  trailLeft.receiveShadow = true;
-  const trailRight = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(18.5, 3.4)), trailMat);
-  trailRight.rotation.x = -Math.PI * 0.5;
-  trailRight.position.set(14.5, 0.02, 0.3);
-  trailRight.receiveShadow = true;
+  const buildOrganicTrailRibbon = (xStart, xEnd, baseZ, halfWidth, fadeEndL, fadeEndR) => {
+    const segsX = 56;
+    const segsZ = 8;
+    const positions = [];
+    const uvs = [];
+    const colors = [];
+    const indices = [];
+    const span = xEnd - xStart;
+    for (let ix = 0; ix <= segsX; ix++) {
+      const fx = ix / segsX;
+      const wx = xStart + span * fx;
+      // 增强自然 S 弯蜿蜒曲率与宽窄呼吸，彻底打破笔直水平跑道感
+      const meander = Math.sin(wx * 0.26 + 0.55) * 0.66 + Math.cos(wx * 0.13 - 0.7) * 0.34;
+      const wMod = 0.88 + 0.26 * Math.sin(wx * 0.38 + 1.1) + 0.14 * Math.cos(wx * 0.19 - 0.4);
+      const hw = halfWidth * wMod;
+      const cz = baseZ + meander;
+      const endFadeL = fadeEndL > 0 ? Math.min(1, (wx - xStart) / fadeEndL) : 1;
+      const endFadeR = fadeEndR > 0 ? Math.min(1, (xEnd - wx) / fadeEndR) : 1;
+      const endFade = Math.min(endFadeL, endFadeR);
+      const smoothEnd = endFade * endFade * (3 - 2 * endFade);
+
+      for (let iz = 0; iz <= segsZ; iz++) {
+        const fz = iz / segsZ;
+        const localZ = (fz - 0.5) * 2.0 * hw;
+        const wz = cz + localZ;
+        const riverCx = 2.2 + Math.sin(wz * 0.13) * 0.65;
+        const distRiver = Math.abs(wx - riverCx);
+        let ty = 0.011;
+        if (distRiver < 4.5) {
+          const rt = Math.cos((distRiver / 4.5) * Math.PI * 0.5);
+          ty -= rt * rt * 0.74;
+        }
+        positions.push(wx, ty, wz);
+        uvs.push((wx - xStart) * 0.18, fz);
+        const shade = 0.76 + 0.24 * smoothEnd;
+        colors.push(shade, shade, shade, smoothEnd);
+      }
+    }
+    const rowLen = segsZ + 1;
+    for (let ix = 0; ix < segsX; ix++) {
+      for (let iz = 0; iz < segsZ; iz++) {
+        const a = ix * rowLen + iz;
+        const b = (ix + 1) * rowLen + iz;
+        const c = (ix + 1) * rowLen + (iz + 1);
+        const d = ix * rowLen + (iz + 1);
+        indices.push(a, d, b, b, d, c);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(tracker.geo(geo), trailMat);
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 0;
+    return mesh;
+  };
+  const trailLeft = buildOrganicTrailRibbon(-22.4, -0.55, 0.22, 1.66, 1.8, 1.9);
+  const trailRight = buildOrganicTrailRibbon(5.1, 23.6, 0.28, 1.62, 1.9, 1.8);
   root.add(trailLeft, trailRight);
 
-  // 1.2 幽蓝冰冽溪涧与古根木拱桥
+  // 叠加有机羽化残雪斑贴花自然横跨路缘与前景林地（打破通屏水平分界线并提润前景地面）
+  const organicSnowPatchTex = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 256;
+    cv.height = 256;
+    const ctx = cv.getContext('2d');
+    const prng = makeRng(29521);
+    ctx.clearRect(0, 0, 256, 256);
+    for (let i = 0; i < 16; i++) {
+      const a = prng() * Math.PI * 2;
+      const dist = prng() * 52;
+      const cx = 128 + Math.cos(a) * dist;
+      const cy = 128 + Math.sin(a) * dist;
+      const rad = 36 + prng() * 58;
+      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+      g.addColorStop(0.0, 'rgba(182, 206, 226, 0.24)');
+      g.addColorStop(0.55, 'rgba(148, 176, 202, 0.11)');
+      g.addColorStop(1.0, 'rgba(130, 162, 190, 0.0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const t = tracker.tex(new THREE.CanvasTexture(cv));
+    if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const snowBridgeMat = tracker.mat(new THREE.MeshStandardMaterial({
+    map: organicSnowPatchTex,
+    color: 0xaec4d8,
+    transparent: true,
+    opacity: 0.72,
+    roughness: 0.94,
+    metalness: 0.01,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  }));
+  const snowBridgeGeo = tracker.geo(new THREE.PlaneGeometry(1, 1));
+  snowBridgeGeo.rotateX(-Math.PI * 0.5);
+  const snowBridgeInst = new THREE.InstancedMesh(snowBridgeGeo, snowBridgeMat, 28);
+  const sbDummy = new THREE.Object3D();
+  for (let i = 0; i < 28; i++) {
+    const side = i % 3 === 0 ? -1 : 1; // 偏重前景 z > 1.5 提润林地，打破下缘死黑
+    const sx = -20.5 + (i / 27) * 39.0 + (rng() - 0.5) * 2.4;
+    if (Math.abs(sx - 2.2) < 3.6) {
+      sbDummy.scale.set(0, 0, 0);
+      sbDummy.position.set(0, -10, 0);
+    } else {
+      const sz = side > 0 ? (1.55 + rng() * 3.1) : (-1.65 - rng() * 2.4);
+      const sy = sz > 3.6 ? ((Math.min(1, (sz - 3.6) / 10) * 0.52) + 0.025) : 0.016;
+      sbDummy.position.set(sx, sy, sz);
+      sbDummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      sbDummy.scale.set(2.4 + rng() * 2.6, 1, 1.5 + rng() * 1.8);
+    }
+    sbDummy.updateMatrix();
+    snowBridgeInst.setMatrixAt(i, sbDummy.matrix);
+  }
+  snowBridgeInst.instanceMatrix.needsUpdate = true;
+  snowBridgeInst.receiveShadow = true;
+  root.add(snowBridgeInst);
+
+  // 1.2 幽蓝冰冽溪涧与古根木拱桥（去鲜黄木色压染北境寒灰雪松木 + 西桥头石台与苔垫收口，遮蔽树根缝孤立黄木条）
   const water = H.createWaterPlane(tracker, {
     width: 9.5,
     depth: 24,
@@ -1688,7 +3169,38 @@ function buildScene(THREE, ctx) {
     style: 'timber',
   });
   bridge.position.set(2.2, -0.14, 0.15);
+  const coldTimberTint = new THREE.Color(0x7c8794);
+  bridge.traverse((obj) => {
+    if (!obj || !obj.isMesh || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (let i = 0; i < mats.length; i++) {
+      const m = mats[i];
+      if (!m || !m.color) continue;
+      // 压暗去黄，令风化木桥自然融入冷蓝雪松幽林，绝不在树根缝里露出一截鲜黄木条
+      m.color.multiply(coldTimberTint);
+      if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.86);
+    }
+  });
   root.add(bridge);
+
+  // 西桥头风化青石桥台收口 + 覆霜厚苔垫（紧密衔接河岸与古根拱脚，严密遮蔽树根缝隙）
+  [-1.65, 1.65].forEach((sideZ, sIdx) => {
+    const abut = new THREE.Mesh(
+      createChamferedBlockGeo(THREE, tracker, 0.96, 0.56, 0.88, 0.05),
+      sIdx === 0 ? pbr.stoneDarkMat : pbr.stoneMossMat
+    );
+    abut.position.set(-1.58, 0.14, sideZ * 0.98);
+    abut.rotation.y = sideZ > 0 ? 0.14 : -0.14;
+    abut.receiveShadow = true;
+    abut.castShadow = true;
+    const rootMoss = new THREE.Mesh(
+      createOrganicBoulderGeo(THREE, tracker, { radius: 0.44, segW: 12, segH: 9, seed: 301 + sIdx * 17, flattenBottom: 0.52, withSnowVertexColor: true }),
+      pbr.mossMat
+    );
+    rootMoss.position.set(-1.92, 0.12, sideZ * 1.12);
+    rootMoss.scale.set(1.35, 0.52, 1.15);
+    root.add(abut, rootMoss);
+  });
 
   // 桥旁盘曲古树根拱架（曲线渐变树皮 PBR + 垂挂曲线微霜苔藤）
   [-1.65, 1.65].forEach((sideZ, sIdx) => {
@@ -1749,7 +3261,7 @@ function buildScene(THREE, ctx) {
     root.add(rMesh);
   });
 
-  // 远景 36 棵 InstancedMesh 羽叶松林剪影带（交叉植物羽卡，零圆锥！）
+  // 远景 36 棵 InstancedMesh 羽叶松林剪影带（在界碑/林道主轴处自然下凹形成 V 形远山冷月视窗！）
   const silPineTex = worldTex?.foliageCluster?.('snowPine') || null;
   const silPineGeo = createCrossedBotanicalCardGeo(THREE, tracker, 4.8, 9.8);
   const silPineMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -1764,9 +3276,27 @@ function buildScene(THREE, ctx) {
   const dummy = new THREE.Object3D();
   for (let i = 0; i < 36; i++) {
     const sx = -46 + i * 2.55 + (rng() - 0.5) * 1.4;
-    const openGap = sx > 15.5 && sx < 26.5 ? 0.52 : 1.0;
-    const sc = (0.78 + rng() * 0.65) * openGap;
-    dummy.position.set(sx, 0.0, -19.5 - rng() * 9.5);
+    // P0-1: 彻底隐藏 hero V 形豁口（x ∈ [-16.4, -8.6]）内的剪纸松板，100% 释放冷月雪峰峡谷远景！
+    if (sx >= -16.4 && sx <= -8.6) {
+      dummy.position.set(sx, -20.0, -24.0);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(0, 0, 0);
+      dummy.updateMatrix();
+      silPines.setMatrixAt(i, dummy.matrix);
+      continue;
+    }
+    const steleVistaDist = Math.abs(sx + 7.2);
+    const steleVNotch = steleVistaDist < 5.5
+      ? 0.42 + 0.58 * Math.pow(steleVistaDist / 5.5, 1.35)
+      : 1.0;
+    const bridgeVistaDist = Math.abs(sx - 1.8);
+    const bridgeVNotch = bridgeVistaDist < 6.0
+      ? 0.54 + 0.46 * Math.pow(bridgeVistaDist / 6.0, 1.3)
+      : 1.0;
+    const eastGap = sx > 15.5 && sx < 26.5 ? 0.52 : 1.0;
+    const openGap = Math.min(steleVNotch, bridgeVNotch, eastGap);
+    const sc = (0.76 + rng() * 0.52) * openGap;
+    dummy.position.set(sx, 0.0, -20.0 - rng() * 9.0);
     dummy.rotation.set(0, rng() * Math.PI, 0);
     dummy.scale.set(sc * 0.96, sc, sc * 0.96);
     dummy.updateMatrix();
@@ -1775,48 +3305,53 @@ function buildScene(THREE, ctx) {
   silPines.instanceMatrix.needsUpdate = true;
   root.add(silPines);
 
-  // 1.4 参天覆雪雪松密林（保留 22 棵已全局升维的 H.createStylizedTree + 4 棵高精盘根古树）
+  // 1.4 参天覆雪雪松密林（P0-1/P0-2: 彻底解放 x ∈ [-15.5, -9.5] V 豁口，收紧并左移月缘鬼影大松，杜绝漂浮毛球！）
   const swayTrees = [];
+  const sharedSpruceCardGeo = tracker.geo(new THREE.PlaneGeometry(1, 1));
   const pineSpecs = [
-    // 左翼与左后深林
-    [-25.5, -6.5, 1.38], [-22.8, -11.5, 1.48], [-19.8, -6.8, 1.18], [-16.6, -12.8, 1.52],
-    [-14.2, -5.8, 1.12], [-11.8, -10.5, 1.36], [-9.2, -13.6, 1.46], [-5.2, -11.2, 1.34],
-    [-3.1, -6.4, 1.06], [0.4, -12.6, 1.44], [5.8, -11.8, 1.38], [8.8, -7.2, 1.24],
-    [11.6, -12.4, 1.42], [13.8, -6.6, 1.16], [15.4, -10.2, 1.1],
-    // 右侧秘境林隙两翼门廊树（x: 16..22 中间留白！）
-    [16.2, -4.4, 1.02], [22.4, -5.2, 1.14], [24.8, -10.4, 1.35],
-    // 前后边翼压景树
-    [-24.2, 3.6, 1.18], [-14.5, 5.4, 0.92], [10.4, 5.6, 0.88], [23.8, 4.2, 1.08],
+    // 左翼与左后深林（x <= -17.2，彻底撤出月缘左上角鬼影树位）
+    [-25.5, -6.8, 1.36], [-22.8, -11.4, 1.40], [-22.6, -6.8, 1.16], [-19.8, -7.2, 1.20],
+    [-17.4, -7.8, 1.16], [-18.4, -12.8, 1.22],
+    // 远景低矮谷肩松（移出 x ∈ [-15.5, -9.5] 豁口正轴，绝不遮挡冷月与雪峰）
+    [-16.4, -18.2, 0.74], [-7.4, -17.2, 0.78], [-3.6, -15.8, 0.84], [3.6, -15.6, 0.88],
+    // 界碑右后与东翼林海门廊
+    [-8.2, -12.8, 1.08],
+    [7.4, -12.4, 1.28], [9.2, -7.6, 1.18], [11.8, -12.4, 1.38],
+    [13.4, -7.8, 1.12], [14.2, -6.6, 1.14], [15.8, -10.4, 1.12],
+    [17.2, -5.0, 1.02], [22.6, -5.4, 1.14], [24.8, -10.4, 1.34],
+    // 仅保留极远外缘压景树
+    [-24.8, 3.8, 1.12], [24.6, 3.8, 1.06],
   ];
   pineSpecs.forEach(([tx, tz, sc], idx) => {
     const t = H.createStylizedTree(tracker, { style: 'snowPine', scale: sc, seed: 31 + idx * 7 });
     t.group.position.set(tx, 0, tz);
+    // 扩大贴干紧实松针裙覆盖范围至 tz >= -19.0，彻底消灭深雾中树干隐形导致的悬浮毛球
+    if (tz >= -19.0 && tz <= 4.2) {
+      densifySnowPineCanopy(THREE, tracker, pbr.spruceMat, sharedSpruceCardGeo, t.group, sc, 31 + idx * 7);
+    }
     root.add(t.group);
     swayTrees.push(t);
   });
 
-  // 4 棵巨型盘根苍老古树（曲线树皮 PBR 树干 + 羽状雪松叶冠）
+  // 4 棵巨型盘根苍老古树（P0-2: ancientSpecs[0] 微左移至 (-10.2, -6.5) 且裁剪东侧枝长距 x=-6.8 古拱净空 >= 0.59m 零穿拱！）
   const ancientSpecs = [
-    { x: -9.4, z: -4.8, scale: 1.05, yaw: 0.4, hasClawMarks: true, seed: 1 },  // 寒霜界碑旁爪痕古树
-    { x: -2.4, z: -4.4, scale: 1.12, yaw: -0.35, hasClawMarks: false, seed: 2 }, // 溪桥西岸寒雾草护卫古树
-    { x: 11.4, z: -4.5, scale: 0.96, yaw: 0.75, hasClawMarks: false, seed: 3 },  // 东林盘根古树
-    { x: -16.8, z: -4.8, scale: 1.0, yaw: -0.5, hasClawMarks: false, seed: 4 },  // 西林古门柱树
+    { x: -10.2, z: -6.5, scale: 0.98, yaw: 0.36, hasClawMarks: true, maxWorldX: -8.63, seed: 1 },
+    { x: -1.9, z: -5.65, scale: 1.06, yaw: -0.35, hasClawMarks: false, seed: 2 },
+    { x: 11.4, z: -5.35, scale: 0.96, yaw: 0.75, hasClawMarks: false, seed: 3 },
+    { x: -17.2, z: -5.55, scale: 1.0, yaw: -0.5, hasClawMarks: false, seed: 4 },
   ];
   const ancientTrees = ancientSpecs.map((sp) => {
-    const at = buildAncientRootTree(THREE, tracker, worldTex, pbr, sp);
+    const at = buildAncientRootTree(THREE, tracker, worldTex, pbr, { ...sp, worldX: sp.x });
     at.group.position.set(sp.x, 0, sp.z);
     at.group.rotation.y = sp.yaw;
     root.add(at.group);
     return at;
   });
 
-  // 1.45 吉卜力幽深密林古石遗迹群（风化倒角哥特石拱残垣、破碎尖拱石券与缠绕藤蔓）
+  // 1.45 吉卜力幽深密林古石遗迹群（P0-1: 将堵在 V 豁口正轴心 x=-12.5 的 ruinPlacements[0] 移至西林深处 (-19.0, -10.6)，彻底释放雪峰峡谷视野！）
   const ruinPlacements = [
-    // 西林深处哥特残垣古拱门（避让雪松树干，自然融入林隙）
-    { x: -12.5, z: -7.6, rotY: 0.22, span: 3.2, leftHeight: 4.5, rightHeight: 3.8, brokenCrown: true, withSideWall: true, seed: 1 },
-    // 东岸幽林半塌双柱哥特古拱门（正跨狼群足迹延伸轴线，极具叙事纵深）
+    { x: -19.0, z: -10.6, rotY: 0.28, span: 3.1, leftHeight: 4.3, rightHeight: 3.7, brokenCrown: true, withSideWall: true, seed: 1 },
     { x: 8.4, z: -5.2, rotY: -0.32, span: 3.4, leftHeight: 4.7, rightHeight: 4.1, brokenCrown: true, withSideWall: false, seed: 2 },
-    // 右侧萤光秘境古石遗迹界拱（宽敞无阻挡，引导通往萤尾羊山丘）
     { x: 16.8, z: 0.35, rotY: Math.PI * 0.5, span: 4.6, leftHeight: 4.4, rightHeight: 4.2, brokenCrown: true, withSideWall: false, seed: 3 },
   ];
   ruinPlacements.forEach((rp) => {
@@ -1825,17 +3360,19 @@ function buildScene(THREE, ctx) {
     ruin.foliageClusters.forEach((fc) => foliageSwayers.push(fc));
   });
 
-  // 1.5 核心地标①：寒霜爪痕界碑（x: -6.8, z: -4.2）升级为风化倒角哥特石雕界龛 + 发光猎人符文
+  // 1.5 核心地标①：寒霜爪痕界碑（x: -6.8, z: -4.2）精雕石刻浮雕 + 受光照薄霜层 + 水平石台贴合积雪
   const steleGroup = new THREE.Group();
   steleGroup.position.set(-6.8, 0, -4.2);
   const steleTex = createBoundarySteleTextures(THREE, tracker);
-  const darkStoneMat = pbr.stoneDarkMat;
   const steleFaceMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: steleTex.map,
+    bumpMap: steleTex.bumpMap,
+    bumpScale: 0.078,
     emissiveMap: steleTex.emissiveMap,
-    emissive: new THREE.Color(0x93c5fd),
-    emissiveIntensity: 0.42,
-    roughness: 0.78,
+    emissive: new THREE.Color(0x88c4f4),
+    emissiveIntensity: 0.24,
+    roughness: 0.86,
+    metalness: 0.04,
   }));
   const plinthA = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, 2.65, 0.36, 1.55, 0.05), pbr.stoneDarkMat);
   plinthA.position.y = 0.18;
@@ -1880,11 +3417,12 @@ function buildScene(THREE, ctx) {
     steleGroup.add(col, fin);
   });
 
-  // 碑顶雕花尖拱眉饰与三叶十字顶饰
-  const finialStem = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, 0.16, 0.56, 0.16, 0.025), pbr.stonePaleMat);
-  finialStem.position.set(0, 4.54, 0);
-  const finialCross = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, 0.42, 0.14, 0.14, 0.02), pbr.stonePaleMat);
-  finialCross.position.set(0, 4.64, 0);
+  // 精简碑顶紧凑哥特棱尖石饰（总顶高 <= 4.56m，与外拱尖顶/拱心石保持充足清晰净空，绝不顶撞！）
+  const finialBase = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, 0.24, 0.10, 0.22, 0.024), pbr.stoneMat);
+  finialBase.position.set(0, 4.38, 0);
+  const finialSpire = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.115, 0)), pbr.stonePaleMat);
+  finialSpire.scale.set(0.85, 1.35, 0.78);
+  finialSpire.position.set(0, 4.49, 0);
 
   // 攀附界碑底座的曲线苔藤
   const steleVineCurve = new THREE.CatmullRomCurve3([
@@ -1900,32 +3438,67 @@ function buildScene(THREE, ctx) {
 
   const steleFace = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(1.52, 2.95)), steleFaceMat);
   steleFace.position.set(0, 2.15, 0.30);
-  steleGroup.add(plinthA, plinthB, steleBody, steleFace, finialStem, finialCross, steleVine);
 
-  // 可被交互拂去飘散的厚积雪盖层（光滑有机雪枕，彻底告别十二面体）
+  // 平滑贴合竖直碑面的程序化寒霜薄层（夜色绝不发白，碑心仅留<=12%薄霜晶纹，宽缘柔化无矩形白框）
+  const steleFrostMat = createSteleFrostCoatMat(THREE, tracker);
+  const steleFrostOverlay = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(1.52, 2.95)), steleFrostMat);
+  steleFrostOverlay.position.set(0, 2.15, 0.306);
+
+  steleGroup.add(plinthA, plinthB, steleBody, steleFace, steleFrostOverlay, finialBase, finialSpire, steleVine);
+
+  // 柔和夜色融雪材质（去刺眼高亮纯白）
   const steleSnowMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xeaf4ff,
-    roughness: 0.62,
+    color: 0xc2d6e8,
+    roughness: 0.88,
+    metalness: 0.01,
     transparent: true,
-    opacity: 0.96,
+    opacity: 0.90,
   }));
   const steleSnowChunks = [];
-  const snowLayout = [
-    [0, 4.22, 0.04, 1.35, 0.36, 0.72],
-    [-0.36, 3.45, 0.32, 0.72, 0.48, 0.18],
-    [0.34, 2.85, 0.33, 0.78, 0.55, 0.16],
-    [-0.12, 1.65, 0.32, 1.15, 0.52, 0.18],
-    [0.05, 0.74, 0.54, 1.65, 0.32, 0.46],
-  ];
-  snowLayout.forEach(([sx, sy, sz, w, h, d], idx) => {
-    const chunk = new THREE.Mesh(
-      createOrganicBoulderGeo(THREE, tracker, { radius: 0.48, segW: 14, segH: 10, seed: 201 + idx * 7, flattenBottom: 0.42, roughAmp: 0.14 }),
+  // 1) 贴合台阶 plinthA 前缘水平石台（plinthA 顶面 y = 0.36）
+  const stepSnowA = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, 2.24, 0.052, 0.24, 0.022), steleSnowMat);
+  stepSnowA.position.set(0, 0.382, 0.62);
+  steleGroup.add(stepSnowA);
+  steleSnowChunks.push({ mesh: stepSnowA, baseY: 0.382, halfH: 0.026, baseScale: new THREE.Vector3(1, 1, 1) });
+
+  // 2) 贴合台阶 plinthB 前缘水平石台（plinthB 顶面 y = 0.62）
+  const stepSnowB = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, 1.76, 0.046, 0.20, 0.020), steleSnowMat);
+  stepSnowB.position.set(0, 0.640, 0.46);
+  steleGroup.add(stepSnowB);
+  steleSnowChunks.push({ mesh: stepSnowB, baseY: 0.640, halfH: 0.023, baseScale: new THREE.Vector3(1, 1, 1) });
+
+  // 3) 两侧附柱小方顶柔和薄雪覆层（fin 顶面 y = 3.52）
+  [-0.92, 0.92].forEach((cx, fIdx) => {
+    const finSnow = new THREE.Mesh(
+      createOrganicBoulderGeo(THREE, tracker, { radius: 0.13, segW: 10, segH: 7, seed: 511 + fIdx * 9, flattenBottom: 0.65, roughAmp: 0.12 }),
       steleSnowMat
     );
-    chunk.position.set(sx, sy, sz);
-    chunk.scale.set(w, h, d);
-    steleGroup.add(chunk);
-    steleSnowChunks.push({ mesh: chunk, basePos: new THREE.Vector3(sx, sy, sz), baseScale: new THREE.Vector3(w, h, d) });
+    finSnow.scale.set(1.05, 0.26, 1.05);
+    finSnow.position.set(cx, 3.532, 0.06);
+    steleGroup.add(finSnow);
+    steleSnowChunks.push({ mesh: finSnow, baseY: 3.532, halfH: 0.020, baseScale: new THREE.Vector3(1.05, 0.26, 1.05) });
+  });
+
+  // 4) 碑顶尖拱左右斜肩：紧贴拱肩曲面的柔和有机融雪薄带（彻底取代斜贴白方砖 shoulderSnow！）
+  [-1, 1].forEach((side, sIdx) => {
+    const drapeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.80, 3.56, 0.0),
+      new THREE.Vector3(side * 0.62, 3.92, 0.02),
+      new THREE.Vector3(side * 0.36, 4.18, 0.01),
+      new THREE.Vector3(side * 0.16, 4.30, 0.0),
+    ]);
+    const drapeGeo = createTaperedTubeGeo(THREE, tracker, drapeCurve, {
+      tubularSegs: 12,
+      radialSegs: 7,
+      radiusFn: (t) => Math.max(0.014, Math.sin(t * Math.PI) * 0.055 + 0.016),
+      capStart: true,
+      capEnd: true,
+    });
+    const shoulderMelt = new THREE.Mesh(drapeGeo, steleSnowMat);
+    shoulderMelt.scale.set(1.0, 0.56, 2.85);
+    shoulderMelt.position.set(0, 0.02, 0);
+    steleGroup.add(shoulderMelt);
+    steleSnowChunks.push({ mesh: shoulderMelt, baseY: 0.02, halfH: 0.026, baseScale: new THREE.Vector3(1.0, 0.56, 2.85) });
   });
 
   // 界碑净雪后绽放的苍金符文光柱环
@@ -1947,60 +3520,80 @@ function buildScene(THREE, ctx) {
   steleGroup.add(steleLight);
   root.add(steleGroup);
 
-  // 1.6 核心地标②：沿途 5 座古旧苔藓石灯笼（圆润有机雪帽 LatheGeometry）
+  // 1.6 核心地标②：沿途 5 座北欧/西幻哥特石雕锻铁引路灯柱（风化粗石柱身 + fog:false 浓郁暖琥珀金灯晕）
   const stoneLanterns = [];
   const lanternSpecs = [
-    { x: -14.8, z: -2.6, color: 0xf59e0b, height: 1.75, withLight: true }, // 暖琥珀指归澄岚
-    { x: -8.9, z: -2.8, color: 0x5eead4, height: 1.62, withLight: false }, // 界碑西侧幽青灯
-    { x: -3.2, z: -2.3, color: 0x6ee7b7, height: 1.68, withLight: true },  // 溪桥西头幽绿灯
-    { x: 7.4, z: -2.6, color: 0x7dd3fc, height: 1.72, withLight: true },   // 溪桥东侧冰青灯
-    { x: 15.6, z: -2.5, color: 0x34d399, height: 1.78, withLight: true },  // 右侧秘境萤光灯
+    { x: -13.8, z: -2.25, color: 0xff9a2e, height: 1.92, withLight: true }, // 浓郁暖琥珀指归澄岚
+    { x: -8.35, z: -1.95, color: 0x7dd3fc, height: 1.84, withLight: false }, // 界碑西前寒辉灯
+    { x: -3.35, z: -1.95, color: 0xff9a2e, height: 1.88, withLight: true },  // 溪桥西头暖琥珀灯
+    { x: 7.4, z: -2.35, color: 0x7dd3fc, height: 1.90, withLight: true },    // 溪桥东侧冰青灯
+    { x: 15.6, z: -2.35, color: 0x6ee7b7, height: 1.95, withLight: true },   // 右侧秘境萤光灯
   ];
-  const snowHatMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xeaf4ff, roughness: 0.66 }));
-  const snowHatGeo = tracker.geo(new THREE.LatheGeometry([
-    new THREE.Vector2(0.002, 0.16),
-    new THREE.Vector2(0.14, 0.14),
-    new THREE.Vector2(0.28, 0.08),
-    new THREE.Vector2(0.36, 0.02),
-    new THREE.Vector2(0.34, 0.0),
-  ], 12));
   lanternSpecs.forEach((ls) => {
-    const sl = H.createStoneLantern(tracker, ls);
+    const sl = buildNordicWayfarerLantern(THREE, tracker, worldTex, pbr, ls);
     sl.group.position.set(ls.x, 0, ls.z);
-    const hat = new THREE.Mesh(snowHatGeo, snowHatMat);
-    hat.position.y = ls.height * 1.09;
-    sl.group.add(hat);
     root.add(sl.group);
     stoneLanterns.push(sl);
   });
 
   // 1.7 核心地标③：深林暗影 4 处潜伏魔兽狼眸 + 3D 暖红/琥珀热源剪影
   const lurkingBeasts = [
-    buildLurkingBeastThermal(THREE, tracker, { x: -13.6, z: -8.6, yaw: -1.15, eyeColor: 0x38bdf8, scale: 1.08, phase: 0.4 }),
+    buildLurkingBeastThermal(THREE, tracker, { x: -16.4, z: -12.2, yaw: -1.05, eyeColor: 0x38bdf8, scale: 1.06, phase: 0.4 }),
     buildLurkingBeastThermal(THREE, tracker, { x: -4.2, z: -10.8, yaw: -1.65, eyeColor: 0xfbbf24, scale: 1.16, phase: 2.1 }),
     buildLurkingBeastThermal(THREE, tracker, { x: 4.8, z: -9.4, yaw: -1.85, eyeColor: 0x38bdf8, scale: 1.02, phase: 3.7 }),
     buildLurkingBeastThermal(THREE, tracker, { x: 11.4, z: -8.2, yaw: -2.15, eyeColor: 0xf59e0b, scale: 1.12, phase: 5.0 }),
   ];
-  lurkingBeasts.forEach((b) => root.add(b.group));
+  lurkingBeasts.forEach((b) => {
+    b.eyeMat.opacity = 0.0;
+    b.eyeGroup.visible = false;
+    root.add(b.group);
+  });
 
-  // 1.8 核心地标④：溪桥西岸松树巨根旁的「发光寒雾草」与微型霜晶簇（弯曲花茎 + 车削风铃花冠）
+  // 1.8 核心地标④：溪桥西岸松树巨根旁的「发光寒雾草」（P0-5: 微东移至 x=-0.65 避开右屏边腰斩 + 渐变花瓣贴图柔化白平涂圆锥花）
   const herbGroup = new THREE.Group();
-  herbGroup.position.set(-1.6, 0, -2.9);
-  const herbCrystal = H.createCrystalCluster(tracker, { scale: 0.56, color: 0xa5f3fc, emissive: 0x0284c7 });
+  herbGroup.position.set(-0.65, 0, -2.9);
+  const herbCrystal = H.createCrystalCluster(tracker, { scale: 0.54, color: 0x7ec8ea, emissive: 0x0369a1 });
   herbCrystal.group.position.set(-0.42, 0, -0.25);
   herbGroup.add(herbCrystal.group);
 
   const stemMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0ea5e9,
-    emissiveIntensity: 0.65,
-    roughness: 0.3,
+    color: 0x2c6e8f,
+    emissive: 0x0e6a94,
+    emissiveIntensity: 0.36,
+    roughness: 0.52,
   }));
+  const herbPetalTex = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 64;
+    cv.height = 128;
+    const ctx = cv.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0.0, '#366894');
+    g.addColorStop(0.50, '#6bb8df');
+    g.addColorStop(0.85, '#a8dff8');
+    g.addColorStop(1.0, '#cfeefe');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 128);
+    ctx.strokeStyle = 'rgba(30, 64, 96, 0.28)';
+    ctx.lineWidth = 1.5;
+    for (let x = 8; x < 64; x += 12) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 128);
+      ctx.stroke();
+    }
+    const t = tracker.tex(new THREE.CanvasTexture(cv));
+    if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
   const bloomMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe0f2fe,
-    emissive: 0x7dd3fc,
-    emissiveIntensity: 1.75,
-    roughness: 0.15,
+    map: herbPetalTex,
+    color: 0xc2e6fa,
+    emissive: 0x38a5e0,
+    emissiveIntensity: 0.72,
+    roughness: 0.38,
+    transparent: true,
+    opacity: 0.88,
     side: THREE.DoubleSide,
   }));
   const bellGeo = tracker.geo(new THREE.LatheGeometry([
@@ -2098,7 +3691,7 @@ function buildScene(THREE, ctx) {
   const trailArcGeo = tracker.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trackCurvePts), 48, 0.045, 6, false));
   root.add(new THREE.Mesh(trailArcGeo, trailArcMat));
 
-  // 1.10 4 个出口传送门 + 真实 3D 幽林道口/秘境门廊呼应
+  // 1.10 4 个出口传送门 + 统一雕塑感多向木质指路牌（零悬空传送菱形、零裸露霓虹触发圈）
   const portalOverrides = {
     chenglan_town: { x: -18.8, z: 1.5, spawnX: -16.5, spawnZ: 1.3, color: 0xf59e0b, radius: 1.75 },
     jikan: { x: -18.6, z: -0.3, spawnX: -16.4, spawnZ: -0.2, color: 0x7dd3fc, radius: 1.75 },
@@ -2114,51 +3707,126 @@ function buildScene(THREE, ctx) {
   );
   spawns.default = [-12.6, 0.85];
 
-  // 为 3 个左侧撤出林道口制作木桩门柱、灯笼与题字牌（挂载树皮 PBR 与倒角石础）
-  const postMat = pbr.barkMat;
-  const signBaseGeo = createChamferedBlockGeo(THREE, tracker, 0.42, 0.22, 0.42, 0.035);
-  const buildSignPost = (x, z, rotY, title, sub, accentHex, lampColor) => {
-    const sg = new THREE.Group();
-    sg.position.set(x, 0, z);
-    sg.rotation.y = rotY;
-    const stoneFoot = new THREE.Mesh(signBaseGeo, pbr.stoneDarkMat);
-    stoneFoot.position.y = 0.11;
-    const pole = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.09, 0.125, 2.65, 8)), postMat);
-    pole.position.y = 1.32;
-    const arm = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.92, 0.1, 0.1)), postMat);
-    arm.position.set(0.36, 2.38, 0);
-    const boardMat = tracker.mat(new THREE.MeshStandardMaterial({
-      map: createSignpostTexture(THREE, tracker, title, sub, accentHex),
-      roughness: 0.72,
-    }));
-    const board = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.48, 0.56, 0.08)), boardMat);
-    board.position.set(0.12, 1.86, 0.12);
-    const lMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xfff8dc,
-      emissive: new THREE.Color(lampColor),
-      emissiveIntensity: 1.85,
-      roughness: 0.2,
-    }));
-    const lantern = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.14, 0.12, 0.34, 6)), lMat);
-    lantern.position.set(0.74, 2.12, 0);
-    sg.add(stoneFoot, pole, arm, board, lantern);
-    root.add(sg);
-    return lMat;
+  // 压隐传送门与交互点的生硬浮空八面体菱形和裸露地板圆环，改为「近距离浮现 + 纤细寒霜微尘」
+  const glowDiscTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  const proximityMarkerEntries = [];
+  const registerRefinedMarker = (mk, mx, mz, colorHex, revealDist = 2.6, moteCount = 6) => {
+    let ringUniform = null;
+    if (mk && mk.group && Array.isArray(mk.group.children)) {
+      for (let i = 0; i < mk.group.children.length; i++) {
+        const ch = mk.group.children[i];
+        if (!ch || !ch.isMesh) continue;
+        if (ch.geometry && ch.geometry.type === 'OctahedronGeometry') {
+          // 彻底隐藏悬空多边形钻石占位
+          ch.visible = false;
+        } else if (ch.material && ch.material.uniforms && ch.material.uniforms.uOpacity) {
+          ringUniform = ch.material.uniforms.uOpacity;
+          ringUniform.value = 0.0;
+        }
+      }
+    }
+    // 柔美寒霜微尘精灵簇（仅作自然奇幻视觉牵引，零调试圈观感）
+    const motes = [];
+    if (glowDiscTex) {
+      const mMat = tracker.mat(new THREE.SpriteMaterial({
+        map: glowDiscTex,
+        color: colorHex,
+        transparent: true,
+        opacity: 0.36,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }));
+      for (let k = 0; k < moteCount; k++) {
+        const sp = new THREE.Sprite(mMat);
+        const a = (k / moteCount) * Math.PI * 2 + mx * 0.3;
+        const rad = 0.22 + (k % 3) * 0.16;
+        const sc = 0.11 + (k % 3) * 0.04;
+        sp.scale.set(sc, sc, 1);
+        sp.position.set(mx + Math.cos(a) * rad, 0.28 + (k / moteCount) * 0.72, mz + Math.sin(a) * rad);
+        root.add(sp);
+        motes.push({ sprite: sp, baseX: mx, baseZ: mz, ang: a, rad, phase: k * 1.13 + mx * 0.2, speed: 0.45 + (k % 3) * 0.18 });
+      }
+    }
+    proximityMarkerEntries.push({ mk, x: mx, z: mz, ringUniform, revealDist, motes });
   };
-  const exitLampMats = [
-    buildSignPost(-20.0, 2.1, 0.35, '← 澄岚水街', '南归林道', '#f59e0b', 0xf59e0b),
-    buildSignPost(-20.0, -0.45, 0.15, '← 霁馆后院', '雪梅小径', '#7dd3fc', 0x7dd3fc),
-    buildSignPost(-18.6, -2.95, -0.22, '← 冒险者公会', '悬赏归途', '#fbbf24', 0xfbbf24),
-  ];
+  for (let i = 0; i < portalMarkers.length; i++) {
+    const pm = portalMarkers[i];
+    const p = portals[i];
+    const col = p && p.to === 'glow_sheep_hill' ? 0x6ee7b7 : (p && p.to === 'jikan' ? 0x93c5fd : 0xf6c77a);
+    registerRefinedMarker(pm, pm.group.position.x, pm.group.position.z, col, 3.2, 5);
+  }
 
-  // 公会猎人林道口额外配一盏暖黄铸铁挂灯
-  const guildLamp = H.createWroughtIronLamp(tracker, { height: 3.6, doubleHead: false, color: 0xfbbf24, withLight: true });
+  // P0-6 & P2: 雕塑感三向雕刻木箭路标（29px 提亮清晰副标 + 锁链吊挂 fog:false 浓郁暖琥珀金提灯）
+  const westSignpost = buildSculpturalTrailSignpost(THREE, tracker, worldTex, pbr, {
+    x: -18.8,
+    z: -0.35,
+    rotY: 0.22,
+    lampColor: 0xff9a2e,
+    lampSide: 1,
+    arrows: [
+      { y: 2.52, dir: -1, yaw: 0.22, len: 1.54, h: 0.44, title: '← 澄岚水街', sub: '南归林道', accentHex: '#ffe09e' },
+      { y: 2.02, dir: -1, yaw: 0.02, len: 1.50, h: 0.44, title: '← 霁馆后院', sub: '雪梅小径', accentHex: '#c2ebff' },
+      { y: 1.52, dir: -1, yaw: -0.22, len: 1.56, h: 0.44, title: '← 冒险者公会', sub: '悬赏归途', accentHex: '#fae4a4' },
+    ],
+  });
+  root.add(westSignpost.group);
+
+  // 公会猎人林道口暖琥珀铸铁街灯（P0-4: 玻璃/灯芯/光晕全显式 fog:false 浓郁暖琥珀金 + 地面雪面光池）
+  const guildLamp = H.createWroughtIronLamp(tracker, { height: 3.6, doubleHead: false, color: 0xff9a2e, withLight: true });
   guildLamp.group.position.set(-16.6, -0.02, -3.1);
+  const guildLampGlassMats = [];
+  const guildLampHaloMats = [];
+  let guildLampPoolMat = null;
+  guildLamp.group.traverse((obj) => {
+    if (!obj || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (let mi = 0; mi < mats.length; mi++) {
+      const m = mats[mi];
+      if (!m) continue;
+      if (obj.isSprite && m.isSpriteMaterial) {
+        m.fog = false;
+        m.color.setHex(0xff9a2e);
+        m.opacity = 0.66;
+        m.needsUpdate = true;
+        obj.scale.set(1.75, 1.75, 1);
+        guildLampHaloMats.push(m);
+      } else if (m.isMeshBasicMaterial) {
+        m.fog = false;
+        m.color.setHex(0xffd268);
+        m.toneMapped = false;
+        m.needsUpdate = true;
+      } else if (m.transparent && m.emissive) {
+        m.fog = false;
+        m.color.setHex(0xffae38);
+        m.emissive.setHex(0xff9a2e);
+        m.emissiveIntensity = 2.40;
+        m.opacity = 0.90;
+        m.needsUpdate = true;
+        guildLampGlassMats.push(m);
+      }
+    }
+  });
+  if (glowDiscTex) {
+    guildLampPoolMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: glowDiscTex,
+      color: 0xff9a2e,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    }));
+    const glPoolGeo = tracker.geo(new THREE.CircleGeometry(1.75, 20));
+    glPoolGeo.rotateX(-Math.PI * 0.5);
+    const glPool = new THREE.Mesh(glPoolGeo, guildLampPoolMat);
+    glPool.position.set(0, 0.036, 0);
+    guildLamp.group.add(glPool);
+  }
   root.add(guildLamp.group);
 
-  // 霁馆雪梅小径点缀一株虬曲红梅树枝（曲线渐变枝干 + 手绘花簇，彻底告别二十面体球）
+  // P0-3: 霁馆雪梅小径虬曲寒冬雪梅（移至 (-22.2, -4.4) 彻底脱离路牌轮廓 + 素雅去饱和冷霜浅梅色，彻底消除突兀紫红团）
   const plumGroup = new THREE.Group();
-  plumGroup.position.set(-19.5, 0, -1.35);
+  plumGroup.position.set(-22.2, 0, -4.4);
   const plumTrunkCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(0.24, 1.05, 0.08),
@@ -2181,23 +3849,39 @@ function buildScene(THREE, ctx) {
   if (H && typeof H.createLayeredFoliageCluster === 'function') {
     const plumCanopy = H.createLayeredFoliageCluster(tracker, {
       variant: 'canopy',
-      style: 'cherry',
-      width: 2.35,
-      height: 1.55,
-      depth: 1.75,
-      layers: 7,
-      color: 0xfda4af,
-      swayAmp: 0.045,
+      style: 'snowPine',
+      width: 2.15,
+      height: 1.42,
+      depth: 1.55,
+      layers: 6,
+      color: 0xc2d2e0,
+      swayAmp: 0.040,
       seed: 317,
       withShadow: false,
     });
     plumCanopy.position.set(0.32, 2.32, 0.08);
     plumGroup.add(plumCanopy);
     foliageSwayers.push(plumCanopy);
+
+    const plumBlush = H.createLayeredFoliageCluster(tracker, {
+      variant: 'canopy',
+      style: 'birch',
+      width: 1.56,
+      height: 1.04,
+      depth: 1.18,
+      layers: 4,
+      color: 0xd0d6de,
+      swayAmp: 0.038,
+      seed: 319,
+      withShadow: false,
+    });
+    plumBlush.position.set(0.42, 2.38, 0.14);
+    plumGroup.add(plumBlush);
+    foliageSwayers.push(plumBlush);
   }
   root.add(plumGroup);
 
-  // 右侧秘境林隙门廊（通往萤尾羊山丘：青绿星辉雾幕 + 天然松枝拱门 + 界石）
+  // 右侧秘境林隙门廊（通往萤尾羊山丘：青绿星辉雾幕 + 雕塑感单向木箭路标）
   const gladeGlowMat = tracker.mat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -2232,35 +3916,53 @@ function buildScene(THREE, ctx) {
   gladeVeil.rotation.y = -0.38;
   root.add(gladeVeil);
 
-  buildSignPost(17.9, -2.55, -0.32, '萤尾羊山丘 →', '翠绿萤光林隙', '#6ee7b7', 0x6ee7b7);
+  const eastSignpost = buildSculpturalTrailSignpost(THREE, tracker, worldTex, pbr, {
+    x: 17.9,
+    z: -2.55,
+    rotY: -0.32,
+    lampColor: 0x6ee7b7,
+    lampSide: -1,
+    arrows: [
+      { y: 2.15, dir: 1, yaw: 0.0, len: 1.54, h: 0.46, title: '萤尾羊山丘 →', sub: '翠绿萤光林隙', accentHex: '#86efac' },
+    ],
+  });
+  root.add(eastSignpost.group);
+  const exitLampMats = [westSignpost.lampMat, eastSignpost.lampMat];
+  const exitLanternPivots = [westSignpost.lanternPivot, eastSignpost.lanternPivot];
 
   // ==========================================================================
   // Pass 2 · 再精细化（Artisan Props, Instanced Flora & Storytelling Micro-Details）
   // ==========================================================================
 
-  // 2.1 高密度 InstancedMesh 林地植物与地表细节（270+ 实例，零圆锥、零硬棱多面体）
-  // (a) 100 丛优美弧垂覆霜冻蕨（多羽叶弯曲合批几何）
+  // 2.1 高精林地植物与地表细节（P0-4 高精透明镂空手绘覆霜冰蕨，严格限制 z <= 3.2 & scale <= 1.12）
+  const fernTex = createFrostedFernFrondTex(THREE, tracker);
   const fernGeo = createArchedFernClusterGeo(THREE, tracker);
   const fernMat = tracker.mat(new THREE.MeshStandardMaterial({
+    map: fernTex,
     color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.84,
+    transparent: true,
+    alphaTest: 0.35,
+    roughness: 0.82,
     metalness: 0.02,
     side: THREE.DoubleSide,
   }));
-  const fernInst = new THREE.InstancedMesh(fernGeo, fernMat, 100);
+  const fernInst = new THREE.InstancedMesh(fernGeo, fernMat, 84);
   const colTmp = new THREE.Color();
-  const fernPalette = [0x4c8774, 0x5c9b88, 0x3b7268, 0x76a8b2, 0x639c82];
+  const fernPalette = [0xa8ccc2, 0xbed8d4, 0x8fb8b0, 0xc8e0e6, 0x9ec4b8];
   let placed = 0;
-  for (let i = 0; i < 240 && placed < 100; i++) {
-    const fx = -23 + rng() * 46;
-    const fz = -12 + rng() * 17.5;
-    if (Math.abs(fz - 0.15) < 2.25 && fx > -19 && fx < 19) continue; // 留出主路
+  for (let i = 0; i < 240 && placed < 84; i++) {
+    const fx = -22 + rng() * 44;
+    // 严格近镜排除：所有蕨丛全部限制在 z ∈ [-11.4, 3.2]（绝对禁止 z > 3.4 贴屏幕底边放大）
+    const fz = -11.4 + rng() * 14.6;
+    if (fz > 3.2) continue;
+    if (Math.abs(fz - 0.25) < 2.05 && fx > -19 && fx < 19) continue; // 留出主路与主角视域
     if (Math.abs(fx - 2.2) < 3.4) continue; // 避开河心
-    const sc = 0.72 + rng() * 1.05;
+    if (Math.hypot(fx + 6.8, fz + 4.2) < 2.2) continue; // 避开界碑正面
+    const nearLimit = fz > 1.8 ? 0.84 : 1.10;
+    const sc = Math.min(nearLimit, 0.56 + rng() * 0.52);
     dummy.position.set(fx, 0, fz);
-    dummy.rotation.set((rng() - 0.5) * 0.18, rng() * Math.PI * 2, (rng() - 0.5) * 0.18);
-    dummy.scale.set(sc * 1.15, sc * 0.95, sc * 1.15);
+    dummy.rotation.set((rng() - 0.5) * 0.14, rng() * Math.PI * 2, (rng() - 0.5) * 0.14);
+    dummy.scale.set(sc, sc * 0.92, sc);
     dummy.updateMatrix();
     fernInst.setMatrixAt(placed, dummy.matrix);
     colTmp.setHex(fernPalette[Math.floor(rng() * fernPalette.length)]);
@@ -2271,95 +3973,126 @@ function buildScene(THREE, ctx) {
   fernInst.instanceMatrix.needsUpdate = true;
   if (fernInst.instanceColor) fernInst.instanceColor.needsUpdate = true;
   root.add(fernInst);
+  // (b) 原重复刷出的塑料图钉蘑菇 shroomInst 已移除（由 props.js 单一权威高精魔光菌簇群渲染，杜绝双份重叠）
 
-  // (b) 72 朵发光荧光蓝伞菌（车削完整菌茎+伞盖）
-  const shroomCapGeo = createMushroomGeo(THREE, tracker);
-  const shroomMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xbae6fd,
-    emissive: 0x0284c7,
-    emissiveIntensity: 1.35,
-    roughness: 0.25,
-  }));
-  const shroomInst = new THREE.InstancedMesh(shroomCapGeo, shroomMat, 72);
-  const shroomCenters = [
-    [-9.2, -3.9], [-6.2, -3.5], [-2.0, -3.3], [-1.1, -3.6], [6.2, -2.9],
-    [10.8, -3.8], [15.5, -3.2], [-15.2, -3.5], [0.1, 3.2], [4.6, 3.4],
-  ];
-  for (let i = 0; i < 72; i++) {
-    const base = shroomCenters[i % shroomCenters.length];
-    const ang = rng() * Math.PI * 2;
-    const dist = 0.25 + rng() * 1.55;
-    const sc = 0.55 + rng() * 0.95;
-    dummy.position.set(base[0] + Math.cos(ang) * dist, 0.0, base[1] + Math.sin(ang) * dist);
-    dummy.rotation.set((rng() - 0.5) * 0.22, rng() * Math.PI, (rng() - 0.5) * 0.22);
-    dummy.scale.set(sc, sc * (0.85 + rng() * 0.55), sc);
-    dummy.updateMatrix();
-    shroomInst.setMatrixAt(i, dummy.matrix);
-  }
-  shroomInst.instanceMatrix.needsUpdate = true;
-  root.add(shroomInst);
-
-  // (c) 64 块光滑雕刻覆霜溪滩鹅卵石与林地风化青砾石（彻底告别尖锐十二面体，挂 PBR！）
+  // (c) 风化青岩 PBR + 顶面法线薄雪溪石与林岩（清空 z > 2.6 中央前景煤块石，并补足接触阴影！）
+  const rockDiffuseTex = createWeatheredForestRockTex(THREE, tracker);
   const rockGeo = createOrganicBoulderGeo(THREE, tracker, {
     radius: 0.44,
     segW: 16,
     segH: 12,
     seed: 77,
-    flattenBottom: 0.36,
+    flattenBottom: 0.38,
     roughAmp: 0.16,
+    withSnowVertexColor: true,
   });
   const rockMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    normalMap: cobblePbr?.normalMap || ashlarPbr?.normalMap || null,
+    map: rockDiffuseTex,
+    normalMap: cobblePbr?.normalMap || plasterPbr?.normalMap || null,
+    normalScale: new THREE.Vector2(0.52, 0.52),
     bumpMap: cobblePbr?.bumpMap || null,
-    bumpScale: 0.028,
-    roughnessMap: cobblePbr?.roughnessMap || ashlarPbr?.roughnessMap || null,
-    roughness: 0.86,
-    metalness: 0.05,
+    bumpScale: 0.032,
+    roughnessMap: cobblePbr?.roughnessMap || plasterPbr?.roughnessMap || null,
+    roughness: 0.90,
+    metalness: 0.03,
+    vertexColors: true,
   }));
-  const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, 64);
-  for (let i = 0; i < 64; i++) {
-    const alongBank = i < 34;
+  const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, 56);
+  let rPlaced = 0;
+  for (let i = 0; i < 120 && rPlaced < 56; i++) {
+    const alongBank = rPlaced < 30;
     const rx = alongBank
-      ? (i % 2 === 0 ? -1.4 : 5.7) + (rng() - 0.5) * 1.6
+      ? (rPlaced % 2 === 0 ? -1.4 : 5.7) + (rng() - 0.5) * 1.5
       : -21 + rng() * 42;
     const rz = alongBank
-      ? -13 + rng() * 19
-      : (rng() > 0.5 ? -3.4 - rng() * 7.5 : 3.2 + rng() * 3.5);
-    const sx = 0.55 + rng() * 1.45;
-    const sy = 0.35 + rng() * 0.72;
-    const sz = 0.55 + rng() * 1.3;
-    dummy.position.set(rx, sy * 0.22 - (alongBank ? 0.12 : 0), rz);
-    dummy.rotation.set(rng() * 0.35, rng() * Math.PI * 2, rng() * 0.35);
+      ? -12.5 + rng() * 14.5
+      : -3.5 - rng() * 7.8; // 清空 z > 2.6 中央前景孤立煤块石
+    if (rz > 2.4) continue;
+    // 清空主角正脑后负空间走廊（留出洁净人物剪影）
+    if (rx >= -13.6 && rx <= -10.8 && rz >= -5.6 && rz <= -1.6) continue;
+    const sx = 0.55 + rng() * 1.35;
+    const sy = 0.35 + rng() * 0.68;
+    const sz = 0.55 + rng() * 1.22;
+    const ry = sy * 0.18 - (alongBank ? 0.12 : 0);
+    dummy.position.set(rx, ry, rz);
+    dummy.rotation.set((rng() - 0.5) * 0.18, rng() * Math.PI * 2, (rng() - 0.5) * 0.18);
     dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
-    rockInst.setMatrixAt(i, dummy.matrix);
-    colTmp.setHex(rng() > 0.38 ? 0x5c6d7e : 0x8da9bf);
-    rockInst.setColorAt(i, colTmp);
+    rockInst.setMatrixAt(rPlaced, dummy.matrix);
+    colTmp.setHex(rng() > 0.42 ? 0x9ab0c2 : 0xb2c5d4);
+    rockInst.setColorAt(rPlaced, colTmp);
+    if (rz > -6.5 && sx > 0.95 && rPlaced % 2 === 0) {
+      const rSh = H.createContactShadowDecal(tracker, {
+        width: sx * 1.15,
+        depth: sz * 1.15,
+        opacity: 0.36,
+        y: Math.max(-0.04, ry - sy * 0.16) + 0.012,
+        color: 0x0a1422,
+      });
+      rSh.position.set(rx, 0.012, rz);
+      root.add(rSh);
+    }
+    rPlaced++;
   }
+  rockInst.count = rPlaced;
   rockInst.instanceMatrix.needsUpdate = true;
   if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true;
   root.add(rockInst);
 
-  // (d) 42 截根裙外扩的风化木桩（LatheGeometry + 树皮 PBR）
+  // (d) 保留风化木桩（P2: 严格清空主角正脑后 x ∈ [-13.6, -10.8], z ∈ [-5.6, -1.6] 锯平灰树桩，留洁净负空间！）
   const stumpGeo = createFlutedStumpGeo(THREE, tracker);
-  const stumpInst = new THREE.InstancedMesh(stumpGeo, pbr.barkMat, 42);
+  const stumpTopGeo = createStumpTopCapGeo(THREE, tracker);
+  const stumpBarkMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: barkMapTex ? 0x826c5a : 0x524034,
+    map: barkMapTex || null,
+    normalMap: barkNormTex || walnutPbr?.normalMap || null,
+    roughnessMap: barkRoughTex || walnutPbr?.roughnessMap || null,
+    roughness: 0.91,
+    metalness: 0.02,
+  }));
+  const stumpTopMat = tracker.mat(new THREE.MeshStandardMaterial({
+    map: createStumpCrossSectionTex(THREE, tracker),
+    color: 0xe2eaf2,
+    roughness: 0.86,
+    metalness: 0.02,
+  }));
+  const stumpMax = 28;
+  const stumpInst = new THREE.InstancedMesh(stumpGeo, stumpBarkMat, stumpMax);
+  const stumpTopInst = new THREE.InstancedMesh(stumpTopGeo, stumpTopMat, stumpMax);
   let sPlaced = 0;
-  for (let i = 0; i < 90 && sPlaced < 42; i++) {
+  for (let i = 0; i < 100 && sPlaced < stumpMax; i++) {
     const sx = -22 + rng() * 44;
-    const sz = rng() > 0.35 ? -3.4 - rng() * 9.5 : 3.4 + rng() * 2.8;
-    if (Math.abs(sx - 2.2) < 4.0) continue;
+    const sz = -3.6 - rng() * 8.8;
+    if (Math.abs(sx - 2.2) < 4.2) continue;
+    if (Math.hypot(sx + 6.8, sz + 4.2) < 2.8) continue;
+    // P2: 清空主角正脑后（涵盖 x ∈ [-12.3, -11.3], z ∈ [-3.6, -1.9] 及外延缓冲）树桩留洁净负空间
+    if (sx >= -13.6 && sx <= -10.8 && sz >= -5.6 && sz <= -1.6) continue;
     dummy.position.set(sx, 0, sz);
-    dummy.rotation.set((rng() - 0.5) * 0.14, rng() * Math.PI * 2, (rng() - 0.5) * 0.14);
-    const sc = 0.6 + rng() * 1.05;
-    dummy.scale.set(sc, sc * (0.7 + rng() * 0.75), sc);
+    dummy.rotation.set((rng() - 0.5) * 0.10, rng() * Math.PI * 2, (rng() - 0.5) * 0.10);
+    const sc = 0.65 + rng() * 0.92;
+    dummy.scale.set(sc, sc * (0.72 + rng() * 0.58), sc);
     dummy.updateMatrix();
     stumpInst.setMatrixAt(sPlaced, dummy.matrix);
+    stumpTopInst.setMatrixAt(sPlaced, dummy.matrix);
+    if (sz > -7.2) {
+      const sSh = H.createContactShadowDecal(tracker, {
+        width: sc * 1.15,
+        depth: sc * 1.15,
+        opacity: 0.38,
+        y: 0.012,
+        color: 0x0a1422,
+      });
+      sSh.position.set(sx, 0.012, sz);
+      root.add(sSh);
+    }
     sPlaced++;
   }
   stumpInst.count = sPlaced;
   stumpInst.instanceMatrix.needsUpdate = true;
-  root.add(stumpInst);
+  stumpTopInst.count = sPlaced;
+  stumpTopInst.instanceMatrix.needsUpdate = true;
+  root.add(stumpInst, stumpTopInst);
 
   // 2.2 溪岸倒伏长苔古树干（曲线渐变主干 + 树皮 PBR + 裸露树根 + 苔藓垫 + 荧光木耳）
   const fallenTrunkA = buildMossyFallenTrunk(THREE, tracker, H, pbr, {
@@ -2385,50 +4118,299 @@ function buildScene(THREE, ctx) {
   root.add(fallenTrunkB.group);
   if (fallenTrunkB.foliage) foliageSwayers.push(fallenTrunkB.foliage);
 
-  // 2.3 侦察石墩（寒息感知地标：x = -10.8, z = -2.35，倒角砌石符文祭墩 + 曲枝红标杆）
+  // 2.3 P1-1: 荒野浅灰哑光花岗岩干垒侦察石冢（去黑油湿亮高光 + 顶面薄雪 + 嵌缝微雕符文青石，彻底删除 3 根纯白牙签锥！）
   const scoutCairn = new THREE.Group();
   scoutCairn.position.set(-10.8, 0, -2.35);
-  const cairnPlinth = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, 1.56, 0.24, 1.56, 0.045), pbr.stoneDarkMat);
-  cairnPlinth.position.y = 0.12;
-  const cairnBase = new THREE.Mesh(
-    tracker.geo(new THREE.LatheGeometry([
-      new THREE.Vector2(0.76, 0.22),
-      new THREE.Vector2(0.68, 0.42),
-      new THREE.Vector2(0.58, 0.68),
-      new THREE.Vector2(0.66, 0.78),
-      new THREE.Vector2(0.62, 0.84),
-      new THREE.Vector2(0.01, 0.84),
-    ], 8)),
-    pbr.stoneMat
+
+  const cairnStoneMats = [
+    tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xb8c8d8,
+      map: rockDiffuseTex,
+      normalMap: cobblePbr?.normalMap || plasterPbr?.normalMap || null,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.96,
+      metalness: 0.01,
+      vertexColors: true,
+    })),
+    tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xa6b7c8,
+      map: rockDiffuseTex,
+      normalMap: cobblePbr?.normalMap || plasterPbr?.normalMap || null,
+      normalScale: new THREE.Vector2(0.48, 0.48),
+      roughness: 0.96,
+      metalness: 0.01,
+      vertexColors: true,
+    })),
+    tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x9ab0b8,
+      map: rockDiffuseTex,
+      normalMap: cobblePbr?.normalMap || plasterPbr?.normalMap || null,
+      normalScale: new THREE.Vector2(0.48, 0.48),
+      roughness: 0.97,
+      metalness: 0.01,
+      vertexColors: true,
+    })),
+  ];
+
+  // 14 块厚实浅灰哑光花岗岩自然干垒（增厚 sy 告别黑油薄煎饼）
+  const cairnFlatStones = [
+    { x: -0.34, y: 0.13, z: 0.24, r: 0.31, sx: 1.32, sy: 0.58, sz: 1.12, rx: 0.05, ry: 0.35, rz: -0.06, m: 0, s: 811 },
+    { x: 0.28, y: 0.13, z: 0.28, r: 0.30, sx: 1.28, sy: 0.56, sz: 1.16, rx: -0.04, ry: 1.25, rz: 0.05, m: 1, s: 817 },
+    { x: 0.44, y: 0.12, z: -0.16, r: 0.29, sx: 1.24, sy: 0.55, sz: 1.08, rx: 0.03, ry: 2.15, rz: 0.07, m: 2, s: 823 },
+    { x: 0.06, y: 0.14, z: -0.38, r: 0.32, sx: 1.36, sy: 0.60, sz: 1.05, rx: -0.06, ry: 2.95, rz: -0.04, m: 0, s: 829 },
+    { x: -0.40, y: 0.13, z: -0.22, r: 0.30, sx: 1.26, sy: 0.58, sz: 1.12, rx: 0.04, ry: 3.85, rz: -0.05, m: 1, s: 839 },
+    { x: -0.02, y: 0.17, z: 0.02, r: 0.36, sx: 1.32, sy: 0.62, sz: 1.26, rx: 0.02, ry: 0.80, rz: 0.02, m: 2, s: 853 },
+    { x: -0.20, y: 0.38, z: 0.16, r: 0.27, sx: 1.32, sy: 0.55, sz: 1.14, rx: 0.04, ry: 0.65, rz: -0.05, m: 1, s: 859 },
+    { x: 0.22, y: 0.39, z: 0.12, r: 0.26, sx: 1.28, sy: 0.54, sz: 1.10, rx: -0.03, ry: 1.85, rz: 0.04, m: 0, s: 863 },
+    { x: 0.10, y: 0.40, z: -0.20, r: 0.27, sx: 1.30, sy: 0.55, sz: 1.08, rx: -0.05, ry: 2.75, rz: -0.03, m: 2, s: 877 },
+    { x: -0.22, y: 0.39, z: -0.14, r: 0.26, sx: 1.24, sy: 0.54, sz: 1.08, rx: 0.05, ry: 4.15, rz: 0.04, m: 0, s: 881 },
+    { x: -0.11, y: 0.63, z: 0.09, r: 0.24, sx: 1.28, sy: 0.52, sz: 1.12, rx: 0.03, ry: 0.42, rz: -0.04, m: 0, s: 887 },
+    { x: 0.14, y: 0.64, z: 0.04, r: 0.23, sx: 1.24, sy: 0.50, sz: 1.08, rx: -0.04, ry: 2.05, rz: 0.05, m: 2, s: 907 },
+    { x: -0.01, y: 0.66, z: -0.12, r: 0.23, sx: 1.26, sy: 0.52, sz: 1.06, rx: -0.03, ry: 3.45, rz: -0.03, m: 1, s: 911 },
+    { x: 0.01, y: 0.88, z: 0.01, r: 0.22, sx: 1.32, sy: 0.48, sz: 1.18, rx: 0.02, ry: 0.92, rz: -0.03, m: 0, s: 919 },
+  ];
+  cairnFlatStones.forEach((st) => {
+    const stone = new THREE.Mesh(
+      createOrganicBoulderGeo(THREE, tracker, {
+        radius: st.r,
+        segW: 14,
+        segH: 10,
+        seed: st.s,
+        flattenBottom: 0.56,
+        roughAmp: 0.19,
+        withSnowVertexColor: true,
+      }),
+      cairnStoneMats[st.m]
+    );
+    stone.position.set(st.x, st.y, st.z);
+    stone.scale.set(st.sx, st.sy, st.sz);
+    stone.rotation.set(st.rx, st.ry, st.rz);
+    stone.castShadow = true;
+    stone.receiveShadow = true;
+    scoutCairn.add(stone);
+  });
+
+  // 顶面与肩台自然薄雪覆层（哑光柔雪）
+  const cairnSnowCapA = new THREE.Mesh(
+    createOrganicBoulderGeo(THREE, tracker, { radius: 0.22, segW: 12, segH: 8, seed: 941, flattenBottom: 0.68, roughAmp: 0.10 }),
+    pbr.fittedSnowMat
   );
-  cairnBase.rotation.y = Math.PI / 8;
-  cairnBase.castShadow = true;
-  const runeRingMat = tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.55,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+  cairnSnowCapA.scale.set(1.22, 0.22, 1.08);
+  cairnSnowCapA.position.set(0.01, 0.96, 0.02);
+  const cairnSnowCapB = new THREE.Mesh(
+    createOrganicBoulderGeo(THREE, tracker, { radius: 0.18, segW: 10, segH: 7, seed: 947, flattenBottom: 0.68, roughAmp: 0.10 }),
+    pbr.fittedSnowMat
+  );
+  cairnSnowCapB.scale.set(1.25, 0.20, 0.95);
+  cairnSnowCapB.position.set(-0.22, 0.50, 0.18);
+  scoutCairn.add(cairnSnowCapA, cairnSnowCapB);
+
+  // 石缝间自然嵌生的柔软寒苔垫
+  const cairnMossA = new THREE.Mesh(
+    createOrganicBoulderGeo(THREE, tracker, { radius: 0.16, segW: 10, segH: 7, seed: 842, flattenBottom: 0.55 }),
+    pbr.mossMat
+  );
+  cairnMossA.position.set(0.32, 0.30, 0.26);
+  cairnMossA.scale.set(1.25, 0.34, 0.88);
+  const cairnMossB = new THREE.Mesh(
+    createOrganicBoulderGeo(THREE, tracker, { radius: 0.14, segW: 10, segH: 7, seed: 849, flattenBottom: 0.55 }),
+    pbr.mossMat
+  );
+  cairnMossB.position.set(-0.28, 0.46, 0.18);
+  cairnMossB.scale.set(1.12, 0.32, 0.82);
+  scoutCairn.add(cairnMossA, cairnMossB);
+
+  // P1-1: 彻底删除 3 根廉价纯白牙签 ConeGeometry，改为嵌入石缝的微雕符文青石块（保留雷达脉冲响应脉动）
+  const cairnRuneTex = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 128;
+    cv.height = 128;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#4e6274';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = '#92d8f8';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(64, 22); ctx.lineTo(94, 64); ctx.lineTo(64, 106); ctx.lineTo(34, 64); ctx.closePath();
+    ctx.moveTo(64, 34); ctx.lineTo(64, 94);
+    ctx.moveTo(46, 64); ctx.lineTo(82, 64);
+    ctx.stroke();
+    const t = tracker.tex(new THREE.CanvasTexture(cv));
+    if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const runeRingMat = tracker.mat(new THREE.MeshStandardMaterial({
+    map: cairnRuneTex,
+    color: 0x8ea8be,
+    emissive: new THREE.Color(0x38bdf8),
+    emissiveIntensity: 0.32,
+    roughness: 0.90,
+    metalness: 0.04,
   }));
-  const cairnCompass = new THREE.Mesh(tracker.geo(new THREE.RingGeometry(0.32, 0.54, 16)), runeRingMat);
-  cairnCompass.rotation.x = -Math.PI * 0.5;
-  cairnCompass.position.y = 0.855;
-  // 斜插猎人红布条枯枝标杆
+  const runeStoneSpecs = [
+    { x: 0.15, y: 0.48, z: 0.25, w: 0.15, h: 0.19, d: 0.08, rx: 0.18, ry: 0.32, rz: -0.14 },
+    { x: -0.13, y: 0.70, z: 0.18, w: 0.13, h: 0.16, d: 0.07, rx: 0.12, ry: -0.26, rz: 0.16 },
+    { x: 0.03, y: 0.26, z: 0.34, w: 0.16, h: 0.14, d: 0.08, rx: -0.14, ry: 0.08, rz: -0.06 },
+  ];
+  runeStoneSpecs.forEach((rs) => {
+    const tablet = new THREE.Mesh(createChamferedBlockGeo(THREE, tracker, rs.w, rs.h, rs.d, 0.018), runeRingMat);
+    tablet.position.set(rs.x, rs.y, rs.z);
+    tablet.rotation.set(rs.rx, rs.ry, rs.rz);
+    tablet.castShadow = true;
+    tablet.receiveShadow = true;
+    scoutCairn.add(tablet);
+  });
+
+  // 石冢落地柔和接触阴影
+  const cairnShadow = H.createContactShadowDecal(tracker, {
+    width: 1.92,
+    depth: 1.76,
+    opacity: 0.44,
+    y: 0.013,
+    shape: 'oval',
+    color: 0x091322,
+  });
+  scoutCairn.add(cairnShadow);
+
+  // 斜插虬曲枯松侦察木杆 + 绑皮绳 + 提亮酒红猎人燕尾旗
   const scoutPoleCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.58, 0.0, -0.2),
-    new THREE.Vector3(-0.52, 1.15, -0.18),
-    new THREE.Vector3(-0.38, 2.25, -0.22),
+    new THREE.Vector3(-0.62, 0.0, -0.22),
+    new THREE.Vector3(-0.56, 1.15, -0.18),
+    new THREE.Vector3(-0.42, 2.34, -0.20),
   ]);
   const scoutPole = new THREE.Mesh(
-    createTaperedTubeGeo(THREE, tracker, scoutPoleCurve, { tubularSegs: 10, radialSegs: 6, rStart: 0.048, rEnd: 0.026, capEnd: true }),
+    createTaperedTubeGeo(THREE, tracker, scoutPoleCurve, { tubularSegs: 12, radialSegs: 6, rStart: 0.050, rEnd: 0.024, capEnd: true }),
     pbr.barkMat
   );
-  const clothMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.78, side: THREE.DoubleSide }));
-  const scoutCloth = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.62, 0.24)), clothMat);
-  scoutCloth.position.set(-0.24, 1.98, -0.2);
-  scoutCairn.add(cairnPlinth, cairnBase, cairnCompass, scoutPole, scoutCloth);
+  scoutPole.castShadow = true;
+  scoutCairn.add(scoutPole);
+
+  const tieMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x3e2a1d, roughness: 0.88 }));
+  [2.16, 1.90].forEach((ty) => {
+    const tie = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.036, 0.009, 5, 10)), tieMat);
+    tie.rotation.x = Math.PI * 0.5;
+    tie.position.set(-0.44 - (2.16 - ty) * 0.10, ty, -0.20);
+    scoutCairn.add(tie);
+  });
+
+  // P1-1: 提亮酒红猎人巡林燕尾旗与暗金徽记
+  const pennantTex = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 256;
+    cv.height = 128;
+    const ctx = cv.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 256, 0);
+    g.addColorStop(0, '#96263b');
+    g.addColorStop(0.55, '#b8324b');
+    g.addColorStop(1, '#7c1f32');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 64; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,235,220,0.05)' : 'rgba(18,8,12,0.08)';
+      ctx.fillRect(0, i * 2, 256, 1);
+      ctx.fillRect(i * 4, 0, 1, 128);
+    }
+    ctx.strokeStyle = 'rgba(240, 212, 138, 0.88)';
+    ctx.lineWidth = 4.5;
+    ctx.strokeRect(10, 14, 212, 100);
+    ctx.beginPath();
+    ctx.moveTo(42, 64);
+    ctx.lineTo(132, 64);
+    ctx.moveTo(76, 36);
+    ctx.lineTo(108, 64);
+    ctx.lineTo(76, 92);
+    ctx.stroke();
+    const fg = ctx.createLinearGradient(0, 0, 0, 24);
+    fg.addColorStop(0, 'rgba(218, 236, 250, 0.28)');
+    fg.addColorStop(1, 'rgba(218, 236, 250, 0)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(0, 0, 256, 24);
+    const t = tracker.tex(new THREE.CanvasTexture(cv));
+    if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+
+  const penW = 0.78;
+  const penH = 0.30;
+  const penGeo = tracker.geo(new THREE.PlaneGeometry(penW, penH, 14, 6));
+  const penPos = penGeo.attributes.position;
+  const penRest = new Float32Array(penPos.array.length);
+  for (let i = 0; i < penPos.count; i++) {
+    const rawX = penPos.getX(i);
+    const rawY = penPos.getY(i);
+    const u = (rawX / penW) + 0.5;
+    const vNorm = rawY / (penH * 0.5);
+    let x = u * penW;
+    const taper = 1.0 - u * 0.28;
+    const droop = -u * u * 0.22;
+    const y = rawY * taper + droop;
+    if (u > 0.72) {
+      const notch = (u - 0.72) / 0.28;
+      x -= (1.0 - Math.abs(vNorm)) * 0.16 * notch;
+    }
+    const z = Math.sin(u * Math.PI * 2.4) * 0.042 * u + Math.cos(vNorm * Math.PI) * 0.012 * u;
+    penPos.setXYZ(i, x, y, z);
+    penRest[i * 3] = x;
+    penRest[i * 3 + 1] = y;
+    penRest[i * 3 + 2] = z;
+  }
+  penPos.needsUpdate = true;
+  penGeo.computeVertexNormals();
+
+  const clothMat = tracker.mat(new THREE.MeshStandardMaterial({
+    map: pennantTex,
+    emissive: new THREE.Color(0x280910),
+    emissiveIntensity: 0.30,
+    roughness: 0.86,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+  }));
+  const scoutCloth = new THREE.Mesh(penGeo, clothMat);
+  scoutCloth.position.set(-0.44, 2.04, -0.20);
+  scoutCloth.rotation.y = 0.18;
+  scoutCloth.castShadow = true;
+  scoutCairn.add(scoutCloth);
   root.add(scoutCairn);
+
+  // P1-3: 主角双靴原点正下方紧贴椭圆深蓝灰接触 AO 软贴花（实时跟随主角位置，令双靴牢牢踩实雪径！）
+  const playerBootAoTex = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 128;
+    cv.height = 64;
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, 128, 64);
+    ctx.save();
+    ctx.translate(64, 32);
+    ctx.scale(1.0, 0.5);
+    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 58);
+    g.addColorStop(0.0, 'rgba(6, 14, 28, 0.88)');
+    g.addColorStop(0.38, 'rgba(9, 20, 38, 0.64)');
+    g.addColorStop(0.72, 'rgba(12, 26, 48, 0.24)');
+    g.addColorStop(1.0, 'rgba(12, 26, 48, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    const t = tracker.tex(new THREE.CanvasTexture(cv));
+    if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const playerBootAoGeo = tracker.geo(new THREE.PlaneGeometry(0.96, 0.40));
+  playerBootAoGeo.rotateX(-Math.PI * 0.5);
+  const playerBootAoMat = tracker.mat(new THREE.MeshBasicMaterial({
+    map: playerBootAoTex,
+    transparent: true,
+    opacity: 0.90,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  }));
+  const playerBootAo = new THREE.Mesh(playerBootAoGeo, playerBootAoMat);
+  playerBootAo.position.set(spawns.default[0], 0.026, spawns.default[1]);
+  playerBootAo.renderOrder = 3;
+  root.add(playerBootAo);
 
   // 2.4 右侧萤光林隙微光风铃草草甸（衔接 glow_sheep_hill）
   const gladeMeadow = H.createWildflowerMeadow(tracker, {
@@ -2466,12 +4448,12 @@ function buildScene(THREE, ctx) {
   // Pass 3 · 高质量化（Cinema Lighting, Volumetric Shaders & Live Atmosphere）
   // ==========================================================================
 
-  // 3.1 四道斜射林隙的清冷月光体积柱
+  // 3.1 四道后移至林隙背景的柔散清冷月光体积柱（降 opacity 至 0.09-0.11 并柔化边缘，严禁硬直斜线劈树冠）
   const moonShaftSpecs = [
-    { x: -11.4, y: 6.4, z: -2.2, topR: 0.85, botR: 3.1, height: 15.5, rx: 0.24, rz: -0.22, col: 0xbae6fd },
-    { x: -6.2, y: 6.8, z: -4.2, topR: 0.9, botR: 3.4, height: 16.0, rx: 0.2, rz: -0.18, col: 0xa5f3fc },
-    { x: 2.6, y: 6.6, z: -2.5, topR: 1.0, botR: 3.6, height: 15.8, rx: 0.22, rz: -0.16, col: 0xdbeafe },
-    { x: 18.4, y: 6.5, z: -1.8, topR: 1.15, botR: 3.9, height: 16.2, rx: 0.18, rz: -0.14, col: 0x6ee7b7 },
+    { x: -12.2, y: 7.2, z: -10.8, topR: 1.45, botR: 4.3, height: 16.5, rx: 0.14, rz: -0.14, col: 0xbae6fd },
+    { x: -6.4, y: 7.4, z: -11.6, topR: 1.50, botR: 4.5, height: 16.8, rx: 0.13, rz: -0.12, col: 0xa5f3fc },
+    { x: 2.6, y: 7.2, z: -10.4, topR: 1.55, botR: 4.6, height: 16.6, rx: 0.14, rz: -0.12, col: 0xdbeafe },
+    { x: 18.6, y: 7.0, z: -8.8, topR: 1.65, botR: 4.8, height: 16.6, rx: 0.12, rz: -0.10, col: 0x6ee7b7 },
   ];
   const moonShafts = moonShaftSpecs.map((ms) => {
     const sh = H.createVolumetricShaft(tracker, {
@@ -2479,7 +4461,9 @@ function buildScene(THREE, ctx) {
       botR: ms.botR,
       height: ms.height,
       color: ms.col,
-      opacity: 0.22,
+      opacity: 0.098,
+      readabilityBoost: 0.68,
+      streakIntensity: 0.42,
     });
     sh.mesh.position.set(ms.x, ms.y, ms.z);
     sh.mesh.rotation.set(ms.rx, 0, ms.rz);
@@ -2487,7 +4471,7 @@ function buildScene(THREE, ctx) {
     return { handle: sh, spec: ms };
   });
 
-  // 3.2 自定义 GLSL 林底幽蓝流雾层（支持界碑净雪驱雾实时退散！）
+  // 3.2 P1-3: 柔和径向+竖向羽化林间游雾精灵云团（彻底替代在界碑/路标上硬切牛奶线的水平雾板！）
   const groundFogMat = tracker.mat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -2520,33 +4504,49 @@ function buildScene(THREE, ctx) {
       varying vec2 vUv;
       varying vec3 vWorldPos;
       void main() {
-        float w1 = sin(vWorldPos.x * 0.28 + uTime * 0.42 + sin(vWorldPos.z * 0.35));
-        float w2 = cos(vWorldPos.x * 0.16 - uTime * 0.26 + vWorldPos.z * 0.24);
-        float wisp = smoothstep(-0.35, 0.85, w1 * 0.55 + w2 * 0.45);
-        float edge = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x)
-                   * smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
+        // 柔和径向高斯 + 贴地渐变羽化（无任何横切直线边缘）
+        vec2 p = (vUv - vec2(0.5, 0.44)) * vec2(2.05, 2.25);
+        float radial = exp(-dot(p, p) * 2.15);
+        float vertSoft = smoothstep(0.0, 0.26, vUv.y) * smoothstep(1.0, 0.24, vUv.y);
+        float w1 = 0.5 + 0.5 * sin(vWorldPos.x * 0.42 + uTime * 0.34 + vUv.y * 2.6);
+        float w2 = 0.5 + 0.5 * cos(vWorldPos.z * 0.36 - uTime * 0.22 + vUv.x * 3.1);
+        float wisp = 0.55 + 0.45 * (w1 * 0.6 + w2 * 0.4);
         float distClear = length(vWorldPos.xz - uClearCenter);
         float clearMask = 1.0 - (1.0 - smoothstep(uClearRadius * 0.45, max(0.2, uClearRadius), distClear)) * uClearStrength;
-        float alpha = wisp * edge * (0.14 + uFogLevel * 0.26) * clearMask;
+        float alpha = radial * vertSoft * wisp * (0.045 + uFogLevel * 0.088) * clearMask;
+        if (alpha < 0.003) discard;
         gl_FragColor = vec4(uColor, alpha);
       }
     `,
   }));
-  const fogPlaneGeo = tracker.geo(new THREE.PlaneGeometry(66, 26));
-  fogPlaneGeo.rotateX(-Math.PI * 0.5);
-  [0.42, 1.05].forEach((fy, idx) => {
-    const fMesh = new THREE.Mesh(fogPlaneGeo, groundFogMat);
-    fMesh.position.set(0, fy, -4.5 + idx * 1.4);
-    root.add(fMesh);
+  const mistPuffGeo = tracker.geo(new THREE.PlaneGeometry(1, 1));
+  const mistPuffs = [];
+  const mistSlots = [
+    // 深林与溪谷低空柔雾团（分散于林间景深，严避界碑/路标/主角正前方，杜绝水平白带切割）
+    [-21.5, 1.05, -7.8, 7.6, 2.4], [-16.2, 1.15, -9.2, 8.2, 2.6], [-11.8, 1.05, -8.4, 7.2, 2.3],
+    [-6.5, 1.20, -10.8, 8.4, 2.6], [-2.2, 1.00, -7.6, 7.8, 2.4], [2.4, 0.88, -6.2, 8.6, 2.3],
+    [2.6, 0.95, -2.4, 6.8, 1.9], [7.2, 1.08, -8.2, 7.8, 2.5], [12.4, 1.12, -9.4, 8.4, 2.6],
+    [17.5, 1.05, -7.6, 7.6, 2.4], [21.8, 1.15, -6.4, 7.2, 2.3],
+    [-15.4, 0.82, -4.6, 5.6, 1.7], [-3.8, 0.78, -4.8, 5.4, 1.6], [8.8, 0.84, -4.4, 5.8, 1.7],
+    [14.6, 0.86, -4.2, 5.6, 1.7], [-9.2, 0.90, -13.6, 9.2, 2.8], [0.6, 0.95, -13.8, 9.6, 2.9],
+    [10.2, 0.95, -13.5, 9.2, 2.8], [-19.4, 0.88, -12.6, 8.8, 2.6], [19.6, 0.92, -12.4, 8.6, 2.6],
+  ];
+  mistSlots.forEach(([mx, my, mz, mw, mh], idx) => {
+    const m = new THREE.Mesh(mistPuffGeo, groundFogMat);
+    m.position.set(mx, my, mz);
+    m.scale.set(mw, mh, 1);
+    m.rotation.y = ((idx % 5) - 2) * 0.08;
+    root.add(m);
+    mistPuffs.push({ mesh: m, baseX: mx, baseY: my, phase: idx * 0.87, speed: 0.16 + (idx % 4) * 0.05 });
   });
 
-  // 3.3 场景层次点光源：右侧萤光林隙青绿光 + 溪面月影冷光 + 左侧暖灯补光
+  // 3.3 场景层次点光源（P0-4: exitWarmLight 精准对齐西侧路标吊灯世界坐标 (-18.04, 2.58, -0.52)，消除木柱错位烤焦黄点！）
   const gladeLight = new THREE.PointLight(0x34d399, 2.8, 18, 1.5);
   gladeLight.position.set(19.2, 3.2, -0.6);
   const creekLight = new THREE.PointLight(0x60a5fa, 1.9, 14, 1.6);
   creekLight.position.set(2.2, 2.6, -1.2);
-  const exitWarmLight = new THREE.PointLight(0xf59e0b, 1.8, 13, 1.6);
-  exitWarmLight.position.set(-18.2, 2.6, 0.8);
+  const exitWarmLight = new THREE.PointLight(0xff9a2e, 1.9, 13, 1.6);
+  exitWarmLight.position.set(-18.04, 2.58, -0.52);
   root.add(gladeLight, creekLight, exitWarmLight);
 
   // 3.4 满林 56 只自主飞舞萤火虫（界碑净雪唤醒时会加速聚拢绕碑盘旋升腾！）
@@ -2686,7 +4686,7 @@ function buildScene(THREE, ctx) {
       phase: rng() * Math.PI * 2,
     });
   }
-  sporeInst.position.set(-1.6, 0.25, -2.9);
+  sporeInst.position.set(-0.65, 0.25, -2.9);
   sporeInst.visible = false;
   root.add(sporeInst);
 
@@ -2708,16 +4708,17 @@ function buildScene(THREE, ctx) {
     herbCount: 0,
   };
 
-  // 为 4 个微交互安放地面微光指引标（均严格位于 walkBounds 可达范围内）
+  // P0-5: 为 4 个微交互安放近距轻显指引标 + 纤细寒霜浮尘（寒雾草同步东移至 x=-0.65）
   const interMarkers = [
-    { x: -10.8, z: -1.2, color: 0x38bdf8 },
-    { x: -6.8, z: -1.6, color: 0x6ee7b7 },
-    { x: 5.8, z: -1.2, color: 0x60a5fa },
-    { x: -1.6, z: -1.4, color: 0x7dd3fc },
+    { x: -10.8, z: -1.2, color: 0x7dd3fc },
+    { x: -6.8, z: -1.6, color: 0xa5f3fc },
+    { x: 5.8, z: -1.2, color: 0x93c5fd },
+    { x: -0.65, z: -1.4, color: 0xbae6fd },
   ].map((m) => {
-    const mk = H.createFloorMarker(tracker, { color: m.color, radius: 0.72, isPortal: false });
+    const mk = H.createFloorMarker(tracker, { color: m.color, radius: 0.68, isPortal: false, opacity: 0.04 });
     mk.group.position.set(m.x, 0, m.z);
     root.add(mk.group);
+    registerRefinedMarker(mk, m.x, m.z, m.color, 2.6, 6);
     return mk;
   });
 
@@ -2810,7 +4811,7 @@ function buildScene(THREE, ctx) {
       id: 'harvest_frostmist_herb',
       label: '采摘发光寒雾草',
       prompt: '按 [E] 采摘古松巨根旁的发光寒雾草',
-      x: -1.6,
+      x: -0.65,
       z: -1.4,
       radius: 2.2,
       onInteract({ notify, playSfx, triggerAtmospherePulse }) {
@@ -2822,7 +4823,7 @@ function buildScene(THREE, ctx) {
         triggerAtmospherePulse({
           color: 0x7dd3fc,
           intensity: 4.8,
-          x: -1.6,
+          x: -0.65,
           y: 1.6,
           z: -2.6,
         });
@@ -2846,13 +4847,62 @@ function buildScene(THREE, ctx) {
     const fog = env.fogDensity ?? 0.85;
     const flash = env.lightningFlash || 0;
 
-    // 1. 溪水、石灯、铸铁灯、草甸、雪松与地标传送门更新
+    // 1. 溪水、北欧引路灯、铸铁灯、草甸、雪松与近距柔显地标更新
     water.update(elapsed, env);
     gladeMeadow.update(elapsed, env);
     guildLamp.update(elapsed, env);
+    const glWarmLv = 0.52 + night * 0.98 + dusk * 0.62 + fog * 0.24;
+    const glFlick = 0.94 + 0.06 * Math.sin(elapsed * 6.8 - 1.4);
+    for (let i = 0; i < guildLampGlassMats.length; i++) {
+      guildLampGlassMats[i].emissiveIntensity = glWarmLv * 1.62 * glFlick;
+    }
+    for (let i = 0; i < guildLampHaloMats.length; i++) {
+      guildLampHaloMats[i].opacity = Math.min(0.72, (0.38 + glWarmLv * 0.17) * glFlick);
+    }
+    if (guildLampPoolMat) {
+      guildLampPoolMat.opacity = Math.min(0.54, (0.22 + glWarmLv * 0.14) * glFlick);
+    }
     for (const sl of stoneLanterns) sl.update(elapsed, env);
     for (const pm of portalMarkers) pm.update(elapsed);
     for (const im of interMarkers) im.update(elapsed);
+
+    // 近距渐显地板微光环 + P1-3 主角双靴原点紧贴深蓝灰接触 AO 贴花实时跟随
+    const hasPlayerPos = typeof env.playerX === 'number' && typeof env.playerZ === 'number';
+    if (hasPlayerPos) {
+      const px = env.playerX;
+      const pz = env.playerZ;
+      const onBridge = px > -1.5 && px < 5.9 && Math.abs(pz - 0.15) < 1.65;
+      if (onBridge) {
+        const bt = (px + 1.5) / 7.4;
+        const archY = Math.sin(Math.max(0, Math.min(1, bt)) * Math.PI) * 0.85 - 0.12;
+        playerBootAo.position.set(px, Math.max(0.026, archY + 0.03), pz);
+      } else {
+        playerBootAo.position.set(px, 0.026, pz);
+      }
+      playerBootAo.visible = true;
+    }
+    for (let i = 0; i < proximityMarkerEntries.length; i++) {
+      const pe = proximityMarkerEntries[i];
+      let prox = 0;
+      if (hasPlayerPos) {
+        const d = Math.hypot(env.playerX - pe.x, env.playerZ - pe.z);
+        prox = Math.max(0, Math.min(1, 1 - (d - 0.85) / Math.max(0.5, pe.revealDist - 0.85)));
+      }
+      if (pe.ringUniform) {
+        pe.ringUniform.value = 0.02 + prox * 0.22;
+      }
+      for (let k = 0; k < pe.motes.length; k++) {
+        const mt = pe.motes[k];
+        const a = mt.ang + elapsed * mt.speed;
+        const hCycle = ((elapsed * 0.28 + mt.phase) % 1.0);
+        mt.sprite.position.set(
+          mt.baseX + Math.cos(a) * mt.rad,
+          0.18 + hCycle * 0.78,
+          mt.baseZ + Math.sin(a) * mt.rad
+        );
+      }
+    }
+
     for (const t of swayTrees) t.update(elapsed, env);
     for (const fs of foliageSwayers) {
       if (fs && typeof fs.update === 'function') fs.update(elapsed, env);
@@ -2865,13 +4915,29 @@ function buildScene(THREE, ctx) {
       }
     }
 
-    // 侦察标杆红布条随风猎猎摆动 & 出口挂灯响应昼夜
-    scoutCloth.rotation.y = Math.sin(elapsed * (3.2 + wind * 5.0)) * (0.2 + wind * 0.35);
-    runeRingMat.opacity = 0.35 + 0.25 * Math.sin(elapsed * 2.8) + (fxState.radarActive ? 0.4 : 0);
-    const lampBoost = 0.65 + night * 1.35 + dusk * 0.85 + fog * 0.35;
-    for (const em of exitLampMats) em.emissiveIntensity = lampBoost;
+    // 侦察石冢燕尾布幡柔性波浪风动（预分配 rest 坐标零 GC）& 路标吊灯轻摆
+    const clothAmp = 0.028 + wind * 0.055;
+    for (let i = 0; i < penPos.count; i++) {
+      const rx = penRest[i * 3];
+      const ry = penRest[i * 3 + 1];
+      const rz = penRest[i * 3 + 2];
+      const u = Math.max(0, Math.min(1, rx / penW));
+      const w = u * u;
+      const wave = Math.sin(elapsed * (3.4 + wind * 4.2) - u * 5.2) * clothAmp * w;
+      penPos.setXYZ(i, rx, ry + Math.cos(elapsed * 2.6 - u * 3.8) * clothAmp * 0.28 * w, rz + wave);
+    }
+    penPos.needsUpdate = true;
 
-    // 2. 月光体积柱 & 右侧萤光秘境薄雾随昼夜变化
+    runeRingMat.emissiveIntensity = 0.24 + 0.18 * Math.sin(elapsed * 2.6) + (fxState.radarActive ? 1.35 : 0);
+    const lampBoost = 1.45 + night * 0.95 + dusk * 0.65 + fog * 0.22;
+    for (let i = 0; i < exitLampMats.length; i++) {
+      exitLampMats[i].emissiveIntensity = lampBoost;
+    }
+    for (let i = 0; i < exitLanternPivots.length; i++) {
+      exitLanternPivots[i].rotation.z = Math.sin(elapsed * (1.6 + wind * 1.8) + i * 1.9) * (0.03 + wind * 0.05);
+    }
+
+    // 2. 月光体积柱 & 右侧萤光秘境薄雾随昼夜变化（严格控制柔散通透度 0.09-0.11，严禁硬直光锥）
     for (let i = 0; i < moonShafts.length; i++) {
       const { handle, spec } = moonShafts[i];
       const isGlade = i === 3;
@@ -2882,39 +4948,41 @@ function buildScene(THREE, ctx) {
           : sun > 0.5
             ? 0xe0f2fe
             : spec.col;
-      const baseOp = isGlade ? 0.26 : 0.19;
-      const op = baseOp * (0.7 + night * 0.48 + dusk * 0.3 + fog * 0.28 + flash * 1.1);
+      const baseOp = isGlade ? 0.105 : 0.092;
+      const op = Math.min(0.115, baseOp * (0.76 + night * 0.22 + dusk * 0.14 + fog * 0.10 + flash * 0.45));
       handle.setState(col, op, elapsed);
     }
     gladeGlowMat.uniforms.uTime.value = elapsed;
     gladeGlowMat.uniforms.uIntensity.value = 0.72 + night * 0.55 + dusk * 0.28;
     gladeLight.intensity = (2.1 + night * 1.45 + Math.sin(elapsed * 2.2) * 0.25);
     creekLight.intensity = 1.2 + night * 1.1 + flash * 1.6;
-    exitWarmLight.intensity = 0.9 + night * 1.25 + dusk * 0.85;
+    exitWarmLight.intensity = 0.95 + night * 1.30 + dusk * 0.85;
 
-    // 3. 界碑净雪与驱雾状态演进
+    // 3. 界碑净雪与驱雾状态演进（P0-3: 受光照 MeshStandardMaterial 薄霜贴花自然消融，零矩形发光白框）
     if (fxState.steleCleared && fxState.steleClearProgress < 1) {
       fxState.steleClearProgress = Math.min(1, fxState.steleClearProgress + cDt * 1.35);
     }
     const clearP = fxState.steleClearProgress;
-    // 积雪层缩小溶解消失
+    steleFrostMat.opacity = Math.max(0, 0.46 * (1 - clearP * 1.15));
+    steleFrostOverlay.visible = clearP < 0.96;
+
     for (const sc of steleSnowChunks) {
-      const rem = Math.max(0, 1 - clearP * 1.35);
+      const rem = Math.max(0, 1 - clearP * 1.25);
       sc.mesh.visible = rem > 0.02;
       if (sc.mesh.visible) {
-        sc.mesh.scale.copy(sc.baseScale).multiplyScalar(rem);
-        sc.mesh.position.y = sc.basePos.y + clearP * 0.45;
+        sc.mesh.scale.set(sc.baseScale.x * (0.7 + 0.3 * rem), sc.baseScale.y * rem, sc.baseScale.z * (0.7 + 0.3 * rem));
+        sc.mesh.position.y = sc.baseY - (1 - rem) * sc.halfH;
       }
     }
-    steleSnowMat.opacity = Math.max(0, 0.96 * (1 - clearP));
+    steleSnowMat.opacity = Math.max(0, 0.90 * (1 - clearP));
 
-    // 碑身猎人符文发光与苍金光环脉动
-    const runePulse = 0.88 + 0.12 * Math.sin(elapsed * 3.8);
-    steleFaceMat.emissive.setHex(clearP > 0.2 ? 0xfde047 : 0x7dd3fc);
-    steleFaceMat.emissiveIntensity = (0.38 + clearP * 1.85 + night * 0.32) * runePulse;
+    // 碑身猎人符文发光与苍金光环脉动（常态极克制压低避免青色霓虹线，净雪后唤醒苍金）
+    const runePulse = 0.94 + 0.06 * Math.sin(elapsed * 3.2);
+    steleFaceMat.emissive.setHex(clearP > 0.2 ? 0xe8cd78 : 0x7ec2ea);
+    steleFaceMat.emissiveIntensity = (0.20 + clearP * 1.28 + night * 0.08) * runePulse;
     steleLight.color.setHex(clearP > 0.2 ? 0x6ee7b7 : 0x7dd3fc);
-    steleLight.intensity = (1.15 + clearP * 3.2 + night * 0.55) * runePulse;
-    steleAuraMat.opacity = clearP * (0.42 + 0.22 * Math.sin(elapsed * 3.1));
+    steleLight.intensity = (1.15 + clearP * 2.8 + night * 0.50) * runePulse;
+    steleAuraMat.opacity = clearP * (0.38 + 0.20 * Math.sin(elapsed * 3.1));
     steleAuraRing.scale.setScalar(0.95 + clearP * 0.28 + Math.sin(elapsed * 2.4) * 0.06);
 
     // 界碑净雪雪雾飘散粒子动画
@@ -2938,7 +5006,7 @@ function buildScene(THREE, ctx) {
       if (fxState.snowBurstTimer <= 0) snowBurstInst.visible = false;
     }
 
-    // 4. 林底幽蓝流雾 Shader 更新（受界碑净雪驱雾半径控制！）
+    // 4. 林底羽化柔雾云团 Shader 与缓慢横移更新（受界碑净雪驱雾半径控制）
     groundFogMat.uniforms.uTime.value = elapsed * (0.7 + wind * 0.9);
     groundFogMat.uniforms.uFogLevel.value = fog;
     groundFogMat.uniforms.uColor.value.setHex(
@@ -2946,6 +5014,11 @@ function buildScene(THREE, ctx) {
     );
     groundFogMat.uniforms.uClearRadius.value = clearP * 14.8;
     groundFogMat.uniforms.uClearStrength.value = clearP * 0.88;
+    for (let i = 0; i < mistPuffs.length; i++) {
+      const mp = mistPuffs[i];
+      mp.mesh.position.x = mp.baseX + Math.sin(elapsed * mp.speed + mp.phase) * 1.15;
+      mp.mesh.position.y = mp.baseY + Math.cos(elapsed * mp.speed * 0.7 + mp.phase) * 0.14;
+    }
 
     // 5. 【创意亮点①】寒息感知雷达扩散波 + 4 头潜伏魔兽狼眸/热源现形联动
     let scanRadius = -1;
@@ -2986,11 +5059,12 @@ function buildScene(THREE, ctx) {
       beast.alertRing.position.y = 2.35 + Math.sin(elapsed * 4.2 + beast.phase) * 0.12;
       beast.body.position.y = Math.sin(elapsed * 2.1 + beast.phase) * 0.04;
 
-      // 平时暗影中的魔兽狼眸周期性眨眼微闪
+      // 常态严格隐藏狼眸杜绝林间突兀发光孤岛像素；寒息感知扫过时随热源轮廓一同闪现睁眼
       const blinkCycle = (elapsed * 0.72 + beast.phase) % 4.6;
       const isBlinking = blinkCycle > 4.32 && blinkCycle < 4.48;
-      const eyeBase = (0.35 + night * 0.55) * (isBlinking ? 0.06 : 1.0);
-      beast.eyeMat.opacity = Math.min(1, eyeBase + revealAlpha * 0.45);
+      const eyeVis = revealAlpha > 0.02;
+      beast.eyeGroup.visible = eyeVis;
+      beast.eyeMat.opacity = eyeVis ? Math.min(1, revealAlpha * (isBlinking ? 0.12 : 0.95)) : 0.0;
       beast.eyeGroup.scale.y = isBlinking ? 0.15 : 1.0;
     }
 
@@ -3102,9 +5176,9 @@ global.__WORLD3D_LAYERS__["northforest"] = {
  * 规范约束：
  *   - 零 import 语句；统一通过 enhanceFar(THREE, ctx, built) 注入依赖
  *   - R1: 挂载手绘全景弧幕 assets/world3d/backdrops/northforest_far.webp（fallbackType: 'forest'），
- *         共享同心弧心精确对齐林地地平线，带水平视差与寒夜月雾联动
- *   - R1: 精确识别并可逆掩隐 northforest.js 中 z <= -30 与弧幕硬穿帮的超远低模圆锥山及雪顶
- *         （绝不触碰中景古松、暗影松带、溪桥、石灯、爪痕碑、出口与交互；dispose 100% 恢复）
+ *         共享同心弧心精确对齐林地地平线、月夜雪岭与明月，带水平视差与寒夜月雾联动
+ *   - R1: 精确识别并可逆掩隐 northforest.js 中 z <= -25 的无贴图/顶点色多层纯色雪岭山脊（createAlpineRidgeGeo@z=-31.8/-36.5）
+ *         及旧版超远低模圆锥山/圆锥松带（绝不触碰林地地面、羽叶松林带 silPines、中景古松、遗迹、溪桥、石灯、爪痕碑、出口与交互；dispose 100% 恢复）
  *   - R1/R7: 3 层深幽冰蓝/暮靛雪松林海松梢寒雾同心弧带 + 2 层无缝漂移冰雾流云 GLSL
  *            + 林海深处微弱游移的冰蓝魔素萤火/星尘点阵（GLSL Shader，零每帧 GC）
  *   - 零新增 PointLight，全部自建几何/材质/纹理经 H.createTracker() 完整释放
@@ -3187,14 +5261,21 @@ function createSnowPineHorizonTex(THREE, tracker, {
       elev += pk.h * Math.exp(-du * du * 2.6);
     }
 
+    // P0-4: 在 hero 视线主轴与界碑轴线（u ≈ 0.28..0.56）缓降留出开阔 V 形雪峰冷月视窗，令手绘雪峰与明月壮美展露
+    const vistaDist = Math.abs(u - 0.42);
+    if (vistaDist < 0.16) {
+      const dipV = 1.0 - vistaDist / 0.16;
+      elev -= dipV * dipV * 0.42;
+    }
+
     // 右侧略微下沉形成通往萤尾羊山丘的秘境豁口
     if (u > 0.72) {
       const dip = (u - 0.72) / 0.28;
       elev -= dip * dip * 0.24;
     }
 
-    const y = h * (baseYRatio - Math.max(-0.22, Math.min(0.46, elev * ridgeAmp)));
-    ridgeYs[x] = Math.max(h * 0.16, Math.min(h * 0.85, y));
+    const y = h * (baseYRatio - Math.max(-0.24, Math.min(0.46, elev * ridgeAmp)));
+    ridgeYs[x] = Math.max(h * 0.16, Math.min(h * 0.88, y));
   }
 
   // 2. 远山雪岭与深林基底剪影
@@ -3222,7 +5303,8 @@ function createSnowPineHorizonTex(THREE, tracker, {
     const u = (i + rng() * 0.85) / pineDensity;
     const px = Math.floor(u * (w - 1));
     const base = ridgeYs[px] + 8;
-    const gladeScale = (u > 0.76 && u < 0.90) ? 0.56 : 1.0;
+    const vistaScale = Math.abs(u - 0.42) < 0.15 ? 0.40 : 1.0;
+    const gladeScale = (u > 0.76 && u < 0.90) ? 0.56 : vistaScale;
     const treeH = (22 + rng() * 34) * gladeScale;
     const treeW = (7 + rng() * 11) * gladeScale;
 
@@ -3429,8 +5511,8 @@ function createDeepForestManaFireflies(THREE, tracker, rng) {
     // 东侧萤尾羊林隙方向：渐增翠绿与青白秘境萤火
     { cx: 19.5, cy: 4.6, cz: -26.8, sx: 7.8, sy: 3.2, sz: 3.4, count: 30, emeraldBias: 0.72 },
     { cx: 29.0, cy: 5.4, cz: -29.2, sx: 6.8, sy: 3.4, sz: 3.2, count: 20, emeraldBias: 0.80 },
-    // 远山雪梢高空微霜星芒
-    { cx: 0.0, cy: 10.6, cz: -33.2, sx: 30.0, sy: 3.2, sz: 2.0, count: 26, emeraldBias: 0.15 },
+    // 远山雪梢下方微霜星芒（严避月亮盘面高度带，绝不让星点遮挡明月！）
+    { cx: 0.0, cy: 5.0, cz: -33.2, sx: 28.0, sy: 1.4, sz: 2.0, count: 24, emeraldBias: 0.15 },
   ];
 
   let total = 0;
@@ -3453,9 +5535,16 @@ function createDeepForestManaFireflies(THREE, tracker, rng) {
   for (let cIdx = 0; cIdx < clusters.length; cIdx++) {
     const cl = clusters[cIdx];
     for (let k = 0; k < cl.count; k++) {
-      positions[idx * 3] = cl.cx + (rng() - 0.5) * 2.0 * cl.sx;
-      positions[idx * 3 + 1] = Math.max(1.0, cl.cy + (rng() - 0.5) * 2.0 * cl.sy);
-      positions[idx * 3 + 2] = cl.cz + (rng() - 0.5) * 2.0 * cl.sz;
+      const px = cl.cx + (rng() - 0.5) * 2.0 * cl.sx;
+      let py = Math.max(1.0, cl.cy + (rng() - 0.5) * 2.0 * cl.sy);
+      const pz = cl.cz + (rng() - 0.5) * 2.0 * cl.sz;
+      // 严禁任何萤火/星点落入明月盘面高度带（y >= 6.4 全部压回林冠雾带，杜绝星点遮月）
+      if (py > 6.35 || (px > -18.5 && px < 12.5 && py > 5.75)) {
+        py = 1.4 + rng() * 4.1;
+      }
+      positions[idx * 3] = px;
+      positions[idx * 3 + 1] = py;
+      positions[idx * 3 + 2] = pz;
 
       const pick = rng();
       if (pick < cl.emeraldBias) {
@@ -3565,62 +5654,224 @@ function enhanceFar(THREE, ctx, built) {
   const rng = makeSeededRng(20260805);
 
   /* ==========================================================================
-   * 1. 可逆掩隐原场景超远低模圆锥山、雪顶（z <= -30）及超远低模圆锥松带 InstancedMesh
-   *    （绝不触碰中景古松、溪桥、石灯、爪痕碑、出口与交互；dispose() 100% 恢复）
+   * 1. 可逆掩隐原场景远山挡板（dispose() 100% 恢复）：
+   *    - 精准命中 z <= -25 的无贴图/顶点色多层纯色雪岭山脊（northforest.js createAlpineRidgeGeo:
+   *      z=-31.8 width=112 & z=-36.5 width=122）
+   *    - 兼容旧版 z <= -30 低模圆锥山/雪顶及旧版低模圆锥松带 InstancedMesh
+   *    - 绝不触碰林地地面(z=-6, 带 map)、羽叶松林带 silPines(InstancedMesh 带 map)、
+   *      林间雾面(ShaderMaterial)、中景古松、哥特遗迹、溪桥、石灯、爪痕碑、出口与交互
    * ========================================================================== */
+  function hasDiffuseColorMap(material) {
+    if (!material) return false;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        if (material[i] && material[i].map) return true;
+      }
+      return false;
+    }
+    return !!material.map;
+  }
+
+  function isTransparentOrShaderMat(material) {
+    if (!material) return false;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        const m = material[i];
+        if (m && (m.isShaderMaterial || m.transparent)) return true;
+      }
+      return false;
+    }
+    return !!(material.isShaderMaterial || material.transparent);
+  }
+
+  function getMeshWorldSpanX(obj) {
+    const geo = obj && obj.geometry;
+    if (!geo) return 0;
+    if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+      geo.computeBoundingBox();
+    }
+    const sx = (obj.scale && Number.isFinite(obj.scale.x)) ? Math.abs(obj.scale.x) : 1;
+    if (geo.boundingBox) {
+      return (geo.boundingBox.max.x - geo.boundingBox.min.x) * sx;
+    }
+    if (geo.parameters && typeof geo.parameters.width === 'number') {
+      return geo.parameters.width * sx;
+    }
+    return 0;
+  }
+
+  function getMeshWorldCenterZ(obj, parentZ) {
+    const localZ = (obj && obj.position && Number.isFinite(obj.position.z)) ? obj.position.z : 0;
+    const geo = obj && obj.geometry;
+    let bbCenterZ = 0;
+    if (geo) {
+      if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+        geo.computeBoundingBox();
+      }
+      if (geo.boundingBox) {
+        const sz = (obj.scale && Number.isFinite(obj.scale.z)) ? obj.scale.z : 1;
+        bbCenterZ = ((geo.boundingBox.min.z + geo.boundingBox.max.z) * 0.5) * sz;
+      }
+    }
+    return parentZ + localZ + bbCenterZ;
+  }
+
+  function isFarPureColorRidgeWall(obj, worldZ) {
+    if (!obj || !obj.isMesh || obj.isInstancedMesh || !obj.geometry) return false;
+    const gType = obj.geometry.type || '';
+    if (gType !== 'PlaneGeometry' && gType !== 'ExtrudeGeometry' && gType !== 'BufferGeometry') return false;
+    if (worldZ > -25) return false;
+    if (hasDiffuseColorMap(obj.material) || isTransparentOrShaderMat(obj.material)) return false;
+    return getMeshWorldSpanX(obj) > 20;
+  }
+
   const maskedFarCones = [];
-  if (built && built.group && Array.isArray(built.group.children)) {
-    const children = built.group.children;
+  function scanAndMaskFarBlockers(container, parentZ = 0, depth = 0) {
+    if (!container || !Array.isArray(container.children) || depth > 2) return;
+    const children = container.children;
     for (let i = 0; i < children.length; i++) {
       const obj = children[i];
-      const isFarMountainCone =
-        obj &&
-        obj.isMesh &&
-        !obj.isInstancedMesh &&
-        obj.geometry &&
-        obj.geometry.type === 'ConeGeometry' &&
-        obj.position &&
-        obj.position.z <= -30;
-      const isFarSilhouettePineCones =
-        obj &&
-        obj.isInstancedMesh &&
-        obj.geometry &&
-        obj.geometry.type === 'ConeGeometry' &&
-        obj.geometry.parameters &&
-        obj.geometry.parameters.height >= 8;
-      if (isFarMountainCone || isFarSilhouettePineCones) {
-        maskedFarCones.push({ obj, prevVisible: obj.visible });
-        obj.visible = false;
+      if (!obj || obj === group) continue;
+      if (obj.isMesh) {
+        const worldZ = getMeshWorldCenterZ(obj, parentZ);
+        const isFarMountainCone =
+          !obj.isInstancedMesh &&
+          obj.geometry &&
+          obj.geometry.type === 'ConeGeometry' &&
+          worldZ <= -30;
+        const isFarSilhouettePineCones =
+          obj.isInstancedMesh &&
+          obj.geometry &&
+          obj.geometry.type === 'ConeGeometry' &&
+          obj.geometry.parameters &&
+          obj.geometry.parameters.height >= 8;
+        if (isFarMountainCone || isFarSilhouettePineCones || isFarPureColorRidgeWall(obj, worldZ)) {
+          maskedFarCones.push({ obj, prevVisible: obj.visible });
+          obj.visible = false;
+        }
+      } else if (obj.isGroup && depth < 2 && obj.name !== 'northforest_far_layer') {
+        if (Math.abs(obj.position.x) < 0.01 && Math.abs(obj.position.y) < 0.01 && Math.abs(obj.position.z) < 0.01) {
+          scanAndMaskFarBlockers(obj, parentZ + (obj.position.z || 0), depth + 1);
+        }
       }
     }
   }
+  if (built && built.group) {
+    scanAndMaskFarBlockers(built.group, 0, 0);
+  }
 
   /* ==========================================================================
-   * 2. 高清手绘雪松林海与远山冰雾全景弧幕（northforest_far.webp）
-   *    基准：z = -40.2, curveRadius = 59.0（共享同心弧心 Z_center = +18.8）
-   *    y = 4.6, height = 36 → 深邃雪松林海与雪峰在中景松冠间壮阔清晰露头
+   * 2. 高清手绘雪松林海与远山冰雾全景弧幕（northforest_far.webp · 1600x900 = 16:9）
+   *    严格守恒原图物理宽高比 (width / height) === (16/9) * (spanU / spanV)（误差 < 0.1%）：
+   *      - u ∈ [0.22, 1.00]（spanU = 0.78），v ∈ [0.34, 1.00]（spanV = 0.66，裁去地平线下不可见林底）；
+   *      - width = 45.2, height = 21.5 -> meshAR = 2.1023 vs physAR = 2.1010（彻底根治 4:1 UFO 压扁月！）；
+   *      - pivot 抬升至 y = +1.8m、基准 x = -8.8 + smoothCamX * 0.60（叠加 mesh parallax 0.12 = 0.72 远景视差），
+   *        令正圆明月（屏幕宽高比 ~0.97）完整悬于 V 豁口上方偏右、顶缘留空不切顶、绵延雪峰清晰浮出 V 谷之上。
    * ========================================================================== */
   const ARC_CENTER_Z = 18.8;
+  const BACKDROP_BASE_X = -8.8;
+  const BACKDROP_BASE_Y = 1.8;
+  const BACKDROP_U_MIN = 0.22;
+  const BACKDROP_U_SPAN = 0.78;
+  const BACKDROP_V_MIN = 0.34;
+  const BACKDROP_V_SPAN = 0.66;
+  const BACKDROP_HEIGHT = 21.5;
+  const BACKDROP_WIDTH = 45.2;
+
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 4.6, -40.2);
+  backdropPivot.position.set(BACKDROP_BASE_X, BACKDROP_BASE_Y, -40.2);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/northforest_far.webp',
     fallbackType: 'forest',
-    width: 98,
-    height: 36,
+    width: BACKDROP_WIDTH,
+    height: BACKDROP_HEIGHT,
     curveRadius: ARC_CENTER_Z - (-40.2),
     fog: false,
-    opacity: 0.99,
-    tint: 0xe6f3ff,
-    edgeFade: true,
+    opacity: 0.98,
+    tint: 0xd8e8f8,
+    edgeFade: false,
     emissiveMap: null,
-    emissiveIntensity: 0.68,
+    emissiveIntensity: 0.44,
     parallax: 0.12,
     segsX: 40,
     segsY: 6,
     depthWrite: false,
   });
+
+  // 同步重映射弧幕 UV 至 u ∈ [0.22, 1.00]、v ∈ [0.34, 1.00]（严格守恒 16:9 正圆明月比例）
+  if (backdrop && backdrop.mesh && backdrop.mesh.geometry && backdrop.mesh.geometry.attributes.uv) {
+    const uvAttr = backdrop.mesh.geometry.attributes.uv;
+    for (let i = 0; i < uvAttr.count; i++) {
+      const rawU = uvAttr.getX(i);
+      const rawV = uvAttr.getY(i);
+      uvAttr.setXY(
+        i,
+        BACKDROP_U_MIN + rawU * BACKDROP_U_SPAN,
+        BACKDROP_V_MIN + rawV * BACKDROP_V_SPAN
+      );
+    }
+    uvAttr.needsUpdate = true;
+  }
+  const maskCanvas = makeSafeCanvas(512, 256);
+  if (maskCanvas && backdrop && backdrop.material) {
+    const mctx = maskCanvas.getContext('2d');
+    if (mctx) {
+      const mw = maskCanvas.width;
+      const mh = maskCanvas.height;
+      mctx.fillStyle = '#ffffff';
+      mctx.fillRect(0, 0, mw, mh);
+
+      const uL0 = BACKDROP_U_MIN * mw;
+      const uL1 = (BACKDROP_U_MIN + 0.08) * mw;
+      const uR0 = (BACKDROP_U_MIN + BACKDROP_U_SPAN - 0.08) * mw;
+      const uR1 = (BACKDROP_U_MIN + BACKDROP_U_SPAN) * mw;
+
+      // 裁切区间外涂黑 + 左右 8% 平滑渐隐融入夜雾穹顶
+      mctx.fillStyle = '#000000';
+      mctx.fillRect(0, 0, uL0, mh);
+      if (uR1 < mw) mctx.fillRect(uR1, 0, mw - uR1, mh);
+
+      const lg = mctx.createLinearGradient(uL0, 0, uL1, 0);
+      lg.addColorStop(0, '#000000');
+      lg.addColorStop(1, 'rgba(0,0,0,0)');
+      mctx.fillStyle = lg;
+      mctx.fillRect(uL0, 0, uL1 - uL0, mh);
+
+      const rg = mctx.createLinearGradient(uR1, 0, uR0, 0);
+      rg.addColorStop(0, '#000000');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      mctx.fillStyle = rg;
+      mctx.fillRect(uR0, 0, uR1 - uR0, mh);
+
+      // 顶部仅最上 2.4%（位于月亮顶缘 v=0.972 之上）柔融夜空，100% 保护完整正圆明月不褪色
+      const topFadeH = mh * 0.024;
+      const tg = mctx.createLinearGradient(0, 0, 0, topFadeH);
+      tg.addColorStop(0, '#000000');
+      tg.addColorStop(1, 'rgba(0,0,0,0)');
+      mctx.fillStyle = tg;
+      mctx.fillRect(0, 0, mw, topFadeH);
+
+      // 底部裁切区外涂黑 + 7% 柔融雾谷（Three.js v=0 对应 Canvas y=mh）
+      const vBotY = (1.0 - BACKDROP_V_MIN) * mh;
+      const vBotFadeTop = (1.0 - (BACKDROP_V_MIN + 0.07)) * mh;
+      mctx.fillStyle = '#000000';
+      mctx.fillRect(0, vBotY, mw, mh - vBotY);
+      const bg = mctx.createLinearGradient(0, vBotY, 0, vBotFadeTop);
+      bg.addColorStop(0, '#000000');
+      bg.addColorStop(1, 'rgba(0,0,0,0)');
+      mctx.fillStyle = bg;
+      mctx.fillRect(0, vBotFadeTop, mw, vBotY - vBotFadeTop);
+
+      const maskTex = new THREE.CanvasTexture(maskCanvas);
+      maskTex.needsUpdate = true;
+      backdrop.material.alphaMap = tracker.tex(maskTex);
+      backdrop.material.transparent = true;
+      backdrop.material.depthWrite = false;
+      backdrop.material.needsUpdate = true;
+    }
+  }
+
   backdropPivot.add(backdrop);
   group.add(backdropPivot);
 
@@ -3683,38 +5934,38 @@ function enhanceFar(THREE, ctx, built) {
   if (cloudTexA) {
     cloudBands.push(buildMistCloudBand({
       zPos: -37.6,
-      yPos: 17.4,
+      yPos: 16.4,
       width: 94,
-      height: 10.0,
+      height: 8.6,
       tex: cloudTexA,
       repeatX: 1.55,
       speed: 0.0048,
-      baseOpacity: 0.26,
+      baseOpacity: 0.18,
     }));
   }
   if (cloudTexB) {
     cloudBands.push(buildMistCloudBand({
       zPos: -33.9,
-      yPos: 8.0,
+      yPos: 4.8,
       width: 88,
-      height: 6.4,
+      height: 4.6,
       tex: cloudTexB,
       repeatX: 1.85,
       speed: 0.0076,
-      baseOpacity: 0.22,
+      baseOpacity: 0.16,
     }));
   }
 
   /* ==========================================================================
-   * 4. 3 层深幽冰蓝 / 暮靛林海松梢寒雾同心弧带（克制通透度，保持远景壮阔清晰）
+   * 4. 3 层深幽冰蓝 / 暮靛林海松梢寒雾同心弧带（克制通透度，柔化 z=-32 林地后沿同时保持远山清晰）
    * ========================================================================== */
   const ridgeConfigs = [
     {
       zPos: -35.6,
-      yPos: 2.8,
+      yPos: 2.6,
       width: 90,
-      height: 11.4,
-      baseOpacity: 0.22,
+      height: 10.2,
+      baseOpacity: 0.18,
       parallaxFactor: 0.24,
       dayHex: 0xa4c8e8,
       duskHex: 0x767ba8,
@@ -3739,10 +5990,10 @@ function enhanceFar(THREE, ctx, built) {
     },
     {
       zPos: -31.8,
-      yPos: 1.8,
+      yPos: 1.7,
       width: 84,
-      height: 9.0,
-      baseOpacity: 0.20,
+      height: 8.2,
+      baseOpacity: 0.16,
       parallaxFactor: 0.16,
       dayHex: 0x82b0d8,
       duskHex: 0x5c6294,
@@ -3769,8 +6020,8 @@ function enhanceFar(THREE, ctx, built) {
       zPos: -28.0,
       yPos: 0.9,
       width: 78,
-      height: 6.6,
-      baseOpacity: 0.18,
+      height: 6.2,
+      baseOpacity: 0.15,
       parallaxFactor: 0.09,
       dayHex: 0x9ac6e4,
       duskHex: 0x676d9a,
@@ -3840,13 +6091,13 @@ function enhanceFar(THREE, ctx, built) {
   let smoothCamX = 0;
   let hasInitCam = false;
 
-  // 预分配复用色值（热循环零 GC）
-  const cDayBackdrop = new THREE.Color(0xeaf5ff);
-  const cDuskBackdrop = new THREE.Color(0xc8bcdb);
-  const cNightBackdrop = new THREE.Color(0x6890c6);
-  const cFogDay = new THREE.Color(0xcce2f6);
-  const cFogDusk = new THREE.Color(0x887ba6);
-  const cFogNight = new THREE.Color(0x284776);
+  // 预分配复用色值（热循环零 GC；降饱和雾灰蓝消除电光蓝天空割裂感）
+  const cDayBackdrop = new THREE.Color(0xe2f0fc);
+  const cDuskBackdrop = new THREE.Color(0xbcb2cf);
+  const cNightBackdrop = new THREE.Color(0x7c97b8);
+  const cFogDay = new THREE.Color(0xc4dcf2);
+  const cFogDusk = new THREE.Color(0x7c7298);
+  const cFogNight = new THREE.Color(0x2a4262);
   const cFlash = new THREE.Color(0xdbeafe);
 
   const cCloudDay = new THREE.Color(0xeaf5ff);
@@ -3880,34 +6131,34 @@ function enhanceFar(THREE, ctx, built) {
       smoothCamX += (targetCamX - smoothCamX) * (1 - Math.exp(-dt * 5.2));
     }
 
-    // 1. 全景弧幕与寒夜月雾色彩联动（克制雾遮挡，确保远景雪松林海与雪峰清晰露头）
-    backdropPivot.position.x = smoothCamX * 0.26;
+    // 1. 全景弧幕远景视差对齐（pivot 0.60 + mesh 0.12 = 0.72 真实远山视差，全机位稳护正圆明月与雪峰）
+    backdropPivot.position.x = BACKDROP_BASE_X + smoothCamX * 0.60;
     if (typeof backdrop.update === 'function') {
       backdrop.update(elapsed, e, smoothCamX);
     }
     if (backdrop.material) {
       tmpColA.copy(cDayBackdrop);
       if (dusk > 0.01) tmpColA.lerp(cDuskBackdrop, dusk * 0.68);
-      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.78);
+      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.84);
 
       tmpColB.copy(cFogDay);
       if (dusk > 0.01) tmpColB.lerp(cFogDusk, dusk * 0.80);
-      if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.85);
+      if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.88);
 
-      const hazeMix = Math.min(0.30, fog * 0.22 + rain * 0.08);
+      const hazeMix = Math.min(0.36, fog * 0.28 + rain * 0.08);
       tmpColA.lerp(tmpColB, hazeMix);
-      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.45);
+      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.42);
 
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      const dayLit = 0.70 + sun * 0.14;
-      const duskLit = 0.62;
-      const nightLit = 0.56;
+      const dayLit = 0.62 + sun * 0.14;
+      const duskLit = 0.50;
+      const nightLit = 0.42;
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
       emit *= (1.0 - fog * 0.10);
-      backdrop.material.emissiveIntensity = emit + lightning * 0.46;
+      backdrop.material.emissiveIntensity = emit + lightning * 0.42;
     }
 
     // 2. 漂移冰雾流云更新
@@ -3998,34 +6249,537 @@ return { "enhanceFar": enhanceFar };
  */
 
 function sampleTerrainY(wx, wz) {
-  const gx = wx;
-  const gz = wz + 6;
-  const riverCx = 2.2 + Math.sin(gz * 0.13) * 0.65;
-  const distRiver = Math.abs(gx - riverCx);
+  const riverCx = 2.2 + Math.sin(wz * 0.13) * 0.65;
+  const distRiver = Math.abs(wx - riverCx);
   let y = 0;
   if (distRiver < 4.5) {
     const t = Math.cos((distRiver / 4.5) * Math.PI * 0.5);
     y -= t * t * 0.74;
   }
-  if (gz < -4.2) {
-    const backH = Math.min(1, (-gz - 4.2) / 20);
-    y += backH * backH * 2.6 + Math.sin(gx * 0.22 + gz * 0.18) * 0.28 * backH;
-  } else if (gz > 4.2) {
-    y += Math.min(0.6, (gz - 4.2) * 0.08) + Math.sin(gx * 0.35) * 0.1;
+  if (wz < -4.2) {
+    const backH = Math.min(1, (-wz - 4.2) / 20);
+    y += backH * backH * 2.6 + Math.sin(wx * 0.22 + wz * 0.18) * 0.28 * backH;
+  } else if (wz > 3.6) {
+    const fgT = Math.min(1, (wz - 3.6) / 10);
+    y += fgT * 0.52 + Math.sin(wx * 0.35 + wz * 0.2) * 0.08 * fgT;
   }
   return y;
 }
 
 function sampleSurfaceY(wx, wz) {
   let y = sampleTerrainY(wx, wz);
-  const onLeftTrail = wx >= -21.95 && wx <= -0.45 && wz >= -1.65 && wz <= 1.95;
-  const onRightTrail = wx >= 5.25 && wx <= 23.75 && wz >= -1.4 && wz <= 2.0;
-  if ((onLeftTrail || onRightTrail) && y < 0.02) y = 0.02;
+  const onLeftTrail = wx >= -22.2 && wx <= -0.5 && wz >= -1.8 && wz <= 2.2;
+  const onRightTrail = wx >= 5.1 && wx <= 23.6 && wz >= -1.6 && wz <= 2.2;
+  if ((onLeftTrail || onRightTrail) && y < 0.011) y = 0.011;
   return y;
 }
 
+function makeSafeCanvas(w, h) {
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+function makeSeededRng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/** 光滑变径棱纹管道几何（零等粗黑橡皮管，支持树干根颈外扩与树根逐级收尖） */
+function buildNearTaperedTube(THREE, tracker, curve, {
+  tubularSegs = 16,
+  radialSegs = 8,
+  rStart = 0.40,
+  rEnd = 0.14,
+  baseFlare = 0.0,
+  fluteAmp = 0.08,
+  fluteFreq = 5,
+  uvRepeatU = 2.0,
+  uvRepeatV = 3.5,
+  capEnd = false,
+} = {}) {
+  const segT = Math.max(4, Math.floor(tubularSegs));
+  const segR = Math.max(5, Math.floor(radialSegs));
+  const frames = curve.computeFrenetFrames(segT, false);
+  const ringVerts = segR + 1;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const safeN = new THREE.Vector3(1, 0, 0);
+  const safeB = new THREE.Vector3(0, 0, 1);
+
+  for (let i = 0; i <= segT; i++) {
+    const t = i / segT;
+    const pt = curve.getPointAt(t);
+    const nRaw = frames.normals[i];
+    const bRaw = frames.binormals[i];
+    const N = (nRaw && Number.isFinite(nRaw.x) && nRaw.lengthSq() > 1e-6) ? nRaw : safeN;
+    const B = (bRaw && Number.isFinite(bRaw.x) && bRaw.lengthSq() > 1e-6) ? bRaw : safeB;
+    const baseR = (rStart + (rEnd - rStart) * t) + baseFlare * Math.pow(Math.max(0, 1 - t * 3.0), 2.0);
+    const safeR = Math.max(0.008, Number.isFinite(baseR) ? baseR : 0.05);
+
+    for (let j = 0; j <= segR; j++) {
+      const u = j / segR;
+      const ang = u * Math.PI * 2;
+      const flute = fluteAmp > 0 ? (1 + fluteAmp * Math.sin(ang * fluteFreq + t * 3.8) * (1 - t * 0.45)) : 1;
+      const r = safeR * flute;
+      const cx = -Math.cos(ang);
+      const sy = Math.sin(ang);
+      positions.push(
+        pt.x + r * (cx * N.x + sy * B.x),
+        pt.y + r * (cx * N.y + sy * B.y),
+        pt.z + r * (cx * N.z + sy * B.z)
+      );
+      uvs.push(u * uvRepeatU, t * uvRepeatV);
+    }
+  }
+
+  for (let i = 0; i < segT; i++) {
+    for (let j = 0; j < segR; j++) {
+      const a = i * ringVerts + j;
+      const b = (i + 1) * ringVerts + j;
+      const c = (i + 1) * ringVerts + (j + 1);
+      const d = i * ringVerts + (j + 1);
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  if (capEnd) {
+    const cIdx = positions.length / 3;
+    const p1 = curve.getPointAt(1);
+    const baseRing = segT * ringVerts;
+    positions.push(p1.x, p1.y, p1.z);
+    uvs.push(0.5, 0.5);
+    for (let j = 0; j < segR; j++) {
+      indices.push(cIdx, baseRing + j, baseRing + j + 1);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return tracker.geo(geo);
+}
+
+/** 柔和边缘羽化的贴地霜雪斑块贴图（替代生硬棉花糖雪球领圈，自然融入冻苔地表） */
+function createFeatheredFrostApronTex(THREE, tracker, seed = 409) {
+  const c = makeSafeCanvas(256, 256);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const rng = makeSeededRng(seed);
+  ctx.clearRect(0, 0, 256, 256);
+
+  // 多重柔和偏心雪雾斑叠合
+  for (let i = 0; i < 18; i++) {
+    const a = rng() * Math.PI * 2;
+    const d = rng() * 44;
+    const cx = 128 + Math.cos(a) * d;
+    const cy = 128 + Math.sin(a) * d;
+    const rad = 42 + rng() * 58;
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+    g.addColorStop(0.0, 'rgba(222, 238, 252, 0.28)');
+    g.addColorStop(0.55, 'rgba(182, 210, 232, 0.13)');
+    g.addColorStop(1.0, 'rgba(160, 194, 220, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 细微雪粒肌理
+  for (let i = 0; i < 220; i++) {
+    const a = rng() * Math.PI * 2;
+    const d = Math.sqrt(rng()) * 102;
+    const fade = Math.max(0, 1 - d / 112);
+    ctx.fillStyle = `rgba(235, 246, 255, ${(fade * (0.08 + rng() * 0.16)).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 1.5 + rng() * 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/** 北境古拱风化粗苍石 PBR 贴图套件（真实石块分缝 + 寒苔浸染 + 风化微裂纹 + 哑光粗石粗糙度，彻底告别光滑灰瓷橡皮泥感） */
+function createWeatheredArchStonePbr(THREE, tracker) {
+  const sz = 512;
+  const c = makeSafeCanvas(sz, sz);
+  const bc = makeSafeCanvas(sz, sz);
+  const rc = makeSafeCanvas(sz, sz);
+  if (!c || !bc || !rc) return null;
+  const ctx = c.getContext('2d');
+  const bctx = bc.getContext('2d');
+  const rctx = rc.getContext('2d');
+  if (!ctx || !bctx || !rctx) return null;
+
+  const rng = makeSeededRng(70913);
+
+  // 1. 深暗砂浆缝底色
+  ctx.fillStyle = '#1f2933';
+  ctx.fillRect(0, 0, sz, sz);
+  bctx.fillStyle = '#242424';
+  bctx.fillRect(0, 0, sz, sz);
+  rctx.fillStyle = '#f2f2f2';
+  rctx.fillRect(0, 0, sz, sz);
+
+  // 2. 6 层交错砌筑的风化北境苍石块（带自然色差、崩边倒角、表面麻点）
+  const rows = 6;
+  const rowH = sz / rows;
+  const drawWrappedRect = (target, x, y, w, h) => {
+    for (let ox = -sz; ox <= sz; ox += sz) {
+      if (x + ox + w < 0 || x + ox > sz) continue;
+      target.fillRect(x + ox, y, w, h);
+    }
+  };
+
+  for (let row = 0; row < rows; row++) {
+    const cols = row % 2 === 0 ? 3 : 4;
+    const baseW = sz / cols;
+    const offset = (row % 2 === 1 ? baseW * 0.48 : baseW * 0.14) + (rng() - 0.5) * 18;
+    const y0 = row * rowH + 3.5;
+    const bh = rowH - 7.0;
+
+    for (let col = 0; col < cols; col++) {
+      const x0 = (col * baseW + offset) % sz;
+      const bw = baseW - 7.5;
+      const tone = Math.round(94 + (rng() - 0.5) * 26);
+      const rCol = Math.max(62, Math.min(144, tone - 6));
+      const gCol = Math.max(74, Math.min(158, tone + 6));
+      const bCol = Math.max(88, Math.min(174, tone + 20));
+
+      ctx.fillStyle = `rgb(${rCol},${gCol},${bCol})`;
+      drawWrappedRect(ctx, x0, y0, bw, bh);
+
+      // 冷月斜照石块顶缘与左侧微倒角银蓝亮唇（强化石拱块石立体层次，防黑成剪影）
+      ctx.fillStyle = 'rgba(196, 218, 240, 0.26)';
+      drawWrappedRect(ctx, x0 + 1, y0, bw - 2, 3.2);
+      ctx.fillStyle = 'rgba(176, 202, 228, 0.16)';
+      drawWrappedRect(ctx, x0, y0 + 3, 2.5, bh - 5);
+
+      // 凹凸贴图石块隆起面 + 柔边倒角
+      const bTone = Math.round(166 + (rng() - 0.5) * 34);
+      bctx.fillStyle = `rgb(${bTone},${bTone},${bTone})`;
+      drawWrappedRect(bctx, x0 + 2, y0 + 2, bw - 4, bh - 4);
+
+      // 石面高粗糙度哑光基调（0.86 ~ 0.96）
+      const rTone = Math.round(220 + rng() * 24);
+      rctx.fillStyle = `rgb(${rTone},${rTone},${rTone})`;
+      drawWrappedRect(rctx, x0, y0, bw, bh);
+
+      // 块石内部矿物麻点与浅霜风化层理
+      for (let k = 0; k < 28; k++) {
+        const sx = (x0 + 4 + rng() * (bw - 8)) % sz;
+        const sy = y0 + 3 + rng() * (bh - 6);
+        const sw = 3 + rng() * 18;
+        const sh = 2 + rng() * 8;
+        const dark = rng() < 0.55;
+        ctx.fillStyle = dark
+          ? `rgba(18, 26, 36, ${(0.08 + rng() * 0.14).toFixed(3)})`
+          : `rgba(166, 188, 208, ${(0.07 + rng() * 0.11).toFixed(3)})`;
+        drawWrappedRect(ctx, sx, sy, sw, sh);
+        bctx.fillStyle = dark ? 'rgba(84,84,84,0.22)' : 'rgba(210,210,210,0.16)';
+        drawWrappedRect(bctx, sx, sy, sw, sh);
+      }
+    }
+  }
+
+  // 3. 沿水平石缝与石角自然浸染深寒苔藓与微霜渍（无缝环绕）
+  for (let i = 0; i < 64; i++) {
+    const mx = rng() * sz;
+    const rowPick = Math.floor(rng() * rows);
+    const my = (rowPick * rowH + (rng() - 0.5) * 18 + sz) % sz;
+    const rad = 10 + rng() * 26;
+    const isMoss = rng() < 0.72;
+    for (let ox = -sz; ox <= sz; ox += sz) {
+      for (let oy = -sz; oy <= sz; oy += sz) {
+        const cx = mx + ox;
+        const cy = my + oy;
+        if (cx + rad < 0 || cx - rad > sz || cy + rad < 0 || cy - rad > sz) continue;
+        const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, rad);
+        if (isMoss) {
+          g.addColorStop(0, 'rgba(34, 68, 56, 0.52)');
+          g.addColorStop(0.55, 'rgba(28, 56, 48, 0.24)');
+          g.addColorStop(1, 'rgba(28, 56, 48, 0)');
+        } else {
+          g.addColorStop(0, 'rgba(176, 198, 218, 0.28)');
+          g.addColorStop(1, 'rgba(176, 198, 218, 0)');
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // 4. 风化微裂纹与纵向雨霜水痕
+  ctx.lineCap = 'round';
+  bctx.lineCap = 'round';
+  for (let i = 0; i < 24; i++) {
+    let px = rng() * sz;
+    let py = rng() * sz;
+    ctx.strokeStyle = 'rgba(16, 22, 30, 0.54)';
+    ctx.lineWidth = 1.2 + rng() * 1.1;
+    bctx.strokeStyle = 'rgba(24, 24, 24, 0.68)';
+    bctx.lineWidth = 2.0;
+    ctx.beginPath();
+    bctx.beginPath();
+    ctx.moveTo(px, py);
+    bctx.moveTo(px, py);
+    for (let s = 0; s < 5; s++) {
+      px += (rng() - 0.5) * 26;
+      py += 8 + rng() * 20;
+      ctx.lineTo(px, py);
+      bctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    bctx.stroke();
+  }
+
+  const map = tracker.tex(new THREE.CanvasTexture(c));
+  const bumpMap = tracker.tex(new THREE.CanvasTexture(bc));
+  const roughnessMap = tracker.tex(new THREE.CanvasTexture(rc));
+  [map, bumpMap, roughnessMap].forEach((t) => {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(0.55, 0.55);
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+  });
+  if ('SRGBColorSpace' in THREE) map.colorSpace = THREE.SRGBColorSpace;
+  return { map, bumpMap, roughnessMap };
+}
+
+/** 有机暗镜融雪冰水洼（纯 2D 各向同性细涟漪反射 + 柔和霜边过渡 + 主角踏水同心涟漪，彻底消灭条形码蓝横纹！） */
+function createIceMeltMirrorPuddle(THREE, tracker, {
+  radiusX = 1.35,
+  radiusZ = 0.68,
+  color = 0x527ea8,
+  opacity = 0.72,
+  seed = 17,
+  y = 0.022,
+} = {}) {
+  const g = new THREE.Group();
+  const rng = makeSeededRng(seed * 613 + 17);
+
+  const p1 = rng() * Math.PI * 2;
+  const p2 = rng() * Math.PI * 2;
+  const p3 = rng() * Math.PI * 2;
+  const contourPts = [];
+  const segs = 36;
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const mod = 1.0
+      + 0.18 * Math.cos(2 * a + p1)
+      + 0.12 * Math.sin(3 * a + p2)
+      + 0.07 * Math.cos(5 * a + p3);
+    contourPts.push(new THREE.Vector2(Math.cos(a) * radiusX * mod, Math.sin(a) * radiusZ * mod));
+  }
+
+  const shape = new THREE.Shape();
+  const lastPt = contourPts[contourPts.length - 1];
+  shape.moveTo((lastPt.x + contourPts[0].x) * 0.5, (lastPt.y + contourPts[0].y) * 0.5);
+  for (let i = 0; i < contourPts.length; i++) {
+    const curr = contourPts[i];
+    const next = contourPts[(i + 1) % contourPts.length];
+    shape.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
+  }
+  shape.closePath();
+
+  const puddleGeo = tracker.geo(new THREE.ShapeGeometry(shape, 16));
+  puddleGeo.computeBoundingBox();
+  const bb = puddleGeo.boundingBox;
+  const spanX = Math.max(0.01, bb.max.x - bb.min.x);
+  const spanY = Math.max(0.01, bb.max.y - bb.min.y);
+  const uvAttr = puddleGeo.attributes.uv;
+  const posAttr = puddleGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    uvAttr.setXY(i, (posAttr.getX(i) - bb.min.x) / spanX, (posAttr.getY(i) - bb.min.y) / spanY);
+  }
+  uvAttr.needsUpdate = true;
+  puddleGeo.rotateX(-Math.PI * 0.5);
+
+  // 底层微湿暗泥渗透边
+  const dampRimMat = tracker.mat(new THREE.MeshBasicMaterial({
+    color: 0x0b1420,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  }));
+  const dampRim = new THREE.Mesh(puddleGeo, dampRimMat);
+  dampRim.scale.set(1.10, 1, 1.10);
+  dampRim.position.y = y - 0.003;
+  g.add(dampRim);
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uOpacity: { value: opacity },
+    uRain: { value: 0 },
+    uNight: { value: 1.0 },
+    uDusk: { value: 0.0 },
+    uSeed: { value: (seed % 97) * 0.37 },
+    uTint: { value: new THREE.Color(color) },
+    uRippleCenter: { value: new THREE.Vector2(0.5, 0.5) },
+    uRippleAge: { value: 9.0 },
+  };
+
+  const puddleMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+    uniforms,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform float uRain;
+      uniform float uNight;
+      uniform float uDusk;
+      uniform float uSeed;
+      uniform vec3 uTint;
+      uniform vec2 uRippleCenter;
+      uniform float uRippleAge;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.5);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+      float fbm2d(vec2 p) {
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        float v = 0.0;
+        float amp = 0.52;
+        for (int i = 0; i < 3; i++) {
+          v += amp * vnoise(p);
+          p = rot * p * 2.12 + vec2(3.7, 1.9);
+          amp *= 0.48;
+        }
+        return v;
+      }
+
+      void main() {
+        vec2 cUv = vUv - vec2(0.5);
+        float radialD = length(cUv * 2.0);
+        // 2D 有机扰动平滑羽化岸边（绝无硬边或蓝条纹）
+        float shoreNoise = fbm2d(vUv * 5.2 + uSeed) * 0.24;
+        float shoreMask = 1.0 - smoothstep(0.64, 0.98, radialD + shoreNoise - 0.10);
+        if (shoreMask <= 0.005) discard;
+
+        vec2 wp = vWorldPos.xz;
+        float t = uTime * 0.45;
+        // 各向同性 2D 缓动水波纹法线扰动（零 1D 水平条形码）
+        float nA = fbm2d(wp * 2.2 + vec2(t * 0.35, -t * 0.28) + uSeed);
+        float nB = fbm2d(wp * 4.1 + vec2(-t * 0.42, t * 0.31) - uSeed * 1.3);
+        float rippleMod = (nA * 0.62 + nB * 0.38) - 0.5;
+
+        // 踏水同心冰涟漪
+        float stepWave = 0.0;
+        if (uRippleAge < 1.35) {
+          float rd = length(vUv - uRippleCenter);
+          float front = uRippleAge * 0.42;
+          float ring = exp(-pow((rd - front) * 24.0, 2.0)) * (1.0 - uRippleAge / 1.35);
+          stepWave = ring * 0.55;
+        }
+
+        // 柔和菲涅尔暗镜反射：深幽墨蓝冰水底 -> 掠射角承接冷月银蓝天光与淡暖灯晕
+        vec3 viewV = normalize(cameraPosition - vWorldPos);
+        float fresnel = 0.16 + 0.84 * pow(1.0 - clamp(viewV.y, 0.0, 1.0), 2.8);
+
+        vec3 deepWater = vec3(0.032, 0.068, 0.115);
+        vec3 moonRefl = mix(vec3(0.32, 0.52, 0.74), uTint, 0.42);
+        vec3 duskRefl = vec3(0.52, 0.44, 0.56);
+        vec3 skyRefl = mix(moonRefl, duskRefl, uDusk * 0.45);
+
+        // 柔和云月暗影倒影团块（2D 模糊块，无横线）
+        float skyPatch = smoothstep(0.28, 0.82, fbm2d(wp * 0.95 + vec2(rippleMod * 0.45, rippleMod * 0.35)));
+        vec3 col = mix(deepWater, skyRefl, clamp(fresnel * (0.42 + skyPatch * 0.48), 0.0, 0.82));
+
+        // 冰缘极细浅霜凝晶（紧贴岸边 0.12 过渡带）
+        float frostEdge = smoothstep(0.54, 0.84, radialD + shoreNoise - 0.08) * shoreMask;
+        col = mix(col, vec3(0.68, 0.82, 0.94), frostEdge * 0.24);
+        col += vec3(0.62, 0.82, 0.96) * stepWave;
+
+        float rainGloss = 1.0 + uRain * 0.22;
+        float alpha = clamp(shoreMask * uOpacity * (0.68 + fresnel * 0.32) * rainGloss, 0.0, 0.86);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  }));
+
+  const puddleMesh = new THREE.Mesh(puddleGeo, puddleMat);
+  puddleMesh.position.y = y;
+  puddleMesh.renderOrder = 2;
+  g.add(puddleMesh);
+
+  let lastElapsed = 0;
+  function triggerRipple(localX = 0, localZ = 0) {
+    uniforms.uRippleCenter.value.set(
+      THREE.MathUtils.clamp(0.5 + localX / Math.max(0.5, radiusX * 2), 0.15, 0.85),
+      THREE.MathUtils.clamp(0.5 + localZ / Math.max(0.5, radiusZ * 2), 0.15, 0.85)
+    );
+    uniforms.uRippleAge.value = 0.0;
+  }
+
+  function update(elapsed = 0, env = null) {
+    const dtStep = Math.max(0, Math.min(0.1, elapsed - lastElapsed));
+    lastElapsed = elapsed;
+    uniforms.uTime.value = elapsed;
+    if (uniforms.uRippleAge.value < 2.0) {
+      uniforms.uRippleAge.value += dtStep;
+    }
+    if (env) {
+      uniforms.uRain.value = typeof env.rainIntensity === 'number' ? env.rainIntensity : 0;
+      uniforms.uNight.value = env.nightFactor ?? 1.0;
+      uniforms.uDusk.value = env.duskFactor ?? 0.0;
+    }
+  }
+
+  g.mesh = puddleMesh;
+  g.material = puddleMat;
+  g.uniforms = uniforms;
+  g.triggerRipple = triggerRipple;
+  g.update = update;
+  return g;
+}
+
 function enhanceNear(THREE, ctx, built) {
-  const { H, worldTex, meta, sceneMeta } = ctx || {};
+  const { H, worldTex, texLib, meta, sceneMeta } = ctx || {};
   if (!THREE || !H) {
     return { group: new THREE.Group(), update() {}, dispose() {} };
   }
@@ -4039,7 +6793,7 @@ function enhanceNear(THREE, ctx, built) {
   };
   const fgEdgeZ = walkBounds.maxZ + 0.65; // 3.45
 
-  // 共用 PBR 贴图引用（绝不传入 tracker.tex，所有权归 worldTex）
+  // 共用 PBR 贴图引用（绝不传入 tracker.tex，所有权归 worldTex/texLib）
   const bumpAshlar = (worldTex && worldTex.bumps && worldTex.bumps.ashlar) || null;
   const roughAshlar = (worldTex && worldTex.roughness && worldTex.roughness.ashlar) || null;
   const bumpCobble = (worldTex && worldTex.bumps && worldTex.bumps.cobble) || null;
@@ -4047,25 +6801,41 @@ function enhanceNear(THREE, ctx, built) {
   const roughBark = (worldTex && worldTex.roughness && worldTex.roughness.walnut) || null;
   const bumpIron = (worldTex && worldTex.bumps && worldTex.bumps.iron) || null;
   const roughIron = (worldTex && worldTex.roughness && worldTex.roughness.iron) || null;
-  const glowDiscTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  const barkLib = (texLib && texLib.darkBark) || null;
 
-  // 核心共用材质
+  // 核心共用材质（树皮绑定真实纹理且采用风化棕灰，告别纯黑橡皮管）
   const barkMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x2a1f18,
-    bumpMap: bumpBark,
-    bumpScale: 0.032,
-    roughnessMap: roughBark,
-    roughness: 0.90,
+    color: barkLib && barkLib.map ? 0x6b5646 : 0x3b2e24,
+    map: (barkLib && barkLib.map) || null,
+    normalMap: (barkLib && barkLib.normalMap) || null,
+    bumpMap: !(barkLib && barkLib.normalMap) ? bumpBark : null,
+    bumpScale: 0.034,
+    roughnessMap: (barkLib && barkLib.roughnessMap) || roughBark,
+    roughness: 0.91,
     metalness: 0.03,
   }));
 
+  const archStonePbr = createWeatheredArchStonePbr(THREE, tracker);
   const weatheredStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x4b5c6e,
-    bumpMap: bumpAshlar,
-    bumpScale: 0.030,
-    roughnessMap: roughAshlar,
-    roughness: 0.84,
-    metalness: 0.06,
+    color: archStonePbr ? 0xc8d8e8 : 0x5c7288,
+    map: archStonePbr ? archStonePbr.map : null,
+    bumpMap: (archStonePbr && archStonePbr.bumpMap) || bumpAshlar,
+    bumpScale: 0.052,
+    roughnessMap: (archStonePbr && archStonePbr.roughnessMap) || roughAshlar,
+    emissive: new THREE.Color(0x1b304b),
+    emissiveIntensity: 0.24,
+    roughness: 0.88,
+    metalness: 0.04,
+  }));
+
+  const weatheredArchTrimMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x6a85a0,
+    bumpMap: bumpIron,
+    bumpScale: 0.024,
+    emissive: new THREE.Color(0x203854),
+    emissiveIntensity: 0.22,
+    roughness: 0.56,
+    metalness: 0.42,
   }));
 
   const mossStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -4076,12 +6846,23 @@ function enhanceNear(THREE, ctx, built) {
     metalness: 0.02,
   }));
 
-  const snowCapMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xeaf4ff,
-    roughness: 0.42,
+  const snowCapMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xe6f2fc,
+    roughness: 0.78,
     metalness: 0.02,
-    clearcoat: 0.46,
-    clearcoatRoughness: 0.36,
+  }));
+
+  const frostApronTex = createFeatheredFrostApronTex(THREE, tracker, 409);
+  const frostApronMat = tracker.mat(new THREE.MeshStandardMaterial({
+    map: frostApronTex,
+    color: 0xdfeefb,
+    transparent: true,
+    opacity: 0.82,
+    roughness: 0.86,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   }));
 
   const forgedIronMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -4111,28 +6892,18 @@ function enhanceNear(THREE, ctx, built) {
   const bannerAnimators = [];
   const puddleEntries = [];
   const dustAnimators = [];
-  const lanternUpdaters = [];
   const maskedOriginals = [];
 
   /* ==========================================================================
-   * 【零】可逆掩隐原场景低模粗糙占位（2 处前景十二面体黑灌 & 5 座石灯硬块芯）
-   *      并在原位替换为高精雪松矮灌与精致暖琥珀锻铁石灯火室，dispose() 100% 还原
+   * 【零】可逆掩隐原场景低模粗糙占位（仅掩隐可能残留的 z>=6 十二面体黑灌，
+   *      不再对新版北欧石雕锻铁引路灯做任何重复叠壳！）
    * ========================================================================== */
-  const stoneLanternCoords = [
-    { x: -14.8, z: -2.6, h: 1.75, col: 0xf59e0b },
-    { x: -8.9, z: -2.8, h: 1.62, col: 0xffc86b },
-    { x: -3.2, z: -2.3, h: 1.68, col: 0xffcf7a },
-    { x: 7.4, z: -2.6, h: 1.72, col: 0x93d5ff },
-    { x: 15.6, z: -2.5, h: 1.78, col: 0x6ee7b7 },
-  ];
-
   if (built && built.group && Array.isArray(built.group.children)) {
     const children = built.group.children;
     for (let i = 0; i < children.length; i++) {
       const obj = children[i];
       if (!obj) continue;
 
-      // (a) 2 处前景低模十二面体黑灌（z >= 6.0）
       if (
         obj.isMesh &&
         !obj.isInstancedMesh &&
@@ -4158,31 +6929,6 @@ function enhanceNear(THREE, ctx, built) {
         rep.position.set(obj.position.x, Math.max(0, fy) - 0.05, obj.position.z);
         group.add(rep);
         foliageAnimators.push(rep);
-        continue;
-      }
-
-      // (b) 5 座石灯笼内部的生硬发光方块芯（BoxGeometry 0.28×0.34×0.28）替换为雕花暖灯微焰室
-      if (obj.isGroup && obj.position && Array.isArray(obj.children) && obj.children.length >= 6) {
-        for (let k = 0; k < stoneLanternCoords.length; k++) {
-          const sl = stoneLanternCoords[k];
-          if (Math.hypot(obj.position.x - sl.x, obj.position.z - sl.z) < 0.25) {
-            for (let c = 0; c < obj.children.length; c++) {
-              const ch = obj.children[c];
-              if (
-                ch &&
-                ch.isMesh &&
-                ch.geometry &&
-                ch.geometry.type === 'BoxGeometry' &&
-                ch.geometry.parameters &&
-                Math.abs(ch.geometry.parameters.width - 0.28) < 0.04
-              ) {
-                maskedOriginals.push({ obj: ch, prevVisible: ch.visible });
-                ch.visible = false;
-              }
-            }
-            break;
-          }
-        }
       }
     }
   }
@@ -4225,12 +6971,12 @@ function enhanceNear(THREE, ctx, built) {
     parent.add(cluster);
   }
 
-  function addForegroundAncientPine({ x, z, dirSign, height = 6.5, reach = 2.65, seedBase = 100 }) {
+  function addForegroundAncientPine({ x, z, dirSign, height = 6.5, reach = 2.45, seedBase = 100 }) {
     const gy = Math.max(0, sampleTerrainY(x, z));
     const rootG = new THREE.Group();
     rootG.position.set(x, gy - 0.12, z);
 
-    // 1. 盘曲苍老古松主干（TubeGeometry 弯干，绝非直圆柱）
+    // 1. P0-7: 变径棱纹盘曲古松主干（根颈自然外扩 + 真实树皮纹理，彻底告别等粗纯黑橡皮管）
     const trunkCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(dirSign * 0.14, height * 0.32, -0.06),
@@ -4238,36 +6984,71 @@ function enhanceNear(THREE, ctx, built) {
       new THREE.Vector3(dirSign * 0.20, height, -0.22),
     ]);
     const trunkMesh = new THREE.Mesh(
-      tracker.geo(new THREE.TubeGeometry(trunkCurve, 18, 0.42, 9, false)),
+      buildNearTaperedTube(THREE, tracker, trunkCurve, {
+        tubularSegs: 18,
+        radialSegs: 9,
+        rStart: 0.42,
+        rEnd: 0.15,
+        baseFlare: 0.18,
+        fluteAmp: 0.10,
+        fluteFreq: 6,
+        uvRepeatU: 2.2,
+        uvRepeatV: 4.5,
+      }),
       barkMat
     );
     rootG.add(trunkMesh);
 
-    // 2. 3 条盘根错节裸露古树根 + 覆雪苔颈（贴地扎根）
-    for (let r = 0; r < 3; r++) {
-      const ang = (dirSign > 0 ? -0.6 : Math.PI - 0.6) + r * 0.82;
-      const rCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(Math.cos(ang) * 0.28, 1.05, Math.sin(ang) * 0.28),
-        new THREE.Vector3(Math.cos(ang + 0.16) * 0.92, 0.40, Math.sin(ang + 0.16) * 0.92),
-        new THREE.Vector3(Math.cos(ang - 0.08) * 1.65, 0.02, Math.sin(ang - 0.08) * 1.65),
-      ]);
+    // 2. 4 条逐级收尖盘曲古树根 + 分叉次级细根（紧扣冻土，零橡胶水管）
+    for (let r = 0; r < 4; r++) {
+      const ang = (dirSign > 0 ? -0.75 : Math.PI - 0.75) + r * 0.68;
+      const p0 = new THREE.Vector3(Math.cos(ang) * 0.26, 0.96, Math.sin(ang) * 0.26);
+      const p1 = new THREE.Vector3(Math.cos(ang + 0.14) * 0.88, 0.36, Math.sin(ang + 0.14) * 0.88);
+      const p2 = new THREE.Vector3(Math.cos(ang - 0.06) * 1.56, -0.04, Math.sin(ang - 0.06) * 1.56);
+      const rCurve = new THREE.CatmullRomCurve3([p0, p1, p2]);
       const rMesh = new THREE.Mesh(
-        tracker.geo(new THREE.TubeGeometry(rCurve, 12, 0.14, 7, false)),
+        buildNearTaperedTube(THREE, tracker, rCurve, {
+          tubularSegs: 12,
+          radialSegs: 7,
+          rStart: 0.165,
+          rEnd: 0.024,
+          fluteAmp: 0.07,
+          fluteFreq: 4,
+          uvRepeatU: 1.4,
+          uvRepeatV: 2.6,
+          capEnd: true,
+        }),
         barkMat
       );
       rootG.add(rMesh);
+
+      // 分叉次级小根须
+      const forkAng = ang + (r % 2 === 0 ? 0.38 : -0.38);
+      const fCurve = new THREE.CatmullRomCurve3([
+        p1.clone(),
+        new THREE.Vector3(p1.x + Math.cos(forkAng) * 0.42, 0.16, p1.z + Math.sin(forkAng) * 0.42),
+        new THREE.Vector3(p1.x + Math.cos(forkAng) * 0.82, -0.06, p1.z + Math.sin(forkAng) * 0.82),
+      ]);
+      rootG.add(new THREE.Mesh(
+        buildNearTaperedTube(THREE, tracker, fCurve, {
+          tubularSegs: 8,
+          radialSegs: 6,
+          rStart: 0.078,
+          rEnd: 0.015,
+          capEnd: true,
+        }),
+        barkMat
+      ));
     }
 
-    // 树基苔藓与积雪垫
-    const snowCollar = new THREE.Mesh(
-      tracker.geo(new THREE.SphereGeometry(0.74, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.5)),
-      snowCapMat
-    );
-    snowCollar.scale.set(1.35, 0.34, 1.15);
-    snowCollar.position.set(dirSign * 0.25, 0.02, -0.18);
-    rootG.add(snowCollar);
+    // P1-1: 柔边羽化贴地霜雪斑裙（取代生硬白球领圈，自然融入树根冻苔）
+    const frostApronGeo = tracker.geo(new THREE.PlaneGeometry(2.65, 2.35));
+    frostApronGeo.rotateX(-Math.PI * 0.5);
+    const frostApron = new THREE.Mesh(frostApronGeo, frostApronMat);
+    frostApron.position.set(dirSign * 0.24, 0.14, -0.14);
+    rootG.add(frostApron);
 
-    // 3. 斜探入镜的覆雪松枝枢轴（含松针冠、覆雪脊、垂挂苔丝与晶莹冰凌簇）
+    // 3. 斜探入镜的覆雪松枝枢轴（变径弯枝 + 贴枝渐变雪脊 + 多层松针冠 + 晶莹冰凌）
     const boughPivot = new THREE.Group();
     boughPivot.position.set(dirSign * 0.16, height * 0.78, -0.18);
 
@@ -4278,19 +7059,31 @@ function enhanceNear(THREE, ctx, built) {
       new THREE.Vector3(dirSign * reach, -0.36, -0.34),
     ]);
     boughPivot.add(new THREE.Mesh(
-      tracker.geo(new THREE.TubeGeometry(mainBranchCurve, 14, 0.10, 7, false)),
+      buildNearTaperedTube(THREE, tracker, mainBranchCurve, {
+        tubularSegs: 14,
+        radialSegs: 7,
+        rStart: 0.11,
+        rEnd: 0.028,
+        capEnd: true,
+      }),
       barkMat
     ));
 
-    // 枝脊厚积雪带
+    // 贴合枝脊的渐细积雪带
     const snowBranchCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(dirSign * 0.12, 0.38, 0.08),
-      new THREE.Vector3(dirSign * reach * 0.42, 0.22, -0.06),
-      new THREE.Vector3(dirSign * reach * 0.78, -0.08, -0.22),
-      new THREE.Vector3(dirSign * reach * 0.96, -0.25, -0.32),
+      new THREE.Vector3(dirSign * 0.12, 0.36, 0.08),
+      new THREE.Vector3(dirSign * reach * 0.42, 0.20, -0.06),
+      new THREE.Vector3(dirSign * reach * 0.78, -0.10, -0.22),
+      new THREE.Vector3(dirSign * reach * 0.96, -0.28, -0.32),
     ]);
     boughPivot.add(new THREE.Mesh(
-      tracker.geo(new THREE.TubeGeometry(snowBranchCurve, 12, 0.072, 6, false)),
+      buildNearTaperedTube(THREE, tracker, snowBranchCurve, {
+        tubularSegs: 12,
+        radialSegs: 6,
+        rStart: 0.068,
+        rEnd: 0.016,
+        capEnd: true,
+      }),
       snowCapMat
     ));
 
@@ -4342,7 +7135,7 @@ function enhanceNear(THREE, ctx, built) {
     boughPivot.add(frostMossVine);
     foliageAnimators.push(frostMossVine);
 
-    // 枝腹垂挂晶莹棱柱冰凌簇（7–8 根长短错落，在画框上角形成移轴虚化晶芒）
+    // 枝腹垂挂晶莹棱柱冰凌簇
     addHangingIcicleCluster(
       boughPivot,
       dirSign * reach * 0.24,
@@ -4366,26 +7159,24 @@ function enhanceNear(THREE, ctx, built) {
     group.add(sh);
   }
 
-  // 主镜左右极缘前景框景古松（|x| >= 6.6, z = 5.5：hero/near/props/far 中央视锥 100% 通透）
-  addForegroundAncientPine({ x: -6.65, z: fgEdgeZ + 2.05, dirSign: 1, height: 6.55, reach: 2.45, seedBase: 110 });
-  addForegroundAncientPine({ x: 6.85, z: fgEdgeZ + 2.05, dirSign: -1, height: 6.55, reach: 2.45, seedBase: 210 });
+  // P0-7: 重新校准前景框景古松（彻底移除切片右边缘并挡住 guideLanternSpecs[0] 的 x=-6.65 粗黑树干！
+  //       仅在世界极左/极右翼外缘 x = -20.6 / +21.4 优雅框景，出生点 x=-12.6 与中央林桥视域 100% 畅通）
+  addForegroundAncientPine({ x: -20.6, z: fgEdgeZ + 2.05, dirSign: 1, height: 6.45, reach: 2.35, seedBase: 310 });
+  addForegroundAncientPine({ x: 21.4, z: fgEdgeZ + 2.05, dirSign: -1, height: 6.45, reach: 2.35, seedBase: 410 });
 
-  // 东西两端漫游框景古松（x = ±19.4，主角于西林出发或东赴萤尾羊林隙时延续电影级画框）
-  addForegroundAncientPine({ x: -19.4, z: fgEdgeZ + 1.75, dirSign: 1, height: 6.25, reach: 2.30, seedBase: 310 });
-  addForegroundAncientPine({ x: 19.4, z: fgEdgeZ + 1.75, dirSign: -1, height: 6.25, reach: 2.30, seedBase: 410 });
-
-  // 前景底角低矮覆雪雪松矮灌（高度 < 0.92m，柔化画面底角）
+  // 外缘底角低矮覆雪雪松矮灌（严避主径与引导灯视野；frostBloom 降饱和为冷雪灰蓝）
   [
-    { x: -5.65, z: fgEdgeZ + 1.25, style: 'snowPine', seed: 511 },
-    { x: 5.85, z: fgEdgeZ + 1.25, style: 'frostBloom', seed: 512 },
+    { x: -17.4, z: fgEdgeZ + 1.15, style: 'snowPine', color: 0x9ab6cc, seed: 511 },
+    { x: 17.6, z: fgEdgeZ + 1.15, style: 'frostBloom', color: 0x9ab6cc, seed: 512 },
   ].forEach((fb) => {
     const gy = Math.max(0, sampleTerrainY(fb.x, fb.z));
     const bush = H.createLayeredFoliageCluster(tracker, {
       variant: 'bush',
       style: fb.style,
-      width: 1.52,
-      height: 0.90,
-      depth: 1.15,
+      color: fb.color,
+      width: 1.48,
+      height: 0.84,
+      depth: 1.10,
       layers: 6,
       swayAmp: 0.04,
       seed: fb.seed,
@@ -4400,7 +7191,7 @@ function enhanceNear(THREE, ctx, built) {
    * 【二】R3 中景林桥、古碑、石灯解积木化 + 澄岚公会警示巡林布条
    * ========================================================================== */
 
-  // 1. 寒霜爪痕碑后方风化符文苍石界拱 + 古根溪桥东西桥头古石界门（H.createExtrudedGothicArch）
+  // 1. 寒霜爪痕碑后方风化粗石苍拱 + 古根溪桥东西桥头古石界门（统一覆盖为石块分缝苔藓风化粗石 PBR，告别灰瓷橡皮泥感！）
   function addWeatheredForestArch({ x, z, ry, width, height, frameWidth, depth, accentColor, withPlinthDeep = true }) {
     const gy = Math.max(0, sampleSurfaceY(x, z));
     const ag = new THREE.Group();
@@ -4420,16 +7211,18 @@ function enhanceNear(THREE, ctx, built) {
       pillarBases: true,
       withShadow: false,
     });
+    // 将默认光滑大理石/瓷面材质全部替换为带石块分缝、苔藓浸染与风化裂纹的粗石 PBR 材质！
+    arch.traverse((obj) => {
+      if (!obj || !obj.isMesh) return;
+      if (obj.material === arch.stoneMat) {
+        obj.material = weatheredStoneMat;
+      } else {
+        obj.material = weatheredArchTrimMat;
+      }
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    });
     ag.add(arch);
-
-    // 拱顶覆霜积雪帽与苔藓残块（打破新砌石拱感，融入古老雪松林）
-    const capSnow = new THREE.Mesh(
-      tracker.geo(new THREE.SphereGeometry(0.46, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5)),
-      snowCapMat
-    );
-    capSnow.scale.set(1.55, 0.34, 0.85);
-    capSnow.position.set(0, height - 0.05, 0);
-    ag.add(capSnow);
 
     // 双侧夯实地基石墩（向下延伸至 -0.34，适应坡地起伏杜绝任何悬空）
     const halfSpan = width * 0.5 + frameWidth * 0.5;
@@ -4444,10 +7237,10 @@ function enhanceNear(THREE, ctx, built) {
         ag.add(subPlinth);
       }
       const mossLump = new THREE.Mesh(
-        tracker.geo(new THREE.DodecahedronGeometry(0.26, 1)),
+        tracker.geo(new THREE.DodecahedronGeometry(0.24, 1)),
         mossStoneMat
       );
-      mossLump.scale.set(1.2, 0.52, 1.1);
+      mossLump.scale.set(1.15, 0.48, 1.05);
       mossLump.position.set(side * (halfSpan + 0.24), 0.08, 0.14);
       ag.add(mossLump);
     }
@@ -4455,111 +7248,55 @@ function enhanceNear(THREE, ctx, built) {
     group.add(ag);
   }
 
-  // (a) 寒霜爪痕碑护卫苍石古拱（紧邻碑背 -6.8, -4.62）
+  // (a) 寒霜爪痕碑护卫苍石古拱（height 升至 5.56、width 2.98，与碑顶 <= 4.56m 保持 0.60m 清晰呼吸净空！）
   addWeatheredForestArch({
     x: -6.8, z: -4.62, ry: 0,
-    width: 2.86, height: 5.10, frameWidth: 0.34, depth: 0.44,
-    accentColor: 0x7dd3fc,
+    width: 2.98, height: 5.56, frameWidth: 0.34, depth: 0.44,
+    accentColor: 0x5c7c96,
   });
-  // (b) 古根溪桥西桥头风化苍石界门（沿 X 方向跨桥口，绝不遮挡正面视线）
+  // (b) 古根溪桥西桥头风化苍石界门（微东移至 x=-1.55 紧贴桥口并彻底退出 hero 右屏边裁切线！）
   addWeatheredForestArch({
-    x: -2.25, z: 0.15, ry: Math.PI * 0.5,
+    x: -1.55, z: 0.15, ry: Math.PI * 0.5,
     width: 3.45, height: 4.38, frameWidth: 0.28, depth: 0.38,
-    accentColor: 0x93c5fd,
+    accentColor: 0x5c7c96,
   });
   // (c) 古根溪桥东桥头风化苍石界门
   addWeatheredForestArch({
     x: 6.55, z: 0.15, ry: Math.PI * 0.5,
     width: 3.45, height: 4.38, frameWidth: 0.28, depth: 0.38,
-    accentColor: 0x93c5fd,
+    accentColor: 0x5c7c96,
   });
 
-  // 2. 5 座古旧石灯笼精致化（八角粗石底座环 + 锻铁灯窗格 + 柔和暖琥珀/冰青微焰，零新增 PointLight）
-  const collarGeo = tracker.geo(new THREE.LatheGeometry([
-    new THREE.Vector2(0.002, 0.0),
-    new THREE.Vector2(0.46, 0.0),
-    new THREE.Vector2(0.42, 0.10),
-    new THREE.Vector2(0.35, 0.18),
-    new THREE.Vector2(0.32, 0.24),
-  ], 8));
-  const chamberGlassGeo = tracker.geo(new THREE.CylinderGeometry(0.145, 0.125, 0.30, 6));
-  const mullionGeo = tracker.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.33, 5));
-  const flameGeo = tracker.geo(new THREE.LatheGeometry([
-    new THREE.Vector2(0.002, 0),
-    new THREE.Vector2(0.032, 0.04),
-    new THREE.Vector2(0.024, 0.095),
-    new THREE.Vector2(0.009, 0.145),
-    new THREE.Vector2(0.002, 0.175),
-  ], 8));
+  // 2. P1-4: 澄岚公会警示巡林布条与猎人警戒旗（经外挑锻铁支架洁净悬垂，零石拱/枝叶穿插）
+  const bracketPlateGeo = tracker.geo(new THREE.BoxGeometry(0.06, 0.26, 0.14));
+  const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.56, 0.045, 0.045));
+  const bracketStrutGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.46, 6));
 
-  for (let i = 0; i < stoneLanternCoords.length; i++) {
-    const sl = stoneLanternCoords[i];
-    const gy = Math.max(0, sampleTerrainY(sl.x, sl.z));
-    const lg = new THREE.Group();
-    lg.position.set(sl.x, gy, sl.z);
-
-    // 粗石八角雕花柱础 + 青苔包边
-    const collar = new THREE.Mesh(collarGeo, weatheredStoneMat);
-    collar.rotation.y = Math.PI / 8;
-    lg.add(collar);
-
-    // 精致六角霜璃灯室 + 锻铁竖楞 + 柔和呼吸暖焰
-    const chY = sl.h * 0.82;
-    const glassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-      color: 0xfff6e0,
-      emissive: new THREE.Color(sl.col),
-      emissiveIntensity: 1.55,
-      roughness: 0.16,
-      clearcoat: 0.85,
-      transparent: true,
-      opacity: 0.78,
-    }));
-    const glass = new THREE.Mesh(chamberGlassGeo, glassMat);
-    glass.position.y = chY;
-    lg.add(glass);
-
-    for (let m = 0; m < 6; m++) {
-      const a = (m / 6) * Math.PI * 2;
-      const mul = new THREE.Mesh(mullionGeo, forgedIronMat);
-      mul.position.set(Math.cos(a) * 0.148, chY, Math.sin(a) * 0.148);
-      lg.add(mul);
-    }
-
-    const flameMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xfff2c6 }));
-    const flame = new THREE.Mesh(flameGeo, flameMat);
-    flame.position.y = chY - 0.07;
-    lg.add(flame);
-
-    // 柔和地面微光池（零额外 PointLight）
-    const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
-      map: glowDiscTex,
-      color: sl.col,
-      transparent: true,
-      opacity: 0.24,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }));
-    const poolGeo = tracker.geo(new THREE.CircleGeometry(1.18, 20));
-    poolGeo.rotateX(-Math.PI * 0.5);
-    const pool = new THREE.Mesh(poolGeo, poolMat);
-    pool.position.y = 0.018;
-    lg.add(pool);
-
-    group.add(lg);
-    lanternUpdaters.push({ glassMat, flame, poolMat, phase: i * 1.37 });
-  }
-
-  // 3. 澄岚公会警示巡林布条与褪色绳旗（H.createDrapedFabricBanner）
   const bannerSpecs = [
-    // 爪痕古碑拱架两侧：深靛冻银猎人警戒旗
-    { x: -8.38, y: 3.72, z: -4.38, ry: 0.06, w: 0.56, h: 1.76, p: '#1e3f6e', a: '#93c5fd', emblem: 'crystal', fringe: false },
-    { x: -5.22, y: 3.72, z: -4.38, ry: -0.06, w: 0.56, h: 1.76, p: '#1e3f6e', a: '#93c5fd', emblem: 'crystal', fringe: false },
-    // 古根溪桥西/东石界门外柱：风化赤褐澄岚公会高危警示布条
-    { x: -2.25, y: 3.25, z: -1.66, ry: 0.28, w: 0.48, h: 1.52, p: '#7f2432', a: '#d9b56c', emblem: 'crest', fringe: true },
-    { x: 6.55, y: 3.25, z: -1.66, ry: -0.28, w: 0.48, h: 1.52, p: '#7f2432', a: '#d9b56c', emblem: 'crest', fringe: true },
+    // 爪痕古碑拱柱外侧锻铁挑臂（width=2.98, frame=0.34 -> 拱柱外缘在 -8.63 / -4.97，挑臂净出 0.45m 零穿模）
+    { x: -9.08, y: 3.74, z: -4.32, ry: 0.08, anchorDir: 1, w: 0.54, h: 1.72, p: '#1e3f6e', a: '#93c5fd', emblem: 'crystal', fringe: false },
+    { x: -4.52, y: 3.74, z: -4.32, ry: -0.08, anchorDir: -1, w: 0.54, h: 1.72, p: '#1e3f6e', a: '#93c5fd', emblem: 'crystal', fringe: false },
+    // 古根溪桥西/东石界门外柱外侧锻铁挑臂（西侧同步东移至 x=-1.98，100% 脱离 hero 右屏边腰斩！）
+    { x: -1.98, y: 3.28, z: -2.02, ry: 0.24, anchorDir: 1, w: 0.46, h: 1.48, p: '#8c2838', a: '#e6c276', emblem: 'crest', fringe: true },
+    { x: 7.02, y: 3.28, z: -2.02, ry: -0.24, anchorDir: -1, w: 0.46, h: 1.48, p: '#8c2838', a: '#e6c276', emblem: 'crest', fringe: true },
   ];
   for (let i = 0; i < bannerSpecs.length; i++) {
     const bs = bannerSpecs[i];
+    const holder = new THREE.Group();
+    holder.position.set(bs.x, bs.y, bs.z);
+    holder.rotation.y = bs.ry;
+
+    // 锻铁悬挑支架（墙板 + 横挑铁杆 + 斜撑）
+    const ad = bs.anchorDir;
+    const plate = new THREE.Mesh(bracketPlateGeo, forgedIronMat);
+    plate.position.set(ad * 0.44, -0.04, -0.04);
+    const arm = new THREE.Mesh(bracketArmGeo, forgedIronMat);
+    arm.position.set(ad * 0.20, 0.04, -0.02);
+    const strut = new THREE.Mesh(bracketStrutGeo, forgedIronMat);
+    strut.position.set(ad * 0.26, -0.10, -0.02);
+    strut.rotation.z = ad * -0.82;
+    holder.add(plate, arm, strut);
+
     const b = H.createDrapedFabricBanner(tracker, {
       style: 'banner',
       width: bs.w,
@@ -4572,18 +7309,17 @@ function enhanceNear(THREE, ctx, built) {
       withRod: true,
       anchor: 'top',
     });
-    b.position.set(bs.x, bs.y, bs.z);
-    b.rotation.y = bs.ry;
-    group.add(b);
+    holder.add(b);
+    group.add(holder);
     bannerAnimators.push({ banner: b, phase: i * 1.12 });
   }
 
-  // 2 处风折古松树桠独立巡林警示木杆 + 褪色猎人绳旗（西林道口 & 东林道口）
+  // 2 处风折古松树桠独立巡林警示木杆 + 褪色猎人绳旗（避让路灯与侦察石冢）
   const snagPoleGeo = tracker.geo(new THREE.CylinderGeometry(0.042, 0.065, 3.05, 7));
   const snagArmGeo = tracker.geo(new THREE.CylinderGeometry(0.025, 0.032, 0.72, 6));
   [
-    { x: -12.85, z: -3.05, ry: 0.14, p: '#8c2d38', a: '#e2be68', emblem: 'crest' },
-    { x: 12.65, z: -3.02, ry: -0.16, p: '#1f4e5f', a: '#a7f3d0', emblem: 'crystal' },
+    { x: -15.05, z: -3.35, ry: 0.14, p: '#8c2d38', a: '#e2be68', emblem: 'crest' },
+    { x: 13.25, z: -3.15, ry: -0.16, p: '#1f4e5f', a: '#a7f3d0', emblem: 'crystal' },
   ].forEach((sp, idx) => {
     const gy = Math.max(0, sampleTerrainY(sp.x, sp.z));
     const pg = new THREE.Group();
@@ -4618,27 +7354,24 @@ function enhanceNear(THREE, ctx, built) {
   });
 
   /* ==========================================================================
-   * 【三】R4 冻林 4 处有机融雪冰水倒影洼（H.createWetPuddleMirror）
-   *       严格避开 4 处出口、全部交互点与溪谷深槽；精确贴合林道平洼，带主角踏水冰涟漪
+   * 【三】R4 P0-5: 冻林 4 处有机暗镜融雪冰水洼（纯 2D 平滑涟漪反射，彻底消灭条形码蓝横纹）
    * ========================================================================== */
   const puddleConfigs = [
-    { x: -4.45, z: -0.35, rx: 1.44, rz: 0.74, col: 0x6baae0, baseOp: 0.74, seed: 17 },
-    { x: -12.60, z: -1.96, rx: 1.24, rz: 0.58, col: 0x629ed4, baseOp: 0.70, seed: 29 },
-    { x: 8.65, z: -1.94, rx: 1.34, rz: 0.62, col: 0x6eaee4, baseOp: 0.72, seed: 43 },
-    { x: 13.45, z: -0.35, rx: 1.42, rz: 0.74, col: 0x68c4b8, baseOp: 0.72, seed: 61 },
+    { x: -4.45, z: -0.35, rx: 1.44, rz: 0.74, col: 0x5284b4, baseOp: 0.72, seed: 17 },
+    { x: -12.15, z: -1.78, rx: 1.24, rz: 0.58, col: 0x4b7ba8, baseOp: 0.68, seed: 29 },
+    { x: 8.65, z: -1.94, rx: 1.34, rz: 0.62, col: 0x5488b8, baseOp: 0.70, seed: 43 },
+    { x: 13.45, z: -0.35, rx: 1.42, rz: 0.74, col: 0x4e9694, baseOp: 0.70, seed: 61 },
   ];
 
   for (let i = 0; i < puddleConfigs.length; i++) {
     const pc = puddleConfigs[i];
     const py = sampleSurfaceY(pc.x, pc.z);
-    const puddle = H.createWetPuddleMirror(tracker, {
+    const puddle = createIceMeltMirrorPuddle(THREE, tracker, {
       radiusX: pc.rx,
       radiusZ: pc.rz,
       color: pc.col,
       opacity: pc.baseOp,
       seed: pc.seed,
-      ripples: true,
-      alwaysRipple: false,
       y: 0.022,
     });
     puddle.position.set(pc.x, py, pc.z);
@@ -4655,7 +7388,7 @@ function enhanceNear(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 【四】R4 既有全部核心地标接触阴影扎根（古松、溪桥墩、石灯、爪痕碑、石墩、路标）
+   * 【四】R4 既有全部核心地标接触阴影扎根（同步校准后的古松、北欧路灯、侦察石冢、路标坐标）
    * ========================================================================== */
   function addGroundedShadow(x, z, w, d, opacity = 0.44, shape = 'oval') {
     const gy = Math.max(-0.08, sampleSurfaceY(x, z));
@@ -4671,30 +7404,32 @@ function enhanceNear(THREE, ctx, built) {
     group.add(sh);
   }
 
-  // 4 棵盘根古松巨树
-  [[-9.4, -4.8], [-2.4, -4.4], [11.4, -4.5], [-16.8, -4.8]].forEach(([tx, tz]) => {
+  // 4 棵盘根古松巨树（与 northforest.js ancientSpecs 严格对齐）
+  [[-10.2, -6.5], [-1.9, -5.65], [11.4, -5.35], [-17.2, -5.55]].forEach(([tx, tz]) => {
     addGroundedShadow(tx, tz, 4.9, 4.3, 0.46, 'oval');
   });
-  // 中景临道雪松
-  [[-14.2, -5.8], [-3.1, -6.4], [8.8, -7.2], [13.8, -6.6], [16.2, -4.4], [22.4, -5.2]].forEach(([tx, tz]) => {
+  // 中景临道雪松（与 V 形豁口调整后坐标严格对齐）
+  [[-17.2, -7.8], [9.2, -7.6], [14.2, -6.6], [17.2, -5.0], [22.6, -5.4]].forEach(([tx, tz]) => {
     addGroundedShadow(tx, tz, 3.2, 2.8, 0.40, 'oval');
   });
   // 寒霜爪痕界碑 & 护卫拱柱
   addGroundedShadow(-6.8, -4.2, 3.4, 2.2, 0.50, 'rect');
-  addGroundedShadow(-6.8, -4.62, 3.9, 1.4, 0.42, 'rect');
-  // 5 座古旧石灯笼
-  stoneLanternCoords.forEach((sl) => addGroundedShadow(sl.x, sl.z, 1.52, 1.52, 0.44, 'oval'));
-  // 侦察石墩、公会挂灯、发光寒雾草与既有溪岸倒木
-  addGroundedShadow(-10.8, -2.35, 2.15, 2.15, 0.46, 'oval');
+  addGroundedShadow(-6.8, -4.62, 4.0, 1.4, 0.42, 'rect');
+  // 5 座北欧哥特石雕锻铁引路灯（与 northforest.js lanternSpecs 严格对齐）
+  [[-13.8, -2.25], [-8.35, -1.95], [-3.35, -1.95], [7.4, -2.35], [15.6, -2.35]].forEach(([lx, lz]) => {
+    addGroundedShadow(lx, lz, 1.42, 1.42, 0.44, 'oval');
+  });
+  // 侦察石冢辅助外晕、公会挂灯、发光寒雾草（同步微东移后坐标）
+  addGroundedShadow(-10.8, -2.35, 2.35, 2.15, 0.22, 'oval');
   addGroundedShadow(-16.6, -3.1, 1.35, 1.35, 0.42, 'oval');
-  addGroundedShadow(-1.6, -2.9, 1.65, 1.45, 0.36, 'oval');
-  // 溪桥东西苍石界门双柱
-  [[-2.25, -1.72], [-2.25, 2.02], [6.55, -1.72], [6.55, 2.02]].forEach(([px, pz]) => {
+  addGroundedShadow(-0.65, -2.9, 1.65, 1.45, 0.36, 'oval');
+  // 溪桥东西苍石界门双柱（西桥头同步东移至 x=-1.55）
+  [[-1.55, -1.72], [-1.55, 2.02], [6.55, -1.72], [6.55, 2.02]].forEach(([px, pz]) => {
     addGroundedShadow(px, pz, 1.35, 1.35, 0.44, 'rect');
   });
-  // 4 处林道出口路标桩
-  [[-20.0, 2.1], [-20.0, -0.45], [-18.6, -2.95], [17.9, -2.55]].forEach(([sx, sz]) => {
-    addGroundedShadow(sx, sz, 1.25, 1.25, 0.38, 'oval');
+  // 2 座整合后的雕塑感木箭指路牌
+  [[-18.8, -0.35], [17.9, -2.55]].forEach(([sx, sz]) => {
+    addGroundedShadow(sx, sz, 1.35, 1.35, 0.40, 'oval');
   });
 
   /* ==========================================================================
@@ -4764,21 +7499,7 @@ function enhanceNear(THREE, ctx, built) {
       ba.banner.sway(elapsed + ba.phase, bannerStr);
     }
 
-    // 4. 5 座精修石灯笼柔和微焰呼吸与暖光池
-    const lampLv = 0.36 + dusk * 0.65 + night * 1.0 + fog * 0.32;
-    for (let i = 0; i < lanternUpdaters.length; i++) {
-      const lu = lanternUpdaters[i];
-      const breath = 0.90 + 0.07 * Math.sin(elapsed * 5.2 + lu.phase) + 0.03 * Math.sin(elapsed * 11.4);
-      lu.glassMat.emissiveIntensity = lampLv * 1.55 * breath;
-      lu.flame.scale.set(
-        0.92 + 0.08 * Math.cos(elapsed * 6.8 + lu.phase),
-        (0.88 + 0.18 * Math.sin(elapsed * 8.2 + lu.phase)) * Math.max(0.6, lampLv * 0.7),
-        0.92 + 0.08 * Math.sin(elapsed * 6.2 + lu.phase)
-      );
-      lu.poolMat.opacity = Math.min(0.46, 0.14 + lampLv * 0.14 * breath);
-    }
-
-    // 5. 4 处融雪冰水倒影洼：联动雨雾与主角踏水冰涟漪
+    // 4. 4 处有机暗镜融雪冰水洼：联动雨雾与主角踏水同心冰涟漪
     const px = typeof safeEnv.playerX === 'number' ? safeEnv.playerX : null;
     const pz = typeof safeEnv.playerZ === 'number' ? safeEnv.playerZ : null;
     const playerMoved = px !== null && pz !== null && prevPlayerX !== null
@@ -4789,8 +7510,8 @@ function enhanceNear(THREE, ctx, built) {
     for (let i = 0; i < puddleEntries.length; i++) {
       const pe = puddleEntries[i];
       pe.puddle.update(elapsed, safeEnv);
-      if (pe.puddle.material) {
-        pe.puddle.material.opacity = Math.min(0.90, pe.baseOp * (0.72 + rain * 0.36 + fog * 0.10));
+      if (pe.puddle.uniforms && pe.puddle.uniforms.uOpacity) {
+        pe.puddle.uniforms.uOpacity.value = Math.min(0.86, pe.baseOp * (0.76 + rain * 0.28 + fog * 0.08));
       }
       if (playerMoved && (elapsed - pe.lastStepRipple) > 0.42) {
         const lx = px - pe.x;
@@ -4802,7 +7523,7 @@ function enhanceNear(THREE, ctx, built) {
       }
     }
 
-    // 6. 穿林月色寒雾双色浮尘
+    // 5. 穿林月色寒雾双色浮尘
     for (let i = 0; i < dustAnimators.length; i++) {
       dustAnimators[i].update(dt, elapsed, safeEnv);
     }
@@ -4820,7 +7541,6 @@ function enhanceNear(THREE, ctx, built) {
     bannerAnimators.length = 0;
     puddleEntries.length = 0;
     dustAnimators.length = 0;
-    lanternUpdaters.length = 0;
     if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }
@@ -4866,29 +7586,28 @@ function makeSeededRng(seed) {
 }
 
 function sampleTerrainY(wx, wz) {
-  const gx = wx;
-  const gz = wz + 6;
-  const riverCx = 2.2 + Math.sin(gz * 0.13) * 0.65;
-  const distRiver = Math.abs(gx - riverCx);
+  const riverCx = 2.2 + Math.sin(wz * 0.13) * 0.65;
+  const distRiver = Math.abs(wx - riverCx);
   let y = 0;
   if (distRiver < 4.5) {
     const t = Math.cos((distRiver / 4.5) * Math.PI * 0.5);
     y -= t * t * 0.74;
   }
-  if (gz < -4.2) {
-    const backH = Math.min(1, (-gz - 4.2) / 20);
-    y += backH * backH * 2.6 + Math.sin(gx * 0.22 + gz * 0.18) * 0.28 * backH;
-  } else if (gz > 4.2) {
-    y += Math.min(0.6, (gz - 4.2) * 0.08) + Math.sin(gx * 0.35) * 0.1;
+  if (wz < -4.2) {
+    const backH = Math.min(1, (-wz - 4.2) / 20);
+    y += backH * backH * 2.6 + Math.sin(wx * 0.22 + wz * 0.18) * 0.28 * backH;
+  } else if (wz > 3.6) {
+    const fgT = Math.min(1, (wz - 3.6) / 10);
+    y += fgT * 0.52 + Math.sin(wx * 0.35 + wz * 0.2) * 0.08 * fgT;
   }
   return y;
 }
 
 function sampleSurfaceY(wx, wz) {
   let y = sampleTerrainY(wx, wz);
-  const onLeftTrail = wx >= -21.95 && wx <= -0.45 && wz >= -1.65 && wz <= 1.95;
-  const onRightTrail = wx >= 5.25 && wx <= 23.75 && wz >= -1.4 && wz <= 2.0;
-  if ((onLeftTrail || onRightTrail) && y < 0.02) y = 0.02;
+  const onLeftTrail = wx >= -22.2 && wx <= -0.5 && wz >= -1.8 && wz <= 2.2;
+  const onRightTrail = wx >= 5.1 && wx <= 23.6 && wz >= -1.6 && wz <= 2.2;
+  if ((onLeftTrail || onRightTrail) && y < 0.011) y = 0.011;
   return y;
 }
 
@@ -5131,6 +7850,168 @@ function createGuildWarningSignTex(THREE, tracker) {
   return tracker.tex(tex);
 }
 
+/** 细腻手绘发光魔光菌伞盖贴图（深午夜靛蓝菌顶 -> 幽紫中坡 -> 柔和微光冰青斑点薄边，彻底告别塑料图钉！） */
+function createArcaneMushroomCapTex(THREE, tracker) {
+  const w = 256;
+  const h = 256;
+  const c = makeSafeCanvas(w, h);
+  const ec = makeSafeCanvas(w, h);
+  if (!c || !ec) return { map: null, emissiveMap: null };
+  const ctx = c.getContext('2d');
+  const ectx = ec.getContext('2d');
+  if (!ctx || !ectx) return { map: null, emissiveMap: null };
+  const rng = makeSeededRng(5521);
+
+  // LatheGeometry UV：y = 0 对应 v = 1（底部/菌褶侧），y = h 对应 v = 0（伞顶中心）
+  // 漫反射渐变：伞顶深午夜靛 -> 中坡暮蓝紫 -> 伞缘冰青微透 -> 内卷浅褶
+  const capGrad = ctx.createLinearGradient(0, h, 0, 0);
+  capGrad.addColorStop(0.00, '#141a38'); // v=0 伞顶中心：深午夜靛蓝
+  capGrad.addColorStop(0.28, '#1e2c54'); // 中上坡：深邃钴靛
+  capGrad.addColorStop(0.46, '#36648c'); // 中下坡：半透青蓝
+  capGrad.addColorStop(0.58, '#9be0f4'); // 伞缘：柔和微光冰青薄边
+  capGrad.addColorStop(0.68, '#5a88aa'); // 内折唇沿
+  capGrad.addColorStop(1.00, '#365872'); // 伞底内侧
+  ctx.fillStyle = capGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 自发光遮罩：伞顶暗敛，仅伞缘与星点斑纹透出幽雅冷光
+  const emGrad = ectx.createLinearGradient(0, h, 0, 0);
+  emGrad.addColorStop(0.00, '#091020');
+  emGrad.addColorStop(0.32, '#132642');
+  emGrad.addColorStop(0.52, '#5cc6e8');
+  emGrad.addColorStop(0.60, '#b8f0ff');
+  emGrad.addColorStop(0.72, '#3a84a8');
+  emGrad.addColorStop(1.00, '#1e425a');
+  ectx.fillStyle = emGrad;
+  ectx.fillRect(0, 0, w, h);
+
+  // 放射状天然菌伞细沟纹（沿 u 均匀分布）
+  for (let i = 0; i < 42; i++) {
+    const x = (i / 42) * w + (rng() - 0.5) * 3;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(12, 18, 38, 0.26)' : 'rgba(165, 226, 248, 0.16)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, h * 0.96);
+    ctx.lineTo(x + (rng() - 0.5) * 4, h * 0.34);
+    ctx.stroke();
+
+    ectx.strokeStyle = 'rgba(140, 224, 250, 0.18)';
+    ectx.lineWidth = 1.2;
+    ectx.beginPath();
+    ectx.moveTo(x, h * 0.72);
+    ectx.lineTo(x, h * 0.36);
+    ectx.stroke();
+  }
+
+  // 伞面有机星雾微光斑点
+  for (let i = 0; i < 48; i++) {
+    const sx = rng() * w;
+    const sy = h * (0.42 + rng() * 0.44);
+    const r = 1.5 + rng() * 3.8;
+    const sg = ctx.createRadialGradient(sx, sy, 0.5, sx, sy, r);
+    sg.addColorStop(0, 'rgba(196, 240, 255, 0.52)');
+    sg.addColorStop(1, 'rgba(196, 240, 255, 0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ectx.fillStyle = 'rgba(155, 232, 255, 0.55)';
+    ectx.beginPath();
+    ectx.arc(sx, sy, r * 0.85, 0, Math.PI * 2);
+    ectx.fill();
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  if ('SRGBColorSpace' in THREE) map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.needsUpdate = true;
+
+  const emissiveMap = new THREE.CanvasTexture(ec);
+  if ('SRGBColorSpace' in THREE) emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.needsUpdate = true;
+
+  return { map: tracker.tex(map), emissiveMap: tracker.tex(emissiveMap) };
+}
+
+/** 精细放射菌褶贴图（取代纯白平圆片） */
+function createMushroomGillTex(THREE, tracker) {
+  const c = makeSafeCanvas(128, 128);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const cx = 64;
+  const cy = 64;
+  const bg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 62);
+  bg.addColorStop(0.0, '#1e3a52');
+  bg.addColorStop(0.55, '#4b82a4');
+  bg.addColorStop(0.90, '#9bd8ee');
+  bg.addColorStop(1.0, '#2c546e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 128, 128);
+
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(16, 30, 46, 0.52)' : 'rgba(196, 240, 255, 0.36)';
+    ctx.lineWidth = i % 2 === 0 ? 1.4 : 1.0;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 8, cy + Math.sin(a) * 8);
+    ctx.lineTo(cx + Math.cos(a) * 60, cy + Math.sin(a) * 60);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/** P1-1: 柔边羽化林地霜雪漂斑贴图（替代硬边棉花糖白半球，自然融入冻苔地表） */
+function createFeatheredFrostDriftTex(THREE, tracker, seed = 911) {
+  const c = makeSafeCanvas(256, 256);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const rng = makeSeededRng(seed);
+  ctx.clearRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 16; i++) {
+    const ang = rng() * Math.PI * 2;
+    const dist = rng() * 44;
+    const cx = 128 + Math.cos(ang) * dist;
+    const cy = 128 + Math.sin(ang) * dist * 0.72;
+    const rx = 44 + rng() * 58;
+    const ry = rx * (0.62 + rng() * 0.25);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, rx);
+    g.addColorStop(0.0, 'rgba(226, 240, 252, 0.30)');
+    g.addColorStop(0.50, 'rgba(182, 210, 232, 0.14)');
+    g.addColorStop(1.0, 'rgba(155, 188, 216, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  for (let i = 0; i < 180; i++) {
+    const a = rng() * Math.PI * 2;
+    const d = Math.sqrt(rng()) * 100;
+    const fade = Math.max(0, 1 - d / 108);
+    ctx.fillStyle = `rgba(234, 245, 255, ${(fade * (0.07 + rng() * 0.14)).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(128 + Math.cos(a) * d, 128 + Math.sin(a) * d * 0.76, 1.5 + rng() * 4.0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
 function enhanceProps(THREE, ctx, built) {
   const { H, worldTex } = ctx || {};
   if (!THREE || !H) {
@@ -5306,12 +8187,15 @@ function enhanceProps(THREE, ctx, built) {
   const glowPoolGeo = tracker.geo(new THREE.CircleGeometry(1.0, 22));
   glowPoolGeo.rotateX(-Math.PI * 0.5);
 
+  const shroomCapTex = createArcaneMushroomCapTex(THREE, tracker);
+  const shroomGillTex = createMushroomGillTex(THREE, tracker);
+
   const stalkMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xcbe8f6,
-    emissive: new THREE.Color(0x0ea5e9),
-    emissiveIntensity: 0.42,
-    roughness: 0.45,
-    metalness: 0.04,
+    color: 0x8ea9c4,
+    emissive: new THREE.Color(0x164e63),
+    emissiveIntensity: 0.18,
+    roughness: 0.65,
+    metalness: 0.02,
   }));
 
   function buildArcaneMushroomCluster({
@@ -5322,7 +8206,7 @@ function enhanceProps(THREE, ctx, built) {
     scale = 1.0,
     spread = 0.52,
     tintHex = 0x38bdf8,
-    capHex = 0xbae6fd,
+    capHex = 0xffffff,
     seed = 1,
     tag = 'wild',
     withGroundShadow = true,
@@ -5332,20 +8216,23 @@ function enhanceProps(THREE, ctx, built) {
     const gy = typeof y === 'number' ? y : sampleSurfaceY(x, z);
     cg.position.set(x, gy, z);
 
-    const capMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    // P0-5: 细腻手绘渐变半透伞盖（深午夜靛中心 -> 柔光冰青边缘，roughness 0.56 零塑料反光！）
+    const capMat = tracker.mat(new THREE.MeshStandardMaterial({
       color: capHex,
+      map: shroomCapTex.map,
       emissive: new THREE.Color(tintHex),
-      emissiveIntensity: 1.35,
-      roughness: 0.22,
-      metalness: 0.04,
-      clearcoat: 0.72,
-      clearcoatRoughness: 0.18,
+      emissiveMap: shroomCapTex.emissiveMap,
+      emissiveIntensity: 0.54,
+      roughness: 0.56,
+      metalness: 0.02,
     }));
 
-    const gillMat = tracker.mat(new THREE.MeshBasicMaterial({
-      color: 0xe0f7ff,
-      transparent: true,
-      opacity: 0.85,
+    const gillMat = tracker.mat(new THREE.MeshStandardMaterial({
+      map: shroomGillTex,
+      color: 0xcdeefa,
+      emissive: new THREE.Color(tintHex),
+      emissiveIntensity: 0.28,
+      roughness: 0.66,
       side: THREE.DoubleSide,
     }));
 
@@ -5355,7 +8242,7 @@ function enhanceProps(THREE, ctx, built) {
         tracker.geo(new THREE.SphereGeometry(spread * 0.82, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5)),
         mossPadMat
       );
-      mossMound.scale.set(1.15, 0.24, 1.05);
+      mossMound.scale.set(1.15, 0.22, 1.05);
       cg.add(mossMound);
       cg.add(H.createContactShadowDecal(tracker, {
         width: spread * 2.35, depth: spread * 2.15, opacity: 0.40, y: 0.010, color: 0x0a1626,
@@ -5367,24 +8254,24 @@ function enhanceProps(THREE, ctx, built) {
       const dist = i === 0 ? 0.04 : (0.14 + crng() * spread * 0.78);
       const bx = Math.cos(ang) * dist;
       const bz = Math.sin(ang) * dist;
-      const sc = (i === 0 ? 1.18 : 0.62 + crng() * 0.65) * scale;
+      const sc = (i === 0 ? 1.15 : 0.60 + crng() * 0.62) * scale;
       const h = (0.24 + crng() * 0.34) * sc;
       const leanX = Math.cos(ang) * (0.06 + crng() * 0.08) * sc;
       const leanZ = Math.sin(ang) * (0.06 + crng() * 0.08) * sc;
 
-      // 纤细有机弯曲菌柄（CatmullRomCurve3 + TubeGeometry）
+      // 纤细有机弯曲菌柄
       const stalkCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(bx, 0.0, bz),
         new THREE.Vector3(bx + leanX * 0.45, h * 0.48, bz + leanZ * 0.45),
         new THREE.Vector3(bx + leanX, h, bz + leanZ),
       ]);
       const stalk = new THREE.Mesh(
-        tracker.geo(new THREE.TubeGeometry(stalkCurve, 8, 0.022 * sc, 6, false)),
+        tracker.geo(new THREE.TubeGeometry(stalkCurve, 8, 0.020 * sc, 6, false)),
         stalkMat
       );
       cg.add(stalk);
 
-      // 车削精制伞盖 + 发光菌褶底面
+      // 车削精制伞盖 + 放射纹菌褶底面
       const cap = new THREE.Mesh(i % 2 === 0 ? shroomCapGeoA : shroomCapGeoB, capMat);
       cap.position.set(bx + leanX, h - 0.015 * sc, bz + leanZ);
       cap.scale.setScalar(sc);
@@ -5398,63 +8285,63 @@ function enhanceProps(THREE, ctx, built) {
       cg.add(gill);
     }
 
-    // 地面柔和冰青魔光晕染碟（零 PointLight 开销）
+    // 地面柔和冰青微光晕染（克制通透，非刺眼霓虹圆盘）
     const glowMat = tracker.mat(new THREE.MeshBasicMaterial({
       map: glowDiscTex,
       color: tintHex,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.18,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const glowPool = new THREE.Mesh(glowPoolGeo, glowMat);
-    glowPool.scale.setScalar(spread * 2.25 * scale);
+    glowPool.scale.setScalar(spread * 2.15 * scale);
     glowPool.position.y = 0.020;
     cg.add(glowPool);
 
     mushroomAnimators.push({
       capMat,
       glowMat,
-      baseIntensity: 1.35,
-      baseOpacity: 0.34,
+      baseIntensity: 0.42,
+      baseOpacity: 0.16,
       phase: seed * 1.17,
       tag,
     });
     return cg;
   }
 
-  // 6 处林间古树盘根与溪岸蓝色魔光菌主集群
+  // 6 处林间古树盘根与溪岸蓝色魔光菌主集群（单源权威生成，避让校准后的路灯、西桥头与移出右屏边的倒木）
   [
-    { x: -3.65, z: -2.42, count: 7, scale: 1.10, spread: 0.56, seed: 11 },
-    { x: -0.78, z: 1.88, count: 6, scale: 1.02, spread: 0.50, seed: 22, tag: 'log' },
-    { x: 6.72, z: -2.36, count: 6, scale: 1.05, spread: 0.52, seed: 33 },
-    { x: -8.45, z: -3.55, count: 7, scale: 1.08, spread: 0.58, seed: 44 },
-    { x: -12.15, z: -2.55, count: 6, scale: 0.96, spread: 0.48, seed: 55 },
-    { x: 11.85, z: -3.20, count: 6, scale: 1.04, spread: 0.52, tintHex: 0x22d3ee, capHex: 0xa5f3fc, seed: 66 },
+    { x: -4.55, z: -2.62, count: 7, scale: 1.04, spread: 0.54, capHex: 0x9ad8f4, seed: 11 },
+    { x: -3.85, z: 2.38, count: 6, scale: 0.96, spread: 0.48, capHex: 0x9ad8f4, seed: 22, tag: 'log' },
+    { x: 6.72, z: -2.36, count: 6, scale: 1.00, spread: 0.50, capHex: 0x9ad8f4, seed: 33 },
+    { x: -8.45, z: -3.55, count: 7, scale: 1.02, spread: 0.56, capHex: 0x9ad8f4, seed: 44 },
+    { x: -12.15, z: -2.55, count: 6, scale: 0.92, spread: 0.46, capHex: 0x9ad8f4, seed: 55 },
+    { x: 11.85, z: -3.20, count: 6, scale: 1.00, spread: 0.50, tintHex: 0x38bdf8, capHex: 0x9eddf8, seed: 66 },
   ].forEach((ms) => {
     group.add(buildArcaneMushroomCluster(ms));
   });
 
   /* ==========================================================================
-   * 【二】R5 定制招牌物 ②：长满厚重青苔与积雪的倒木小景（x: -3.45, z: 1.92）
+   * 【二】R5 定制招牌物 ②：长满厚重青苔与积雪的倒木小景（置于 x: -2.55, z: 2.72，既彻底移出 hero 右屏边 >1.1m 又与西桥头石拱/桥台零穿插！）
    *      空心巨松倒木 + 断口年轮截面 + 厚积雪苔藓层 + 寄生蓝魔菌 + 猎人铁皮提灯与旧行囊
    * ========================================================================== */
-  const logBaseY = sampleSurfaceY(-3.45, 1.92);
+  const logBaseY = sampleSurfaceY(-2.55, 2.72);
   const fallenLogGroup = new THREE.Group();
   fallenLogGroup.name = 'northforest_fallen_log_vignette';
-  fallenLogGroup.position.set(-3.45, logBaseY, 1.92);
-  fallenLogGroup.rotation.y = 0.24;
+  fallenLogGroup.position.set(-2.55, logBaseY, 2.72);
+  fallenLogGroup.rotation.y = -0.18;
   group.add(fallenLogGroup);
 
   // 倒木整体落地接触阴影
   fallenLogGroup.add(H.createContactShadowDecal(tracker, {
-    width: 3.75, depth: 1.65, opacity: 0.50, y: 0.012, shape: 'oval', color: 0x091322,
+    width: 3.15, depth: 1.55, opacity: 0.50, y: 0.012, shape: 'oval', color: 0x091322,
   }));
 
   // 1. 断裂空心巨松倒木主干（外层粗糙树皮 + 内壁空腔 + 右端年轮横截面 + 左端劈裂木刺）
-  const logLen = 3.15;
+  const logLen = 2.55;
   const logOuter = new THREE.Mesh(
-    tracker.geo(new THREE.CylinderGeometry(0.36, 0.44, logLen, 14, 1, true)),
+    tracker.geo(new THREE.CylinderGeometry(0.35, 0.42, logLen, 14, 1, true)),
     barkMat
   );
   logOuter.rotation.z = Math.PI * 0.5;
@@ -5477,45 +8364,88 @@ function enhanceProps(THREE, ctx, built) {
   ringDisc.position.set(logLen * 0.5, 0.36, 0);
   fallenLogGroup.add(ringDisc);
 
-  // 西端断裂残木尖刺（5 块不规则断木瓣）
-  for (let sp = 0; sp < 5; sp++) {
-    const a = (sp / 5) * Math.PI * 2 + 0.3;
-    const shard = new THREE.Mesh(
-      tracker.geo(new THREE.ConeGeometry(0.11, 0.42 + (sp % 2) * 0.16, 4)),
-      barkMat
+  // 西端有机树皮断裂茬（取代生硬圆锥刺：暗色空腔断口环 + 9 片参差卷剥树皮裂茬与内层心材残茬）
+  const rimCollar = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.35, 0.068, 7, 14)),
+    barkMat
+  );
+  rimCollar.rotation.y = Math.PI * 0.5;
+  rimCollar.position.set(-logLen * 0.5 + 0.02, 0.36, 0);
+  fallenLogGroup.add(rimCollar);
+
+  const barkSlabShape = new THREE.Shape();
+  barkSlabShape.moveTo(0, -0.085);
+  barkSlabShape.lineTo(0.18, -0.055);
+  barkSlabShape.lineTo(0.24, -0.01);
+  barkSlabShape.lineTo(0.19, 0.048);
+  barkSlabShape.lineTo(0.08, 0.072);
+  barkSlabShape.lineTo(0, 0.082);
+  barkSlabShape.closePath();
+  const barkSlabGeo = tracker.geo(new THREE.ExtrudeGeometry(barkSlabShape, {
+    depth: 0.036,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.008,
+    bevelSegments: 1,
+  }));
+  barkSlabGeo.translate(0, 0, -0.018);
+
+  const splinterSpecs = [
+    { ang: 0.12, lenS: 1.05, wS: 1.15, peel: 0.14, mat: barkMat },
+    { ang: 0.78, lenS: 0.72, wS: 0.92, peel: -0.06, mat: timberPostMat },
+    { ang: 1.48, lenS: 1.18, wS: 1.08, peel: 0.18, mat: barkMat },
+    { ang: 2.18, lenS: 0.64, wS: 0.85, peel: 0.08, mat: barkMat },
+    { ang: 2.86, lenS: 0.95, wS: 1.02, peel: -0.04, mat: timberPostMat },
+    { ang: 3.56, lenS: 0.76, wS: 0.95, peel: 0.12, mat: barkMat },
+    { ang: 4.24, lenS: 1.10, wS: 1.12, peel: 0.16, mat: barkMat },
+    { ang: 4.96, lenS: 0.68, wS: 0.86, peel: -0.05, mat: timberPostMat },
+    { ang: 5.62, lenS: 0.88, wS: 0.98, peel: 0.10, mat: barkMat },
+  ];
+  for (let sp = 0; sp < splinterSpecs.length; sp++) {
+    const ss = splinterSpecs[sp];
+    const radialR = ss.mat === timberPostMat ? 0.305 : 0.375;
+    const flap = new THREE.Mesh(barkSlabGeo, ss.mat);
+    flap.position.set(
+      -logLen * 0.5 + 0.02,
+      0.36 + Math.sin(ss.ang) * radialR,
+      Math.cos(ss.ang) * radialR
     );
-    shard.rotation.z = Math.PI * 0.5 + (sp % 2 === 0 ? 0.14 : -0.10);
-    shard.position.set(-logLen * 0.5 - 0.12, 0.36 + Math.sin(a) * 0.30, Math.cos(a) * 0.30);
-    fallenLogGroup.add(shard);
+    // 令裂茬片顺树干向西(-X)自然伸出并贴环壁微翘剥离
+    flap.rotation.order = 'XZY';
+    flap.rotation.y = Math.PI;
+    flap.rotation.x = ss.ang;
+    flap.rotation.z = ss.peel;
+    flap.scale.set(ss.lenS, ss.wS, 1.0);
+    fallenLogGroup.add(flap);
   }
 
   // 一截从倒木斜伸出的折断枯松枝
   const stubBranchCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.35, 0.52, -0.16),
-    new THREE.Vector3(-0.62, 0.96, -0.44),
-    new THREE.Vector3(-0.96, 1.24, -0.58),
+    new THREE.Vector3(-0.30, 0.50, -0.15),
+    new THREE.Vector3(-0.54, 0.90, -0.40),
+    new THREE.Vector3(-0.84, 1.16, -0.52),
   ]);
   fallenLogGroup.add(new THREE.Mesh(
-    tracker.geo(new THREE.TubeGeometry(stubBranchCurve, 10, 0.085, 7, false)),
+    tracker.geo(new THREE.TubeGeometry(stubBranchCurve, 10, 0.082, 7, false)),
     barkMat
   ));
 
   // 2. 倒木顶部厚重积雪毯 + 阴湿青苔厚垫
   const logSnowSpine = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-1.28, 0.68, 0.02),
-    new THREE.Vector3(-0.35, 0.72, -0.02),
-    new THREE.Vector3(0.55, 0.68, 0.03),
-    new THREE.Vector3(1.36, 0.64, -0.01),
+    new THREE.Vector3(-1.04, 0.66, 0.02),
+    new THREE.Vector3(-0.28, 0.70, -0.02),
+    new THREE.Vector3(0.45, 0.66, 0.03),
+    new THREE.Vector3(1.08, 0.62, -0.01),
   ]);
   const logSnowMesh = new THREE.Mesh(
-    tracker.geo(new THREE.TubeGeometry(logSnowSpine, 14, 0.22, 8, false)),
+    tracker.geo(new THREE.TubeGeometry(logSnowSpine, 14, 0.21, 8, false)),
     snowMat
   );
   logSnowMesh.scale.set(1.0, 0.46, 1.12);
   logSnowMesh.position.y = 0.38;
   fallenLogGroup.add(logSnowMesh);
 
-  [[-0.78, 0.50, 0.24, 0.52], [0.18, 0.48, -0.26, 0.48], [0.88, 0.44, 0.22, 0.44]].forEach(([mx, my, mz, r]) => {
+  [[-0.64, 0.48, 0.24, 0.48], [0.16, 0.46, -0.25, 0.45], [0.72, 0.42, 0.22, 0.42]].forEach(([mx, my, mz, r]) => {
     const pad = new THREE.Mesh(
       tracker.geo(new THREE.SphereGeometry(r, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.55)),
       mossPadMat
@@ -5529,37 +8459,37 @@ function enhanceProps(THREE, ctx, built) {
   const logMossFern = H.createLayeredFoliageCluster(tracker, {
     variant: 'bush',
     style: 'snowPine',
-    width: 1.45,
-    height: 0.72,
-    depth: 1.05,
+    width: 1.35,
+    height: 0.70,
+    depth: 1.00,
     layers: 6,
     swayAmp: 0.042,
     seed: 611,
     withShadow: false,
   });
-  logMossFern.position.set(-0.92, 0.0, -0.46);
+  logMossFern.position.set(-0.78, 0.0, -0.42);
   fallenLogGroup.add(logMossFern);
   foliageItems.push(logMossFern);
 
   // 3. 寄生在倒木树皮上的 7 朵发光蓝色魔光菌（与微交互①共振脉冲）
   const logShrooms = buildArcaneMushroomCluster({
-    x: -0.15,
-    y: 0.64,
+    x: -0.12,
+    y: 0.62,
     z: 0.08,
     count: 7,
-    scale: 0.94,
-    spread: 0.44,
+    scale: 0.88,
+    spread: 0.42,
     tintHex: 0x38bdf8,
-    capHex: 0xdff6ff,
+    capHex: 0x9ad8f4,
     seed: 77,
     tag: 'log',
     withGroundShadow: false,
   });
   fallenLogGroup.add(logShrooms);
 
-  // 4. 巡林猎人遗留的铁皮提灯与旧皮行囊（零 PointLight，微弱余烬暖光反衬蓝菌）
+  // 4. 巡林猎人遗留的铁皮提灯与旧皮行囊（零 PointLight，fog: false 暖琥珀余烬与柔辉晕透雾反衬蓝菌）
   const tinLantern = new THREE.Group();
-  tinLantern.position.set(0.92, 0.70, 0.04);
+  tinLantern.position.set(0.76, 0.68, 0.04);
   tinLantern.rotation.y = -0.45;
   const tinBase = new THREE.Mesh(
     tracker.geo(new THREE.LatheGeometry([
@@ -5571,13 +8501,14 @@ function enhanceProps(THREE, ctx, built) {
     forgedIronMat
   );
   const tinEmberMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xffedd5,
-    emissive: new THREE.Color(0xf59e0b),
-    emissiveIntensity: 0.85,
-    roughness: 0.18,
+    color: 0xffae38,
+    emissive: new THREE.Color(0xff9a2e),
+    emissiveIntensity: 1.65,
+    roughness: 0.16,
     clearcoat: 0.75,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.88,
+    fog: false,
   }));
   const tinGlass = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.078, 0.072, 0.16, 8)), tinEmberMat);
   tinGlass.position.y = 0.155;
@@ -5587,11 +8518,26 @@ function enhanceProps(THREE, ctx, built) {
   tinBail.position.y = 0.25;
   tinBail.rotation.x = 0.42;
   tinLantern.add(tinBase, tinGlass, tinHood, tinBail);
+  if (glowDiscTex) {
+    const tinHaloMat = tracker.mat(new THREE.SpriteMaterial({
+      map: glowDiscTex,
+      color: 0xff9a2e,
+      transparent: true,
+      opacity: 0.48,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    }));
+    const tinHalo = new THREE.Sprite(tinHaloMat);
+    tinHalo.position.set(0, 0.16, 0);
+    tinHalo.scale.set(0.62, 0.62, 1);
+    tinLantern.add(tinHalo);
+  }
   fallenLogGroup.add(tinLantern);
 
   // 靠在倒木前侧的旧皮行囊（主袋 + 搭盖 + 黄铜搭扣 + 卷起油布毛毯）
   const satchel = new THREE.Group();
-  satchel.position.set(0.72, 0.0, 0.56);
+  satchel.position.set(0.60, 0.0, 0.54);
   satchel.rotation.set(-0.22, -0.32, 0.08);
   const bagBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.34, 0.20)), wornLeatherMat);
   bagBody.position.y = 0.17;
@@ -5629,7 +8575,7 @@ function enhanceProps(THREE, ctx, built) {
       phase: rng() * Math.PI * 2,
     });
   }
-  logSporeInst.position.set(-3.25, logBaseY + 0.52, 1.92);
+  logSporeInst.position.set(-2.55, logBaseY + 0.52, 2.72);
   logSporeInst.visible = false;
   group.add(logSporeInst);
 
@@ -5637,12 +8583,23 @@ function enhanceProps(THREE, ctx, built) {
    * 【三】R5 定制招牌物 ③：林间魔兽踪迹雪堆 + 澄岚公会警戒木桩 + 2 盏覆雪引路灯 + 油布巡林手记
    * ========================================================================== */
   const clawSnowTex = createClawSnowMoundTex(THREE, tracker);
-  const clawSnowMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+  const clawSnowMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: clawSnowTex,
-    roughness: 0.46,
+    roughness: 0.78,
     metalness: 0.02,
-    clearcoat: 0.42,
-    clearcoatRoughness: 0.36,
+  }));
+  const frostDriftTex = createFeatheredFrostDriftTex(THREE, tracker, 911);
+  const frostDriftMat = tracker.mat(new THREE.MeshStandardMaterial({
+    map: frostDriftTex,
+    color: 0xe2f0fc,
+    transparent: true,
+    opacity: 0.84,
+    roughness: 0.88,
+    metalness: 0.01,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   }));
 
   function buildMonsterTrackSnowMound(x, z, ry, seed) {
@@ -5652,8 +8609,15 @@ function enhanceProps(THREE, ctx, built) {
     mg.position.set(x, gy, z);
     mg.rotation.y = ry;
 
-    const moundGeo = tracker.geo(new THREE.SphereGeometry(0.86, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52));
-    moundGeo.scale(1.26, 0.36, 0.94);
+    // 底层柔边羽化霜雪裙，令雪堆自然融入冻苔地表
+    const apronGeo = tracker.geo(new THREE.PlaneGeometry(2.75, 2.15));
+    apronGeo.rotateX(-Math.PI * 0.5);
+    const apron = new THREE.Mesh(apronGeo, frostDriftMat);
+    apron.position.y = 0.016;
+    mg.add(apron);
+
+    const moundGeo = tracker.geo(new THREE.SphereGeometry(0.84, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.50));
+    moundGeo.scale(1.24, 0.24, 0.92);
     const mound = new THREE.Mesh(moundGeo, clawSnowMat);
     mound.receiveShadow = true;
     mg.add(mound);
@@ -5661,23 +8625,23 @@ function enhanceProps(THREE, ctx, built) {
     // 5 枚崩断斜插在雪堆中的寒冰碎刺（呼应寒霜魔狼领地争斗）
     for (let s = 0; s < 5; s++) {
       const a = (s / 5) * Math.PI * 2 + 0.4;
-      const r = 0.22 + mrng() * 0.38;
-      const shLen = 0.24 + mrng() * 0.30;
-      const shard = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.055 + mrng() * 0.03, shLen, 5)), iceShardMat);
-      shard.position.set(Math.cos(a) * r, 0.14 + shLen * 0.32, Math.sin(a) * r);
+      const r = 0.22 + mrng() * 0.36;
+      const shLen = 0.22 + mrng() * 0.28;
+      const shard = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.052 + mrng() * 0.026, shLen, 5)), iceShardMat);
+      shard.position.set(Math.cos(a) * r, 0.11 + shLen * 0.30, Math.sin(a) * r);
       shard.rotation.set((mrng() - 0.5) * 0.65, mrng() * Math.PI, (mrng() - 0.5) * 0.65);
       mg.add(shard);
     }
 
     mg.add(H.createContactShadowDecal(tracker, {
-      width: 2.35, depth: 1.85, opacity: 0.42, y: 0.012, color: 0x0b1628,
+      width: 2.35, depth: 1.85, opacity: 0.40, y: 0.012, color: 0x0b1628,
     }));
     group.add(mg);
     return mg;
   }
 
-  // 主魔兽爪痕雪堆（紧邻倒木东侧，位于 props / hero 镜头焦点内）+ 东侧警示桩旁伴生雪堆
-  buildMonsterTrackSnowMound(-1.92, 1.80, -0.32, 81);
+  // 主魔兽爪痕雪堆（置平地且 cleanly off right hero edge，避让西桥头石拱与倒木）+ 东侧警示桩旁伴生雪堆
+  buildMonsterTrackSnowMound(-3.15, 1.72, -0.32, 81);
   buildMonsterTrackSnowMound(7.38, 1.82, 0.28, 82);
 
   // 澄岚公会「北林高危·魔兽出没」木质警示桩 + 巡林木桩书堆（x: 8.35, z: 1.82）
@@ -5761,13 +8725,24 @@ function enhanceProps(THREE, ctx, built) {
   notesStump.add(rangerBookstack);
   guildPostGroup.add(notesStump);
 
-  // 2 盏低矮覆雪锻铁古林引路灯（H.createCarvedLanternPost, withLight: false 零新增 PointLight!）
+  // 2 盏低矮覆雪锻铁古林引路灯（全部灯室玻璃/灯芯/辉晕/雪面反光池显式 fog:false 透出浓郁暖琥珀金灯晕！）
   const guideLanternSpecs = [
-    { x: -4.95, z: 1.64, ry: -0.38, height: 2.15, color: 0xffc978, tag: 'west' },
-    { x: 9.62, z: 1.56, ry: Math.PI + 0.34, height: 2.20, color: 0xffc978, tag: 'east' },
+    { x: -6.10, z: 1.72, ry: Math.PI - 0.34, height: 2.15, color: 0xff9a2e, tag: 'west' },
+    { x: 10.35, z: 1.58, ry: Math.PI + 0.34, height: 2.20, color: 0xff9a2e, tag: 'east' },
   ];
-  const hoodSnowGeo = tracker.geo(new THREE.SphereGeometry(0.22, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5));
-  hoodSnowGeo.scale(1.15, 0.45, 1.15);
+  // 削薄紧贴 curved 灯罩 hoodGeo 中上斜面的六棱残雪套（露出乌黑锻铁尖檐下沿高光）
+  const fittedHoodSnowGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.196, 0.068),
+    new THREE.Vector2(0.204, 0.088),
+    new THREE.Vector2(0.160, 0.145),
+    new THREE.Vector2(0.100, 0.212),
+    new THREE.Vector2(0.048, 0.254),
+  ], 6));
+  const matteSnowMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xcfdff0,
+    roughness: 0.86,
+    metalness: 0.02,
+  }));
 
   guideLanternSpecs.forEach((ls, idx) => {
     const gy = sampleSurfaceY(ls.x, ls.z);
@@ -5775,6 +8750,7 @@ function enhanceProps(THREE, ctx, built) {
       height: ls.height,
       style: 'curved',
       color: ls.color,
+      glassColor: 0xffae38,
       ironColor: 0x1e2633,
       goldTrim: true,
       withLight: false,
@@ -5784,66 +8760,202 @@ function enhanceProps(THREE, ctx, built) {
     post.position.set(ls.x, gy, ls.z);
     post.rotation.y = ls.ry;
 
-    // 灯顶添一撮蓬松小雪帽
-    const sCap = new THREE.Mesh(hoodSnowGeo, snowMat);
-    sCap.position.set(0.68, ls.height + 0.48, 0);
+    // P0-4: 收集灯室玻璃/灯芯/加色光晕 Sprite 全部显式置 fog:false 并加深浓郁暖琥珀金 #ff9a2e/#ffae38
+    const glassMats = [];
+    const haloSprites = [];
+    post.traverse((obj) => {
+      if (!obj || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (let mi = 0; mi < mats.length; mi++) {
+        const m = mats[mi];
+        if (!m) continue;
+        if (obj.isSprite && m.isSpriteMaterial) {
+          m.fog = false;
+          m.color.setHex(0xff9a2e);
+          m.needsUpdate = true;
+          if (obj.scale.x > 0.9) {
+            obj.scale.set(1.72, 1.72, 1);
+            haloSprites.push({ mat: m, sprite: obj, isOuter: true });
+          } else {
+            obj.scale.set(0.76, 0.84, 1);
+            haloSprites.push({ mat: m, sprite: obj, isOuter: false });
+          }
+        } else if (m.isMeshBasicMaterial) {
+          m.fog = false;
+          m.color.setHex(0xffd268);
+          m.toneMapped = false;
+          m.needsUpdate = true;
+        } else if (m.transparent && m.emissive) {
+          m.fog = false;
+          m.color.setHex(0xffae38);
+          m.emissive.setHex(0xff9a2e);
+          m.emissiveIntensity = 2.35;
+          m.opacity = 0.90;
+          m.needsUpdate = true;
+          glassMats.push(m);
+        } else if (m.emissive && m.emissiveIntensity > 0) {
+          m.fog = false;
+          m.emissive.setHex(0xff9a2e);
+          m.emissiveIntensity = Math.max(0.65, m.emissiveIntensity);
+          m.needsUpdate = true;
+        }
+      }
+    });
+
+    // 紧贴灯帽斜面（curved head y = h - 0.24, hood y = +0.52 -> h + 0.28）
+    const sCap = new THREE.Mesh(fittedHoodSnowGeo, matteSnowMat);
+    sCap.position.set(0.68, ls.height + 0.28, 0);
     post.add(sCap);
     group.add(post);
 
-    // 地面暖琥珀雪面反光池（冷蓝幽林中的温暖点睛，零 PointLight）
+    // 地面暖琥珀雪面反光池（零 PointLight，显式 fog: false 透雾晕染雪面）
     const pMat = tracker.mat(new THREE.MeshBasicMaterial({
       map: glowDiscTex,
-      color: ls.color,
+      color: 0xff9a2e,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.40,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      fog: false,
     }));
     const pool = new THREE.Mesh(glowPoolGeo, pMat);
-    pool.scale.setScalar(1.32);
-    pool.position.set(ls.x + Math.cos(ls.ry) * 0.56, gy + 0.020, ls.z - Math.sin(ls.ry) * 0.56);
+    pool.scale.setScalar(1.68);
+    pool.position.set(ls.x + Math.cos(ls.ry) * 0.58, gy + 0.022, ls.z - Math.sin(ls.ry) * 0.58);
     group.add(pool);
 
-    carvedLanterns.push({ post, poolMat: pMat, phase: idx * 1.65, tag: ls.tag });
+    carvedLanterns.push({ post, poolMat: pMat, glassMats, haloSprites, phase: idx * 1.65, tag: ls.tag });
   });
 
   /* ==========================================================================
-   * 【四】R6 次级微细节与幽林生态（耐寒冰蕨雪覆灌丛 + snow/moss/stones/leaves 散落群）
+   * 【四】R6 次级微细节与幽林生态（P1-2: 360° 全向随机偏航/仰角错落灌木告别单向梳毛扫帚头 + 压实根底阴影）
    * ========================================================================== */
+  const sharedBushCardGeo = tracker.geo(new THREE.PlaneGeometry(1, 1));
+  sharedBushCardGeo.translate(0, 0.44, 0);
+
+  function buildOmnidirectionalWoodlandShrub(fs) {
+    const srng = makeSeededRng(fs.seed * 613 + 97);
+    const sg = new THREE.Group();
+    const style = fs.style || 'snowPine';
+    const cardTex = (worldTex && typeof worldTex.foliageCluster === 'function')
+      ? worldTex.foliageCluster(style === 'frostBloom' ? 'frostBloom' : 'snowPine')
+      : null;
+    const baseCol = new THREE.Color(fs.color || 0xb4cad8);
+    const count = 9;
+    const cards = [];
+
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      // 底层与内芯压暗、外梢微亮，形成自然球体体积层次
+      const isCore = i < 3;
+      const shade = isCore ? (0.68 + srng() * 0.12) : (0.84 + t * 0.22);
+      const mat = tracker.mat(new THREE.MeshStandardMaterial({
+        map: cardTex,
+        color: baseCol.clone().multiplyScalar(shade),
+        transparent: true,
+        alphaTest: 0.34,
+        side: THREE.DoubleSide,
+        roughness: 0.88,
+        metalness: 0.02,
+      }));
+      const m = new THREE.Mesh(sharedBushCardGeo, mat);
+      // 真正 360° 全向随机偏航 + 外展仰角 + 交替水平镜像翻转，彻底粉碎“单向向左梳毛扫帚头”
+      const ringAng = (i / count) * Math.PI * 2 + (srng() - 0.5) * 0.85;
+      const rad = isCore ? (0.04 + srng() * 0.14) : (0.18 + srng() * 0.30);
+      const px = Math.cos(ringAng) * fs.w * rad * 0.58;
+      const pz = Math.sin(ringAng) * fs.d * rad * 0.58;
+      const py = isCore ? -0.02 : ((srng() - 0.35) * fs.h * 0.20);
+      m.position.set(px, py, pz);
+
+      const mirrorX = i % 2 === 0 ? 1 : -1;
+      const cw = fs.w * (isCore ? (0.60 + srng() * 0.18) : (0.46 + srng() * 0.26));
+      const ch = fs.h * (isCore ? (0.68 + srng() * 0.20) : (0.50 + srng() * 0.36));
+      m.scale.set(cw * mirrorX, ch, 1);
+
+      const yaw = srng() * Math.PI * 2;
+      const pitch = (isCore ? (srng() - 0.5) * 0.24 : (0.16 + srng() * 0.30) * (srng() > 0.5 ? 1 : -1));
+      const roll = (srng() - 0.5) * 0.44;
+      m.rotation.set(pitch, yaw, roll);
+      sg.add(m);
+      cards.push({
+        mesh: m,
+        baseRx: pitch,
+        baseRz: roll,
+        phase: srng() * Math.PI * 2 + i * 0.82,
+        speed: 1.25 + srng() * 0.85,
+      });
+    }
+
+    // 压实灌木根底接触阴影（杜绝灌木飘浮与底缘发白）
+    sg.add(H.createContactShadowDecal(tracker, {
+      width: fs.w * 1.06,
+      depth: fs.d * 1.06,
+      opacity: 0.56,
+      y: 0.016,
+      shape: 'oval',
+      color: 0x071122,
+    }));
+
+    sg.rotation.y = srng() * Math.PI * 2;
+    sg.update = function updateShrub(elapsed = 0, env = null) {
+      const wind = env && typeof env.windStrength === 'number' ? env.windStrength : 0.25;
+      const amp = 0.036 * (0.65 + wind * 1.35);
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i];
+        c.mesh.rotation.z = c.baseRz + Math.sin(elapsed * c.speed + c.phase) * amp;
+        c.mesh.rotation.x = c.baseRx + Math.cos(elapsed * c.speed * 0.78 + c.phase) * amp * 0.52;
+      }
+    };
+    return sg;
+  }
+
   const woodlandFoliageSpecs = [
-    { x: -13.9, z: -2.9, variant: 'bush', style: 'snowPine', w: 1.85, h: 1.05, d: 1.35, seed: 801 },
-    { x: -9.8, z: -3.2, variant: 'flowerbed', style: 'frostBloom', w: 1.55, h: 0.72, d: 1.05, seed: 802 },
-    { x: -5.4, z: -3.0, variant: 'bush', style: 'snowPine', w: 1.65, h: 0.96, d: 1.20, seed: 803 },
-    { x: -4.8, z: 2.35, variant: 'flowerbed', style: 'frostBloom', w: 1.48, h: 0.68, d: 0.95, seed: 804 },
-    { x: -0.6, z: 2.45, variant: 'bush', style: 'snowPine', w: 1.60, h: 0.90, d: 1.15, seed: 805 },
-    { x: 6.4, z: 2.30, variant: 'flowerbed', style: 'frostBloom', w: 1.52, h: 0.70, d: 0.96, seed: 806 },
-    { x: 10.6, z: -3.1, variant: 'bush', style: 'snowPine', w: 1.92, h: 1.08, d: 1.40, seed: 807 },
-    { x: 14.8, z: 2.25, variant: 'flowerbed', style: 'frostBloom', w: 1.65, h: 0.74, d: 1.05, seed: 808 },
+    { x: -15.4, z: -2.95, variant: 'bush', style: 'snowPine', color: 0xb2c8d6, w: 1.80, h: 1.00, d: 1.30, seed: 801 },
+    { x: -9.8, z: -3.2, variant: 'bush', style: 'snowPine', color: 0x94b2c8, w: 1.50, h: 0.70, d: 1.02, seed: 802 },
+    { x: -5.4, z: -3.0, variant: 'bush', style: 'snowPine', color: 0xb0c6d4, w: 1.65, h: 0.96, d: 1.20, seed: 803 },
+    { x: -7.15, z: 2.52, variant: 'bush', style: 'snowPine', color: 0x94b2c8, w: 1.42, h: 0.66, d: 0.92, seed: 804 },
+    { x: -0.6, z: 2.45, variant: 'bush', style: 'snowPine', color: 0xb0c6d4, w: 1.56, h: 0.88, d: 1.12, seed: 805 },
+    { x: 6.4, z: 2.30, variant: 'flowerbed', style: 'frostBloom', color: 0x94b2c8, w: 1.52, h: 0.70, d: 0.96, seed: 806 },
+    { x: 10.6, z: -3.1, variant: 'bush', style: 'snowPine', color: 0xb0c6d4, w: 1.92, h: 1.08, d: 1.40, seed: 807 },
+    { x: 14.8, z: 2.25, variant: 'flowerbed', style: 'frostBloom', color: 0x94b2c8, w: 1.65, h: 0.74, d: 1.05, seed: 808 },
   ];
   woodlandFoliageSpecs.forEach((fs) => {
     const gy = Math.max(0, sampleTerrainY(fs.x, fs.z));
-    const cl = H.createLayeredFoliageCluster(tracker, {
-      variant: fs.variant,
-      style: fs.style,
-      width: fs.w,
-      height: fs.h,
-      depth: fs.d,
-      layers: 6,
-      swayAmp: 0.044,
-      seed: fs.seed,
-      withShadow: true,
-    });
+    const cl = buildOmnidirectionalWoodlandShrub(fs);
     cl.position.set(fs.x, gy - 0.02, fs.z);
     group.add(cl);
     foliageItems.push(cl);
   });
 
-  // 林间地面自然散落物：蓬松雪块、阴湿林苔、覆霜溪石、冷色调落针枯叶
+  // P1-1: 低矮柔边羽化贴地霜雪带（彻底取代硬边棉花糖雪球 scatterSpecs type:'snow'）
+  const frostPatchGeo = tracker.geo(new THREE.PlaneGeometry(1.0, 1.0));
+  frostPatchGeo.rotateX(-Math.PI * 0.5);
+  const frostDriftZones = [
+    { x: -10.4, z: -2.9, count: 14, width: 6.4, depth: 1.6, scale: 1.25, seed: 901 },
+    { x: -3.2, z: 2.35, count: 14, width: 5.2, depth: 1.4, scale: 1.18, seed: 902 },
+    { x: 8.6, z: 2.25, count: 14, width: 5.0, depth: 1.4, scale: 1.18, seed: 903 },
+  ];
+  frostDriftZones.forEach((fz) => {
+    const drng = makeSeededRng(fz.seed * 733);
+    const driftInst = new THREE.InstancedMesh(frostPatchGeo, frostDriftMat, fz.count);
+    const tmpObj = new THREE.Object3D();
+    for (let i = 0; i < fz.count; i++) {
+      const lx = fz.x + (drng() - 0.5) * fz.width;
+      const lz = fz.z + (drng() - 0.5) * fz.depth;
+      const ly = Math.max(-0.02, sampleSurfaceY(lx, lz)) + 0.015 + (i % 4) * 0.0015;
+      const sx = (0.85 + drng() * 0.95) * fz.scale;
+      const sz = (0.62 + drng() * 0.72) * fz.scale;
+      tmpObj.position.set(lx, ly, lz);
+      tmpObj.rotation.set(0, drng() * Math.PI * 2, 0);
+      tmpObj.scale.set(sx, 1, sz);
+      tmpObj.updateMatrix();
+      driftInst.setMatrixAt(i, tmpObj.matrix);
+    }
+    driftInst.instanceMatrix.needsUpdate = true;
+    group.add(driftInst);
+  });
+
+  // 林间地面自然散落物：阴湿林苔、覆霜溪石、冷色调落针枯叶
   const scatterSpecs = [
-    // 蓬松积雪块（沿林径边沿、倒木、爪痕碑与警戒桩铺展）
-    { x: -10.4, z: -2.9, opts: { type: 'snow', count: 16, width: 6.4, depth: 1.6, scale: 0.92, seed: 901 } },
-    { x: -3.2, z: 2.35, opts: { type: 'snow', count: 16, width: 5.2, depth: 1.4, scale: 0.88, seed: 902 } },
-    { x: 8.6, z: 2.25, opts: { type: 'snow', count: 16, width: 5.0, depth: 1.4, scale: 0.88, seed: 903 } },
     // 阴湿林苔（紧贴古树盘根、倒木周边与溪桥桥墩）
     { x: -3.4, z: -2.4, opts: { type: 'moss', count: 22, width: 4.4, depth: 1.6, scale: 0.95, color: 0x265644, seed: 911 } },
     { x: -2.9, z: 1.9, opts: { type: 'moss', count: 20, width: 4.2, depth: 1.5, scale: 0.92, color: 0x245242, seed: 912 } },
@@ -5893,23 +9005,59 @@ function enhanceProps(THREE, ctx, built) {
     '把油布重新按原样折好压在木桩旁。提灯还亮着一点暖光，等下一班巡林的冒险者路过，大概也能借这点光喘口气。',
   ];
 
+  // P0-5: 压隐裸露调试触发圈与浮空八面体钻石，改为「2.6m 近距柔显 + 飘浮寒霜微尘」
   function addPropMarker(x, z, color) {
     const gy = sampleSurfaceY(x, z);
-    const mk = H.createFloorMarker(tracker, { color, radius: 0.68, isPortal: false });
+    const mk = H.createFloorMarker(tracker, { color, radius: 0.64, isPortal: false, opacity: 0.03 });
     mk.group.position.set(x, gy + 0.015, z);
+    let ringUniform = null;
+    if (mk.group && Array.isArray(mk.group.children)) {
+      for (let i = 0; i < mk.group.children.length; i++) {
+        const ch = mk.group.children[i];
+        if (!ch || !ch.isMesh) continue;
+        if (ch.geometry && ch.geometry.type === 'OctahedronGeometry') {
+          ch.visible = false;
+        } else if (ch.material && ch.material.uniforms && ch.material.uniforms.uOpacity) {
+          ringUniform = ch.material.uniforms.uOpacity;
+          ringUniform.value = 0.0;
+        }
+      }
+    }
     group.add(mk.group);
-    interactMarkers.push(mk);
+
+    const motes = [];
+    if (glowDiscTex) {
+      const mMat = tracker.mat(new THREE.SpriteMaterial({
+        map: glowDiscTex,
+        color,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }));
+      for (let k = 0; k < 5; k++) {
+        const sp = new THREE.Sprite(mMat);
+        const a = (k / 5) * Math.PI * 2 + x * 0.4;
+        const rad = 0.20 + (k % 3) * 0.14;
+        const sc = 0.10 + (k % 3) * 0.035;
+        sp.scale.set(sc, sc, 1);
+        sp.position.set(x + Math.cos(a) * rad, gy + 0.24 + (k / 5) * 0.65, z + Math.sin(a) * rad);
+        group.add(sp);
+        motes.push({ sprite: sp, baseX: x, baseY: gy, baseZ: z, ang: a, rad, phase: k * 1.25 + x * 0.2, speed: 0.48 + (k % 3) * 0.16 });
+      }
+    }
+    interactMarkers.push({ mk, x, z, ringUniform, motes });
   }
-  addPropMarker(-2.85, 0.95, 0x38bdf8);
-  addPropMarker(8.35, 0.78, 0xfbbf24);
+  addPropMarker(-2.55, 1.45, 0x7dd3fc);
+  addPropMarker(8.35, 0.78, 0xf6c978);
 
   const interactables = [
     {
       id: 'northforest_log_spores',
       label: '查验倒木魔光菌与雪堆兽痕',
       prompt: '按 [E] 俯身查验倒木上的蓝光魔菌与雪堆爪痕',
-      x: -2.85,
-      z: 0.95,
+      x: -2.55,
+      z: 1.45,
       radius: 1.85,
       onInteract({ notify, playSfx, triggerAtmospherePulse }) {
         fxState.logBurstTimer = fxState.logBurstTotal;
@@ -5919,9 +9067,9 @@ function enhanceProps(THREE, ctx, built) {
         triggerAtmospherePulse({
           color: 0x38bdf8,
           intensity: 4.5,
-          x: -3.10,
+          x: -2.55,
           y: 1.35,
-          z: 1.85,
+          z: 2.60,
         });
         const msg = logSporeLines[fxState.logDialogIdx % logSporeLines.length];
         fxState.logDialogIdx++;
@@ -6007,29 +9155,39 @@ function enhanceProps(THREE, ctx, built) {
       notesBoost = Math.sin((1 - fxState.notesBurstTimer / fxState.notesBurstTotal) * Math.PI);
     }
 
-    // 3. 发光蓝色魔光菌缓慢呼吸发光与地面魔光晕染
-    const nightBoost = 0.65 + night * 0.60 + dusk * 0.25 + fog * 0.16;
+    // 3. 发光蓝色魔光菌柔和呼吸发光（日常保持 0.45..0.65 雅致幽光，零塑料过曝）
+    const nightBoost = 0.84 + night * 0.16 + dusk * 0.08 + fog * 0.06;
     for (let i = 0; i < mushroomAnimators.length; i++) {
       const m = mushroomAnimators[i];
       const tagBoost = m.tag === 'log' ? logBoost : 0;
-      const breath = 0.80 + 0.20 * Math.sin(elapsed * 1.85 + m.phase);
-      m.capMat.emissiveIntensity = (m.baseIntensity * nightBoost + tagBoost * 1.45) * breath;
-      m.glowMat.opacity = Math.min(0.68, (m.baseOpacity * (0.78 + night * 0.35) + tagBoost * 0.24) * breath);
+      const breath = 0.88 + 0.12 * Math.sin(elapsed * 1.85 + m.phase);
+      m.capMat.emissiveIntensity = (m.baseIntensity * nightBoost + tagBoost * 0.72) * breath;
+      m.glowMat.opacity = Math.min(0.42, (m.baseOpacity * (0.82 + night * 0.24) + tagBoost * 0.18) * breath);
     }
 
-    // 4. 倒木铁皮提灯微弱余烬与碎冰微光
-    tinEmberMat.emissiveIntensity = 0.55 + 0.28 * Math.sin(elapsed * 3.6) + logBoost * 0.65;
+    // 4. 倒木铁皮提灯暖琥珀余烬与碎冰微光
+    tinEmberMat.emissiveIntensity = 1.45 + 0.35 * Math.sin(elapsed * 3.6) + logBoost * 0.75;
     iceShardMat.emissiveIntensity = 0.28 + night * 0.24 + logBoost * 0.72 + Math.sin(elapsed * 2.4) * 0.08;
 
-    // 5. 2 盏覆雪锻铁古林引路灯烛焰呼吸
-    const warmLv = 0.34 + dusk * 0.66 + night * 1.02 + fog * 0.30;
+    // 5. 2 盏覆雪锻铁古林引路灯浓郁暖琥珀金透雾呼吸（覆写 helper clamp，确保暖金灯晕透雾高亮）
+    const warmLv = 0.42 + dusk * 0.68 + night * 1.08 + fog * 0.28;
     for (let i = 0; i < carvedLanterns.length; i++) {
       const cl = carvedLanterns[i];
       const boost = cl.tag === 'east' ? notesBoost : logBoost * 0.6;
       cl.post.setForcedOn(boost > 0.12);
       cl.post.update(elapsed, safeEnv);
-      const flick = 0.88 + 0.12 * Math.sin(elapsed * 4.7 + cl.phase);
-      cl.poolMat.opacity = Math.min(0.56, (0.12 + warmLv * 0.15 + boost * 0.18) * flick);
+      const flick = 0.92 + 0.08 * Math.sin(elapsed * 4.7 + cl.phase);
+      const glassInt = (1.55 + warmLv * 0.58 + boost * 0.42) * flick;
+      for (let gIdx = 0; gIdx < cl.glassMats.length; gIdx++) {
+        cl.glassMats[gIdx].emissiveIntensity = glassInt;
+      }
+      for (let hIdx = 0; hIdx < cl.haloSprites.length; hIdx++) {
+        const hs = cl.haloSprites[hIdx];
+        hs.mat.opacity = hs.isOuter
+          ? Math.min(0.72, (0.34 + warmLv * 0.18 + boost * 0.14) * flick)
+          : Math.min(0.64, (0.30 + warmLv * 0.16 + boost * 0.12) * flick);
+      }
+      cl.poolMat.opacity = Math.min(0.56, (0.20 + warmLv * 0.16 + boost * 0.16) * flick);
     }
 
     // 6. 巡林手记书签微动、耐寒冰蕨与地面落叶林风呼吸（零每帧对象分配）
@@ -6042,9 +9200,29 @@ function enhanceProps(THREE, ctx, built) {
       scatterClusters[i].update(elapsed, flutterEnv);
     }
 
-    // 7. 微交互地面微光指引标
+    // 7. 微交互近距柔显指引标（远距地板环 <= 0.03，进入 2.6m 柔和显现）+ 飘浮寒霜微尘
+    const hasPlayer = typeof safeEnv.playerX === 'number' && typeof safeEnv.playerZ === 'number';
     for (let i = 0; i < interactMarkers.length; i++) {
-      interactMarkers[i].update(elapsed);
+      const im = interactMarkers[i];
+      im.mk.update(elapsed);
+      let prox = 0;
+      if (hasPlayer) {
+        const d = Math.hypot(safeEnv.playerX - im.x, safeEnv.playerZ - im.z);
+        prox = Math.max(0, Math.min(1, 1 - (d - 0.85) / 1.75));
+      }
+      if (im.ringUniform) {
+        im.ringUniform.value = 0.018 + prox * 0.20;
+      }
+      for (let k = 0; k < im.motes.length; k++) {
+        const mt = im.motes[k];
+        const a = mt.ang + elapsed * mt.speed;
+        const hCycle = ((elapsed * 0.26 + mt.phase) % 1.0);
+        mt.sprite.position.set(
+          mt.baseX + Math.cos(a) * mt.rad,
+          mt.baseY + 0.18 + hCycle * 0.72,
+          mt.baseZ + Math.sin(a) * mt.rad
+        );
+      }
     }
   }
 

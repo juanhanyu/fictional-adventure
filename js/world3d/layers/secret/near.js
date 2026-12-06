@@ -91,6 +91,41 @@ export function enhanceNear(THREE, ctx, built) {
     opacity: 0.82,
   }));
 
+  // 雕刻有机渐变冰棱车床几何（根部扩口嵌合石拱腹，尖端自然收细，绝无平切圆锥悬空感）
+  const sculptedIcicleProfile = [
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.022, 0.18),
+    new THREE.Vector2(0.052, 0.45),
+    new THREE.Vector2(0.084, 0.74),
+    new THREE.Vector2(0.125, 0.96),
+    new THREE.Vector2(0.148, 1.06),
+    new THREE.Vector2(0.002, 1.08),
+  ];
+  const sculptedIcicleGeo = tracker.geo(new THREE.LatheGeometry(sculptedIcicleProfile, 7));
+  sculptedIcicleGeo.translate(0, -1.02, 0);
+
+  // 柔和径向羽化湿洼透明遮罩（headless Node 安全）
+  let puddleFeatherAlpha = null;
+  if (typeof document !== 'undefined' && document.createElement) {
+    const fc = document.createElement('canvas');
+    fc.width = 128;
+    fc.height = 128;
+    const fctx = fc.getContext('2d');
+    if (fctx) {
+      const grad = fctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+      grad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+      grad.addColorStop(0.58, 'rgba(220,220,220,0.88)');
+      grad.addColorStop(0.84, 'rgba(110,110,110,0.42)');
+      grad.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+      fctx.fillStyle = '#000000';
+      fctx.fillRect(0, 0, 128, 128);
+      fctx.fillStyle = grad;
+      fctx.fillRect(0, 0, 128, 128);
+      puddleFeatherAlpha = tracker.tex(new THREE.CanvasTexture(fc));
+      puddleFeatherAlpha.needsUpdate = true;
+    }
+  }
+
   const foliageAnimators = [];
   const bannerAnimators = [];
   const puddleEntries = [];
@@ -206,19 +241,20 @@ export function enhanceNear(THREE, ctx, built) {
     pierCap.position.set(0, 0.05, 0);
     wing.add(pier, pierCap);
 
-    // 拱角垂挂多面透明冰晶钟乳棱（供 HD-2D 移轴前景上角虚化）
+    // 拱角垂挂有机车床雕刻透明冰晶钟乳棱（根部精准嵌入前景哥特拱腹内缘）
+    const wSpring = height * 0.58;
+    const wApex = height - frameWidth * 1.15;
+    const wRise = wApex - wSpring;
     for (let i = 0; i < icicleCount; i++) {
       const t = (i + 0.5) / icicleCount;
-      const ix = (t - 0.5) * width * 0.82;
-      const arcCurve = Math.cos((t - 0.5) * Math.PI);
-      const ih = 0.72 + (i % 2) * 0.42 + (1 - Math.abs(t - 0.5) * 2) * 0.35;
-      const iy = height * 0.76 + arcCurve * 0.95 - ih * 0.42;
-      const ic = new THREE.Mesh(
-        tracker.geo(new THREE.ConeGeometry(0.085 + (i % 2) * 0.03, ih, 6)),
-        icicleMat
-      );
-      ic.rotation.x = Math.PI;
-      ic.position.set(ix, iy, (i % 2 === 0 ? 1 : -1) * 0.10);
+      const ix = (t - 0.5) * width * 0.78;
+      const u = Math.sqrt(Math.max(0.02, 1 - Math.abs(ix) / (width * 0.5)));
+      const om = 1 - u;
+      const archY = om * om * wSpring + 2 * om * u * (wSpring + wRise * 0.62) + u * u * wApex;
+      const ih = 0.68 + (i % 2) * 0.36 + (1 - Math.abs(t - 0.5) * 2) * 0.28;
+      const ic = new THREE.Mesh(sculptedIcicleGeo, icicleMat);
+      ic.position.set(ix, archY + 0.12, (i % 2 === 0 ? 1 : -1) * 0.06);
+      ic.scale.set(0.76 + (i % 2) * 0.22, ih, 0.76 + (i % 2) * 0.22);
       wing.add(ic);
     }
 
@@ -273,12 +309,12 @@ export function enhanceNear(THREE, ctx, built) {
     });
   }
 
-  // 主画面左右对称前景滴水石拱（严格退居画面极左右边角，确保 hero/near/props/far 四机位零遮挡）
-  addForegroundStoneArchWing(-7.65, fgZ + 0.10, 0.44, { width: 2.55, height: 7.2, seed: 21 });
-  addForegroundStoneArchWing(7.95,  fgZ + 0.10, -0.44, { width: 2.55, height: 7.2, seed: 37 });
-  // 东西远端收边滴水石拱（取代旧低模暗岩）
-  addForegroundStoneArchWing(-16.4, fgZ - 0.1, 0.44, { width: 2.35, height: 6.6, icicleCount: 3, seed: 53 });
-  addForegroundStoneArchWing(16.4,  fgZ - 0.1, -0.44, { width: 2.35, height: 6.6, icicleCount: 3, seed: 69 });
+  // 主画面左右对称前景滴水石拱（充分外拓至极左右画面外缘 x = -8.75 / +9.05，彻底敞开中景桥梁与暗河全景）
+  addForegroundStoneArchWing(-8.75, fgZ + 0.22, 0.42, { width: 2.55, height: 7.2, seed: 21 });
+  addForegroundStoneArchWing(9.05,  fgZ + 0.22, -0.42, { width: 2.55, height: 7.2, seed: 37 });
+  // 东西远端收边滴水石拱（取代旧低模暗岩，贴靠极外缘）
+  addForegroundStoneArchWing(-17.6, fgZ + 0.05, 0.42, { width: 2.35, height: 6.6, icicleCount: 3, seed: 53 });
+  addForegroundStoneArchWing(17.6,  fgZ + 0.05, -0.42, { width: 2.35, height: 6.6, icicleCount: 3, seed: 69 });
 
   // 前景轻量动画滴水柱 + 落地水面微涟漪（零每帧 GC）
   const dripDropGeo = tracker.geo(new THREE.CylinderGeometry(0.012, 0.022, 0.28, 6));
@@ -322,7 +358,7 @@ export function enhanceNear(THREE, ctx, built) {
    * 3. R3 中景暗河大拱洞、4 扇观河透窗石框、扶壁柱精修与石桥防滑修边
    * ========================================================================== */
 
-  // 3a. 暗河洞口巨型哥特石洞主拱（x = 0.3, z = -3.88，净宽 10.4m，高 11.2m，恢弘框住 secret_far.webp）
+  // 3a. 暗河洞口巨型哥特石洞主拱（x = 0.3, z = -3.88，净宽 10.4m，高 11.2m，单体连续倒角拱框住 secret_far.webp）
   const riverMouthArch = H.createExtrudedGothicArch(tracker, {
     width: 10.4,
     height: 11.2,
@@ -339,18 +375,29 @@ export function enhanceNear(THREE, ctx, built) {
   riverMouthArch.position.set(0.3, -0.25, -3.88);
   group.add(riverMouthArch);
 
-  // 暗河主拱顶缘倒悬晶莹钟乳冰棱群（8 根，与远景冰穹呼应且留足中心视野）
+  // 主拱双脚深入驳岸水线的实心基墩（杜绝低机位拱脚悬空）
+  const mouthFootingGeo = tracker.geo(new THREE.BoxGeometry(1.12, 1.85, 1.18));
+  [-5.18, 5.78].forEach((fx) => {
+    const mf = new THREE.Mesh(mouthFootingGeo, darkMasonryMat);
+    mf.position.set(fx, -1.12, -3.88);
+    group.add(mf);
+  });
+
+  // 暗河主拱内缘倒悬有机雕刻冰晶钟乳（8 根，100% 沿主拱真实二次贝塞尔拱腹嵌固，零悬空圆锥）
+  const mSpringY = 6.694;
+  const mApexY = 10.306;
+  const mRise = mApexY - mSpringY;
   for (let i = 0; i < 8; i++) {
     const t = (i + 0.5) / 8;
-    const ix = 0.3 + (t - 0.5) * 9.2;
-    const archH = Math.sin(t * Math.PI);
-    const len = 0.72 + (i % 3) * 0.32;
-    const ic = new THREE.Mesh(
-      tracker.geo(new THREE.ConeGeometry(0.095 + (i % 2) * 0.028, len, 6)),
-      icicleMat
-    );
-    ic.rotation.x = Math.PI;
-    ic.position.set(ix, 7.25 + archH * 2.85 - len * 0.44, -3.62 + (i % 2) * 0.16);
+    const dx = (t - 0.5) * 8.4;
+    const ix = 0.3 + dx;
+    const u = Math.sqrt(Math.max(0.04, 1 - Math.abs(dx) / 5.2));
+    const om = 1 - u;
+    const archY = om * om * mSpringY + 2 * om * u * (mSpringY + mRise * 0.62) + u * u * mApexY;
+    const len = 0.68 + (i % 3) * 0.28;
+    const ic = new THREE.Mesh(sculptedIcicleGeo, icicleMat);
+    ic.position.set(ix, archY + 0.14, -3.88 + (i % 2 === 0 ? 0.12 : -0.12));
+    ic.scale.set(0.84 + (i % 2) * 0.22, len, 0.84 + (i % 2) * 0.22);
     group.add(ic);
   }
 
@@ -537,13 +584,14 @@ export function enhanceNear(THREE, ctx, built) {
   /* ==========================================================================
    * 5. 替换低模十二面体苔藓 → 手绘冷青湿苔叶簇（桥墩、桥栏根部与驳岸湿壁）
    * ========================================================================== */
+  // 桥墩外侧石缝与驳岸湿壁冷青湿苔叶簇（避开桥头四角立柱正心，自然贴靠外侧砖石接缝）
   const mossSpots = [
-    { x: -4.25, y: 0.02, z: -1.52, w: 1.05, h: 0.58, style: 'frostBloom', seed: 301 },
-    { x: -4.25, y: 0.02, z: 1.92,  w: 1.05, h: 0.56, style: 'ivy',        seed: 302 },
-    { x: 4.85,  y: 0.02, z: -1.52, w: 1.08, h: 0.58, style: 'ivy',        seed: 303 },
-    { x: 4.85,  y: 0.02, z: 1.92,  w: 1.05, h: 0.56, style: 'frostBloom', seed: 304 },
-    { x: -4.42, y: -0.58, z: -3.45, w: 1.45, h: 0.85, style: 'ivy',       seed: 305 },
-    { x: 5.02,  y: -0.58, z: -3.45, w: 1.45, h: 0.85, style: 'ivy',       seed: 306 },
+    { x: -4.68, y: 0.02, z: -2.06, w: 0.92, h: 0.50, style: 'frostBloom', seed: 301 },
+    { x: -4.68, y: 0.02, z: 2.38,  w: 0.92, h: 0.48, style: 'ivy',        seed: 302 },
+    { x: 5.28,  y: 0.02, z: -2.06, w: 0.94, h: 0.50, style: 'ivy',        seed: 303 },
+    { x: 5.28,  y: 0.02, z: 2.38,  w: 0.92, h: 0.48, style: 'frostBloom', seed: 304 },
+    { x: -4.42, y: -0.58, z: -3.45, w: 1.40, h: 0.80, style: 'ivy',       seed: 305 },
+    { x: 5.02,  y: -0.58, z: -3.45, w: 1.40, h: 0.80, style: 'ivy',       seed: 306 },
   ];
   for (let i = 0; i < mossSpots.length; i++) {
     const ms = mossSpots[i];
@@ -590,13 +638,13 @@ export function enhanceNear(THREE, ctx, built) {
   });
 
   /* ==========================================================================
-   * 6. R4 地坪幽蓝倒影镜滩（4 处，可逆替换旧平圆洼，联动踏水波纹）+ 全场接触阴影
+   * 6. R4 地坪柔化冷青湿石镜滩（4 处，opacity <= 0.36、羽化湿边、冷石色系，自然融于地坪）
    * ========================================================================== */
   const puddleConfigs = [
-    { x: -12.25, z: 0.85,  rx: 1.65, rz: 0.92, col: 0x5ca4d8, baseOp: 0.76, seed: 41 },
-    { x: -7.15,  z: -0.45, rx: 1.32, rz: 0.78, col: 0x67b6e6, baseOp: 0.74, seed: 47 },
-    { x: 7.65,   z: 0.62,  rx: 1.48, rz: 0.86, col: 0x5ca4d8, baseOp: 0.76, seed: 53 },
-    { x: 13.15,  z: -0.32, rx: 1.56, rz: 0.88, col: 0x67b6e6, baseOp: 0.74, seed: 59 },
+    { x: -12.25, z: 0.85,  rx: 1.55, rz: 0.88, col: 0x1d314a, baseOp: 0.31, seed: 41 },
+    { x: -7.15,  z: -0.45, rx: 1.24, rz: 0.74, col: 0x223854, baseOp: 0.29, seed: 47 },
+    { x: 7.65,   z: 0.62,  rx: 1.40, rz: 0.82, col: 0x1d314a, baseOp: 0.31, seed: 53 },
+    { x: 13.15,  z: -0.32, rx: 1.48, rz: 0.84, col: 0x223854, baseOp: 0.29, seed: 59 },
   ];
   for (let i = 0; i < puddleConfigs.length; i++) {
     const pc = puddleConfigs[i];
@@ -604,12 +652,27 @@ export function enhanceNear(THREE, ctx, built) {
       radiusX: pc.rx,
       radiusZ: pc.rz,
       color: pc.col,
+      lampColor: 0x38bdf8, // 地下魔晶冷蓝倒影，告别户外暖黄路灯反光
       opacity: pc.baseOp,
       seed: pc.seed,
       ripples: true,
       alwaysRipple: true, // 地下洞顶滴水轻漪常驻
-      y: 0.018,
+      y: 0.016,
     });
+    // 叠加径向羽化遮罩并调柔外圈湿边，消除生硬贴片边缘
+    if (puddle.material && puddleFeatherAlpha) {
+      puddle.material.alphaMap = puddleFeatherAlpha;
+      puddle.material.roughness = 0.07;
+      puddle.material.needsUpdate = true;
+    }
+    if (puddle.children && puddle.children[0] && puddle.children[0].material) {
+      puddle.children[0].material.color.setHex(0x132032);
+      puddle.children[0].material.opacity = 0.14;
+      if (puddleFeatherAlpha) {
+        puddle.children[0].material.alphaMap = puddleFeatherAlpha;
+        puddle.children[0].material.needsUpdate = true;
+      }
+    }
     puddle.position.set(pc.x, 0, pc.z);
     group.add(puddle);
     puddleEntries.push({
@@ -639,9 +702,9 @@ export function enhanceNear(THREE, ctx, built) {
   // 初代公爵密文碑底座 (-10.4, -2.92) & 应急逃生补给箱区 (9.8, -2.4)
   addShadow(-10.4, -2.68, 3.25, 1.35, 0.54, 'rect');
   addShadow(9.8,   -2.32, 3.35, 1.65, 0.52, 'rect');
-  // 桥头 4 座矮石狮墩
-  [[-4.25, -1.52], [-4.25, 1.92], [4.85, -1.52], [4.85, 1.92]].forEach(([bx, bz]) => {
-    addShadow(bx, bz, 0.92, 0.92, 0.48, 'rect');
+  // 桥头 4 座冷青石桥头柱脚阴影（对齐实际桥头新石墩坐标）
+  [[-4.22, -1.41], [-4.22, 1.81], [4.82, -1.41], [4.82, 1.81]].forEach(([bx, bz]) => {
+    addShadow(bx, bz, 0.88, 0.88, 0.46, 'rect');
   });
   // 左右双出口石门框柱脚
   [[-18.3, -1.45], [-18.3, 1.85], [18.3, -1.65], [18.3, 2.05]].forEach(([ex, ez]) => {
@@ -664,13 +727,13 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 7. R6 褪色皇家蓝古纹章垂幔（避开石碑、壁炬与观河透窗）
+   * 7. R6 褪色皇家蓝维斯特利亚雪花纹章垂幔（严格低于柱头 y <= 4.92 并前移出石帽，统一 'snowflake' 族徽）
    * ========================================================================== */
   const bannerSpecs = [
-    { x: -12.65, y: 5.55, z: -2.98, w: 0.88, h: 2.75, emblem: 'crystal' },
-    { x: -4.50,  y: 5.85, z: -2.62, w: 0.92, h: 2.95, emblem: 'crest' },
-    { x: 4.50,   y: 5.85, z: -2.62, w: 0.92, h: 2.95, emblem: 'crest' },
-    { x: 12.65,  y: 5.55, z: -2.98, w: 0.88, h: 2.75, emblem: 'crystal' },
+    { x: -12.80, y: 4.88, z: -2.94, w: 0.82, h: 2.35, emblem: 'snowflake' },
+    { x: -4.50,  y: 4.86, z: -2.38, w: 0.86, h: 2.65, emblem: 'snowflake' },
+    { x: 4.50,   y: 4.86, z: -2.38, w: 0.86, h: 2.65, emblem: 'snowflake' },
+    { x: 12.65,  y: 4.88, z: -2.94, w: 0.82, h: 2.35, emblem: 'snowflake' },
   ];
   for (let i = 0; i < bannerSpecs.length; i++) {
     const bs = bannerSpecs[i];
@@ -803,9 +866,12 @@ export function enhanceNear(THREE, ctx, built) {
 
     for (let i = 0; i < puddleEntries.length; i++) {
       const pe = puddleEntries[i];
-      pe.puddle.update(elapsed, e);
+      pe.puddle.update(elapsed, { ...e, duskFactor: 0, nightFactor: 0.82 });
       if (pe.puddle.material) {
-        pe.puddle.material.opacity = Math.min(0.92, pe.baseOp * (0.82 + rain * 0.25 + fog * 0.14 + avgAurora * 0.12));
+        pe.puddle.material.opacity = Math.min(0.36, pe.baseOp * (0.85 + rain * 0.14 + fog * 0.08 + avgAurora * 0.10));
+      }
+      if (pe.puddle.children && pe.puddle.children[0] && pe.puddle.children[0].material) {
+        pe.puddle.children[0].material.opacity = 0.13 + rain * 0.05;
       }
       if (moved && (elapsed - pe.lastStepRipple) > 0.38) {
         const lx = px - pe.x;

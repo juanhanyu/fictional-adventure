@@ -21,7 +21,7 @@
 export const SCENE_META = {
   id: 'dream_duel_arena',
   walkBounds: { minX: -15.5, maxX: 15.5, minZ: -2.9, maxZ: 2.9 },
-  camera: { height: 5.2, dist: 16.0, fov: 39, lookY: 2.6, minX: -9.5, maxX: 9.5 },
+  camera: { height: 5.0, dist: 16.8, fov: 41, lookY: 3.35, minX: -9.5, maxX: 9.5 },
   qualityPasses: ['精制', '再精细化', '高质量化', '创意化', '检查'],
   innovations: ['宿敌幻影投影台', '慢镜缩圈·星霜极限共振'],
 };
@@ -204,7 +204,7 @@ function createOrbitalTrackTexture(THREE, tracker, accentHex = '#f5d07a', glowHe
   return tracker.tex(tex);
 }
 
-/** 3. 雪瓷大理石冰脉柱面纹理（512×512） */
+/** 3. 纯净雪瓷卡拉拉冰脉大理石纹理（512×512，纯自然矿物云纹与细腻冰脉，零竖条纹） */
 function createFrostMarbleTexture(THREE, tracker) {
   const s = 512;
   const c = document.createElement('canvas');
@@ -212,45 +212,59 @@ function createFrostMarbleTexture(THREE, tracker) {
   c.height = s;
   const ctx = c.getContext('2d');
 
+  // 温润雪瓷冰白基底
   const bg = ctx.createLinearGradient(0, 0, s, s);
-  bg.addColorStop(0, '#eef6ff');
-  bg.addColorStop(0.5, '#dce9f8');
-  bg.addColorStop(1, '#cddff5');
+  bg.addColorStop(0.0, '#f6faff');
+  bg.addColorStop(0.5, '#edf4fc');
+  bg.addColorStop(1.0, '#e4effb');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, s, s);
 
-  // 细腻冰青与银金大理石纹理脉络
   let seed = 1337;
   const rnd = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 28; i++) {
+
+  // 柔和自然卡拉拉云雾石肌理（极淡柔雾过渡，绝无规则条栅）
+  for (let i = 0; i < 18; i++) {
+    const cx = rnd() * s;
+    const cy = rnd() * s;
+    const rad = 58 + rnd() * 110;
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+    g.addColorStop(0, i % 3 === 0 ? 'rgba(255, 255, 255, 0.26)' : 'rgba(196, 218, 244, 0.16)');
+    g.addColorStop(1, 'rgba(236, 244, 252, 0)');
+    ctx.fillStyle = g;
     ctx.beginPath();
-    let x = rnd() * s;
-    let y = 0;
-    ctx.moveTo(x, y);
-    while (y < s) {
-      y += 22 + rnd() * 28;
-      x += (rnd() - 0.5) * 46;
-      ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = i % 5 === 0
-      ? 'rgba(245, 208, 122, 0.24)'
-      : 'rgba(100, 149, 215, 0.22)';
-    ctx.lineWidth = 1.2 + rnd() * 2.4;
-    ctx.stroke();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // 竖向哥特柱体浅凹槽阴影
-  for (let x = 0; x < s; x += 32) {
-    const fg = ctx.createLinearGradient(x, 0, x + 32, 0);
-    fg.addColorStop(0, 'rgba(30, 58, 110, 0.14)');
-    fg.addColorStop(0.35, 'rgba(255, 255, 255, 0.22)');
-    fg.addColorStop(0.75, 'rgba(255, 255, 255, 0.05)');
-    fg.addColorStop(1, 'rgba(30, 58, 110, 0.14)');
-    ctx.fillStyle = fg;
-    ctx.fillRect(x, 0, 32, s);
+  // 细腻斜向分叉卡拉拉冰蓝银灰与淡香槟金石脉
+  for (let i = 0; i < 22; i++) {
+    const isGold = i % 6 === 0;
+    let x = rnd() * s;
+    let y = rnd() * s * 0.35;
+    const dir = rnd() > 0.5 ? 1 : -1;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    while (y < s + 30) {
+      y += 18 + rnd() * 26;
+      x += dir * (8 + rnd() * 18) + (rnd() - 0.5) * 28;
+      ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = isGold
+      ? 'rgba(229, 193, 107, 0.13)'
+      : 'rgba(138, 170, 212, 0.14)';
+    ctx.lineWidth = isGold ? 0.9 + rnd() * 1.1 : 1.0 + rnd() * 2.0;
+    ctx.stroke();
+
+    // 淡柔伴生次石脉
+    ctx.strokeStyle = isGold
+      ? 'rgba(244, 215, 142, 0.07)'
+      : 'rgba(176, 202, 232, 0.09)';
+    ctx.lineWidth = 4.2 + rnd() * 3.0;
+    ctx.stroke();
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -403,18 +417,18 @@ function createArenaMirrorMaterial(THREE, tracker, runeTex) {
         float normR = clamp(distR / uArenaRadius, 0.0, 1.0);
         vec2 centered = localXZ / uArenaRadius;
 
-        // 昼夜基底色调（夜晚深海星蓝+冰瓷白、黄昏暮金靛蓝、清晨晴空冰瓷）
-        vec3 nightCore = vec3(0.76, 0.88, 0.98);
-        vec3 nightMid  = vec3(0.11, 0.22, 0.44);
-        vec3 nightEdge = vec3(0.05, 0.11, 0.28);
+        // 昼夜基底色调（均衡澄净深邃星海镜面，避免中心过曝死白）
+        vec3 nightCore = vec3(0.22, 0.38, 0.62);
+        vec3 nightMid  = vec3(0.09, 0.19, 0.40);
+        vec3 nightEdge = vec3(0.05, 0.10, 0.25);
 
-        vec3 duskCore  = vec3(0.95, 0.84, 0.82);
-        vec3 duskMid   = vec3(0.28, 0.20, 0.40);
-        vec3 duskEdge  = vec3(0.16, 0.11, 0.26);
+        vec3 duskCore  = vec3(0.46, 0.36, 0.50);
+        vec3 duskMid   = vec3(0.22, 0.16, 0.34);
+        vec3 duskEdge  = vec3(0.13, 0.09, 0.23);
 
-        vec3 dawnCore  = vec3(0.92, 0.97, 1.00);
-        vec3 dawnMid   = vec3(0.38, 0.58, 0.84);
-        vec3 dawnEdge  = vec3(0.22, 0.40, 0.68);
+        vec3 dawnCore  = vec3(0.56, 0.72, 0.88);
+        vec3 dawnMid   = vec3(0.30, 0.48, 0.74);
+        vec3 dawnEdge  = vec3(0.18, 0.34, 0.60);
 
         vec3 cCore = nightCore * uNightFactor + duskCore * uDuskFactor + dawnCore * uSunFactor;
         vec3 cMid  = nightMid  * uNightFactor + duskMid  * uDuskFactor + dawnMid  * uSunFactor;
@@ -423,7 +437,7 @@ function createArenaMirrorMaterial(THREE, tracker, runeTex) {
         cCore /= wSum; cMid /= wSum; cEdge /= wSum;
 
         // 冰瓷镜面基底径向融合
-        vec3 col = mix(cCore, cMid, smoothstep(0.05, 0.56, normR));
+        vec3 col = mix(cCore, cMid, smoothstep(0.06, 0.56, normR));
         col = mix(col, cEdge, smoothstep(0.50, 0.96, normR));
 
         // 精细霜花几何冰裂纹理（三轴正弦干涉）
@@ -431,7 +445,7 @@ function createArenaMirrorMaterial(THREE, tracker, runeTex) {
         float f2 = sin(-localXZ.x * 0.82 + localXZ.y * 1.45);
         float f3 = sin((localXZ.x - localXZ.y) * 1.12 + 0.7);
         float frostLines = smoothstep(0.94, 0.995, abs(f1 * f2 * f3) + 0.18 * sin(distR * 2.2 - uFlowTime * 0.4));
-        col += vec3(0.65, 0.88, 1.0) * frostLines * 0.22;
+        col += vec3(0.56, 0.82, 0.98) * frostLines * 0.14;
 
         // 镜面银河星屑倒影（随流逝时间柔和闪烁）
         vec2 starGrid = localXZ * 1.35 + vec2(uFlowTime * 0.08, -uFlowTime * 0.05);
@@ -441,38 +455,38 @@ function createArenaMirrorMaterial(THREE, tracker, runeTex) {
         float starMask = step(0.84, rnd);
         float twinkle = 0.55 + 0.45 * sin(uTime * (2.2 + rnd * 4.5) + rnd * 31.4);
         float starDot = exp(-dot(sub, sub) * 46.0) * starMask * twinkle;
-        vec3 starTint = mix(vec3(0.68, 0.92, 1.0), vec3(1.0, 0.88, 0.62), fract(rnd * 13.7));
-        col += starTint * starDot * (0.55 + 0.55 * uNightFactor + 0.35 * uDuskFactor);
+        vec3 starTint = mix(vec3(0.64, 0.88, 1.0), vec3(0.96, 0.85, 0.58), fract(rnd * 13.7));
+        col += starTint * starDot * (0.34 + 0.36 * uNightFactor + 0.24 * uDuskFactor);
 
         // 银河带状柔光倒影
         float milky = exp(-pow((centered.y * 1.35 - centered.x * 0.38 + sin(centered.x * 3.5 + uFlowTime * 0.14) * 0.14), 2.0) * 6.5);
-        col += mix(vec3(0.28, 0.58, 0.92), vec3(0.95, 0.62, 0.55), uDuskFactor * 0.65) * milky * 0.24;
+        col += mix(vec3(0.24, 0.52, 0.86), vec3(0.86, 0.56, 0.50), uDuskFactor * 0.65) * milky * 0.16;
 
-        // 双层反向慢旋魔法几何刻度法阵贴图
+        // 双层反向慢旋魔法几何刻度法阵贴图（柔和清晰，绝不溢出死白）
         vec2 uvOuter = rot2(centered, uFlowTime * 0.045) * 0.5 + 0.5;
         vec2 uvInner = rot2(centered, -uFlowTime * 0.09) * 0.62 + 0.5;
         vec4 runeOut = texture2D(uRuneMap, clamp(uvOuter, 0.0, 1.0));
         vec4 runeIn  = texture2D(uRuneMap, clamp(uvInner, 0.0, 1.0));
         float innerMask = 1.0 - smoothstep(0.42, 0.54, normR);
-        float runeBoost = 0.72 + uResonance * 0.62 + 0.12 * sin(uTime * 2.4 - normR * 9.0);
-        col += runeOut.rgb * runeOut.a * runeBoost * 0.75;
-        col += runeIn.rgb * runeIn.a * innerMask * (0.52 + uResonance * 0.45);
+        float runeBoost = 0.44 + uResonance * 0.34 + 0.08 * sin(uTime * 2.4 - normR * 9.0);
+        col += runeOut.rgb * runeOut.a * runeBoost * 0.52;
+        col += runeIn.rgb * runeIn.a * innerMask * (0.34 + uResonance * 0.28);
 
         // 擂台中央宿敌全息法阵镜面倒影（中心在 0.0, -0.6）
         float dCenter = length(localXZ - vec2(0.0, -0.6));
-        float centerRing = smoothstep(0.18, 0.0, abs(dCenter - 2.35)) + smoothstep(0.12, 0.0, abs(dCenter - 1.42));
-        float centerGlow = exp(-dCenter * dCenter * 0.16);
-        col += uRivalColor * (centerGlow * 0.48 + centerRing * 0.72) * uRivalStrength;
+        float centerRing = smoothstep(0.16, 0.0, abs(dCenter - 2.35)) + smoothstep(0.11, 0.0, abs(dCenter - 1.42));
+        float centerGlow = exp(-dCenter * dCenter * 0.22);
+        col += uRivalColor * (centerGlow * 0.24 + centerRing * 0.42) * uRivalStrength;
 
         // 实时响应玩家坐标的冰青星光足迹波纹（env.playerX, env.playerZ）
         float dPlayer = length(localXZ - uPlayerPos);
-        float pAura = exp(-dPlayer * dPlayer * 1.05) * (0.36 + uPlayerSpeed * 0.42);
+        float pAura = exp(-dPlayer * dPlayer * 1.15) * (0.20 + uPlayerSpeed * 0.28);
         float r1 = fract(uTime * 0.85);
         float r2 = fract(uTime * 0.85 + 0.5);
-        float wave1 = smoothstep(0.16, 0.0, abs(dPlayer - (0.35 + r1 * 2.1))) * (1.0 - r1);
-        float wave2 = smoothstep(0.14, 0.0, abs(dPlayer - (0.35 + r2 * 2.1))) * (1.0 - r2);
-        float speedGain = 0.55 + uPlayerSpeed * 0.85;
-        col += vec3(0.45, 0.92, 1.0) * (pAura + (wave1 + wave2) * 0.68 * speedGain);
+        float wave1 = smoothstep(0.15, 0.0, abs(dPlayer - (0.35 + r1 * 2.1))) * (1.0 - r1);
+        float wave2 = smoothstep(0.13, 0.0, abs(dPlayer - (0.35 + r2 * 2.1))) * (1.0 - r2);
+        float speedGain = 0.45 + uPlayerSpeed * 0.72;
+        col += vec3(0.42, 0.84, 0.96) * (pAura + (wave1 + wave2) * 0.38 * speedGain);
 
         // 「星镜边界·凝望倒影」触发的全场璀璨双层星霜波纹
         float dtP = uTime - uPulseTime;
@@ -484,15 +498,15 @@ function createArenaMirrorMaterial(THREE, tracker, runeTex) {
           float ringA = smoothstep(0.65, 0.0, abs(dP - radA));
           float ringB = smoothstep(0.42, 0.0, abs(dP - radB));
           float sparkle = 0.65 + 0.35 * sin(atan(localXZ.y - uPulseOrigin.y, localXZ.x - uPulseOrigin.x + 1e-4) * 16.0 + uTime * 6.0);
-          col += mix(uPulseColor, vec3(1.0, 0.93, 0.72), 0.35) * (ringA * 1.15 + ringB * 0.8) * fade * sparkle;
+          col += mix(uPulseColor, vec3(0.96, 0.88, 0.65), 0.35) * (ringA * 0.72 + ringB * 0.52) * fade * sparkle;
         }
 
         // 「慢镜缩圈·星霜极限共振」全场激荡能量环纹
         if (uResonance > 0.01) {
           float pulseW = sin(normR * 28.0 - uTime * 5.2) * 0.5 + 0.5;
           float sharpRing = pow(pulseW, 5.0) * smoothstep(0.15, 0.95, normR);
-          vec3 resCol = mix(vec3(0.38, 0.92, 1.0), vec3(0.98, 0.84, 0.48), clamp(uResonance - 1.0, 0.0, 1.0));
-          col += resCol * sharpRing * 0.52 * min(uResonance, 1.6);
+          vec3 resCol = mix(vec3(0.36, 0.86, 0.98), vec3(0.96, 0.82, 0.48), clamp(uResonance - 1.0, 0.0, 1.0));
+          col += resCol * sharpRing * 0.38 * min(uResonance, 1.6);
         }
 
         // 雨天星雨落点涟漪
@@ -503,17 +517,20 @@ function createArenaMirrorMaterial(THREE, tracker, runeTex) {
           float rr = hash21(rc + 7.1);
           float ph = fract(uTime * 1.35 + rr * 5.0);
           float rRing = smoothstep(0.045, 0.0, abs(length(rf) - ph * 0.44)) * (1.0 - ph);
-          col += vec3(0.75, 0.92, 1.0) * rRing * uRain * 0.55;
+          col += vec3(0.70, 0.88, 0.98) * rRing * uRain * 0.42;
         }
 
         // 擂台边缘冰霜发光倒角与香槟金结界外圈
         float rimGlow = smoothstep(0.86, 0.985, normR);
         float rimGold = smoothstep(0.955, 0.995, normR);
-        col += vec3(0.36, 0.86, 1.0) * rimGlow * (0.62 + uResonance * 0.45);
-        col += vec3(0.96, 0.82, 0.48) * rimGold * 0.82;
+        col += vec3(0.30, 0.78, 0.96) * rimGlow * (0.34 + uResonance * 0.28);
+        col += vec3(0.94, 0.80, 0.46) * rimGold * 0.52;
 
         // 闪电镜面映射
-        col += vec3(0.75, 0.90, 1.0) * uFlash * 0.58;
+        col += vec3(0.68, 0.84, 0.96) * uFlash * 0.42;
+
+        // 柔和高光压缩，彻底杜绝星雪地板中心溢出死白
+        col = col / (vec3(1.0) + max(col - vec3(0.68), vec3(0.0)) * 0.95);
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -638,12 +655,12 @@ function createNebulaCloudMaterial(THREE, tracker, {
   }));
 }
 
-/** 3. 中央「记忆晶门」内部旋转星漩门幕着色器 */
+/** 3. 中央「记忆晶门」内部旋转星漩门幕着色器（NormalBlending 皇家蓝 -> 冰青 -> 淡金星漩，彻底杜绝纯白核爆） */
 function createMemoryPortalMaterial(THREE, tracker) {
   return tracker.mat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     side: THREE.DoubleSide,
     uniforms: {
       uTime: { value: 0 },
@@ -667,24 +684,51 @@ function createMemoryPortalMaterial(THREE, tracker) {
       uniform float uFlash;
       varying vec2 vUv;
 
+      float hashP(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.12);
+        return fract(p.x * p.y);
+      }
+
       void main() {
-        vec2 p = (vUv - 0.5) * vec2(2.0, 2.2);
+        vec2 p = (vUv - vec2(0.5, 0.48)) * vec2(2.05, 2.15);
         float r = length(p);
         float a = atan(p.y, p.x + 1e-5);
 
-        float swirl1 = sin(a * 4.0 - log(r + 0.08) * 6.5 + uFlowTime * 1.45) * 0.5 + 0.5;
-        float swirl2 = cos(a * 6.0 + r * 9.0 - uFlowTime * 1.1) * 0.5 + 0.5;
-        float vortex = smoothstep(0.2, 0.95, swirl1 * 0.65 + swirl2 * 0.45);
-        float core = exp(-r * r * 4.2);
-        float rim = smoothstep(0.62, 0.94, r) * (1.0 - smoothstep(0.94, 1.05, r));
+        // 双螺旋星海星流（皇家蓝 -> 冰青 -> 香槟淡金层次分明）
+        float armA = sin(a * 3.0 - log(r + 0.14) * 5.6 + uFlowTime * 1.15) * 0.5 + 0.5;
+        float armB = cos(a * 5.0 + r * 7.2 - uFlowTime * 0.85) * 0.5 + 0.5;
+        float vortex = smoothstep(0.18, 0.92, armA * 0.62 + armB * 0.38);
+        float filament = pow(smoothstep(0.45, 0.98, armA * armB * 1.35), 1.6);
 
-        vec3 iceCol = mix(vec3(0.22, 0.72, 1.0), vec3(0.75, 0.58, 0.98), uDuskFactor * 0.45);
-        vec3 goldCol = vec3(0.98, 0.86, 0.55);
-        vec3 col = mix(vec3(0.08, 0.22, 0.52), iceCol, vortex);
-        col += goldCol * rim * 0.95;
-        col += vec3(0.92, 0.98, 1.0) * core * (1.05 + uResonance * 0.45 + uFlash * 0.6);
+        // 细密微星尘闪烁点缀
+        vec2 sg = floor(vUv * vec2(22.0, 36.0) + vec2(0.0, -uFlowTime * 0.25));
+        vec2 sf = fract(vUv * vec2(22.0, 36.0) + vec2(0.0, -uFlowTime * 0.25)) - 0.5;
+        float sr = hashP(sg);
+        float starTw = 0.5 + 0.5 * sin(uTime * (2.5 + sr * 4.0) + sr * 31.4);
+        float starPin = step(0.86, sr) * exp(-dot(sf, sf) * 42.0) * starTw;
 
-        float alpha = clamp((vortex * 0.72 + core * 0.85 + rim * 0.75) * (1.0 - smoothstep(0.88, 1.04, r)), 0.0, 0.95);
+        // 克制紧凑的中心星眼与边缘香槟金细光带
+        float core = exp(-r * r * 14.0);
+        float goldSwirl = smoothstep(0.52, 0.92, armB) * smoothstep(0.28, 0.86, r) * (1.0 - smoothstep(0.86, 1.04, r));
+        float rim = smoothstep(0.68, 0.92, r) * (1.0 - smoothstep(0.92, 1.05, r));
+
+        vec3 deepSapphire = vec3(0.05, 0.12, 0.34);
+        vec3 royalBlue    = mix(vec3(0.09, 0.34, 0.88), vec3(0.32, 0.26, 0.68), uDuskFactor * 0.40);
+        vec3 iceCyan      = mix(vec3(0.34, 0.76, 0.96), vec3(0.68, 0.56, 0.88), uDuskFactor * 0.35);
+        vec3 paleGold     = vec3(0.90, 0.77, 0.45);
+
+        vec3 col = mix(deepSapphire, royalBlue, smoothstep(0.12, 0.78, vortex));
+        col = mix(col, iceCyan, filament * 0.68);
+        col += paleGold * (goldSwirl * 0.42 + rim * 0.52);
+        col += vec3(0.76, 0.90, 0.98) * core * (0.34 + uResonance * 0.14 + uFlash * 0.18);
+        col += mix(iceCyan, paleGold, step(0.93, sr)) * starPin * 0.62;
+
+        // 严控峰值色值在泛光阈值之下，彻底杜绝纯白核爆
+        col = min(col, vec3(0.86, 0.91, 0.96));
+
+        float edgeFade = 1.0 - smoothstep(0.86, 1.04, r);
+        float alpha = clamp((0.38 + vortex * 0.16 + filament * 0.10 + rim * 0.14 + core * 0.12) * edgeFade, 0.0, 0.62);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -837,15 +881,15 @@ function buildOrbitalRing(THREE, tracker, {
   pivot.add(rotor);
 
   const brassMatCfg = {
-    color: 0xd9ad58,
+    color: 0xf0d288,
     emissive: new THREE.Color(primaryHex),
-    emissiveIntensity: 0.22,
-    roughness: 0.26,
-    metalness: 0.88,
+    emissiveIntensity: 0.34,
+    roughness: 0.28,
+    metalness: 0.64,
   };
   if (metalNormal) {
     brassMatCfg.normalMap = metalNormal;
-    brassMatCfg.normalScale = new THREE.Vector2(0.7, 0.7);
+    brassMatCfg.normalScale = new THREE.Vector2(0.55, 0.55);
   }
   if (metalRough) brassMatCfg.roughnessMap = metalRough;
   const brassBeamMat = tracker.mat(new THREE.MeshStandardMaterial(brassMatCfg));
@@ -854,14 +898,14 @@ function buildOrbitalRing(THREE, tracker, {
     color: primaryHex,
     map: trackTex,
     emissive: new THREE.Color(primaryHex),
-    emissiveIntensity: 0.68,
-    roughness: 0.24,
-    metalness: 0.82,
+    emissiveIntensity: 0.54,
+    roughness: 0.26,
+    metalness: 0.62,
     side: THREE.DoubleSide,
   };
   if (metalNormal) {
     bandMatCfg.normalMap = metalNormal;
-    bandMatCfg.normalScale = new THREE.Vector2(0.55, 0.55);
+    bandMatCfg.normalScale = new THREE.Vector2(0.45, 0.45);
   }
   if (metalRough) bandMatCfg.roughnessMap = metalRough;
   const bandMat = tracker.mat(new THREE.MeshStandardMaterial(bandMatCfg));
@@ -1023,15 +1067,15 @@ function buildBrokenCrystalPillar(THREE, tracker, worldTex, marbleTex, {
   const royalBlueMat = tracker.mat(new THREE.MeshStandardMaterial(royalCfg));
 
   const goldCfg = {
-    color: 0xf0c96f,
-    emissive: 0x6b4e16,
-    emissiveIntensity: 0.32,
-    roughness: 0.25,
-    metalness: 0.88,
+    color: 0xf4d892,
+    emissive: 0x8e6b24,
+    emissiveIntensity: 0.36,
+    roughness: 0.28,
+    metalness: 0.64,
   };
   if (metalNormal) {
     goldCfg.normalMap = metalNormal;
-    goldCfg.normalScale = new THREE.Vector2(0.65, 0.65);
+    goldCfg.normalScale = new THREE.Vector2(0.55, 0.55);
   }
   if (metalRough) goldCfg.roughnessMap = metalRough;
   const goldMat = tracker.mat(new THREE.MeshStandardMaterial(goldCfg));
@@ -1244,6 +1288,14 @@ function buildGothicColonnade(THREE, tracker, {
     curveSegments: 18,
   }));
   archExtrudeGeo.translate(0, 0, -archDepth * 0.5);
+  // 将拱壁挤出 UV 缩放至建筑尺度，使卡拉拉大理石脉络自然舒展
+  const aUv = archExtrudeGeo.attributes.uv;
+  if (aUv) {
+    for (let i = 0; i < aUv.count; i++) {
+      aUv.setXY(i, aUv.getX(i) * 0.24, aUv.getY(i) * 0.24);
+    }
+    aUv.needsUpdate = true;
+  }
 
   // 内层金色尖拱线脚肋条（沿双侧二次贝塞尔挤管）
   const innerCurveL = new THREE.QuadraticBezierCurve3(
@@ -1469,30 +1521,32 @@ function buildRivalHologramSet(THREE, tracker, worldTex) {
     },
   ];
 
-  // 冲天属性光柱（高 16 单位，随切换颜色与强度舒展）
+  // 冲天属性光柱（高 14 单位，待机态彻底隐藏，仅唤醒宿敌幻影时优雅升起）
   const pillarMat = createAttributePillarMaterial(THREE, tracker);
+  pillarMat.uniforms.uIntensity.value = 0.0;
   const pillarMesh = new THREE.Mesh(
-    tracker.geo(new THREE.CylinderGeometry(1.15, 2.35, 16.5, 28, 1, true)),
+    tracker.geo(new THREE.CylinderGeometry(1.05, 2.05, 14.0, 28, 1, true)),
     pillarMat
   );
-  pillarMesh.position.y = 8.25;
+  pillarMesh.position.y = 7.0;
+  pillarMesh.visible = false;
   root.add(pillarMesh);
 
-  // 地面双层旋转投影全息星环
+  // 地面双层旋转投影全息星环（待机态轻柔贴地，不抢镜头）
   const baseRingMat = tracker.mat(new THREE.MeshBasicMaterial({
     color: 0x67e8f9,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.28,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
-  const baseRingOut = new THREE.Mesh(tracker.geo(new THREE.RingGeometry(1.95, 2.25, 48)), baseRingMat);
+  const baseRingOut = new THREE.Mesh(tracker.geo(new THREE.RingGeometry(1.95, 2.15, 48)), baseRingMat);
   baseRingOut.rotation.x = -Math.PI * 0.5;
-  baseRingOut.position.y = 0.04;
-  const baseRingIn = new THREE.Mesh(tracker.geo(new THREE.RingGeometry(1.18, 1.32, 36)), baseRingMat);
+  baseRingOut.position.y = 0.03;
+  const baseRingIn = new THREE.Mesh(tracker.geo(new THREE.RingGeometry(1.18, 1.28, 36)), baseRingMat);
   baseRingIn.rotation.x = -Math.PI * 0.5;
-  baseRingIn.position.y = 0.06;
+  baseRingIn.position.y = 0.045;
   root.add(baseRingOut, baseRingIn);
 
   // 扫描重塑光环（切换宿敌时自下而上急速掠过）
@@ -1507,15 +1561,15 @@ function buildRivalHologramSet(THREE, tracker, worldTex) {
   scanRing.rotation.x = Math.PI * 0.5;
   root.add(scanRing);
 
-  // 待机态星霜核心（未唤醒宿敌前的唯美休眠形态）
+  // 待机态贴地星霜法印（紧贴地面的休眠星阵，绝不浮在希尔维亚头顶后方穿模，激活后升起宿敌全息）
   const standbyGroup = new THREE.Group();
-  const standbyMat = createHologramMaterial(THREE, tracker, { primary: 0x67e8f9, accent: 0xf5d07a, opacity: 0.85 });
-  const standbyCore = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.62, 0)), standbyMat);
-  standbyCore.position.y = 1.75;
-  standbyCore.scale.set(0.82, 1.45, 0.82);
-  const standbyOrbit = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(1.12, 0.032, 8, 36)), standbyMat);
-  standbyOrbit.position.y = 1.75;
-  standbyOrbit.rotation.set(0.6, 0.2, 0.4);
+  const standbyMat = createHologramMaterial(THREE, tracker, { primary: 0x67e8f9, accent: 0xf5d07a, opacity: 0.42 });
+  const standbyCore = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.24, 0)), standbyMat);
+  standbyCore.position.y = 0.16;
+  standbyCore.scale.set(0.85, 1.20, 0.85);
+  const standbyOrbit = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.86, 0.022, 8, 40)), standbyMat);
+  standbyOrbit.position.y = 0.06;
+  standbyOrbit.rotation.x = Math.PI * 0.5;
   standbyGroup.add(standbyCore, standbyOrbit);
   root.add(standbyGroup);
 
@@ -1734,6 +1788,7 @@ function buildRivalHologramSet(THREE, tracker, worldTex) {
       revealProg = 0.0;
       switchFlash = 1.0;
       standbyGroup.visible = false;
+      pillarMesh.visible = true;
       avatarPacks.forEach((p, i) => { p.group.visible = i === activeIndex; });
       const rv = rivals[activeIndex];
       pillarMat.uniforms.uColorA.value.setHex(rv.primary);
@@ -1750,30 +1805,31 @@ function buildRivalHologramSet(THREE, tracker, worldTex) {
       switchFlash = Math.max(0.0, switchFlash - dt * 1.4);
 
       pillarMat.uniforms.uTime.value = elapsed;
-      const baseBeam = activeIndex >= 0 ? 0.52 : 0.2;
-      pillarMat.uniforms.uIntensity.value = baseBeam + switchFlash * 0.65 + resonanceLevel * 0.14;
+      const isActive = activeIndex >= 0;
+      pillarMesh.visible = isActive;
+      pillarMat.uniforms.uIntensity.value = isActive ? (0.34 + switchFlash * 0.36 + resonanceLevel * 0.12) : 0.0;
 
       baseRingOut.rotation.z = flowTime * 0.35;
       baseRingIn.rotation.z = -flowTime * 0.58;
-      baseRingMat.opacity = (activeIndex >= 0 ? 0.68 : 0.42) + switchFlash * 0.3;
+      baseRingMat.opacity = (isActive ? 0.58 : 0.24) + switchFlash * 0.24;
 
       // 扫描重塑光环升腾
       if (revealProg < 0.99) {
         scanRing.visible = true;
         scanRing.position.y = revealProg * 3.85;
-        scanRingMat.opacity = Math.sin(revealProg * Math.PI) * 0.95;
+        scanRingMat.opacity = Math.sin(revealProg * Math.PI) * 0.92;
         scanRing.scale.setScalar(1.0 + (1.0 - revealProg) * 0.35);
       } else {
         scanRing.visible = false;
       }
 
-      if (activeIndex < 0) {
+      if (!isActive) {
         standbyMat.uniforms.uTime.value = elapsed;
         standbyCore.rotation.y = flowTime * 0.65;
-        standbyCore.position.y = 1.75 + Math.sin(elapsed * 2.1) * 0.16;
-        standbyOrbit.rotation.z = -flowTime * 0.85;
-        standbyOrbit.position.y = standbyCore.position.y;
-        holoLight.intensity = 1.6 + Math.sin(elapsed * 2.4) * 0.35;
+        standbyCore.position.y = 0.16 + Math.sin(elapsed * 2.1) * 0.03;
+        standbyOrbit.rotation.z = -flowTime * 0.72;
+        standbyOrbit.position.y = 0.06;
+        holoLight.intensity = 0.72 + Math.sin(elapsed * 2.4) * 0.16;
       } else {
         const p = avatarPacks[activeIndex];
         p.holoMat.uniforms.uTime.value = elapsed;
@@ -1803,7 +1859,7 @@ function buildRivalHologramSet(THREE, tracker, worldTex) {
           p.weapons.children[p.weapons.children.length - 1].rotation.z = flowTime * 0.9;
         }
 
-        holoLight.intensity = 2.8 + switchFlash * 3.8 + resonanceLevel * 0.8;
+        holoLight.intensity = 2.2 + switchFlash * 2.8 + resonanceLevel * 0.65;
       }
     },
   };
@@ -1815,14 +1871,14 @@ function buildDynamicLightningSystem(THREE, tracker) {
   const mainSegs = 16;
   const branchSegs = 8;
 
-  // 6 组环绕擂台的立体起止锚点（精准连结哥特柱廊外围切面星霜浮柱尖顶、记忆晶门与擂台星环）
+  // 6 组环绕擂台的立体起止锚点（精准连结哥特柱廊尖顶、记忆晶门霜星王冠与外翼）
   const spans = [
     { a: new THREE.Vector3(-17.8, 7.6, -6.2), b: new THREE.Vector3(-9.6, 8.2, -14.8) },
-    { a: new THREE.Vector3(-9.6, 8.2, -14.8), b: new THREE.Vector3(0.0, 10.2, -5.6) },
-    { a: new THREE.Vector3(0.0, 10.2, -5.6),  b: new THREE.Vector3(9.6, 8.2, -14.8) },
+    { a: new THREE.Vector3(-9.6, 8.2, -14.8), b: new THREE.Vector3(0.0, 8.6, -5.5) },
+    { a: new THREE.Vector3(0.0, 8.6, -5.5),   b: new THREE.Vector3(9.6, 8.2, -14.8) },
     { a: new THREE.Vector3(9.6, 8.2, -14.8),  b: new THREE.Vector3(17.8, 7.6, -6.2) },
-    { a: new THREE.Vector3(-12.2, 0.4, 4.2),  b: new THREE.Vector3(-4.5, 7.2, -3.8) },
-    { a: new THREE.Vector3(12.2, 0.4, 4.2),   b: new THREE.Vector3(4.5, 7.2, -3.8) },
+    { a: new THREE.Vector3(-12.2, 0.4, 4.2),  b: new THREE.Vector3(-4.5, 6.4, -3.8) },
+    { a: new THREE.Vector3(12.2, 0.4, 4.2),   b: new THREE.Vector3(4.5, 6.4, -3.8) },
   ];
 
   const mainMat = tracker.mat(new THREE.LineBasicMaterial({
@@ -2013,31 +2069,31 @@ export function buildScene(THREE, ctx) {
     roughnessMap: marbleRough,
   })));
   const champagneMat = tracker.mat(new THREE.MeshStandardMaterial(pbrParams({
-    color: 0xf5d07a,
-    emissive: 0x704f12,
-    emissiveIntensity: 0.34,
-    roughness: 0.24,
-    metalness: 0.88,
+    color: 0xf6daa0,
+    emissive: 0x947028,
+    emissiveIntensity: 0.40,
+    roughness: 0.28,
+    metalness: 0.62,
   }, {
     normalMap: metalNorm,
-    normalScale: 0.58,
+    normalScale: 0.48,
     roughnessMap: metalRough,
   })));
   const brassMat = tracker.mat(new THREE.MeshStandardMaterial(pbrParams({
-    color: 0xd9a952,
-    emissive: 0x5c3e0d,
-    emissiveIntensity: 0.24,
-    roughness: 0.26,
-    metalness: 0.90,
+    color: 0xebd08c,
+    emissive: 0x826020,
+    emissiveIntensity: 0.34,
+    roughness: 0.30,
+    metalness: 0.64,
   }, {
     normalMap: metalNorm,
-    normalScale: 0.68,
+    normalScale: 0.56,
     roughnessMap: metalRough,
   })));
   const iceGlassMat = tracker.mat(new THREE.MeshPhysicalMaterial(pbrParams({
     color: 0xbbe8ff,
     emissive: 0x1d7ed8,
-    emissiveIntensity: 0.58,
+    emissiveIntensity: 0.54,
     roughness: 0.08,
     metalness: 0.12,
     clearcoat: 1.0,
@@ -2052,9 +2108,9 @@ export function buildScene(THREE, ctx) {
   // 1. 浩瀚旋转银河星云云海（3 层自定义 GLSL 深空星海平面）
   // ==========================================================================
   const nebulaLayers = [
-    { y: -7.5,  r: 86, seed: 1.1, spin: 0.042, op: 0.68 },
-    { y: -13.5, r: 108, seed: 2.7, spin: -0.028, op: 0.55 },
-    { y: 18.5,  r: 96, seed: 4.3, spin: 0.022, op: 0.32 },
+    { y: -7.5,  r: 86, seed: 1.1, spin: 0.042, op: 0.64 },
+    { y: -13.5, r: 108, seed: 2.7, spin: -0.028, op: 0.52 },
+    { y: 19.5,  r: 96, seed: 4.3, spin: 0.022, op: 0.22 },
   ].map((cfg) => {
     const mat = createNebulaCloudMaterial(THREE, tracker, {
       layerSeed: cfg.seed,
@@ -2080,14 +2136,14 @@ export function buildScene(THREE, ctx) {
   arenaTop.receiveShadow = true;
   group.add(arenaTop);
 
-  // 镶金魔法阵大理石立体嵌条（同心香槟金魔法圆环 + 十二宫皇家蓝大理石扇形铭片与放射金楔）
+  // 镶金魔法阵大理石立体嵌条（同心香槟金魔法圆环，平贴星雪镜面无水洼遮挡）
   [6.35, 11.45, 16.55].forEach((rInlay, idx) => {
     const goldInlayRing = new THREE.Mesh(
-      tracker.geo(new THREE.TorusGeometry(rInlay, idx === 2 ? 0.075 : 0.042, 8, 96)),
+      tracker.geo(new THREE.TorusGeometry(rInlay, idx === 2 ? 0.072 : 0.040, 12, 96)),
       champagneMat
     );
     goldInlayRing.rotation.x = Math.PI * 0.5;
-    goldInlayRing.position.y = 0.014;
+    goldInlayRing.position.y = 0.012;
     group.add(goldInlayRing);
   });
 
@@ -2235,44 +2291,47 @@ export function buildScene(THREE, ctx) {
   underGroup.add(underLight);
 
   // ==========================================================================
-  // 3. 3 道巨型黄铜星象浑天仪环 + 左右两座悬浮副浑天仪（支持缩圈共振与时流变速）
+  // 3. 3 道高穹巨型黄铜星象浑天仪环 + 左右两座悬浮副浑天仪（全环最低点 >= 10.78m，严守凌驾柱廊檐口之上）
   // ==========================================================================
   const orbitRingConfigs = [
     {
-      radius: 25.4,
-      tubeWidth: 0.84,
+      radius: 30.8,
+      baseY: 14.2,
+      tubeWidth: 0.78,
       primaryHex: 0xf5d07a,
       secondaryHex: 0x67e8f9,
       trackTex: goldTrackTex,
       nodeCount: 18,
-      tiltX: THREE.MathUtils.degToRad(24),
-      tiltZ: THREE.MathUtils.degToRad(10),
+      tiltX: THREE.MathUtils.degToRad(6.0),
+      tiltZ: THREE.MathUtils.degToRad(2.2),
       spinSpeed: 0.12,
       metalNormal: metalNorm,
       metalRough: metalRough,
     },
     {
-      radius: 22.6,
-      tubeWidth: 0.68,
+      radius: 28.8,
+      baseY: 15.0,
+      tubeWidth: 0.64,
       primaryHex: 0x67e8f9,
       secondaryHex: 0xf5d07a,
       trackTex: cyanTrackTex,
       nodeCount: 16,
-      tiltX: THREE.MathUtils.degToRad(-20),
-      tiltZ: THREE.MathUtils.degToRad(-14),
+      tiltX: THREE.MathUtils.degToRad(-5.8),
+      tiltZ: THREE.MathUtils.degToRad(-2.6),
       spinSpeed: -0.17,
       metalNormal: metalNorm,
       metalRough: metalRough,
     },
     {
-      radius: 20.2,
-      tubeWidth: 0.58,
+      radius: 27.2,
+      baseY: 16.0,
+      tubeWidth: 0.56,
       primaryHex: 0xf5d07a,
       secondaryHex: 0x93c5fd,
       trackTex: goldTrackTex,
       nodeCount: 14,
-      tiltX: THREE.MathUtils.degToRad(48),
-      tiltZ: THREE.MathUtils.degToRad(8),
+      tiltX: THREE.MathUtils.degToRad(7.2),
+      tiltZ: THREE.MathUtils.degToRad(2.4),
       spinSpeed: 0.22,
       metalNormal: metalNorm,
       metalRough: metalRough,
@@ -2280,15 +2339,16 @@ export function buildScene(THREE, ctx) {
   ];
   const orbitalRings = orbitRingConfigs.map((cfg) => {
     const rObj = buildOrbitalRing(THREE, tracker, cfg);
-    rObj.pivot.position.set(0, 3.2, -1.2);
+    rObj.baseY = cfg.baseY;
+    rObj.pivot.position.set(0, cfg.baseY, -1.2);
     group.add(rObj.pivot);
     return rObj;
   });
 
-  // 左右两翼悬浮黄铜星象副浑天仪（对称构图，呼应星穹圆形竞技场主题）
+  // 左右两翼悬浮黄铜星象副浑天仪（对称构图，外拓避开柱廊与浮柱）
   const satelliteArmillaries = [
-    { x: -20.6, y: 10.6, z: -12.6, scale: 1.08, dir: 1 },
-    { x: 20.6,  y: 10.6, z: -12.6, scale: 1.08, dir: -1 },
+    { x: -23.6, y: 12.6, z: -14.8, scale: 1.08, dir: 1 },
+    { x: 23.6,  y: 12.6, z: -14.8, scale: 1.08, dir: -1 },
   ].map((sp) => {
     const arm = buildSatelliteArmillary(THREE, tracker, { brassMat, champagneMat, iceGlassMat, scale: sp.scale });
     arm.group.position.set(sp.x, sp.y, sp.z);
@@ -2326,13 +2386,13 @@ export function buildScene(THREE, ctx) {
   group.add(colonnade.group);
 
   // ==========================================================================
-  // 4b. 外圈凌空 8 根切面星霜浮柱 + 断柱间星光连弧（外拓至 R = 22.8，与哥特柱廊零穿模）
+  // 4b. 外圈凌空 8 根切面星霜浮柱（外拓至 R = 27.0 且精准错开哥特柱廊尖塔，彻底移除 1px 线框连弧）
   // ==========================================================================
-  const pillarAnglesDeg = [-166, -142, -116, -98, -82, -64, -38, -14];
+  const pillarAnglesDeg = [-162.5, -136.5, -110.5, -96.5, -83.5, -69.5, -43.5, -17.5];
   const pillars = pillarAnglesDeg.map((deg, idx) => {
     const rad = THREE.MathUtils.degToRad(deg);
-    const dist = 22.8;
-    const h = 5.4 + (idx % 3) * 1.05 + (idx === 3 || idx === 4 ? 1.45 : 0);
+    const dist = 27.0;
+    const h = 5.4 + (idx % 3) * 1.05 + (idx === 3 || idx === 4 ? 1.25 : 0);
     const p = buildBrokenCrystalPillar(THREE, tracker, worldTex, marbleTex, {
       height: h,
       seed: idx + 1,
@@ -2347,32 +2407,8 @@ export function buildScene(THREE, ctx) {
     return p;
   });
 
-  // 切面星霜浮柱尖顶之间的 7 道拱形星光连弧
-  const arcLineMats = [];
-  for (let i = 0; i < pillars.length - 1; i++) {
-    const pA = pillars[i];
-    const pB = pillars[i + 1];
-    const start = new THREE.Vector3(pA.group.position.x, pA.group.position.y + pA.crownBaseY, pA.group.position.z);
-    const end = new THREE.Vector3(pB.group.position.x, pB.group.position.y + pB.crownBaseY, pB.group.position.z);
-    const mid = start.clone().lerp(end, 0.5);
-    mid.y += 1.95;
-    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-    const pts = curve.getPoints(24);
-    const geo = tracker.geo(new THREE.BufferGeometry().setFromPoints(pts));
-    const mat = tracker.mat(new THREE.LineBasicMaterial({
-      color: i % 2 === 0 ? 0x7dd3fc : 0xf5d07a,
-      transparent: true,
-      opacity: 0.34,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }));
-    const line = new THREE.Line(geo, mat);
-    group.add(line);
-    arcLineMats.push(mat);
-  }
-
   // ==========================================================================
-  // 5. 正后方宏伟「记忆晶门」（x: 0, z: -5.5，通向冰晶宫殿；哥特簇柱 + 蓝金尖拱精雕）
+  // 5. 正后方宏伟「记忆晶门」（x: 0, z: -5.5，拱顶 y ≈ 8.02、霜星王冠 y ≈ 8.60，1080p 完整取景留空）
   // ==========================================================================
   const memoryGate = new THREE.Group();
   memoryGate.position.set(0, 0, -5.5);
@@ -2393,108 +2429,117 @@ export function buildScene(THREE, ctx) {
 
   // 双重尖拱冰晶巨框（左右哥特四附柱簇柱 + 雕花柱础柱头 + 皇家蓝金镶条 + 侧翼冰晶）
   const gateBasePts = [
-    new THREE.Vector2(0.76, 0.0),
-    new THREE.Vector2(0.76, 0.28),
-    new THREE.Vector2(0.62, 0.46),
-    new THREE.Vector2(0.54, 0.68),
+    new THREE.Vector2(0.72, 0.0),
+    new THREE.Vector2(0.72, 0.26),
+    new THREE.Vector2(0.58, 0.42),
+    new THREE.Vector2(0.50, 0.60),
   ];
-  const gateBaseGeo = tracker.geo(new THREE.LatheGeometry(gateBasePts, 8));
+  const gateBaseGeo = tracker.geo(new THREE.LatheGeometry(gateBasePts, 16));
   const gateCapPts = [
-    new THREE.Vector2(0.46, 0.0),
-    new THREE.Vector2(0.64, 0.20),
-    new THREE.Vector2(0.76, 0.38),
-    new THREE.Vector2(0.78, 0.50),
+    new THREE.Vector2(0.42, 0.0),
+    new THREE.Vector2(0.58, 0.16),
+    new THREE.Vector2(0.70, 0.32),
+    new THREE.Vector2(0.72, 0.44),
   ];
-  const gateCapGeo = tracker.geo(new THREE.LatheGeometry(gateCapPts, 8));
-  [-2.35, 2.35].forEach((px) => {
+  const gateCapGeo = tracker.geo(new THREE.LatheGeometry(gateCapPts, 16));
+  [-2.20, 2.20].forEach((px) => {
     const colBase = new THREE.Mesh(gateBaseGeo, marbleMat);
     colBase.position.set(px, 0.48, 0);
-    const colBlueBand = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.66, 0.70, 0.16, 8)), royalBlueMarbleMat);
-    colBlueBand.position.set(px, 0.78, 0);
-    const colShaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.42, 0.46, 5.85, 12)), marbleMat);
-    colShaft.position.set(px, 4.02, 0);
+    const colBlueBand = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.62, 0.66, 0.14, 16)), royalBlueMarbleMat);
+    colBlueBand.position.set(px, 0.76, 0);
+    const colShaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.38, 0.42, 4.30, 16)), marbleMat);
+    colShaft.position.set(px, 3.17, 0);
     // 四周纤细半圆附柱组成圣殿哥特簇柱
     for (let c = 0; c < 4; c++) {
       const ca = (c / 4) * Math.PI * 2;
-      const subCol = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.15, 0.16, 5.85, 10)), marbleMat);
-      subCol.position.set(px + Math.cos(ca) * 0.38, 4.02, Math.sin(ca) * 0.38);
+      const subCol = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.135, 0.145, 4.30, 12)), marbleMat);
+      subCol.position.set(px + Math.cos(ca) * 0.35, 3.17, Math.sin(ca) * 0.35);
       memoryGate.add(subCol);
     }
-    const midBand = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.54, 0.055, 8, 24)), champagneMat);
+    const midBand = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.50, 0.050, 10, 28)), champagneMat);
     midBand.rotation.x = Math.PI * 0.5;
-    midBand.position.set(px, 4.05, 0);
+    midBand.position.set(px, 3.18, 0);
     const colCap = new THREE.Mesh(gateCapGeo, marbleMat);
-    colCap.position.set(px, 6.82, 0);
-    const colGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.06, 0.18, 1.06)), champagneMat);
-    colGold.position.set(px, 7.30, 0);
+    colCap.position.set(px, 5.24, 0);
+    const colGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.98, 0.16, 0.98)), champagneMat);
+    colGold.position.set(px, 5.68, 0);
     memoryGate.add(colBase, colBlueBand, colShaft, midBand, colCap, colGold);
 
-    // 侧翼护卫冰晶集群
-    const wingCrystal = H.createCrystalCluster(tracker, { scale: 1.25, color: 0x93c5fd, emissive: 0x0ea5e9 });
-    wingCrystal.group.position.set(px * 1.42, 0.35, 0.25);
+    // 侧翼护卫冰晶集群（x ≈ ±3.26, z = -5.25 世界坐标）
+    const wingCrystal = H.createCrystalCluster(tracker, { scale: 1.18, color: 0x93c5fd, emissive: 0x0ea5e9 });
+    wingCrystal.group.position.set(px * 1.48, 0.35, 0.25);
     wingCrystal.group.rotation.z = px < 0 ? 0.18 : -0.18;
     memoryGate.add(wingCrystal.group);
   });
 
-  // 双重尖拱圆弧（精确三角函数解，左右从 ±2.35 柱顶严丝合缝交汇于 (0, 9.985) 尖顶 + 雕花锁石）
-  const archR = 3.2;
-  const archArc = Math.acos(THREE.MathUtils.clamp(0.85 / archR, -1, 1));
-  const archOuterL = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(archR, 0.32, 12, 32, archArc)), marbleMat);
-  archOuterL.position.set(0.85, 6.9, 0);
+  // 双重尖拱圆弧（精确三角函数解：左右从 ±2.20 柱顶严丝合缝交汇于 (0, 8.025) 尖顶 + 雕花锁石）
+  const springY = 5.25;
+  const archOffset = 0.65;
+  const archR = 2.85;
+  const archArc = Math.acos(THREE.MathUtils.clamp(archOffset / archR, -1, 1));
+  const archOuterL = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(archR, 0.26, 12, 36, archArc)), marbleMat);
+  archOuterL.position.set(archOffset, springY, 0);
   archOuterL.rotation.z = Math.PI - archArc;
-  const archOuterR = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(archR, 0.32, 12, 32, archArc)), marbleMat);
-  archOuterR.position.set(-0.85, 6.9, 0);
+  const archOuterR = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(archR, 0.26, 12, 36, archArc)), marbleMat);
+  archOuterR.position.set(-archOffset, springY, 0);
   archOuterR.rotation.z = 0.0;
-  // 皇家蓝外拱肋 + 内层尖拱冰晶光肋与香槟金拱框
-  const blueArchL = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(archR + 0.22, 0.09, 8, 28, archArc)), royalBlueMarbleMat);
-  blueArchL.position.set(0.85, 6.9, 0.12);
+  // 皇家蓝外拱肋 + 内层尖拱冰晶光肋 + 同源尖拱香槟金内肋（严丝合缝无穿插）
+  const blueArchL = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(archR + 0.18, 0.075, 10, 32, archArc)), royalBlueMarbleMat);
+  blueArchL.position.set(archOffset, springY, 0.10);
   blueArchL.rotation.z = Math.PI - archArc;
-  const blueArchR = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(archR + 0.22, 0.09, 8, 28, archArc)), royalBlueMarbleMat);
-  blueArchR.position.set(-0.85, 6.9, 0.12);
+  const blueArchR = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(archR + 0.18, 0.075, 10, 32, archArc)), royalBlueMarbleMat);
+  blueArchR.position.set(-archOffset, springY, 0.10);
   blueArchR.rotation.z = 0.0;
-  const innerR = 2.92;
-  const innerArc = Math.acos(THREE.MathUtils.clamp(0.85 / innerR, -1, 1));
-  const archIceL = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(innerR, 0.11, 10, 28, innerArc)), iceGlassMat);
-  archIceL.position.set(0.85, 6.9, 0.18);
+  const innerR = 2.58;
+  const innerArc = Math.acos(THREE.MathUtils.clamp(archOffset / innerR, -1, 1));
+  const archIceL = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(innerR, 0.085, 10, 32, innerArc)), iceGlassMat);
+  archIceL.position.set(archOffset, springY, 0.15);
   archIceL.rotation.z = Math.PI - innerArc;
-  const archIceR = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(innerR, 0.11, 10, 28, innerArc)), iceGlassMat);
-  archIceR.position.set(-0.85, 6.9, 0.18);
+  const archIceR = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(innerR, 0.085, 10, 32, innerArc)), iceGlassMat);
+  archIceR.position.set(-archOffset, springY, 0.15);
   archIceR.rotation.z = 0.0;
-  const archGold = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(2.38, 0.085, 10, 42, Math.PI)), champagneMat);
-  archGold.position.set(0, 6.85, 0.24);
-  const gateKeystone = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.38, 0.24, 0.68, 6)), marbleMat);
-  gateKeystone.position.set(0, 9.95, 0.06);
-  memoryGate.add(archOuterL, archOuterR, blueArchL, blueArchR, archIceL, archIceR, archGold, gateKeystone);
+  const goldR = 2.44;
+  const goldArc = Math.acos(THREE.MathUtils.clamp(archOffset / goldR, -1, 1));
+  const archGoldL = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(goldR, 0.052, 10, 32, goldArc)), champagneMat);
+  archGoldL.position.set(archOffset, springY, 0.20);
+  archGoldL.rotation.z = Math.PI - goldArc;
+  const archGoldR = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(goldR, 0.052, 10, 32, goldArc)), champagneMat);
+  archGoldR.position.set(-archOffset, springY, 0.20);
+  archGoldR.rotation.z = 0.0;
+  const gateKeystone = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.32, 0.20, 0.56, 8)), marbleMat);
+  gateKeystone.position.set(0, 8.02, 0.06);
+  memoryGate.add(archOuterL, archOuterR, blueArchL, blueArchR, archIceL, archIceR, archGoldL, archGoldR, gateKeystone);
 
-  // 顶部宏伟「霜星王冠」
+  // 顶部宏伟「霜星王冠」（落位 y = 8.60，尖端 y ≈ 9.56，1080p 顶部留有充裕星海天穹余白）
   const crownGroup = new THREE.Group();
-  crownGroup.position.set(0, 10.45, 0.1);
+  crownGroup.position.set(0, 8.60, 0.10);
   memoryGate.add(crownGroup);
-  const crownGem = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.65, 0)), iceGlassMat);
-  crownGem.scale.set(0.85, 1.7, 0.85);
-  crownGroup.add(crownGem);
+  const crownGem = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.42, 0)), iceGlassMat);
+  crownGem.scale.set(0.80, 1.48, 0.80);
+  const crownHalo = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.56, 0.032, 10, 32)), champagneMat);
+  crownGroup.add(crownGem, crownHalo);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const ray = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.11, i % 2 === 0 ? 1.55 : 0.95, 4)), champagneMat);
-    ray.position.set(Math.cos(a) * 0.88, Math.sin(a) * 0.88, 0);
+    const ray = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.082, i % 2 === 0 ? 0.86 : 0.54, 4)), champagneMat);
+    ray.position.set(Math.cos(a) * 0.54, Math.sin(a) * 0.54, 0);
     ray.rotation.z = a - Math.PI * 0.5;
     crownGroup.add(ray);
   }
 
-  // 记忆晶门内部旋转星漩门幕 Shader
+  // 记忆晶门内部旋转星漩门幕 Shader（严丝合缝贴合尖拱内廓，柔和 NormalBlending 绝不过曝）
   const portalShape = new THREE.Shape();
-  portalShape.moveTo(-2.05, 0.45);
-  portalShape.lineTo(-2.05, 6.85);
-  portalShape.quadraticCurveTo(-1.95, 9.25, 0, 9.85);
-  portalShape.quadraticCurveTo(1.95, 9.25, 2.05, 6.85);
-  portalShape.lineTo(2.05, 0.45);
+  portalShape.moveTo(-1.86, 0.48);
+  portalShape.lineTo(-1.86, 5.25);
+  portalShape.quadraticCurveTo(-1.74, 7.12, 0, 7.82);
+  portalShape.quadraticCurveTo(1.74, 7.12, 1.86, 5.25);
+  portalShape.lineTo(1.86, 0.48);
   portalShape.closePath();
   const portalGeo = tracker.geo(new THREE.ShapeGeometry(portalShape, 24));
   // 归一化 ShapeGeometry 的 UV 至 [0, 1]
   const pPos = portalGeo.attributes.position;
   const pUv = portalGeo.attributes.uv;
   for (let i = 0; i < pPos.count; i++) {
-    pUv.setXY(i, (pPos.getX(i) + 2.05) / 4.1, (pPos.getY(i) - 0.45) / 9.4);
+    pUv.setXY(i, (pPos.getX(i) + 1.86) / 3.72, (pPos.getY(i) - 0.48) / 7.34);
   }
   pUv.needsUpdate = true;
   const memoryPortalMat = createMemoryPortalMaterial(THREE, tracker);
@@ -2502,20 +2547,20 @@ export function buildScene(THREE, ctx) {
   memoryPortalMesh.position.z = -0.05;
   memoryGate.add(memoryPortalMesh);
 
-  // 记忆晶门圣光点光源（总 5 盏中的第 3 盏）+ 体积光束
-  const gateLight = new THREE.PointLight(0x67e8f9, 2.8, 16, 1.5);
-  gateLight.position.set(0, 5.2, 1.4);
+  // 记忆晶门轻柔圣光点光源（总 5 盏中的第 3 盏）+ 极柔月华轻纱光束（绝不冲白门幕）
+  const gateLight = new THREE.PointLight(0x7dd3fc, 1.45, 14, 1.6);
+  gateLight.position.set(0, 4.2, 1.2);
   memoryGate.add(gateLight);
 
   const gateShaft = H.createVolumetricShaft(tracker, {
-    topR: 1.6,
-    botR: 4.1,
-    height: 16,
-    color: 0xbae6fd,
-    opacity: 0.2,
+    topR: 1.1,
+    botR: 2.6,
+    height: 11.5,
+    color: 0x60a5fa,
+    opacity: 0.048,
   });
-  gateShaft.mesh.position.set(0, 6.5, 2.8);
-  gateShaft.mesh.rotation.set(0.42, 0, 0);
+  gateShaft.mesh.position.set(0, 4.6, 0.9);
+  gateShaft.mesh.rotation.set(0.22, 0, 0);
   memoryGate.add(gateShaft.mesh);
 
   // ==========================================================================
@@ -2604,59 +2649,230 @@ export function buildScene(THREE, ctx) {
     return mk;
   };
 
-  // --- 7a. 创意亮点①：宿敌幻影投影台 (法坛 x: -3.2, z: 0.9；幻影本体 x: 0, z: -0.6) ---
+  // --- 7a. 创意亮点①：宿敌幻影投影台 (法坛 x: -3.2, z: 0.9；32段雪瓷柱台 + 皇家蓝镶槽 + 鎏金弯爪 + 多瓣星晶核) ---
   const rivalHologram = buildRivalHologramSet(THREE, tracker, worldTex);
   group.add(rivalHologram.group);
 
   const projectorAltar = new THREE.Group();
   projectorAltar.position.set(-3.2, 0, 0.9);
-  const altarBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.68, 0.86, 0.34, 8)), marbleMat);
-  altarBase.position.y = 0.17;
-  const altarStem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.38, 0.85, 8)), marbleMat);
-  altarStem.position.y = 0.72;
-  const altarTray = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.62, 0.42, 0.16, 12)), champagneMat);
-  altarTray.position.y = 1.18;
-  const altarGemMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 1.8, roughness: 0.1,
+
+  const altarProfile = [
+    new THREE.Vector2(0.005, 0.0),
+    new THREE.Vector2(0.84, 0.0),
+    new THREE.Vector2(0.82, 0.10),
+    new THREE.Vector2(0.72, 0.18),
+    new THREE.Vector2(0.56, 0.28),
+    new THREE.Vector2(0.36, 0.38),
+    new THREE.Vector2(0.27, 0.54),
+    new THREE.Vector2(0.25, 0.84),
+    new THREE.Vector2(0.32, 0.98),
+    new THREE.Vector2(0.50, 1.12),
+    new THREE.Vector2(0.60, 1.22),
+    new THREE.Vector2(0.52, 1.26),
+    new THREE.Vector2(0.005, 1.18),
+  ];
+  const altarPedestal = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(altarProfile, 32)), marbleMat);
+  altarPedestal.castShadow = true;
+  altarPedestal.receiveShadow = true;
+  projectorAltar.add(altarPedestal);
+
+  // 8 道细腻雪瓷竖棱 + 4 道皇家蓝镶槽 + 3 道香槟金车削箍环
+  const altarFluteGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.025, 0.56, 8));
+  const altarChannelGeo = tracker.geo(new THREE.BoxGeometry(0.055, 0.52, 0.055));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const rib = new THREE.Mesh(altarFluteGeo, marbleMat);
+    rib.position.set(Math.cos(a) * 0.268, 0.70, Math.sin(a) * 0.268);
+    projectorAltar.add(rib);
+    if (i % 2 === 0) {
+      const ch = new THREE.Mesh(altarChannelGeo, royalBlueMarbleMat);
+      ch.position.set(Math.cos(a + Math.PI / 8) * 0.255, 0.70, Math.sin(a + Math.PI / 8) * 0.255);
+      ch.rotation.y = -(a + Math.PI / 8);
+      projectorAltar.add(ch);
+    }
+  }
+  const altarBlueBand = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.73, 0.77, 0.09, 32)), royalBlueMarbleMat);
+  altarBlueBand.position.y = 0.14;
+  const altarGoldBase = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.56, 0.024, 10, 32)), champagneMat);
+  altarGoldBase.rotation.x = Math.PI * 0.5;
+  altarGoldBase.position.y = 0.28;
+  const altarGoldNeck = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.32, 0.022, 10, 32)), champagneMat);
+  altarGoldNeck.rotation.x = Math.PI * 0.5;
+  altarGoldNeck.position.y = 0.98;
+  const altarTrayRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.58, 0.032, 12, 36)), champagneMat);
+  altarTrayRim.rotation.x = Math.PI * 0.5;
+  altarTrayRim.position.y = 1.23;
+  const altarWell = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.46, 0.40, 0.04, 32)), royalBlueMarbleMat);
+  altarWell.position.y = 1.21;
+  projectorAltar.add(altarBlueBand, altarGoldBase, altarGoldNeck, altarTrayRim, altarWell);
+
+  // 4 支优雅弧形香槟金托爪（TubeGeometry）承托悬浮多面星晶核
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const clawCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(ca * 0.44, 1.18, sa * 0.44),
+      new THREE.Vector3(ca * 0.52, 1.38, sa * 0.52),
+      new THREE.Vector3(ca * 0.42, 1.58, sa * 0.42),
+      new THREE.Vector3(ca * 0.30, 1.68, sa * 0.30),
+    ]);
+    const claw = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(clawCurve, 16, 0.022, 10, false)), champagneMat);
+    projectorAltar.add(claw);
+  }
+
+  // 多瓣切面星晶核心组（altarGem）+ 精细鎏金游标星环（altarDial）
+  const altarGemMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xdcf4ff,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 1.15,
+    roughness: 0.08,
+    metalness: 0.14,
+    clearcoat: 1.0,
+    transparent: true,
+    opacity: 0.92,
   }));
-  const altarGem = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.26, 0)), altarGemMat);
+  const altarGem = new THREE.Group();
   altarGem.position.y = 1.66;
-  const altarDial = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.56, 0.028, 8, 28)), champagneMat);
+  const altarCoreSpire = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.004, -0.28),
+    new THREE.Vector2(0.145, -0.04),
+    new THREE.Vector2(0.125, 0.12),
+    new THREE.Vector2(0.004, 0.34),
+  ], 6)), altarGemMat);
+  altarGem.add(altarCoreSpire);
+  const altarSubShardGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.003, -0.14),
+    new THREE.Vector2(0.055, -0.01),
+    new THREE.Vector2(0.045, 0.06),
+    new THREE.Vector2(0.003, 0.18),
+  ], 6));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const sub = new THREE.Mesh(altarSubShardGeo, i % 2 === 0 ? altarGemMat : iceGlassMat);
+    sub.position.set(Math.cos(a) * 0.19, -0.04 + (i % 2) * 0.07, Math.sin(a) * 0.19);
+    sub.rotation.set(Math.sin(a) * 0.35, a, -Math.cos(a) * 0.35);
+    altarGem.add(sub);
+  }
+  const altarDial = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.54, 0.024, 10, 36)), champagneMat);
   altarDial.rotation.x = Math.PI * 0.5;
-  altarDial.position.y = 1.56;
-  projectorAltar.add(altarBase, altarStem, altarTray, altarGem, altarDial);
+  altarDial.position.y = 1.58;
+  projectorAltar.add(altarGem, altarDial);
   group.add(projectorAltar);
   addInteractiveMarker(-3.2, 0.9, 0x67e8f9);
 
   // 左侧柔光点光源（总 5 盏中的第 4 盏）
-  const leftAltarLight = new THREE.PointLight(0x7dd3fc, 1.8, 12, 1.7);
+  const leftAltarLight = new THREE.PointLight(0x7dd3fc, 1.55, 12, 1.7);
   leftAltarLight.position.set(-3.2, 2.2, 1.1);
   group.add(leftAltarLight);
 
-  // --- 7b. 创意亮点②：慢镜缩圈·星霜极限共振中枢晶柱 (x: 3.4, z: 0.9) ---
+  // --- 7b. 创意亮点②：慢镜缩圈·星霜极限共振中枢晶柱 (x: 3.4, z: 0.9；32段雪瓷柱台 + 皇家蓝镶槽 + 鎏金弯爪 + 多瓣星晶陀螺核) ---
   const resonancePylon = new THREE.Group();
   resonancePylon.position.set(3.4, 0, 0.9);
-  const pyBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.66, 0.88, 0.38, 8)), marbleMat);
-  pyBase.position.y = 0.19;
-  const pyStand = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.22, 0.34, 0.95, 6)), marbleMat);
-  pyStand.position.y = 0.82;
-  const pyCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xfff8e1, emissive: 0xf5d07a, emissiveIntensity: 1.6, roughness: 0.1,
+
+  const pylonProfile = [
+    new THREE.Vector2(0.005, 0.0),
+    new THREE.Vector2(0.86, 0.0),
+    new THREE.Vector2(0.83, 0.11),
+    new THREE.Vector2(0.70, 0.21),
+    new THREE.Vector2(0.52, 0.32),
+    new THREE.Vector2(0.32, 0.44),
+    new THREE.Vector2(0.24, 0.68),
+    new THREE.Vector2(0.28, 1.02),
+    new THREE.Vector2(0.42, 1.20),
+    new THREE.Vector2(0.54, 1.32),
+    new THREE.Vector2(0.46, 1.36),
+    new THREE.Vector2(0.005, 1.28),
+  ];
+  const pyPedestal = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(pylonProfile, 32)), marbleMat);
+  pyPedestal.castShadow = true;
+  pyPedestal.receiveShadow = true;
+  resonancePylon.add(pyPedestal);
+
+  const pyFluteGeo = tracker.geo(new THREE.CylinderGeometry(0.021, 0.024, 0.68, 8));
+  const pyChannelGeo = tracker.geo(new THREE.BoxGeometry(0.052, 0.64, 0.052));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const rib = new THREE.Mesh(pyFluteGeo, marbleMat);
+    rib.position.set(Math.cos(a) * 0.268, 0.80, Math.sin(a) * 0.268);
+    resonancePylon.add(rib);
+    if (i % 2 === 0) {
+      const ch = new THREE.Mesh(pyChannelGeo, royalBlueMarbleMat);
+      ch.position.set(Math.cos(a + Math.PI / 8) * 0.256, 0.80, Math.sin(a + Math.PI / 8) * 0.256);
+      ch.rotation.y = -(a + Math.PI / 8);
+      resonancePylon.add(ch);
+    }
+  }
+  const pyBlueBand = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.71, 0.76, 0.09, 32)), royalBlueMarbleMat);
+  pyBlueBand.position.y = 0.16;
+  const pyGoldBase = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.53, 0.025, 10, 32)), champagneMat);
+  pyGoldBase.rotation.x = Math.PI * 0.5;
+  pyGoldBase.position.y = 0.32;
+  const pyGoldWaist = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.30, 0.022, 10, 32)), champagneMat);
+  pyGoldWaist.rotation.x = Math.PI * 0.5;
+  pyGoldWaist.position.y = 1.04;
+  const pyGoldCrown = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.52, 0.030, 12, 36)), champagneMat);
+  pyGoldCrown.rotation.x = Math.PI * 0.5;
+  pyGoldCrown.position.y = 1.33;
+  const pyWell = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.42, 0.36, 0.04, 32)), royalBlueMarbleMat);
+  pyWell.position.y = 1.31;
+  resonancePylon.add(pyBlueBand, pyGoldBase, pyGoldWaist, pyGoldCrown, pyWell);
+
+  // 4 支高扬弧形香槟金共振星爪（TubeGeometry）环抱陀螺晶核
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const clawCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(ca * 0.42, 1.30, sa * 0.42),
+      new THREE.Vector3(ca * 0.62, 1.56, sa * 0.62),
+      new THREE.Vector3(ca * 0.64, 1.82, sa * 0.64),
+      new THREE.Vector3(ca * 0.50, 1.98, sa * 0.50),
+    ]);
+    const claw = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(clawCurve, 18, 0.024, 10, false)), champagneMat);
+    resonancePylon.add(claw);
+  }
+
+  // 多瓣切面星晶核心组（pyCore）+ 双轴精密陀螺星环（pyGyroA / pyGyroB）
+  const pyCoreMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xfff6dc,
+    emissive: 0xf5d07a,
+    emissiveIntensity: 1.15,
+    roughness: 0.08,
+    metalness: 0.18,
+    clearcoat: 1.0,
   }));
-  const pyCore = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.34, 0)), pyCoreMat);
+  const pyCore = new THREE.Group();
   pyCore.position.y = 1.92;
-  const pyGyroA = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.62, 0.036, 8, 32)), champagneMat);
+  const pyCenterSpire = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.004, -0.34),
+    new THREE.Vector2(0.165, -0.05),
+    new THREE.Vector2(0.145, 0.14),
+    new THREE.Vector2(0.004, 0.38),
+  ], 6)), pyCoreMat);
+  pyCore.add(pyCenterSpire);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const shard = new THREE.Mesh(altarSubShardGeo, i % 2 === 0 ? pyCoreMat : iceGlassMat);
+    shard.position.set(Math.cos(a) * 0.20, (i % 2 === 0 ? 0.04 : -0.05), Math.sin(a) * 0.20);
+    shard.rotation.set(Math.sin(a) * 0.42, a, -Math.cos(a) * 0.42);
+    pyCore.add(shard);
+  }
+  const pyGyroA = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.60, 0.032, 12, 40)), champagneMat);
   pyGyroA.position.y = 1.92;
-  const pyGyroB = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.48, 0.028, 8, 28)), tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x67e8f9, emissive: 0x38bdf8, emissiveIntensity: 1.35, roughness: 0.15,
+  const pyGyroB = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.46, 0.024, 10, 36)), tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0x9be7ff,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.95,
+    roughness: 0.12,
+    metalness: 0.24,
+    clearcoat: 1.0,
   })));
   pyGyroB.position.y = 1.92;
-  resonancePylon.add(pyBase, pyStand, pyCore, pyGyroA, pyGyroB);
+  resonancePylon.add(pyCore, pyGyroA, pyGyroB);
   group.add(resonancePylon);
   addInteractiveMarker(3.4, 0.9, 0xf5d07a);
 
   // 右侧共振中枢点光源（总 5 盏中的第 5 盏，也是最后一盏点光源）
-  const resonanceLight = new THREE.PointLight(0xf5d07a, 2.0, 15, 1.5);
+  const resonanceLight = new THREE.PointLight(0xf5d07a, 1.7, 15, 1.5);
   resonanceLight.position.set(3.4, 2.4, 1.1);
   group.add(resonanceLight);
 
@@ -2664,28 +2880,112 @@ export function buildScene(THREE, ctx) {
   const lightningSystem = buildDynamicLightningSystem(THREE, tracker);
   group.add(lightningSystem.group);
 
-  // --- 7c. 微交互③：星轨时流仪 (x: 9.2, z: -0.9) ---
+  // --- 7c. 微交互③：星轨时流仪 (x: 9.2, z: -0.9；28段车削雕花黄铜底座柱台 + 双弯摇篮臂 + 镂空星象指针) ---
   const chronoStand = new THREE.Group();
   chronoStand.position.set(9.2, 0, -0.9);
-  const chBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.65, 0.82, 0.34, 12)), marbleMat);
-  chBase.position.y = 0.17;
-  const chCol = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.16, 0.24, 1.12, 8)), champagneMat);
-  chCol.position.y = 0.88;
+
+  // 28 段雪瓷阶梯基座 + 皇家蓝镶带
+  const chBaseProfile = [
+    new THREE.Vector2(0.005, 0.0),
+    new THREE.Vector2(0.82, 0.0),
+    new THREE.Vector2(0.80, 0.09),
+    new THREE.Vector2(0.68, 0.18),
+    new THREE.Vector2(0.56, 0.28),
+    new THREE.Vector2(0.44, 0.36),
+    new THREE.Vector2(0.005, 0.38),
+  ];
+  const chBase = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(chBaseProfile, 28)), marbleMat);
+  chBase.castShadow = true;
+  chBase.receiveShadow = true;
+  const chBaseBlue = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.69, 0.74, 0.08, 28)), royalBlueMarbleMat);
+  chBaseBlue.position.y = 0.14;
+  const chBaseGold = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.56, 0.022, 10, 28)), champagneMat);
+  chBaseGold.rotation.x = Math.PI * 0.5;
+  chBaseGold.position.y = 0.28;
+
+  // 28 段经典宝瓶形车削黄铜仪柱
+  const chColProfile = [
+    new THREE.Vector2(0.005, 0.36),
+    new THREE.Vector2(0.36, 0.36),
+    new THREE.Vector2(0.26, 0.48),
+    new THREE.Vector2(0.18, 0.60),
+    new THREE.Vector2(0.24, 0.74),
+    new THREE.Vector2(0.16, 0.90),
+    new THREE.Vector2(0.22, 1.04),
+    new THREE.Vector2(0.30, 1.14),
+    new THREE.Vector2(0.18, 1.20),
+    new THREE.Vector2(0.005, 1.22),
+  ];
+  const chCol = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(chColProfile, 28)), brassMat);
+  chCol.castShadow = true;
+  const chWaistBlue = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.235, 0.024, 10, 28)), royalBlueMarbleMat);
+  chWaistBlue.rotation.x = Math.PI * 0.5;
+  chWaistBlue.position.y = 0.74;
+  const chCapGold = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.29, 0.022, 10, 28)), champagneMat);
+  chCapGold.rotation.x = Math.PI * 0.5;
+  chCapGold.position.y = 1.14;
+  chronoStand.add(chBase, chBaseBlue, chBaseGold, chCol, chWaistBlue, chCapGold);
+
+  // 左右双弯雕花黄铜摇篮支臂（TubeGeometry 托举倾斜浑天罗马星盘两侧耳轴）
+  for (const sgn of [-1, 1]) {
+    const armCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sgn * 0.16, 1.08, 0.0),
+      new THREE.Vector3(sgn * 0.58, 1.12, 0.02),
+      new THREE.Vector3(sgn * 0.84, 1.38, 0.01),
+      new THREE.Vector3(sgn * 0.82, 1.72, 0.0),
+    ]);
+    const arm = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(armCurve, 20, 0.032, 10, false)), brassMat);
+    const trunnion = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.052, 0.052, 0.14, 14)), champagneMat);
+    trunnion.rotation.z = Math.PI * 0.5;
+    trunnion.position.set(sgn * 0.82, 1.72, 0.0);
+    chronoStand.add(arm, trunnion);
+  }
+
+  // 倾斜罗马星盘表盘 + 双重黄铜表圈 + 雕花背壳 + 顶冠吊环
   const chDial = new THREE.Mesh(
-    tracker.geo(new THREE.CircleGeometry(0.72, 32)),
+    tracker.geo(new THREE.CircleGeometry(0.72, 36)),
     tracker.mat(new THREE.MeshStandardMaterial({
-      map: chronoTex, emissiveMap: chronoTex, emissive: 0xffffff, emissiveIntensity: 0.72, roughness: 0.3, side: THREE.DoubleSide,
+      map: chronoTex, emissiveMap: chronoTex, emissive: 0xffffff, emissiveIntensity: 0.62, roughness: 0.28, side: THREE.DoubleSide,
     }))
   );
   chDial.position.y = 1.72;
   chDial.rotation.x = -0.35;
-  const chRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.76, 0.055, 8, 32)), champagneMat);
+  const chBack = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.74, 0.72, 0.04, 36)), brassMat);
+  chBack.position.set(0, 1.72, -0.025);
+  chBack.rotation.x = Math.PI * 0.5 - 0.35;
+  const chRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.76, 0.056, 12, 40)), champagneMat);
   chRim.position.copy(chDial.position);
   chRim.rotation.copy(chDial.rotation);
-  const chHand = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.055, 0.56, 0.03)), tracker.mat(new THREE.MeshBasicMaterial({ color: 0x67e8f9 })));
-  chHand.position.set(0, 1.72, 0.05);
+  const chInnerRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.68, 0.020, 10, 36)), brassMat);
+  chInnerRim.position.set(0, 1.72, 0.022);
+  chInnerRim.rotation.copy(chDial.rotation);
+  const chTopCrown = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.11, 0.022, 8, 24)), champagneMat);
+  chTopCrown.position.set(0, 1.72 + Math.cos(-0.35) * 0.88, Math.sin(-0.35) * 0.88);
+  chTopCrown.rotation.x = -0.35;
+
+  // 镂空星象天体仪指针组（chHand：锥尖金针 + 镂空星月圆环 + 冰青流光中脊 + 平衡尾翼 + 中心晶枢）
+  const chHand = new THREE.Group();
+  chHand.position.set(0, 1.72, 0.055);
   chHand.rotation.x = -0.35;
-  chronoStand.add(chBase, chCol, chDial, chRim, chHand);
+  const handSpear = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.036, 0.42, 4)), champagneMat);
+  handSpear.position.y = 0.36;
+  const handGlowSpine = new THREE.Mesh(
+    tracker.geo(new THREE.BoxGeometry(0.014, 0.36, 0.018)),
+    tracker.mat(new THREE.MeshBasicMaterial({ color: 0x7dd3fc }))
+  );
+  handGlowSpine.position.set(0, 0.28, 0.012);
+  const handPiercedLoop = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.068, 0.012, 8, 20)), champagneMat);
+  handPiercedLoop.position.y = 0.22;
+  const handCrossbar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.16, 0.018, 0.016)), champagneMat);
+  handCrossbar.position.y = 0.14;
+  const handTail = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.024, 0.22, 4)), brassMat);
+  handTail.rotation.z = Math.PI;
+  handTail.position.y = -0.14;
+  const handHub = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.058, 0)), iceGlassMat);
+  handHub.position.z = 0.014;
+  chHand.add(handSpear, handGlowSpine, handPiercedLoop, handCrossbar, handTail, handHub);
+
+  chronoStand.add(chDial, chBack, chRim, chInnerRim, chTopCrown, chHand);
   group.add(chronoStand);
   addInteractiveMarker(9.2, -0.9, 0x93c5fd);
 
@@ -2720,42 +3020,51 @@ export function buildScene(THREE, ctx) {
   addInteractiveMarker(-9.4, -1.1, 0xc4b5fd);
 
   // ==========================================================================
-  // 8. 漫天璀璨冰屑（240 枚 InstancedMesh）+ 上升星尘光流（320 颗 Points）
+  // 8. 两翼通透微光冰晶（100 枚半透物理折光 InstancedMesh，严格避开前机位锥区 z > 4.5 与中央门轴 |x| < 4.5）
   // ==========================================================================
-  const SHARD_COUNT = 240;
-  const shardGeo = tracker.geo(new THREE.OctahedronGeometry(0.16, 0));
-  const shardMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+  const SHARD_COUNT = 100;
+  const shardGeo = tracker.geo(new THREE.OctahedronGeometry(0.095, 0));
+  const shardMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xdff4ff,
     emissive: 0x38bdf8,
-    emissiveIntensity: 0.78,
-    roughness: 0.14,
-    metalness: 0.35,
+    emissiveIntensity: 0.36,
+    roughness: 0.06,
+    metalness: 0.14,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
   }));
   const shardInst = new THREE.InstancedMesh(shardGeo, shardMat, SHARD_COUNT);
   const shardMeta = [];
   const dummy = new THREE.Object3D();
   const tmpCol = new THREE.Color();
-  const shardPalette = [0xe0f2fe, 0x67e8f9, 0x93c5fd, 0xf5d07a, 0xffffff];
+  const shardPalette = [0xe0f2fe, 0x7dd3fc, 0x93c5fd, 0xf4d78e, 0xeef6ff];
 
   let sRnd = 9421;
   const rand = () => { sRnd = (sRnd * 16807) % 2147483647; return (sRnd - 1) / 2147483646; };
 
   for (let i = 0; i < SHARD_COUNT; i++) {
-    const r = 4.2 + rand() * 19.8;
-    const angle = rand() * Math.PI * 2;
-    const y = 0.6 + rand() * 11.5;
-    const sc = 0.45 + rand() * 1.15;
-    const speed = (0.08 + rand() * 0.22) * (rand() > 0.3 ? 1 : -1);
-    const bobAmp = 0.25 + rand() * 0.65;
-    const bobSpd = 0.8 + rand() * 1.6;
+    // 严格落位于左右两翼外围星海（|x| >= 5.2, z <= 3.4），绝不飞越前镜头锥区或中央记忆晶门
+    const side = i % 2 === 0 ? -1 : 1;
+    const baseX = side * (6.2 + rand() * 14.2);
+    const baseZ = -15.0 + rand() * 17.6; // [-15.0, +2.6]
+    const y = 1.6 + rand() * 9.8;
+    const sc = 0.30 + rand() * 0.42;
+    const orbitRx = 0.45 + rand() * 0.95;
+    const orbitRz = 0.45 + rand() * 0.95;
+    const speed = (0.28 + rand() * 0.44) * (rand() > 0.35 ? 1 : -1);
+    const bobAmp = 0.20 + rand() * 0.42;
+    const bobSpd = 0.75 + rand() * 1.35;
     const phase = rand() * Math.PI * 2;
-    shardMeta.push({ r, angle, y, sc, speed, bobAmp, bobSpd, phase });
+    shardMeta.push({ side, baseX, baseZ, y, sc, orbitRx, orbitRz, speed, bobAmp, bobSpd, phase });
 
     tmpCol.setHex(shardPalette[i % shardPalette.length]);
     shardInst.setColorAt(i, tmpCol);
 
-    dummy.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
-    dummy.scale.set(sc * 0.65, sc * 1.45, sc * 0.65);
+    dummy.position.set(baseX, y, baseZ);
+    dummy.scale.set(sc * 0.62, sc * 1.42, sc * 0.62);
     dummy.updateMatrix();
     shardInst.setMatrixAt(i, dummy.matrix);
   }
@@ -3026,10 +3335,10 @@ export function buildScene(THREE, ctx) {
     prevPlayerZ = pz;
     smoothPlayerSpeed += (Math.min(1.0, moved * 0.16) - smoothPlayerSpeed) * (1 - Math.exp(-dt * 8.0));
 
-    // 2. 共振状态与慢镜缩圈平滑过渡
+    // 2. 共振状态与慢镜缩圈平滑过渡（严控缩圈后三道星环依然高悬于柱廊檐口之上）
     const targetRes = resonanceStage;
     resonanceBlend += (targetRes - resonanceBlend) * (1 - Math.exp(-dt * 4.2));
-    const targetShrink = resonanceStage === 0 ? 1.0 : resonanceStage === 1 ? 0.72 : 0.58;
+    const targetShrink = resonanceStage === 0 ? 1.0 : resonanceStage === 1 ? 0.76 : 0.64;
     ringShrinkScale += (targetShrink - ringShrinkScale) * (1 - Math.exp(-dt * 3.8));
 
     // 3. 星轨时流仪流速插值（二阶慢镜极态自动叠加 0.30x 电影慢镜系数，但凝滞档保持纯 0）
@@ -3065,15 +3374,15 @@ export function buildScene(THREE, ctx) {
       nu.uFlash.value = flash;
     }
 
-    // 6. 更新 3 道巨型黄铜星象浑天仪环 + 2 座侧翼悬浮副浑天仪 + 柱廊小尖塔冰晶微浮
+    // 6. 更新 3 道高穹黄铜星象浑天仪环 + 2 座侧翼悬浮副浑天仪 + 柱廊小尖塔冰晶微浮
     for (let i = 0; i < orbitalRings.length; i++) {
       const r = orbitalRings[i];
       r.pivot.scale.setScalar(ringShrinkScale);
       r.rotor.rotation.y = flowTime * r.spinSpeed;
-      r.pivot.position.y = 3.2 - (1.0 - ringShrinkScale) * 1.4 + Math.sin(elapsed * 0.65 + i * 1.4) * 0.14;
-      r.bandMat.emissiveIntensity = 0.68 + resonanceBlend * 0.78 + flash * 0.8;
-      r.nodeMat.emissiveIntensity = 1.45 + resonanceBlend * 1.35 + flash * 1.1;
-      r.dashMat.opacity = Math.min(1.0, 0.65 + resonanceBlend * 0.28);
+      r.pivot.position.y = r.baseY - (1.0 - ringShrinkScale) * 0.85 + Math.sin(elapsed * 0.65 + i * 1.4) * 0.14;
+      r.bandMat.emissiveIntensity = 0.52 + resonanceBlend * 0.62 + flash * 0.65;
+      r.nodeMat.emissiveIntensity = 1.25 + resonanceBlend * 1.15 + flash * 0.95;
+      r.dashMat.opacity = Math.min(0.95, 0.56 + resonanceBlend * 0.25);
       for (let j = 0; j < r.prisms.length; j++) {
         const pr = r.prisms[j];
         pr.mesh.rotation.y = flowTime * 1.6 + pr.phase;
@@ -3101,7 +3410,7 @@ export function buildScene(THREE, ctx) {
     shrinkRingMat.opacity = Math.max(0.0, resonanceBlend * 0.24 * (0.75 + 0.25 * Math.sin(elapsed * 7.5)));
     shrinkRingMat.color.setHex(resonanceStage === 2 ? 0xf5d07a : 0x67e8f9);
 
-    // 7. 更新 8 根悬浮断柱水晶碑 + 星光连弧（含玩家临近微亮与残响星碑波浪）
+    // 7. 更新 8 根悬浮断柱水晶碑（含玩家临近微亮与残响星碑涌亮波浪，已彻底移除 1px 线框蜘蛛网）
     const echoAge = elapsed - echoWaveTime;
     for (let i = 0; i < pillars.length; i++) {
       const p = pillars[i];
@@ -3117,17 +3426,11 @@ export function buildScene(THREE, ctx) {
         : 0.0;
       const dPlayer = Math.hypot(px - p.group.position.x, pz - p.group.position.z);
       const prox = Math.max(0, 1.0 - dPlayer / 8.0) * 0.5;
-      p.crystalMat.emissiveIntensity = 0.78 + resonanceBlend * 0.72 + echoWave * 1.85 + prox + flash * 1.0;
-      p.haloMat.opacity = Math.min(0.95, 0.48 + resonanceBlend * 0.24 + echoWave * 0.45);
-    }
-    for (let i = 0; i < arcLineMats.length; i++) {
-      const echoWave = (echoAge >= 0 && echoAge < 4.5)
-        ? Math.exp(-Math.pow(echoAge * 2.6 - (i + 0.5), 2.0) * 1.1)
-        : 0.0;
-      arcLineMats[i].opacity = Math.min(0.95, 0.24 + resonanceBlend * 0.35 + echoWave * 0.65 + flash * 0.4);
+      p.crystalMat.emissiveIntensity = 0.72 + resonanceBlend * 0.68 + echoWave * 1.65 + prox + flash * 0.9;
+      p.haloMat.opacity = Math.min(0.88, 0.42 + resonanceBlend * 0.22 + echoWave * 0.42);
     }
 
-    // 8. 更新中央「记忆晶门」星漩与体积光柱
+    // 8. 更新中央「记忆晶门」星漩与轻柔体积光纱（克制亮度绝不过曝）
     memoryPortalMat.uniforms.uTime.value = elapsed;
     memoryPortalMat.uniforms.uFlowTime.value = flowTime;
     memoryPortalMat.uniforms.uResonance.value = resonanceBlend;
@@ -3135,25 +3438,25 @@ export function buildScene(THREE, ctx) {
     memoryPortalMat.uniforms.uFlash.value = flash;
     crownGroup.rotation.z = Math.sin(flowTime * 0.45) * 0.12;
     crownGem.rotation.y = flowTime * 0.9;
-    gateLight.intensity = 2.5 + resonanceBlend * 1.1 + Math.sin(elapsed * 2.2) * 0.35 + flash * 1.6;
-    const shaftCol = duskF > 0.45 ? 0xfbbf77 : resonanceStage === 2 ? 0xf5d07a : 0xbae6fd;
-    gateShaft.setState(shaftCol, 0.16 + nightF * 0.08 + resonanceBlend * 0.09 + flash * 0.18, elapsed);
+    gateLight.intensity = 1.35 + resonanceBlend * 0.65 + Math.sin(elapsed * 2.2) * 0.18 + flash * 0.9;
+    const shaftCol = duskF > 0.45 ? 0xfbbf77 : resonanceStage === 2 ? 0xf5d07a : 0x60a5fa;
+    gateShaft.setState(shaftCol, 0.038 + nightF * 0.018 + resonanceBlend * 0.032 + flash * 0.05, elapsed);
 
     // 9. 更新宿敌全息投影台与中央幻影
     rivalHologram.update(dt, elapsed, flowTime, resonanceBlend);
     altarGem.rotation.y = flowTime * 1.25;
-    altarGem.position.y = 1.66 + Math.sin(elapsed * 2.8) * 0.08;
+    altarGem.position.y = 1.66 + Math.sin(elapsed * 2.8) * 0.06;
     altarDial.rotation.z = -flowTime * 0.8;
 
     // 10. 更新共振中枢晶柱与 6 道动态 3D 冰蓝雷电弧
     pyCore.rotation.y = flowTime * (1.2 + resonanceBlend * 1.8);
-    pyCore.position.y = 1.92 + Math.sin(elapsed * (2.6 + resonanceBlend * 2.5)) * 0.1;
+    pyCore.position.y = 1.92 + Math.sin(elapsed * (2.6 + resonanceBlend * 2.5)) * 0.08;
     pyGyroA.rotation.x = flowTime * (0.9 + resonanceBlend * 1.4);
     pyGyroA.rotation.y = flowTime * 0.7;
     pyGyroB.rotation.z = -flowTime * (1.3 + resonanceBlend * 1.8);
     pyGyroB.rotation.y = -flowTime * 0.9;
-    pyCoreMat.emissiveIntensity = 1.4 + resonanceBlend * 1.6;
-    resonanceLight.intensity = 1.8 + resonanceBlend * 2.8 + flash * 2.0;
+    pyCoreMat.emissiveIntensity = 1.05 + resonanceBlend * 1.35;
+    resonanceLight.intensity = 1.55 + resonanceBlend * 2.2 + flash * 1.6;
     resonanceLight.color.setHex(resonanceStage === 1 ? 0x67e8f9 : 0xf5d07a);
 
     const lightningStrength = Math.max(
@@ -3168,22 +3471,24 @@ export function buildScene(THREE, ctx) {
     riftCore.position.y = 2.05 + Math.sin(elapsed * 2.4) * 0.14;
     keelRing.rotation.z = flowTime * 0.32;
 
-    // 12. 更新 240 枚 InstancedMesh 旋转冰晶碎屑（严格响应时流仪速度与共振缩圈）
-    const shardRadiusFactor = 0.82 + ringShrinkScale * 0.18;
+    // 12. 更新 100 枚两翼半透折光微晶（每帧严守 |x| >= 4.7 且 z <= 4.1，绝不遮挡前镜头与中央记忆晶门）
+    const shardRadiusFactor = 0.88 + ringShrinkScale * 0.12;
     for (let i = 0; i < SHARD_COUNT; i++) {
       const m = shardMeta[i];
-      const a = m.angle + flowTime * m.speed;
-      const r = m.r * shardRadiusFactor;
-      const y = m.y + Math.sin(flowTime * m.bobSpd + m.phase) * m.bobAmp;
-      dummy.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-      dummy.rotation.set(flowTime * 0.9 + m.phase, flowTime * 1.3 + m.phase, m.phase * 0.5);
-      const pulseSc = m.sc * (1.0 + resonanceBlend * 0.18);
-      dummy.scale.set(pulseSc * 0.62, pulseSc * 1.48, pulseSc * 0.62);
+      const a = m.phase + flowTime * m.speed;
+      let wx = m.baseX * shardRadiusFactor + Math.cos(a) * m.orbitRx;
+      if (Math.abs(wx) < 4.75) wx = m.side * 4.75;
+      const wz = Math.min(4.1, m.baseZ * shardRadiusFactor + Math.sin(a) * m.orbitRz);
+      const wy = m.y + Math.sin(flowTime * m.bobSpd + m.phase) * m.bobAmp;
+      dummy.position.set(wx, wy, wz);
+      dummy.rotation.set(flowTime * 0.8 + m.phase, flowTime * 1.2 + m.phase, m.phase * 0.5);
+      const pulseSc = m.sc * (1.0 + resonanceBlend * 0.14);
+      dummy.scale.set(pulseSc * 0.60, pulseSc * 1.42, pulseSc * 0.60);
       dummy.updateMatrix();
       shardInst.setMatrixAt(i, dummy.matrix);
     }
     shardInst.instanceMatrix.needsUpdate = true;
-    shardMat.emissiveIntensity = 0.72 + resonanceBlend * 0.65 + flash * 0.8;
+    shardMat.emissiveIntensity = 0.36 + resonanceBlend * 0.42 + flash * 0.55;
 
     // 13. 更新 320 颗螺旋上升星尘光流
     for (let i = 0; i < DUST_COUNT; i++) {

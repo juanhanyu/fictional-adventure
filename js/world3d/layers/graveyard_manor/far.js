@@ -6,8 +6,8 @@
  *   - 零 import 语句；统一通过 enhanceFar(THREE, ctx, built) 注入依赖
  *   - R1: 挂载手绘全景弧幕 assets/world3d/backdrops/graveyard_manor_far.webp（银月高架古引水渠与薄雾墓林）
  *         精准校准地平线与仰角，使满银月、双层石拱高架引水渠与大理石墓殿在树冠与石碑上方壮阔呈现
- *   - R1: 可逆掩隐原场景 z <= -28 处与弧幕硬穿模的低模圆锥远山与粗糙尖塔占位（绝不触碰静止日蚀盘/中景建筑/出口/交互，dispose 100% 复原）
- *   - R1/R7: 同心弧面银蓝幽雾林岭 + 远处连绵古引水渠石拱剪影 + 慢速漂移苍蓝月雾云带 + 远方水渠银月反光细带 + 远空银蓝幽雾微尘与月光斜柱
+ *   - R1: 可逆掩隐原场景 z <= -28 处遮挡弧幕的纯色远山墙（farHillA/farHillB at z=-31.8/-37.2）、粗糙尖塔占位组与旧圆锥（绝不触碰静止日蚀盘/墓碑/引水渠/建筑/出口/交互，dispose 100% 复原）
+ *   - R1/R7: 同心弧面轻透银蓝幽雾林岭 + 慢速漂移苍蓝月雾云带 + 远方水渠银月反光细带 + 远空银蓝幽雾微尘与月光斜柱
  *   - 零新增 PointLight；update() 零每帧 GC；无 DOM 时 makeSafeCanvas 优雅退化
  */
 
@@ -537,6 +537,72 @@ function createDistantMoonSporeMotes(THREE, tracker, rng) {
 }
 
 /**
+ * 定制护月边缘柔化遮罩贴图：
+ *   - 左右 12% 柔和羽化衔接夜空，底部 4% 轻羽化；
+ *   - 顶部仅收窄羽化至最上 4.5%（v ∈ [0.955, 1.0]），彻底避免默认 18% 顶部羽化吃掉满银月上半轮（v ≈ 0.81..0.96）。
+ */
+function createMoonSafeBackdropFadeTex(THREE, tracker) {
+  const w = 512;
+  const h = 256;
+  const c = makeSafeCanvas(w, h);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+
+  const lg = ctx.createLinearGradient(0, 0, w * 0.12, 0);
+  lg.addColorStop(0, '#000000');
+  lg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(0, 0, w * 0.12, h);
+
+  const rg = ctx.createLinearGradient(w, 0, w * 0.88, 0);
+  rg.addColorStop(0, '#000000');
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rg;
+  ctx.fillRect(w * 0.88, 0, w * 0.12, h);
+
+  const tg = ctx.createLinearGradient(0, 0, 0, h * 0.042);
+  tg.addColorStop(0, '#000000');
+  tg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = tg;
+  ctx.fillRect(0, 0, w, h * 0.042);
+
+  // 底部柔和羽化渐隐（h * 0.72..1.0），令弧幕底缘无接缝沉入雾谷与夜空地平雾色
+  const bg = ctx.createLinearGradient(0, h, 0, h * 0.72);
+  bg.addColorStop(0.0, '#000000');
+  bg.addColorStop(0.45, 'rgba(0,0,0,0.65)');
+  bg.addColorStop(1.0, 'rgba(0,0,0,0)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, h * 0.72, w, h * 0.28);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/**
+ * 判断材质是否具备漫反射贴图（用于严格区分带纹理墓园地面/建筑与无贴图纯色远山墙）
+ */
+function materialHasDiffuseMap(mat) {
+  if (!mat) return false;
+  if (Array.isArray(mat)) {
+    for (let i = 0; i < mat.length; i++) {
+      if (mat[i] && mat[i].map) return true;
+    }
+    return false;
+  }
+  return Boolean(mat.map);
+}
+
+/**
  * 公爵墓园与西林引水渠远景增强入口
  * @param {object} THREE
  * @param {object} ctx - { H, worldTex, texLib, meta, sceneMeta, isSoftware }
@@ -555,76 +621,207 @@ export function enhanceFar(THREE, ctx, built) {
   const rng = makeSeededRng(20260505);
 
   /* ==========================================================================
-   * 1. 可逆掩隐原场景 z <= -28 处与高清弧幕硬穿模的低模占位物
-   *    - 9 座 5 边形 ConeGeometry 远山（radius >= 8, z <= -32）
-   *    - 1 座 (-2.5, 0, -29) 处双构件粗糙尖塔占位组（Box + Cone）
-   *    绝不触碰静止日蚀盘 (9.8, 12.2, -20.5) 及任何中景建筑、出口、交互！
+   * 1. 可逆掩隐原场景 z <= -28 处挡在高清弧幕前方的纯色远山与低模占位
+   *    - farHillA / farHillB（z = -31.8 / -37.2，宽 96–108m 的无贴图深蓝纯色山脊 PlaneGeometry）
+   *    - 1 座 (-2.5, 0, -29) 处双构件粗糙尖塔占位组（distantSpire）
+   *    - 兼容旧版 5 边形 ConeGeometry 远山（radius >= 8, z <= -28）
+   *    绝不触碰静止日蚀盘 (9.8, 12.2, -20.5)、墓碑、灵堂、引水渠地面、出口与交互！
    * ========================================================================== */
   const maskedFarObjects = [];
-  if (built && built.group && Array.isArray(built.group.children)) {
-    const children = built.group.children;
-    for (let i = 0; i < children.length; i++) {
-      const obj = children[i];
-      if (!obj) continue;
+  const maskedSet = new Set();
+  if (built && built.group && typeof built.group.traverse === 'function') {
+    if (typeof built.group.updateMatrixWorld === 'function') {
+      built.group.updateMatrixWorld(true);
+    }
+    const tmpWorldPos = new THREE.Vector3();
+    const tmpBox = new THREE.Box3();
+    const tmpSize = new THREE.Vector3();
+    const tmpCenter = new THREE.Vector3();
 
-      const isLowPolyMountain =
-        obj.isMesh &&
-        obj.geometry &&
-        obj.geometry.type === 'ConeGeometry' &&
-        obj.position &&
-        obj.position.z <= -28 &&
-        obj.geometry.parameters &&
-        obj.geometry.parameters.radius >= 8;
+    built.group.traverse((obj) => {
+      if (!obj || obj === built.group || maskedSet.has(obj)) return;
+      // 若祖先组已被掩隐（如 distantSpire），则不重复记录其子构件
+      let ancestor = obj.parent;
+      while (ancestor && ancestor !== built.group) {
+        if (maskedSet.has(ancestor)) return;
+        ancestor = ancestor.parent;
+      }
+
+      obj.getWorldPosition(tmpWorldPos);
 
       const isLowPolySpireGroup =
         obj.isGroup &&
-        obj.position &&
-        Math.abs(obj.position.x - (-2.5)) < 0.8 &&
-        Math.abs(obj.position.z - (-29.0)) < 1.2 &&
+        Math.abs(tmpWorldPos.x - (-2.5)) < 0.8 &&
+        Math.abs(tmpWorldPos.z - (-29.0)) < 1.2 &&
         Array.isArray(obj.children) &&
         obj.children.length === 2;
 
-      if (isLowPolyMountain || isLowPolySpireGroup) {
+      if (isLowPolySpireGroup) {
+        maskedSet.add(obj);
+        maskedFarObjects.push({ obj, prevVisible: obj.visible });
+        obj.visible = false;
+        return;
+      }
+
+      if (!obj.isMesh || obj.isInstancedMesh || !obj.geometry) return;
+      const gType = obj.geometry.type;
+
+      const isLowPolyMountain =
+        gType === 'ConeGeometry' &&
+        tmpWorldPos.z <= -28.0 &&
+        obj.geometry.parameters &&
+        obj.geometry.parameters.radius >= 8;
+
+      let isPureFarRidgeWall = false;
+      if (
+        !isLowPolyMountain &&
+        (gType === 'PlaneGeometry' || gType === 'BufferGeometry') &&
+        !materialHasDiffuseMap(obj.material)
+      ) {
+        if (!obj.geometry.boundingBox && typeof obj.geometry.computeBoundingBox === 'function') {
+          obj.geometry.computeBoundingBox();
+        }
+        if (obj.geometry.boundingBox) {
+          tmpBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+          tmpBox.getSize(tmpSize);
+          tmpBox.getCenter(tmpCenter);
+          if (
+            tmpCenter.z <= -29.0 &&
+            tmpBox.max.z <= -24.0 &&
+            tmpSize.x >= 50.0 &&
+            tmpSize.y >= 2.5
+          ) {
+            isPureFarRidgeWall = true;
+          }
+        }
+      }
+
+      if (isLowPolyMountain || isPureFarRidgeWall) {
+        maskedSet.add(obj);
         maskedFarObjects.push({ obj, prevVisible: obj.visible });
         obj.visible = false;
       }
-    }
+    });
   }
 
   /* ==========================================================================
    * 2. 高清手绘全景弧幕（assets/world3d/backdrops/graveyard_manor_far.webp · 1600x900）
    *    同心弧心 ARC_CENTER_Z = 20.0，弧幕坐落 z = -41.0, curveRadius = 61.0
-   *    height = 29.2, y = -0.1 → yBot = -14.7, yTop = +14.5：
-   *      - 满银月（图 v ≈ 0.88）精确悬于 y ≈ +11.0m（稳稳高于一切树冠与主碑，且 hero 1080p 顶缘 y≈13.1m 内完整展现整轮银月）
-   *      - 双层石拱高架古引水渠（v ≈ 0.45..0.82）横贯 y ≈ -1.5m..+9.2m，从涵洞与树隙后壮阔腾起
-   *      - 右侧大理石墓园神殿与方尖碑（v ≈ 0.50..0.84）巍然耸立于雾林之上
+   *    P1-1 构图精调：backdropPivot 轻缓左下移 (-5.6, -1.55, -41.0), width = 92, height = 28.0：
+   *      - 满银月完整避开右上角 HUD 控件区，稳居开场与漫游天穹黄金位
+   *      - 双层石拱高架古引水渠与大理石墓殿从雾谷后壮阔腾起
    * ========================================================================== */
   const ARC_CENTER_Z = 20.0;
+  const BACKDROP_OFFSET_X = -5.6;
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 0.35, -41.0);
+  backdropPivot.position.set(BACKDROP_OFFSET_X, -1.55, -41.0);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/graveyard_manor_far.webp',
     fallbackType: 'night',
-    width: 88,
-    height: 28.6,
+    width: 92,
+    height: 28.0,
     curveRadius: ARC_CENTER_Z - (-41.0),
     fog: false,
     opacity: 0.99,
     tint: 0xffffff,
     edgeFade: true,
     emissiveMap: null,
-    emissiveIntensity: 0.74,
+    emissiveIntensity: 0.80,
     parallax: 0.14,
     segsX: 40,
     segsY: 6,
     depthWrite: false,
   });
+  const moonSafeFadeTex = createMoonSafeBackdropFadeTex(THREE, tracker);
+  if (moonSafeFadeTex && backdrop.material) {
+    backdrop.material.alphaMap = moonSafeFadeTex;
+    backdrop.material.needsUpdate = true;
+  }
   backdropPivot.add(backdrop);
   group.add(backdropPivot);
 
   /* ==========================================================================
-   * 3. 慢速漂移苍蓝月雾云带（2 层同心弧幕 GLSL，高空薄云 + 谷顶冷雾带）
+   * 2B. P0-4 地平雾墙融合过渡幕（z = -23.2）：
+   *     以实时同步场景雾色的有机噪声翻涌雾纱无缝包裹 z = -21 地面后缘，
+   *     彻底消灭「受雾地面与未受雾手绘弧幕之间的刀切水平断层」！
+   * ========================================================================== */
+  const horizonVeilGeo = createConcentricArcGeo(THREE, tracker, 90, 9.2, ARC_CENTER_Z - (-23.2), 40, 4);
+  const horizonVeilMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uFogColor: { value: new THREE.Color(0x21355e) },
+      uMistGlow: { value: new THREE.Color(0x527ab4) },
+      uStrength: { value: 0.88 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uFogColor;
+      uniform vec3 uMistGlow;
+      uniform float uStrength;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.2);
+        return fract(p.x * p.y);
+      }
+
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      void main() {
+        float sideFade = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
+
+        // 双重有机飘雾起伏（彻底打破任何平直水平线）
+        float n1 = vnoise(vec2(vWorldPos.x * 0.095 + uTime * 0.032, vUv.y * 2.8));
+        float n2 = vnoise(vec2(vWorldPos.x * 0.21 - uTime * 0.048 + 4.3, vUv.y * 5.2));
+        float wisp = n1 * 0.62 + n2 * 0.38;
+
+        // 引水渠谷心（x ≈ -8）略微降雾让古高架引水渠拱券清晰展现
+        float valleyWindow = 1.0 - 0.16 * exp(-pow((vWorldPos.x + 8.0) / 9.0, 2.0));
+
+        // 底部（vUv.y = 0.0..0.34，对应 y = -2.9..+0.25m）紧贴雾色无接缝衔接地面，向上随有机雾团渐隐
+        float edgeH = (0.34 + (wisp - 0.5) * 0.26) * valleyWindow;
+        float denseBase = 1.0 - smoothstep(edgeH - 0.14, edgeH + 0.36, vUv.y);
+        float upperWisp = smoothstep(0.94, 0.24, vUv.y) * smoothstep(0.36, 0.82, wisp) * 0.36;
+        float bottomTrim = smoothstep(0.0, 0.06, vUv.y);
+
+        vec3 col = mix(uFogColor, uMistGlow, clamp(vUv.y * 0.72 + upperWisp * 0.45, 0.0, 0.68));
+        float alpha = clamp((denseBase * 0.92 + upperWisp) * sideFade * bottomTrim * uStrength, 0.0, 0.94);
+        if (alpha < 0.005) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  }));
+  const horizonVeilMesh = new THREE.Mesh(horizonVeilGeo, horizonVeilMat);
+  horizonVeilMesh.position.set(0, 1.65, -23.2);
+  group.add(horizonVeilMesh);
+
+  /* ==========================================================================
+   * 3. 慢速漂移苍蓝月雾云带（2 层同心弧幕 GLSL，高空接缝薄云 + 强化谷底冷雾过渡带）
    * ========================================================================== */
   const mistTexA = createSeamlessMoonMistTex(THREE, tracker, 613);
   const mistTexB = createSeamlessMoonMistTex(THREE, tracker, 947);
@@ -680,77 +877,77 @@ export function enhanceFar(THREE, ctx, built) {
 
   const mistBands = [];
   if (mistTexA) {
-    // 高空银月薄云（轻盈掠过银月边缘，不遮盖圆月主体）
+    // 高空银月上缘薄云（柔和衔接地平线天幕顶缘 y≈12.5，完全让出完整银月盘面）
     mistBands.push(buildMistCloudBand({
       zPos: -36.8,
       yPos: 12.6,
-      width: 84,
-      height: 7.4,
+      width: 88,
+      height: 6.2,
       tex: mistTexA,
       repeatX: 1.65,
       speed: 0.0042,
-      baseOpacity: 0.26,
+      baseOpacity: 0.20,
     }));
   }
   if (mistTexB) {
-    // 中低空苍蓝月雾带（萦绕在高架引水渠下部拱洞与墓林腰际，增强空气纵深）
+    // 低空苍蓝谷雾过渡带（强化柔和衔接北坡护林与高架古引水渠底部雾谷）
     mistBands.push(buildMistCloudBand({
-      zPos: -32.4,
-      yPos: 2.35,
-      width: 80,
-      height: 6.4,
+      zPos: -30.4,
+      yPos: 1.65,
+      width: 84,
+      height: 6.8,
       tex: mistTexB,
       repeatX: 1.90,
       speed: 0.0068,
-      baseOpacity: 0.34,
+      baseOpacity: 0.36,
     }));
   }
 
   /* ==========================================================================
-   * 4. 同心弧面银蓝幽雾林岭 & 远处连绵石拱引水渠剪影（z: -34.8 / -29.2）
-   *    克制低透明度，使远景弧幕的银月与宏伟双层引水渠始终清朗壮阔
+   * 4. 同心弧面银蓝谷雾林岭（z: -34.2 / -27.4）
+   *    强化雾谷林线衔接并自然融合北缘冷雾灌篱与手绘高架古引水渠
    * ========================================================================== */
   const ridgeConfigs = [
     {
-      zPos: -34.8,
-      yPos: 1.45,
-      width: 82,
-      height: 9.2,
-      baseOpacity: 0.25,
-      parallaxFactor: 0.28,
+      zPos: -34.2,
+      yPos: 0.85,
+      width: 84,
+      height: 7.6,
+      baseOpacity: 0.24,
+      parallaxFactor: 0.26,
       dayHex: 0x9bbce6,
       duskHex: 0x7c86b8,
-      nightHex: 0x3b588e,
+      nightHex: 0x3b5b92,
       texOpts: {
         seed: 211,
-        baseYRatio: 0.62,
-        ridgeAmp: 0.22,
-        ridgeColor: '#2c416b',
-        mistColor: '#8fb8ea',
+        baseYRatio: 0.66,
+        ridgeAmp: 0.20,
+        ridgeColor: '#253960',
+        mistColor: '#7ea8dc',
         rimColor: '#dceeff',
-        mistOpacity: 0.76,
-        drawAqueduct: true,
+        mistOpacity: 0.90,
+        drawAqueduct: false,
         drawCypressAndObelisks: false,
       },
     },
     {
-      zPos: -29.2,
-      yPos: 0.55,
-      width: 76,
-      height: 6.8,
-      baseOpacity: 0.24,
-      parallaxFactor: 0.16,
+      zPos: -27.4,
+      yPos: 0.45,
+      width: 80,
+      height: 6.4,
+      baseOpacity: 0.30,
+      parallaxFactor: 0.14,
       dayHex: 0x8eb0dc,
       duskHex: 0x6f7aa8,
-      nightHex: 0x2c4574,
+      nightHex: 0x2c4778,
       texOpts: {
         seed: 547,
-        baseYRatio: 0.65,
-        ridgeAmp: 0.20,
-        ridgeColor: '#1f3254',
-        mistColor: '#7ea8dc',
+        baseYRatio: 0.68,
+        ridgeAmp: 0.18,
+        ridgeColor: '#1a2c4c',
+        mistColor: '#6d99ce',
         rimColor: '#cce6ff',
-        mistOpacity: 0.84,
+        mistOpacity: 0.94,
         drawAqueduct: false,
         drawCypressAndObelisks: true,
       },
@@ -875,36 +1072,47 @@ export function enhanceFar(THREE, ctx, built) {
       smoothCamX += (targetCamX - smoothCamX) * (1 - Math.exp(-dt * 5.0));
     }
 
-    // 1. 全景弧幕视差跟踪与气候融合（确保夜雾中银月与高架古引水渠依然清晰壮阔）
-    backdropPivot.position.x = smoothCamX * 0.44;
+    // 1. 全景弧幕视差跟踪与气候融合（保持满银月避让右上 HUD 且与谷底雾色无缝衔接）
+    backdropPivot.position.x = smoothCamX * 0.44 + BACKDROP_OFFSET_X;
     if (typeof backdrop.update === 'function') {
       backdrop.update(elapsed, e, smoothCamX);
     }
+    tmpColB.copy(cFogDay);
+    if (dusk > 0.01) tmpColB.lerp(cFogDusk, dusk * 0.78);
+    if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.90);
+
     if (backdrop.material) {
       tmpColA.copy(cDayBackdrop);
       if (dusk > 0.01) tmpColA.lerp(cDuskBackdrop, dusk * 0.65);
       if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.85);
 
-      tmpColB.copy(cFogDay);
-      if (dusk > 0.01) tmpColB.lerp(cFogDusk, dusk * 0.78);
-      if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.86);
-
       // 克制雾融上限，防止 graveyard_manor 默认 fog 档把高架引水渠与银月糊没
-      const hazeMix = Math.min(0.24, fog * 0.18 + rain * 0.06);
+      const hazeMix = Math.min(0.18, fog * 0.13 + rain * 0.05);
       tmpColA.lerp(tmpColB, hazeMix);
       if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.42);
 
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      const dayLit = 0.76 + sun * 0.12;
-      const duskLit = 0.72;
-      const nightLit = 0.78; // 银月全景夜景专属提亮，保证 1080p 壮阔可见
+      const dayLit = 0.80 + sun * 0.12;
+      const duskLit = 0.78;
+      const nightLit = 0.84;
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
-      emit *= (1.0 - fog * 0.08);
+      emit *= (1.0 - fog * 0.06);
       backdrop.material.emissiveIntensity = emit + lightning * 0.44;
     }
+
+    // 1B. 地平雾墙融合过渡幕（同步精确场景雾色，彻底柔化 z=-21 地面后缘）
+    horizonVeilMat.uniforms.uTime.value = elapsed;
+    horizonVeilMat.uniforms.uFogColor.value.copy(tmpColB);
+    tmpColA.copy(cMistDay);
+    if (dusk > 0.01) tmpColA.lerp(cMistDusk, dusk * 0.78);
+    if (night > 0.01) tmpColA.lerp(cMistNight, night * 0.85);
+    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.45);
+    horizonVeilMat.uniforms.uMistGlow.value.copy(tmpColA);
+    horizonVeilMat.uniforms.uStrength.value = THREE.MathUtils.clamp(0.76 + fog * 0.24 + rain * 0.10, 0.72, 0.96);
+    horizonVeilMesh.position.x = smoothCamX * 0.12;
 
     // 2. 慢速漂移苍蓝月雾云带
     tmpColA.copy(cMistDay);
@@ -925,13 +1133,13 @@ export function enhanceFar(THREE, ctx, built) {
       mb.mat.uniforms.uGlowTint.value.copy(tmpColB);
       mb.mat.uniforms.uGlowMix.value = 0.34 + night * 0.28 + dusk * 0.16;
       mb.mat.uniforms.uOpacity.value = Math.min(
-        0.58,
-        mb.baseOpacity * (0.85 + fog * 0.45 + rain * 0.16) + lightning * 0.14
+        0.54,
+        mb.baseOpacity * (0.88 + fog * 0.42 + rain * 0.14) + lightning * 0.12
       );
       mb.mesh.position.x = smoothCamX * (0.34 - i * 0.08);
     }
 
-    // 3. 同心银蓝幽雾林岭与引水渠剪影呼吸视差
+    // 3. 同心银蓝幽雾林岭呼吸视差
     for (let i = 0; i < mistRidges.length; i++) {
       const mr = mistRidges[i];
       tmpColA.copy(mr.dayCol);
@@ -941,16 +1149,16 @@ export function enhanceFar(THREE, ctx, built) {
       mr.mat.color.copy(tmpColA);
 
       const breathe = 0.94 + 0.06 * Math.sin(elapsed * 0.34 + mr.phase);
-      mr.mat.opacity = Math.min(0.46, mr.baseOpacity * (0.86 + fog * 0.56 + rain * 0.16) * breathe);
+      mr.mat.opacity = Math.min(0.42, mr.baseOpacity * (0.88 + fog * 0.44 + rain * 0.14) * breathe);
       mr.mesh.position.x = smoothCamX * mr.parallaxFactor + Math.sin(elapsed * 0.12 + mr.phase) * 0.38;
       mr.mesh.position.y = mr.baseY + Math.cos(elapsed * 0.19 + mr.phase) * 0.06;
     }
 
-    // 4. 远方水渠银月反光细带
+    // 4. 远方水渠银月反光细带（克制柔和，自然融入谷雾）
     const uCan = farSilverCanal.material.uniforms;
     uCan.uTime.value = elapsed;
     uCan.uWind.value = wind;
-    uCan.uMoonStrength.value = THREE.MathUtils.clamp(0.48 + dusk * 0.36 + night * 0.62 + lightning * 0.45, 0.35, 1.35);
+    uCan.uMoonStrength.value = THREE.MathUtils.clamp(0.42 + dusk * 0.28 + night * 0.48 + lightning * 0.38, 0.30, 1.05);
 
     tmpColA.copy(cWaterDeepDay);
     if (dusk > 0.01) tmpColA.lerp(cWaterDeepDusk, dusk * 0.80);
@@ -962,7 +1170,7 @@ export function enhanceFar(THREE, ctx, built) {
     if (night > 0.01) tmpColB.lerp(cWaterMistNight, night * 0.86);
     if (lightning > 0.01) tmpColB.lerp(cFlash, lightning * 0.55);
     uCan.uMistTint.value.copy(tmpColB);
-    uCan.uOpacity.value = THREE.MathUtils.clamp(0.84 - fog * 0.16, 0.50, 0.90);
+    uCan.uOpacity.value = THREE.MathUtils.clamp(0.62 - fog * 0.14, 0.38, 0.68);
 
     // 5. 远空苍蓝幽雾灵尘 & 斜射银月柔光柱
     farMoonMotes.material.uniforms.uTime.value = elapsed;

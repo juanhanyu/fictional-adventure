@@ -1,9 +1,262 @@
 /**
  * world-textures.js
- * High-precision procedural PBR, Sobel normal, roughness & emissive texture suite
+ * High-precision AAA WebP PBR, Sobel normal, roughness, emissive & museum art texture suite
  * for the 45-scene HD-2D World Engine (ArtStation Gothic + Octopath II + Ghibli craft).
- * Lazy-cached, deterministic, 1:1 diffuse-to-normal grid aligned, zero external assets.
+ * Uses static whitelisted manifests (zero 404 blind probes) with deterministic procedural
+ * fallbacks for instant frame-0 rendering and safe `file://` WebGL execution.
  */
+
+// ---------------------------------------------------------------------------
+// Explicit Static Whitelist Manifests (Zero 404 Blind Probes!)
+// ---------------------------------------------------------------------------
+
+export const EXTERNAL_PBR_MANIFEST = Object.freeze({
+  ashlar_limestone: Object.freeze({
+    map: 'assets/world3d/textures/ashlar_limestone.webp',
+    normal: 'assets/world3d/textures/ashlar_limestone_n.webp',
+    roughness: 'assets/world3d/textures/ashlar_limestone_r.webp',
+  }),
+  carrara_marble: Object.freeze({
+    map: 'assets/world3d/textures/carrara_marble.webp',
+    normal: 'assets/world3d/textures/carrara_marble_n.webp',
+    roughness: 'assets/world3d/textures/carrara_marble_r.webp',
+  }),
+  slate_roof: Object.freeze({
+    map: 'assets/world3d/textures/slate_roof.webp',
+    normal: 'assets/world3d/textures/slate_roof_n.webp',
+    roughness: 'assets/world3d/textures/slate_roof_r.webp',
+  }),
+  wet_cobble: Object.freeze({
+    map: 'assets/world3d/textures/wet_cobble.webp',
+    normal: 'assets/world3d/textures/wet_cobble_n.webp',
+    roughness: 'assets/world3d/textures/wet_cobble_r.webp',
+  }),
+  oak_planks: Object.freeze({
+    map: 'assets/world3d/textures/oak_planks.webp',
+    normal: 'assets/world3d/textures/oak_planks_n.webp',
+    roughness: 'assets/world3d/textures/oak_planks_r.webp',
+  }),
+  half_timber: Object.freeze({
+    map: 'assets/world3d/textures/half_timber.webp',
+    normal: 'assets/world3d/textures/half_timber_n.webp',
+    roughness: 'assets/world3d/textures/half_timber_r.webp',
+  }),
+  ancient_bark: Object.freeze({
+    map: 'assets/world3d/textures/ancient_bark.webp',
+    normal: 'assets/world3d/textures/ancient_bark_n.webp',
+    roughness: 'assets/world3d/textures/ancient_bark_r.webp',
+  }),
+  birch_bark: Object.freeze({
+    map: 'assets/world3d/textures/birch_bark.webp',
+    normal: 'assets/world3d/textures/birch_bark_n.webp',
+    roughness: 'assets/world3d/textures/birch_bark_r.webp',
+  }),
+  foliage: Object.freeze({
+    foliage_emerald: 'assets/world3d/textures/foliage_emerald.webp',
+    foliage_maple_red: 'assets/world3d/textures/foliage_maple_red.webp',
+    foliage_frost_blue: 'assets/world3d/textures/foliage_frost_blue.webp',
+    foliage_sakura: 'assets/world3d/textures/foliage_sakura.webp',
+    foliage_pine: 'assets/world3d/textures/foliage_pine.webp',
+  }),
+});
+
+export const EXTERNAL_ART_MANIFEST = Object.freeze({
+  stainedGlass: Object.freeze({
+    // Legacy keys redirected to the tiered GPT Cathedral Violet stained-glass suite
+    stained_rose_sapphire: Object.freeze({
+      map: 'assets/world3d/art/stained_rose_cathedral_violet.webp',
+      emissive: 'assets/world3d/art/stained_rose_cathedral_violet_e.webp',
+      normal: 'assets/world3d/art/stained_rose_cathedral_violet_n.webp',
+    }),
+    stained_rose_amber: Object.freeze({
+      map: 'assets/world3d/art/stained_rose_cathedral_violet.webp',
+      emissive: 'assets/world3d/art/stained_rose_cathedral_violet_e.webp',
+      normal: 'assets/world3d/art/stained_rose_cathedral_violet_n.webp',
+    }),
+    stained_lancet_sapphire: Object.freeze({
+      map: 'assets/world3d/art/stained_lancet_cathedral_violet.webp',
+      emissive: 'assets/world3d/art/stained_lancet_cathedral_violet_e.webp',
+      normal: 'assets/world3d/art/stained_lancet_cathedral_violet_n.webp',
+    }),
+    stained_lancet_royal: Object.freeze({
+      map: 'assets/world3d/art/stained_lancet_cathedral_violet.webp',
+      emissive: 'assets/world3d/art/stained_lancet_cathedral_violet_e.webp',
+      normal: 'assets/world3d/art/stained_lancet_cathedral_violet_n.webp',
+    }),
+    stained_lancet_cathedral_violet: Object.freeze({
+      map: 'assets/world3d/art/stained_lancet_cathedral_violet.webp',
+      emissive: 'assets/world3d/art/stained_lancet_cathedral_violet_e.webp',
+      normal: 'assets/world3d/art/stained_lancet_cathedral_violet_n.webp',
+    }),
+    stained_rose_cathedral_violet: Object.freeze({
+      map: 'assets/world3d/art/stained_rose_cathedral_violet.webp',
+      emissive: 'assets/world3d/art/stained_rose_cathedral_violet_e.webp',
+      normal: 'assets/world3d/art/stained_rose_cathedral_violet_n.webp',
+    }),
+    stained_lancet_family_chapel: Object.freeze({
+      map: 'assets/world3d/art/stained_lancet_family_chapel.webp',
+      emissive: 'assets/world3d/art/stained_lancet_family_chapel_e.webp',
+      normal: 'assets/world3d/art/stained_lancet_family_chapel_n.webp',
+    }),
+    stained_lancet_manor_minimal: Object.freeze({
+      map: 'assets/world3d/art/stained_lancet_manor_minimal.webp',
+      emissive: 'assets/world3d/art/stained_lancet_manor_minimal_e.webp',
+      normal: 'assets/world3d/art/stained_lancet_manor_minimal_n.webp',
+    }),
+  }),
+  paintings: Object.freeze({
+    portrait_duke_1: Object.freeze({
+      map: 'assets/world3d/art/portrait_duke_1.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    portrait_duke_2: Object.freeze({
+      map: 'assets/world3d/art/portrait_duke_2.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    portrait_duke_3: Object.freeze({
+      map: 'assets/world3d/art/portrait_duke_3.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    portrait_duke_4: Object.freeze({
+      map: 'assets/world3d/art/portrait_duke_4.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    portrait_duke_5: Object.freeze({
+      map: 'assets/world3d/art/portrait_duke_5.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    portrait_duke_6: Object.freeze({
+      map: 'assets/world3d/art/portrait_duke_6.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_chapel_sacred_1: Object.freeze({
+      map: 'assets/world3d/art/painting_chapel_sacred_1.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_chapel_sacred_2: Object.freeze({
+      map: 'assets/world3d/art/painting_chapel_sacred_2.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    mural_septem_montes: Object.freeze({
+      map: 'assets/world3d/art/mural_septem_montes.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    easel_garden_watercolor: Object.freeze({
+      map: 'assets/world3d/art/easel_garden_watercolor.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_nursery_lullaby: Object.freeze({
+      map: 'assets/world3d/art/painting_nursery_lullaby.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_family_infancy: Object.freeze({
+      map: 'assets/world3d/art/painting_family_infancy.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_sisters_childhood: Object.freeze({
+      map: 'assets/world3d/art/painting_sisters_childhood.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_sisters_trio: Object.freeze({
+      map: 'assets/world3d/art/painting_sisters_trio.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_gallery_alpine: Object.freeze({
+      map: 'assets/world3d/art/painting_gallery_alpine.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_gallery_seascape: Object.freeze({
+      map: 'assets/world3d/art/painting_gallery_seascape.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_gallery_stilllife: Object.freeze({
+      map: 'assets/world3d/art/painting_gallery_stilllife.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_gallery_starchart: Object.freeze({
+      map: 'assets/world3d/art/painting_gallery_starchart.webp',
+      normal: 'assets/world3d/art/oil_canvas_n.webp',
+    }),
+    painting_gallery_tapestry: Object.freeze({
+      map: 'assets/world3d/art/painting_gallery_tapestry.webp',
+      normal: 'assets/world3d/art/painting_gallery_tapestry_n.webp',
+    }),
+  }),
+  heraldry: Object.freeze({
+    // Vesteria Ducal Family
+    crest_vesteria_master: Object.freeze({ map: 'assets/world3d/heraldry/crest_vesteria_master.webp', kind: 'crest' }),
+    banner_vesteria_hallway: Object.freeze({ map: 'assets/world3d/heraldry/banner_vesteria_hallway.webp', kind: 'banner' }),
+    banner_vesteria_chapel: Object.freeze({ map: 'assets/world3d/heraldry/banner_vesteria_chapel.webp', kind: 'banner' }),
+    crest_vesteria_study: Object.freeze({ map: 'assets/world3d/heraldry/crest_vesteria_study.webp', kind: 'crest' }),
+    // St. Asra Royal Magic Academy
+    banner_asra_grand: Object.freeze({ map: 'assets/world3d/heraldry/banner_asra_grand.webp', kind: 'banner' }),
+    banner_asra_water: Object.freeze({ map: 'assets/world3d/heraldry/banner_asra_water.webp', kind: 'banner' }),
+    banner_asra_ice: Object.freeze({ map: 'assets/world3d/heraldry/banner_asra_ice.webp', kind: 'banner' }),
+    banner_asra_combat: Object.freeze({ map: 'assets/world3d/heraldry/banner_asra_combat.webp', kind: 'banner' }),
+    banner_asra_dorm: Object.freeze({ map: 'assets/world3d/heraldry/banner_asra_dorm.webp', kind: 'banner' }),
+    // St. Asra Carved Relief Door Plaques
+    plaque_asra_water: Object.freeze({ map: 'assets/world3d/heraldry/plaque_asra_water.webp', kind: 'plaque' }),
+    plaque_asra_ice: Object.freeze({ map: 'assets/world3d/heraldry/plaque_asra_ice.webp', kind: 'plaque' }),
+    plaque_asra_library: Object.freeze({ map: 'assets/world3d/heraldry/plaque_asra_library.webp', kind: 'plaque' }),
+    plaque_asra_alchemy: Object.freeze({ map: 'assets/world3d/heraldry/plaque_asra_alchemy.webp', kind: 'plaque' }),
+    // Territory / Guild / Factions
+    crest_adventurer_guild: Object.freeze({ map: 'assets/world3d/heraldry/crest_adventurer_guild.webp', kind: 'crest' }),
+    banner_chenglan_town: Object.freeze({ map: 'assets/world3d/heraldry/banner_chenglan_town.webp', kind: 'banner' }),
+    crest_jikan_teahouse: Object.freeze({ map: 'assets/world3d/heraldry/crest_jikan_teahouse.webp', kind: 'crest' }),
+    crest_royal_capital: Object.freeze({ map: 'assets/world3d/heraldry/crest_royal_capital.webp', kind: 'crest' }),
+    // 5 Distinct Shop Signboards
+    sign_bakery: Object.freeze({ map: 'assets/world3d/heraldry/sign_bakery.webp', kind: 'sign' }),
+    sign_florist: Object.freeze({ map: 'assets/world3d/heraldry/sign_florist.webp', kind: 'sign' }),
+    sign_apothecary: Object.freeze({ map: 'assets/world3d/heraldry/sign_apothecary.webp', kind: 'sign' }),
+    sign_pie_stall: Object.freeze({ map: 'assets/world3d/heraldry/sign_pie_stall.webp', kind: 'sign' }),
+    sign_scroll_shop: Object.freeze({ map: 'assets/world3d/heraldry/sign_scroll_shop.webp', kind: 'sign' }),
+  }),
+  normals: Object.freeze({
+    oil_canvas_n: 'assets/world3d/art/oil_canvas_n.webp',
+    painting_gallery_tapestry_n: 'assets/world3d/art/painting_gallery_tapestry_n.webp',
+  }),
+});
+
+export const ART_TEXTURE_MANIFEST = EXTERNAL_ART_MANIFEST;
+
+export function getAgePortraitKey(age, context = 'manor') {
+  const hasExplicitAge = age !== null && age !== undefined && age !== '' && Number.isFinite(Number(age));
+  const hasWindowAge =
+    typeof window !== 'undefined'
+    && window.G
+    && window.G.age !== null
+    && window.G.age !== undefined
+    && window.G.age !== ''
+    && Number.isFinite(Number(window.G.age));
+  const a = hasExplicitAge ? Number(age) : (hasWindowAge ? Number(window.G.age) : 5);
+  const ctxKey = typeof context === 'string' ? context.trim().toLowerCase() : 'manor';
+
+  if (ctxKey === 'dorm') {
+    return 'painting_sisters_trio';
+  }
+  if (ctxKey === 'nursery') {
+    if (a < 3) return 'painting_nursery_lullaby';
+    if (a < 11) return 'painting_sisters_childhood';
+    return 'painting_sisters_trio';
+  }
+  if (a < 2) return 'painting_family_infancy';
+  if (a < 11) return 'painting_sisters_childhood';
+  return 'painting_sisters_trio';
+}
+
+function collectManifestUrls(obj, out = new Set()) {
+  if (!obj || typeof obj !== 'object') return out;
+  for (const val of Object.values(obj)) {
+    if (typeof val === 'string') out.add(val);
+    else if (val && typeof val === 'object') collectManifestUrls(val, out);
+  }
+  return out;
+}
+
+const ALLOWED_EXTERNAL_WEBP_URLS = collectManifestUrls(
+  EXTERNAL_ART_MANIFEST,
+  collectManifestUrls(EXTERNAL_PBR_MANIFEST)
+);
 
 // ---------------------------------------------------------------------------
 // Deterministic Math, Color & Seamless Periodic Noise Utilities
@@ -310,18 +563,121 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export function createWorldTextureLibrary(THREE, maxAniso = 8) {
+export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
+  const libOpts = opts && typeof opts === 'object' ? opts : {};
   const created = [];
   const cache = Object.create(null);
   const pbrEntryCache = Object.create(null);
+  const pendingLoads = new Set();
+  const externalImagePromises = Object.create(null);
+  const loadedExternalImages = Object.create(null);
+  const failedExternalUrls = new Set();
+  const waiterCancelers = new Set();
+  const cloneRootMap = new WeakMap();
+  const cloneChildrenMap = new WeakMap();
+  const hasWeakRef = typeof WeakRef === 'function';
   let disposed = false;
-  const defaultAniso = Math.min(8, Math.max(1, Number(maxAniso) || 8));
+  const defaultAniso = Math.min(8, Math.max(4, Number(maxAniso) || 4));
+
+  function isFileProtocol() {
+    try {
+      return (
+        typeof window !== 'undefined' &&
+        Boolean(window.location) &&
+        window.location.protocol === 'file:'
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function canLoadExternalWebP() {
+    if (disposed) return false;
+    if (libOpts.disableExternal === true) return false;
+    if (isFileProtocol()) return false;
+    if (typeof Image === 'undefined') return false;
+    return true;
+  }
+
+  const baseTexClone =
+    (THREE && THREE.Texture && THREE.Texture.prototype && THREE.Texture.prototype.clone) ||
+    (THREE && THREE.CanvasTexture && THREE.CanvasTexture.prototype && THREE.CanvasTexture.prototype.clone);
+
+  function registerTextureClone(parentTex, childTex) {
+    if (!parentTex || !childTex) return;
+    const root = cloneRootMap.get(parentTex) || parentTex;
+    cloneRootMap.set(childTex, root);
+    let children = cloneChildrenMap.get(root);
+    if (!children) {
+      children = new Set();
+      cloneChildrenMap.set(root, children);
+    }
+    children.add(hasWeakRef ? new WeakRef(childTex) : childTex);
+    if (typeof baseTexClone === 'function' && childTex.clone === baseTexClone) {
+      childTex.clone = function cloneTrackedChild() {
+        const next = baseTexClone.call(this);
+        registerTextureClone(this, next);
+        return next;
+      };
+    }
+  }
+
+  function collectLinkedTextures(tex) {
+    const out = new Set();
+    if (!tex) return out;
+    const root = cloneRootMap.get(tex) || tex;
+    out.add(root);
+    out.add(tex);
+    const children = cloneChildrenMap.get(root);
+    if (children && children.size > 0) {
+      for (const ref of Array.from(children)) {
+        const child = hasWeakRef ? ref.deref() : ref;
+        if (!child) {
+          children.delete(ref);
+          continue;
+        }
+        out.add(child);
+      }
+    }
+    return out;
+  }
+
+  function buildCroppedImageCanvas(img, cropRect, fillBg, targetW, targetH) {
+    const imgW = img.naturalWidth || img.width || 0;
+    const imgH = img.naturalHeight || img.height || 0;
+    if (imgW <= 0 || imgH <= 0 || !cropRect) return img;
+    const sx = Math.max(0, Math.min(imgW - 1, Math.round((cropRect.sx || 0) * imgW)));
+    const sy = Math.max(0, Math.min(imgH - 1, Math.round((cropRect.sy || 0) * imgH)));
+    const sw = Math.max(1, Math.min(imgW - sx, Math.round((cropRect.sw || 1) * imgW)));
+    const sh = Math.max(1, Math.min(imgH - sy, Math.round((cropRect.sh || 1) * imgH)));
+    const outW = Math.max(1, Number(targetW) || sw);
+    const outH = Math.max(1, Number(targetH) || sh);
+    const c = makeCanvas(outW, outH);
+    const ctx = c.getContext('2d');
+    if (!ctx) return img;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+    if (typeof fillBg === 'string' && fillBg.length > 0) {
+      ctx.fillStyle = fillBg;
+      ctx.fillRect(0, 0, outW, outH);
+    } else {
+      ctx.clearRect(0, 0, outW, outH);
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+    ctx.restore();
+    return c;
+  }
 
   function toTex(
     canvas,
     { repeat = true, srgb = true, rx = 1, ry = 1, linearFilter = false, anisotropy = defaultAniso } = {}
   ) {
-    const tex = new THREE.CanvasTexture(canvas);
+    const TexCtor = (THREE && typeof THREE.Texture === 'function') ? THREE.Texture : THREE.CanvasTexture;
+    const tex = new TexCtor(canvas);
     if (repeat) {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
@@ -329,6 +685,8 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     } else {
       tex.wrapS = THREE.ClampToEdgeWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(1, 1);
+      tex.offset.set(0, 0);
     }
     if (srgb && 'SRGBColorSpace' in THREE) {
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -339,9 +697,18 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       tex.minFilter = THREE.LinearFilter;
       tex.magFilter = THREE.LinearFilter;
       tex.generateMipmaps = false;
+    } else {
+      tex.generateMipmaps = true;
     }
-    tex.anisotropy = Math.min(8, Math.max(1, Number(anisotropy) || defaultAniso));
+    tex.anisotropy = Math.min(8, Math.max(4, Number(anisotropy) || defaultAniso));
     tex.needsUpdate = true;
+    if (typeof baseTexClone === 'function') {
+      tex.clone = function cloneTracked() {
+        const cloned = baseTexClone.call(this);
+        registerTextureClone(this, cloned);
+        return cloned;
+      };
+    }
     created.push(tex);
     return tex;
   }
@@ -353,6 +720,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
    */
   function attachPbrUserData(tex, channels = {}) {
     if (!tex) return tex;
+    const prev = tex.userData && typeof tex.userData === 'object' ? tex.userData : null;
     const ud = {};
     if (channels.normalMap) ud.normalMap = channels.normalMap;
     if (channels.roughnessMap) ud.roughnessMap = channels.roughnessMap;
@@ -360,23 +728,290 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     if (channels.emissiveMap) ud.emissiveMap = channels.emissiveMap;
     if (channels.pbrKey) ud.pbrKey = channels.pbrKey;
     if (Number.isFinite(channels.normalScale)) ud.normalScale = channels.normalScale;
+    if (typeof channels.artKey === 'string') ud.artKey = channels.artKey;
+    else if (prev && typeof prev.artKey === 'string') ud.artKey = prev.artKey;
+    if (typeof channels.url === 'string') ud.url = channels.url;
+    else if (prev && typeof prev.url === 'string') ud.url = prev.url;
+    if (typeof channels.loaded === 'boolean') ud.loaded = channels.loaded;
+    else if (prev && typeof prev.loaded === 'boolean') ud.loaded = prev.loaded;
+    if (typeof channels.isFallback === 'boolean') ud.isFallback = channels.isFallback;
+    else if (prev && typeof prev.isFallback === 'boolean') ud.isFallback = prev.isFallback;
     Object.defineProperty(ud, 'toJSON', {
       value() {
-        return ud.pbrKey ? { pbrKey: ud.pbrKey } : {};
+        const out = {};
+        if (ud.pbrKey) out.pbrKey = ud.pbrKey;
+        if (ud.artKey) out.artKey = ud.artKey;
+        if (ud.url) out.url = ud.url;
+        if (typeof ud.loaded === 'boolean') out.loaded = ud.loaded;
+        if (typeof ud.isFallback === 'boolean') out.isFallback = ud.isFallback;
+        return out;
       },
       enumerable: false,
       configurable: true,
     });
     tex.userData = ud;
-    const baseClone = THREE.CanvasTexture && THREE.CanvasTexture.prototype && THREE.CanvasTexture.prototype.clone;
-    if (typeof baseClone === 'function') {
+    if (typeof baseTexClone === 'function') {
       tex.clone = function cloneWithPbr() {
-        const cloned = baseClone.call(this);
-        attachPbrUserData(cloned, ud);
+        const cloned = baseTexClone.call(this);
+        attachPbrUserData(cloned, this.userData || ud);
+        registerTextureClone(this, cloned);
         return cloned;
       };
     }
     return tex;
+  }
+
+  /**
+   * Upgrade a texture and all live clones to a loaded full-resolution WebP asset cleanly
+   * under WebGL2 immutable texture storage (`texStorage2D`):
+   * 1. Dispose every linked texture handle while it still references the old fallback Source
+   *    so Three.js releases the old immutable GPU allocation (`__webglTexture` / `__webglInit`).
+   * 2. Bind ONE shared fresh `new THREE.Source(finalImg)` at native WebP dimensions (or
+   *    precision-cropped canvas when `cropRect` is supplied) and bump `needsUpdate = true`.
+   * Result: zero `GL_INVALID_VALUE` / `GL_INVALID_OPERATION` errors, zero 1/4-quadrant
+   * partial `texSubImage2D` artifacts, and 100% full-resolution art/PBR/foliage/backdrops.
+   */
+  function applyLoadedImageToTex(tex, img, url, applyOpts = {}) {
+    if (!tex || !img || disposed) return false;
+    const rawW = img.naturalWidth || img.width || 0;
+    const rawH = img.naturalHeight || img.height || 0;
+    if (rawW <= 0 || rawH <= 0) {
+      return false;
+    }
+
+    const finalImg = applyOpts && applyOpts.cropRect
+      ? buildCroppedImageCanvas(
+          img,
+          applyOpts.cropRect,
+          applyOpts.fillBg,
+          applyOpts.targetW,
+          applyOpts.targetH
+        )
+      : img;
+    const finalW = finalImg.naturalWidth || finalImg.width || rawW;
+    const finalH = finalImg.naturalHeight || finalImg.height || rawH;
+
+    const targets = collectLinkedTextures(tex);
+    // Phase 1: release old immutable WebGL2 texStorage2D GPU allocations cleanly
+    for (const t of targets) {
+      try {
+        if (typeof t.dispose === 'function') t.dispose();
+      } catch (_) {}
+    }
+
+    // Phase 2: bind one shared fresh full-resolution Source across root + all live clones
+    const newSource = typeof THREE.Source === 'function' ? new THREE.Source(finalImg) : null;
+    for (const t of targets) {
+      if (newSource) {
+        t.source = newSource;
+      } else {
+        t.image = finalImg;
+      }
+      if (Array.isArray(t.mipmaps) && t.mipmaps.length > 0) {
+        t.mipmaps = [];
+      }
+      if (!t.userData || typeof t.userData !== 'object') t.userData = {};
+      t.userData.loaded = true;
+      t.userData.isFallback = false;
+      t.userData.naturalWidth = finalW;
+      t.userData.naturalHeight = finalH;
+      t.needsUpdate = true;
+    }
+
+    try {
+      if (typeof libOpts.onTextureUpdated === 'function') {
+        libOpts.onTextureUpdated(tex, url);
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  function fetchExternalImage(url) {
+    if (loadedExternalImages[url]) return Promise.resolve(loadedExternalImages[url]);
+    if (failedExternalUrls.has(url)) return Promise.resolve(null);
+    if (externalImagePromises[url]) return externalImagePromises[url];
+
+    const imgPromise = new Promise((resolve) => {
+      let settled = false;
+      const done = (img) => {
+        if (settled) return;
+        settled = true;
+        if (img) {
+          loadedExternalImages[url] = img;
+        } else {
+          failedExternalUrls.add(url);
+        }
+        resolve(img);
+      };
+      try {
+        const img = new Image();
+        img.decoding = 'async';
+        if (/^https?:\/\//i.test(url)) {
+          img.crossOrigin = 'anonymous';
+        }
+        img.onload = () => {
+          const finish = () => {
+            if ((img.naturalWidth || img.width) > 0 && (img.naturalHeight || img.height) > 0) {
+              done(img);
+            } else {
+              done(null);
+            }
+          };
+          if (typeof img.decode === 'function') {
+            img.decode().catch(() => {}).then(finish);
+          } else {
+            finish();
+          }
+        };
+        img.onerror = () => {
+          done(null);
+        };
+        img.src = url;
+      } catch (_) {
+        done(null);
+      }
+    });
+
+    externalImagePromises[url] = imgPromise;
+    return imgPromise;
+  }
+
+  /**
+   * Seamlessly upgrade a procedural fallback texture in-place from a whitelisted `.webp` asset.
+   * Strictly refuses any non-whitelisted URL (zero 404 blind probes) and safely skips external
+   * loads under `file://` to prevent WebGL SecurityError texture tainting.
+   */
+  function upgradeTexFromWebP(
+    tex,
+    url,
+    {
+      srgb,
+      repeat,
+      linearFilter = false,
+      anisotropy = defaultAniso,
+      allowBackdrop = false,
+      cropRect = null,
+      fillBg = null,
+      targetW = 0,
+      targetH = 0,
+    } = {}
+  ) {
+    if (!tex || typeof url !== 'string' || url.length === 0) return tex;
+    if (!allowBackdrop && !ALLOWED_EXTERNAL_WEBP_URLS.has(url)) return tex;
+
+    if (typeof repeat === 'boolean') {
+      tex.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+      tex.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+      if (!repeat) {
+        if (tex.repeat && typeof tex.repeat.set === 'function') tex.repeat.set(1, 1);
+        if (tex.offset && typeof tex.offset.set === 'function') tex.offset.set(0, 0);
+      }
+    }
+    if (typeof srgb === 'boolean') {
+      if (srgb && 'SRGBColorSpace' in THREE) {
+        tex.colorSpace = THREE.SRGBColorSpace;
+      } else if (!srgb && 'NoColorSpace' in THREE) {
+        tex.colorSpace = THREE.NoColorSpace;
+      }
+    }
+    if (linearFilter) {
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+    } else {
+      tex.generateMipmaps = true;
+    }
+    tex.anisotropy = Math.min(8, Math.max(4, Number(anisotropy) || defaultAniso));
+
+    if (!tex.userData || typeof tex.userData !== 'object') tex.userData = {};
+    tex.userData.url = url;
+    if (typeof tex.userData.loaded !== 'boolean') tex.userData.loaded = false;
+    if (typeof tex.userData.isFallback !== 'boolean') tex.userData.isFallback = true;
+
+    const applyOpts = cropRect ? { cropRect, fillBg, targetW, targetH } : null;
+
+    if (!canLoadExternalWebP()) return tex;
+
+    if (loadedExternalImages[url]) {
+      applyLoadedImageToTex(tex, loadedExternalImages[url], url, applyOpts);
+      return tex;
+    }
+    if (failedExternalUrls.has(url)) {
+      tex.userData.loaded = false;
+      tex.userData.isFallback = true;
+      return tex;
+    }
+
+    let resolvePending;
+    const loadPromise = new Promise((resolve) => {
+      resolvePending = resolve;
+    });
+    pendingLoads.add(loadPromise);
+    loadPromise.finally(() => {
+      pendingLoads.delete(loadPromise);
+    });
+
+    fetchExternalImage(url).then((img) => {
+      if (!disposed && img) {
+        applyLoadedImageToTex(tex, img, url, applyOpts);
+        resolvePending(true);
+      } else {
+        if (tex.userData && typeof tex.userData === 'object' && !tex.userData.loaded) {
+          tex.userData.isFallback = true;
+          tex.userData.loaded = false;
+        }
+        resolvePending(false);
+      }
+    });
+
+    return tex;
+  }
+
+  function getPendingLoadCount() {
+    return pendingLoads.size;
+  }
+
+  function whenAllLoaded(timeoutMs = 8000) {
+    if (pendingLoads.size === 0 || disposed) {
+      return Promise.resolve({ pending: pendingLoads.size, timedOut: false });
+    }
+    const ms = Math.max(0, Number.isFinite(Number(timeoutMs)) ? Number(timeoutMs) : 8000);
+    return new Promise((resolve) => {
+      let finished = false;
+      let timer = null;
+      const done = (timedOut) => {
+        if (finished) return;
+        finished = true;
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        waiterCancelers.delete(cancel);
+        resolve({ pending: pendingLoads.size, timedOut });
+      };
+      const cancel = () => done(false);
+      waiterCancelers.add(cancel);
+      if (ms > 0) {
+        timer = setTimeout(() => done(true), ms);
+      }
+      const drain = () => {
+        if (finished) return;
+        if (pendingLoads.size === 0 || disposed) {
+          done(false);
+          return;
+        }
+        const snapshot = Array.from(pendingLoads);
+        Promise.allSettled(snapshot).then(() => {
+          if (finished) return;
+          if (pendingLoads.size === 0 || disposed) {
+            done(false);
+          } else {
+            drain();
+          }
+        });
+      };
+      drain();
+    });
   }
 
   function cached(key, builder) {
@@ -581,6 +1216,10 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       pbrKey: 'cobble',
       normalScale: 0.95,
     });
+
+    upgradeTexFromWebP(mapTex, EXTERNAL_PBR_MANIFEST.wet_cobble.map, { repeat: true, srgb: true });
+    upgradeTexFromWebP(normalTex, EXTERNAL_PBR_MANIFEST.wet_cobble.normal, { repeat: true, srgb: false });
+    upgradeTexFromWebP(roughnessTex, EXTERNAL_PBR_MANIFEST.wet_cobble.roughness, { repeat: true, srgb: false });
 
     pbrEntryCache.cobble = {
       bump: bumpTex,
@@ -815,10 +1454,14 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       roughCtx.putImageData(roughImg, 0, 0);
       const normalCanvas = heightFieldToNormalCanvas(height, sz, sz, 3.4, true);
       const bumpCanvas = heightFieldToBumpCanvas(height, sz, sz, 1.1);
+      const walnutNormal = toTex(normalCanvas, { repeat: true, srgb: false });
+      const walnutRough = toTex(roughC, { repeat: true, srgb: false });
+      upgradeTexFromWebP(walnutNormal, EXTERNAL_PBR_MANIFEST.oak_planks.normal, { repeat: true, srgb: false });
+      upgradeTexFromWebP(walnutRough, EXTERNAL_PBR_MANIFEST.oak_planks.roughness, { repeat: true, srgb: false });
       pbrEntryCache.walnut = {
         bump: toTex(bumpCanvas, { repeat: true, srgb: false }),
-        roughness: toTex(roughC, { repeat: true, srgb: false }),
-        normal: toTex(normalCanvas, { repeat: true, srgb: false }),
+        roughness: walnutRough,
+        normal: walnutNormal,
         _heightCanvas: null,
         _normalStrength: 3.4,
       };
@@ -836,6 +1479,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       pbrKey: 'walnut',
       normalScale: 0.78,
     });
+    upgradeTexFromWebP(mapTex, EXTERNAL_PBR_MANIFEST.oak_planks.map, { repeat: true, srgb: true });
     return {
       map: mapTex,
       normalMap: entry.normal,
@@ -880,7 +1524,26 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
   }
 
   function stainedGlass(theme = 'cobalt') {
-    return cached('stainedGlass_' + theme, () => {
+    const tLow = String(theme || 'cobalt').trim().toLowerCase();
+    const isFamilyChapel =
+      tLow === 'family_chapel'
+      || tLow === 'stained_lancet_family_chapel'
+      || tLow === 'chapel'
+      || tLow === 'vesteria';
+    const isManorMinimal =
+      tLow === 'manor_minimal'
+      || tLow === 'stained_lancet_manor_minimal'
+      || tLow === 'manor'
+      || tLow === 'minimal'
+      || tLow === 'hallway';
+    // Route contextually to tiered GPT stained glass; default themes ('cobalt', 'royal', 'sapphire', 'frost', etc.)
+    // upgrade uniformly to 'stained_lancet_cathedral_violet' instead of legacy Baroque assets.
+    const glassKey = isFamilyChapel
+      ? 'stained_lancet_family_chapel'
+      : isManorMinimal
+        ? 'stained_lancet_manor_minimal'
+        : 'stained_lancet_cathedral_violet';
+    return cached('stainedGlass_' + glassKey, () => {
       const w = 512;
       const h = 1024;
       const mapC = makeCanvas(w, h);
@@ -931,8 +1594,36 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
           ['#301668', '#7448e0', '#dfccff'],
           ['#0e4a78', '#30b0eb', '#ccf5ff'],
         ],
+        cathedral_violet: [
+          ['#1c186e', '#5844e8', '#c6b4ff'],
+          ['#3b1a7c', '#9856f4', '#ecc8ff'],
+          ['#0e3e8a', '#2688f6', '#a8ecff'],
+          ['#0c5a88', '#38ccf8', '#e6fcff'],
+          ['#7c4c10', '#f0b844', '#fff5c4'],
+          ['#541e7e', '#bc68f2', '#f8d4ff'],
+        ],
+        family_chapel: [
+          ['#0e2874', '#1d62eb', '#96d6ff'],
+          ['#124e88', '#36b8f2', '#dcf9ff'],
+          ['#283084', '#5c72e8', '#d2dcff'],
+          ['#1a5c7e', '#62d6f4', '#f2fdff'],
+          ['#866018', '#e8c05c', '#fff7d4'],
+          ['#224486', '#4c88ec', '#cce6ff'],
+        ],
+        manor_minimal: [
+          ['#7c98be', '#c6ddf6', '#f6fbff'],
+          ['#88a4c4', '#d8eaf8', '#ffffff'],
+          ['#76a6c8', '#bee2f8', '#f2fbff'],
+          ['#9c9cc4', '#d6daf4', '#f6f8ff'],
+          ['#b89e68', '#efe0b4', '#fffcf0'],
+          ['#8ca8c8', '#d2e6f8', '#f8fcff'],
+        ],
       };
-      const pal = palettes[theme] || palettes.cobalt;
+      const pal = isFamilyChapel
+        ? palettes.family_chapel
+        : isManorMinimal
+          ? palettes.manor_minimal
+          : palettes.cathedral_violet;
 
       function tracePointedLancet(ctx, x0, x1, topY, springY, botY) {
         const midX = (x0 + x1) * 0.5;
@@ -971,7 +1662,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       function renderPass(canvas, mode) {
         // mode: 'map' | 'emis' | 'height' | 'rough'
         const ctx = canvas.getContext('2d');
-        const rng = mulberry32(theme.split('').reduce((a, ch) => a * 37 + ch.charCodeAt(0), 503));
+        const rng = mulberry32(glassKey.split('').reduce((a, ch) => a * 37 + ch.charCodeAt(0), 503));
         const isMap = mode === 'map';
         const isEmis = mode === 'emis';
         const isHeight = mode === 'height';
@@ -1315,13 +2006,32 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       const roughTex = toTex(roughC, { repeat: false, srgb: false });
       const bumpTex = toTex(bumpC, { repeat: false, srgb: false });
 
-      return attachPbrUserData(mapTex, {
+      const artEntry = EXTERNAL_ART_MANIFEST.stainedGlass[glassKey];
+      attachPbrUserData(mapTex, {
         emissiveMap: emisTex,
         normalMap: normalTex,
         roughnessMap: roughTex,
         bumpMap: bumpTex,
+        artKey: glassKey,
         normalScale: 0.72,
       });
+      // All tiered GPT lancet WebP assets (768x1536) map 1:1 edge-to-edge with zero legacy side-padding crop
+      upgradeTexFromWebP(mapTex, artEntry.map, {
+        repeat: false,
+        srgb: true,
+        linearFilter: false,
+      });
+      upgradeTexFromWebP(emisTex, artEntry.emissive, {
+        repeat: false,
+        srgb: true,
+        linearFilter: false,
+      });
+      upgradeTexFromWebP(normalTex, artEntry.normal, {
+        repeat: false,
+        srgb: false,
+        linearFilter: false,
+      });
+      return mapTex;
     });
   }
 
@@ -1329,7 +2039,10 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
   // 4. Sainte-Chapelle Grand Gothic Rose Window (1024x1024)
   // =========================================================================
   function roseWindow(theme = 'cobalt') {
-    return cached('roseWindow_' + theme, () => {
+    // Route all rose-window themes ('cobalt', 'sapphire', 'royal', 'frost', 'gold', 'amber', 'cathedral_violet', etc.)
+    // uniformly to the tiered GPT Cathedral Violet rose window.
+    const roseKey = 'stained_rose_cathedral_violet';
+    return cached('roseWindow_' + roseKey, () => {
       const sz = 1024;
       const cx = sz * 0.5;
       const cy = sz * 0.5;
@@ -1368,8 +2081,15 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
           ['#0e2e7c', '#286ce8', '#9ed6ff'],
           ['#6e0e38', '#dc2a72', '#ffb0cc'],
         ],
+        cathedral_violet: [
+          ['#1a1a76', '#4658f0', '#b4d4ff'],
+          ['#0b4d88', '#34c4fa', '#e4fcff'],
+          ['#3c1c82', '#9a58f4', '#ecc8ff'],
+          ['#825614', '#f0be4a', '#fff6c6'],
+          ['#521c7c', '#c26cf2', '#f8d8ff'],
+        ],
       };
-      const pal = palettes[theme] || palettes.cobalt;
+      const pal = palettes.cathedral_violet;
 
       function renderPass(canvas, mode) {
         const ctx = canvas.getContext('2d');
@@ -1623,13 +2343,19 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       const roughTex = toTex(roughC, { repeat: false, srgb: false });
       const bumpTex = toTex(bumpC, { repeat: false, srgb: false });
 
-      return attachPbrUserData(mapTex, {
+      const artEntry = EXTERNAL_ART_MANIFEST.stainedGlass[roseKey];
+      attachPbrUserData(mapTex, {
         emissiveMap: emisTex,
         normalMap: normalTex,
         roughnessMap: roughTex,
         bumpMap: bumpTex,
+        artKey: roseKey,
         normalScale: 0.78,
       });
+      upgradeTexFromWebP(mapTex, artEntry.map, { repeat: false, srgb: true, linearFilter: false });
+      upgradeTexFromWebP(emisTex, artEntry.emissive, { repeat: false, srgb: true, linearFilter: false });
+      upgradeTexFromWebP(normalTex, artEntry.normal, { repeat: false, srgb: false, linearFilter: false });
+      return mapTex;
     });
   }
 
@@ -1868,12 +2594,16 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       const roughTex = toTex(rC, { repeat: true, srgb: false });
       const bumpTex = toTex(bumpC, { repeat: true, srgb: false });
 
-      return attachPbrUserData(mapTex, {
+      attachPbrUserData(mapTex, {
         normalMap: normalTex,
         roughnessMap: roughTex,
         bumpMap: bumpTex,
         normalScale: 0.88,
       });
+      upgradeTexFromWebP(mapTex, EXTERNAL_PBR_MANIFEST.half_timber.map, { repeat: true, srgb: true });
+      upgradeTexFromWebP(normalTex, EXTERNAL_PBR_MANIFEST.half_timber.normal, { repeat: true, srgb: false });
+      upgradeTexFromWebP(roughTex, EXTERNAL_PBR_MANIFEST.half_timber.roughness, { repeat: true, srgb: false });
+      return mapTex;
     });
   }
 
@@ -2346,11 +3076,19 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     else if (typeof tint === 'string' && tint.startsWith('#')) base = parseHexColor(tint, [212, 222, 236]);
     else base = [212, 222, 236];
 
-    const mortarRGB = [
-      Math.max(16, base[0] * 0.54 - 10),
-      Math.max(18, base[1] * 0.54 - 8),
-      Math.max(22, base[2] * 0.56 - 4),
-    ];
+    // Soft hairline warm light-grey lime mortar (never thick black tile grid lines!)
+    const isDarkStone = tint === 'dark';
+    const mortarRGB = isDarkStone
+      ? [
+          clamp(base[0] * 0.82 + 10, 48, 180),
+          clamp(base[1] * 0.82 + 9, 50, 180),
+          clamp(base[2] * 0.83 + 8, 54, 184),
+        ]
+      : [
+          clamp(base[0] * 0.86 + 12, 148, 224),
+          clamp(base[1] * 0.85 + 10, 145, 221),
+          clamp(base[2] * 0.82 + 8, 138, 215),
+        ];
 
     const warpX = createPeriodicNoiseGrid(16, 16, 52103).sample;
     const warpY = createPeriodicNoiseGrid(16, 16, 52207).sample;
@@ -2359,8 +3097,8 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     const chiselNoise = createPeriodicNoiseGrid(16, 128, 52541).sample;
     const crackFBM = createPeriodicFBM(16, 16, 2, 0.5, 52673);
 
-    const mortarHalf = 0.0038;
-    const bevelW = 0.0115;
+    const mortarHalf = 0.0018;
+    const bevelW = 0.0048;
 
     for (let y = 0; y < sz; y++) {
       const v = y * invSz;
@@ -2368,9 +3106,9 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       for (let x = 0; x < sz; x++) {
         const u = x * invSz;
 
-        // Subtle hand-dressed chisel wobble along mortar joints
-        const wx = (warpX(u, v) - 0.5) * 0.0036;
-        const wy = (warpY(u, v) - 0.5) * 0.0036;
+        // Subtle hand-dressed chisel wobble along hairline mortar joints
+        const wx = (warpX(u, v) - 0.5) * 0.0022;
+        const wy = (warpY(u, v) - 0.5) * 0.0022;
         const uw = fract(u + wx);
         const vw = fract(v + wy);
 
@@ -2397,50 +3135,50 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
         const ey = smoothstep(mortarHalf, mortarHalf + bevelW, distY);
         const slabMask = ex * ey;
 
-        // Dual-sided soft ambient occlusion feathering inward from mortar channels
-        const aoX = smoothstep(mortarHalf, mortarHalf + 0.025, distX);
-        const aoY = smoothstep(mortarHalf, mortarHalf + 0.024, distY);
-        const seamAO = 0.72 + 0.28 * (aoX * aoY);
+        // Delicate feathering AO near hairline seams (no dark grid banding)
+        const aoX = smoothstep(mortarHalf, mortarHalf + 0.014, distX);
+        const aoY = smoothstep(mortarHalf, mortarHalf + 0.014, distY);
+        const seamAO = 0.92 + 0.08 * (aoX * aoY);
 
-        // 45-degree chamfer bevel catchlight (top & left bright, bottom & right dark shadow)
-        const topBev = (1.0 - smoothstep(mortarHalf, mortarHalf + bevelW * 1.25, distTop)) * ex;
-        const leftBev = (1.0 - smoothstep(mortarHalf, mortarHalf + bevelW * 1.25, distLeft)) * ey;
-        const botBev = (1.0 - smoothstep(mortarHalf, mortarHalf + bevelW * 1.25, distBot)) * ex;
-        const rightBev = (1.0 - smoothstep(mortarHalf, mortarHalf + bevelW * 1.25, distRight)) * ey;
-        const bevelHighlight = clamp01((topBev + leftBev) * 0.75) * slabMask;
-        const bevelShadow = clamp01((botBev + rightBev) * 0.78) * slabMask;
+        // Subtle chamfer bevel catchlight (top & left soft light, bottom & right gentle shade)
+        const topBev = (1.0 - smoothstep(mortarHalf, mortarHalf + bevelW * 1.15, distTop)) * ex;
+        const leftBev = (1.0 - smoothstep(mortarHalf, mortarHalf + bevelW * 1.15, distLeft)) * ey;
+        const botBev = (1.0 - smoothstep(mortarHalf, mortarHalf + bevelW * 1.15, distBot)) * ex;
+        const rightBev = (1.0 - smoothstep(mortarHalf, mortarHalf + bevelW * 1.15, distRight)) * ey;
+        const bevelHighlight = clamp01((topBev + leftBev) * 0.65) * slabMask;
+        const bevelShadow = clamp01((botBev + rightBev) * 0.65) * slabMask;
 
         // Stone weathering, mineral pores, and subtle horizontal dressing chisel marks
         const macro = macroFBM(u, v);
         const grain = grainFBM(u, v);
-        const chisel = (chiselNoise(u, v) - 0.5) * 0.045;
+        const chisel = (chiselNoise(u, v) - 0.5) * 0.032;
         const speck = hash2i(x, y, 52817);
-        const darkPit = grain < 0.20 ? (0.20 - grain) * 3.2 : 0;
+        const darkPit = grain < 0.18 ? (0.18 - grain) * 1.8 : 0;
 
         // Fine hairline weathering crack on selected dressed blocks
         let crackMask = 0;
-        if (hasCrack[bid] && slabMask > 0.15) {
-          const cWarp = (crackFBM(u, v) - 0.5) * 0.16;
+        if (hasCrack[bid] && slabMask > 0.25) {
+          const cWarp = (crackFBM(u, v) - 0.5) * 0.14;
           const cDist = Math.abs((lu - crackU[bid]) + (lv - 0.5) * crackAngle[bid] + cWarp);
-          crackMask = (1.0 - smoothstep(0.003, 0.014, cDist)) * smoothstep(0.15, 0.45, lv) * (1.0 - smoothstep(0.65, 0.92, lv));
+          crackMask = (1.0 - smoothstep(0.002, 0.009, cDist)) * smoothstep(0.18, 0.45, lv) * (1.0 - smoothstep(0.65, 0.90, lv));
         }
 
         if (needPbr) {
           const faceH =
-            0.76 +
-            elev[bid] +
-            (macro - 0.5) * 0.075 +
-            (grain - 0.5) * 0.048 +
+            0.78 +
+            elev[bid] * 0.45 +
+            (macro - 0.5) * 0.055 +
+            (grain - 0.5) * 0.036 +
             chisel -
-            darkPit * 0.055 -
-            crackMask * 0.18;
-          const mortarH = 0.14 + grain * 0.09;
+            darkPit * 0.035 -
+            crackMask * 0.08;
+          const mortarH = 0.58 + grain * 0.05;
           height[rowBase + x] = clamp01(lerp(mortarH, faceH, slabMask));
 
-          // Stone face roughness 0.62..0.78, pits/cracks 0.84, mortar joint 0.94
-          let rough = 0.70 + roughVar[bid] + (grain - 0.5) * 0.12 + darkPit * 0.12 + crackMask * 0.16;
-          rough = clamp(rough, 0.60, 0.86);
-          rough = lerp(0.94, rough, slabMask);
+          // Stone face roughness 0.60..0.76, hairline mortar 0.86
+          let rough = 0.68 + roughVar[bid] * 0.7 + (grain - 0.5) * 0.10 + darkPit * 0.08 + crackMask * 0.10;
+          rough = clamp(rough, 0.58, 0.84);
+          rough = lerp(0.86, rough, slabMask);
           const rb = (clamp01(rough) * 255 + 0.5) | 0;
           const p = (rowBase + x) << 2;
           roughDst[p] = rb;
@@ -2450,29 +3188,29 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
         }
 
         if (mapDst) {
-          const texVar = (macro - 0.5) * 20 + (grain - 0.5) * 14 + chisel * 120 - darkPit * 36 + (speck - 0.5) * 10;
-          let sr = base[0] + tone[bid] + warm[bid] * 0.6 + texVar;
-          let sg = base[1] + tone[bid] + warm[bid] * 0.25 + texVar;
-          let sb = base[2] + tone[bid] - warm[bid] * 0.35 + texVar;
+          const texVar = (macro - 0.5) * 14 + (grain - 0.5) * 10 + chisel * 85 - darkPit * 18 + (speck - 0.5) * 7;
+          let sr = base[0] + tone[bid] * 0.55 + warm[bid] * 0.45 + texVar;
+          let sg = base[1] + tone[bid] * 0.55 + warm[bid] * 0.22 + texVar;
+          let sb = base[2] + tone[bid] * 0.55 - warm[bid] * 0.22 + texVar;
 
-          // Subtle lower-course damp weathering near block base
-          const dampBot = (1.0 - smoothstep(0.0, 0.22, 1.0 - lv)) * smoothstep(0.45, 0.78, macro);
-          sr *= 1.0 - dampBot * 0.09;
-          sg *= 1.0 - dampBot * 0.08;
-          sb *= 1.0 - dampBot * 0.06;
+          // Subtle lower-course mineral warmth near block base
+          const dampBot = (1.0 - smoothstep(0.0, 0.18, 1.0 - lv)) * smoothstep(0.50, 0.80, macro);
+          sr *= 1.0 - dampBot * 0.04;
+          sg *= 1.0 - dampBot * 0.04;
+          sb *= 1.0 - dampBot * 0.03;
 
-          // Apply 45-degree chamfer bevel highlights & shadows + crack recess + dual-sided AO
-          sr += bevelHighlight * 30 - bevelShadow * 28 - crackMask * 38;
-          sg += bevelHighlight * 31 - bevelShadow * 28 - crackMask * 38;
-          sb += bevelHighlight * 34 - bevelShadow * 26 - crackMask * 36;
+          // Delicate bevel highlights & subtle seam relief (zero black grid lines)
+          sr += bevelHighlight * 10 - bevelShadow * 9 - crackMask * 14;
+          sg += bevelHighlight * 10 - bevelShadow * 9 - crackMask * 14;
+          sb += bevelHighlight * 11 - bevelShadow * 8 - crackMask * 13;
 
           sr *= seamAO;
           sg *= seamAO;
           sb *= seamAO;
 
-          const mr = mortarRGB[0] + (grain - 0.5) * 18;
-          const mg = mortarRGB[1] + (grain - 0.5) * 18;
-          const mb = mortarRGB[2] + (grain - 0.5) * 20;
+          const mr = mortarRGB[0] + (grain - 0.5) * 10;
+          const mg = mortarRGB[1] + (grain - 0.5) * 10;
+          const mb = mortarRGB[2] + (grain - 0.5) * 10;
 
           const r = lerp(mr, sr, slabMask);
           const g = lerp(mg, sg, slabMask);
@@ -2489,14 +3227,18 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
 
     if (needPbr) {
       roughCtx.putImageData(roughImg, 0, 0);
-      const normalC = heightFieldToNormalCanvas(height, sz, sz, 5.4, true);
-      const bumpC = heightFieldToBumpCanvas(height, sz, sz, 1.2);
+      const normalC = heightFieldToNormalCanvas(height, sz, sz, 2.4, true);
+      const bumpC = heightFieldToBumpCanvas(height, sz, sz, 0.85);
+      const ashlarNormal = toTex(normalC, { repeat: true, srgb: false });
+      const ashlarRough = toTex(roughC, { repeat: true, srgb: false });
+      upgradeTexFromWebP(ashlarNormal, EXTERNAL_PBR_MANIFEST.ashlar_limestone.normal, { repeat: true, srgb: false });
+      upgradeTexFromWebP(ashlarRough, EXTERNAL_PBR_MANIFEST.ashlar_limestone.roughness, { repeat: true, srgb: false });
       pbrEntryCache.ashlar = {
         bump: toTex(bumpC, { repeat: true, srgb: false }),
-        roughness: toTex(roughC, { repeat: true, srgb: false }),
-        normal: toTex(normalC, { repeat: true, srgb: false }),
+        roughness: ashlarRough,
+        normal: ashlarNormal,
         _heightCanvas: null,
-        _normalStrength: 5.4,
+        _normalStrength: 2.4,
       };
     }
 
@@ -2505,17 +3247,97 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     mapCtx.putImageData(mapImg, 0, 0);
     const mapTex = toTex(mapC, { repeat: true, srgb: true });
     const entry = pbrEntryCache.ashlar;
-    return attachPbrUserData(mapTex, {
+    attachPbrUserData(mapTex, {
       normalMap: entry.normal,
       roughnessMap: entry.roughness,
       bumpMap: entry.bump,
       pbrKey: 'ashlar',
-      normalScale: 0.90,
+      normalScale: 0.72,
     });
+    upgradeTexFromWebP(mapTex, EXTERNAL_PBR_MANIFEST.ashlar_limestone.map, { repeat: true, srgb: true });
+    return mapTex;
   }
 
   function stoneWall(tint = 'porcelain') {
     return cached('stoneWall_' + tint, () => buildAshlarSuite(tint, false));
+  }
+
+  // =========================================================================
+  // 9b. Pure Carrara Snow-Porcelain Marble & Carved Limestone (Pillars/Arches/Statues)
+  //     Zero dark blotches, zero zebra stripes — upgrades to carrara_marble.{webp,_n,_r}
+  // =========================================================================
+  function buildCarraraMarbleFallback(tint = 'porcelain') {
+    const sz = 512;
+    const invSz = 1 / sz;
+    const c = makeCanvas(sz, sz);
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(sz, sz);
+    const dst = img.data;
+
+    let base = [242, 245, 250];
+    if (tint === 'warm' || tint === 'ivory' || tint === 'cream') base = [244, 240, 232];
+    else if (tint === 'ice' || tint === 'frost') base = [234, 243, 252];
+    else if (typeof tint === 'string' && tint.startsWith('#')) base = parseHexColor(tint, [242, 245, 250]);
+
+    const warpX = createPeriodicFBM(4, 4, 3, 0.54, 74501);
+    const warpY = createPeriodicFBM(4, 4, 3, 0.54, 74603);
+    const cloudFBM = createPeriodicFBM(6, 6, 3, 0.52, 74713);
+    const ridgeFBM = createPeriodicFBM(8, 8, 2, 0.50, 74821, true);
+
+    for (let y = 0; y < sz; y++) {
+      const v = y * invSz;
+      const rowOff = y * sz;
+      for (let x = 0; x < sz; x++) {
+        const u = x * invSz;
+        const wx = warpX(u, v);
+        const wy = warpY(u, v);
+        const cloud = cloudFBM(u, v);
+        const phase = (u * 1.5 + v * 0.8) * Math.PI * 2.0 + (wx * 2.1 + wy * 1.6) * Math.PI;
+        const vein1 = Math.pow(1.0 - Math.abs(Math.sin(phase)), 12);
+        const vein2 = Math.pow(clamp01((ridgeFBM(u + (wx - 0.5) * 0.18, v + (wy - 0.5) * 0.18) - 0.62) * 2.4), 2);
+        const veinMix = clamp01(vein1 * 0.42 + vein2 * 0.24);
+        const cMod = (cloud - 0.5) * 9;
+
+        const r = lerp(base[0] + cMod, base[0] - 24, veinMix);
+        const g = lerp(base[1] + cMod, base[1] - 21, veinMix);
+        const b = lerp(base[2] + cMod * 0.9, base[2] - 14, veinMix);
+
+        const p = (rowOff + x) << 2;
+        dst[p] = clamp(r, 0, 255) | 0;
+        dst[p + 1] = clamp(g, 0, 255) | 0;
+        dst[p + 2] = clamp(b, 0, 255) | 0;
+        dst[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+  }
+
+  function buildCarraraMarbleTex(cachePrefix, tint = 'porcelain') {
+    const tKey = String(tint || 'porcelain');
+    return cached(cachePrefix + '_' + tKey, () => {
+      const marbleEntry = ensurePbrEntry('marble');
+      const marbleNormal = ensurePbrNormal('marble');
+      const mapC = buildCarraraMarbleFallback(tint);
+      const mapTex = toTex(mapC, { repeat: true, srgb: true });
+      attachPbrUserData(mapTex, {
+        normalMap: marbleNormal,
+        roughnessMap: marbleEntry.roughness,
+        bumpMap: marbleEntry.bump,
+        pbrKey: 'marble',
+        normalScale: 0.55,
+      });
+      upgradeTexFromWebP(mapTex, EXTERNAL_PBR_MANIFEST.carrara_marble.map, { repeat: true, srgb: true });
+      return mapTex;
+    });
+  }
+
+  function carvedMarble(tint = 'porcelain') {
+    return buildCarraraMarbleTex('carvedMarble', tint);
+  }
+
+  function carvedLimestone(tint = 'warm') {
+    return buildCarraraMarbleTex('carvedLimestone', tint);
   }
 
   // =========================================================================
@@ -2697,25 +3519,50 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
   //      Crisp serrated maple / oak / birch / sakura / conifer needles for alphaTest 0.42
   // =========================================================================
   function resolveLeafStyle(style) {
-    const s = String(style || 'mapleRed').trim();
+    const s = String(style || 'emerald').trim();
+    const low = s.toLowerCase();
     const aliases = {
+      maplered: 'mapleRed',
       maple: 'mapleRed',
       autumn: 'mapleRed',
       crimson: 'mapleRed',
+      mapleblue: 'mapleBlue',
       frost: 'mapleBlue',
       ice: 'mapleBlue',
+      birch: 'birch',
       gold: 'birch',
       golden: 'birch',
       willow: 'birch',
       sakura: 'cherry',
+      cherry: 'cherry',
       blossom: 'cherry',
+      oak: 'oak',
       emerald: 'oak',
       forest: 'oak',
       pine: 'snowPine',
+      snowpine: 'snowPine',
       cedar: 'snowPine',
+      cypress: 'snowPine',
       spruce: 'snowPine',
     };
-    return aliases[s] || s;
+    return aliases[low] || 'oak';
+  }
+
+  function resolveFoliageAssetKey(style) {
+    const low = String(style || 'emerald').trim().toLowerCase();
+    if (low === 'maplered' || low === 'maple' || low === 'autumn' || low === 'crimson' || low === 'red') {
+      return 'foliage_maple_red';
+    }
+    if (low === 'mapleblue' || low === 'frost' || low === 'ice' || low === 'frostblue' || low === 'frostbloom' || low === 'blue' || low === 'winter') {
+      return 'foliage_frost_blue';
+    }
+    if (low === 'sakura' || low === 'cherry' || low === 'blossom' || low === 'pink') {
+      return 'foliage_sakura';
+    }
+    if (low === 'pine' || low === 'snowpine' || low === 'cedar' || low === 'cypress' || low === 'spruce' || low === 'conifer' || low === 'evergreen') {
+      return 'foliage_pine';
+    }
+    return 'foliage_emerald';
   }
 
   function traceSerratedMapleLeaf(ctx, len) {
@@ -2937,9 +3784,10 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     }
   }
 
-  function serratedLeafCluster(style = 'mapleRed') {
+  function serratedLeafCluster(style = 'emerald') {
     const resolved = resolveLeafStyle(style);
-    return cached('serratedLeafCluster_' + resolved, () => {
+    const foliageKey = resolveFoliageAssetKey(style);
+    return cached('serratedLeafCluster_' + resolved + '_' + foliageKey, () => {
       const sz = 512;
       const cx = sz * 0.5;
       const cy = sz * 0.5;
@@ -2950,181 +3798,140 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       const rC = makeCanvas(sz, sz);
       const rctx = rC.getContext('2d');
 
-      const rng = mulberry32(resolved.split('').reduce((a, ch) => a * 41 + ch.charCodeAt(0), 211));
+      const rng = mulberry32(foliageKey.split('').reduce((a, ch) => a * 41 + ch.charCodeAt(0), 211));
       ctx.clearRect(0, 0, sz, sz);
-      hctx.fillStyle = '#404040';
+      hctx.fillStyle = '#505050';
       hctx.fillRect(0, 0, sz, sz);
-      rctx.fillStyle = '#9e9e9e';
+      rctx.fillStyle = '#9c9c9c';
       rctx.fillRect(0, 0, sz, sz);
 
-      // [shadowDark, shadowMid, midBase, midBright, hiMain, hiRim, veinCol]
+      // Luminous Ghibli micro-leaf palettes (zero black center holes, zero dark ink borders!)
+      // [shadedBody, softMid, lushMid, brightMid, sunlitLeaf, rimHighlight]
       const palettes = {
-        mapleRed: ['#460c12', '#70151b', '#a82220', '#d84534', '#f2744a', '#ffc478', 'rgba(255,212,158,0.44)'],
-        mapleBlue: ['#161e4a', '#24357c', '#3c62bc', '#669ae8', '#9ecbf8', '#e4f4ff', 'rgba(220,244,255,0.48)'],
-        birch: ['#233e15', '#3b6420', '#638f2c', '#98bc3e', '#d2dc58', '#f8f69e', 'rgba(250,248,184,0.46)'],
-        cherry: ['#7a254c', '#ae4472', '#df76a2', '#f7aecb', '#fde0ec', '#ffffff', 'rgba(190,62,108,0.36)'],
-        oak: ['#112b18', '#1b4728', '#2a683a', '#468d4e', '#74b464', '#b4dc88', 'rgba(208,242,168,0.40)'],
-        snowPine: ['#0e2124', '#18373b', '#265052', '#3d706c', '#9ec4dc', '#eef8ff', 'rgba(218,240,255,0.42)'],
+        foliage_maple_red: ['#942b28', '#b83c2e', '#d95738', '#ee7a44', '#f8a45c', '#ffd288'],
+        foliage_frost_blue: ['#345c9c', '#487ec4', '#65a2e2', '#8cc4f4', '#bce0fc', '#eaf6ff'],
+        foliage_sakura: ['#c4628c', '#de7fa8', '#f0a2c4', '#fac4dc', '#fde0ee', '#fff8fb'],
+        foliage_pine: ['#285240', '#356a4e', '#48845c', '#639f6c', '#98c49e', '#dceef8'],
+        foliage_emerald: ['#346c38', '#468642', '#62a44c', '#82be58', '#a8d868', '#d4ec8e'],
       };
-      const pal = palettes[resolved] || palettes.mapleRed;
+      const pal = palettes[foliageKey] || palettes.foliage_emerald;
 
-      // Subtle dark branching woody twigs connecting the cluster core
-      ctx.strokeStyle = resolved === 'snowPine' ? '#2c221d' : '#3a271c';
+      // Delicate airy sunlit olive-brown branchlet twigs (thin, never creating a dark central hub)
+      ctx.strokeStyle = foliageKey === 'foliage_frost_blue' ? 'rgba(92,118,156,0.52)' : 'rgba(116,90,64,0.52)';
       ctx.lineCap = 'round';
-      for (let t = 0; t < 6; t++) {
-        const a = (t / 6) * Math.PI * 2 + (rng() - 0.5) * 0.45;
-        const rEnd = 90 + rng() * 68;
-        ctx.lineWidth = 4.5 - t * 0.3;
+      for (let t = 0; t < 5; t++) {
+        const a = (t / 5) * Math.PI * 2 + (rng() - 0.5) * 0.55;
+        const rStart = 18 + rng() * 24;
+        const rEnd = 105 + rng() * 72;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(cx, cy + 16);
-        ctx.quadraticCurveTo(cx + Math.cos(a + 0.25) * rEnd * 0.5, cy + Math.sin(a + 0.25) * rEnd * 0.5, cx + Math.cos(a) * rEnd, cy + Math.sin(a) * rEnd);
+        ctx.moveTo(cx + Math.cos(a) * rStart, cy + Math.sin(a) * rStart);
+        ctx.quadraticCurveTo(
+          cx + Math.cos(a + 0.22) * rEnd * 0.54,
+          cy + Math.sin(a + 0.22) * rEnd * 0.54,
+          cx + Math.cos(a) * rEnd,
+          cy + Math.sin(a) * rEnd
+        );
         ctx.stroke();
       }
 
-      // Build 24 organically distributed leaves across 3 Ghibli depth-light tiers
-      const leaves = [];
-      // Tier 0: Inner backlit shadow depth (8 leaves)
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + (rng() - 0.5) * 0.36;
-        const rad = 36 + rng() * 88;
-        leaves.push({
-          tier: 0,
-          x: cx + Math.cos(a) * rad * 1.06,
-          y: cy + 14 + Math.sin(a) * rad * 0.90,
-          rot: a + Math.PI * 0.5 + (rng() - 0.5) * 0.6,
-          len: 92 + rng() * 34,
-        });
-      }
-      // Tier 1: Mid lush canopy body (9 leaves)
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2 + 0.28 + (rng() - 0.5) * 0.32;
-        const rad = 64 + rng() * 98;
-        leaves.push({
-          tier: 1,
-          x: cx + Math.cos(a) * rad * 1.08,
-          y: cy + Math.sin(a) * rad * 0.92,
-          rot: a + Math.PI * 0.5 + (rng() - 0.5) * 0.55,
-          len: 96 + rng() * 34,
-        });
-      }
-      // Tier 2: Sun-kissed outer rim highlight leaves (7 leaves, biased slightly upper-left)
-      for (let i = 0; i < 7; i++) {
-        const a = -Math.PI * 0.92 + (i / 6.5) * Math.PI * 1.78 + (rng() - 0.5) * 0.24;
-        const rad = 52 + rng() * 112;
-        leaves.push({
-          tier: 2,
-          x: cx + Math.cos(a) * rad * 1.04,
-          y: cy - 18 + Math.sin(a) * rad * 0.86,
-          rot: a + Math.PI * 0.5 + (rng() - 0.5) * 0.5,
-          len: 86 + rng() * 32,
+      // 112 soft painterly Ghibli micro-leaves clustered across 6 organic sub-sprigs (zero dark center!)
+      const sprigs = [];
+      for (let s = 0; s < 6; s++) {
+        const a = (s / 6) * Math.PI * 2 + (rng() - 0.5) * 0.48;
+        const dist = s === 0 ? 18 : 68 + rng() * 68;
+        sprigs.push({
+          x: cx + Math.cos(a) * dist,
+          y: cy + Math.sin(a) * dist * 0.88,
+          r: 62 + rng() * 34,
         });
       }
 
-      for (let idx = 0; idx < leaves.length; idx++) {
-        const lf = leaves[idx];
-        const baseCol = lf.tier === 0 ? pal[0] : lf.tier === 1 ? pal[2] : pal[4];
-        const tipCol = lf.tier === 0 ? pal[1] : lf.tier === 1 ? pal[3] : pal[5];
-        const hCol = lf.tier === 0 ? '#787878' : lf.tier === 1 ? '#b8b8b8' : '#ebebeb';
-        const rCol = lf.tier === 2 ? '#787878' : '#969696';
+      const leafCount = foliageKey === 'foliage_pine' ? 124 : 112;
+      for (let i = 0; i < leafCount; i++) {
+        const sp = sprigs[i % sprigs.length];
+        const ang = rng() * Math.PI * 2;
+        const rad = Math.pow(rng(), 0.68) * sp.r;
+        const lx = clamp(sp.x + Math.cos(ang) * rad, 34, sz - 34);
+        const ly = clamp(sp.y + Math.sin(ang) * rad * 0.92, 34, sz - 34);
+        const lightBias = clamp01((1.0 - ly / sz) * 0.56 + (1.0 - lx / sz) * 0.16 + rng() * 0.34);
+        const ci = Math.min(pal.length - 1, Math.max(0, Math.floor(lightBias * pal.length)));
+        const tipCol = pal[Math.min(pal.length - 1, ci + 1)];
+        const baseCol = pal[ci];
+        const rot = ang + (rng() - 0.5) * 0.9;
 
         ctx.save();
-        ctx.translate(lf.x, lf.y);
-        ctx.rotate(lf.rot);
+        ctx.translate(lx, ly);
+        ctx.rotate(rot);
         hctx.save();
-        hctx.translate(lf.x, lf.y);
-        hctx.rotate(lf.rot);
+        hctx.translate(lx, ly);
+        hctx.rotate(rot);
         rctx.save();
-        rctx.translate(lf.x, lf.y);
-        rctx.rotate(lf.rot);
+        rctx.translate(lx, ly);
+        rctx.rotate(rot);
 
-        if (resolved === 'cherry') {
-          if (idx % 4 === 0 && lf.tier < 2) {
-            // Mix subtle fresh serrated spring cherry leaves behind blossoms
-            traceSerratedBirchLeaf(ctx, lf.len * 0.82);
-            const lg = ctx.createLinearGradient(0, 18, 0, -lf.len * 0.8);
-            lg.addColorStop(0, '#36582a');
-            lg.addColorStop(1, '#7eb056');
-            ctx.fillStyle = lg;
+        if (foliageKey === 'foliage_sakura' && i % 3 !== 0) {
+          // Soft 5-petal watercolor sakura blossom cluster
+          const pr = 11 + rng() * 9;
+          for (let p = 0; p < 5; p++) {
+            const pa = (p / 5) * Math.PI * 2;
+            const px = Math.cos(pa) * pr * 0.56;
+            const py = Math.sin(pa) * pr * 0.56;
+            ctx.fillStyle = p % 2 === 0 ? tipCol : baseCol;
+            ctx.beginPath();
+            ctx.ellipse(px, py, pr * 0.52, pr * 0.38, pa, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = 'rgba(218,246,184,0.45)';
-            ctx.lineWidth = 1.6;
-            ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(0, -lf.len * 0.68); ctx.stroke();
-          } else {
-            drawSakuraBlossom(ctx, hctx, lf.len * 0.96, baseCol, tipCol, pal[0]);
+            hctx.fillStyle = '#cfcfcf';
+            hctx.beginPath();
+            hctx.ellipse(px, py, pr * 0.52, pr * 0.38, pa, 0, Math.PI * 2);
+            hctx.fill();
           }
-        } else if (resolved === 'snowPine') {
-          drawConiferNeedleSpray(
-            ctx,
-            hctx,
-            lf.len * 0.95,
-            pal[0],
-            lf.tier === 0 ? pal[1] : pal[2],
-            lf.tier === 2 ? pal[3] : pal[2],
-            lf.tier === 2 || (lf.tier === 1 && idx % 2 === 0),
-            rng
-          );
-        } else {
-          // Maple / Oak / Birch serrated crisp leaf
-          const traceFn = resolved === 'oak' ? traceOakLeaf : resolved === 'birch' ? traceSerratedBirchLeaf : traceSerratedMapleLeaf;
-
-          // Subtle soft drop shadow onto underlying leaves
-          ctx.save();
-          ctx.translate(3, 5);
-          traceFn(ctx, lf.len);
-          ctx.fillStyle = 'rgba(10,8,12,0.22)';
-          ctx.fill();
-          ctx.restore();
-
-          // Opaque painterly gradient leaf body
-          traceFn(ctx, lf.len);
-          const lg = ctx.createLinearGradient(0, lf.len * 0.25, 0, -lf.len * 0.95);
-          lg.addColorStop(0.0, baseCol);
-          lg.addColorStop(0.62, tipCol);
-          lg.addColorStop(1.0, lf.tier === 2 ? pal[5] : tipCol);
-          ctx.fillStyle = lg;
-          ctx.fill();
-
-          // Subtle dark crisp margin outline (prevents soft halo & defines serrated teeth!)
-          ctx.strokeStyle = pal[0];
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-
-          // Crisp Ghibli botanical veins (midrib + lateral radiating veins)
-          ctx.strokeStyle = pal[6];
-          ctx.lineWidth = 1.8;
-          ctx.lineCap = 'round';
+          ctx.fillStyle = '#fff5cc';
           ctx.beginPath();
-          ctx.moveTo(0, lf.len * 0.24);
-          ctx.lineTo(0, -lf.len * 0.84);
-          if (resolved === 'mapleRed' || resolved === 'mapleBlue') {
-            ctx.moveTo(0, 0); ctx.lineTo(lf.len * 0.62, -lf.len * 0.28);
-            ctx.moveTo(0, 0); ctx.lineTo(-lf.len * 0.62, -lf.len * 0.28);
-            ctx.moveTo(0, lf.len * 0.08); ctx.lineTo(lf.len * 0.42, lf.len * 0.14);
-            ctx.moveTo(0, lf.len * 0.08); ctx.lineTo(-lf.len * 0.42, lf.len * 0.14);
-            ctx.moveTo(0, -lf.len * 0.34); ctx.lineTo(lf.len * 0.22, -lf.len * 0.56);
-            ctx.moveTo(0, -lf.len * 0.34); ctx.lineTo(-lf.len * 0.22, -lf.len * 0.56);
-          } else {
-            for (let v = 0; v < 4; v++) {
-              const vy = lerp(lf.len * 0.04, -lf.len * 0.58, v / 3);
-              const vw = lf.len * (0.32 - v * 0.05);
-              ctx.moveTo(0, vy); ctx.lineTo(vw, vy - vw * 0.55);
-              ctx.moveTo(0, vy); ctx.lineTo(-vw, vy - vw * 0.55);
-            }
+          ctx.arc(0, 0, pr * 0.24, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (foliageKey === 'foliage_pine') {
+          // Soft radiating micro-needle pine tufts
+          const fLen = 18 + rng() * 14;
+          ctx.strokeStyle = baseCol;
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = 'round';
+          for (let n = -3; n <= 3; n++) {
+            const na = n * 0.24;
+            ctx.beginPath();
+            ctx.moveTo(0, 4);
+            ctx.lineTo(Math.sin(na) * fLen, -Math.cos(na) * fLen);
+            ctx.stroke();
           }
-          ctx.stroke();
-
-          // Height & roughness silhouette
-          traceFn(hctx, lf.len);
-          hctx.fillStyle = hCol;
+          hctx.fillStyle = '#bcbcbc';
+          hctx.beginPath();
+          hctx.ellipse(0, -fLen * 0.4, fLen * 0.55, fLen * 0.55, 0, 0, Math.PI * 2);
           hctx.fill();
-          hctx.strokeStyle = '#ffffff';
-          hctx.lineWidth = 1.6;
-          hctx.beginPath(); hctx.moveTo(0, lf.len * 0.2); hctx.lineTo(0, -lf.len * 0.8); hctx.stroke();
+        } else {
+          // Soft organic Ghibli teardrop/oval micro-leaf (zero jagged teeth, zero black outline!)
+          const rw = 10 + rng() * 11;
+          const rh = 16 + rng() * 14;
+          const lg = ctx.createLinearGradient(0, rh, 0, -rh);
+          lg.addColorStop(0.0, baseCol);
+          lg.addColorStop(1.0, tipCol);
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.moveTo(0, rh * 0.78);
+          ctx.bezierCurveTo(rw * 0.96, rh * 0.32, rw * 0.92, -rh * 0.48, 0, -rh);
+          ctx.bezierCurveTo(-rw * 0.92, -rh * 0.48, -rw * 0.96, rh * 0.32, 0, rh * 0.78);
+          ctx.closePath();
+          ctx.fill();
 
-          traceFn(rctx, lf.len);
-          rctx.fillStyle = rCol;
-          rctx.fill();
+          hctx.fillStyle = lightBias > 0.6 ? '#dedede' : '#a6a6a6';
+          hctx.beginPath();
+          hctx.ellipse(0, 0, rw * 0.85, rh * 0.85, 0, 0, Math.PI * 2);
+          hctx.fill();
         }
+
+        rctx.fillStyle = lightBias > 0.6 ? '#808080' : '#9c9c9c';
+        rctx.beginPath();
+        rctx.ellipse(0, 0, 14, 14, 0, 0, Math.PI * 2);
+        rctx.fill();
 
         ctx.restore();
         hctx.restore();
@@ -3132,17 +3939,23 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       }
 
       const hField = canvasToHeightField(hC);
-      const normalC = heightFieldToNormalCanvas(hField, sz, sz, 2.2, false);
-      const mapTex = toTex(c, { repeat: false, srgb: true });
-      return attachPbrUserData(mapTex, {
-        normalMap: toTex(normalC, { repeat: false, srgb: false }),
-        roughnessMap: toTex(rC, { repeat: false, srgb: false }),
-        normalScale: 0.45,
+      const normalC = heightFieldToNormalCanvas(hField, sz, sz, 1.8, false);
+      const mapTex = toTex(c, { repeat: false, srgb: true, linearFilter: false });
+      attachPbrUserData(mapTex, {
+        normalMap: toTex(normalC, { repeat: false, srgb: false, linearFilter: false }),
+        roughnessMap: toTex(rC, { repeat: false, srgb: false, linearFilter: false }),
+        normalScale: 0.42,
       });
+      upgradeTexFromWebP(mapTex, EXTERNAL_PBR_MANIFEST.foliage[foliageKey], {
+        repeat: false,
+        srgb: true,
+        linearFilter: false,
+      });
+      return mapTex;
     });
   }
 
-  function foliageCluster(style = 'mapleRed') {
+  function foliageCluster(style = 'emerald') {
     return serratedLeafCluster(style);
   }
 
@@ -3335,8 +4148,12 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
   //     silk lace, royal-blue sash & heraldic crest, linen canvas weave & impasto.
   // =========================================================================
   function portraitCanvas(seed = 1) {
-    const idx = ((Math.floor(Number(seed) || 0) % 6) + 6) % 6;
-    return cached('portrait_v2_' + idx, () => {
+    const parsedSeed = seed === null || seed === undefined || seed === '' ? 1 : Number(seed);
+    const intSeed = Number.isFinite(parsedSeed) ? Math.floor(parsedSeed) : 1;
+    const dukeNum = ((((intSeed - 1) % 6) + 6) % 6) + 1;
+    const idx = dukeNum - 1;
+    const artKey = 'portrait_duke_' + dukeNum;
+    return cached('portrait_v2_' + dukeNum, () => {
       const w = 512;
       const h = 640;
       const c = makeCanvas(w, h);
@@ -4123,35 +4940,619 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       ctx.lineWidth = 2.0;
       ctx.strokeRect(frameW - 6, frameW - 6, w - (frameW - 6) * 2, h - (frameW - 6) * 2);
 
-      // Paired subtle canvas-weave + raised museum frame normal & roughness maps
-      const hC = makeCanvas(w, h);
-      const hctx = hC.getContext('2d');
-      hctx.fillStyle = '#686868';
-      hctx.fillRect(0, 0, w, h);
-      hctx.fillStyle = 'rgba(155,155,155,0.22)';
-      for (let y = 0; y < h; y += 3) hctx.fillRect(0, y, w, 1);
-      for (let x = 0; x < w; x += 3) hctx.fillRect(x, 0, 1, h);
-      hctx.strokeStyle = '#f0f0f0';
-      hctx.lineWidth = frameW;
-      hctx.strokeRect(frameW * 0.5, frameW * 0.5, w - frameW, h - frameW);
-
-      const rC = makeCanvas(w, h);
+      // Paired satin oil-varnish roughness + shared museum canvas-weave normal (upgrades to oil_canvas_n.webp)
+      const rC = makeCanvas(256, 320);
       const rctx = rC.getContext('2d');
       rctx.fillStyle = '#686868'; // satin antique oil varnish (~0.41)
-      rctx.fillRect(0, 0, w, h);
+      rctx.fillRect(0, 0, 256, 320);
       rctx.strokeStyle = '#3d3d3d'; // gleaming gilded frame (~0.24)
-      rctx.lineWidth = frameW;
-      rctx.strokeRect(frameW * 0.5, frameW * 0.5, w - frameW, h - frameW);
+      rctx.lineWidth = 11;
+      rctx.strokeRect(5.5, 5.5, 245, 309);
 
-      const hField = canvasToHeightField(hC);
-      const normalC = heightFieldToNormalCanvas(hField, w, h, 2.2, false);
-      const mapTex = toTex(c, { repeat: false, srgb: true });
-      return attachPbrUserData(mapTex, {
-        normalMap: toTex(normalC, { repeat: false, srgb: false }),
-        roughnessMap: toTex(rC, { repeat: false, srgb: false }),
+      const mapTex = toTex(c, { repeat: false, srgb: true, linearFilter: false });
+      const normalTex = getOilCanvasNormalTex();
+      const roughTex = toTex(rC, { repeat: false, srgb: false, linearFilter: false });
+      const portraitAsset = EXTERNAL_ART_MANIFEST.paintings[artKey];
+      attachPbrUserData(mapTex, {
+        normalMap: normalTex,
+        roughnessMap: roughTex,
+        artKey,
         normalScale: 0.48,
       });
+      upgradeTexFromWebP(mapTex, portraitAsset.map, { repeat: false, srgb: true, linearFilter: false });
+      return mapTex;
     });
+  }
+
+  // =========================================================================
+  // 13b. Safe Whitelisted Museum Oil Painting / Mural / Tapestry Art Loader
+  //      Strictly whitelisted (zero 404 probes) with painterly fallback canvas
+  // =========================================================================
+  function buildProceduralOilNormalCanvas() {
+    const sz = 256;
+    const hC = makeCanvas(sz, sz);
+    const hctx = hC.getContext('2d');
+    hctx.fillStyle = '#7c7c7c';
+    hctx.fillRect(0, 0, sz, sz);
+    hctx.fillStyle = 'rgba(170,170,170,0.28)';
+    for (let y = 0; y < sz; y += 3) hctx.fillRect(0, y, sz, 1);
+    for (let x = 0; x < sz; x += 3) hctx.fillRect(x, 0, 1, sz);
+    return heightFieldToNormalCanvas(canvasToHeightField(hC), sz, sz, 1.8, false);
+  }
+
+  function getProceduralOilNormalTex() {
+    return cached('_artNormal_oil_canvas_procedural', () => {
+      return toTex(buildProceduralOilNormalCanvas(), { repeat: false, srgb: false, linearFilter: false });
+    });
+  }
+
+  function getOilCanvasNormalTex() {
+    return cached('_artNormal_oil_canvas', () => {
+      const tex = toTex(buildProceduralOilNormalCanvas(), { repeat: false, srgb: false, linearFilter: false });
+      return upgradeTexFromWebP(tex, EXTERNAL_ART_MANIFEST.normals.oil_canvas_n, {
+        repeat: false,
+        srgb: false,
+        linearFilter: false,
+      });
+    });
+  }
+
+  function getTapestryArtNormalTex() {
+    return cached('_artNormal_tapestry_art', () => {
+      const { heightCanvas, normalStrength } = buildPbrSurfaceCanvases('tapestry');
+      const normalC = heightFieldToNormalCanvas(canvasToHeightField(heightCanvas), heightCanvas.width, heightCanvas.height, normalStrength, false);
+      const tex = toTex(normalC, { repeat: false, srgb: false, linearFilter: false });
+      return upgradeTexFromWebP(tex, EXTERNAL_ART_MANIFEST.normals.painting_gallery_tapestry_n, {
+        repeat: false,
+        srgb: false,
+        linearFilter: false,
+      });
+    });
+  }
+
+  function buildArtFallbackCanvas(key) {
+    const w = 512;
+    const h = 512;
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    const k = String(key || 'fallback').toLowerCase();
+    const seed = k.split('').reduce((acc, ch) => acc * 37 + ch.charCodeAt(0), 617);
+    const rng = mulberry32(seed);
+
+    const palettes = {
+      painting_chapel_sacred_1: ['#182850', '#315498', '#d4b468', '#f8ecc4'],
+      painting_chapel_sacred_2: ['#1e2646', '#4260a4', '#dfbf72', '#fff4d4'],
+      mural_septem_montes: ['#2c4d84', '#74a2d4', '#dcecf8', '#f6f9ff'],
+      easel_garden_watercolor: ['#8ec4e8', '#c6e2c0', '#f6e4b8', '#e69db2'],
+      painting_nursery_lullaby: ['#162858', '#3c62a8', '#c8dff6', '#f7e6bc'],
+      painting_family_infancy: ['#243a68', '#6884b4', '#e8d8be', '#f7e6c4'],
+      painting_sisters_childhood: ['#263e6c', '#5a7ec0', '#e2ebf8', '#f5dfa8'],
+      painting_sisters_trio: ['#203664', '#4e74b8', '#dbe8f8', '#f2d9a2'],
+      painting_gallery_alpine: ['#2e5894', '#7ca8d8', '#dcecf8', '#f6fbff'],
+      painting_gallery_seascape: ['#1e4e88', '#4688c6', '#a8dcf4', '#eef8ff'],
+      painting_gallery_stilllife: ['#241c18', '#523b2c', '#c88c48', '#f2d8a4'],
+      painting_gallery_starchart: ['#0d1a38', '#1a3572', '#6ea4ec', '#f0d286'],
+      painting_gallery_tapestry: ['#182e5c', '#2a4a8a', '#cfa958', '#f2e0ac'],
+    };
+    const pal = palettes[k] || ['#1c3464', '#4b78b8', '#d4e4f6', '#f2d48c'];
+
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, pal[0]);
+    bg.addColorStop(0.52, pal[1]);
+    bg.addColorStop(0.84, pal[2]);
+    bg.addColorStop(1, pal[3]);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Painterly light wash & focal motif
+    const halo = ctx.createRadialGradient(w * 0.5, h * 0.38, 12, w * 0.5, h * 0.42, w * 0.44);
+    halo.addColorStop(0, 'rgba(255,248,228,0.44)');
+    halo.addColorStop(1, 'rgba(255,248,228,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, w, h);
+
+    if (k === 'mural_septem_montes' || k === 'painting_gallery_alpine') {
+      ctx.fillStyle = 'rgba(28,48,84,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let i = 0; i <= 7; i++) {
+        const px = (i / 7) * w;
+        const py = h * (i % 2 === 1 ? 0.34 + (rng() - 0.5) * 0.08 : 0.62);
+        ctx.lineTo(px, py);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
+    } else if (k === 'painting_chapel_sacred_1' || k === 'painting_chapel_sacred_2') {
+      // Sacred silver-gold Gothic arch halo & starlily crest fallback
+      ctx.strokeStyle = 'rgba(244,218,142,0.72)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.42, w * 0.26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,248,220,0.85)';
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 - Math.PI * 0.5;
+        const rr = i % 2 === 0 ? w * 0.20 : w * 0.07;
+        const sx = w * 0.5 + Math.cos(a) * rr;
+        const sy = h * 0.42 + Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else if (k === 'easel_garden_watercolor') {
+      // Soft painterly garden chateau & rose meadow watercolor fallback
+      ctx.fillStyle = '#5c8c58';
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      ctx.quadraticCurveTo(w * 0.35, h * 0.54, w, h * 0.62);
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f8f6f0';
+      ctx.fillRect(w * 0.34, h * 0.34, w * 0.32, h * 0.26);
+      ctx.fillStyle = '#254a8a';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.30, h * 0.35);
+      ctx.lineTo(w * 0.50, h * 0.18);
+      ctx.lineTo(w * 0.70, h * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      for (let i = 0; i < 18; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#f4a4be' : '#ffe8a8';
+        ctx.beginPath();
+        ctx.arc(rng() * w, h * (0.64 + rng() * 0.3), 7 + rng() * 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (k === 'painting_gallery_starchart') {
+      ctx.strokeStyle = 'rgba(240,210,134,0.68)';
+      ctx.lineWidth = 2;
+      const minD = Math.min(w, h);
+      for (const frac of [0.15, 0.26, 0.37]) {
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.5, minD * frac, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 64; i++) {
+        ctx.fillStyle = 'rgba(255,248,215,0.8)';
+        ctx.beginPath();
+        ctx.arc(rng() * w, rng() * h, 1 + rng() * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (k === 'painting_gallery_tapestry') {
+      ctx.strokeStyle = 'rgba(232,196,112,0.55)';
+      ctx.fillStyle = 'rgba(232,196,112,0.22)';
+      ctx.lineWidth = 2.5;
+      drawDamaskMotif(ctx, w * 0.5, h * 0.5, 1.9);
+    }
+
+    // Subtle woven linen canvas sheen + gilded museum inner trim
+    ctx.fillStyle = 'rgba(255,255,255,0.03)';
+    for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
+    ctx.strokeStyle = 'rgba(232,196,104,0.58)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    return c;
+  }
+
+  function buildHeraldryFallbackCanvas(key) {
+    const k = String(key || 'crest_vesteria_master').trim().toLowerCase();
+    const isBanner = k.startsWith('banner_');
+    const isPlaque = k.startsWith('plaque_');
+    const isSign = k.startsWith('sign_');
+    const w = 512;
+    const h = isBanner ? 1024 : isPlaque ? 256 : isSign ? 384 : 512;
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    if (!ctx) return c;
+
+    const paletteMap = {
+      // Vesteria Family
+      crest_vesteria_master: ['#11255c', '#1c4498', '#e8c776', '#a8dcff', 'starfrost'],
+      banner_vesteria_hallway: ['#12265e', '#1c4294', '#e8c776', '#9cd4ff', 'starfrost'],
+      banner_vesteria_chapel: ['#162866', '#2650aa', '#ecd084', '#c4ecff', 'chapel_star'],
+      crest_vesteria_study: ['#1a2954', '#2c4484', '#e4c272', '#b6dcff', 'tome'],
+      // St. Asra Academy
+      banner_asra_grand: ['#0e1f52', '#193782', '#ecc974', '#b8e2ff', 'asra_crown'],
+      banner_asra_water: ['#0d2e68', '#1b64b8', '#e6c878', '#8ce6ff', 'water'],
+      banner_asra_ice: ['#102c62', '#2672c6', '#eae0b8', '#c6f4ff', 'ice'],
+      banner_asra_combat: ['#2b183a', '#642442', '#ebb962', '#ffd898', 'swords'],
+      banner_asra_dorm: ['#172852', '#2d4c8a', '#e4c67c', '#c8e4ff', 'moon'],
+      // Relief Plaques
+      plaque_asra_water: ['#dce7f4', '#eef5fc', '#caa454', '#2678d8', 'water'],
+      plaque_asra_ice: ['#dce9f6', '#f2f8ff', '#c8a65a', '#3ea6eb', 'ice'],
+      plaque_asra_library: ['#e4e8f0', '#f5f7fb', '#c8a052', '#30549c', 'tome'],
+      plaque_asra_alchemy: ['#dfe6f2', '#f2f5fb', '#cca656', '#6652c8', 'alchemy'],
+      // Territory / Guild / Factions
+      crest_adventurer_guild: ['#1b2a46', '#2e4a72', '#e8be64', '#98d8ff', 'compass'],
+      banner_chenglan_town: ['#133a6e', '#2466ae', '#ead086', '#b8ecff', 'town_bridge'],
+      crest_jikan_teahouse: ['#283648', '#425b6e', '#e8c882', '#f6dce4', 'teacup'],
+      crest_royal_capital: ['#15245c', '#24429a', '#f2cf72', '#d4ecff', 'asra_crown'],
+      // 5 Distinct Shop Signboards
+      sign_bakery: ['#4a3120', '#724d32', '#f0cb78', '#ffe9b2', 'bakery'],
+      sign_florist: ['#244234', '#38644c', '#ecd088', '#ffb8ce', 'florist'],
+      sign_apothecary: ['#1c2e48', '#2c4c70', '#e6c474', '#86e2ff', 'alchemy'],
+      sign_pie_stall: ['#542e1e', '#844b2c', '#f4c86c', '#ffe4a2', 'pie'],
+      sign_scroll_shop: ['#1e264c', '#344482', '#ebd082', '#b8dcff', 'scroll'],
+    };
+    const [bgDark, bgMid, gold, iceAccent, motif] = paletteMap[k] || ['#12265e', '#1c4294', '#e8c776', '#a8dcff', 'starfrost'];
+
+    // Background rich gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, bgDark);
+    bgGrad.addColorStop(0.48, bgMid);
+    bgGrad.addColorStop(1, bgDark);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle fabric / stone vignette & center radiance
+    const cx = w * 0.5;
+    const cy = isBanner ? h * 0.42 : h * 0.5;
+    const rad = Math.min(w, h) * 0.42;
+    const vig = ctx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, Math.max(w, h) * 0.65);
+    vig.addColorStop(0, isPlaque ? 'rgba(255,255,255,0.28)' : 'rgba(255,244,210,0.14)');
+    vig.addColorStop(0.7, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, isPlaque ? 'rgba(30,48,78,0.20)' : 'rgba(4,8,20,0.44)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle damask / carved linen surface weave
+    if (isBanner) {
+      ctx.strokeStyle = 'rgba(240,214,144,0.12)';
+      ctx.lineWidth = 1.6;
+      for (let gy = 48; gy < h - 48; gy += 64) {
+        for (let gx = 48; gx < w - 32; gx += 64) {
+          ctx.beginPath();
+          ctx.moveTo(gx, gy - 18); ctx.lineTo(gx + 18, gy); ctx.lineTo(gx, gy + 18); ctx.lineTo(gx - 18, gy);
+          ctx.closePath(); ctx.stroke();
+        }
+      }
+    }
+
+    // Double gilded / carved perimeter frame border
+    const pad = isPlaque ? 14 : 20;
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = isPlaque ? 6 : 10;
+    ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(pad + 12, pad + 12, w - (pad + 12) * 2, h - (pad + 12) * 2);
+
+    // Corner filigree accents
+    const corners = [
+      [pad + 20, pad + 20],
+      [w - pad - 20, pad + 20],
+      [pad + 20, h - pad - 20],
+      [w - pad - 20, h - pad - 20],
+    ];
+    ctx.fillStyle = gold;
+    for (const [x0, y0] of corners) {
+      ctx.beginPath();
+      ctx.arc(x0, y0, isPlaque ? 5 : 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Heraldic central crest shield or relief emblem
+    const drawStar = (sx, sy, outerR, innerR, pts = 8, fillCol = gold) => {
+      ctx.fillStyle = fillCol;
+      ctx.beginPath();
+      for (let i = 0; i < pts * 2; i++) {
+        const a = (i / (pts * 2)) * Math.PI * 2 - Math.PI * 0.5;
+        const rr = i % 2 === 0 ? outerR : innerR;
+        const px = sx + Math.cos(a) * rr;
+        const py = sy + Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    const emX = isPlaque ? w * 0.22 : cx;
+    const emY = isPlaque ? h * 0.5 : cy;
+    const emR = isPlaque ? h * 0.28 : rad * 0.72;
+
+    if (!isPlaque) {
+      // Noble heraldic shield outline & laurel halo for banners, crests & signs
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = isBanner ? 7 : 6;
+      ctx.beginPath();
+      ctx.moveTo(emX - emR * 0.72, emY - emR * 0.74);
+      ctx.lineTo(emX + emR * 0.72, emY - emR * 0.74);
+      ctx.lineTo(emX + emR * 0.72, emY + emR * 0.08);
+      ctx.quadraticCurveTo(emX + emR * 0.62, emY + emR * 0.72, emX, emY + emR * 0.96);
+      ctx.quadraticCurveTo(emX - emR * 0.62, emY + emR * 0.72, emX - emR * 0.72, emY + emR * 0.08);
+      ctx.closePath();
+      ctx.fillStyle = isSign ? 'rgba(20,14,10,0.34)' : 'rgba(8,18,46,0.45)';
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle laurel wreath arcs flanking shield
+      ctx.strokeStyle = 'rgba(236,201,116,0.72)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(emX, emY, emR * 1.06, Math.PI * 0.65, Math.PI * 1.28);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(emX, emY, emR * 1.06, -Math.PI * 0.28, Math.PI * 0.35);
+      ctx.stroke();
+    } else {
+      // Plaque circular carved medallion recess on left side (leaving right 62% clean for crisp Chinese title!)
+      ctx.fillStyle = 'rgba(24,52,102,0.12)';
+      ctx.beginPath();
+      ctx.arc(emX, emY, emR * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+
+    // Specific worldview iconography per motif
+    ctx.save();
+    ctx.strokeStyle = gold;
+    ctx.fillStyle = gold;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (motif === 'starfrost' || motif === 'ice' || motif === 'chapel_star') {
+      drawStar(emX, emY, emR * 0.66, emR * 0.22, 8, gold);
+      drawStar(emX, emY, emR * 0.42, emR * 0.14, 6, iceAccent);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(emX, emY);
+        ctx.lineTo(emX + Math.cos(a) * emR * 0.52, emY + Math.sin(a) * emR * 0.52);
+        ctx.stroke();
+      }
+    } else if (motif === 'asra_crown') {
+      drawStar(emX, emY + emR * 0.08, emR * 0.56, emR * 0.18, 8, gold);
+      drawStar(emX, emY + emR * 0.08, emR * 0.28, emR * 0.10, 8, iceAccent);
+      // Royal academy crown atop shield
+      const crownY = emY - emR * 0.86;
+      ctx.fillStyle = gold;
+      ctx.beginPath();
+      ctx.moveTo(emX - emR * 0.44, crownY + emR * 0.12);
+      ctx.lineTo(emX - emR * 0.52, crownY - emR * 0.22);
+      ctx.lineTo(emX - emR * 0.20, crownY - emR * 0.04);
+      ctx.lineTo(emX, crownY - emR * 0.34);
+      ctx.lineTo(emX + emR * 0.20, crownY - emR * 0.04);
+      ctx.lineTo(emX + emR * 0.52, crownY - emR * 0.22);
+      ctx.lineTo(emX + emR * 0.44, crownY + emR * 0.12);
+      ctx.closePath();
+      ctx.fill();
+    } else if (motif === 'water') {
+      // Aqua droplet + triple flowing wave
+      ctx.fillStyle = iceAccent;
+      ctx.beginPath();
+      ctx.moveTo(emX, emY - emR * 0.56);
+      ctx.bezierCurveTo(emX + emR * 0.44, emY - emR * 0.05, emX + emR * 0.40, emY + emR * 0.44, emX, emY + emR * 0.46);
+      ctx.bezierCurveTo(emX - emR * 0.40, emY + emR * 0.44, emX - emR * 0.44, emY - emR * 0.05, emX, emY - emR * 0.56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      for (let wv = 0; wv < 2; wv++) {
+        const wy = emY + emR * (0.48 + wv * 0.18);
+        ctx.beginPath();
+        ctx.moveTo(emX - emR * 0.52, wy);
+        ctx.quadraticCurveTo(emX - emR * 0.25, wy - emR * 0.12, emX, wy);
+        ctx.quadraticCurveTo(emX + emR * 0.25, wy + emR * 0.12, emX + emR * 0.52, wy);
+        ctx.stroke();
+      }
+    } else if (motif === 'swords') {
+      ctx.strokeStyle = '#eef5ff';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(emX - emR * 0.48, emY + emR * 0.46);
+      ctx.lineTo(emX + emR * 0.48, emY - emR * 0.48);
+      ctx.moveTo(emX + emR * 0.48, emY + emR * 0.46);
+      ctx.lineTo(emX - emR * 0.48, emY - emR * 0.48);
+      ctx.stroke();
+      drawStar(emX, emY, emR * 0.26, emR * 0.10, 4, gold);
+    } else if (motif === 'tome' || motif === 'scroll') {
+      ctx.fillStyle = '#faf3de';
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 4;
+      ctx.fillRect(emX - emR * 0.52, emY - emR * 0.34, emR * 1.04, emR * 0.68);
+      ctx.strokeRect(emX - emR * 0.52, emY - emR * 0.34, emR * 1.04, emR * 0.68);
+      ctx.beginPath();
+      ctx.moveTo(emX, emY - emR * 0.34);
+      ctx.lineTo(emX, emY + emR * 0.34);
+      ctx.stroke();
+      drawStar(emX, emY - emR * 0.52, emR * 0.22, emR * 0.08, 4, iceAccent);
+    } else if (motif === 'alchemy') {
+      ctx.fillStyle = iceAccent;
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(emX, emY + emR * 0.18, emR * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = gold;
+      ctx.fillRect(emX - emR * 0.12, emY - emR * 0.52, emR * 0.24, emR * 0.42);
+      drawStar(emX + emR * 0.30, emY - emR * 0.36, emR * 0.18, emR * 0.07, 4, gold);
+    } else if (motif === 'bakery' || motif === 'pie') {
+      // Golden crescent croissant / lattice pie emblem
+      ctx.fillStyle = '#f2b852';
+      ctx.strokeStyle = '#fff1c4';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(emX, emY + emR * 0.06, emR * 0.56, emR * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#8a481a';
+      ctx.lineWidth = 3;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(emX + i * emR * 0.16, emY - emR * 0.24);
+        ctx.lineTo(emX + i * emR * 0.16, emY + emR * 0.36);
+        ctx.stroke();
+      }
+    } else if (motif === 'florist') {
+      for (let p = 0; p < 6; p++) {
+        const a = (p / 6) * Math.PI * 2;
+        ctx.fillStyle = p % 2 === 0 ? '#f69eb8' : '#ffd2e2';
+        ctx.beginPath();
+        ctx.arc(emX + Math.cos(a) * emR * 0.26, emY + Math.sin(a) * emR * 0.26, emR * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = gold;
+      ctx.beginPath();
+      ctx.arc(emX, emY, emR * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (motif === 'teacup') {
+      ctx.fillStyle = '#f6fbff';
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(emX, emY + emR * 0.04, emR * 0.42, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(emX - emR * 0.54, emY + emR * 0.48);
+      ctx.lineTo(emX + emR * 0.54, emY + emR * 0.48);
+      ctx.stroke();
+    } else {
+      // Compass / Moon / Town bridge fallback motif
+      drawStar(emX, emY, emR * 0.62, emR * 0.20, 8, gold);
+      ctx.strokeStyle = iceAccent;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(emX, emY, emR * 0.38, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    if (isBanner) {
+      // Ornamental horizontal chevron & scroll bar near lower third of banner
+      const barY = h * 0.78;
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.18, barY);
+      ctx.lineTo(w * 0.50, barY + 46);
+      ctx.lineTo(w * 0.82, barY);
+      ctx.stroke();
+      drawStar(w * 0.50, barY + 46, 22, 9, 4, gold);
+    }
+
+    return c;
+  }
+
+  function heraldryTexture(key) {
+    const raw = typeof key === 'string' ? key.trim() : '';
+    const normalized = raw.endsWith('.webp') ? raw.slice(0, -5) : raw;
+
+    if (Object.prototype.hasOwnProperty.call(EXTERNAL_ART_MANIFEST.heraldry, normalized)) {
+      const entry = EXTERNAL_ART_MANIFEST.heraldry[normalized];
+      return cached('heraldryTexture_' + normalized, () => {
+        const mapC = buildHeraldryFallbackCanvas(normalized);
+        const mapTex = toTex(mapC, { repeat: false, srgb: true, linearFilter: false });
+        const kind = entry.kind || (normalized.startsWith('banner_') ? 'banner' : normalized.startsWith('plaque_') ? 'plaque' : 'crest');
+        const pairKey = kind === 'banner' ? 'tapestry' : (kind === 'plaque' ? 'marble' : 'walnut');
+        const pairNormal = kind === 'banner'
+          ? ensurePbrNormal('tapestry')
+          : kind === 'plaque'
+            ? ensurePbrNormal('marble')
+            : getOilCanvasNormalTex();
+        const pairRough = ensurePbrEntry(pairKey).roughness;
+        attachPbrUserData(mapTex, {
+          normalMap: pairNormal,
+          roughnessMap: pairRough,
+          artKey: normalized,
+          heraldryKind: kind,
+          normalScale: kind === 'banner' ? 0.58 : (kind === 'plaque' ? 0.52 : 0.42),
+        });
+        upgradeTexFromWebP(mapTex, entry.map, { repeat: false, srgb: true, linearFilter: false });
+        return mapTex;
+      });
+    }
+
+    // Graceful delegation if a stained-glass or painting key is passed to heraldryTexture()
+    if (
+      Object.prototype.hasOwnProperty.call(EXTERNAL_ART_MANIFEST.stainedGlass, normalized)
+      || Object.prototype.hasOwnProperty.call(EXTERNAL_ART_MANIFEST.paintings, normalized)
+    ) {
+      return artTexture(normalized);
+    }
+
+    const fallbackKey = normalized || 'crest_vesteria_master';
+    return cached('heraldryTexture_fallback_' + fallbackKey, () => {
+      const mapC = buildHeraldryFallbackCanvas(fallbackKey);
+      const mapTex = toTex(mapC, { repeat: false, srgb: true, linearFilter: false });
+      return attachPbrUserData(mapTex, {
+        normalMap: ensurePbrNormal('tapestry'),
+        roughnessMap: ensurePbrEntry('tapestry').roughness,
+        artKey: fallbackKey,
+        isFallback: true,
+        loaded: false,
+        normalScale: 0.50,
+      });
+    });
+  }
+
+  function artTexture(key) {
+    const raw = typeof key === 'string' ? key.trim() : '';
+    const normalized = raw.endsWith('.webp') ? raw.slice(0, -5) : raw;
+
+    // 1. Portrait keys delegate cleanly to portraitCanvas(1..6)
+    const portraitMatch = normalized.match(/^portrait_duke_([1-6])$/);
+    if (portraitMatch) {
+      return portraitCanvas(Number(portraitMatch[1]));
+    }
+
+    // 2. Stained glass art keys delegate cleanly to stainedGlass / roseWindow
+    if (normalized === 'stained_lancet_sapphire') return stainedGlass('cathedral_violet');
+    if (normalized === 'stained_lancet_royal') return stainedGlass('cathedral_violet');
+    if (normalized === 'stained_lancet_cathedral_violet') return stainedGlass('cathedral_violet');
+    if (normalized === 'stained_lancet_family_chapel') return stainedGlass('family_chapel');
+    if (normalized === 'stained_lancet_manor_minimal') return stainedGlass('manor_minimal');
+    if (normalized === 'stained_rose_sapphire') return roseWindow('cathedral_violet');
+    if (normalized === 'stained_rose_amber') return roseWindow('cathedral_violet');
+    if (normalized === 'stained_rose_cathedral_violet') return roseWindow('cathedral_violet');
+
+    // 3. Whitelisted worldview heraldry banners / crests / relief plaques / shop signs
+    if (Object.prototype.hasOwnProperty.call(EXTERNAL_ART_MANIFEST.heraldry, normalized)) {
+      return heraldryTexture(normalized);
+    }
+
+    // 4. Whitelisted museum oil paintings / murals / tapestries
+    if (Object.prototype.hasOwnProperty.call(EXTERNAL_ART_MANIFEST.paintings, normalized)) {
+      const artEntry = EXTERNAL_ART_MANIFEST.paintings[normalized];
+      return cached('artTexture_' + normalized, () => {
+        const isTapestry = normalized === 'painting_gallery_tapestry';
+        const mapC = buildArtFallbackCanvas(normalized);
+        const mapTex = toTex(mapC, { repeat: false, srgb: true, linearFilter: false });
+        const normalTex = isTapestry ? getTapestryArtNormalTex() : getOilCanvasNormalTex();
+        attachPbrUserData(mapTex, {
+          normalMap: normalTex,
+          artKey: normalized,
+          normalScale: isTapestry ? 0.65 : 0.48,
+        });
+        upgradeTexFromWebP(mapTex, artEntry.map, { repeat: false, srgb: true, linearFilter: false });
+        return mapTex;
+      });
+    }
+
+    // 5. Non-whitelisted key: NEVER trigger external fetch (zero 404s!), return graceful fallback
+    const fallbackKey = normalized || 'fallback';
+    return cached('artTexture_fallback_' + fallbackKey, () => {
+      const mapC = buildArtFallbackCanvas(fallbackKey);
+      const mapTex = toTex(mapC, { repeat: false, srgb: true, linearFilter: false });
+      return attachPbrUserData(mapTex, {
+        normalMap: getProceduralOilNormalTex(),
+        artKey: fallbackKey,
+        isFallback: true,
+        loaded: false,
+        normalScale: 0.45,
+      });
+    });
+  }
+
+  function agePortraitTexture(age, context) {
+    return artTexture(getAgePortraitKey(age, context));
   }
 
   // =========================================================================
@@ -4339,12 +5740,17 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       const roughTex = toTex(rC, { repeat: true, srgb: false });
       const bumpTex = toTex(bumpC, { repeat: true, srgb: false });
 
-      return attachPbrUserData(mapTex, {
+      attachPbrUserData(mapTex, {
         normalMap: normalTex,
         roughnessMap: roughTex,
         bumpMap: bumpTex,
+        pbrKey: 'slate',
         normalScale: 0.92,
       });
+      upgradeTexFromWebP(mapTex, EXTERNAL_PBR_MANIFEST.slate_roof.map, { repeat: true, srgb: true });
+      upgradeTexFromWebP(normalTex, EXTERNAL_PBR_MANIFEST.slate_roof.normal, { repeat: true, srgb: false });
+      upgradeTexFromWebP(roughTex, EXTERNAL_PBR_MANIFEST.slate_roof.roughness, { repeat: true, srgb: false });
+      return mapTex;
     });
   }
 
@@ -4463,12 +5869,17 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       const roughTex = toTex(roughC, { repeat: true, srgb: false });
       const bumpTex = toTex(bumpC, { repeat: true, srgb: false });
 
-      return attachPbrUserData(mapTex, {
+      const barkAsset = isBirch ? EXTERNAL_PBR_MANIFEST.birch_bark : EXTERNAL_PBR_MANIFEST.ancient_bark;
+      attachPbrUserData(mapTex, {
         normalMap: normalTex,
         roughnessMap: roughTex,
         bumpMap: bumpTex,
         normalScale: 0.95,
       });
+      upgradeTexFromWebP(mapTex, barkAsset.map, { repeat: true, srgb: true });
+      upgradeTexFromWebP(normalTex, barkAsset.normal, { repeat: true, srgb: false });
+      upgradeTexFromWebP(roughTex, barkAsset.roughness, { repeat: true, srgb: false });
+      return mapTex;
     });
   }
 
@@ -4929,9 +6340,13 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
         buildWoodPlanksSuite('warm', true);
       } else {
         const { heightCanvas, roughCanvas, bumpStrength, normalStrength } = buildPbrSurfaceCanvases(key);
+        const roughTex = toTex(roughCanvas, { repeat: true, srgb: false });
+        if (key === 'marble') {
+          upgradeTexFromWebP(roughTex, EXTERNAL_PBR_MANIFEST.carrara_marble.roughness, { repeat: true, srgb: false });
+        }
         pbrEntryCache[key] = {
           bump: createBumpFromCanvas(heightCanvas, bumpStrength),
-          roughness: toTex(roughCanvas, { repeat: true, srgb: false }),
+          roughness: roughTex,
           normal: null,
           _heightCanvas: heightCanvas,
           _normalStrength: normalStrength,
@@ -4942,10 +6357,19 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
   }
 
   function ensurePbrNormal(kind) {
-    const entry = ensurePbrEntry(kind);
+    const key = resolvePbrKey(kind);
+    const entry = ensurePbrEntry(key);
     if (!entry.normal && entry._heightCanvas) {
       entry.normal = createNormalFromCanvas(entry._heightCanvas, entry._normalStrength);
       entry._heightCanvas = null;
+      if (key === 'marble') {
+        upgradeTexFromWebP(entry.normal, EXTERNAL_PBR_MANIFEST.carrara_marble.normal, { repeat: true, srgb: false });
+      } else if (key === 'tapestry') {
+        upgradeTexFromWebP(entry.normal, EXTERNAL_ART_MANIFEST.normals.painting_gallery_tapestry_n, {
+          repeat: true,
+          srgb: false,
+        });
+      }
     }
     return entry.normal;
   }
@@ -5251,57 +6675,104 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       ctx.restore();
     }
 
-    // 3. Three aerial-perspective ridge / horizon silhouette bands
+    // 3. Soft painterly aerial-perspective rolling hills & misty valley ridges (zero sharp origami peaks!)
+    const mistRGB = parseHexColor(pal.sky[2], [220, 236, 250]);
     pal.layers.forEach((col, li) => {
-      const baseH = h * (0.56 + li * 0.11);
-      const amp = (48 - li * 10) * (pal.water && li === 2 ? 0.18 : 1.0);
-      ctx.fillStyle = col;
+      const baseH = h * (0.55 + li * 0.115);
+      const amp = (36 - li * 7) * (pal.water && li === 2 ? 0.18 : 1.0);
+      const colRGB = parseHexColor(col, [90, 120, 145]);
+      const ridgeGrad = ctx.createLinearGradient(0, baseH - amp * 1.4, 0, h);
+      ridgeGrad.addColorStop(0.0, rgbStr(colRGB[0], colRGB[1], colRGB[2]));
+      ridgeGrad.addColorStop(0.58, rgbStr(
+        lerp(colRGB[0], mistRGB[0], 0.28 + (2 - li) * 0.12),
+        lerp(colRGB[1], mistRGB[1], 0.28 + (2 - li) * 0.12),
+        lerp(colRGB[2], mistRGB[2], 0.28 + (2 - li) * 0.12)
+      ));
+      ridgeGrad.addColorStop(1.0, rgbStr(
+        lerp(colRGB[0], mistRGB[0], 0.58),
+        lerp(colRGB[1], mistRGB[1], 0.58),
+        lerp(colRGB[2], mistRGB[2], 0.58)
+      ));
+
+      const pts = [];
+      const steps = 96;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const px = u * w;
+        const w1 = Math.sin(u * Math.PI * (2.6 + li * 0.7) + li * 1.9 + seed * 0.17) * amp * 0.62;
+        const w2 = Math.cos(u * Math.PI * (5.4 + li * 1.1) + li * 3.1) * amp * 0.28;
+        const w3 = Math.sin(u * Math.PI * (10.2 + li * 1.6) + seed * 0.43) * amp * 0.10;
+        const py = baseH - (w1 + w2 + w3);
+        pts.push([px, py]);
+      }
+
+      ctx.fillStyle = ridgeGrad;
       ctx.beginPath();
       ctx.moveTo(0, h);
-      const pts = [];
-      const steps = 48;
-      for (let i = 0; i <= steps; i++) {
-        const px = (i / steps) * w;
-        const n1 = Math.sin(i * 0.42 + li * 2.1 + seed * 0.1) * amp;
-        const n2 = Math.cos(i * 1.05 + li * 3.4) * (amp * 0.42);
-        const n3 = Math.sin(i * 2.3 + li) * (amp * 0.16);
-        const py = baseH - Math.abs(n1 + n2) * 0.78 + n3;
-        pts.push([px, py]);
-        ctx.lineTo(px, py);
+      ctx.lineTo(pts[0][0], pts[0][1]);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const mx = (pts[i][0] + pts[i + 1][0]) * 0.5;
+        const my = (pts[i][1] + pts[i + 1][1]) * 0.5;
+        ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
       }
+      ctx.lineTo(w, pts[pts.length - 1][1]);
       ctx.lineTo(w, h);
       ctx.closePath();
       ctx.fill();
 
-      // Snow-rimmed alpine ridges
+      // Soft sunlit/snow-rimmed atmospheric ridge crest highlight
       if (pal.snowCap && li < 2) {
         ctx.strokeStyle = pal.snowCap;
-        ctx.lineWidth = 4 - li;
+        ctx.lineWidth = 3.5 - li;
         ctx.beginPath();
-        pts.forEach(([px, py], idx) => {
-          if (idx === 0) ctx.moveTo(px, py + 2);
-          else ctx.lineTo(px, py + 2);
-        });
+        ctx.moveTo(pts[0][0], pts[0][1] + 2);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const mx = (pts[i][0] + pts[i + 1][0]) * 0.5;
+          const my = (pts[i][1] + pts[i + 1][1]) * 0.5;
+          ctx.quadraticCurveTo(pts[i][0], pts[i][1] + 2, mx, my + 2);
+        }
         ctx.stroke();
       }
 
-      // Distant Gothic cathedral spires / chateau silhouettes on mid ridge
-      if (pal.spires && li === 1) {
-        ctx.fillStyle = col;
-        for (let s = 0; s < 7; s++) {
-          const sx = w * (0.12 + s * 0.125) + (rng() - 0.5) * 32;
-          const sy = baseH - 18 - rng() * 24;
-          const tw = 10 + rng() * 14;
-          const th = 36 + rng() * 54;
-          ctx.fillRect(sx - tw * 0.5, sy - th * 0.45, tw, th);
+      // Soft undulating woodland canopy silhouettes on nearest forest/manor ridge
+      if (!pal.water && li === 2) {
+        ctx.fillStyle = rgbaStr(colRGB[0], colRGB[1], colRGB[2], 0.72);
+        for (let k = 0; k < 44; k++) {
+          const idx = Math.floor((k / 43) * (pts.length - 1));
+          const [tx, ty] = pts[idx];
+          const tr = 12 + rng() * 18;
           ctx.beginPath();
-          ctx.moveTo(sx - tw * 0.62, sy - th * 0.45);
-          ctx.lineTo(sx, sy - th * 0.92);
-          ctx.lineTo(sx + tw * 0.62, sy - th * 0.45);
+          ctx.arc(tx + (rng() - 0.5) * 14, ty + 4, tr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Distant atmospheric cathedral spires / chateau silhouettes on mid ridge
+      if (pal.spires && li === 1) {
+        ctx.fillStyle = rgbaStr(colRGB[0], colRGB[1], colRGB[2], 0.65);
+        for (let s = 0; s < 6; s++) {
+          const sx = w * (0.14 + s * 0.14) + (rng() - 0.5) * 28;
+          const sy = baseH - 12 - rng() * 18;
+          const tw = 9 + rng() * 12;
+          const th = 28 + rng() * 44;
+          ctx.fillRect(sx - tw * 0.5, sy - th * 0.42, tw, th);
+          ctx.beginPath();
+          ctx.moveTo(sx - tw * 0.58, sy - th * 0.42);
+          ctx.lineTo(sx, sy - th * 0.86);
+          ctx.lineTo(sx + tw * 0.58, sy - th * 0.42);
           ctx.closePath();
           ctx.fill();
         }
       }
+
+      // Inter-layer soft horizontal mist veil for genuine aerial perspective depth
+      const hazeH = h * 0.14;
+      const hazeG = ctx.createLinearGradient(0, baseH - hazeH * 0.35, 0, baseH + hazeH);
+      hazeG.addColorStop(0, 'rgba(255,255,255,0)');
+      hazeG.addColorStop(0.55, rgbaStr(mistRGB[0], mistRGB[1], mistRGB[2], 0.26 - li * 0.05));
+      hazeG.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = hazeG;
+      ctx.fillRect(0, baseH - hazeH * 0.35, w, hazeH * 1.35);
     });
 
     // Optional glistening ocean horizon band
@@ -5321,11 +6792,11 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     }
 
     // 4. Lower atmospheric horizon mist veil for seamless blending into scene fog
-    const mg = ctx.createLinearGradient(0, h * 0.68, 0, h);
+    const mg = ctx.createLinearGradient(0, h * 0.66, 0, h);
     mg.addColorStop(0, 'rgba(255,255,255,0)');
     mg.addColorStop(1, pal.mist);
     ctx.fillStyle = mg;
-    ctx.fillRect(0, h * 0.68, w, h * 0.32);
+    ctx.fillRect(0, h * 0.66, w, h * 0.34);
 
     return c;
   }
@@ -5366,30 +6837,13 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     };
     backdropCache[cacheKey] = tex;
 
-    if (resolvedUrl && typeof Image !== 'undefined') {
-      try {
-        const img = new Image();
-        if (/^https?:\/\//i.test(resolvedUrl)) {
-          img.crossOrigin = 'anonymous';
-        }
-        img.onload = () => {
-          if (disposed) return;
-          if ((img.naturalWidth || img.width) > 0 && (img.naturalHeight || img.height) > 0) {
-            tex.image = img;
-            tex.userData.isFallback = false;
-            tex.userData.loaded = true;
-            tex.needsUpdate = true;
-          }
-        };
-        img.onerror = () => {
-          // Silent graceful fallback to procedural horizon canvas
-          tex.userData.isFallback = true;
-          tex.userData.loaded = false;
-        };
-        img.src = resolvedUrl;
-      } catch (_) {
-        // Never throw in restricted/offline contexts
-      }
+    if (resolvedUrl) {
+      upgradeTexFromWebP(tex, resolvedUrl, {
+        repeat: false,
+        srgb: true,
+        linearFilter: true,
+        allowBackdrop: true,
+      });
     }
 
     return tex;
@@ -5405,6 +6859,8 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     royalCarpet,
     damaskWallpaper,
     stoneWall,
+    carvedMarble,
+    carvedLimestone,
     clockFace,
     leafSprite,
     foliageCluster,
@@ -5412,6 +6868,10 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     wildflowerTuft,
     windowPanes,
     portraitCanvas,
+    artTexture,
+    getAgePortraitKey,
+    agePortraitTexture,
+    heraldryTexture,
     glowDisc,
     slateRoof,
     bark,
@@ -5424,8 +6884,18 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
     roughness,
     normals,
     loadBackdropTexture,
+    getPendingLoadCount,
+    whenAllLoaded,
+    EXTERNAL_PBR_MANIFEST,
+    EXTERNAL_ART_MANIFEST,
+    ART_TEXTURE_MANIFEST,
     dispose() {
       disposed = true;
+      pendingLoads.clear();
+      for (const cancel of Array.from(waiterCancelers)) {
+        try { cancel(); } catch (_) {}
+      }
+      waiterCancelers.clear();
       for (const t of created) {
         try { t.dispose(); } catch (_) {}
       }
@@ -5433,6 +6903,9 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8) {
       for (const k of Object.keys(cache)) delete cache[k];
       for (const k of Object.keys(pbrEntryCache)) delete pbrEntryCache[k];
       for (const k of Object.keys(backdropCache)) delete backdropCache[k];
+      for (const k of Object.keys(externalImagePromises)) delete externalImagePromises[k];
+      for (const k of Object.keys(loadedExternalImages)) delete loadedExternalImages[k];
+      failedExternalUrls.clear();
     },
   };
 }

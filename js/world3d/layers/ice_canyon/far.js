@@ -88,11 +88,11 @@ function createGlacierMistRidgeTex(THREE, tracker, {
       elev += pk.h * Math.exp(-du * du * 3.1);
     }
 
-    // 中央峡谷裂口 U 型降脊：完整释放全景冰川绝壁主视野
-    const notchDu = (u - 0.50) / 0.17;
-    elev -= canyonNotchDepth * Math.exp(-notchDu * notchDu * 2.4);
+    // 中央峡谷裂口加宽 U 型降脊：完整释放全景冰川绝壁与极光天穹主视野
+    const notchDu = (u - 0.50) / 0.23;
+    elev -= (canyonNotchDepth + 0.08) * Math.exp(-notchDu * notchDu * 2.1);
 
-    const y = h * (baseYRatio - Math.max(-0.24, Math.min(0.46, elev * ridgeAmp)));
+    const y = h * (baseYRatio - Math.max(-0.26, Math.min(0.46, elev * ridgeAmp)));
     ridgeYs[x] = Math.max(h * 0.12, Math.min(h * 0.88, y));
   }
 
@@ -337,7 +337,7 @@ function createGlacierPrismSparkles(THREE, tracker, rng) {
       colors[idx * 3 + 1] = tmpCol.g;
       colors[idx * 3 + 2] = tmpCol.b;
 
-      sizes[idx] = 6.0 + rng() * 11.5;
+      sizes[idx] = 3.8 + rng() * 5.6;
       phases[idx] = rng() * Math.PI * 2;
       speeds[idx] = 1.4 + rng() * 3.1;
       idx++;
@@ -351,14 +351,16 @@ function createGlacierPrismSparkles(THREE, tracker, rng) {
   geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
   geo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
 
+  // P1-6：显式开启 depthTest: true 且严格限制点径 <= 13.5px，绝不穿透遮挡战旗或印出硕大十字贴片！
   const mat = tracker.mat(new THREE.ShaderMaterial({
     transparent: true,
+    depthTest: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     fog: false,
     uniforms: {
       uTime: { value: 0 },
-      uIntensity: { value: 0.92 },
+      uIntensity: { value: 0.85 },
       uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1 },
     },
     vertexShader: /* glsl */ `
@@ -379,8 +381,8 @@ function createGlacierPrismSparkles(THREE, tracker, rng) {
         p.x += sin(uTime * 0.45 + aPhase) * 0.38;
         p.y += cos(uTime * 0.35 + aPhase * 1.3) * 0.22;
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-        float dist = max(12.0, -mvPosition.z);
-        gl_PointSize = clamp(aSize * uPixelRatio * (46.0 / dist) * (0.85 + 0.28 * vGlint), 2.5, 28.0);
+        float dist = max(14.0, -mvPosition.z);
+        gl_PointSize = clamp(aSize * uPixelRatio * (34.0 / dist) * (0.82 + 0.24 * vGlint), 1.8, 13.5);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -392,14 +394,14 @@ function createGlacierPrismSparkles(THREE, tracker, rng) {
         vec2 p = gl_PointCoord - vec2(0.5);
         float d = length(p);
         if (d > 0.5) discard;
-        // 冰晶菱形星芒 + 剔透微晕
-        float core = exp(-d * d * 34.0);
-        float halo = smoothstep(0.5, 0.05, d) * 0.36;
-        float crossFlare = (exp(-abs(p.x) * 30.0) * exp(-abs(p.y) * 5.2) +
-                            exp(-abs(p.y) * 30.0) * exp(-abs(p.x) * 5.2)) * 0.42;
-        float alpha = clamp((core + halo + crossFlare) * vGlint * uIntensity, 0.0, 1.0);
+        // 细腻冰晶微芒 + 柔晕（克制十字星芒强度，呈现轻盈钻石尘感）
+        float core = exp(-d * d * 42.0);
+        float halo = smoothstep(0.48, 0.04, d) * 0.30;
+        float crossFlare = (exp(-abs(p.x) * 34.0) * exp(-abs(p.y) * 7.5) +
+                            exp(-abs(p.y) * 34.0) * exp(-abs(p.x) * 7.5)) * 0.20;
+        float alpha = clamp((core + halo + crossFlare) * vGlint * uIntensity, 0.0, 0.92);
         vec3 col = mix(vColor, vec3(1.0, 0.99, 0.96), core * 0.65);
-        gl_FragColor = vec4(col * (1.05 + core * 0.45), alpha);
+        gl_FragColor = vec4(col * (1.02 + core * 0.35), alpha);
       }
     `,
   }));
@@ -458,20 +460,21 @@ export function enhanceFar(THREE, ctx, built) {
    * ========================================================================== */
   const ARC_CENTER_Z = 20.0;
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 6.6, -42.0);
+  // P1-6：略微抬高并加高全景弧幕，让手绘 ice_canyon_far.webp 冰川绝壁与极光天际线在敞开的中上视窗鲜明绽放
+  backdropPivot.position.set(0, 8.0, -42.0);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/ice_canyon_far.webp',
     fallbackType: 'snow',
-    width: 112,
-    height: 43,
+    width: 114,
+    height: 45,
     curveRadius: ARC_CENTER_Z - (-42.0),
     fog: false,
     opacity: 0.99,
     tint: 0xffffff,
     edgeFade: true,
     emissiveMap: null,
-    emissiveIntensity: 0.74,
+    emissiveIntensity: 0.84,
     parallax: 0.12,
     segsX: 44,
     segsY: 6,
@@ -539,95 +542,95 @@ export function enhanceFar(THREE, ctx, built) {
   if (cloudTexA) {
     cloudBands.push(buildIceCloudBand({
       zPos: -38.4,
-      yPos: 22.8,
+      yPos: 24.4,
       width: 102,
-      height: 11.8,
+      height: 10.6,
       tex: cloudTexA,
       repeatX: 1.55,
       speed: 0.0115,
-      baseOpacity: 0.44,
+      baseOpacity: 0.34,
     }));
   }
   if (cloudTexB) {
     cloudBands.push(buildIceCloudBand({
       zPos: -36.6,
-      yPos: 16.4,
+      yPos: 20.0,
       width: 96,
-      height: 8.6,
+      height: 7.4,
       tex: cloudTexB,
       repeatX: 1.90,
       speed: 0.0175,
-      baseOpacity: 0.34,
+      baseOpacity: 0.24,
     }));
   }
 
   /* ==========================================================================
    * 4. 多层次透亮冰川寒雾山脊（z = -35.2 / -30.8 / -26.4 同心弧幕）
-   *    中央峡谷 U 型裂口避让主绝壁，两翼冰川寒雾柔光强化百丈绝壁空间层次
+   *    中央峡谷加宽 U 型裂口彻底避让主绝壁与极光，两翼轻薄寒雾强化空间层次
    * ========================================================================== */
   const ridgeConfigs = [
     {
       zPos: -35.2,
-      yPos: 5.2,
+      yPos: 5.0,
       width: 98,
-      height: 14.2,
-      baseOpacity: 0.34,
+      height: 13.6,
+      baseOpacity: 0.24,
       parallaxFactor: 0.24,
       dayHex: 0xd8f1ff,
       duskHex: 0xcbe4fa,
       nightHex: 0x4f78b4,
       texOpts: {
         seed: 211,
-        canyonNotchDepth: 0.34,
-        baseYRatio: 0.54,
-        ridgeAmp: 0.34,
+        canyonNotchDepth: 0.38,
+        baseYRatio: 0.56,
+        ridgeAmp: 0.32,
         iceTopColor: '#eaf8ff',
         iceBodyColor: '#69a6da',
         mistColor: '#d0edff',
         rimColor: '#fff6dc',
-        mistOpacity: 0.72,
+        mistOpacity: 0.64,
         peaks: [
           { u: 0.14, w: 0.13, h: 0.78 },
-          { u: 0.30, w: 0.11, h: 0.54 },
-          { u: 0.71, w: 0.11, h: 0.58 },
+          { u: 0.28, w: 0.10, h: 0.48 },
+          { u: 0.73, w: 0.10, h: 0.52 },
           { u: 0.87, w: 0.13, h: 0.76 },
         ],
       },
     },
     {
       zPos: -30.8,
-      yPos: 3.4,
+      yPos: 3.2,
       width: 90,
-      height: 10.6,
-      baseOpacity: 0.30,
+      height: 10.2,
+      baseOpacity: 0.20,
       parallaxFactor: 0.16,
       dayHex: 0xbce6ff,
       duskHex: 0xb2d5f5,
       nightHex: 0x3f659e,
       texOpts: {
         seed: 443,
-        canyonNotchDepth: 0.30,
-        baseYRatio: 0.58,
-        ridgeAmp: 0.28,
+        canyonNotchDepth: 0.34,
+        baseYRatio: 0.60,
+        ridgeAmp: 0.26,
         iceTopColor: '#dff5ff',
         iceBodyColor: '#4c88c4',
         mistColor: '#bde5ff',
         rimColor: '#ffefd0',
-        mistOpacity: 0.78,
+        mistOpacity: 0.68,
         peaks: [
-          { u: 0.18, w: 0.12, h: 0.62 },
-          { u: 0.33, w: 0.09, h: 0.38 },
-          { u: 0.68, w: 0.10, h: 0.42 },
-          { u: 0.83, w: 0.12, h: 0.66 },
+          { u: 0.17, w: 0.12, h: 0.60 },
+          { u: 0.30, w: 0.08, h: 0.34 },
+          { u: 0.71, w: 0.09, h: 0.38 },
+          { u: 0.84, w: 0.12, h: 0.64 },
         ],
       },
     },
     {
       zPos: -26.4,
-      yPos: 1.8,
+      yPos: 1.7,
       width: 84,
-      height: 7.4,
-      baseOpacity: 0.25,
+      height: 7.0,
+      baseOpacity: 0.16,
       parallaxFactor: 0.09,
       dayHex: 0xe2f5ff,
       duskHex: 0xcde3f8,
@@ -781,13 +784,13 @@ export function enhanceFar(THREE, ctx, built) {
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      // 保持清晰明亮的冰川反照率，夜晚仍留极光冷月辉
-      const dayLit = 0.76 + sun * 0.14;
-      const duskLit = 0.74;
-      const nightLit = 0.48;
+      // 保持清晰明亮的冰川反照率，让 ice_canyon_far.webp 冰崖与极光层次通透鲜活
+      const dayLit = 0.84 + sun * 0.14;
+      const duskLit = 0.82;
+      const nightLit = 0.56;
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
-      emit *= (1.0 - fog * 0.10);
+      emit *= (1.0 - fog * 0.08);
       backdrop.material.emissiveIntensity = emit + lightning * 0.48;
     }
 

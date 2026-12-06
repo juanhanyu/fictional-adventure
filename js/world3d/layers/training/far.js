@@ -304,44 +304,67 @@ function createSeamlessCloudBandTex(THREE, tracker, seed = 613) {
 }
 
 /**
- * 绘制远处庄园城墙小旗双色（皇家蓝 + 雪瓷银白）燕尾旗贴图
+ * 绘制柔和的水平山谷晨雾贴图（衔接 3D 霜雪草坡与手绘雪堡地平线，四边羽化零硬边）
  */
-function createDistantPennantTex(THREE, tracker) {
-  const c = makeSafeCanvas(128, 64);
+function createValleyGroundMistTex(THREE, tracker, seed = 883) {
+  const w = 1024;
+  const h = 256;
+  const c = makeSafeCanvas(w, h);
   if (!c) return null;
   const ctx = c.getContext('2d');
   if (!ctx) return null;
+  const rng = makeSeededRng(seed);
 
-  ctx.clearRect(0, 0, 128, 64);
-  // 上半皇家蓝长飘带，下半雪瓷银白长飘带，尾部燕尾剪裁
-  ctx.beginPath();
-  ctx.moveTo(0, 4);
-  ctx.lineTo(124, 14);
-  ctx.lineTo(96, 32);
-  ctx.lineTo(124, 50);
-  ctx.lineTo(0, 60);
-  ctx.closePath();
-  ctx.save();
-  ctx.clip();
+  ctx.clearRect(0, 0, w, h);
 
-  const topG = ctx.createLinearGradient(0, 0, 128, 0);
-  topG.addColorStop(0, '#1344b2');
-  topG.addColorStop(0.6, '#1f64ee');
-  topG.addColorStop(1, '#3b82f6');
-  ctx.fillStyle = topG;
-  ctx.fillRect(0, 0, 128, 32);
+  // 底层柔和雪白-冰青雾基带
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
+  baseGrad.addColorStop(0.0, 'rgba(224, 238, 252, 0.0)');
+  baseGrad.addColorStop(0.32, 'rgba(232, 243, 255, 0.34)');
+  baseGrad.addColorStop(0.68, 'rgba(238, 244, 252, 0.56)');
+  baseGrad.addColorStop(1.0, 'rgba(228, 238, 248, 0.0)');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, w, h);
 
-  const botG = ctx.createLinearGradient(0, 0, 128, 0);
-  botG.addColorStop(0, '#e2ebf8');
-  botG.addColorStop(0.65, '#f6f9ff');
-  botG.addColorStop(1, '#cbd8ec');
-  ctx.fillStyle = botG;
-  ctx.fillRect(0, 32, 128, 32);
+  // 飘渺拉长的谷雾云絮
+  for (let i = 0; i < 36; i++) {
+    const cx = rng() * w;
+    const cy = h * (0.28 + rng() * 0.48);
+    const rx = 86 + rng() * 170;
+    const ry = 22 + rng() * 44;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
+    const warmTint = rng() > 0.65 ? '248, 244, 236' : '226, 240, 255';
+    g.addColorStop(0.0, `rgba(${warmTint}, ${(0.22 + rng() * 0.22).toFixed(3)})`);
+    g.addColorStop(0.55, `rgba(${warmTint}, ${(0.09 + rng() * 0.12).toFixed(3)})`);
+    g.addColorStop(1.0, `rgba(${warmTint}, 0.0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
-  // 中缝细金织线
-  ctx.fillStyle = '#e6c574';
-  ctx.fillRect(0, 30, 110, 3);
-  ctx.restore();
+  // 四周柔边羽化遮罩（绝对零矩形边界）
+  ctx.globalCompositeOperation = 'destination-in';
+  const maskX = ctx.createLinearGradient(0, 0, w, 0);
+  maskX.addColorStop(0.0, 'rgba(255,255,255,0)');
+  maskX.addColorStop(0.12, 'rgba(255,255,255,1)');
+  maskX.addColorStop(0.88, 'rgba(255,255,255,1)');
+  maskX.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = maskX;
+  ctx.fillRect(0, 0, w, h);
+
+  const maskY = ctx.createLinearGradient(0, 0, 0, h);
+  maskY.addColorStop(0.0, 'rgba(255,255,255,0)');
+  maskY.addColorStop(0.22, 'rgba(255,255,255,1)');
+  maskY.addColorStop(0.82, 'rgba(255,255,255,1)');
+  maskY.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = maskY;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'source-over';
 
   const tex = new THREE.CanvasTexture(c);
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
@@ -352,74 +375,53 @@ function createDistantPennantTex(THREE, tracker) {
 }
 
 /**
- * 构建远处飘扬的庄园城墙小旗剪影（单批 InstancedMesh + 自定义轻量风摆）
- * 严格呼应 training_far.webp 城塔与箭垛上的蓝白长燕尾旗位置
+ * 构建北墙外低矮覆雪雪松灌木篱墙（z = -7.6 .. -13.6，无缝衔接雪地与 training_far.webp 远景雪松）
+ * 严格压低高度（1.05m ~ 1.85m）并错落留空中央，绝不遮挡手绘白石拱廊与远山雪峰
  */
-function createDistantCastlePennants(THREE, tracker) {
-  const pennantTex = createDistantPennantTex(THREE, tracker);
-  // 坐标锚定于中远城墙箭垛/塔楼上方（z: -28.8 ~ -32.6，y: 6.0 ~ 9.6）
-  const specs = [
-    { x: -24.5, y: 8.6, z: -31.2, sx: 2.3, sy: 0.72, phase: 0.2 },
-    { x: -17.8, y: 9.2, z: -32.0, sx: 2.6, sy: 0.78, phase: 1.1 },
-    { x: -11.4, y: 8.1, z: -31.5, sx: 2.4, sy: 0.74, phase: 2.0 },
-    { x: -5.2,  y: 7.4, z: -31.8, sx: 2.1, sy: 0.66, phase: 2.9 },
-    { x: 1.8,   y: 7.3, z: -31.9, sx: 2.0, sy: 0.64, phase: 3.7 },
-    { x: 8.6,   y: 7.5, z: -31.6, sx: 2.1, sy: 0.66, phase: 4.5 },
-    { x: 15.6,  y: 8.4, z: -31.0, sx: 2.5, sy: 0.76, phase: 5.3 },
-    { x: 22.8,  y: 7.8, z: -30.2, sx: 2.2, sy: 0.70, phase: 0.8 },
-    { x: -28.8, y: 7.9, z: -29.6, sx: 2.0, sy: 0.66, phase: 1.9 },
-    { x: 27.6,  y: 7.4, z: -29.0, sx: 2.0, sy: 0.66, phase: 4.1 },
+function createSnowCedarHedgerows(THREE, H, tracker) {
+  const container = new THREE.Group();
+  container.name = 'training_far_cedar_hedgerows';
+  const animators = [];
+  if (typeof H.createLayeredFoliageCluster !== 'function') {
+    return { container, animators };
+  }
+
+  const hedgeSpecs = [
+    // 左翼覆雪雪松低矮篱墙（与手绘堡翼雪松无缝呼应）
+    { x: -20.5, z: -7.8,  w: 3.4, h: 1.75, d: 1.9, seed: 801 },
+    { x: -16.8, z: -8.6,  w: 3.6, h: 1.65, d: 2.0, seed: 807 },
+    { x: -12.6, z: -9.8,  w: 3.8, h: 1.52, d: 2.1, seed: 813 },
+    { x: -8.8,  z: -11.4, w: 3.4, h: 1.38, d: 1.9, seed: 819 },
+    // 中段贴地极低矮雪松丛（高度 <= 1.15m，绝不挡手绘拱门，仅柔化草地-雪地地平线）
+    { x: -4.2,  z: -12.6, w: 3.2, h: 1.12, d: 1.7, seed: 825 },
+    { x: 0.6,   z: -13.4, w: 3.4, h: 1.08, d: 1.7, seed: 831 },
+    { x: 5.2,   z: -12.4, w: 3.2, h: 1.14, d: 1.7, seed: 837 },
+    // 右翼覆雪雪松篱墙
+    { x: 9.6,   z: -11.0, w: 3.6, h: 1.44, d: 2.0, seed: 843 },
+    { x: 13.8,  z: -9.5,  w: 3.8, h: 1.62, d: 2.0, seed: 849 },
+    { x: 18.0,  z: -8.4,  w: 3.6, h: 1.78, d: 1.9, seed: 855 },
+    { x: 22.0,  z: -7.6,  w: 3.4, h: 1.82, d: 1.9, seed: 861 },
   ];
 
-  // 旗面轴心位于左侧旗杆连接端（x=0..1），便于绕杆轻柔挥舞
-  const flagGeo = tracker.geo(new THREE.PlaneGeometry(1.0, 1.0, 5, 1));
-  flagGeo.translate(0.5, 0, 0);
-
-  const flagMat = tracker.mat(new THREE.MeshBasicMaterial({
-    map: pennantTex,
-    color: 0xe6f0ff,
-    transparent: true,
-    opacity: 0.78,
-    alphaTest: 0.08,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    fog: false,
-  }));
-
-  const poleGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.042, 1.85, 6));
-  const poleMat = tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0xc5a86b,
-    transparent: true,
-    opacity: 0.66,
-    depthWrite: false,
-    fog: false,
-  }));
-
-  const flagInst = new THREE.InstancedMesh(flagGeo, flagMat, specs.length);
-  const poleInst = new THREE.InstancedMesh(poleGeo, poleMat, specs.length);
-  const dummy = new THREE.Object3D();
-
-  for (let i = 0; i < specs.length; i++) {
-    const s = specs[i];
-    dummy.position.set(s.x, s.y - 0.55, s.z);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    poleInst.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(s.x, s.y, s.z);
-    dummy.scale.set(s.sx, s.sy, 1);
-    dummy.updateMatrix();
-    flagInst.setMatrixAt(i, dummy.matrix);
+  for (let i = 0; i < hedgeSpecs.length; i++) {
+    const hs = hedgeSpecs[i];
+    const cluster = H.createLayeredFoliageCluster(tracker, {
+      variant: 'bush',
+      style: 'snowPine',
+      width: hs.w,
+      height: hs.h,
+      depth: hs.d,
+      layers: 6,
+      swayAmp: 0.032,
+      seed: hs.seed,
+      withShadow: false,
+    });
+    cluster.position.set(hs.x, -0.04, hs.z);
+    container.add(cluster);
+    animators.push(cluster);
   }
-  poleInst.instanceMatrix.needsUpdate = true;
-  flagInst.instanceMatrix.needsUpdate = true;
 
-  const container = new THREE.Group();
-  container.name = 'training_far_pennants';
-  container.add(poleInst, flagInst);
-
-  return { container, flagInst, poleInst, flagMat, poleMat, specs, dummy };
+  return { container, animators };
 }
 
 /**
@@ -668,62 +670,59 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 4. 同心弧面苍松远岭与城堞雾岚层（2 层，柔和通透，衬托手绘雪峰与城墙而不遮挡主体）
+   * 4. 同心弧面苍松远岭与晨岚柔雾带（柔和通透，衬托手绘雪峰与白石拱廊而不遮挡主体）
    * ========================================================================== */
   const ridgeConfigs = [
     {
       // 远层苍松林岭与山谷晨雾（克制通透，增强与弧幕之间的纵深视差）
       zPos: -30.4,
-      yPos: 2.35,
+      yPos: 2.15,
       width: 74,
-      height: 8.4,
-      baseOpacity: 0.24,
+      height: 7.4,
+      baseOpacity: 0.16,
       parallaxFactor: 0.24,
-      dayHex: 0xcbe2f8,
-      duskHex: 0xb7a0bc,
+      dayHex: 0xd6e8fb,
+      duskHex: 0xc2a8be,
       nightHex: 0x365082,
       texOpts: {
         seed: 419,
-        baseYRatio: 0.62,
-        ridgeAmp: 0.24,
-        pineColor: '#3a5d6e',
-        mistColor: '#d4e8fc',
-        rimColor: '#f0f7ff',
-        mistOpacity: 0.68,
+        baseYRatio: 0.68,
+        ridgeAmp: 0.20,
+        pineColor: '#4c6d7e',
+        mistColor: '#ddeeff',
+        rimColor: '#f4f9ff',
+        mistOpacity: 0.72,
         drawPines: true,
         drawBattlements: false,
         peaks: [
-          { u: 0.14, w: 0.12, h: 0.42 },
-          { u: 0.48, w: 0.16, h: 0.20 },
-          { u: 0.78, w: 0.14, h: 0.46 },
+          { u: 0.14, w: 0.12, h: 0.34 },
+          { u: 0.48, w: 0.16, h: 0.16 },
+          { u: 0.78, w: 0.14, h: 0.36 },
         ],
       },
     },
     {
-      // 近远层城堞脚下晨岚柔雾带（衔接草坡与远景城墙基线，压低高度绝不挡拱廊与苍松）
+      // 近远层纯晨岚雪雾带（衔接雪地与远景城墙基线，零伪城堞遮挡）
       zPos: -24.4,
-      yPos: 1.15,
+      yPos: 0.95,
       width: 68,
-      height: 5.2,
+      height: 4.4,
       baseOpacity: 0.22,
       parallaxFactor: 0.12,
-      dayHex: 0xd9ecfc,
-      duskHex: 0xc6a5aa,
-      nightHex: 0x2b4270,
+      dayHex: 0xe6f1fc,
+      duskHex: 0xd4b6b8,
+      nightHex: 0x2f4876,
       texOpts: {
         seed: 751,
-        baseYRatio: 0.68,
-        ridgeAmp: 0.16,
-        pineColor: '#486878',
-        mistColor: '#ddeeff',
-        rimColor: '#f5faff',
-        mistOpacity: 0.78,
-        drawPines: true,
-        drawBattlements: true,
-        peaks: [
-          { u: 0.22, w: 0.16, h: 0.22 },
-          { u: 0.66, w: 0.15, h: 0.24 },
-        ],
+        baseYRatio: 0.78,
+        ridgeAmp: 0.10,
+        pineColor: '#8aa8bd',
+        mistColor: '#e8f3ff',
+        rimColor: '#f8fbff',
+        mistOpacity: 0.88,
+        drawPines: false,
+        drawBattlements: false,
+        peaks: [],
       },
     },
   ];
@@ -759,10 +758,43 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 5. 远处飘扬的庄园城墙蓝白小旗剪影（InstancedMesh 轻量动态摇曳）
+   * 5. 北墙外低矮覆雪雪松篱墙 + z = -8.5..-16.5 山谷贴地晨雾带
+   *    彻底消除 3D 草地与手绘雪景弧幕之间的硬断层，同时去除悬浮脱节的 3D 城墙小旗
    * ========================================================================== */
-  const castlePennants = createDistantCastlePennants(THREE, tracker);
-  group.add(castlePennants.container);
+  const hedgerows = createSnowCedarHedgerows(THREE, H, tracker);
+  group.add(hedgerows.container);
+
+  const valleyMistTexA = createValleyGroundMistTex(THREE, tracker, 883);
+  const valleyMistTexB = createValleyGroundMistTex(THREE, tracker, 1217);
+  const valleyMists = [];
+  const valleyMistSpecs = [
+    { zPos: -10.8, yPos: 0.92, width: 56, height: 2.9, baseOpacity: 0.28, tex: valleyMistTexA, phase: 0.4, parallax: 0.04 },
+    { zPos: -15.8, yPos: 1.25, width: 64, height: 3.8, baseOpacity: 0.34, tex: valleyMistTexB, phase: 2.3, parallax: 0.08 },
+  ];
+  for (let i = 0; i < valleyMistSpecs.length; i++) {
+    const vm = valleyMistSpecs[i];
+    if (!vm.tex) continue;
+    const geo = createConcentricArcGeo(THREE, tracker, vm.width, vm.height, ARC_CENTER_Z - vm.zPos, 28, 2);
+    const mat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: vm.tex,
+      color: new THREE.Color(0xeaf4ff),
+      transparent: true,
+      opacity: vm.baseOpacity,
+      depthWrite: false,
+      fog: false,
+    }));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(0, vm.yPos, vm.zPos);
+    group.add(mesh);
+    valleyMists.push({
+      mesh,
+      mat,
+      baseY: vm.yPos,
+      baseOpacity: vm.baseOpacity,
+      parallax: vm.parallax,
+      phase: vm.phase,
+    });
+  }
 
   /* ==========================================================================
    * 6. 远景晨岚微光雪尘粒子层
@@ -795,9 +827,9 @@ export function enhanceFar(THREE, ctx, built) {
   const cCloudGlowDusk = new THREE.Color(0xffc288);
   const cCloudGlowNight = new THREE.Color(0x7ba4e6);
 
-  const cFlagDay = new THREE.Color(0xf0f6ff);
-  const cFlagDusk = new THREE.Color(0xffe1c4);
-  const cFlagNight = new THREE.Color(0x5e7cb4);
+  const cMistDay = new THREE.Color(0xeaf4ff);
+  const cMistDusk = new THREE.Color(0xead2c8);
+  const cMistNight = new THREE.Color(0x3a5488);
 
   const tmpColA = new THREE.Color();
   const tmpColB = new THREE.Color();
@@ -894,29 +926,22 @@ export function enhanceFar(THREE, ctx, built) {
       mr.mesh.position.y = mr.baseY + Math.cos(elapsed * 0.24 + mr.phase) * 0.06;
     }
 
-    // 4. 远处庄园城墙蓝白小旗实例化微风摇曳
-    castlePennants.container.position.x = smoothCamX * 0.32;
-    tmpColA.copy(cFlagDay);
-    if (dusk > 0.01) tmpColA.lerp(cFlagDusk, dusk * 0.80);
-    if (night > 0.01) tmpColA.lerp(cFlagNight, night * 0.86);
-    castlePennants.flagMat.color.copy(tmpColA);
-    castlePennants.flagMat.opacity = THREE.MathUtils.clamp(0.76 - fog * 0.32 - night * 0.14, 0.22, 0.84);
-    castlePennants.poleMat.opacity = castlePennants.flagMat.opacity * 0.82;
-
-    const flutterSpeed = 2.8 + wind * 4.4;
-    const flutterAmp = 0.12 + wind * 0.22;
-    const dummy = castlePennants.dummy;
-    for (let i = 0; i < castlePennants.specs.length; i++) {
-      const s = castlePennants.specs[i];
-      const w1 = Math.sin(elapsed * flutterSpeed + s.phase);
-      const w2 = Math.cos(elapsed * (flutterSpeed * 1.37) + s.phase * 1.6);
-      dummy.position.set(s.x, s.y, s.z);
-      dummy.rotation.set(w2 * flutterAmp * 0.35, w1 * flutterAmp * 0.85, w1 * flutterAmp * 0.42);
-      dummy.scale.set(s.sx * (0.94 + 0.08 * w2), s.sy, 1);
-      dummy.updateMatrix();
-      castlePennants.flagInst.setMatrixAt(i, dummy.matrix);
+    // 4. 北墙外覆雪雪松篱墙轻摆与山谷贴地晨雾漂移
+    for (let i = 0; i < hedgerows.animators.length; i++) {
+      hedgerows.animators[i].update(elapsed, e);
     }
-    castlePennants.flagInst.instanceMatrix.needsUpdate = true;
+    tmpColA.copy(cMistDay);
+    if (dusk > 0.01) tmpColA.lerp(cMistDusk, dusk * 0.82);
+    if (night > 0.01) tmpColA.lerp(cMistNight, night * 0.88);
+    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.36);
+    for (let i = 0; i < valleyMists.length; i++) {
+      const vm = valleyMists[i];
+      vm.mat.color.copy(tmpColA);
+      const drift = Math.sin(elapsed * (0.18 + wind * 0.16) + vm.phase) * 0.65;
+      vm.mesh.position.x = smoothCamX * vm.parallax + drift;
+      vm.mesh.position.y = vm.baseY + Math.cos(elapsed * 0.26 + vm.phase) * 0.05;
+      vm.mat.opacity = Math.min(0.62, vm.baseOpacity * (0.90 + fog * 0.65 + rain * 0.22) * (1.0 - night * 0.18));
+    }
 
     // 5. 远景晨岚微光粒子更新
     frostShimmer.material.uniforms.uTime.value = elapsed;
@@ -931,6 +956,8 @@ export function enhanceFar(THREE, ctx, built) {
       } catch (_) {}
     }
     maskedOriginals.length = 0;
+    hedgerows.animators.length = 0;
+    valleyMists.length = 0;
     if (group.parent) {
       group.parent.remove(group);
     }

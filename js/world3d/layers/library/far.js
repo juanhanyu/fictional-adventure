@@ -173,19 +173,24 @@ export function enhanceFar(THREE, ctx, built) {
         return;
       }
 
-      // 二层中央 3 座挡住星穹拱窗透景（且中间一座与 x=0 巨柱相交）的书架主体
+      // 二层中央遮挡星穹拱窗透景的书架主体（backPanel 实际位于 z ≈ -13.885，同时校验父级书架组 z ≈ -13.55）
       if (
         gType === 'BoxGeometry' &&
-        Math.abs((p.width || 0) - 2.65) < 0.08 &&
-        Math.abs((p.height || 0) - 4.65) < 0.08 &&
-        Math.abs(tmpW.z - (-13.55)) < 0.2 &&
-        Math.abs(tmpW.y - 7.415) < 0.3 &&
-        Math.abs(tmpW.x) < 3.6 &&
+        (p.depth || 1) < 0.12 &&
+        Math.abs((p.width || 0) - 2.61) < 0.16 &&
+        Math.abs((p.height || 0) - 4.59) < 0.16 &&
+        Math.abs(tmpW.z - (-13.885)) < 0.55 &&
+        Math.abs(tmpW.y - 7.415) < 0.35 &&
+        Math.abs(tmpW.x) < 3.8 &&
         obj.parent &&
         !seenShelves.has(obj.parent)
       ) {
-        seenShelves.add(obj.parent);
-        found.tier2CenterShelves.push(obj.parent);
+        const parentW = new THREE.Vector3();
+        obj.parent.getWorldPosition(parentW);
+        if (Math.abs(parentW.z - (-13.55)) < 0.45 && Math.abs(parentW.y - 5.09) < 0.45) {
+          seenShelves.add(obj.parent);
+          found.tier2CenterShelves.push(obj.parent);
+        }
       }
     });
   }
@@ -194,25 +199,42 @@ export function enhanceFar(THREE, ctx, built) {
     try { return fn() || null; } catch (_) { return null; }
   }
 
-  // 共享深石窗框内衬、镀金线脚与星穹琉璃材质
+  // 共享深石窗框内衬、窗外纹理石灰石 PBR、镀金线脚与星穹琉璃材质
+  const ashlarNormal = safeTex(() => worldTex && worldTex.normals && worldTex.normals.ashlar);
   const ashlarBump = safeTex(() => worldTex && worldTex.bumps && worldTex.bumps.ashlar);
   const ashlarRough = safeTex(() => worldTex && worldTex.roughness && worldTex.roughness.ashlar);
+  const warmStoneMap = safeTex(() => worldTex && typeof worldTex.stoneWall === 'function' && worldTex.stoneWall('warm'));
   const glowTex = safeTex(() => worldTex && typeof worldTex.glowDisc === 'function' && worldTex.glowDisc());
 
+  function cloneTiled(tex, rx, ry) {
+    if (!tex || typeof tex.clone !== 'function') return tex || null;
+    const c = tex.clone();
+    c.wrapS = THREE.RepeatWrapping;
+    c.wrapT = THREE.RepeatWrapping;
+    c.repeat.set(rx, ry);
+    c.needsUpdate = true;
+    return tracker.tex(c);
+  }
+
   const revealStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xd1c7b8,
+    color: 0xc2b6a4,
     bumpMap: ashlarBump,
     bumpScale: 0.028,
     roughnessMap: ashlarRough,
-    roughness: 0.66,
-    metalness: 0.08,
+    roughness: 0.74,
+    metalness: 0.06,
     side: THREE.DoubleSide,
   }));
 
-  const deepStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x3b4866,
-    roughness: 0.72,
-    metalness: 0.12,
+  const extLimestoneMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xada291,
+    map: cloneTiled(warmStoneMap, 2, 6),
+    ...(ashlarNormal
+      ? { normalMap: cloneTiled(ashlarNormal, 2, 6), normalScale: new THREE.Vector2(0.55, 0.55) }
+      : { bumpMap: cloneTiled(ashlarBump, 2, 6), bumpScale: 0.026 }),
+    roughnessMap: cloneTiled(ashlarRough, 2, 6),
+    roughness: 0.80,
+    metalness: 0.05,
   }));
 
   const brassMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -656,22 +678,28 @@ export function enhanceFar(THREE, ctx, built) {
   const extVistaGroup = new THREE.Group();
   extVistaGroup.name = 'library_far_exterior_atrium_depth';
 
-  // 窗外左右对称哥特远景书塔拱柱剪影（刻意退让中央玫瑰窗与双联大拱窗核心视野）
-  const extPillarXs = [-21.5, -13.8, -6.2, 6.2, 13.8, 21.5];
-  const extColGeo = tracker.geo(new THREE.CylinderGeometry(0.42, 0.5, 16.5, 8));
-  const extRingGeo = tracker.geo(new THREE.TorusGeometry(0.54, 0.07, 6, 14));
+  // 窗外左右对称哥特远景书塔石灰石拱柱（外移至 ±8.6，完全让出 TIER1_VISTA_ARCHES[0] x=-6.05 与高层彩窗视景）
+  const extPillarXs = [-21.5, -13.8, -8.6, 8.6, 13.8, 21.5];
+  const extColGeo = tracker.geo(new THREE.CylinderGeometry(0.42, 0.48, 16.5, 16));
+  const extBaseGeo = tracker.geo(new THREE.CylinderGeometry(0.56, 0.64, 1.15, 12));
+  const extCapGeo = tracker.geo(new THREE.CylinderGeometry(0.62, 0.44, 0.72, 12));
+  const extRingGeo = tracker.geo(new THREE.TorusGeometry(0.51, 0.06, 8, 20));
   extRingGeo.rotateX(Math.PI * 0.5);
 
   for (let i = 0; i < extPillarXs.length; i++) {
     const ex = extPillarXs[i];
     const ez = i === 2 || i === 3 ? -17.8 : -16.8;
-    const col = new THREE.Mesh(extColGeo, deepStoneMat);
+    const col = new THREE.Mesh(extColGeo, extLimestoneMat);
     col.position.set(ex, 8.25, ez);
+    const colBase = new THREE.Mesh(extBaseGeo, extLimestoneMat);
+    colBase.position.set(ex, 0.575, ez);
+    const colCap = new THREE.Mesh(extCapGeo, extLimestoneMat);
+    colCap.position.set(ex, 15.85, ez);
     const r1 = new THREE.Mesh(extRingGeo, brassMat);
     r1.position.set(ex, 6.4, ez);
     const r2 = new THREE.Mesh(extRingGeo, brassMat);
     r2.position.set(ex, 11.4, ez);
-    extVistaGroup.add(col, r1, r2);
+    extVistaGroup.add(col, colBase, colCap, r1, r2);
   }
 
   // 窗外远景暖琥珀悬灯微光（6 盏，与 library_far.webp 中的螺旋书塔暖灯遥相呼应）
@@ -749,15 +777,16 @@ export function enhanceFar(THREE, ctx, built) {
   const moteDensity = isSoftware ? 0.68 : 1.0;
   const moteHandles = [];
 
-  // 5a. 从星穹天窗与玫瑰窗倾泻而下的中央主光尘束 + 两侧高窗光尘束
+  // 5a. 从星穹天窗与玫瑰窗倾泻而下的细腻星尘微粒束（克制粒径呈现轻盈星芒微尘）
   const beamConfigs = [
-    { x: 0.0, y: 9.2, z: -5.4, w: 7.4, h: 11.5, d: 6.2, rx: 0.2, rz: -0.03, count: 84, size: 24, op: 0.64, seed: 401, colors: [0xffe49e, 0xfff7dc, 0x93c5fd, 0xbae6fd] },
-    { x: -10.0, y: 8.6, z: -6.8, w: 3.6, h: 10.2, d: 4.4, rx: 0.28, rz: 0.16, count: 52, size: 21, op: 0.58, seed: 433, colors: [0x93c5fd, 0xe0f2fe, 0xffe49e, 0xc7d2fe] },
-    { x: 10.0, y: 8.6, z: -6.8, w: 3.6, h: 10.2, d: 4.4, rx: 0.28, rz: -0.16, count: 52, size: 21, op: 0.58, seed: 467, colors: [0xffe49e, 0x93c5fd, 0xbae6fd, 0xfff5d6] },
-    { x: -16.8, y: 8.4, z: -7.4, w: 3.2, h: 9.4, d: 4.0, rx: 0.3, rz: 0.2, count: 42, size: 20, op: 0.52, seed: 503, colors: [0xbae6fd, 0xffe8a8, 0x93c5fd] },
-    { x: 16.8, y: 8.4, z: -7.4, w: 3.2, h: 9.4, d: 4.0, rx: 0.3, rz: -0.2, count: 42, size: 20, op: 0.52, seed: 541, colors: [0xffe8a8, 0xbae6fd, 0xc4b5fd] },
+    { x: -2.4, y: 9.2, z: -5.4, w: 3.6, h: 11.2, d: 4.8, rx: 0.2, rz: 0.06, count: 44, size: 10, op: 0.40, seed: 401, colors: [0xffe49e, 0xfff7dc, 0x93c5fd, 0xbae6fd] },
+    { x: 2.4, y: 9.2, z: -5.4, w: 3.6, h: 11.2, d: 4.8, rx: 0.2, rz: -0.06, count: 44, size: 10, op: 0.40, seed: 419, colors: [0xffe49e, 0xfff7dc, 0x93c5fd, 0xbae6fd] },
+    { x: -10.0, y: 8.6, z: -6.8, w: 3.4, h: 10.0, d: 4.2, rx: 0.28, rz: 0.16, count: 42, size: 9, op: 0.36, seed: 433, colors: [0x93c5fd, 0xe0f2fe, 0xffe49e, 0xc7d2fe] },
+    { x: 10.0, y: 8.6, z: -6.8, w: 3.4, h: 10.0, d: 4.2, rx: 0.28, rz: -0.16, count: 42, size: 9, op: 0.36, seed: 467, colors: [0xffe49e, 0x93c5fd, 0xbae6fd, 0xfff5d6] },
+    { x: -16.8, y: 8.4, z: -7.4, w: 3.0, h: 9.2, d: 3.8, rx: 0.3, rz: 0.2, count: 34, size: 9, op: 0.34, seed: 503, colors: [0xbae6fd, 0xffe8a8, 0x93c5fd] },
+    { x: 16.8, y: 8.4, z: -7.4, w: 3.0, h: 9.2, d: 3.8, rx: 0.3, rz: -0.2, count: 34, size: 9, op: 0.34, seed: 541, colors: [0xffe8a8, 0xbae6fd, 0xc4b5fd] },
     // 窗外星穹远景漂浮星芒微尘（严格置于 z = -17.2，丰富透窗纵深）
-    { x: 0.0, y: 10.4, z: -17.2, w: 38.0, h: 10.5, d: 3.6, rx: 0, rz: 0, count: 96, size: 25, op: 0.62, seed: 601, colors: [0xbae6fd, 0x93c5fd, 0xffe69e, 0xe0f2fe], exterior: true },
+    { x: 0.0, y: 10.4, z: -17.2, w: 38.0, h: 10.5, d: 3.6, rx: 0, rz: 0, count: 78, size: 11, op: 0.42, seed: 601, colors: [0xbae6fd, 0x93c5fd, 0xffe69e, 0xe0f2fe], exterior: true },
   ];
 
   for (let i = 0; i < beamConfigs.length; i++) {
@@ -808,9 +837,9 @@ export function enhanceFar(THREE, ctx, built) {
   const starMat = tracker.mat(new THREE.PointsMaterial({
     map: glowTex,
     color: 0xdbeafe,
-    size: 0.42,
+    size: 0.22,
     transparent: true,
-    opacity: 0.58,
+    opacity: 0.44,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));

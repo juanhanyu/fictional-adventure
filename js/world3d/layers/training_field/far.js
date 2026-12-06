@@ -4,11 +4,11 @@
  * 圣阿斯拉 · 结界演武训练场 — 远景精修层（Far Layer）
  *
  * 视觉构成（严格零模块导入语句、零新增点光源、全 Canvas 兜底与全 tracker 回收）：
- *   1. 雪峰结界全景环幕（H.createPaintedBackdropPlane · 96×36 弧形环幕）
+ *   1. 雪峰结界全景环幕（H.createPaintedBackdropPlane · 96×33 弧形环幕）
  *      挂载 assets/world3d/backdrops/training_field_far.webp（fallbackType: 'alpine'），
  *      结合 1080p 英雄视角（height 5.2 / dist 15.6 / fov 37 / lookY 2.3）与远景仰拍精确校准
- *      position.y = 10.6 / z = -54 / curveRadius = 62，使雪峰群岭与魔导天幕在后墙上方壮阔露头；
- *      同时遍历 built.group 可逆隐藏确有穿帮的远山低模锥体占位（dispose 100% 复原 prevVisible）。
+ *      position.y = 8.2 / z = -54 / curveRadius = 62，使雪峰群岭、远景钟塔与魔导结界在哥特拱廊上方壮阔露头；
+ *      同时遍历 built.group 可逆隐藏 nearAlpine/farAlpine（z=-39/-54 无贴图纯色远山）与旧圆锥占位（dispose 100% 复原 prevVisible）。
  *   2. 高空双层结界魔导穹顶星环（冰青 #93c5fd × 淡金 #e5c16b）：
  *      - 主演武结界穹顶星环：缓倾 0.14 rad，360° 完整闪耀于 1080p 英雄视角上空，
  *        配程序化符文星盘环带、12 枚冰晶菱星、8 枚淡金星钻、4 道极细穹顶结界经弧与星芒微粒。
@@ -206,24 +206,24 @@ function buildBarrierDomeRingAssembly(THREE, tracker, {
     return mat;
   };
 
-  // --- 外层冰青结界主环与伴生细环 ---
+  // --- 外层冰青结界主环与伴生细环（白昼轻透淡冰金微光，暮夜华丽亮起） ---
   const cyanMainMat = registerMat(tracker.mat(new THREE.MeshBasicMaterial({
     color: 0x93c5fd,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.38,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.56, false);
+  })), 0.38, false);
 
   const cyanFineMat = registerMat(tracker.mat(new THREE.MeshBasicMaterial({
     color: 0xeef6ff,
     transparent: true,
-    opacity: 0.40,
+    opacity: 0.28,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.40, false);
+  })), 0.28, false);
 
   const cyanRingMain = new THREE.Mesh(
     tracker.geo(new THREE.TorusGeometry(outerRadius, outerTube, 10, 96)),
@@ -254,12 +254,12 @@ function buildBarrierDomeRingAssembly(THREE, tracker, {
       map: runeBandTex,
       color: 0xeef6ff,
       transparent: true,
-      opacity: 0.44,
+      opacity: 0.28,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
-    })), 0.44, false);
+    })), 0.28, false);
     const bandMesh = new THREE.Mesh(
       tracker.geo(new THREE.CylinderGeometry(outerRadius - 1.38, outerRadius - 1.38, 0.88, 72, 1, true)),
       bandMat
@@ -294,21 +294,21 @@ function buildBarrierDomeRingAssembly(THREE, tracker, {
   const starWhiteMat = registerMat(tracker.mat(new THREE.MeshBasicMaterial({
     color: 0xeef6ff,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.54,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.86, false);
+  })), 0.54, false);
 
   const starCyanHaloMat = glowTex ? registerMat(tracker.mat(new THREE.SpriteMaterial({
     map: glowTex,
     color: 0x93c5fd,
     transparent: true,
-    opacity: 0.50,
+    opacity: 0.34,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.50, false) : null;
+  })), 0.34, false) : null;
 
   const outerStars = [];
   for (let i = 0; i < outerStarCount; i++) {
@@ -339,20 +339,20 @@ function buildBarrierDomeRingAssembly(THREE, tracker, {
   const goldMainMat = registerMat(tracker.mat(new THREE.MeshBasicMaterial({
     color: 0xe5c16b,
     transparent: true,
-    opacity: 0.52,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    fog: false,
-  })), 0.52, true);
-
-  const goldFineMat = registerMat(tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0xfde68a,
-    transparent: true,
     opacity: 0.36,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
   })), 0.36, true);
+
+  const goldFineMat = registerMat(tracker.mat(new THREE.MeshBasicMaterial({
+    color: 0xfde68a,
+    transparent: true,
+    opacity: 0.26,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  })), 0.26, true);
 
   const goldRingMain = new THREE.Mesh(
     tracker.geo(new THREE.TorusGeometry(innerRadius, innerTube, 10, 84)),
@@ -385,11 +385,11 @@ function buildBarrierDomeRingAssembly(THREE, tracker, {
     map: glowTex,
     color: 0xfde68a,
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.30,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.46, true) : null;
+  })), 0.30, true) : null;
 
   for (let i = 0; i < innerGemCount; i++) {
     const angle = (i / innerGemCount) * Math.PI * 2 + Math.PI / innerGemCount;
@@ -435,22 +435,21 @@ function buildBarrierDomeRingAssembly(THREE, tracker, {
   sparkGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
   sparkGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
   const sparkMat = registerMat(tracker.mat(new THREE.PointsMaterial({
-    size: 0.70,
+    size: 0.62,
     ...(glowTex ? { map: glowTex } : {}),
     vertexColors: true,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.48,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     sizeAttenuation: true,
     fog: false,
-  })), 0.76, false);
+  })), 0.48, false);
   const sparkPoints = new THREE.Points(sparkGeo, sparkMat);
   sparkPoints.renderOrder = 1;
   outerPivot.add(sparkPoints);
 
   function update(elapsed, env = {}) {
-    const sunF = env.sunFactor ?? 1;
     const duskF = env.duskFactor ?? 0;
     const nightF = env.nightFactor ?? 0;
     const fog = env.fogDensity ?? 0;
@@ -460,15 +459,16 @@ function buildBarrierDomeRingAssembly(THREE, tracker, {
     innerPivot.rotation.y = elapsed * innerSpeed;
     root.rotation.z = Math.sin(elapsed * 0.22) * 0.022;
 
-    const dayScale = 0.68 + sunF * 0.06 + duskF * 0.24 + nightF * 0.56;
-    const fogAtten = Math.max(0.45, 1.0 - fog * 0.36);
-    const pulse = 0.90 + 0.10 * Math.sin(elapsed * 1.48);
-    const lum = Math.min(1.40, dayScale * fogAtten * pulse + flash * 0.55);
+    // 白昼克制为淡雅冰金薄辉（0.34×），黄昏与夜晚优雅点亮（0.76×..1.28×）
+    const dayScale = 0.34 + duskF * 0.42 + nightF * 0.94;
+    const fogAtten = Math.max(0.42, 1.0 - fog * 0.40);
+    const pulse = 0.92 + 0.08 * Math.sin(elapsed * 1.48);
+    const lum = Math.min(1.42, dayScale * fogAtten * pulse + flash * 0.55);
 
     for (let i = 0; i < animatedMats.length; i++) {
       const entry = animatedMats[i];
-      const goldBoost = entry.isGold ? (1.0 + duskF * 0.20 + nightF * 0.12) : 1.0;
-      entry.mat.opacity = Math.min(0.95, entry.baseOp * lum * goldBoost);
+      const goldBoost = entry.isGold ? (1.12 + duskF * 0.24 + nightF * 0.14) : 1.0;
+      entry.mat.opacity = Math.min(0.92, entry.baseOp * lum * goldBoost);
     }
 
     for (let i = 0; i < outerStars.length; i++) {
@@ -483,30 +483,75 @@ function buildBarrierDomeRingAssembly(THREE, tracker, {
 }
 
 /**
- * 可逆扫描并隐藏 built.group 中确属远山低模锥体占位的网格（世界坐标 z <= -32 的 ConeGeometry），
- * 完整保留 3D 哥特大钟塔（z = -25.5）、辅塔（z = -24.5）、石墩覆雪帽、拱门檐顶与交互标的。
+ * 判断材质是否具备漫反射贴图（用于严格区分带纹理建筑/雪地地面与无贴图纯色远山墙）
+ */
+function materialHasDiffuseMap(mat) {
+  if (!mat) return false;
+  if (Array.isArray(mat)) {
+    for (let i = 0; i < mat.length; i++) {
+      if (mat[i] && mat[i].map) return true;
+    }
+    return false;
+  }
+  return Boolean(mat.map);
+}
+
+/**
+ * 可逆扫描并隐藏 built.group 中挡在 GPT 弧幕前方的纯色/顶点色远山墙与旧锥体占位：
+ *   - training_field.js 中的 nearAlpine（z=-39, 136×13.4×22）与 farAlpine（z=-54, 176×26×30）无贴图宽山脊
+ *   - 兼容历史低模圆锥占位（世界坐标 z <= -32 的 ConeGeometry）
+ * 严格保留 3D 哥特大钟塔（z=-25.5）、辅塔（z=-24.5）、环弧哥特拱廊（z>=-16）、看台、outerGround 地面与交互标的。
  */
 function hidePlaceholderFarCones(THREE, built) {
   const hidden = [];
   if (!built || !built.group || typeof built.group.traverse !== 'function') {
     return hidden;
   }
+  const hiddenSet = new Set();
   const tmpWorldPos = new THREE.Vector3();
+  const tmpBox = new THREE.Box3();
+  const tmpSize = new THREE.Vector3();
+  const tmpCenter = new THREE.Vector3();
+
   if (typeof built.group.updateMatrixWorld === 'function') {
     built.group.updateMatrixWorld(true);
   }
   built.group.traverse((obj) => {
+    if (!obj || !obj.isMesh || obj.isInstancedMesh || !obj.geometry || hiddenSet.has(obj)) {
+      return;
+    }
+    const gType = obj.geometry.type;
+    obj.getWorldPosition(tmpWorldPos);
+
+    const isLegacyCone = gType === 'ConeGeometry' && tmpWorldPos.z <= -32.0;
+    let isAlpineWall = false;
     if (
-      obj &&
-      obj.isMesh &&
-      obj.geometry &&
-      obj.geometry.type === 'ConeGeometry'
+      !isLegacyCone &&
+      (gType === 'PlaneGeometry' || gType === 'BufferGeometry') &&
+      !materialHasDiffuseMap(obj.material)
     ) {
-      obj.getWorldPosition(tmpWorldPos);
-      if (tmpWorldPos.z <= -32) {
-        hidden.push({ obj, prevVisible: obj.visible });
-        obj.visible = false;
+      if (!obj.geometry.boundingBox && typeof obj.geometry.computeBoundingBox === 'function') {
+        obj.geometry.computeBoundingBox();
       }
+      if (obj.geometry.boundingBox) {
+        tmpBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+        tmpBox.getSize(tmpSize);
+        tmpBox.getCenter(tmpCenter);
+        if (
+          tmpCenter.z <= -32.0 &&
+          tmpBox.max.z <= -26.0 &&
+          tmpSize.x >= 50.0 &&
+          tmpSize.y >= 4.0
+        ) {
+          isAlpineWall = true;
+        }
+      }
+    }
+
+    if (isLegacyCone || isAlpineWall) {
+      hiddenSet.add(obj);
+      hidden.push({ obj, prevVisible: obj.visible });
+      obj.visible = false;
     }
   });
   return hidden;
@@ -525,38 +570,38 @@ export function enhanceFar(THREE, ctx, built) {
   const group = new THREE.Group();
   group.name = 'training_field_far_layer';
 
-  // 1. 可逆扫描远山低模占位（dispose() 100% 复原 prevVisible）
+  // 1. 可逆扫描远山纯色挡板（nearAlpine / farAlpine）与低模占位（dispose() 100% 复原 prevVisible）
   const hiddenCones = hidePlaceholderFarCones(THREE, built);
 
-  // 2. 挂载雪峰结界全景弧形环幕（96×36，curveRadius 62）
-  //    精准对齐 1080p 英雄视角（top y ≈ 14.9m, 后墙投影 y ≈ 2.0m）与远景仰拍（中轴 y ≈ 10.6m），
-  //    使雪峰、冰晶山脊与结界远景在后墙与建筑缝隙间壮阔露头
+  // 2. 挂载雪峰结界全景弧形环幕（96×33，curveRadius 62，y = 8.2 → y ∈ [-8.3, +24.7]）
+  //    outerGround 后沿（y ≈ -1.8）稳落于画底柔雾裙带 v ≈ 0.20；
+  //    3D 拱廊女儿墙上方（y ≈ 9.3..14.9 → v ≈ 0.53..0.70）清晰展现完整雪峰群岭、远方钟塔与冰蓝魔导尖塔
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/training_field_far.webp',
     fallbackType: 'alpine',
     width: 96,
-    height: 36,
+    height: 33,
     curveRadius: 62,
     fog: false,
     edgeFade: true,
-    opacity: 0.98,
-    tint: 0xf2f8ff,
-    emissiveIntensity: 0.44,
+    opacity: 0.99,
+    tint: 0xf4f9ff,
+    emissiveIntensity: 0.56,
     parallax: 0.24,
     segsX: 40,
     segsY: 6,
   });
-  backdrop.position.set(0, 10.6, -54.0);
+  backdrop.position.set(0, 8.2, -54.0);
   if (backdrop.mesh) {
     backdrop.mesh.renderOrder = -10;
   }
   group.add(backdrop);
 
-  // 远景雪原过渡裙带（柔和衔接 outerGround 后沿 z=-37 与环幕 z=-54，杜绝地平线缝隙）
+  // 远景雪原过渡裙带（柔和衔接 outerGround 后沿 z=-37 与环幕画底冰雾带 z=-54，杜绝地平线缝隙）
   const horizonSnowMat = tracker.mat(new THREE.MeshBasicMaterial({
     color: 0xdce8f7,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.56,
     depthWrite: false,
     fog: true,
   }));
@@ -569,19 +614,19 @@ export function enhanceFar(THREE, ctx, built) {
   horizonSnowSkirt.renderOrder = -8;
   group.add(horizonSnowSkirt);
 
-  // 3. 飘逸冰青 / 淡金远景光雾飘带与天穹圣晶辉光
+  // 3. 飘逸冰青 / 淡金远景光雾飘带与天穹圣晶辉光（克制轻透，让 GPT 雪峰与结界穹顶清朗显影）
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   const cyanMistTex = createMistRibbonTexture(THREE, tracker, false);
   const goldMistTex = createMistRibbonTexture(THREE, tracker, true);
   const mistRibbons = [];
 
   const ribbonSpecs = [
-    { x: -24, y: 4.8, z: -45.5, w: 34, h: 6.4, baseOp: 0.16, warm: false, phase: 0.4 },
-    { x: 0,   y: 5.6, z: -46.8, w: 44, h: 7.4, baseOp: 0.17, warm: false, phase: 1.8 },
-    { x: 25,  y: 5.0, z: -45.2, w: 34, h: 6.4, baseOp: 0.15, warm: false, phase: 3.2 },
-    { x: -14, y: 9.8, z: -48.0, w: 36, h: 6.6, baseOp: 0.12, warm: true,  phase: 4.4 },
-    { x: 16,  y: 10.4, z: -47.6, w: 36, h: 6.6, baseOp: 0.12, warm: true,  phase: 5.6 },
-    { x: 0,   y: 13.8, z: -49.2, w: 46, h: 7.2, baseOp: 0.10, warm: false, phase: 2.5 },
+    { x: -24, y: 4.2, z: -45.5, w: 34, h: 6.0, baseOp: 0.13, warm: false, phase: 0.4 },
+    { x: 0,   y: 4.8, z: -46.8, w: 44, h: 6.8, baseOp: 0.13, warm: false, phase: 1.8 },
+    { x: 25,  y: 4.4, z: -45.2, w: 34, h: 6.0, baseOp: 0.12, warm: false, phase: 3.2 },
+    { x: -14, y: 9.2, z: -48.0, w: 36, h: 6.0, baseOp: 0.09, warm: true,  phase: 4.4 },
+    { x: 16,  y: 9.6, z: -47.6, w: 36, h: 6.0, baseOp: 0.09, warm: true,  phase: 5.6 },
+    { x: 0,   y: 13.0, z: -49.2, w: 46, h: 6.6, baseOp: 0.08, warm: false, phase: 2.5 },
   ];
 
   for (let i = 0; i < ribbonSpecs.length; i++) {
@@ -626,13 +671,13 @@ export function enhanceFar(THREE, ctx, built) {
   // 4. 高空双层结界魔导穹顶星环
   const runeBandTex = createBarrierRuneBandTexture(THREE, tracker);
 
-  // 4.1 主演武结界穹顶星环（微前倾 0.14 rad，360° 优雅现身于 1080p 英雄视角高空与远景中枢）
+  // 4.1 主演武结界穹顶星环（微前倾 0.14 rad，白昼轻透冰金轮廓，暮夜熠熠生辉）
   const primaryDomeRings = buildBarrierDomeRingAssembly(THREE, tracker, {
     outerRadius: 15.0,
     innerRadius: 11.8,
     innerOffsetY: 0.85,
-    outerTube: 0.074,
-    innerTube: 0.056,
+    outerTube: 0.056,
+    innerTube: 0.044,
     outerStarCount: 12,
     innerGemCount: 8,
     sparkCount: isSoftware ? 20 : 36,
@@ -652,8 +697,8 @@ export function enhanceFar(THREE, ctx, built) {
     outerRadius: 11.2,
     innerRadius: 8.4,
     innerOffsetY: 0.90,
-    outerTube: 0.062,
-    innerTube: 0.048,
+    outerTube: 0.048,
+    innerTube: 0.038,
     outerStarCount: 8,
     innerGemCount: 6,
     sparkCount: isSoftware ? 14 : 24,
@@ -666,17 +711,17 @@ export function enhanceFar(THREE, ctx, built) {
   crownRings.group.position.set(0, 21.6, -42.5);
   group.add(crownRings.group);
 
-  // 贯通上下结界星环的极细冰青天穹光丝
+  // 贯通上下结界星环的极细冰青天穹光丝（白昼极微隐约，夜晚清亮辉映）
   const spireFilamentMat = tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0x93c5fd,
+    color: 0xdbeafe,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.055,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
   }));
   const spireFilament = new THREE.Mesh(
-    tracker.geo(new THREE.CylinderGeometry(0.06, 0.22, 14.5, 10, 1, true)),
+    tracker.geo(new THREE.CylinderGeometry(0.045, 0.16, 14.5, 10, 1, true)),
     spireFilamentMat
   );
   spireFilament.position.set(0, 18.8, -41.5);
@@ -756,7 +801,7 @@ export function enhanceFar(THREE, ctx, built) {
         tmpCol.copy(mistDayCol);
         if (duskF > 0.01) tmpCol.lerp(mistDuskCol, duskF * 0.60);
         if (nightF > 0.01) tmpCol.lerp(mistNightCol, nightF * 0.72);
-        backdrop.material.color.lerp(tmpCol, Math.min(0.42, fog * 0.42));
+        backdrop.material.color.lerp(tmpCol, Math.min(0.32, fog * 0.32));
       }
       if (flash > 0.01) {
         backdrop.material.emissiveIntensity += flash * 0.46;
@@ -809,10 +854,10 @@ export function enhanceFar(THREE, ctx, built) {
     crownRings.update(safeElapsed, env);
 
     spireFilamentMat.opacity = Math.min(
-      0.40,
-      (0.11 + duskF * 0.06 + nightF * 0.15 + flash * 0.20)
+      0.34,
+      (0.045 + duskF * 0.065 + nightF * 0.17 + flash * 0.20)
         * (0.86 + 0.14 * Math.sin(safeElapsed * 1.85))
-        * Math.max(0.42, 1.0 - fog * 0.38)
+        * Math.max(0.40, 1.0 - fog * 0.42)
     );
 
     // 4. 高空体积雪晶与淡金魔力尘

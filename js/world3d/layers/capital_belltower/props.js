@@ -379,16 +379,21 @@ export function enhanceProps(THREE, ctx, built) {
     metalness: 0.88,
   }));
 
+  const slateRoofMap = worldTex && typeof worldTex.slateRoof === 'function'
+    ? cloneTex(worldTex.slateRoof('#1b2944'), 2.2, 1.4)
+    : null;
+
   const wetSlateMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x26354d,
+    color: 0x33445e,
+    map: slateRoofMap,
     bumpMap: ashlarBump,
-    bumpScale: 0.018,
-    roughness: 0.44,
-    metalness: 0.18,
+    bumpScale: 0.022,
+    roughness: 0.62,
+    metalness: 0.14,
   }));
 
   const plinthStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x4b576b,
+    color: 0x526178,
     bumpMap: ashlarBump,
     bumpScale: 0.022,
     roughness: 0.56,
@@ -408,10 +413,10 @@ export function enhanceProps(THREE, ctx, built) {
   }));
 
   const rainWetMats = [
-    { mat: wetOakMat, base: 0.62 },
-    { mat: crateWoodMat, base: 0.66 },
-    { mat: wetSlateMat, base: 0.44 },
-    { mat: plinthStoneMat, base: 0.56 },
+    { mat: wetOakMat, base: 0.62, minRough: 0.38 },
+    { mat: crateWoodMat, base: 0.66, minRough: 0.42 },
+    { mat: wetSlateMat, base: 0.64, minRough: 0.44 },
+    { mat: plinthStoneMat, base: 0.56, minRough: 0.34 },
   ];
 
   const foliageItems = [];
@@ -420,21 +425,70 @@ export function enhanceProps(THREE, ctx, built) {
   const rainBarrels = [];
 
   /* ==========================================================================
-   * 【一】英雄道具组 A：雾气铸铁煤气灯柱群（4 盏 H.createCarvedLanternPost，零 PointLight）
-   *       深黑锻铁 + 暖琥珀雾感玻璃罩 + 双层柔和圆锥雾光晕罩 + 湿石地面暖金反射池
+   * 【一】外翼雾气铸铁煤气灯柱（仅置东西远端探索段 x = -15.8 / +14.2，彻底清理阻挡中央主画面与钟楼的重复路灯！）
+   *       且彻底删除硬边 ConeGeometry 光锥，换装超柔和指数衰减雾晕光瀑 Shader！
    * ========================================================================== */
   const lanternSpecs = [
-    { x: -4.68, z: 2.92, style: 'curved', height: 3.05, ry: -0.14, tag: 'barrel' },
-    { x: 3.15, z: 2.88, style: 'standing', height: 3.12, ry: 0.0, tag: 'lane_mid' },
-    { x: 5.02, z: -2.76, style: 'curved', height: 2.95, ry: 0.14, tag: 'notice' },
-    { x: 11.95, z: 2.88, style: 'standing', height: 3.20, ry: 0.0, tag: 'bell_east' },
+    { x: -15.8, z: 2.88, style: 'curved', height: 3.05, ry: -0.14, tag: 'west_flank' },
+    { x: 14.2,  z: 2.88, style: 'standing', height: 3.12, ry: 0.0, tag: 'east_flank' },
   ];
 
   const carvedLanterns = [];
-  const poolGeo = tracker.geo(new THREE.CircleGeometry(1.48, 24));
+  const poolGeo = tracker.geo(new THREE.CircleGeometry(1.38, 24));
   poolGeo.rotateX(-Math.PI * 0.5);
-  const innerConeGeo = tracker.geo(new THREE.ConeGeometry(0.92, 2.35, 16, 1, true));
-  const outerConeGeo = tracker.geo(new THREE.ConeGeometry(1.58, 2.95, 18, 1, true));
+  const softPlumeGeo = tracker.geo(new THREE.PlaneGeometry(2.8, 3.2, 1, 1));
+
+  function createSoftLanternHaloMat(seedVal) {
+    return tracker.mat(new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uColor: { value: new THREE.Color(0xffc468) },
+        uCoreColor: { value: new THREE.Color(0xfff2cc) },
+        uOpacity: { value: 0.20 },
+        uMist: { value: 0.45 },
+        uTime: { value: 0 },
+        uSeed: { value: seedVal },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec4 mvCenter = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          mvCenter.xy += position.xy;
+          gl_Position = projectionMatrix * mvCenter;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform vec3 uCoreColor;
+        uniform float uOpacity;
+        uniform float uMist;
+        uniform float uTime;
+        uniform float uSeed;
+        varying vec2 vUv;
+        void main() {
+          float dx = (vUv.x - 0.5) * 2.0;
+          float dy = (vUv.y - 0.80) * 2.2;
+          float core = exp(-(dx * dx * 5.6 + dy * dy * 6.2)) * 0.90;
+          float mid = exp(-(dx * dx * 2.2 + dy * dy * 2.6)) * 0.42;
+          float tDown = clamp((0.80 - vUv.y) / 0.80, 0.0, 1.0);
+          float spread = mix(0.24, 0.56, pow(tDown, 0.72));
+          float plume = exp(-pow(dx / spread, 2.0) * 3.0)
+            * exp(-tDown * (2.6 - uMist * 0.5))
+            * smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.84, vUv.y) * (0.38 + uMist * 0.34);
+          float edge = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x)
+            * smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+          float flk = 0.94 + 0.06 * sin(uTime * 3.6 + uSeed);
+          float alpha = clamp((core + mid + plume) * edge * flk * uOpacity, 0.0, 0.44);
+          if (alpha < 0.003) discard;
+          vec3 col = mix(uColor, uCoreColor, clamp(core * 0.82, 0.0, 0.86));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    }));
+  }
 
   for (let i = 0; i < lanternSpecs.length; i++) {
     const spec = lanternSpecs[i];
@@ -452,52 +506,34 @@ export function enhanceProps(THREE, ctx, built) {
     post.rotation.y = spec.ry;
     group.add(post);
 
-    // 计算灯笼玻璃罩在世界空间的中心位置，精确对齐多层雾气光晕锥与地面反光池
     const armOut = spec.style === 'curved' ? 0.68 : 0.0;
     const headX = spec.x + Math.cos(spec.ry) * armOut;
     const headZ = spec.z - Math.sin(spec.ry) * armOut;
     const headY = spec.style === 'curved' ? (spec.height + 0.08) : (spec.height + 0.34);
 
-    // 内外双层柔和圆锥雾气光晕罩（零 PointLight 表达潮湿煤气灯氤氲感）
-    const innerConeMat = tracker.mat(new THREE.MeshBasicMaterial({
-      color: 0xffc668,
-      transparent: true,
-      opacity: 0.11,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }));
-    const innerCone = new THREE.Mesh(innerConeGeo, innerConeMat);
-    innerCone.position.set(headX, headY - 1.16, headZ);
+    // 超柔和指数衰减雾晕光瀑（零 ConeGeometry 硬边！）
+    const plumeMat = createSoftLanternHaloMat(i * 1.52);
+    const plume = new THREE.Mesh(softPlumeGeo, plumeMat);
+    plume.position.set(headX, headY - 0.90, headZ);
+    plume.frustumCulled = false;
+    plume.renderOrder = 5;
 
-    const outerConeMat = tracker.mat(new THREE.MeshBasicMaterial({
-      color: 0xffb854,
-      transparent: true,
-      opacity: 0.055,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }));
-    const outerCone = new THREE.Mesh(outerConeGeo, outerConeMat);
-    outerCone.position.set(headX, headY - 1.46, headZ);
-
-    // 湿石路面暖金反射池
+    // 克制贴地暖金湿石反光池（严格齐平 y = 0.012）
     const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
       map: glowDiscTex,
       color: 0xffc466,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.16,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const pool = new THREE.Mesh(poolGeo, poolMat);
-    pool.position.set(headX, 0.013, headZ);
+    pool.position.set(headX, 0.012, headZ);
 
-    group.add(innerCone, outerCone, pool);
+    group.add(plume, pool);
     carvedLanterns.push({
       post,
-      innerConeMat,
-      outerConeMat,
+      plumeMat,
       poolMat,
       phase: i * 1.52,
       tag: spec.tag,
@@ -628,41 +664,55 @@ export function enhanceProps(THREE, ctx, built) {
   // 1. 铁箍接雨水桶（贴靠拱楼石墩右侧滴水线）
   const northClueBarrel = buildIronHoopedRainBarrel({ x: 1.16, z: -2.66, warmReflect: false, phase: 0.4 });
 
-  // 2. 檐下干爽旧货木箱（立放底座箱 + 半倾倒潮湿木箱，带铸铁包角条与深接触阴影）
+  // 辅助精工木箱构造（带四边外框木条、角铁包边与木盖，告别素面低模方块）
+  function addCrateCarpentry(targetGroup, w, h, d, bodyMat, trimMat) {
+    const core = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w - 0.04, h - 0.03, d - 0.04)), bodyMat);
+    core.castShadow = true;
+    core.receiveShadow = true;
+    targetGroup.add(core);
+    // 顶部与底部木质围框板条
+    [-h * 0.42, h * 0.42].forEach((ry) => {
+      const fRail = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w, 0.065, d + 0.01)), trimMat);
+      fRail.position.y = ry;
+      targetGroup.add(fRail);
+    });
+    // 四角垂直加强角木与铸铁包角条
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      const cleat = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.06, h, 0.06)), trimMat);
+      cleat.position.set(sx * (w * 0.5 - 0.02), 0, sz * (d * 0.5 - 0.02));
+      const cornerIron = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.072, 0.055, 0.072)), forgedIronMat);
+      cornerIron.position.set(sx * (w * 0.5 - 0.018), h * 0.42, sz * (d * 0.5 - 0.018));
+      targetGroup.add(cleat, cornerIron);
+    });
+    // 中腰铸铁加固箍带
+    const ironBand = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w + 0.014, 0.036, d + 0.014)), forgedIronMat);
+    targetGroup.add(ironBand);
+  }
+
+  // 2. 檐下精工旧货木箱（立放底座箱 + 半倾倒潮湿木箱，带木框板条、铸铁包角与深接触阴影）
   const uprightCrate = new THREE.Group();
   uprightCrate.position.set(0.06, 0, -2.84);
   uprightCrate.rotation.y = 0.12;
-  const ucBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.42, 0.52)), wetOakMat);
-  ucBody.position.y = 0.21;
-  ucBody.castShadow = true;
-  ucBody.receiveShadow = true;
+  const ucInner = new THREE.Group();
+  ucInner.position.y = 0.21;
+  addCrateCarpentry(ucInner, 0.68, 0.42, 0.52, wetOakMat, crateWoodMat);
   const ucLid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.72, 0.04, 0.56)), crateWoodMat);
   ucLid.position.y = 0.43;
-  const ucStrap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.70, 0.04, 0.54)), forgedIronMat);
-  ucStrap.position.y = 0.12;
   uprightCrate.add(
-    ucBody,
+    ucInner,
     ucLid,
-    ucStrap,
     H.createContactShadowDecal(tracker, { w: 0.94, d: 0.78, opacity: 0.48, shape: 'rect', color: 0x060a14 })
   );
   clueVignette.add(uprightCrate);
 
   const tiltedCrate = new THREE.Group();
-  tiltedCrate.position.set(0.46, 0, -2.52);
+  tiltedCrate.position.set(0.48, 0, -2.52);
   tiltedCrate.rotation.y = -0.34;
   const tcInner = new THREE.Group();
   tcInner.position.set(0, 0.22, 0);
-  tcInner.rotation.z = -0.34;
-  tcInner.rotation.x = 0.14;
-  const tcBox = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.56, 0.36, 0.44)), crateWoodMat);
-  tcBox.castShadow = true;
-  tcBox.receiveShadow = true;
-  const tcFrameA = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.58, 0.045, 0.46)), forgedIronMat);
-  tcFrameA.position.y = 0.14;
-  const tcFrameB = tcFrameA.clone();
-  tcFrameB.position.y = -0.14;
-  tcInner.add(tcBox, tcFrameA, tcFrameB);
+  tcInner.rotation.z = -0.32;
+  tcInner.rotation.x = 0.12;
+  addCrateCarpentry(tcInner, 0.56, 0.36, 0.44, crateWoodMat, wetOakMat);
   tiltedCrate.add(
     tcInner,
     H.createContactShadowDecal(tracker, { w: 0.88, d: 0.72, opacity: 0.46, shape: 'rect', color: 0x060a14 })
@@ -840,13 +890,14 @@ export function enhanceProps(THREE, ctx, built) {
   clueVignette.add(ashPoints);
 
   /* ==========================================================================
-   * 【三】南侧路缘配套小景：雾中嗡鸣煤气灯旁的铁箍接水木桶与潮湿雨具箱（x = -2.35, z = +2.64）
+   * 【三】南侧路缘左前配套小景：雾中矮式铸铁煤气柱灯、铁箍接水木桶与精工雨具箱（x = -3.65 ~ -4.85）
+   *       彻底避让主角希尔维亚 (-1.6, 0.9) 腿部与镜头中心视线！
    * ========================================================================== */
-  const southMistBarrel = buildIronHoopedRainBarrel({ x: -2.35, z: 2.64, warmReflect: true, phase: 2.1 });
+  const southMistBarrel = buildIronHoopedRainBarrel({ x: -3.65, z: 2.68, warmReflect: true, phase: 2.1 });
 
-  // 紧邻接水木桶的矮式维多利亚铸铁煤气柱灯（高 1.12m，不挡 hero/near/props 视野，零 PointLight）
+  // 紧邻接水木桶的矮式维多利亚铸铁煤气柱灯（高 1.18m，绝不挡主角或旧书店招牌，零 PointLight）
   const bollardLamp = new THREE.Group();
-  bollardLamp.position.set(-2.90, 0, 2.68);
+  bollardLamp.position.set(-4.25, 0, 2.72);
   const bolPedGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0.0),
     new THREE.Vector2(0.16, 0.0),
@@ -861,8 +912,8 @@ export function enhanceProps(THREE, ctx, built) {
   const bollardGlassMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfff3d4,
     emissive: new THREE.Color(0xffbe5c),
-    emissiveIntensity: 1.85,
-    roughness: 0.16,
+    emissiveIntensity: 1.75,
+    roughness: 0.18,
   }));
   const bolCage = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.11, 0.082, 0.26, 6)), bollardGlassMat);
   bolCage.position.y = 0.88;
@@ -874,13 +925,13 @@ export function enhanceProps(THREE, ctx, built) {
     map: glowDiscTex,
     color: 0xffc062,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.42,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
   const bolHalo = new THREE.Sprite(bollardHaloMat);
   bolHalo.position.y = 0.89;
-  bolHalo.scale.set(1.75, 1.75, 1);
+  bolHalo.scale.set(1.45, 1.45, 1);
   bollardLamp.add(
     bolPed,
     bolCage,
@@ -891,13 +942,13 @@ export function enhanceProps(THREE, ctx, built) {
   );
   group.add(bollardLamp);
 
-  // 紧邻接水木桶的小木箱与束带卷叠的暗蓝防水斗篷包袱（杜绝原始球体占位）
+  // 紧邻矮柱灯的精工木箱与束带卷叠暗蓝防水斗篷包袱（完全左移避让希尔维亚双靴）
   const southCrate = new THREE.Group();
-  southCrate.position.set(-1.74, 0, 2.74);
-  southCrate.rotation.y = -0.22;
-  const scBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.56, 0.38, 0.44)), wetOakMat);
-  scBody.position.y = 0.19;
-  scBody.castShadow = true;
+  southCrate.position.set(-4.85, 0, 2.74);
+  southCrate.rotation.y = 0.24;
+  const scFrame = new THREE.Group();
+  scFrame.position.y = 0.19;
+  addCrateCarpentry(scFrame, 0.56, 0.38, 0.44, wetOakMat, crateWoodMat);
   const cloakRoll = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.088, 0.092, 0.44, 12)), darkCloakMat);
   cloakRoll.rotation.z = Math.PI * 0.5;
   cloakRoll.rotation.y = 0.18;
@@ -914,7 +965,7 @@ export function enhanceProps(THREE, ctx, built) {
   const buckle = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.026, 0.026, 0.032)), antiqueBrassMat);
   buckle.position.set(-0.12, 0.555, -0.01);
   southCrate.add(
-    scBody,
+    scFrame,
     cloakRoll,
     cloakFlap,
     strapL,
@@ -925,20 +976,20 @@ export function enhanceProps(THREE, ctx, built) {
   group.add(southCrate);
 
   /* ==========================================================================
-   * 【四】英雄道具组 C：旧城区宵禁与钟楼修缮告示栏（x = +5.95, z = -2.85）
-   *       紧靠 4 号老宅东段湿青石墙，避开门洞(x=4.1)与钟楼扶壁(x=7.05)
+   * 【四】英雄道具组 C：旧城区宵禁与钟楼修缮告示栏（东移至 x = +7.15, z = -2.85）
+   *       彻底让开右侧旧钟楼黄金纵深视野，升级深石板瓦屋檐 + 橡木椽子与锻铁牛腿（告别过曝泛白平板！）
    * ========================================================================== */
   const noticeGroup = new THREE.Group();
   noticeGroup.name = 'capital_curfew_noticeboard_prop';
-  noticeGroup.position.set(5.95, 0, -2.85);
-  noticeGroup.rotation.y = -0.06;
+  noticeGroup.position.set(7.15, 0, -2.85);
+  noticeGroup.rotation.y = -0.08;
   group.add(noticeGroup);
 
   noticeGroup.add(
     H.createContactShadowDecal(tracker, { w: 2.48, d: 1.18, opacity: 0.50, shape: 'rect', color: 0x060a14 })
   );
 
-  // 左右湿青石柱础 + 深橡木立柱 + 锻铁抱箍斜撑
+  // 左右湿青石柱础 + 深橡木立柱 + 锻铁抱箍斜撑 + 檐下雕木斜撑牛腿
   [-0.96, 0.96].forEach((px) => {
     const plinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.24, 0.24, 0.30)), plinthStoneMat);
     plinth.position.set(px, 0.12, 0);
@@ -950,10 +1001,13 @@ export function enhanceProps(THREE, ctx, built) {
     collar.position.set(px, 2.30, 0);
     const brace = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.07, 0.40, 0.38)), wetOakMat);
     brace.position.set(px, 0.22, 0);
-    noticeGroup.add(plinth, post, collar, brace);
+    const eaveCorbel = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.06, 0.30, 0.06)), forgedIronMat);
+    eaveCorbel.position.set(px, 2.16, 0.16);
+    eaveCorbel.rotation.x = 0.65;
+    noticeGroup.add(plinth, post, collar, brace, eaveCorbel);
   });
 
-  // 背板、压条与倾斜青石板挡雨小檐
+  // 背板、压条与深石板瓦双坡挡雨檐（含檐口橡木封檐板 + 屋脊铜条 + 檐下椽条）
   const boardBack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.86, 1.24, 0.085)), wetOakMat);
   boardBack.position.set(0, 1.44, 0);
   boardBack.castShadow = true;
@@ -965,15 +1019,23 @@ export function enhanceProps(THREE, ctx, built) {
 
   const eaveFront = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.34, 0.075, 0.56)), wetSlateMat);
   eaveFront.position.set(0, 2.40, 0.20);
-  eaveFront.rotation.x = 0.46;
+  eaveFront.rotation.x = 0.36;
+  const eaveFrontTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.36, 0.055, 0.055)), wetOakMat);
+  eaveFrontTrim.position.set(0, 2.29, 0.45);
   const eaveBack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.34, 0.075, 0.48)), wetSlateMat);
   eaveBack.position.set(0, 2.40, -0.16);
-  eaveBack.rotation.x = -0.46;
+  eaveBack.rotation.x = -0.36;
   const eaveRidge = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.36, 0.06, 0.08)), antiqueBrassMat);
-  eaveRidge.position.set(0, 2.54, 0.02);
-  const eaveFinial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.075, 0)), antiqueBrassMat);
-  eaveFinial.position.set(0, 2.66, 0.02);
-  noticeGroup.add(boardBack, boardLedge, boardBeam, eaveFront, eaveBack, eaveRidge, eaveFinial);
+  eaveRidge.position.set(0, 2.52, 0.02);
+  const eaveFinial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.072, 0)), antiqueBrassMat);
+  eaveFinial.position.set(0, 2.63, 0.02);
+  noticeGroup.add(boardBack, boardLedge, boardBeam, eaveFront, eaveFrontTrim, eaveBack, eaveRidge, eaveFinial);
+  for (let r = -3; r <= 3; r++) {
+    const rafter = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.045, 0.055, 0.46)), wetOakMat);
+    rafter.position.set(r * 0.33, 2.34, 0.18);
+    rafter.rotation.x = 0.36;
+    noticeGroup.add(rafter);
+  }
 
   // 左展格：H.createOrnateFramePainting 复古星夜王都油画（withPointLight: false 守预算）
   const nightPainting = H.createOrnateFramePainting(tracker, {
@@ -1031,19 +1093,19 @@ export function enhanceProps(THREE, ctx, built) {
   const scatterSpecs = [
     // 墙角与路缘湿润深绿苔藓团
     { x: -13.2, z: -2.92, opts: { type: 'moss', count: 14, width: 3.6, depth: 0.44, scale: 0.82, color: 0x21442e, seed: 501 } },
-    { x: 6.8, z: -2.92, opts: { type: 'moss', count: 16, width: 4.2, depth: 0.46, scale: 0.84, color: 0x1e3f2b, seed: 502 } },
-    { x: 14.4, z: -2.92, opts: { type: 'moss', count: 14, width: 3.4, depth: 0.44, scale: 0.78, color: 0x224630, seed: 503 } },
+    { x: 7.2,   z: -2.92, opts: { type: 'moss', count: 14, width: 3.8, depth: 0.44, scale: 0.80, color: 0x1e3f2b, seed: 502 } },
+    { x: 14.4,  z: -2.92, opts: { type: 'moss', count: 14, width: 3.4, depth: 0.44, scale: 0.78, color: 0x224630, seed: 503 } },
     // 沿南北湿石路缘缝隙的暗青鹅卵石
-    { x: -6.5, z: -2.84, opts: { type: 'pebbles', count: 24, width: 10.5, depth: 0.44, scale: 0.74, color: 0x4b586d, seed: 511 } },
-    { x: 8.6, z: -2.84, opts: { type: 'pebbles', count: 24, width: 10.5, depth: 0.44, scale: 0.74, color: 0x4b586d, seed: 512 } },
-    { x: 0.4, z: 2.86, opts: { type: 'pebbles', count: 28, width: 19.0, depth: 0.42, scale: 0.72, color: 0x445166, seed: 513 } },
-    // 风吹散落的潮湿晚报残页与告示纸片（错开既有积水洼）
-    { x: 0.82, z: -1.72, opts: { type: 'papers', count: 5, radius: 0.88, scale: 0.82, color: 0x8f1d24, y: 0.020, seed: 521 } },
-    { x: 5.55, z: -2.02, opts: { type: 'papers', count: 5, radius: 0.92, scale: 0.84, color: 0x1d325e, y: 0.020, seed: 522 } },
-    { x: -9.8, z: -1.78, opts: { type: 'papers', count: 5, radius: 1.05, scale: 0.82, color: 0x4b5563, y: 0.020, seed: 523 } },
+    { x: -6.5,  z: -2.84, opts: { type: 'pebbles', count: 22, width: 10.5, depth: 0.44, scale: 0.72, color: 0x4b586d, seed: 511 } },
+    { x: 8.6,   z: -2.84, opts: { type: 'pebbles', count: 22, width: 10.5, depth: 0.44, scale: 0.72, color: 0x4b586d, seed: 512 } },
+    { x: 0.4,   z: 2.86,  opts: { type: 'pebbles', count: 24, width: 19.0, depth: 0.42, scale: 0.70, color: 0x445166, seed: 513 } },
+    // 紧贴墙根的少数浸湿旧羊皮纸碎页（克制暗色调，绝不化作满街白纸片）
+    { x: 0.65,  z: -2.22, opts: { type: 'papers', count: 2, radius: 0.42, scale: 0.68, color: 0x5c5244, y: 0.016, seed: 521 } },
+    { x: 7.05,  z: -2.35, opts: { type: 'papers', count: 2, radius: 0.46, scale: 0.68, color: 0x4a4c56, y: 0.016, seed: 522 } },
+    { x: -10.5, z: -2.18, opts: { type: 'papers', count: 2, radius: 0.50, scale: 0.68, color: 0x524c44, y: 0.016, seed: 523 } },
     // 沿南路缘与雨桶旁堆积的湿润秋叶
-    { x: -2.6, z: 2.28, opts: { type: 'leaves', count: 18, width: 6.2, depth: 0.92, scale: 0.84, color: 0xc29258, seed: 531 } },
-    { x: 8.8, z: 2.26, opts: { type: 'leaves', count: 16, width: 6.4, depth: 0.92, scale: 0.82, color: 0xb88650, seed: 532 } },
+    { x: -3.6,  z: 2.34,  opts: { type: 'leaves', count: 16, width: 5.6, depth: 0.85, scale: 0.80, color: 0x9e7444, seed: 531 } },
+    { x: 8.8,   z: 2.28,  opts: { type: 'leaves', count: 14, width: 6.0, depth: 0.85, scale: 0.78, color: 0x946b3e, seed: 532 } },
   ];
 
   for (let i = 0; i < scatterSpecs.length; i++) {
@@ -1096,15 +1158,30 @@ export function enhanceProps(THREE, ctx, built) {
     '暖琥珀色的煤气雾光铺在湿漉漉的青石板上，远处拱洞那头隐约透出星辰祭的暖灯。趁雨还没下大，顺手把刚才留意的几条线索理一理吧。',
   ];
 
-  function addPropMarker(x, z, color) {
-    const m = H.createFloorMarker(tracker, { color, radius: 0.66, isPortal: false });
+  // 清除地面提示符悬空菱形片并按主角距离近距淡入（彻底杜绝干青石板上漂浮橙环！）
+  function addPropMarker(x, z) {
+    const m = H.createFloorMarker(tracker, { color: 0x7cb8e8, radius: 0.56, isPortal: false, opacity: 0.20 });
+    let ringMesh = null;
+    if (m && m.group && Array.isArray(m.group.children)) {
+      for (let i = 0; i < m.group.children.length; i++) {
+        const ch = m.group.children[i];
+        if (!ch) continue;
+        if (ch.geometry && ch.geometry.type === 'OctahedronGeometry') {
+          ch.visible = false;
+        } else if (ch.isMesh && ch.material && ch.material.uniforms && ch.material.uniforms.uOpacity) {
+          ringMesh = ch;
+          ringMesh.material.uniforms.uOpacity.value = 0.0;
+          ringMesh.visible = false;
+        }
+      }
+    }
     m.group.position.set(x, 0, z);
     group.add(m.group);
-    interactMarkers.push(m);
+    interactMarkers.push({ marker: m, ringMesh, x, z });
   }
-  addPropMarker(0.50, -1.40, 0x7dd3fc);
-  addPropMarker(5.95, -1.55, 0xe5c16b);
-  addPropMarker(-2.35, 1.78, 0xffc86b);
+  addPropMarker(0.50, -1.40);
+  addPropMarker(7.15, -1.55);
+  addPropMarker(-3.65, 1.80);
 
   const interactables = [
     {
@@ -1130,14 +1207,14 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'capital_curfew_noticeboard',
       label: '细读旧城区宵禁与钟楼修缮告示栏',
       prompt: '按 [E] 细读雨檐下的旧城宵禁与钟楼修缮告示栏',
-      x: 5.95,
+      x: 7.15,
       z: -1.55,
       radius: 1.75,
       onInteract({ notify, playSfx, triggerAtmospherePulse }) {
         fxState.noticeTimer = fxState.noticeTotal;
         playSfx('paper');
         scheduleEvent(0.24, () => playSfx('chime'));
-        triggerAtmospherePulse({ color: 0xfde68a, intensity: 3.4, x: 5.95, y: 1.95, z: -2.75 });
+        triggerAtmospherePulse({ color: 0xfde68a, intensity: 3.4, x: 7.15, y: 1.95, z: -2.75 });
 
         const msg = noticeLines[fxState.noticeIdx % noticeLines.length];
         fxState.noticeIdx++;
@@ -1148,15 +1225,15 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'capital_mist_lantern_barrel',
       label: '驻足聆听雾中煤气灯与接水木桶倒影',
       prompt: '按 [E] 靠近雾中煤气灯柱 · 俯瞰接水木桶灯影',
-      x: -2.35,
-      z: 1.78,
-      radius: 1.75,
+      x: -3.65,
+      z: 1.80,
+      radius: 1.80,
       onInteract({ notify, playSfx, triggerAtmospherePulse }) {
         fxState.barrelTimer = fxState.barrelTotal;
         southMistBarrel.boostTimer = 3.8;
         playSfx('water');
         scheduleEvent(0.20, () => playSfx('fire'));
-        triggerAtmospherePulse({ color: 0xffc86b, intensity: 3.6, x: -2.65, y: 1.65, z: 2.65 });
+        triggerAtmospherePulse({ color: 0xffc86b, intensity: 3.6, x: -3.95, y: 1.45, z: 2.68 });
 
         const msg = barrelLines[fxState.barrelIdx % barrelLines.length];
         fxState.barrelIdx++;
@@ -1207,34 +1284,33 @@ export function enhanceProps(THREE, ctx, built) {
       barrelBoost = Math.sin((1 - fxState.barrelTimer / fxState.barrelTotal) * Math.PI);
     }
 
-    // 3. 雨湿材质粗糙度实时响应
+    // 3. 雨湿材质粗糙度实时响应（保留最低粗糙度地板，避免石板雨檐过曝泛白）
     for (let i = 0; i < rainWetMats.length; i++) {
       const rw = rainWetMats[i];
-      rw.mat.roughness = THREE.MathUtils.lerp(rw.base, rw.base * 0.44, Math.min(1, 0.35 + rain * 0.65));
+      rw.mat.roughness = THREE.MathUtils.lerp(rw.base, rw.minRough, Math.min(1, 0.35 + rain * 0.65));
     }
 
-    // 4. 4 盏雾气铸铁煤气灯柱呼吸微颤 + 双层雾光锥 + 地面暖金反光池
-    const nightWarm = 0.32 + dusk * 0.68 + night * 1.10 + fog * 0.34;
+    // 4. 外翼 2 盏雾气铸铁煤气灯柱呼吸微颤 + 超柔和指数雾晕光瀑 + 贴地暖金湿石反光
+    const nightWarm = 0.32 + dusk * 0.68 + night * 1.05 + fog * 0.32;
     for (let i = 0; i < carvedLanterns.length; i++) {
       const cl = carvedLanterns[i];
-      const tagBoost = cl.tag === 'barrel' ? barrelBoost : (cl.tag === 'notice' ? noticeBoost : 0);
-      cl.post.setForcedOn(tagBoost > 0.10);
+      cl.post.setForcedOn(false);
       cl.post.update(elapsed, safeEnv);
 
-      const tremble = 0.88 + 0.08 * Math.sin(elapsed * 5.8 + cl.phase) + 0.04 * Math.cos(elapsed * 13.4 + cl.phase);
-      const mistFactor = 0.85 + fog * 0.65;
-      cl.innerConeMat.opacity = Math.min(0.22, (0.065 + fog * 0.055 + tagBoost * 0.06) * nightWarm * tremble);
-      cl.outerConeMat.opacity = Math.min(0.13, (0.032 + fog * 0.042 + tagBoost * 0.035) * nightWarm * mistFactor * tremble);
+      const tremble = 0.90 + 0.07 * Math.sin(elapsed * 5.8 + cl.phase) + 0.03 * Math.cos(elapsed * 13.4 + cl.phase);
+      cl.plumeMat.uniforms.uTime.value = elapsed;
+      cl.plumeMat.uniforms.uMist.value = Math.min(1.0, 0.32 + fog * 0.65 + rain * 0.20);
+      cl.plumeMat.uniforms.uOpacity.value = Math.min(0.28, (0.11 + fog * 0.08 + rain * 0.03) * nightWarm * tremble);
       cl.poolMat.opacity = Math.min(
-        0.56,
-        (0.12 + nightWarm * 0.16 + rain * 0.14 + tagBoost * 0.18) * tremble
+        0.34,
+        (0.08 + nightWarm * 0.10 + rain * 0.08) * tremble
       );
     }
 
     // 4b. 南路缘接水木桶旁矮式煤气柱灯呼吸微颤
     const bolTremble = 0.90 + 0.07 * Math.sin(elapsed * 6.4 + 0.8) + 0.03 * Math.cos(elapsed * 14.2);
-    bollardGlassMat.emissiveIntensity = (1.35 + nightWarm * 0.85 + barrelBoost * 1.45) * bolTremble;
-    bollardHaloMat.opacity = Math.min(0.86, (0.34 + fog * 0.24 + barrelBoost * 0.30) * nightWarm * bolTremble);
+    bollardGlassMat.emissiveIntensity = (1.30 + nightWarm * 0.80 + barrelBoost * 1.40) * bolTremble;
+    bollardHaloMat.opacity = Math.min(0.62, (0.24 + fog * 0.18 + barrelBoost * 0.28) * nightWarm * bolTremble);
 
     // 5. 铁箍接雨水桶动态滴水、桶内涟漪扩散与灯影倒影微颤
     const dropRate = 0.62 + Math.max(0.25, rain) * 0.58;
@@ -1295,9 +1371,19 @@ export function enhanceProps(THREE, ctx, built) {
       scatterClusters[i].update(elapsed, reusableFlutterEnv);
     }
 
-    // 8. 微交互地面提示符律动
+    // 8. 微交互地面提示符按主角距离近距淡入（远离时归零，彻底杜绝干砖橙环！）
+    const curPx = typeof safeEnv.playerX === 'number' ? safeEnv.playerX : -1.6;
+    const curPz = typeof safeEnv.playerZ === 'number' ? safeEnv.playerZ : 0.9;
     for (let i = 0; i < interactMarkers.length; i++) {
-      interactMarkers[i].update(elapsed);
+      const im = interactMarkers[i];
+      im.marker.update(elapsed);
+      if (im.ringMesh && im.ringMesh.material && im.ringMesh.material.uniforms && im.ringMesh.material.uniforms.uOpacity) {
+        const dist = Math.hypot(curPx - im.x, curPz - im.z);
+        const prox = THREE.MathUtils.clamp(1.0 - (dist - 1.3) / 2.0, 0.0, 1.0);
+        const op = prox * 0.22;
+        im.ringMesh.material.uniforms.uOpacity.value = op;
+        im.ringMesh.visible = op > 0.008;
+      }
     }
   }
 

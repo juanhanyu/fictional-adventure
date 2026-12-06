@@ -263,20 +263,19 @@ function createGothicMistSkylineTex(THREE, tracker, {
  */
 function createDistantAtticWindowStars(THREE, tracker, rng) {
   const clusters = [
-    // 左侧高地哥特大教堂与石拱高架灯窗（far 机位屋脊上方完整可见）
-    { cx: -28.0, cy: 23.2, cz: -23.6, sx: 8.5, sy: 3.4, sz: 1.6, count: 22, warmBias: 0.90 },
-    { cx: -15.5, cy: 25.4, cz: -24.4, sx: 7.5, sy: 3.4, sz: 1.4, count: 24, warmBias: 0.88 },
-    // 中央远山阶梯阁楼（屋脊缝隙与 far 仰视可见）
-    { cx: -3.2, cy: 23.8, cz: -24.2, sx: 7.2, sy: 2.8, sz: 1.4, count: 18, warmBias: 0.86 },
-    { cx: 5.5, cy: 24.2, cz: -24.0, sx: 6.4, sy: 2.8, sz: 1.4, count: 16, warmBias: 0.85 },
-    // 右侧大钟楼群与旧城区高阁零星灯火
-    { cx: 19.5, cy: 24.6, cz: -23.8, sx: 8.0, sy: 3.6, sz: 1.6, count: 22, warmBias: 0.84 },
-    { cx: 31.0, cy: 22.8, cz: -22.2, sx: 7.0, sy: 3.2, sz: 1.6, count: 16, warmBias: 0.88 },
+    // 左侧高地哥特大教堂与石拱高架灯窗（精准贴合弧幕山顶教堂与屋脊带，不漂浮于高空云层）
+    { cx: -22.0, cy: 10.6, cz: -23.6, sx: 8.0, sy: 2.2, sz: 1.6, count: 20, warmBias: 0.90 },
+    { cx: -10.5, cy: 11.4, cz: -24.4, sx: 7.2, sy: 2.2, sz: 1.4, count: 22, warmBias: 0.88 },
+    // 中央远山阶梯阁楼与石拱高架灯火（透过旧钟楼前庭景窗清晰可读）
+    { cx: 1.5, cy: 10.2, cz: -24.2, sx: 6.5, sy: 2.0, sz: 1.4, count: 16, warmBias: 0.86 },
+    { cx: 13.5, cy: 10.8, cz: -24.0, sx: 6.8, sy: 2.2, sz: 1.4, count: 16, warmBias: 0.85 },
+    // 右侧远城高阁零星灯火
+    { cx: 24.5, cy: 11.2, cz: -23.2, sx: 7.2, sy: 2.4, sz: 1.6, count: 18, warmBias: 0.86 },
     // 透过中央过街拱洞（x: -3.6 ~ -0.4, y: 0 ~ 4.8）远眺的湿润屋檐阁楼微灯
-    { cx: -2.0, cy: 2.9, cz: -21.8, sx: 3.4, sy: 1.4, sz: 1.8, count: 16, warmBias: 0.92 },
+    { cx: -2.0, cy: 2.35, cz: -21.2, sx: 2.2, sy: 1.0, sz: 1.6, count: 16, warmBias: 0.94 },
     // 东西街端雨巷纵深远处阁楼灯点
-    { cx: -23.5, cy: 7.2, cz: -21.2, sx: 6.0, sy: 3.0, sz: 1.6, count: 14, warmBias: 0.90 },
-    { cx: 24.0, cy: 7.6, cz: -21.0, sx: 6.2, sy: 3.0, sz: 1.6, count: 14, warmBias: 0.88 },
+    { cx: -22.5, cy: 6.2, cz: -21.2, sx: 5.8, sy: 2.4, sz: 1.6, count: 12, warmBias: 0.90 },
+    { cx: 23.5, cy: 6.4, cz: -21.0, sx: 6.0, sy: 2.4, sz: 1.6, count: 12, warmBias: 0.88 },
   ];
 
   let total = 0;
@@ -442,25 +441,27 @@ export function enhanceFar(THREE, ctx, built) {
    *        * 中上部山顶哥特大教堂群、右侧巨型发光大钟楼金盘与悬挂铜钟（v ≈ 0.60–0.74 → y = 23.6 ~ 30.3m）
    *          极具压迫感地耸立于 13.3m 暗巷高墙与屋脊之上，在 far 广角仰拍机位中完整呈现，绝不被中景建筑挡死！
    * ========================================================================== */
-  const ARC_CENTER_Z = 41.5;
+  const ARC_CENTER_Z = 44.5;
   const BACKDROP_Z = -26.5;
+  // 水平对位使 3D 旧钟楼 (x=5.5, z=-11.2) 背后完整展现远山哥特大教堂群、高架石拱与雨夜雷云，绝不与画幕右侧绘钟楼重影
+  const BACKDROP_BASE_X = 13.5;
 
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 18.8, BACKDROP_Z);
+  backdropPivot.position.set(BACKDROP_BASE_X, 14.8, BACKDROP_Z);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/capital_belltower_far.webp',
     fallbackType: 'capital_belltower',
-    width: 116,
-    height: 48,
+    width: 114,
+    height: 42,
     curveRadius: ARC_CENTER_Z - BACKDROP_Z,
     fog: false,
     opacity: 0.99,
     tint: 0xffffff,
     edgeFade: true,
     emissiveMap: null,
-    emissiveIntensity: 0.62,
-    parallax: 0.11,
+    emissiveIntensity: 0.58,
+    parallax: 0.10,
     segsX: 44,
     segsY: 6,
     depthWrite: false,
@@ -530,70 +531,70 @@ export function enhanceFar(THREE, ctx, built) {
   if (stormCloudTexA) {
     stormClouds.push(buildStormCloudBand({
       zPos: -24.2,
-      yPos: 29.2,
+      yPos: 22.8,
       width: 110,
-      height: 13.8,
+      height: 11.8,
       tex: stormCloudTexA,
       repeatX: 1.50,
       speed: 0.0072,
-      baseOpacity: 0.44,
+      baseOpacity: 0.40,
       parallaxFactor: 0.22,
     }));
   }
   if (stormCloudTexB) {
     stormClouds.push(buildStormCloudBand({
-      zPos: -22.5,
-      yPos: 25.0,
+      zPos: -22.4,
+      yPos: 19.2,
       width: 104,
-      height: 10.6,
+      height: 9.4,
       tex: stormCloudTexB,
       repeatX: 1.85,
       speed: 0.0112,
-      baseOpacity: 0.36,
+      baseOpacity: 0.34,
       parallaxFactor: 0.16,
     }));
   }
 
   /* ==========================================================================
-   * 4. 低对比哥特钟楼尖顶与湿润屋脊雾岚带（2 层同心弧幕，衔接中景高墙与远景画幕）
+   * 4. 远景第三层冷青雨夜雾岚带（2 层同心弧幕，将 z=-10.8 旧钟楼与远山教堂清晰拉开景深）
    * ========================================================================== */
   const mistLayerConfigs = [
     {
-      zPos: -20.8,
-      yPos: 21.8,
+      zPos: -20.2,
+      yPos: 16.4,
       width: 98,
-      height: 13.8,
+      height: 12.6,
       baseOpacity: 0.28,
       parallaxFactor: 0.14,
       dayHex: 0x8ea8cf,
       duskHex: 0x6f6e99,
-      nightHex: 0x3b588c,
+      nightHex: 0x4270aa,
       texOpts: {
         seed: 733,
-        silhouetteHex: '#1f3154',
-        mistHex: '#7395c8',
-        rimHex: '#b4d0f5',
+        silhouetteHex: '#1d3258',
+        mistHex: '#6ea2d8',
+        rimHex: '#bae0ff',
         withSpires: true,
-        mistOpacity: 0.68,
+        mistOpacity: 0.72,
       },
     },
     {
-      zPos: -19.2,
-      yPos: 4.2,
-      width: 86,
-      height: 8.6,
-      baseOpacity: 0.24,
-      parallaxFactor: 0.08,
+      zPos: -18.2,
+      yPos: 5.6,
+      width: 88,
+      height: 11.4,
+      baseOpacity: 0.22,
+      parallaxFactor: 0.09,
       dayHex: 0xa4bce0,
       duskHex: 0x7b78a4,
-      nightHex: 0x45669c,
+      nightHex: 0x4b7cb8,
       texOpts: {
         seed: 881,
-        silhouetteHex: '#25385c',
-        mistHex: '#82a4d6',
-        rimHex: '#c6defa',
+        silhouetteHex: '#243a62',
+        mistHex: '#7cb2e4',
+        rimHex: '#cbe6ff',
         withSpires: false,
-        mistOpacity: 0.78,
+        mistOpacity: 0.82,
       },
     },
   ];
@@ -686,7 +687,7 @@ export function enhanceFar(THREE, ctx, built) {
     }
 
     // 1. 全景弧幕昼夜/雨雾/闪电色彩与明度联动（雨夜保持通透蓝金层次，闪电骤亮远方尖塔）
-    backdropPivot.position.x = smoothCamX * 0.22;
+    backdropPivot.position.x = BACKDROP_BASE_X + smoothCamX * 0.22;
     if (typeof backdrop.update === 'function') {
       backdrop.update(elapsed, e, smoothCamX);
     }

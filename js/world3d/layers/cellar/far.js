@@ -8,9 +8,9 @@
  *     替换为精确五跨尖拱透视廊壁与 1.14m 厚石砌深拱券内衬（dispose 100% 复原）；
  *  2. 挂载曲面全景画幅 assets/world3d/backdrops/cellar_far.webp（严置于 z = -13.0，零穿墙），
  *     精准对齐地平线与五跨石拱构图，拉出幽深石拱酒廊与冷蓝幽光的空气透视；
- *  3. 深窖中远景实景视差层（z = -6.8 ~ -10.0）：湿润暗青石廊地坪、深顶石盖、
- *     纵深剪影石墩拱肋、幽蓝悬垂魔晶灯串与微光寒雾酒桶轮廓；
- *  4. 自定义 GLSL 深窖贴地寒雾幕 + 拱口/气窗体积冰蓝光尘（H.createSunbeamDustMotes），
+ *  3. 深窖中远景实景视差层（z = -6.8 ~ -10.0）：暗青石廊地坪、深顶石盖、
+ *     纵深剪影石墩拱肋与微光寒雾酒桶轮廓（完整留空视野展现 cellar_far.webp 吊灯与深廊）；
+ *  4. 自定义 GLSL 深窖远廊轻薄寒雾幕 + 拱口/气窗轻盈体积光尘（H.createSunbeamDustMotes），
  *     全层 0 新增 PointLight，零每帧 GC。
  */
 
@@ -163,15 +163,15 @@ export function enhanceFar(THREE, ctx, built) {
 
   const wetFloorSpec = worldTex && typeof worldTex.wetCobble === 'function' ? worldTex.wetCobble() : null;
   const deepFloorMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x62748e,
-    map: wetFloorSpec ? cloneRepeatTex(wetFloorSpec.map, 11, 2.4, true) : null,
-    bumpMap: cloneRepeatTex(cobbleBump, 11, 2.4, false),
-    bumpScale: 0.022,
+    color: 0x5c687c,
+    map: wetFloorSpec ? cloneRepeatTex(wetFloorSpec.map, 7, 1.6, true) : null,
+    bumpMap: cloneRepeatTex(cobbleBump, 7, 1.6, false),
+    bumpScale: 0.018,
     roughnessMap: wetFloorSpec
-      ? cloneRepeatTex(wetFloorSpec.roughnessMap, 11, 2.4, false)
-      : cloneRepeatTex(cobbleRough, 11, 2.4, false),
-    roughness: 0.36,
-    metalness: 0.18,
+      ? cloneRepeatTex(wetFloorSpec.roughnessMap, 7, 1.6, false)
+      : cloneRepeatTex(cobbleRough, 7, 1.6, false),
+    roughness: 0.66,
+    metalness: 0.05,
   }));
 
   // 采样单段二次贝塞尔尖拱曲线（供开孔轮廓与厚石拱券顶内衬共用，严丝合缝）
@@ -313,25 +313,14 @@ export function enhanceFar(THREE, ctx, built) {
       thresh.position.set(bay.cx, 0.035, revealCenterZ);
       thresh.receiveShadow = true;
 
-      // 拱顶悬垂锻铁落栅短齿（强化城堡酒窖建筑韵味，同时完整留空 90% 远景视野）
-      const portcullisBar = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(bay.halfW * 1.48, 0.06, 0.06)),
-        deepIronMat
+      // 拱顶楔形雕石拱心石（替代尖刺落栅短齿，完整留空五跨远景视野）
+      const apexKeystone = new THREE.Mesh(
+        tracker.geo(new THREE.BoxGeometry(0.32, 0.34, REVEAL_DEPTH + 0.08)),
+        revealStoneMat
       );
-      portcullisBar.position.set(bay.cx, bay.apexY - 0.72, revealCenterZ + 0.05);
+      apexKeystone.position.set(bay.cx, bay.apexY + 0.02, revealCenterZ);
 
-      group.add(jambL, jambR, capL, capR, soffitMesh, thresh, portcullisBar);
-
-      for (let s = -2; s <= 2; s++) {
-        const sx = bay.cx + s * (bay.halfW * 0.3);
-        const spikeH = 0.52 - Math.abs(s) * 0.09;
-        const spike = new THREE.Mesh(
-          tracker.geo(new THREE.CylinderGeometry(0.018, 0.008, spikeH, 6)),
-          deepIronMat
-        );
-        spike.position.set(sx, bay.apexY - 0.72 - spikeH * 0.32, revealCenterZ + 0.05);
-        group.add(spike);
-      }
+      group.add(jambL, jambR, capL, capR, soffitMesh, thresh, apexKeystone);
     }
   }
 
@@ -435,76 +424,7 @@ export function enhanceFar(THREE, ctx, built) {
     deepGalleryGroup.add(fp, fBase, fCap, fBeam);
   }
 
-  // 3c. 远廊五盏悬垂冰蓝魔晶吊灯（0 PointLight，自发光晶核 + 冰青光晕，精准呼应 cellar_far.webp）
-  const crystalCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe0f6ff,
-    emissive: new THREE.Color(0x38bdf8),
-    emissiveIntensity: 2.3,
-    roughness: 0.14,
-    metalness: 0.1,
-  }));
-  const chainGeo = tracker.geo(new THREE.CylinderGeometry(0.018, 0.018, 2.35, 6));
-  const capConeGeo = tracker.geo(new THREE.ConeGeometry(0.18, 0.22, 6));
-  const crystalGeo = tracker.geo(new THREE.OctahedronGeometry(0.17, 0));
-  const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
-
-  const hangingLanterns = [];
-  for (let i = 0; i < GALLERY_BAYS.length; i++) {
-    const bay = GALLERY_BAYS[i];
-    const lg = new THREE.Group();
-    const ly = 4.22 + (i % 2) * 0.16;
-    const lz = -8.45 - (i % 2) * 0.35;
-    lg.position.set(bay.cx, ly, lz);
-
-    const chain = new THREE.Mesh(chainGeo, deepIronMat);
-    chain.position.y = 1.48;
-    const hood = new THREE.Mesh(capConeGeo, deepIronMat);
-    hood.position.y = 0.28;
-    const botFinial = new THREE.Mesh(capConeGeo, deepIronMat);
-    botFinial.rotation.x = Math.PI;
-    botFinial.scale.set(0.55, 0.75, 0.55);
-    botFinial.position.y = -0.34;
-
-    const crystal = new THREE.Mesh(crystalGeo, crystalCoreMat);
-    crystal.scale.set(0.88, 1.55, 0.88);
-    crystal.position.y = -0.02;
-
-    const haloMat = tracker.mat(new THREE.SpriteMaterial({
-      map: glowTex,
-      color: i <= 1 ? 0x93d5ff : 0x38bdf8,
-      transparent: true,
-      opacity: 0.58,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }));
-    const halo = new THREE.Sprite(haloMat);
-    halo.position.y = -0.02;
-    halo.scale.set(2.35, 2.35, 1);
-
-    // 地面冷蓝微光倒影精灵（贴平远廊湿石板，增强纵深倒影连贯感）
-    const reflMat = tracker.mat(new THREE.SpriteMaterial({
-      map: glowTex,
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.22,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }));
-    const refl = new THREE.Sprite(reflMat);
-    refl.position.set(bay.cx, 0.08, lz);
-    refl.scale.set(2.8, 0.65, 1);
-    deepGalleryGroup.add(refl);
-
-    lg.add(chain, hood, botFinial, crystal, halo);
-    deepGalleryGroup.add(lg);
-    hangingLanterns.push({
-      group: lg,
-      crystal,
-      haloMat,
-      reflMat,
-      phase: i * 1.42 + 0.5,
-    });
-  }
+  // 3c. 远廊中轴保持通透，完整呈现 cellar_far.webp 的纵深拱廊与远景魔晶吊灯，不叠加白色八面体遮挡件
 
   // 3d. 左翼远廊深处隐约可见的陈酿巨桶剪影（位于 Bay 0/1 偏侧 z = -8.7，衔接左侧酒桶阵与画幅）
   const farBarrelMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -540,9 +460,9 @@ export function enhanceFar(THREE, ctx, built) {
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
-      uMistColor: { value: new THREE.Color(0x4b7cb8) },
-      uHighlightColor: { value: new THREE.Color(0x7dd3fc) },
-      uOpacity: { value: 0.24 },
+      uMistColor: { value: new THREE.Color(0x365278) },
+      uHighlightColor: { value: new THREE.Color(0x5b8bc0) },
+      uOpacity: { value: 0.10 },
       uLightning: { value: 0 },
     },
     vertexShader: /* glsl */ `
@@ -561,32 +481,31 @@ export function enhanceFar(THREE, ctx, built) {
       varying vec2 vUv;
 
       void main() {
-        float w1 = sin(vUv.x * 13.0 - uTime * 0.24) * cos(vUv.y * 5.0 + uTime * 0.16);
-        float w2 = sin(vUv.x * 23.0 + uTime * 0.34 - vUv.y * 7.0);
+        float w1 = sin(vUv.x * 11.0 - uTime * 0.22) * cos(vUv.y * 4.5 + uTime * 0.14);
+        float w2 = sin(vUv.x * 19.0 + uTime * 0.30 - vUv.y * 6.0);
         float swirl = 0.55 + 0.25 * w1 + 0.20 * w2;
-        // 底部浓郁衔接湿石板，上方通透确保清晰可见 cellar_far.webp 石拱与冰蓝吊灯
-        float lowBand = smoothstep(0.68, 0.04, vUv.y);
+        float lowBand = smoothstep(0.42, 0.03, vUv.y);
         float edgeX = smoothstep(0.0, 0.08, vUv.x) * (1.0 - smoothstep(0.92, 1.0, vUv.x));
-        float rightGlow = smoothstep(0.45, 0.92, vUv.x) * (0.4 + 0.6 * smoothstep(0.65, 0.12, vUv.y));
-        vec3 col = mix(uMistColor, uHighlightColor, rightGlow * 0.55);
-        col += vec3(0.75, 0.88, 1.0) * uLightning * 0.45;
+        float rightGlow = smoothstep(0.45, 0.92, vUv.x) * (0.4 + 0.6 * smoothstep(0.45, 0.10, vUv.y));
+        vec3 col = mix(uMistColor, uHighlightColor, rightGlow * 0.45);
+        col += vec3(0.55, 0.72, 0.92) * uLightning * 0.32;
         float alpha = lowBand * edgeX * swirl * uOpacity;
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.56));
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.18));
       }
     `,
   }));
 
-  const depthMistPlane = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(38, 6.4)), depthMistMat);
-  depthMistPlane.position.set(0, 2.75, -10.05);
+  const depthMistPlane = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(38, 4.2)), depthMistMat);
+  depthMistPlane.position.set(0, 1.65, -10.15);
   group.add(depthMistPlane);
 
-  // 幽蓝地窖体积浮尘：分布在主要透视拱口与高气窗光柱下方
-  const moteDensity = isSoftware ? 0.65 : 1.0;
+  // 远廊拱口轻盈浮尘（克制尺寸与透明度，杜绝遮挡远景石拱与酒桶）
+  const moteDensity = isSoftware ? 0.55 : 0.85;
   const moteSpecs = [
-    { x: -0.68, y: 2.6, z: -7.1, w: 3.4, h: 4.2, d: 2.4, count: 44, colors: [0x7dd3fc, 0xbae6fd, 0xffe4a8], seed: 611 },
-    { x: 4.70, y: 2.7, z: -7.2, w: 3.8, h: 4.5, d: 2.6, count: 52, colors: [0x38bdf8, 0x7dd3fc, 0xe0f2fe], seed: 641 },
-    { x: 10.00, y: 2.6, z: -7.1, w: 3.4, h: 4.3, d: 2.4, count: 44, colors: [0x38bdf8, 0x93c5fd, 0xe0f2fe], seed: 677 },
-    { x: -2.20, y: 3.1, z: -3.55, w: 2.2, h: 4.4, d: 2.2, count: 34, colors: [0xbae6fd, 0xe0f2fe, 0x93c5fd], seed: 701 },
+    { x: -0.68, y: 2.6, z: -7.3, w: 3.2, h: 3.8, d: 2.2, count: 28, colors: [0x93c5fd, 0xdbeafe, 0xf5deb3], seed: 611 },
+    { x: 4.70, y: 2.7, z: -7.4, w: 3.4, h: 4.0, d: 2.2, count: 32, colors: [0x7dd3fc, 0xbae6fd, 0xe2e8f0], seed: 641 },
+    { x: 10.00, y: 2.6, z: -7.3, w: 3.2, h: 3.8, d: 2.2, count: 28, colors: [0x7dd3fc, 0x93c5fd, 0xe0f2fe], seed: 677 },
+    { x: -2.15, y: 3.4, z: -4.25, w: 1.9, h: 3.8, d: 1.8, count: 24, colors: [0xcbd5e1, 0xbae6fd, 0xfef3c7], seed: 701 },
   ];
   const moteHandles = [];
   for (let i = 0; i < moteSpecs.length; i++) {
@@ -597,9 +516,9 @@ export function enhanceFar(THREE, ctx, built) {
       height: ms.h,
       depth: ms.d,
       colors: ms.colors,
-      size: 20,
-      opacity: 0.62,
-      speed: 0.22,
+      size: 12,
+      opacity: 0.36,
+      speed: 0.18,
       seed: ms.seed,
     });
     dm.group.position.set(ms.x, ms.y, ms.z);
@@ -642,28 +561,16 @@ export function enhanceFar(THREE, ctx, built) {
         0.74 + sun * 0.14 + dusk * 0.12 + night * 0.16 + lightning * 0.36;
     }
 
-    // 5b. 远廊悬垂冰蓝魔晶灯微摆与呼吸辉光
-    const lanternBreathBase = 0.82 + night * 0.24 + dusk * 0.14 + fog * 0.12;
-    crystalCoreMat.emissiveIntensity = 2.0 + night * 0.55 + Math.sin(elapsed * 2.2) * 0.18;
-    for (let i = 0; i < hangingLanterns.length; i++) {
-      const hl = hangingLanterns[i];
-      const pulse = 0.88 + 0.12 * Math.sin(elapsed * 2.6 + hl.phase);
-      hl.group.rotation.z = Math.sin(elapsed * 0.85 + hl.phase) * (0.018 + wind * 0.025);
-      hl.crystal.rotation.y = elapsed * 0.45 + hl.phase;
-      hl.haloMat.opacity = Math.min(0.86, 0.52 * lanternBreathBase * pulse);
-      hl.reflMat.opacity = Math.min(0.40, 0.20 * lanternBreathBase * pulse);
-    }
-
-    // 5c. 深窖贴地寒雾幕色彩与流速更新
+    // 5b. 深窖远廊薄寒雾幕色彩与流速更新
     tmpCol.copy(colMistDawn);
     if (dusk > 0.01) tmpCol.lerp(colMistDusk, dusk * 0.65);
     if (night > 0.01) tmpCol.lerp(colMistNight, night * 0.85);
     depthMistMat.uniforms.uTime.value = elapsed;
     depthMistMat.uniforms.uMistColor.value.copy(tmpCol);
-    depthMistMat.uniforms.uOpacity.value = 0.18 + fog * 0.16 + night * 0.06;
+    depthMistMat.uniforms.uOpacity.value = 0.08 + fog * 0.07 + night * 0.03;
     depthMistMat.uniforms.uLightning.value = lightning;
 
-    // 5d. 幽蓝地窖体积浮尘更新
+    // 5c. 远廊轻盈体积浮尘更新
     for (let i = 0; i < moteHandles.length; i++) {
       moteHandles[i].update(safeDt, elapsed, e);
     }

@@ -5,9 +5,9 @@
  * 规范约束：
  *   - 零 import 语句；统一通过 enhanceFar(THREE, ctx, built) 注入依赖
  *   - R1: 挂载手绘全景弧幕 assets/world3d/backdrops/northforest_far.webp（fallbackType: 'forest'），
- *         共享同心弧心精确对齐林地地平线，带水平视差与寒夜月雾联动
- *   - R1: 精确识别并可逆掩隐 northforest.js 中 z <= -30 与弧幕硬穿帮的超远低模圆锥山及雪顶
- *         （绝不触碰中景古松、暗影松带、溪桥、石灯、爪痕碑、出口与交互；dispose 100% 恢复）
+ *         共享同心弧心精确对齐林地地平线、月夜雪岭与明月，带水平视差与寒夜月雾联动
+ *   - R1: 精确识别并可逆掩隐 northforest.js 中 z <= -25 的无贴图/顶点色多层纯色雪岭山脊（createAlpineRidgeGeo@z=-31.8/-36.5）
+ *         及旧版超远低模圆锥山/圆锥松带（绝不触碰林地地面、羽叶松林带 silPines、中景古松、遗迹、溪桥、石灯、爪痕碑、出口与交互；dispose 100% 恢复）
  *   - R1/R7: 3 层深幽冰蓝/暮靛雪松林海松梢寒雾同心弧带 + 2 层无缝漂移冰雾流云 GLSL
  *            + 林海深处微弱游移的冰蓝魔素萤火/星尘点阵（GLSL Shader，零每帧 GC）
  *   - 零新增 PointLight，全部自建几何/材质/纹理经 H.createTracker() 完整释放
@@ -90,14 +90,21 @@ function createSnowPineHorizonTex(THREE, tracker, {
       elev += pk.h * Math.exp(-du * du * 2.6);
     }
 
+    // P0-4: 在 hero 视线主轴与界碑轴线（u ≈ 0.28..0.56）缓降留出开阔 V 形雪峰冷月视窗，令手绘雪峰与明月壮美展露
+    const vistaDist = Math.abs(u - 0.42);
+    if (vistaDist < 0.16) {
+      const dipV = 1.0 - vistaDist / 0.16;
+      elev -= dipV * dipV * 0.42;
+    }
+
     // 右侧略微下沉形成通往萤尾羊山丘的秘境豁口
     if (u > 0.72) {
       const dip = (u - 0.72) / 0.28;
       elev -= dip * dip * 0.24;
     }
 
-    const y = h * (baseYRatio - Math.max(-0.22, Math.min(0.46, elev * ridgeAmp)));
-    ridgeYs[x] = Math.max(h * 0.16, Math.min(h * 0.85, y));
+    const y = h * (baseYRatio - Math.max(-0.24, Math.min(0.46, elev * ridgeAmp)));
+    ridgeYs[x] = Math.max(h * 0.16, Math.min(h * 0.88, y));
   }
 
   // 2. 远山雪岭与深林基底剪影
@@ -125,7 +132,8 @@ function createSnowPineHorizonTex(THREE, tracker, {
     const u = (i + rng() * 0.85) / pineDensity;
     const px = Math.floor(u * (w - 1));
     const base = ridgeYs[px] + 8;
-    const gladeScale = (u > 0.76 && u < 0.90) ? 0.56 : 1.0;
+    const vistaScale = Math.abs(u - 0.42) < 0.15 ? 0.40 : 1.0;
+    const gladeScale = (u > 0.76 && u < 0.90) ? 0.56 : vistaScale;
     const treeH = (22 + rng() * 34) * gladeScale;
     const treeW = (7 + rng() * 11) * gladeScale;
 
@@ -332,8 +340,8 @@ function createDeepForestManaFireflies(THREE, tracker, rng) {
     // 东侧萤尾羊林隙方向：渐增翠绿与青白秘境萤火
     { cx: 19.5, cy: 4.6, cz: -26.8, sx: 7.8, sy: 3.2, sz: 3.4, count: 30, emeraldBias: 0.72 },
     { cx: 29.0, cy: 5.4, cz: -29.2, sx: 6.8, sy: 3.4, sz: 3.2, count: 20, emeraldBias: 0.80 },
-    // 远山雪梢高空微霜星芒
-    { cx: 0.0, cy: 10.6, cz: -33.2, sx: 30.0, sy: 3.2, sz: 2.0, count: 26, emeraldBias: 0.15 },
+    // 远山雪梢下方微霜星芒（严避月亮盘面高度带，绝不让星点遮挡明月！）
+    { cx: 0.0, cy: 5.0, cz: -33.2, sx: 28.0, sy: 1.4, sz: 2.0, count: 24, emeraldBias: 0.15 },
   ];
 
   let total = 0;
@@ -356,9 +364,16 @@ function createDeepForestManaFireflies(THREE, tracker, rng) {
   for (let cIdx = 0; cIdx < clusters.length; cIdx++) {
     const cl = clusters[cIdx];
     for (let k = 0; k < cl.count; k++) {
-      positions[idx * 3] = cl.cx + (rng() - 0.5) * 2.0 * cl.sx;
-      positions[idx * 3 + 1] = Math.max(1.0, cl.cy + (rng() - 0.5) * 2.0 * cl.sy);
-      positions[idx * 3 + 2] = cl.cz + (rng() - 0.5) * 2.0 * cl.sz;
+      const px = cl.cx + (rng() - 0.5) * 2.0 * cl.sx;
+      let py = Math.max(1.0, cl.cy + (rng() - 0.5) * 2.0 * cl.sy);
+      const pz = cl.cz + (rng() - 0.5) * 2.0 * cl.sz;
+      // 严禁任何萤火/星点落入明月盘面高度带（y >= 6.4 全部压回林冠雾带，杜绝星点遮月）
+      if (py > 6.35 || (px > -18.5 && px < 12.5 && py > 5.75)) {
+        py = 1.4 + rng() * 4.1;
+      }
+      positions[idx * 3] = px;
+      positions[idx * 3 + 1] = py;
+      positions[idx * 3 + 2] = pz;
 
       const pick = rng();
       if (pick < cl.emeraldBias) {
@@ -468,62 +483,224 @@ export function enhanceFar(THREE, ctx, built) {
   const rng = makeSeededRng(20260805);
 
   /* ==========================================================================
-   * 1. 可逆掩隐原场景超远低模圆锥山、雪顶（z <= -30）及超远低模圆锥松带 InstancedMesh
-   *    （绝不触碰中景古松、溪桥、石灯、爪痕碑、出口与交互；dispose() 100% 恢复）
+   * 1. 可逆掩隐原场景远山挡板（dispose() 100% 恢复）：
+   *    - 精准命中 z <= -25 的无贴图/顶点色多层纯色雪岭山脊（northforest.js createAlpineRidgeGeo:
+   *      z=-31.8 width=112 & z=-36.5 width=122）
+   *    - 兼容旧版 z <= -30 低模圆锥山/雪顶及旧版低模圆锥松带 InstancedMesh
+   *    - 绝不触碰林地地面(z=-6, 带 map)、羽叶松林带 silPines(InstancedMesh 带 map)、
+   *      林间雾面(ShaderMaterial)、中景古松、哥特遗迹、溪桥、石灯、爪痕碑、出口与交互
    * ========================================================================== */
+  function hasDiffuseColorMap(material) {
+    if (!material) return false;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        if (material[i] && material[i].map) return true;
+      }
+      return false;
+    }
+    return !!material.map;
+  }
+
+  function isTransparentOrShaderMat(material) {
+    if (!material) return false;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        const m = material[i];
+        if (m && (m.isShaderMaterial || m.transparent)) return true;
+      }
+      return false;
+    }
+    return !!(material.isShaderMaterial || material.transparent);
+  }
+
+  function getMeshWorldSpanX(obj) {
+    const geo = obj && obj.geometry;
+    if (!geo) return 0;
+    if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+      geo.computeBoundingBox();
+    }
+    const sx = (obj.scale && Number.isFinite(obj.scale.x)) ? Math.abs(obj.scale.x) : 1;
+    if (geo.boundingBox) {
+      return (geo.boundingBox.max.x - geo.boundingBox.min.x) * sx;
+    }
+    if (geo.parameters && typeof geo.parameters.width === 'number') {
+      return geo.parameters.width * sx;
+    }
+    return 0;
+  }
+
+  function getMeshWorldCenterZ(obj, parentZ) {
+    const localZ = (obj && obj.position && Number.isFinite(obj.position.z)) ? obj.position.z : 0;
+    const geo = obj && obj.geometry;
+    let bbCenterZ = 0;
+    if (geo) {
+      if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+        geo.computeBoundingBox();
+      }
+      if (geo.boundingBox) {
+        const sz = (obj.scale && Number.isFinite(obj.scale.z)) ? obj.scale.z : 1;
+        bbCenterZ = ((geo.boundingBox.min.z + geo.boundingBox.max.z) * 0.5) * sz;
+      }
+    }
+    return parentZ + localZ + bbCenterZ;
+  }
+
+  function isFarPureColorRidgeWall(obj, worldZ) {
+    if (!obj || !obj.isMesh || obj.isInstancedMesh || !obj.geometry) return false;
+    const gType = obj.geometry.type || '';
+    if (gType !== 'PlaneGeometry' && gType !== 'ExtrudeGeometry' && gType !== 'BufferGeometry') return false;
+    if (worldZ > -25) return false;
+    if (hasDiffuseColorMap(obj.material) || isTransparentOrShaderMat(obj.material)) return false;
+    return getMeshWorldSpanX(obj) > 20;
+  }
+
   const maskedFarCones = [];
-  if (built && built.group && Array.isArray(built.group.children)) {
-    const children = built.group.children;
+  function scanAndMaskFarBlockers(container, parentZ = 0, depth = 0) {
+    if (!container || !Array.isArray(container.children) || depth > 2) return;
+    const children = container.children;
     for (let i = 0; i < children.length; i++) {
       const obj = children[i];
-      const isFarMountainCone =
-        obj &&
-        obj.isMesh &&
-        !obj.isInstancedMesh &&
-        obj.geometry &&
-        obj.geometry.type === 'ConeGeometry' &&
-        obj.position &&
-        obj.position.z <= -30;
-      const isFarSilhouettePineCones =
-        obj &&
-        obj.isInstancedMesh &&
-        obj.geometry &&
-        obj.geometry.type === 'ConeGeometry' &&
-        obj.geometry.parameters &&
-        obj.geometry.parameters.height >= 8;
-      if (isFarMountainCone || isFarSilhouettePineCones) {
-        maskedFarCones.push({ obj, prevVisible: obj.visible });
-        obj.visible = false;
+      if (!obj || obj === group) continue;
+      if (obj.isMesh) {
+        const worldZ = getMeshWorldCenterZ(obj, parentZ);
+        const isFarMountainCone =
+          !obj.isInstancedMesh &&
+          obj.geometry &&
+          obj.geometry.type === 'ConeGeometry' &&
+          worldZ <= -30;
+        const isFarSilhouettePineCones =
+          obj.isInstancedMesh &&
+          obj.geometry &&
+          obj.geometry.type === 'ConeGeometry' &&
+          obj.geometry.parameters &&
+          obj.geometry.parameters.height >= 8;
+        if (isFarMountainCone || isFarSilhouettePineCones || isFarPureColorRidgeWall(obj, worldZ)) {
+          maskedFarCones.push({ obj, prevVisible: obj.visible });
+          obj.visible = false;
+        }
+      } else if (obj.isGroup && depth < 2 && obj.name !== 'northforest_far_layer') {
+        if (Math.abs(obj.position.x) < 0.01 && Math.abs(obj.position.y) < 0.01 && Math.abs(obj.position.z) < 0.01) {
+          scanAndMaskFarBlockers(obj, parentZ + (obj.position.z || 0), depth + 1);
+        }
       }
     }
   }
+  if (built && built.group) {
+    scanAndMaskFarBlockers(built.group, 0, 0);
+  }
 
   /* ==========================================================================
-   * 2. 高清手绘雪松林海与远山冰雾全景弧幕（northforest_far.webp）
-   *    基准：z = -40.2, curveRadius = 59.0（共享同心弧心 Z_center = +18.8）
-   *    y = 4.6, height = 36 → 深邃雪松林海与雪峰在中景松冠间壮阔清晰露头
+   * 2. 高清手绘雪松林海与远山冰雾全景弧幕（northforest_far.webp · 1600x900 = 16:9）
+   *    严格守恒原图物理宽高比 (width / height) === (16/9) * (spanU / spanV)（误差 < 0.1%）：
+   *      - u ∈ [0.22, 1.00]（spanU = 0.78），v ∈ [0.34, 1.00]（spanV = 0.66，裁去地平线下不可见林底）；
+   *      - width = 45.2, height = 21.5 -> meshAR = 2.1023 vs physAR = 2.1010（彻底根治 4:1 UFO 压扁月！）；
+   *      - pivot 抬升至 y = +1.8m、基准 x = -8.8 + smoothCamX * 0.60（叠加 mesh parallax 0.12 = 0.72 远景视差），
+   *        令正圆明月（屏幕宽高比 ~0.97）完整悬于 V 豁口上方偏右、顶缘留空不切顶、绵延雪峰清晰浮出 V 谷之上。
    * ========================================================================== */
   const ARC_CENTER_Z = 18.8;
+  const BACKDROP_BASE_X = -8.8;
+  const BACKDROP_BASE_Y = 1.8;
+  const BACKDROP_U_MIN = 0.22;
+  const BACKDROP_U_SPAN = 0.78;
+  const BACKDROP_V_MIN = 0.34;
+  const BACKDROP_V_SPAN = 0.66;
+  const BACKDROP_HEIGHT = 21.5;
+  const BACKDROP_WIDTH = 45.2;
+
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 4.6, -40.2);
+  backdropPivot.position.set(BACKDROP_BASE_X, BACKDROP_BASE_Y, -40.2);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/northforest_far.webp',
     fallbackType: 'forest',
-    width: 98,
-    height: 36,
+    width: BACKDROP_WIDTH,
+    height: BACKDROP_HEIGHT,
     curveRadius: ARC_CENTER_Z - (-40.2),
     fog: false,
-    opacity: 0.99,
-    tint: 0xe6f3ff,
-    edgeFade: true,
+    opacity: 0.98,
+    tint: 0xd8e8f8,
+    edgeFade: false,
     emissiveMap: null,
-    emissiveIntensity: 0.68,
+    emissiveIntensity: 0.44,
     parallax: 0.12,
     segsX: 40,
     segsY: 6,
     depthWrite: false,
   });
+
+  // 同步重映射弧幕 UV 至 u ∈ [0.22, 1.00]、v ∈ [0.34, 1.00]（严格守恒 16:9 正圆明月比例）
+  if (backdrop && backdrop.mesh && backdrop.mesh.geometry && backdrop.mesh.geometry.attributes.uv) {
+    const uvAttr = backdrop.mesh.geometry.attributes.uv;
+    for (let i = 0; i < uvAttr.count; i++) {
+      const rawU = uvAttr.getX(i);
+      const rawV = uvAttr.getY(i);
+      uvAttr.setXY(
+        i,
+        BACKDROP_U_MIN + rawU * BACKDROP_U_SPAN,
+        BACKDROP_V_MIN + rawV * BACKDROP_V_SPAN
+      );
+    }
+    uvAttr.needsUpdate = true;
+  }
+  const maskCanvas = makeSafeCanvas(512, 256);
+  if (maskCanvas && backdrop && backdrop.material) {
+    const mctx = maskCanvas.getContext('2d');
+    if (mctx) {
+      const mw = maskCanvas.width;
+      const mh = maskCanvas.height;
+      mctx.fillStyle = '#ffffff';
+      mctx.fillRect(0, 0, mw, mh);
+
+      const uL0 = BACKDROP_U_MIN * mw;
+      const uL1 = (BACKDROP_U_MIN + 0.08) * mw;
+      const uR0 = (BACKDROP_U_MIN + BACKDROP_U_SPAN - 0.08) * mw;
+      const uR1 = (BACKDROP_U_MIN + BACKDROP_U_SPAN) * mw;
+
+      // 裁切区间外涂黑 + 左右 8% 平滑渐隐融入夜雾穹顶
+      mctx.fillStyle = '#000000';
+      mctx.fillRect(0, 0, uL0, mh);
+      if (uR1 < mw) mctx.fillRect(uR1, 0, mw - uR1, mh);
+
+      const lg = mctx.createLinearGradient(uL0, 0, uL1, 0);
+      lg.addColorStop(0, '#000000');
+      lg.addColorStop(1, 'rgba(0,0,0,0)');
+      mctx.fillStyle = lg;
+      mctx.fillRect(uL0, 0, uL1 - uL0, mh);
+
+      const rg = mctx.createLinearGradient(uR1, 0, uR0, 0);
+      rg.addColorStop(0, '#000000');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      mctx.fillStyle = rg;
+      mctx.fillRect(uR0, 0, uR1 - uR0, mh);
+
+      // 顶部仅最上 2.4%（位于月亮顶缘 v=0.972 之上）柔融夜空，100% 保护完整正圆明月不褪色
+      const topFadeH = mh * 0.024;
+      const tg = mctx.createLinearGradient(0, 0, 0, topFadeH);
+      tg.addColorStop(0, '#000000');
+      tg.addColorStop(1, 'rgba(0,0,0,0)');
+      mctx.fillStyle = tg;
+      mctx.fillRect(0, 0, mw, topFadeH);
+
+      // 底部裁切区外涂黑 + 7% 柔融雾谷（Three.js v=0 对应 Canvas y=mh）
+      const vBotY = (1.0 - BACKDROP_V_MIN) * mh;
+      const vBotFadeTop = (1.0 - (BACKDROP_V_MIN + 0.07)) * mh;
+      mctx.fillStyle = '#000000';
+      mctx.fillRect(0, vBotY, mw, mh - vBotY);
+      const bg = mctx.createLinearGradient(0, vBotY, 0, vBotFadeTop);
+      bg.addColorStop(0, '#000000');
+      bg.addColorStop(1, 'rgba(0,0,0,0)');
+      mctx.fillStyle = bg;
+      mctx.fillRect(0, vBotFadeTop, mw, vBotY - vBotFadeTop);
+
+      const maskTex = new THREE.CanvasTexture(maskCanvas);
+      maskTex.needsUpdate = true;
+      backdrop.material.alphaMap = tracker.tex(maskTex);
+      backdrop.material.transparent = true;
+      backdrop.material.depthWrite = false;
+      backdrop.material.needsUpdate = true;
+    }
+  }
+
   backdropPivot.add(backdrop);
   group.add(backdropPivot);
 
@@ -586,38 +763,38 @@ export function enhanceFar(THREE, ctx, built) {
   if (cloudTexA) {
     cloudBands.push(buildMistCloudBand({
       zPos: -37.6,
-      yPos: 17.4,
+      yPos: 16.4,
       width: 94,
-      height: 10.0,
+      height: 8.6,
       tex: cloudTexA,
       repeatX: 1.55,
       speed: 0.0048,
-      baseOpacity: 0.26,
+      baseOpacity: 0.18,
     }));
   }
   if (cloudTexB) {
     cloudBands.push(buildMistCloudBand({
       zPos: -33.9,
-      yPos: 8.0,
+      yPos: 4.8,
       width: 88,
-      height: 6.4,
+      height: 4.6,
       tex: cloudTexB,
       repeatX: 1.85,
       speed: 0.0076,
-      baseOpacity: 0.22,
+      baseOpacity: 0.16,
     }));
   }
 
   /* ==========================================================================
-   * 4. 3 层深幽冰蓝 / 暮靛林海松梢寒雾同心弧带（克制通透度，保持远景壮阔清晰）
+   * 4. 3 层深幽冰蓝 / 暮靛林海松梢寒雾同心弧带（克制通透度，柔化 z=-32 林地后沿同时保持远山清晰）
    * ========================================================================== */
   const ridgeConfigs = [
     {
       zPos: -35.6,
-      yPos: 2.8,
+      yPos: 2.6,
       width: 90,
-      height: 11.4,
-      baseOpacity: 0.22,
+      height: 10.2,
+      baseOpacity: 0.18,
       parallaxFactor: 0.24,
       dayHex: 0xa4c8e8,
       duskHex: 0x767ba8,
@@ -642,10 +819,10 @@ export function enhanceFar(THREE, ctx, built) {
     },
     {
       zPos: -31.8,
-      yPos: 1.8,
+      yPos: 1.7,
       width: 84,
-      height: 9.0,
-      baseOpacity: 0.20,
+      height: 8.2,
+      baseOpacity: 0.16,
       parallaxFactor: 0.16,
       dayHex: 0x82b0d8,
       duskHex: 0x5c6294,
@@ -672,8 +849,8 @@ export function enhanceFar(THREE, ctx, built) {
       zPos: -28.0,
       yPos: 0.9,
       width: 78,
-      height: 6.6,
-      baseOpacity: 0.18,
+      height: 6.2,
+      baseOpacity: 0.15,
       parallaxFactor: 0.09,
       dayHex: 0x9ac6e4,
       duskHex: 0x676d9a,
@@ -743,13 +920,13 @@ export function enhanceFar(THREE, ctx, built) {
   let smoothCamX = 0;
   let hasInitCam = false;
 
-  // 预分配复用色值（热循环零 GC）
-  const cDayBackdrop = new THREE.Color(0xeaf5ff);
-  const cDuskBackdrop = new THREE.Color(0xc8bcdb);
-  const cNightBackdrop = new THREE.Color(0x6890c6);
-  const cFogDay = new THREE.Color(0xcce2f6);
-  const cFogDusk = new THREE.Color(0x887ba6);
-  const cFogNight = new THREE.Color(0x284776);
+  // 预分配复用色值（热循环零 GC；降饱和雾灰蓝消除电光蓝天空割裂感）
+  const cDayBackdrop = new THREE.Color(0xe2f0fc);
+  const cDuskBackdrop = new THREE.Color(0xbcb2cf);
+  const cNightBackdrop = new THREE.Color(0x7c97b8);
+  const cFogDay = new THREE.Color(0xc4dcf2);
+  const cFogDusk = new THREE.Color(0x7c7298);
+  const cFogNight = new THREE.Color(0x2a4262);
   const cFlash = new THREE.Color(0xdbeafe);
 
   const cCloudDay = new THREE.Color(0xeaf5ff);
@@ -783,34 +960,34 @@ export function enhanceFar(THREE, ctx, built) {
       smoothCamX += (targetCamX - smoothCamX) * (1 - Math.exp(-dt * 5.2));
     }
 
-    // 1. 全景弧幕与寒夜月雾色彩联动（克制雾遮挡，确保远景雪松林海与雪峰清晰露头）
-    backdropPivot.position.x = smoothCamX * 0.26;
+    // 1. 全景弧幕远景视差对齐（pivot 0.60 + mesh 0.12 = 0.72 真实远山视差，全机位稳护正圆明月与雪峰）
+    backdropPivot.position.x = BACKDROP_BASE_X + smoothCamX * 0.60;
     if (typeof backdrop.update === 'function') {
       backdrop.update(elapsed, e, smoothCamX);
     }
     if (backdrop.material) {
       tmpColA.copy(cDayBackdrop);
       if (dusk > 0.01) tmpColA.lerp(cDuskBackdrop, dusk * 0.68);
-      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.78);
+      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.84);
 
       tmpColB.copy(cFogDay);
       if (dusk > 0.01) tmpColB.lerp(cFogDusk, dusk * 0.80);
-      if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.85);
+      if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.88);
 
-      const hazeMix = Math.min(0.30, fog * 0.22 + rain * 0.08);
+      const hazeMix = Math.min(0.36, fog * 0.28 + rain * 0.08);
       tmpColA.lerp(tmpColB, hazeMix);
-      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.45);
+      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.42);
 
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      const dayLit = 0.70 + sun * 0.14;
-      const duskLit = 0.62;
-      const nightLit = 0.56;
+      const dayLit = 0.62 + sun * 0.14;
+      const duskLit = 0.50;
+      const nightLit = 0.42;
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
       emit *= (1.0 - fog * 0.10);
-      backdrop.material.emissiveIntensity = emit + lightning * 0.46;
+      backdrop.material.emissiveIntensity = emit + lightning * 0.42;
     }
 
     // 2. 漂移冰雾流云更新

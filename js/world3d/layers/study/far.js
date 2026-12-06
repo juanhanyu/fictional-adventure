@@ -17,10 +17,10 @@ const BACK_WALL_WIDTH = 36.0;
 const BACK_WALL_MIN_Y = 0.0;
 const BACK_WALL_HEIGHT = 11.4;
 
-// 与 scenes/study.js 中 winL (-5.35) 和 winR (+5.35) 精确对齐
+// 与 scenes/study.js 中单层完整哥特尖拱彩窗 winL (-5.35) 和 winR (+5.35) 1:1 精确对齐
 const STUDY_WINDOWS = [
-  { id: 'winL', x: -5.35, y: 5.05, w: 2.5, h: 6.8, archSpringY: 8.38, archRadius: 1.21, theme: 'starry', az: 0.16 },
-  { id: 'winR', x: 5.35, y: 5.05, w: 2.5, h: 6.8, archSpringY: 8.38, archRadius: 1.21, theme: 'cobalt', az: -0.16 },
+  { id: 'winL', x: -5.35, y: 4.66, w: 2.4, h: 6.2, bottomY: 1.56, archSpringY: 6.9, archApexY: 8.77, theme: 'starry', az: 0.12 },
+  { id: 'winR', x: 5.35, y: 4.66, w: 2.4, h: 6.2, bottomY: 1.56, archSpringY: 6.9, archApexY: 8.77, theme: 'cobalt', az: -0.12 },
 ];
 
 export function enhanceFar(THREE, ctx, built) {
@@ -98,14 +98,13 @@ export function enhanceFar(THREE, ctx, built) {
       }
 
       if (
-        gType === 'PlaneGeometry' &&
-        Math.abs((params.width || 0) - 2.5) < 0.15 &&
-        Math.abs((params.height || 0) - 6.8) < 0.15 &&
+        (gType === 'ShapeGeometry' || gType === 'PlaneGeometry') &&
         obj.material &&
         obj.material.isMeshStandardMaterial &&
         obj.material.emissiveMap &&
-        Math.abs(tmpWorld.z - (-5.22)) < 0.2 &&
-        Math.abs(Math.abs(tmpWorld.x) - 5.35) < 0.35
+        Math.abs(tmpWorld.z - (-5.27)) < 0.25 &&
+        Math.abs(Math.abs(tmpWorld.x) - 5.35) < 0.4 &&
+        Math.abs(tmpWorld.y - 4.66) < 0.8
       ) {
         found.windowPanes.push(obj);
       }
@@ -148,75 +147,45 @@ export function enhanceFar(THREE, ctx, built) {
     wallShape.lineTo(BACK_WALL_MIN_X, BACK_WALL_MIN_Y + BACK_WALL_HEIGHT);
     wallShape.closePath();
 
-    const revealDepth = 0.52;
-    const revealCenterZ = BACK_WALL_Z + 0.08;
-    const revealThick = 0.09;
+    const revealDepth = 0.34;
+    const revealCenterZ = BACK_WALL_Z + 0.12;
+    const revealThick = 0.08;
 
     for (let i = 0; i < STUDY_WINDOWS.length; i++) {
       const ws = STUDY_WINDOWS[i];
-      // 内缩 0.04m 藏于哥特石框后，任意斜角零漏缝
-      const halfW = ws.w * 0.5 - 0.04;
+      // 内缩 0.03m 严密藏于单层哥特石框后，任意斜角零漏缝且绝无水平黑切边
+      const halfW = ws.w * 0.5 - 0.03;
       const x0 = ws.x - halfW;
       const x1 = ws.x + halfW;
-      const y0 = ws.y - ws.h * 0.5 + 0.04;
+      const y0 = ws.bottomY + 0.03;
       const ySpring = ws.archSpringY;
-      const yApex = ySpring + 1.12;
+      const yApex = ws.archApexY - 0.03;
 
       const hole = new THREE.Path();
       hole.moveTo(x0, y0);
       hole.lineTo(x0, ySpring);
-      hole.quadraticCurveTo(x0, ySpring + 0.72, ws.x, yApex);
-      hole.quadraticCurveTo(x1, ySpring + 0.72, x1, ySpring);
+      hole.quadraticCurveTo(x0, ySpring + (yApex - ySpring) * 0.62, ws.x, yApex);
+      hole.quadraticCurveTo(x1, ySpring + (yApex - ySpring) * 0.62, x1, ySpring);
       hole.lineTo(x1, y0);
       hole.closePath();
       wallShape.holes.push(hole);
 
-      // 厚重石砌深窗洞侧壁与顶底衬板（消除单面薄纸感）
+      // 仅保留干净的石砌深窗洞侧壁与窗台底衬（彻底删除与彩窗贴图打架的旧圆筒内衬、外石棂与三道水平横档！）
       const straightH = ySpring - y0;
-      const sideGeo = tracker.geo(new THREE.BoxGeometry(revealThick, straightH + 0.14, revealDepth));
-      const sillGeo = tracker.geo(new THREE.BoxGeometry(halfW * 2 + 0.22, revealThick, revealDepth + 0.08));
+      const sideGeo = tracker.geo(new THREE.BoxGeometry(revealThick, straightH + 0.08, revealDepth));
+      const sillGeo = tracker.geo(new THREE.BoxGeometry(halfW * 2 + 0.18, revealThick, revealDepth + 0.04));
 
       const leftRev = new THREE.Mesh(sideGeo, revealStoneMat);
-      leftRev.position.set(x0 - revealThick * 0.42, (y0 + ySpring) * 0.5, revealCenterZ);
+      leftRev.position.set(x0 - revealThick * 0.45, (y0 + ySpring) * 0.5, revealCenterZ);
       const rightRev = new THREE.Mesh(sideGeo, revealStoneMat);
-      rightRev.position.set(x1 + revealThick * 0.42, (y0 + ySpring) * 0.5, revealCenterZ);
+      rightRev.position.set(x1 + revealThick * 0.45, (y0 + ySpring) * 0.5, revealCenterZ);
       const botRev = new THREE.Mesh(sillGeo, revealStoneMat);
-      botRev.position.set(ws.x, y0 - revealThick * 0.4, revealCenterZ + 0.02);
+      botRev.position.set(ws.x, y0 - revealThick * 0.45, revealCenterZ + 0.02);
 
-      // 深窗洞顶部圆拱内衬筒壁
-      const archSoffitGeo = tracker.geo(
-        new THREE.CylinderGeometry(halfW, halfW, revealDepth, 18, 1, true, -Math.PI * 0.5, Math.PI)
-      );
-      archSoffitGeo.rotateX(-Math.PI * 0.5);
-      const archSoffit = new THREE.Mesh(archSoffitGeo, revealStoneMat);
-      archSoffit.position.set(ws.x, ySpring, revealCenterZ);
-
-      // 窗洞外侧第二层石棂与细金横档（前后双层窗格立体视差）
-      const outerMullion = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(0.06, straightH + 1.02, 0.08)),
-        revealStoneMat
-      );
-      outerMullion.position.set(ws.x, (y0 + yApex) * 0.5 - 0.04, BACK_WALL_Z - 0.16);
-
-      const transomYs = [y0 + straightH * 0.34, y0 + straightH * 0.68, ySpring - 0.02];
-      for (let t = 0; t < transomYs.length; t++) {
-        const bar = new THREE.Mesh(
-          tracker.geo(new THREE.BoxGeometry(halfW * 2.02, 0.055, 0.075)),
-          t === 2 ? revealOakTrimMat : revealStoneMat
-        );
-        bar.position.set(ws.x, transomYs[t], BACK_WALL_Z - 0.15);
-        const gilt = new THREE.Mesh(
-          tracker.geo(new THREE.BoxGeometry(halfW * 2.04, 0.022, 0.082)),
-          revealGoldMat
-        );
-        gilt.position.set(ws.x, transomYs[t] + 0.025, BACK_WALL_Z - 0.13);
-        group.add(bar, gilt);
-      }
-
-      group.add(leftRev, rightRev, botRev, archSoffit, outerMullion);
+      group.add(leftRev, rightRev, botRev);
     }
 
-    const piercedGeo = tracker.geo(new THREE.ShapeGeometry(wallShape, 18));
+    const piercedGeo = tracker.geo(new THREE.ShapeGeometry(wallShape, 22));
     remapWallUv(piercedGeo, BACK_WALL_MIN_X, BACK_WALL_WIDTH, BACK_WALL_MIN_Y, BACK_WALL_HEIGHT);
     // 复用原壁纸材质（绝不交给 tracker.mat 销毁）
     const piercedWall = new THREE.Mesh(piercedGeo, found.backWall.material);
@@ -225,7 +194,7 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(piercedWall);
   }
 
-  // 1b. 将双哥特彩窗玻璃改为半透彩绘琉璃，留存星空/钴蓝花窗韵味同时清晰透视北境雪林与星穹远景
+  // 1b. 单层哥特彩窗采用浓郁宝石琉璃半透度（0.82），保留完整饱和彩绘画面同时柔和透出窗外雪夜天光，绝不双层重影打架！
   const translucentPanes = [];
   for (let i = 0; i < found.windowPanes.length; i++) {
     const mat = found.windowPanes[i].material;
@@ -235,8 +204,8 @@ export function enhanceFar(THREE, ctx, built) {
       depthWrite: mat.depthWrite,
     };
     mat.transparent = true;
-    mat.opacity = 0.26;
-    mat.depthWrite = false;
+    mat.opacity = 0.82;
+    mat.depthWrite = true;
     mat.needsUpdate = true;
     translucentPanes.push(mat);
     restorers.push(() => {
@@ -457,26 +426,27 @@ export function enhanceFar(THREE, ctx, built) {
   const moteDensity = isSoftware ? 0.65 : 1.0;
   const moteHandles = [];
 
-  // 4a. 沿双哥特花窗斜射入室的丁达尔金尘书香粒子
+  // 4a. 沿双哥特花窗斜射入室的柔和丁达尔金尘书香粒子（克制不透明度防窗面白爆）
   for (let i = 0; i < STUDY_WINDOWS.length; i++) {
     const ws = STUDY_WINDOWS[i];
     const beamMotes = H.createSunbeamDustMotes(tracker, {
-      count: Math.round(62 * moteDensity),
-      width: ws.w * 1.18,
-      height: 6.4,
-      depth: 3.1,
+      count: Math.round(44 * moteDensity),
+      width: ws.w * 0.92,
+      height: 5.4,
+      depth: 2.1,
       colors: ws.theme === 'starry'
         ? [0xffe7a8, 0xfff5db, 0x93c5fd, 0xbae6fd]
         : [0xffe49e, 0xbae6fd, 0xe0f2fe, 0xfff7df],
-      size: 22,
-      opacity: 0.68,
-      speed: 0.25,
+      size: 16,
+      opacity: 0.34,
+      speed: 0.22,
       seed: 411 + i * 37,
     });
-    beamMotes.group.position.set(ws.x + Math.sin(ws.az) * 1.65, 3.65, -2.55);
-    beamMotes.group.rotation.set(0.46, 0, ws.az);
+    // 严格沿后墙彩窗（z≈-5.0, y≈7.2）斜向下射向中景地面（z≈-1.2, y≈0.2），彻底避让双水晶吊灯
+    beamMotes.group.position.set(ws.x + Math.sin(ws.az) * 0.55, 3.25, -3.15);
+    beamMotes.group.rotation.set(-0.42, 0, ws.az);
     group.add(beamMotes.group);
-    moteHandles.push({ handle: beamMotes, baseOpacity: 0.68, kind: 'interior' });
+    moteHandles.push({ handle: beamMotes, baseOpacity: 0.34, kind: 'interior' });
   }
 
   // 4b. 右侧星月露台高窗门斜入室内的银蓝星尘光雾
@@ -545,25 +515,7 @@ export function enhanceFar(THREE, ctx, built) {
   const snowPoints = new THREE.Points(snowGeo, snowMat);
   exteriorGroup.add(snowPoints);
 
-  // 4e. 窗洞内口折射冷蓝/暮金柔辉精灵，强化室内暖炉与窗外雪夜的冷暖层次
-  const windowGlows = [];
-  const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
-  for (let i = 0; i < STUDY_WINDOWS.length; i++) {
-    const ws = STUDY_WINDOWS[i];
-    const spMat = tracker.mat(new THREE.SpriteMaterial({
-      map: glowTex,
-      color: ws.theme === 'starry' ? 0xbae6fd : 0x93c5fd,
-      transparent: true,
-      opacity: 0.26,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }));
-    const sp = new THREE.Sprite(spMat);
-    sp.position.set(ws.x, ws.y + 0.2, -5.36);
-    sp.scale.set(ws.w * 2.1, ws.h * 1.22, 1);
-    group.add(sp);
-    windowGlows.push({ mat: spMat, phase: i * 1.9 });
-  }
+  // 已移除旧版窗洞加法大白光斑精灵（windowGlows），防止与体积光叠加导致彩窗烧白
 
   // ===========================================================================
   // 5. 零 GC 预分配颜色 scratch 与实时帧更新
@@ -672,17 +624,6 @@ export function enhanceFar(THREE, ctx, built) {
       arr[i3 + 2] = z;
     }
     posAttr.needsUpdate = true;
-
-    // 5f. 窗洞折射光晕随昼夜与闪电柔和律动
-    tmpCol.copy(colWinDawn);
-    if (dusk > 0.01) tmpCol.lerp(colWinDusk, dusk * 0.68);
-    if (night > 0.01) tmpCol.lerp(colWinNight, night * 0.82);
-    const glowBase = 0.22 + sun * 0.12 + dusk * 0.14 + night * 0.12 + lightning * 0.36;
-    for (let i = 0; i < windowGlows.length; i++) {
-      const wg = windowGlows[i];
-      wg.mat.color.copy(tmpCol);
-      wg.mat.opacity = Math.min(0.72, glowBase * (0.9 + 0.1 * Math.sin(elapsed * 1.9 + wg.phase)));
-    }
   }
 
   function dispose() {

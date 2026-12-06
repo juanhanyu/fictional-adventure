@@ -109,10 +109,10 @@ export function enhanceFar(THREE, ctx, built) {
         return;
       }
 
-      // 1d. 探测两扇窗内玻璃薄膜（微调通透度让全景画幅清晰剔透，dispose 复原）
+      // 1d. 探测两扇窗内玻璃薄膜（微调通透度让 ownroom_far.webp 全景画幅清晰剔透，dispose 复原）
       if (
         gType === 'PlaneGeometry' &&
-        Math.abs(tmpWorld.z - (BACK_WALL_Z - 0.08)) < 0.12 &&
+        Math.abs(tmpWorld.z - (BACK_WALL_Z - 0.22)) < 0.25 &&
         obj.material &&
         obj.material.isMeshPhysicalMaterial &&
         Math.abs((params.height || 0) - 4.35) < 0.55
@@ -123,12 +123,10 @@ export function enhanceFar(THREE, ctx, built) {
 
       // 1e. 轻采样右侧飘窗丝绒窗帘父节点，用于室内光尘随窗帘开合柔和响应
       if (
-        gType === 'CylinderGeometry' &&
-        Math.abs(tmpWorld.z - (BACK_WALL_Z + 0.34)) < 0.18 &&
-        tmpWorld.x > 6.5 &&
-        tmpWorld.x < 11.2 &&
         obj.parent &&
         obj.parent.isGroup &&
+        typeof obj.parent.name === 'string' &&
+        obj.parent.name.indexOf('bay_curtain_panel_') === 0 &&
         found.curtainPanels.indexOf(obj.parent) === -1
       ) {
         found.curtainPanels.push(obj.parent);
@@ -144,7 +142,7 @@ export function enhanceFar(THREE, ctx, built) {
     const mat = found.windowPanes[i].material;
     const prevOpacity = mat.opacity;
     const prevDepthWrite = mat.depthWrite;
-    mat.opacity = 0.12;
+    mat.opacity = 0.06;
     mat.depthWrite = false;
     mat.needsUpdate = true;
     restorers.push(() => {
@@ -259,11 +257,11 @@ export function enhanceFar(THREE, ctx, built) {
     width: 46,
     height: 12.4,
     curveRadius: 82,
-    fog: true,
+    fog: false,
     opacity: 1.0,
-    tint: 0xf4f8ff,
+    tint: 0xf8fbff,
     edgeFade: false,
-    emissiveIntensity: 0.48,
+    emissiveIntensity: 0.62,
     parallax: 0.075,
     segsX: 40,
     segsY: 4,
@@ -384,10 +382,10 @@ export function enhanceFar(THREE, ctx, built) {
   const swayingFoliage = [];
 
   const vineSpecs = [
-    { x: -5.05, y: 5.75, z: -6.58, w: 0.95, h: 2.35, style: 'wisteria', color: 0xe6f2ff, seed: 21 },
-    { x: -2.55, y: 5.78, z: -6.58, w: 0.92, h: 2.15, style: 'ivy', color: 0xd9eef8, seed: 27 },
-    { x: 7.22, y: 5.88, z: -6.58, w: 1.02, h: 2.45, style: 'wisteria', color: 0xe8f3ff, seed: 33 },
-    { x: 10.38, y: 5.88, z: -6.58, w: 1.02, h: 2.35, style: 'ivy', color: 0xd9eef8, seed: 39 },
+    { x: -5.22, y: 5.75, z: -6.58, w: 0.86, h: 2.25, style: 'wisteria', color: 0xe6f2ff, seed: 21 },
+    { x: -2.38, y: 5.78, z: -6.58, w: 0.84, h: 2.05, style: 'ivy', color: 0xd9eef8, seed: 27 },
+    { x: 7.04, y: 5.88, z: -6.58, w: 0.92, h: 2.35, style: 'wisteria', color: 0xe8f3ff, seed: 33 },
+    { x: 10.56, y: 5.88, z: -6.58, w: 0.92, h: 2.25, style: 'ivy', color: 0xd9eef8, seed: 39 },
   ];
   for (let i = 0; i < vineSpecs.length; i++) {
     const vs = vineSpecs[i];
@@ -408,24 +406,25 @@ export function enhanceFar(THREE, ctx, built) {
     swayingFoliage.push(vine);
   }
 
-  // 阳台扶手侧翼冰玫瑰花簇（雪白/淡冰蓝调，严禁突兀亮玫红）
+  // 阳台扶手侧翼冰玫瑰花簇（柔润多层旋瓣花朵，雪白/淡冰蓝调）
   const frostRoseMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfcfdff,
     emissive: new THREE.Color(0xbae6fd),
-    emissiveIntensity: 0.16,
-    roughness: 0.48,
+    emissiveIntensity: 0.14,
+    roughness: 0.46,
+    side: THREE.DoubleSide,
   }));
-  const frostBudGeo = tracker.geo(new THREE.DodecahedronGeometry(0.085, 0));
+  const frostBudPetalGeo = tracker.geo(new THREE.SphereGeometry(0.052, 10, 8, 0, Math.PI * 1.4, 0.25, Math.PI * 0.65));
 
-  const planterXs = [-4.95, -2.65, 7.35, 10.25];
+  const planterXs = [-5.08, -2.52, 7.22, 10.38];
   for (let i = 0; i < planterXs.length; i++) {
     const px = planterXs[i];
     const bloom = H.createLayeredFoliageCluster(tracker, {
       variant: 'flowerbed',
       style: 'frostBloom',
-      width: 0.85,
-      height: 0.62,
-      depth: 0.65,
+      width: 0.82,
+      height: 0.58,
+      depth: 0.62,
       layers: 5,
       color: 0xeef7ff,
       swayAmp: 0.024,
@@ -437,9 +436,14 @@ export function enhanceFar(THREE, ctx, built) {
     swayingFoliage.push(bloom);
 
     for (let r = -1; r <= 1; r++) {
-      const bud = new THREE.Mesh(frostBudGeo, frostRoseMat);
-      bud.position.set(px + r * 0.18, balconyY + 1.08 + (r === 0 ? 0.08 : 0), balconyRailZ + 0.06);
-      balconyGroup.add(bud);
+      const roseG = new THREE.Group();
+      roseG.position.set(px + r * 0.18, balconyY + 1.08 + (r === 0 ? 0.07 : 0), balconyRailZ + 0.06);
+      for (let p = 0; p < 5; p++) {
+        const pt = new THREE.Mesh(frostBudPetalGeo, frostRoseMat);
+        pt.rotation.set(0.32, (p / 5) * Math.PI * 2, 0.2);
+        roseG.add(pt);
+      }
+      balconyGroup.add(roseG);
     }
   }
 
@@ -479,7 +483,7 @@ export function enhanceFar(THREE, ctx, built) {
     uniforms: {
       uTime: { value: 0 },
       uMistColor: { value: new THREE.Color(0xc2e2ff) },
-      uMistOpacity: { value: 0.14 },
+      uMistOpacity: { value: 0.05 },
       uLightning: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
@@ -532,51 +536,51 @@ export function enhanceFar(THREE, ctx, built) {
   const moteHandles = [];
   const densityScale = isSoftware ? 0.65 : 1.0;
 
-  // 6a. 沿左右两扇观景窗斜射入室的冰蓝/晨金体积光尘束
+  // 6a. 沿左右两扇观景窗斜射入室的细腻微尘光点（体量缩小 65%，轻柔微晕绝不喧宾夺主）
   for (let i = 0; i < SCENIC_WINDOWS.length; i++) {
     const win = SCENIC_WINDOWS[i];
     const midY = win.baseY + win.height * 0.5;
     const beamMotes = H.createSunbeamDustMotes(tracker, {
-      count: Math.round((i === 1 ? 64 : 50) * densityScale),
-      width: win.width * 1.08,
-      height: 4.8,
-      depth: 3.1,
+      count: Math.round((i === 1 ? 40 : 32) * densityScale),
+      width: win.width * 0.96,
+      height: 4.4,
+      depth: 2.4,
       colors: i === 0
         ? [0xbae6fd, 0xe0f2fe, 0xfff3cf, 0x7dd3fc]
         : [0xffe9b0, 0xfff8e6, 0xbae6fd, 0x93c5fd],
-      size: i === 1 ? 22 : 20,
-      opacity: 0.66,
-      speed: 0.25,
+      size: i === 1 ? 8 : 7,
+      opacity: 0.34,
+      speed: 0.22,
       seed: 401 + i * 43,
     });
     beamMotes.group.position.set(
-      win.x + Math.sin(win.shaftAngleZ) * 1.45,
+      win.x + Math.sin(win.shaftAngleZ) * 1.25,
       midY - 0.85,
-      BACK_WALL_Z + 2.45
+      BACK_WALL_Z + 2.05
     );
     beamMotes.group.rotation.set(0.46, 0, win.shaftAngleZ);
     group.add(beamMotes.group);
-    moteHandles.push({ handle: beamMotes, baseOpacity: 0.66, kind: 'interior' });
+    moteHandles.push({ handle: beamMotes, baseOpacity: 0.34, kind: 'interior' });
   }
 
-  // 6b. 窗外远景柔和星芒光尘层（z = -8.4，严格在窗外）
+  // 6b. 窗外远景柔和微星光尘层（z = -8.4，严格在窗外）
   const extStarMotes = H.createSunbeamDustMotes(tracker, {
-    count: Math.round(92 * densityScale),
+    count: Math.round(62 * densityScale),
     width: 24,
     height: 7.4,
     depth: 2.6,
     colors: [0xe0f2fe, 0x7dd3fc, 0xfff6d6, 0xc7d2fe],
-    size: 24,
-    opacity: 0.64,
-    speed: 0.18,
+    size: 10,
+    opacity: 0.36,
+    speed: 0.16,
     seed: 719,
   });
   extStarMotes.group.position.set(2.5, 4.15, -8.45);
   group.add(extStarMotes.group);
-  moteHandles.push({ handle: extStarMotes, baseOpacity: 0.64, kind: 'exterior' });
+  moteHandles.push({ handle: extStarMotes, baseOpacity: 0.36, kind: 'exterior' });
 
-  // 6c. 窗外柔和飘雪与冰晶星芒微粒（z ∈ [-6.55, -9.2]，覆盖双窗外侧纵深）
-  const snowCount = Math.round(145 * densityScale);
+  // 6c. 窗外柔和细雪微粒（z ∈ [-6.55, -9.2]，覆盖双窗外侧纵深）
+  const snowCount = Math.round(115 * densityScale);
   const snowPos = new Float32Array(snowCount * 3);
   const snowVel = new Float32Array(snowCount * 3);
   const snowPhase = new Float32Array(snowCount);
@@ -600,16 +604,16 @@ export function enhanceFar(THREE, ctx, built) {
   const snowMat = tracker.mat(new THREE.PointsMaterial({
     map: worldTex.glowDisc(),
     color: 0xeaf5ff,
-    size: 0.28,
+    size: 0.13,
     transparent: true,
-    opacity: 0.64,
+    opacity: 0.48,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
   const extSnowPoints = new THREE.Points(snowGeo, snowMat);
   group.add(extSnowPoints);
 
-  // 6d. 两扇观景窗洞折射柔晕精灵 + 高穹散射余光
+  // 6d. 两扇观景窗洞克制柔光晕（严格低不透明度，绝不融化哥特四叶草窗肋！）
   const windowGlows = [];
   for (let i = 0; i < SCENIC_WINDOWS.length; i++) {
     const win = SCENIC_WINDOWS[i];
@@ -617,13 +621,13 @@ export function enhanceFar(THREE, ctx, built) {
       map: worldTex.glowDisc(),
       color: i === 0 ? 0xbae6fd : 0xffe4b8,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.07,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const sp = new THREE.Sprite(spMat);
     sp.position.set(win.x, win.baseY + win.height * 0.52, BACK_WALL_Z - 0.14);
-    sp.scale.set(win.width * 1.95, win.height * 1.32, 1);
+    sp.scale.set(win.width * 1.55, win.height * 1.15, 1);
     group.add(sp);
     windowGlows.push({ mat: spMat, phase: i * 1.9, isBay: i === 1 });
   }
@@ -670,17 +674,17 @@ export function enhanceFar(THREE, ctx, built) {
     backdrop.update(elapsed, e, camX);
     if (backdrop.material) {
       backdrop.material.emissiveIntensity =
-        0.44 + sun * 0.26 + dusk * 0.18 + night * 0.15 + lightning * 0.55;
+        0.58 + sun * 0.22 + dusk * 0.20 + night * 0.14 + lightning * 0.45;
     }
 
-    // 7b. 窗外冷雾薄层 Shader
+    // 7b. 窗外清透冷雾薄层 Shader（保持低不透明度以清晰呈现 ownroom_far.webp 远景庭院）
     tmpCol.copy(colMistDawn);
-    if (dusk > 0.01) tmpCol.lerp(colMistDusk, dusk * 0.65);
-    if (night > 0.01) tmpCol.lerp(colMistNight, night * 0.82);
+    if (dusk > 0.01) tmpCol.lerp(colMistDusk, dusk * 0.55);
+    if (night > 0.01) tmpCol.lerp(colMistNight, night * 0.78);
     extMistMat.uniforms.uTime.value = elapsed;
     extMistMat.uniforms.uMistColor.value.copy(tmpCol);
     extMistMat.uniforms.uMistOpacity.value =
-      0.11 + (e.fogDensity || 0) * 0.24 + dusk * 0.07 + night * 0.08;
+      0.04 + (e.fogDensity || 0) * 0.12 + dusk * 0.03 + night * 0.04;
     extMistMat.uniforms.uLightning.value = lightning;
 
     // 7c. 阳台外侧庭院小灯呼吸
@@ -695,16 +699,16 @@ export function enhanceFar(THREE, ctx, built) {
       swayingFoliage[i].update(elapsed + i * 0.45, e);
     }
 
-    // 7e. 室内外体积光尘群（室内光尘随窗帘开合丝滑明暗）
+    // 7e. 室内外柔和微光尘群（室内光尘随窗帘开合丝滑明暗）
     for (let i = 0; i < moteHandles.length; i++) {
       const item = moteHandles[i];
       item.handle.update(safeDt, elapsed, e);
       if (item.handle.material && item.handle.material.uniforms && item.handle.material.uniforms.uOpacity) {
         const uOp = item.handle.material.uniforms.uOpacity;
         if (item.kind === 'exterior') {
-          uOp.value = Math.min(0.92, item.baseOpacity * (0.68 + night * 0.48 + dusk * 0.25 + sun * 0.16));
+          uOp.value = Math.min(0.55, item.baseOpacity * (0.68 + night * 0.36 + dusk * 0.20 + sun * 0.14));
         } else {
-          uOp.value = Math.min(0.92, uOp.value * (0.28 + openFrac * 0.72));
+          uOp.value = Math.min(0.45, item.baseOpacity * (0.28 + openFrac * 0.72));
         }
       }
     }
@@ -714,7 +718,7 @@ export function enhanceFar(THREE, ctx, built) {
     if (dusk > 0.01) tmpCol.lerp(colSnowDusk, dusk * 0.46);
     if (night > 0.01) tmpCol.lerp(colSnowNight, night * 0.55);
     snowMat.color.copy(tmpCol);
-    snowMat.opacity = Math.min(0.88, 0.52 + night * 0.22 + dusk * 0.14 + lightning * 0.22);
+    snowMat.opacity = Math.min(0.62, 0.38 + night * 0.14 + dusk * 0.10 + lightning * 0.18);
 
     const posAttr = snowGeo.attributes.position;
     const arr = posAttr.array;
@@ -738,16 +742,16 @@ export function enhanceFar(THREE, ctx, built) {
     }
     posAttr.needsUpdate = true;
 
-    // 7g. 窗框折射柔晕呼吸
+    // 7g. 窗框折射柔晕克制呼吸（不融化四叶草窗肋）
     tmpCol.copy(colGlowDawn);
     if (dusk > 0.01) tmpCol.lerp(colGlowDusk, dusk * 0.74);
     if (night > 0.01) tmpCol.lerp(colGlowNight, night * 0.78);
-    const glowBase = (0.2 + sun * 0.14 + dusk * 0.16 + night * 0.11 + lightning * 0.36) * (0.3 + openFrac * 0.7);
+    const glowBase = (0.06 + sun * 0.04 + dusk * 0.04 + night * 0.03 + lightning * 0.12) * (0.3 + openFrac * 0.7);
     for (let i = 0; i < windowGlows.length; i++) {
       const wg = windowGlows[i];
       const pulse = 0.91 + 0.09 * Math.sin(elapsed * 2.0 + wg.phase);
       wg.mat.color.copy(tmpCol);
-      wg.mat.opacity = Math.min(0.72, glowBase * pulse);
+      wg.mat.opacity = Math.min(0.12, glowBase * pulse);
     }
   }
 

@@ -115,29 +115,59 @@ function createSoftStarHaloTexture(THREE, tracker) {
 }
 
 /**
- * 可逆隐藏 dorm.js 窗外低模占位景（z <= -9.5 的天空板、雪地板、方块钟塔与教学楼剪影、低模外景松树），
- * 完整保留窗外 3D 实时斜飘雪花（InstancedMesh），确保手绘全景 dorm_far.webp 透过高窗清晰无阻呈现。
+ * 可逆隐藏 dorm.js 窗外低模占位景（天空板、雪地板、方块钟塔与教学楼剪影、含 InstancedMesh 树冠的占位松林），
+ * 严格保留窗外 3D 实时斜飘雪花（dorm_outdoor_snow_inst / keepVisibleInFarLayer），
+ * 确保手绘全景 dorm_far.webp 哥特雪殿 100% 通透无阻呈现。
  */
 function hideBaseOutdoorPlaceholders(THREE, built) {
   const hidden = [];
+  const hiddenSet = new Set();
   if (!built || !built.group || typeof built.group.traverse !== 'function') {
     return hidden;
   }
   built.group.updateMatrixWorld(true);
   const worldPos = new THREE.Vector3();
 
-  built.group.traverse((obj) => {
-    if (!obj || obj === built.group) return;
-    // 跳过 InstancedMesh（保留 dorm.js 窗外 92 枚 3D 飘雪粒子）
-    if (obj.isInstancedMesh) return;
-    if (!obj.isMesh && !obj.isSprite) return;
+  function isSnowParticles(obj) {
+    return !!(obj && (obj.name === 'dorm_outdoor_snow_inst' || (obj.userData && obj.userData.keepVisibleInFarLayer)));
+  }
 
-    obj.getWorldPosition(worldPos);
-    // 严格仅针对后墙外低模外景占位网格（房间后墙在 z=-3.7，窗玻璃在 z=-4.28，所有室内家具均在 z > -4.3）
-    if (worldPos.z > -9.5) return;
+  function hasHiddenAncestor(obj) {
+    let p = obj ? obj.parent : null;
+    while (p && p !== built.group) {
+      if (hiddenSet.has(p)) return true;
+      p = p.parent;
+    }
+    return false;
+  }
 
+  function hideOne(obj) {
+    if (!obj || hiddenSet.has(obj) || hasHiddenAncestor(obj)) return;
+    hiddenSet.add(obj);
     hidden.push({ obj, prevVisible: obj.visible });
     obj.visible = false;
+  }
+
+  // 第一遍：优先按 dorm.js 显式打标的窗外占位整组隐藏（含松林 InstancedMesh 树冠！）
+  built.group.traverse((obj) => {
+    if (!obj || obj === built.group) return;
+    if (isSnowParticles(obj)) return;
+    if (obj.userData && obj.userData.isOutdoorPlaceholder) {
+      hideOne(obj);
+    }
+  });
+
+  // 第二遍：兜底清理任何遗留于后墙远外侧 (z <= -9.5) 的占位网格/树冠 InstancedMesh，仅保留飘雪粒子
+  built.group.traverse((obj) => {
+    if (!obj || obj === built.group) return;
+    if (isSnowParticles(obj)) return;
+    if (hiddenSet.has(obj) || hasHiddenAncestor(obj)) return;
+    if (!obj.isMesh && !obj.isSprite && !obj.isInstancedMesh) return;
+
+    obj.getWorldPosition(worldPos);
+    if (worldPos.z > -9.5) return;
+
+    hideOne(obj);
   });
 
   return hidden;
@@ -173,15 +203,25 @@ export function enhanceFar(THREE, ctx, built) {
     fog: false,
     edgeFade: false,
     opacity: 1.0,
-    tint: 0xf4f8ff,
-    emissiveIntensity: 0.56,
+    tint: 0x84a0d4,
+    emissiveIntensity: 0.0,
     parallax: 0.13,
     segsX: 36,
     segsY: 6,
     depthWrite: true,
   });
+  // 使用 MeshBasicMaterial 彻底隔绝室内点光源与方向光二次打亮过曝，精准保持星月冬夜深邃明暗！
+  const backdropBasicMat = tracker.mat(new THREE.MeshBasicMaterial({
+    map: backdrop.texture || (backdrop.material && backdrop.material.map) || null,
+    color: new THREE.Color(0x84a0d4),
+    fog: false,
+    transparent: false,
+    depthWrite: true,
+    side: THREE.FrontSide,
+  }));
   backdrop.position.set(3.6, 3.35, -15.6);
   if (backdrop.mesh) {
+    backdrop.mesh.material = backdropBasicMat;
     backdrop.mesh.renderOrder = -12;
   }
   group.add(backdrop);
@@ -235,49 +275,49 @@ export function enhanceFar(THREE, ctx, built) {
   if (glowTex) {
     moonHaloMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
-      color: 0xdbeafe,
+      color: 0xc7defc,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.20,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
     }));
     moonHalo = new THREE.Sprite(moonHaloMat);
     moonHalo.position.set(11.6, 8.05, -13.85);
-    moonHalo.scale.set(4.8, 4.8, 1);
+    moonHalo.scale.set(3.8, 3.8, 1);
     moonHalo.renderOrder = -7;
     group.add(moonHalo);
 
     skySheenMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
-      color: 0x93c5fd,
+      color: 0x3b60a8,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.03,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
     }));
     skySheen = new THREE.Sprite(skySheenMat);
     skySheen.position.set(3.8, 5.4, -14.2);
-    skySheen.scale.set(16.0, 7.6, 1);
+    skySheen.scale.set(15.0, 6.8, 1);
     skySheen.renderOrder = -8;
     group.add(skySheen);
   }
 
-  // 4. 窗外学院雪谷缓流霜雾飘带（营造中远景层次感与空气透视）
+  // 4. 窗外学院雪谷轻薄霜雾飘带（大幅压低不透明度，保持夜雪殿堂通透深邃）
   const mistTex = createFrostMistRibbonTexture(THREE, tracker);
   const mistBands = [];
   if (mistTex) {
     const mistSpecs = [
-      { x: 1.8, y: 0.45, z: -12.4, w: 12.6, h: 3.1, baseOp: 0.16, speed: 0.28, phase: 0.5 },
-      { x: 5.2, y: 1.05, z: -13.1, w: 14.2, h: 3.4, baseOp: 0.14, speed: -0.22, phase: 2.3 },
-      { x: 3.1, y: 2.25, z: -13.5, w: 11.4, h: 2.6, baseOp: 0.09, speed: 0.18, phase: 4.1 },
+      { x: 1.8, y: 0.45, z: -12.4, w: 12.6, h: 2.9, baseOp: 0.048, speed: 0.28, phase: 0.5 },
+      { x: 5.2, y: 1.05, z: -13.1, w: 14.2, h: 3.1, baseOp: 0.038, speed: -0.22, phase: 2.3 },
+      { x: 3.1, y: 2.25, z: -13.5, w: 11.4, h: 2.4, baseOp: 0.024, speed: 0.18, phase: 4.1 },
     ];
     for (let i = 0; i < mistSpecs.length; i++) {
       const sp = mistSpecs[i];
       const mat = tracker.mat(new THREE.MeshBasicMaterial({
         map: mistTex,
-        color: 0xdbeafe,
+        color: 0x5c7db5,
         transparent: true,
         opacity: sp.baseOp,
         depthWrite: false,
@@ -291,17 +331,17 @@ export function enhanceFar(THREE, ctx, built) {
     }
   }
 
-  // 5. R1 & R7：窗外双纵深缓飘细雪与星尘微粒（H.createSunbeamDustMotes）
+  // 5. R1 & R7：窗外双纵深细腻轻飘冬雪与微星光点（大幅缩小至纤细微光，告别粗大颗粒）
   //    严守位于窗玻璃 (z = -4.28) 外侧 z ∈ [-5.2, -12.2]，永不穿模入室
   const outerSnowMotesNear = H.createSunbeamDustMotes(tracker, {
-    count: isSoftware ? 44 : 92,
+    count: isSoftware ? 38 : 76,
     width: 7.4,
     height: 5.8,
     depth: 3.4,
-    colors: [0xf8fbff, 0xe0f2fe, 0xbae6fd, 0xfef3c7],
-    size: 20,
-    opacity: 0.78,
-    speed: -0.26, // 轻微缓缓沉降的冬雪质感
+    colors: [0xeaf4ff, 0xcce8ff, 0x9ecbf8, 0xfef3c7],
+    size: 7.0,
+    opacity: 0.54,
+    speed: -0.24,
     seed: 3121,
   });
   outerSnowMotesNear.position.set(2.6, 3.35, -7.2);
@@ -311,14 +351,14 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(outerSnowMotesNear);
 
   const outerStarDustFar = H.createSunbeamDustMotes(tracker, {
-    count: isSoftware ? 32 : 68,
+    count: isSoftware ? 26 : 52,
     width: 11.8,
     height: 6.6,
     depth: 3.2,
-    colors: [0xe0f2fe, 0x93c5fd, 0xfde68a, 0xffffff],
-    size: 24,
-    opacity: 0.62,
-    speed: 0.14, // 远景雪雾中轻微升腾的星霜浮尘
+    colors: [0xcce6ff, 0x7fb4f4, 0xfde68a, 0xeef6ff],
+    size: 7.5,
+    opacity: 0.38,
+    speed: 0.12,
     seed: 3127,
   });
   outerStarDustFar.position.set(3.2, 3.65, -11.0);
@@ -328,27 +368,22 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(outerStarDustFar);
 
   // ==========================================================================
-  // 零每帧 GC：预分配昼夜四档（晨雪/晴午/暮霞/月夜星霜）调色缓冲
+  // 零每帧 GC：预分配昼夜四档（晨雪/晴午/暮霞/星月冬夜）调色缓冲
   // ==========================================================================
-  const cDawnTint = new THREE.Color(0xeaf3ff);
-  const cNoonTint = new THREE.Color(0xffffff);
-  const cDuskTint = new THREE.Color(0xffd7ba);
-  const cNightTint = new THREE.Color(0xcbdcff);
+  const cDawnTint = new THREE.Color(0xd2e4fb);
+  const cNoonTint = new THREE.Color(0xf2f7ff);
+  const cDuskTint = new THREE.Color(0xe6b896);
+  const cNightTint = new THREE.Color(0x829ed4);
+  const cFlashTint = new THREE.Color(0xdcebff);
 
-  const cDawnEmissive = new THREE.Color(0xd8e8ff);
-  const cNoonEmissive = new THREE.Color(0xf4f9ff);
-  const cDuskEmissive = new THREE.Color(0xffc99e);
-  const cNightEmissive = new THREE.Color(0x9cb8f0);
-
-  const cMistDay = new THREE.Color(0xe6f2ff);
-  const cMistDusk = new THREE.Color(0xf8cfb4);
-  const cMistNight = new THREE.Color(0x6e90cc);
-  const cSheenDawn = new THREE.Color(0xbae6fd);
-  const cSheenDusk = new THREE.Color(0xffc796);
-  const cSheenNight = new THREE.Color(0x60a5fa);
+  const cMistDay = new THREE.Color(0xc8def5);
+  const cMistDusk = new THREE.Color(0xdca88a);
+  const cMistNight = new THREE.Color(0x425e94);
+  const cSheenDawn = new THREE.Color(0x7eb8ec);
+  const cSheenDusk = new THREE.Color(0xd69668);
+  const cSheenNight = new THREE.Color(0x345596);
 
   const tmpTint = new THREE.Color();
-  const tmpEmissive = new THREE.Color();
   const tmpMist = new THREE.Color();
 
   function update(dt, elapsed, env = {}) {
@@ -367,77 +402,66 @@ export function enhanceFar(THREE, ctx, built) {
       ? env.cameraX
       : Math.max(-7.5, Math.min(7.5, env.playerX || 0));
 
-    // 1. 远景全景弧幕视差与四档昼夜（晨雪/晴午/暮霞/月夜星霜）色温精准融合
+    // 1. 远景全景弧幕视差与四档昼夜（晨雪/晴午/暮霞/星月冬夜）精准乘算调色（MeshBasicMaterial 绝不过曝）
     backdrop.update(t, env, camX);
-    if (backdrop.material) {
-      if (isDawn) {
-        tmpTint.copy(cDawnTint);
-        tmpEmissive.copy(cDawnEmissive);
-      } else if (sunF >= duskF && sunF >= nightF) {
-        tmpTint.copy(cNoonTint);
-        tmpEmissive.copy(cNoonEmissive);
-      } else if (duskF >= nightF) {
-        tmpTint.copy(cDuskTint);
-        tmpEmissive.copy(cDuskEmissive);
-      } else {
-        tmpTint.copy(cNightTint);
-        tmpEmissive.copy(cNightEmissive);
-      }
-      if (duskF > 0.01 && !isDawn) {
-        tmpTint.lerp(cDuskTint, Math.min(1, duskF * 0.55));
-        tmpEmissive.lerp(cDuskEmissive, Math.min(1, duskF * 0.55));
-      }
-      if (fogD > 0.02) {
-        tmpMist.copy(cMistDay);
-        if (duskF > 0.01) tmpMist.lerp(cMistDusk, duskF * 0.6);
-        if (nightF > 0.01) tmpMist.lerp(cMistNight, nightF * 0.72);
-        tmpTint.lerp(tmpMist, Math.min(0.45, fogD * 0.42));
-      }
-      backdrop.material.color.copy(tmpTint);
-      backdrop.material.emissive.copy(tmpEmissive);
-
-      // 确保暮夜时段窗外依然明晰可赏，晴午清透通亮，雷电瞬闪映照窗景
-      const baseLum = isDawn
-        ? 0.72
-        : (0.58 + sunF * 0.28 + duskF * 0.16 + nightF * 0.14);
-      backdrop.material.emissiveIntensity = baseLum + flash * 0.65;
+    if (isDawn) {
+      tmpTint.copy(cDawnTint);
+    } else if (sunF >= duskF && sunF >= nightF) {
+      tmpTint.copy(cNoonTint);
+    } else if (duskF >= nightF) {
+      tmpTint.copy(cDuskTint);
+    } else {
+      tmpTint.copy(cNightTint);
     }
+    if (duskF > 0.01 && !isDawn) {
+      tmpTint.lerp(cDuskTint, Math.min(1, duskF * 0.55));
+    }
+    if (fogD > 0.02) {
+      tmpMist.copy(cMistDay);
+      if (duskF > 0.01) tmpMist.lerp(cMistDusk, duskF * 0.6);
+      if (nightF > 0.01) tmpMist.lerp(cMistNight, nightF * 0.78);
+      tmpTint.lerp(tmpMist, Math.min(0.42, fogD * 0.38));
+    }
+    if (flash > 0.01) {
+      tmpTint.lerp(cFlashTint, Math.min(0.55, flash * 0.45));
+    }
+    backdropBasicMat.color.copy(tmpTint);
 
     // 与弧幕同频的水平视差偏移（让暖窗光晕紧锁在手绘塔楼窗户之上）
     const backdropShiftX = backdrop.mesh ? backdrop.mesh.position.x : 0;
 
-    // 2. 东翼钟楼与主殿暖窗柔光晕动态呼吸（暮夜温暖点亮，正午柔和收敛）
-    const warmWindowPower = Math.max(0.18, 0.22 + duskF * 0.65 + nightF * 0.88 + (isDawn ? 0.42 : 0))
+    // 2. 东翼钟楼与主殿暖窗柔光晕动态呼吸（星夜温暖点亮，克制不发白）
+    const warmWindowPower = Math.max(0.14, 0.18 + duskF * 0.48 + nightF * 0.64 + (isDawn ? 0.30 : 0))
       * Math.max(0.42, 1.0 - fogD * 0.45);
     for (let i = 0; i < windowGlows.length; i++) {
       const wg = windowGlows[i];
       const sp = wg.spec;
       const flicker = 0.88 + 0.12 * Math.sin(t * sp.speed + sp.phase);
       wg.sprite.position.x = sp.x + backdropShiftX * 0.94;
-      wg.mat.opacity = Math.min(0.86, sp.baseOp * warmWindowPower * flicker + flash * 0.12);
-      const sc = sp.size * (0.94 + 0.08 * flicker);
+      wg.mat.opacity = Math.min(0.58, sp.baseOp * warmWindowPower * flicker + flash * 0.08);
+      const sc = sp.size * 0.82 * (0.94 + 0.08 * flicker);
       wg.sprite.scale.set(sc, sc, 1);
     }
 
     if (moonHalo && moonHaloMat) {
       moonHalo.position.x = 11.6 + backdropShiftX * 0.92;
-      const moonVis = Math.max(0.05, nightF * 0.95 + duskF * 0.35 + (isDawn ? 0.25 : 0)) * (1 - fogD * 0.65);
-      moonHaloMat.opacity = Math.min(0.62, 0.38 * moonVis * (0.92 + 0.08 * Math.sin(t * 0.9)));
+      const moonVis = Math.max(0.04, nightF * 0.88 + duskF * 0.30 + (isDawn ? 0.18 : 0)) * (1 - fogD * 0.65);
+      moonHaloMat.opacity = Math.min(0.26, 0.21 * moonVis * (0.92 + 0.08 * Math.sin(t * 0.9)));
     }
 
     if (skySheen && skySheenMat) {
       tmpMist.copy(cSheenDawn);
       if (duskF > 0.01) tmpMist.lerp(cSheenDusk, duskF * 0.72);
-      if (nightF > 0.01) tmpMist.lerp(cSheenNight, nightF * 0.68);
+      if (nightF > 0.01) tmpMist.lerp(cSheenNight, nightF * 0.80);
       skySheenMat.color.copy(tmpMist);
       skySheen.position.x = 3.8 + backdropShiftX * 0.75;
-      skySheenMat.opacity = Math.min(0.38, (0.12 + duskF * 0.08 + nightF * 0.10 + flash * 0.22) * (0.9 + 0.1 * Math.sin(t * 0.7)));
+      skySheenMat.opacity = Math.min(0.14, (0.022 + duskF * 0.018 + nightF * 0.012 + flash * 0.10) * (0.92 + 0.08 * Math.sin(t * 0.7)));
     }
 
-    // 3. 窗外学院雪谷缓流霜雾飘带
+    // 3. 窗外学院雪谷轻薄霜雾飘带
     tmpMist.copy(cMistDay);
     if (duskF > 0.01) tmpMist.lerp(cMistDusk, duskF * 0.62);
-    if (nightF > 0.01) tmpMist.lerp(cMistNight, nightF * 0.70);
+    if (nightF > 0.01) tmpMist.lerp(cMistNight, nightF * 0.82);
     const windBoost = 0.75 + windS * 1.4;
     for (let i = 0; i < mistBands.length; i++) {
       const mb = mistBands[i];
@@ -445,7 +469,7 @@ export function enhanceFar(THREE, ctx, built) {
       mb.mesh.position.x = sp.x + Math.sin(t * 0.18 * windBoost + sp.phase) * 1.45 + camX * 0.09;
       mb.mesh.position.y = sp.y + Math.cos(t * 0.24 + sp.phase) * 0.12;
       mb.mat.color.copy(tmpMist);
-      mb.mat.opacity = Math.min(0.36, sp.baseOp * (0.85 + fogD * 1.55 + nightF * 0.18) + flash * 0.08);
+      mb.mat.opacity = Math.min(0.14, sp.baseOp * (0.68 + fogD * 1.15 + nightF * 0.06) + flash * 0.04);
     }
 
     // 4. 窗外双纵深缓飘细雪与星霜微尘

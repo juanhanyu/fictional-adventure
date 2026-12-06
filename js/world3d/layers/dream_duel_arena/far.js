@@ -658,14 +658,14 @@ export function enhanceFar(THREE, ctx, built) {
       map: glowTex,
       color: 0x7dd3fc,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.14,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
     }));
     zenithHalo = new THREE.Sprite(zenithHaloMat);
-    zenithHalo.position.set(0, 21.5, -51.0);
-    zenithHalo.scale.set(48, 26, 1);
+    zenithHalo.position.set(0, 23.0, -51.5);
+    zenithHalo.scale.set(44, 24, 1);
     zenithHalo.renderOrder = -8;
     group.add(zenithHalo);
   }
@@ -678,11 +678,11 @@ export function enhanceFar(THREE, ctx, built) {
   const runeBandTex = createStarfrostGlyphBandTexture(THREE, tracker);
 
   const primaryDomeRings = buildOuterStarPrismRings(THREE, tracker, {
-    outerRadius: 23.2,
-    innerRadius: 17.8,
+    outerRadius: 20.8,
+    innerRadius: 15.8,
     innerOffsetY: 1.15,
-    outerTube: 0.084,
-    innerTube: 0.062,
+    outerTube: 0.080,
+    innerTube: 0.058,
     outerPrismCount: 16,
     innerGemCount: 10,
     sparkCount: isSoftware ? 24 : 48,
@@ -691,10 +691,10 @@ export function enhanceFar(THREE, ctx, built) {
     glowTex,
     outerSpeed: 0.052,
     innerSpeed: -0.078,
-    tiltX: 0.28,
+    tiltX: 0.20,
     tiltZ: 0.05,
   });
-  primaryDomeRings.group.position.set(0, 18.8, -44.0);
+  primaryDomeRings.group.position.set(0, 22.8, -46.8);
   group.add(primaryDomeRings.group);
 
   const zenithCrownRings = buildOuterStarPrismRings(THREE, tracker, {
@@ -847,7 +847,7 @@ export function enhanceFar(THREE, ctx, built) {
     }
 
     // 4. 外穹双层星海棱晶星环旋流进动
-    primaryDomeRings.group.position.y = 18.8 + Math.sin(safeEl * 0.48) * 0.26;
+    primaryDomeRings.group.position.y = 22.8 + Math.sin(safeEl * 0.48) * 0.26;
     zenithCrownRings.group.position.y = 30.2 + Math.cos(safeEl * 0.42) * 0.30;
     primaryDomeRings.update(safeEl, env);
     zenithCrownRings.update(safeEl, env);

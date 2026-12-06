@@ -133,8 +133,8 @@ export function enhanceNear(THREE, ctx, built) {
   const gothicArchAnimators = [];
 
   /* ==========================================================================
-   * 【零】清剿原场景前景 6 座铁艺花箱中的低模塑料绿块与 Dodecahedron 花球
-   *      （严格可逆隐藏，保留铸铁花箱底座与黄铜滚边，原位升级多层手绘花丛与垂藤）
+   * 【零】清剿原场景前景 6 座雪瓷大理石花槽中的低模兜底绿块与 Dodecahedron 花球
+   *      （严格可逆隐藏，保留雪瓷雕花石槽底座与蓝金镶板，原位升级多层手绘花丛与外沿垂藤）
    * ========================================================================== */
   const replacedBoxSites = [];
   if (built && built.group && Array.isArray(built.group.children)) {
@@ -145,17 +145,15 @@ export function enhanceNear(THREE, ctx, built) {
         obj &&
         obj.isGroup &&
         obj.position &&
-        obj.position.z >= 3.95 &&
-        obj.position.z <= 4.35 &&
-        Array.isArray(obj.children) &&
-        obj.children.length === 8
+        ((obj.userData && obj.userData.isFgPlanter) ||
+          (obj.position.z >= 3.95 && obj.position.z <= 4.35 && Array.isArray(obj.children) && obj.children.length >= 6))
       ) {
         let matchedLowPoly = 0;
         for (let k = 0; k < obj.children.length; k++) {
           const ch = obj.children[k];
           if (!ch || !ch.isMesh || !ch.geometry) continue;
           const gType = ch.geometry.type;
-          const isGreenSlab = gType === 'BoxGeometry' && ch.position && ch.position.y > 0.50;
+          const isGreenSlab = gType === 'BoxGeometry' && ch.position && ch.position.y > 0.55;
           const isPolyBall = gType === 'DodecahedronGeometry' || gType === 'IcosahedronGeometry' || gType === 'SphereGeometry';
           if (isGreenSlab || isPolyBall) {
             maskedLowPolyNodes.push({ obj: ch, prevVisible: ch.visible });
@@ -170,7 +168,7 @@ export function enhanceNear(THREE, ctx, built) {
     }
   }
 
-  // 在被清理塑料绿块的 6 座花箱原位植入高精手绘多层花丛（frostBloom / wisteria / rose 交替）
+  // 在 6 座雪瓷花槽原位植入高精手绘多层花丛（frostBloom / wisteria / rose 交替，彻底删除悬空八面体）
   const boxFallbackSites = replacedBoxSites.length > 0
     ? replacedBoxSites
     : [
@@ -179,56 +177,46 @@ export function enhanceNear(THREE, ctx, built) {
       ];
   const boxStyles = ['frostBloom', 'wisteria', 'rose', 'frostBloom', 'rose', 'wisteria'];
   const boxVineStyles = ['wisteria', 'ivy', 'wisteria', 'ivy', 'wisteria', 'ivy'];
-  const starFloretGeo = tracker.geo(new THREE.OctahedronGeometry(0.048, 0));
-  const floretWarmMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-  const floretIceMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xbae6fd }));
 
   for (let i = 0; i < boxFallbackSites.length; i++) {
     const site = boxFallbackSites[i];
     const fbGroup = new THREE.Group();
     fbGroup.position.set(site.x, 0, site.z);
 
-    // 细腻多层主花丛
+    // 细腻多层主花丛（稳坐雪瓷花槽泥土表面 y = 0.52，零穿壁）
     const flowers = H.createLayeredFoliageCluster(tracker, {
       variant: 'flowerbed',
       style: boxStyles[i % boxStyles.length],
-      width: 1.56,
-      height: 0.72,
-      depth: 0.62,
+      width: 1.48,
+      height: 0.68,
+      depth: 0.52,
       layers: 8,
       swayAmp: 0.042,
       seed: 710 + i * 19,
       withShadow: false,
     });
-    flowers.position.set(0, 0.44, 0);
+    flowers.position.set(0, 0.49, 0);
     fbGroup.add(flowers);
     foliageAnimators.push(flowers);
 
-    // 垂落箱前的紫藤 / 常春藤花穗
+    // 垂落石槽外沿（z = 0.37 越过石槽 0.36 外缘垂悬，彻底杜绝花藤刺穿石壁！）
     const drape = H.createLayeredFoliageCluster(tracker, {
       variant: 'vine',
       style: boxVineStyles[i % boxVineStyles.length],
       width: 1.32,
-      height: 0.56,
-      depth: 0.18,
+      height: 0.52,
+      depth: 0.14,
       layers: 5,
-      swayAmp: 0.052,
+      swayAmp: 0.048,
       seed: 750 + i * 23,
       withShadow: false,
     });
-    drape.position.set(0, 0.50, 0.30);
+    drape.position.set(0, 0.48, 0.37);
     fbGroup.add(drape);
     foliageAnimators.push(drape);
 
-    // 点缀 3 枚极精致的微发光星露花蕊（取代粗大低模球，营造星辰祭魔法质感）
-    for (let k = 0; k < 3; k++) {
-      const fl = new THREE.Mesh(starFloretGeo, (k + i) % 2 === 0 ? floretIceMat : floretWarmMat);
-      fl.position.set(-0.42 + k * 0.42, 0.86 + (k % 2) * 0.10, (k % 2 - 0.5) * 0.16);
-      fbGroup.add(fl);
-    }
-
-    // 铁艺花箱底部贴地接触阴影
-    fbGroup.add(H.createContactShadowDecal(tracker, { width: 1.88, depth: 0.96, opacity: 0.40, shape: 'rect' }));
+    // 雪瓷花槽底部贴地接触阴影
+    fbGroup.add(H.createContactShadowDecal(tracker, { width: 1.92, depth: 0.98, opacity: 0.38, shape: 'rect' }));
     group.add(fbGroup);
   }
 
@@ -436,36 +424,36 @@ export function enhanceNear(THREE, ctx, built) {
     return wing;
   }
 
-  // 主画面左右对称前景星辰祭花拱翼（以 spawns.default.x = 0.4 为对称轴，严格留空 4 机位中央通廊！）
-  addForegroundFlowerArchWing(-6.55, fgBaseZ + 2.40, 0.50, {
-    width: 2.45, height: 6.35, frameWidth: 0.40, depth: 0.48, seedBase: 101, isLeft: true, withBunting: true,
+  // 主画面外缘优雅收纤的左右前景星辰祭花拱翼（外推至 x = -9.6 / +10.4，充分敞开占星帐篷与浮空飞舟视野！）
+  addForegroundFlowerArchWing(-9.60, fgBaseZ + 2.25, 0.38, {
+    width: 2.05, height: 5.85, frameWidth: 0.30, depth: 0.40, seedBase: 101, isLeft: true, withBunting: true,
   });
-  addForegroundFlowerArchWing(7.35, fgBaseZ + 2.40, -0.50, {
-    width: 2.45, height: 6.35, frameWidth: 0.40, depth: 0.48, seedBase: 201, isLeft: false, withBunting: true,
+  addForegroundFlowerArchWing(10.40, fgBaseZ + 2.25, -0.38, {
+    width: 2.05, height: 5.85, frameWidth: 0.30, depth: 0.40, seedBase: 201, isLeft: false, withBunting: true,
   });
 
   // 东西远端收边花拱翼（漫游至西蜜糖屋或东飞舟台时延续画框景深）
-  addForegroundFlowerArchWing(-23.6, fgBaseZ + 2.00, 0.48, {
-    width: 2.25, height: 6.05, frameWidth: 0.36, depth: 0.44, seedBase: 301, isLeft: true, withBunting: true,
+  addForegroundFlowerArchWing(-23.6, fgBaseZ + 2.00, 0.44, {
+    width: 2.10, height: 5.85, frameWidth: 0.32, depth: 0.40, seedBase: 301, isLeft: true, withBunting: true,
   });
-  addForegroundFlowerArchWing(23.8, fgBaseZ + 2.00, -0.48, {
-    width: 2.25, height: 6.05, frameWidth: 0.36, depth: 0.44, seedBase: 401, isLeft: false, withBunting: true,
+  addForegroundFlowerArchWing(23.8, fgBaseZ + 2.00, -0.44, {
+    width: 2.10, height: 5.85, frameWidth: 0.32, depth: 0.40, seedBase: 401, isLeft: false, withBunting: true,
   });
 
-  // 左右上极角自然探入的紫藤花枝与垂吊小星灯（自然吃足移轴顶角散景虚化）
+  // 左右上极角柔化探入的紫藤花枝与垂吊小星灯（轻盈勾勒顶角画框，零穿柱、零遮挡飞舟）
   function addCornerStarVineBough({ rootX, rootY, rootZ, dirSign, seedBase }) {
     const pivot = new THREE.Group();
     pivot.position.set(rootX, rootY, rootZ);
 
-    const reach = 3.45;
+    const reach = 2.35;
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.35, 0.25),
-      new THREE.Vector3(dirSign * reach * 0.38, 0.08, 0.04),
-      new THREE.Vector3(dirSign * reach * 0.74, -0.24, -0.18),
-      new THREE.Vector3(dirSign * reach, -0.46, -0.32),
+      new THREE.Vector3(0, 0.28, 0.20),
+      new THREE.Vector3(dirSign * reach * 0.38, 0.06, 0.02),
+      new THREE.Vector3(dirSign * reach * 0.74, -0.18, -0.14),
+      new THREE.Vector3(dirSign * reach, -0.34, -0.24),
     ]);
     const branch = new THREE.Mesh(
-      tracker.geo(new THREE.TubeGeometry(curve, 12, 0.075, 7, false)),
+      tracker.geo(new THREE.TubeGeometry(curve, 12, 0.058, 7, false)),
       darkBarkMat
     );
     pivot.add(branch);
@@ -473,44 +461,44 @@ export function enhanceNear(THREE, ctx, built) {
     const canopy = H.createLayeredFoliageCluster(tracker, {
       variant: 'canopy',
       style: dirSign > 0 ? 'wisteria' : 'frostBloom',
-      width: 2.55,
-      height: 1.65,
-      depth: 1.42,
-      layers: 8,
-      swayAmp: 0.058,
+      width: 1.85,
+      height: 1.22,
+      depth: 1.08,
+      layers: 7,
+      swayAmp: 0.052,
       seed: seedBase + 1,
       withShadow: false,
     });
-    canopy.position.set(dirSign * reach * 0.78, -0.24, -0.18);
+    canopy.position.set(dirSign * reach * 0.76, -0.18, -0.14);
     pivot.add(canopy);
     foliageAnimators.push(canopy);
 
     const vine = H.createLayeredFoliageCluster(tracker, {
       variant: 'vine',
       style: dirSign > 0 ? 'wisteria' : 'rose',
-      width: 1.55,
-      height: 2.28,
-      depth: 0.46,
-      layers: 6,
-      swayAmp: 0.072,
+      width: 1.15,
+      height: 1.65,
+      depth: 0.36,
+      layers: 5,
+      swayAmp: 0.064,
       seed: seedBase + 2,
       withShadow: false,
     });
-    vine.position.set(dirSign * reach * 0.86, -0.20, -0.28);
+    vine.position.set(dirSign * reach * 0.84, -0.16, -0.22);
     pivot.add(vine);
     foliageAnimators.push(vine);
 
     const tipLantern = buildHangingStarLantern(dirSign < 0, seedBase * 0.33);
-    tipLantern.scale.setScalar(0.76);
-    tipLantern.position.set(dirSign * reach * 0.92, -0.38, -0.30);
+    tipLantern.scale.setScalar(0.70);
+    tipLantern.position.set(dirSign * reach * 0.90, -0.30, -0.24);
     pivot.add(tipLantern);
 
     group.add(pivot);
     boughSwayers.push({ pivot, seed: seedBase * 0.67, dirSign });
   }
 
-  addCornerStarVineBough({ rootX: -8.65, rootY: 6.65, rootZ: fgBaseZ + 3.25, dirSign: 1, seedBase: 511 });
-  addCornerStarVineBough({ rootX: 9.45, rootY: 6.65, rootZ: fgBaseZ + 3.25, dirSign: -1, seedBase: 611 });
+  addCornerStarVineBough({ rootX: -10.45, rootY: 6.95, rootZ: fgBaseZ + 3.10, dirSign: 1, seedBase: 511 });
+  addCornerStarVineBough({ rootX: 11.25,  rootY: 6.95, rootZ: fgBaseZ + 3.10, dirSign: -1, seedBase: 611 });
 
   /* ==========================================================================
    * 【二】R3 中景广场拱廊与圣堂立面解积木化
@@ -598,21 +586,21 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(gem);
   });
 
-  // 高悬皇家蓝与星金星辰祭长幅纹章挂旗（10 面，冰晶八芒星 + 皇家盾徽交替，微风摇曳）
+  // 高悬王都皇家纹章与圣阿斯拉星穹织锦挂旗（10 面，crest_royal_capital 1:1 + banner_asra_grand 2:3 交替，零拉伸）
   const bannerConfigs = [
     // 北缘三连礼仪拱廊四柱（中景焦点核心视觉锚）
-    { x: -4.88, y: 4.82, z: -8.68, ry: 0, w: 0.82, h: 2.55, p: '#1658eb', a: '#f0cf7b', emblem: 'crystal', fringe: true },
-    { x: -1.78, y: 5.55, z: -8.68, ry: 0, w: 0.90, h: 2.85, p: '#1e3a8a', a: '#f5d47e', emblem: 'crystal', fringe: true },
-    { x: 2.58,  y: 5.55, z: -8.68, ry: 0, w: 0.90, h: 2.85, p: '#1e3a8a', a: '#f5d47e', emblem: 'crystal', fringe: true },
-    { x: 5.68,  y: 4.82, z: -8.68, ry: 0, w: 0.82, h: 2.55, p: '#1658eb', a: '#f0cf7b', emblem: 'crystal', fringe: true },
+    { x: -4.88, y: 4.82, z: -8.68, ry: 0, w: 1.04, h: 1.06, key: 'crest_royal_capital', fringe: true },
+    { x: -1.78, y: 5.55, z: -8.68, ry: 0, w: 1.06, h: 1.60, key: 'banner_asra_grand',   fringe: true },
+    { x: 2.58,  y: 5.55, z: -8.68, ry: 0, w: 1.06, h: 1.60, key: 'banner_asra_grand',   fringe: true },
+    { x: 5.68,  y: 4.82, z: -8.68, ry: 0, w: 1.04, h: 1.06, key: 'crest_royal_capital', fringe: true },
     // 西侧与东侧节庆石拱门坊内面双旗
-    { x: -22.25, y: 5.45, z: -2.55, ry: Math.PI * 0.5, w: 0.78, h: 2.45, p: '#1658eb', a: '#f0cf7b', emblem: 'crest', fringe: true },
-    { x: -22.25, y: 5.45, z: 2.75,  ry: Math.PI * 0.5, w: 0.78, h: 2.45, p: '#1658eb', a: '#f0cf7b', emblem: 'crystal', fringe: true },
-    { x: 22.25,  y: 5.45, z: -2.55, ry: -Math.PI * 0.5, w: 0.78, h: 2.45, p: '#1658eb', a: '#f0cf7b', emblem: 'crystal', fringe: true },
-    { x: 22.25,  y: 5.45, z: 2.75,  ry: -Math.PI * 0.5, w: 0.78, h: 2.45, p: '#1658eb', a: '#f0cf7b', emblem: 'crest', fringe: true },
+    { x: -22.25, y: 5.45, z: -2.55, ry: Math.PI * 0.5,  w: 0.96, h: 0.98, key: 'crest_royal_capital', fringe: true },
+    { x: -22.25, y: 5.45, z: 2.75,  ry: Math.PI * 0.5,  w: 0.90, h: 1.36, key: 'banner_asra_grand',   fringe: true },
+    { x: 22.25,  y: 5.45, z: -2.55, ry: -Math.PI * 0.5, w: 0.90, h: 1.36, key: 'banner_asra_grand',   fringe: true },
+    { x: 22.25,  y: 5.45, z: 2.75,  ry: -Math.PI * 0.5, w: 0.96, h: 0.98, key: 'crest_royal_capital', fringe: true },
     // 东侧飞舟登舟高台后方仪柱双旗
-    { x: 9.05,  y: 5.15, z: -7.12, ry: 0, w: 0.84, h: 2.65, p: '#1d4ed8', a: '#f0cf7b', emblem: 'crystal', fringe: true },
-    { x: 17.95, y: 5.15, z: -7.12, ry: 0, w: 0.84, h: 2.65, p: '#1d4ed8', a: '#f0cf7b', emblem: 'crystal', fringe: true },
+    { x: 9.05,  y: 5.15, z: -7.12, ry: 0, w: 1.06, h: 1.08, key: 'crest_royal_capital', fringe: true },
+    { x: 17.95, y: 5.15, z: -7.12, ry: 0, w: 0.98, h: 1.48, key: 'banner_asra_grand',   fringe: true },
   ];
 
   // 为飞舟高台后方双旗补立细长雪瓷淡金仪杆（杜绝悬空挂旗）
@@ -629,20 +617,40 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(sh);
   });
 
+  const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
   for (let i = 0; i < bannerConfigs.length; i++) {
     const bc = bannerConfigs[i];
-    const b = H.createDrapedFabricBanner(tracker, {
-      style: 'banner',
-      width: bc.w,
-      height: bc.h,
-      primaryColor: bc.p,
-      accentColor: bc.a,
-      emblem: bc.emblem,
-      swallowtail: true,
-      fringe: bc.fringe,
-      withRod: true,
-      anchor: 'top',
-    });
+    const b = useHeraldicBanner
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: bc.key,
+          width: bc.w,
+          height: bc.h,
+          hemStyle: 'straight',
+          pleats: 3,
+          foldDepth: 0.055,
+          withRod: true,
+          withFringe: bc.fringe,
+          withBrackets: true,
+          goldColor: 0xeac76e,
+          anchor: 'top',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: 'banner',
+          width: bc.w,
+          height: bc.h,
+          primaryColor: '#1658eb',
+          accentColor: '#f0cf7b',
+          emblem: 'crystal',
+          swallowtail: false,
+          fringe: bc.fringe,
+          withRod: true,
+          anchor: 'top',
+        });
+    if (b.clothMat && b.artTex) {
+      b.clothMat.emissiveMap = b.artTex;
+      b.clothMat.emissive = new THREE.Color(0xffe7c2);
+      b.clothMat.emissiveIntensity = 0.14;
+    }
     b.position.set(bc.x, bc.y, bc.z);
     if (bc.ry) b.rotation.y = bc.ry;
     group.add(b);
@@ -650,16 +658,37 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 【三】R4 广场湿石星光倒影浅水镜（5 处）+ 全员接触阴影贴花（去悬浮）
+   * 【三】R4 外侧通衢湿石星光倒影浅水镜（4 处，彻底清除星盘与希尔维亚靴下水洼，柔边羽化零硬边）+ 全员接触阴影贴花
    * ========================================================================== */
 
-  // 5 处澄澈蓝金星光浅水镜（y = 0.025 高于星盘 0.018 与地面 0.0，零 Z-fighting）
+  // 生成径向羽化水洼边缘 alphaMap（确保浅水镜四周自然渗入湿石板，绝无生硬玻璃板边框）
+  let puddleFeatherAlpha = null;
+  if (hasDom) {
+    const pc = document.createElement('canvas');
+    pc.width = 128; pc.height = 128;
+    const pg = pc.getContext('2d');
+    if (pg) {
+      const gr = pg.createRadialGradient(64, 64, 14, 64, 64, 62);
+      gr.addColorStop(0.0, '#ffffff');
+      gr.addColorStop(0.55, '#dcdcdc');
+      gr.addColorStop(0.80, '#666666');
+      gr.addColorStop(1.0, '#000000');
+      pg.fillStyle = gr;
+      pg.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(pc);
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.needsUpdate = true;
+      puddleFeatherAlpha = tracker.tex(tex);
+    }
+  }
+
+  // 4 处外侧通衢澄澈浅水镜（严格避开星盘铜环与希尔维亚立足点，柔边透明 baseOp: 0.42–0.48）
   const puddleConfigs = [
-    { x: 0.45,   z: 2.16,  rx: 1.82, rz: 0.76, col: 0x8dc2fa, starCol: 0xffe094, baseOp: 0.76, seed: 31 },
-    { x: -5.25,  z: 0.48,  rx: 1.66, rz: 0.90, col: 0x9bc4f6, starCol: 0xffd27a, baseOp: 0.72, seed: 47 },
-    { x: 5.15,   z: 0.88,  rx: 1.72, rz: 0.92, col: 0x94c6f8, starCol: 0xffe29a, baseOp: 0.74, seed: 61 },
-    { x: -12.25, z: -0.52, rx: 1.74, rz: 0.94, col: 0xa4b8f4, starCol: 0xc4b5fd, baseOp: 0.70, seed: 73 },
-    { x: 9.85,   z: 1.24,  rx: 1.64, rz: 0.88, col: 0x86c8fa, starCol: 0x7dd3fc, baseOp: 0.74, seed: 89 },
+    { x: -7.85,  z: 0.55,  rx: 1.50, rz: 0.80, col: 0x9bc4f6, starCol: 0xffd27a, baseOp: 0.45, seed: 47 },
+    { x: 8.85,   z: 1.35,  rx: 1.46, rz: 0.78, col: 0x94c6f8, starCol: 0xffe29a, baseOp: 0.46, seed: 61 },
+    { x: -12.45, z: -0.45, rx: 1.66, rz: 0.88, col: 0xa4b8f4, starCol: 0xc4b5fd, baseOp: 0.42, seed: 73 },
+    { x: 13.45,  z: 1.15,  rx: 1.58, rz: 0.84, col: 0x86c8fa, starCol: 0x7dd3fc, baseOp: 0.48, seed: 89 },
   ];
 
   const sheenGeo = tracker.geo(new THREE.CircleGeometry(1.0, 24));
@@ -677,20 +706,35 @@ export function enhanceNear(THREE, ctx, built) {
       alwaysRipple: false,
       y: 0.025,
     });
+    if (puddleFeatherAlpha) {
+      if (puddle.material) {
+        puddle.material.alphaMap = puddleFeatherAlpha;
+        puddle.material.needsUpdate = true;
+      }
+      // 同步柔化外围湿石暗边（消除外圈硬边）
+      for (let c = 0; c < puddle.children.length; c++) {
+        const ch = puddle.children[c];
+        if (ch && ch.isMesh && ch.material && ch.material !== puddle.material && ch.position && ch.position.y < 0.024) {
+          ch.material.alphaMap = puddleFeatherAlpha;
+          ch.material.opacity = 0.12;
+          ch.material.needsUpdate = true;
+        }
+      }
+    }
     puddle.position.set(pc.x, 0, pc.z);
     group.add(puddle);
 
-    // 水镜星灯柔光倒影微晕（暖金 / 冰蓝星光映水面，随灯海微微呼吸）
+    // 水镜星灯柔光倒影微晕（克制通透，不泛白）
     const glintMat = tracker.mat(new THREE.MeshBasicMaterial({
       map: glowDiscTex,
       color: pc.starCol,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.16,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const glint = new THREE.Mesh(sheenGeo, glintMat);
-    glint.scale.set(pc.rx * 0.76, 1, pc.rz * 0.72);
+    glint.scale.set(pc.rx * 0.72, 1, pc.rz * 0.68);
     glint.position.set(pc.x, 0.028, pc.z);
     group.add(glint);
 
@@ -726,14 +770,14 @@ export function enhanceNear(THREE, ctx, built) {
   [[-22.8, -2.7], [-22.8, 2.9], [22.8, -2.7], [22.8, 2.9]].forEach(([ax, az]) => {
     addShadow(ax, floorY, az, 1.75, 1.85, 0.44, 'rect');
   });
-  // 10 盏既有铁艺灯柱
+  // 10 盏既有铁艺灯柱（与清空前景中央视锥后的 lampCoords 精确对齐）
   [
-    [-20.6, -3.3], [-12.6, -3.3], [-6.6, -3.3], [6.4, -3.3], [19.4, -3.3],
-    [-19.2, 3.45], [-8.8, 3.45], [2.8, 3.45], [13.5, 3.45], [20.2, 3.45],
+    [-20.6, -3.3], [-12.8, -3.4], [-5.2, -5.6], [5.6, -7.6], [19.4, -3.3],
+    [-19.2, 3.45], [-12.2, 3.45], [9.8, 3.45], [15.4, 3.45], [20.2, 3.45],
   ].forEach(([lx, lz]) => addShadow(lx, floorY, lz, 1.12, 1.12, 0.38, 'oval'));
-  // 4 棵广场边缘观赏树
-  [[-20.4, -6.8], [-5.6, -7.8], [6.4, -7.6], [20.6, -6.8]].forEach(([tx, tz]) => {
-    addShadow(tx, floorY, tz, 2.85, 2.55, 0.38, 'oval');
+  // 4 棵广场边缘观赏树八角树池（红枫与冰蓝枫已外移 1.2m）
+  [[-20.4, -6.8], [-6.8, -7.8], [7.6, -7.6], [20.6, -6.8]].forEach(([tx, tz]) => {
+    addShadow(tx, floorY, tz, 2.75, 2.65, 0.40, 'oval');
   });
   // 西侧《星夜蜜糖屋》摊体与木桶
   addShadow(-15.8, floorY, -3.35, 5.45, 2.85, 0.44, 'rect');
@@ -862,10 +906,17 @@ export function enhanceNear(THREE, ctx, built) {
       const pe = puddleEntries[i];
       pe.puddle.update(elapsed, safeEnv);
       if (pe.puddle.material) {
-        pe.puddle.material.opacity = Math.min(0.92, pe.baseOp * (0.68 + rain * 0.42 + night * 0.10));
+        pe.puddle.material.opacity = Math.min(0.56, pe.baseOp * (0.82 + rain * 0.28 + night * 0.08));
+      }
+      // 保持外圈湿石暗边极柔不生硬
+      for (let c = 0; c < pe.puddle.children.length; c++) {
+        const ch = pe.puddle.children[c];
+        if (ch && ch.isMesh && ch.material && ch.material !== pe.puddle.material && ch.position && ch.position.y < 0.024) {
+          ch.material.opacity = 0.11 + rain * 0.08;
+        }
       }
       const shimmer = 0.84 + 0.16 * Math.sin(elapsed * 2.5 + pe.phase);
-      pe.glintMat.opacity = Math.min(0.46, (0.14 + festGlow * 0.14 + rain * 0.12) * shimmer);
+      pe.glintMat.opacity = Math.min(0.28, (0.09 + festGlow * 0.10 + rain * 0.08) * shimmer);
 
       if (playerMoved && (elapsed - pe.lastStepRipple) > 0.40) {
         const lx = px - pe.x;

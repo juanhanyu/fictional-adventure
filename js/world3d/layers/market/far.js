@@ -439,20 +439,22 @@ function createDawnHazeRibbon(THREE, tracker, arcCenterZ, zPos) {
       void main() {
         float sideFade = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
         float vertFade = smoothstep(0.0, 0.26, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-        // 左侧朝阳晨光晕（呼应 market_far.webp u≈0.18 朝阳位置）
-        vec2 sunPos = vec2(0.18, 0.58);
-        vec2 dp = (vUv - sunPos) * vec2(2.6, 1.8);
-        float sunGlow = exp(-dot(dp, dp) * 4.2);
+        // 左侧朝阳晨光晕（克制柔光，避免中央拱门区过曝）
+        vec2 sunPos = vec2(0.16, 0.56);
+        vec2 dp = (vUv - sunPos) * vec2(2.9, 2.0);
+        float sunGlow = exp(-dot(dp, dp) * 4.8);
         // 右侧穹顶大气折射柔和光带
-        vec2 domePos = vec2(0.76, 0.62);
-        vec2 dd = (vUv - domePos) * vec2(2.4, 2.0);
-        float domeGlow = exp(-dot(dd, dd) * 5.0) * 0.45;
+        vec2 domePos = vec2(0.78, 0.62);
+        vec2 dd = (vUv - domePos) * vec2(2.6, 2.1);
+        float domeGlow = exp(-dot(dd, dd) * 5.6) * 0.36;
+        // 中央拱门上方保护衰减（防止石桥与门洞天空死白烧穿）
+        float centerProtect = 1.0 - 0.62 * exp(-pow((vUv.x - 0.50) * 6.5, 2.0));
         // 缓动横向晨曦尘雾微纹
-        float shimmer = 0.82 + 0.18 * sin(vUv.x * 16.0 - uTime * 0.45 + vUv.y * 6.0);
-        float horizonBand = exp(-pow((vUv.y - 0.44) * 3.4, 2.0)) * 0.45;
+        float shimmer = 0.84 + 0.16 * sin(vUv.x * 16.0 - uTime * 0.45 + vUv.y * 6.0);
+        float horizonBand = exp(-pow((vUv.y - 0.42) * 3.8, 2.0)) * 0.28;
 
-        vec3 col = uSunColor * (sunGlow * 0.95 + horizonBand * 0.65) + uRimColor * domeGlow;
-        float alpha = sideFade * vertFade * shimmer * uStrength * clamp(sunGlow * 0.85 + domeGlow + horizonBand, 0.0, 1.0);
+        vec3 col = uSunColor * (sunGlow * 0.82 + horizonBand * 0.52) + uRimColor * domeGlow;
+        float alpha = sideFade * vertFade * centerProtect * shimmer * uStrength * clamp(sunGlow * 0.78 + domeGlow + horizonBand, 0.0, 0.85);
         if (alpha < 0.003) discard;
         gl_FragColor = vec4(col, alpha);
       }
@@ -461,6 +463,53 @@ function createDawnHazeRibbon(THREE, tracker, arcCenterZ, zPos) {
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(0, 18.8, zPos);
+  return { mesh, material: mat };
+}
+
+/**
+ * 构建高空清晨湛蓝→冰青大气滤色幕（柔和压稳拱门上方天空高光，找回湛蓝与暖金云霞层次）
+ */
+function createSkyAtmosphereVeil(THREE, tracker, arcCenterZ, zPos) {
+  const geo = createConcentricArcGeo(THREE, tracker, 126, 22, arcCenterZ - zPos, 32, 2);
+  const mat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTopColor: { value: new THREE.Color(0x2867b8) },
+      uMidColor: { value: new THREE.Color(0x70b8e8) },
+      uHorizonColor: { value: new THREE.Color(0xf6cf92) },
+      uOpacity: { value: 0.24 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uTopColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uHorizonColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        float sideFade = smoothstep(0.0, 0.10, vUv.x) * smoothstep(1.0, 0.90, vUv.x);
+        // 下缘平滑淡出，不压盖桥面与河水；上段与中段强化湛蓝→冰青→淡金过渡
+        float lowerFade = smoothstep(0.0, 0.34, vUv.y);
+        float upperFade = smoothstep(1.0, 0.88, vUv.y);
+        vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.05, 0.48, vUv.y));
+        col = mix(col, uTopColor, smoothstep(0.42, 0.95, vUv.y));
+        float alpha = sideFade * lowerFade * upperFade * uOpacity;
+        if (alpha < 0.003) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  }));
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(0, 24.5, zPos);
   return { mesh, material: mat };
 }
 
@@ -541,17 +590,25 @@ export function enhanceFar(THREE, ctx, built) {
     curveRadius: ARC_CENTER_Z - (-44.0),
     fog: false,
     opacity: 0.99,
-    tint: 0xffffff,
+    tint: 0xd0ddef,
     edgeFade: true,
     emissiveMap: null,
-    emissiveIntensity: 0.68,
+    emissiveIntensity: 0.24,
     parallax: 0.11,
     segsX: 44,
     segsY: 6,
     depthWrite: false,
   });
+  if (backdrop.material) {
+    backdrop.material.roughness = 1.0;
+    backdrop.material.metalness = 0.0;
+  }
   backdropPivot.add(backdrop);
   group.add(backdropPivot);
+
+  // 高空清晨湛蓝→冰青→暖金滤色幕（稳住拱门上方天空层次，杜绝死白烧穿）
+  const skyVeil = createSkyAtmosphereVeil(THREE, tracker, ARC_CENTER_Z, -41.8);
+  group.add(skyVeil.mesh);
 
   /* ==========================================================================
    * 3. 2 层晨光/日落高空无缝流云带（GLSL Shader 同心弧幕，零接缝风动漫游）
@@ -612,71 +669,71 @@ export function enhanceFar(THREE, ctx, built) {
   if (cloudTexA) {
     cloudBands.push(buildCloudBand({
       zPos: -39.6,
-      yPos: 27.6,
+      yPos: 28.0,
       width: 124,
       height: 13.8,
       tex: cloudTexA,
       repeatX: 1.55,
       speed: 0.0052,
-      baseOpacity: 0.40,
+      baseOpacity: 0.24,
       parallaxFactor: 0.22,
     }));
   }
   if (cloudTexB) {
     cloudBands.push(buildCloudBand({
       zPos: -37.2,
-      yPos: 22.0,
+      yPos: 22.8,
       width: 118,
       height: 10.6,
       tex: cloudTexB,
       repeatX: 1.85,
       speed: 0.0082,
-      baseOpacity: 0.30,
+      baseOpacity: 0.17,
       parallaxFactor: 0.17,
     }));
   }
 
   /* ==========================================================================
-   * 4. 2 层低对比王都穹顶与河谷雾岚层次弧幕（通透衔接不挡大穹顶）
+   * 4. 2 层低对比王都穹顶与河谷雾岚层次弧幕（清透控曝，绝不泛白遮糊石桥）
    * ========================================================================== */
   const mistConfigs = [
     {
       zPos: -35.0,
-      yPos: 11.4,
+      yPos: 12.2,
       width: 114,
-      height: 15.8,
-      baseOpacity: 0.22,
+      height: 15.0,
+      baseOpacity: 0.11,
       parallaxFactor: 0.19,
-      dayHex: 0xd0e4fb,
-      duskHex: 0xc9a1b8,
-      nightHex: 0x334b80,
+      dayHex: 0xa8c8eb,
+      duskHex: 0xc298b2,
+      nightHex: 0x2c4274,
       texOpts: {
         seed: 701,
         baseYRatio: 0.66,
-        ridgeColor: '#6682b5',
-        mistColor: '#d4e6fb',
-        rimColor: '#fff4df',
-        mistOpacity: 0.72,
+        ridgeColor: '#5a78ad',
+        mistColor: '#bfd8f6',
+        rimColor: '#fae8c8',
+        mistOpacity: 0.56,
         withDomeSilhouettes: true,
       },
     },
     {
       zPos: -28.6,
-      yPos: 4.8,
+      yPos: 5.2,
       width: 102,
-      height: 10.2,
-      baseOpacity: 0.24,
+      height: 9.6,
+      baseOpacity: 0.08,
       parallaxFactor: 0.11,
-      dayHex: 0xdeecfc,
-      duskHex: 0xd4a9a2,
-      nightHex: 0x263c6b,
+      dayHex: 0xb8d4f2,
+      duskHex: 0xc89d98,
+      nightHex: 0x223664,
       texOpts: {
         seed: 947,
         baseYRatio: 0.64,
-        ridgeColor: '#7692c2',
-        mistColor: '#e4f0ff',
-        rimColor: '#fff8ea',
-        mistOpacity: 0.84,
+        ridgeColor: '#6b88b8',
+        mistColor: '#cde2fa',
+        rimColor: '#f7ebd4',
+        mistOpacity: 0.58,
         withDomeSilhouettes: false,
       },
     },
@@ -730,28 +787,38 @@ export function enhanceFar(THREE, ctx, built) {
   let smoothCamX = 0;
   let hasInitCam = false;
 
-  // 预分配复用色值（热循环严格零 GC）
-  const cDayBackdrop = new THREE.Color(0xfffcf6);
-  const cDuskBackdrop = new THREE.Color(0xffe6cc);
-  const cNightBackdrop = new THREE.Color(0x4c6ba6);
-  const cFogDay = new THREE.Color(0xdfe9f8);
-  const cFogDusk = new THREE.Color(0xcb9690);
-  const cFogNight = new THREE.Color(0x21345c);
-  const cFlash = new THREE.Color(0xe0f2fe);
+  // 预分配复用色值（热循环严格零 GC；精准压低高光增益彻底消除死白烧穿）
+  const cDayBackdrop = new THREE.Color(0xc8d8eb);
+  const cDuskBackdrop = new THREE.Color(0xe6c8ab);
+  const cNightBackdrop = new THREE.Color(0x415e96);
+  const cFogDay = new THREE.Color(0xc4d8f0);
+  const cFogDusk = new THREE.Color(0xc48f8a);
+  const cFogNight = new THREE.Color(0x1f3258);
+  const cFlash = new THREE.Color(0xd8ecfc);
 
-  const cCloudDay = new THREE.Color(0xf8fbff);
-  const cCloudDusk = new THREE.Color(0xe2cee8);
-  const cCloudNight = new THREE.Color(0x4d6ba4);
-  const cCloudGlowDay = new THREE.Color(0xffebcb);
-  const cCloudGlowDusk = new THREE.Color(0xffb574);
-  const cCloudGlowNight = new THREE.Color(0x7ca6e8);
+  const cCloudDay = new THREE.Color(0xdde8f6);
+  const cCloudDusk = new THREE.Color(0xd6bfd9);
+  const cCloudNight = new THREE.Color(0x45629a);
+  const cCloudGlowDay = new THREE.Color(0xf6d5a4);
+  const cCloudGlowDusk = new THREE.Color(0xf5a664);
+  const cCloudGlowNight = new THREE.Color(0x6e98dc);
 
-  const cRibbonSunDay = new THREE.Color(0xffe2a8);
-  const cRibbonSunDusk = new THREE.Color(0xffa466);
-  const cRibbonSunNight = new THREE.Color(0x5278c4);
-  const cRibbonRimDay = new THREE.Color(0xa6dcff);
-  const cRibbonRimDusk = new THREE.Color(0xf5b3d0);
-  const cRibbonRimNight = new THREE.Color(0x72a8f2);
+  const cRibbonSunDay = new THREE.Color(0xf5cc88);
+  const cRibbonSunDusk = new THREE.Color(0xf29656);
+  const cRibbonSunNight = new THREE.Color(0x4a6eb8);
+  const cRibbonRimDay = new THREE.Color(0x88c8f4);
+  const cRibbonRimDusk = new THREE.Color(0xe6a0c2);
+  const cRibbonRimNight = new THREE.Color(0x6498e4);
+
+  const cSkyTopDay = new THREE.Color(0x2867b8);
+  const cSkyTopDusk = new THREE.Color(0x3a4f8c);
+  const cSkyTopNight = new THREE.Color(0x132145);
+  const cSkyMidDay = new THREE.Color(0x70b8e8);
+  const cSkyMidDusk = new THREE.Color(0xc88da2);
+  const cSkyMidNight = new THREE.Color(0x213a6e);
+  const cSkyHorDay = new THREE.Color(0xf6cf92);
+  const cSkyHorDusk = new THREE.Color(0xf2a266);
+  const cSkyHorNight = new THREE.Color(0x2d487a);
 
   const tmpColA = new THREE.Color();
   const tmpColB = new THREE.Color();
@@ -777,7 +844,7 @@ export function enhanceFar(THREE, ctx, built) {
       smoothCamX += (targetCamX - smoothCamX) * (1 - Math.exp(-dt * 5.0));
     }
 
-    // 1. 全景弧幕视差与昼夜/雨雾/闪电色彩联动
+    // 1. 全景弧幕视差与控曝昼夜色彩联动（漫反射+自发光精准稳控，杜绝 RGB 255 烧穿）
     backdropPivot.position.x = smoothCamX * 0.26;
     if (typeof backdrop.update === 'function') {
       backdrop.update(elapsed, e, smoothCamX);
@@ -785,31 +852,51 @@ export function enhanceFar(THREE, ctx, built) {
     if (backdrop.material) {
       tmpColA.copy(cDayBackdrop);
       if (dusk > 0.01) tmpColA.lerp(cDuskBackdrop, dusk * 0.72);
-      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.84);
+      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.86);
 
       tmpColB.copy(cFogDay);
       if (dusk > 0.01) tmpColB.lerp(cFogDusk, dusk * 0.85);
       if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.90);
 
-      const hazeMix = Math.min(0.40, fog * 0.32 + rain * 0.09);
+      const hazeMix = Math.min(0.32, fog * 0.26 + rain * 0.08);
       tmpColA.lerp(tmpColB, hazeMix);
-      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.45);
+      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.38);
 
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      const dayLit = 0.70 + sun * 0.14;
-      let emit = THREE.MathUtils.lerp(dayLit, 0.64, dusk);
-      emit = THREE.MathUtils.lerp(emit, 0.36, night);
+      // 白天极低自发光增益（约 0.22..0.30），保证天空湛蓝、石桥与水面高光颗粒清晰细腻
+      const dayLit = 0.22 + sun * 0.07;
+      let emit = THREE.MathUtils.lerp(dayLit, 0.34, dusk);
+      emit = THREE.MathUtils.lerp(emit, 0.28, night);
       emit *= (1.0 - fog * 0.14);
-      backdrop.material.emissiveIntensity = emit + lightning * 0.48;
+      backdrop.material.emissiveIntensity = emit + lightning * 0.36;
     }
+
+    // 1b. 高空湛蓝→冰青→暖金大气滤色幕联动
+    const uVeil = skyVeil.material.uniforms;
+    tmpColA.copy(cSkyTopDay);
+    if (dusk > 0.01) tmpColA.lerp(cSkyTopDusk, dusk * 0.78);
+    if (night > 0.01) tmpColA.lerp(cSkyTopNight, night * 0.88);
+    uVeil.uTopColor.value.copy(tmpColA);
+
+    tmpColA.copy(cSkyMidDay);
+    if (dusk > 0.01) tmpColA.lerp(cSkyMidDusk, dusk * 0.78);
+    if (night > 0.01) tmpColA.lerp(cSkyMidNight, night * 0.88);
+    uVeil.uMidColor.value.copy(tmpColA);
+
+    tmpColA.copy(cSkyHorDay);
+    if (dusk > 0.01) tmpColA.lerp(cSkyHorDusk, dusk * 0.82);
+    if (night > 0.01) tmpColA.lerp(cSkyHorNight, night * 0.88);
+    uVeil.uHorizonColor.value.copy(tmpColA);
+    uVeil.uOpacity.value = THREE.MathUtils.clamp((0.25 - night * 0.10 - fog * 0.08), 0.10, 0.30);
+    skyVeil.mesh.position.x = smoothCamX * 0.24;
 
     // 2. 2 层高空晨光/日落无缝流云带
     tmpColA.copy(cCloudDay);
     if (dusk > 0.01) tmpColA.lerp(cCloudDusk, dusk * 0.78);
     if (night > 0.01) tmpColA.lerp(cCloudNight, night * 0.86);
-    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.55);
+    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.45);
 
     tmpColB.copy(cCloudGlowDay);
     if (dusk > 0.01) tmpColB.lerp(cCloudGlowDusk, dusk * 0.86);
@@ -822,42 +909,42 @@ export function enhanceFar(THREE, ctx, built) {
       cb.mat.uniforms.uOffset.value = cb.offset;
       cb.mat.uniforms.uTint.value.copy(tmpColA);
       cb.mat.uniforms.uGlowTint.value.copy(tmpColB);
-      cb.mat.uniforms.uGlowMix.value = 0.34 + dusk * 0.50 + sun * 0.14 * (1 - night);
+      cb.mat.uniforms.uGlowMix.value = 0.38 + dusk * 0.46 + sun * 0.12 * (1 - night);
       cb.mat.uniforms.uOpacity.value = Math.min(
-        0.68,
-        cb.baseOpacity * (0.86 + fog * 0.30 + rain * 0.18) * (1 - night * 0.28) + lightning * 0.18
+        0.46,
+        cb.baseOpacity * (0.84 + fog * 0.28 + rain * 0.18) * (1 - night * 0.28) + lightning * 0.14
       );
       cb.mesh.position.x = smoothCamX * cb.parallaxFactor;
     }
 
-    // 3. 2 层王都穹顶与河谷雾岚层次弧幕
+    // 3. 2 层王都穹顶与河谷雾岚层次弧幕（白天轻薄通透）
     for (let i = 0; i < mistArcs.length; i++) {
       const ma = mistArcs[i];
       tmpColA.copy(ma.dayCol);
       if (dusk > 0.01) tmpColA.lerp(ma.duskCol, dusk * 0.86);
       if (night > 0.01) tmpColA.lerp(ma.nightCol, night * 0.90);
-      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.36);
+      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.28);
       ma.mat.color.copy(tmpColA);
 
       const breathe = 0.94 + 0.06 * Math.sin(elapsed * 0.35 + ma.phase);
-      ma.mat.opacity = Math.min(0.54, ma.baseOpacity * (0.84 + fog * 0.72 + rain * 0.20) * breathe);
+      ma.mat.opacity = Math.min(0.32, ma.baseOpacity * (0.75 + fog * 0.85 + rain * 0.22) * breathe);
       ma.mesh.position.x = smoothCamX * ma.parallaxFactor + Math.sin(elapsed * 0.15 + ma.phase) * 0.42;
       ma.mesh.position.y = ma.baseY + Math.cos(elapsed * 0.22 + ma.phase) * 0.07;
     }
 
-    // 4. 远处皇宫、钟塔与石桥暖金窗火微闪星点
+    // 4. 远处皇宫、钟塔与石桥暖金窗火微闪星点（白天极克制，黄昏入夜璀璨点亮）
     windowStars.material.uniforms.uTime.value = elapsed;
-    const starGlow = (0.22 + dusk * 0.76 + night * 1.08) * (1.0 - fog * 0.38);
-    windowStars.material.uniforms.uIntensity.value = THREE.MathUtils.clamp(starGlow, 0.14, 1.38);
+    const starGlow = (0.04 + dusk * 0.72 + night * 1.12) * (1.0 - fog * 0.38);
+    windowStars.material.uniforms.uIntensity.value = THREE.MathUtils.clamp(starGlow, 0.03, 1.32);
     windowStars.points.position.x = smoothCamX * 0.22;
 
-    // 5. 高空晨光微尘霞带
+    // 5. 高空晨光微尘霞带（控曝克制，仅左侧远山与高空边缘柔和润色）
     const uRib = dawnRibbon.material.uniforms;
     uRib.uTime.value = elapsed;
     tmpColA.copy(cRibbonSunDay);
     if (dusk > 0.01) tmpColA.lerp(cRibbonSunDusk, dusk * 0.85);
     if (night > 0.01) tmpColA.lerp(cRibbonSunNight, night * 0.88);
-    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.55);
+    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.42);
     uRib.uSunColor.value.copy(tmpColA);
 
     tmpColB.copy(cRibbonRimDay);
@@ -866,9 +953,9 @@ export function enhanceFar(THREE, ctx, built) {
     uRib.uRimColor.value.copy(tmpColB);
 
     uRib.uStrength.value = THREE.MathUtils.clamp(
-      (0.28 + sun * 0.18 + dusk * 0.22 - night * 0.16) * (1.0 - rain * 0.38) + lightning * 0.26,
-      0.08,
-      0.62
+      (0.09 + sun * 0.05 + dusk * 0.14 - night * 0.06) * (1.0 - rain * 0.40) + lightning * 0.18,
+      0.04,
+      0.32
     );
     dawnRibbon.mesh.position.x = smoothCamX * 0.18;
   }

@@ -15,19 +15,18 @@
 const BACK_WALL_Z = -6.75;
 const BACK_WALL_FRONT_Z = -6.35;
 
-// 与 chapel.js 完全对齐的 4 扇钴蓝/冰晶尖拱彩窗与中央巨型玫瑰彩窗坐标
+// 与 chapel.js 完全对齐的 3 扇完整钴蓝/冰晶尖拱彩窗（第 4 扇 x=+11.5 已封实为管风琴背龛，杜绝残窗透缝）与中央巨型玫瑰彩窗坐标
 const LANCET_WINDOWS = [
   { x: -11.5, y: 5.05, w: 2.8, h: 7.4, theme: 'cobalt', az: 0.16 },
   { x: -5.8, y: 5.05, w: 2.8, h: 7.4, theme: 'frost', az: 0.14 },
   { x: 5.8, y: 5.05, w: 2.8, h: 7.4, theme: 'frost', az: 0.12 },
-  { x: 11.5, y: 5.05, w: 2.8, h: 7.4, theme: 'cobalt', az: 0.10 },
 ];
 
 const ROSE_WINDOW = {
   x: 0.0,
   y: 6.95,
-  radius: 2.85,
-  holeRadius: 2.74,
+  radius: 2.74,
+  holeRadius: 2.64,
 };
 
 export function enhanceFar(THREE, ctx, built) {
@@ -76,7 +75,7 @@ export function enhanceFar(THREE, ctx, built) {
       if (
         gType === 'BoxGeometry' &&
         Math.abs((params.width || 0) - 38) < 0.2 &&
-        Math.abs((params.height || 0) - 14.2) < 0.2 &&
+        Math.abs((params.height || 0) - 11.05) < 0.2 &&
         Math.abs(tmpPos.z - BACK_WALL_Z) < 0.25
       ) {
         found.backWall = obj;
@@ -122,23 +121,18 @@ export function enhanceFar(THREE, ctx, built) {
     });
   }
 
-  // 深石窗洞内衬与外层石棂共享 PBR 材质（仅由 tracker 托管，绝不触碰 built 材质）
-  const ashlarBump = (worldTex && worldTex.bumps && worldTex.bumps.ashlar) || null;
-  const ashlarRough = (worldTex && worldTex.roughness && worldTex.roughness.ashlar) || null;
+  // 深石窗洞内衬共享纯净雪瓷大理石 PBR 材质（仅由 tracker 托管，绝不触碰 built 材质，杜绝砖缝感）
+  const marbleBump = (worldTex && worldTex.bumps && worldTex.bumps.marble) || null;
+  const marbleRough = (worldTex && worldTex.roughness && worldTex.roughness.marble) || null;
 
   const revealStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xd5e2f2,
-    bumpMap: ashlarBump,
-    bumpScale: 0.028,
-    roughnessMap: ashlarRough,
-    roughness: 0.56,
+    color: 0xeaf1fa,
+    bumpMap: marbleBump,
+    bumpScale: 0.014,
+    roughnessMap: marbleRough,
+    roughness: 0.44,
     metalness: 0.06,
     side: THREE.DoubleSide,
-  }));
-  const revealGoldMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe4c26f,
-    roughness: 0.28,
-    metalness: 0.86,
   }));
 
   function remapWallUv(geo, minX, width, minY, height) {
@@ -157,7 +151,7 @@ export function enhanceFar(THREE, ctx, built) {
     const wallMinX = -19.0;
     const wallWidth = 38.0;
     const wallMinY = 0.0;
-    const wallHeight = 14.2;
+    const wallHeight = 11.05;
 
     const wallShape = new THREE.Shape();
     wallShape.moveTo(wallMinX, wallMinY);
@@ -170,23 +164,25 @@ export function enhanceFar(THREE, ctx, built) {
     const revealCenterZ = BACK_WALL_Z;
     const revealThick = 0.09;
 
-    // 4 扇哥特尖拱彩窗开孔（严格内缩 0.06m 藏于石窗框与尖拱内沿，零漏缝）
+    // 4 扇哥特尖拱彩窗开孔（与 chapel.js 尖拱 ShapeGeometry 精确同形，内缩藏于石窗框内沿零漏缝）
     for (let i = 0; i < LANCET_WINDOWS.length; i++) {
       const lw = LANCET_WINDOWS[i];
-      const hw = lw.w * 0.5 - 0.06; // 1.34
-      const yBot = lw.y - lw.h * 0.5 + 0.07; // 1.42
-      const ySpring = lw.y + lw.h * 0.5 - 0.04; // 8.71
-      const archR = hw;
+      const hw = lw.w * 0.5 - 0.08; // 1.32 (glass pane is 2.88 wide -> +0.12m embedded each side)
+      const yBot = 1.42;
+      const ySpring = 7.68;
+      const yApex = 9.82;
+      const rise = yApex - ySpring;
 
       const hole = new THREE.Path();
       hole.moveTo(lw.x - hw, yBot);
       hole.lineTo(lw.x - hw, ySpring);
-      hole.absarc(lw.x, ySpring, archR, Math.PI, 0, true);
+      hole.quadraticCurveTo(lw.x - hw, ySpring + rise * 0.62, lw.x, yApex);
+      hole.quadraticCurveTo(lw.x + hw, ySpring + rise * 0.62, lw.x + hw, ySpring);
       hole.lineTo(lw.x + hw, yBot);
       hole.closePath();
       wallShape.holes.push(hole);
 
-      // 厚墙左右窗洞内壁、窗台内衬与顶部半圆石拱券筒壁
+      // 厚墙左右窗洞内壁、窗台内衬与顶部哥特尖拱内衬壳（无中央遮挡横杆，完整衬托 GPT 彩璃）
       const sideH = ySpring - yBot;
       const sideGeo = tracker.geo(new THREE.BoxGeometry(revealThick, sideH + 0.06, revealDepth));
       const leftRev = new THREE.Mesh(sideGeo, revealStoneMat);
@@ -200,67 +196,40 @@ export function enhanceFar(THREE, ctx, built) {
       );
       sillRev.position.set(lw.x, yBot - revealThick * 0.44, revealCenterZ);
 
-      // 顶部石拱筒壁（rotateX(-PI/2) 使半圆柱弧顶朝向 +Y，沿 Z 贯通墙厚）
-      const soffitGeo = tracker.geo(
-        new THREE.CylinderGeometry(archR + 0.02, archR + 0.02, revealDepth, 20, 1, true, -Math.PI * 0.5, Math.PI)
-      );
-      soffitGeo.rotateX(-Math.PI * 0.5);
+      // 顶部尖拱石洞内衬（沿 Z 轴拉伸双曲线尖拱壳体，贴合墙厚）
+      const soffitShape = new THREE.Shape();
+      const pad = 0.09;
+      soffitShape.moveTo(-hw - pad, ySpring);
+      soffitShape.quadraticCurveTo(-hw - pad, ySpring + (rise + pad) * 0.62, 0, yApex + pad * 1.08);
+      soffitShape.quadraticCurveTo(hw + pad, ySpring + (rise + pad) * 0.62, hw + pad, ySpring);
+      soffitShape.lineTo(hw, ySpring);
+      soffitShape.quadraticCurveTo(hw, ySpring + rise * 0.62, 0, yApex);
+      soffitShape.quadraticCurveTo(-hw, ySpring + rise * 0.62, -hw, ySpring);
+      soffitShape.closePath();
+      const soffitGeo = tracker.geo(new THREE.ExtrudeGeometry(soffitShape, {
+        depth: revealDepth,
+        bevelEnabled: false,
+        curveSegments: 20,
+      }));
+      soffitGeo.translate(0, 0, -revealDepth * 0.5);
       const soffit = new THREE.Mesh(soffitGeo, revealStoneMat);
-      soffit.position.set(lw.x, ySpring, revealCenterZ);
+      soffit.position.set(lw.x, 0, revealCenterZ);
 
-      // 窗洞深处外层哥特细石棂与鎏金横档（营造双层景深视差）
-      const outerMullion = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(0.065, sideH + archR * 0.92, 0.08)),
-        revealStoneMat
-      );
-      outerMullion.position.set(lw.x, yBot + (sideH + archR * 0.92) * 0.5, BACK_WALL_Z - 0.30);
-
-      const outerTransomA = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(hw * 2.0, 0.06, 0.08)),
-        revealStoneMat
-      );
-      outerTransomA.position.set(lw.x, yBot + sideH * 0.46, BACK_WALL_Z - 0.30);
-
-      const outerTransomB = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(hw * 2.0, 0.032, 0.09)),
-        revealGoldMat
-      );
-      outerTransomB.position.set(lw.x, ySpring - 0.04, BACK_WALL_Z - 0.27);
-
-      group.add(leftRev, rightRev, sillRev, soffit, outerMullion, outerTransomA, outerTransomB);
+      group.add(leftRev, rightRev, sillRev, soffit);
     }
 
-    // 中央巨型玫瑰彩窗圆形开孔（内缩藏于石雕圆环后）
+    // 中央巨型玫瑰彩窗圆形开孔（内缩藏于深凹大理石外框后，无后置粗辐条遮挡 GPT 彩璃）
     const roseHole = new THREE.Path();
     roseHole.absarc(ROSE_WINDOW.x, ROSE_WINDOW.y, ROSE_WINDOW.holeRadius, 0, Math.PI * 2, true);
     wallShape.holes.push(roseHole);
 
-    // 玫瑰窗深墙圆形石鼓内衬 + 外侧 12 辐哥特星轮石棂
     const roseDrumGeo = tracker.geo(
-      new THREE.CylinderGeometry(ROSE_WINDOW.holeRadius + 0.02, ROSE_WINDOW.holeRadius + 0.02, revealDepth, 36, 1, true)
+      new THREE.CylinderGeometry(ROSE_WINDOW.holeRadius + 0.02, ROSE_WINDOW.holeRadius + 0.02, revealDepth, 40, 1, true)
     );
     roseDrumGeo.rotateX(Math.PI * 0.5);
     const roseDrum = new THREE.Mesh(roseDrumGeo, revealStoneMat);
     roseDrum.position.set(ROSE_WINDOW.x, ROSE_WINDOW.y, revealCenterZ);
-
-    const roseOuterWheel = new THREE.Group();
-    roseOuterWheel.position.set(ROSE_WINDOW.x, ROSE_WINDOW.y, BACK_WALL_Z - 0.30);
-    const roseInnerRing = new THREE.Mesh(
-      tracker.geo(new THREE.TorusGeometry(1.18, 0.048, 8, 28)),
-      revealStoneMat
-    );
-    const roseMidGold = new THREE.Mesh(
-      tracker.geo(new THREE.TorusGeometry(1.96, 0.03, 6, 32)),
-      revealGoldMat
-    );
-    roseOuterWheel.add(roseInnerRing, roseMidGold);
-    const spokeGeo = tracker.geo(new THREE.BoxGeometry(0.048, ROSE_WINDOW.holeRadius * 1.96, 0.065));
-    for (let s = 0; s < 6; s++) {
-      const spk = new THREE.Mesh(spokeGeo, revealStoneMat);
-      spk.rotation.z = (s / 6) * Math.PI;
-      roseOuterWheel.add(spk);
-    }
-    group.add(roseDrum, roseOuterWheel);
+    group.add(roseDrum);
 
     // 替换后墙正面网格（严格复用原材质，不放入 tracker.mat 避免误释放）
     const wallGeo = tracker.geo(new THREE.ShapeGeometry(wallShape, 24));
@@ -271,70 +240,14 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(wallMesh);
   }
 
-  // 1b. 可逆拆分高墙水平石带 midStringcourse（避免横条拦腰穿过玫瑰彩窗顶部与 4 扇尖拱窗冠）
+  // 1b. 彻底隐藏高墙水平石带 midStringcourse（消除左柱与左一彩窗拱顶间悬空白色碎块/短条，由高层拱肋承托檐口线）
   if (found.midStringcourse) {
     hideTemporarily(found.midStringcourse);
-    const spans = [
-      [-17.9, -12.98],
-      [-10.02, -7.28],
-      [-4.32, -3.18],
-      [3.18, 4.32],
-      [7.28, 10.02],
-      [12.98, 17.9],
-    ];
-    for (let i = 0; i < spans.length; i++) {
-      const [x0, x1] = spans[i];
-      const seg = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(x1 - x0, 0.24, 0.32)),
-        found.midStringcourse.material
-      );
-      seg.position.set((x0 + x1) * 0.5, 9.55, -6.25);
-      group.add(seg);
-    }
   }
 
-  // 1c. 彩绘玻璃与玫瑰彩窗可逆半透琉璃融合改造（既保留冰蓝彩绘纹样又清晰透显窗外圣殿神光）
+  // 1c. 保持 chapel.js 彩绘玻璃与中央玫瑰窗 100% 饱满不透明，绝不覆写为半透以免背景弧幕错位玫瑰窗透底重影
   const translucentLancets = [];
-  for (let i = 0; i < found.lancetPanes.length; i++) {
-    const mat = found.lancetPanes[i].material;
-    const prev = {
-      transparent: mat.transparent,
-      opacity: mat.opacity,
-      depthWrite: mat.depthWrite,
-    };
-    mat.transparent = true;
-    mat.opacity = 0.32;
-    mat.depthWrite = false;
-    mat.needsUpdate = true;
-    translucentLancets.push(mat);
-    restorers.push(() => {
-      mat.transparent = prev.transparent;
-      mat.opacity = prev.opacity;
-      mat.depthWrite = prev.depthWrite;
-      mat.needsUpdate = true;
-    });
-  }
-
-  let roseGlassMat = null;
-  if (found.roseDisc && found.roseDisc.material) {
-    const rMat = found.roseDisc.material;
-    const prev = {
-      transparent: rMat.transparent,
-      opacity: rMat.opacity,
-      depthWrite: rMat.depthWrite,
-    };
-    rMat.transparent = true;
-    rMat.opacity = 0.38;
-    rMat.depthWrite = false;
-    rMat.needsUpdate = true;
-    roseGlassMat = rMat;
-    restorers.push(() => {
-      rMat.transparent = prev.transparent;
-      rMat.opacity = prev.opacity;
-      rMat.depthWrite = prev.depthWrite;
-      rMat.needsUpdate = true;
-    });
-  }
+  const roseGlassMat = null;
 
   // ---------------------------------------------------------------------------
   // 2. 窗外圣洁蓝银远景全景弧幕 chapel_far.webp（全弧严格 z < backWallZ - 1.2 = -7.95）
@@ -436,11 +349,10 @@ export function enhanceFar(THREE, ctx, built) {
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   const celestialHalos = [];
   const haloSpecs = [
-    { x: 0.0, y: 7.05, z: -8.25, sx: 11.5, sy: 10.2, op: 0.42, col: 0xbae6fd, isRose: true },
-    { x: -11.5, y: 5.5, z: -8.25, sx: 6.2, sy: 9.8, op: 0.28, col: 0x93c5fd, isRose: false },
-    { x: -5.8, y: 5.5, z: -8.25, sx: 6.4, sy: 9.8, op: 0.30, col: 0xbae6fd, isRose: false },
-    { x: 5.8, y: 5.5, z: -8.25, sx: 6.4, sy: 9.8, op: 0.30, col: 0xbae6fd, isRose: false },
-    { x: 11.5, y: 5.5, z: -8.25, sx: 6.2, sy: 9.8, op: 0.28, col: 0x93c5fd, isRose: false },
+    { x: 0.0, y: 7.05, z: -8.25, sx: 11.5, sy: 10.2, op: 0.38, col: 0xc4c0ff, isRose: true },
+    { x: -11.5, y: 5.5, z: -8.25, sx: 5.6, sy: 9.2, op: 0.18, col: 0xa5b4fc, isRose: false },
+    { x: -5.8, y: 5.5, z: -8.25, sx: 6.4, sy: 9.8, op: 0.26, col: 0xb6d8ff, isRose: false },
+    { x: 5.8, y: 5.5, z: -8.25, sx: 6.4, sy: 9.8, op: 0.26, col: 0xb6d8ff, isRose: false },
   ];
   for (let i = 0; i < haloSpecs.length; i++) {
     const hs = haloSpecs[i];
@@ -460,49 +372,49 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   // ---------------------------------------------------------------------------
-  // 4. R7 体积光尘：玫瑰窗与四扇高窗斜泻的冰蓝/淡金丁达尔圣尘柱 + 窗外远景星光微尘
+  // 4. R7 体积光尘：玫瑰窗与三扇家族礼拜堂高窗斜泻的蓝紫/冰银/柔金丁达尔圣尘柱 + 窗外远景星光微尘
   // ---------------------------------------------------------------------------
   const moteDensityScale = isSoftware ? 0.62 : 1.0;
   const moteGroups = [];
 
-  // 4a. 玫瑰彩窗斜泻入圣坛与中殿的圣洁蓝金丁达尔光尘柱
+  // 4a. 蓝紫玫瑰彩窗斜泻入圣坛与中殿的圣洁蓝紫银金丁达尔光尘柱
   const roseMotes = H.createSunbeamDustMotes(tracker, {
-    count: Math.round(76 * moteDensityScale),
-    width: 4.4,
-    height: 8.6,
-    depth: 3.6,
-    colors: [0xbae6fd, 0xe0f2fe, 0xffe9a8, 0x93c5fd, 0xfff8e6],
-    size: 24,
-    opacity: 0.72,
-    speed: 0.26,
+    count: Math.round(92 * moteDensityScale),
+    width: 4.8,
+    height: 9.0,
+    depth: 4.0,
+    colors: [0xc4b5fd, 0xb6dcff, 0xffe8b0, 0xa5b4fc, 0xf8f6ff],
+    size: 26,
+    opacity: 0.76,
+    speed: 0.25,
     seed: 107,
   });
-  roseMotes.group.position.set(0.0, 4.15, -2.55);
-  roseMotes.group.rotation.set(0.50, 0, -0.04);
+  roseMotes.group.position.set(0.0, 4.15, -2.35);
+  roseMotes.group.rotation.set(0.52, 0, -0.04);
   group.add(roseMotes.group);
-  moteGroups.push({ handle: roseMotes, baseOp: 0.72, kind: 'interior' });
+  moteGroups.push({ handle: roseMotes, baseOp: 0.76, kind: 'interior' });
 
-  // 4b. 四扇哥特尖拱彩窗斜泻入堂的冰蓝/淡金体积光尘柱
+  // 4b. 三扇维斯特利亚家族礼拜堂尖拱彩窗斜泻入堂的蓝紫/冰银/淡金体积光尘柱
   for (let i = 0; i < LANCET_WINDOWS.length; i++) {
     const lw = LANCET_WINDOWS[i];
     const colors = lw.theme === 'frost'
-      ? [0xbae6fd, 0xe0f2fe, 0x7dd3fc, 0xfff3cc]
-      : [0x93c5fd, 0xc7d2fe, 0xffe8a8, 0xe0f2fe];
+      ? [0xbae6fd, 0xc7d2fe, 0xe8f4ff, 0xffedb8]
+      : [0xa5b4fc, 0x93c5fd, 0xffebb0, 0xede9fe];
     const bm = H.createSunbeamDustMotes(tracker, {
-      count: Math.round(44 * moteDensityScale),
-      width: 2.55,
-      height: 7.4,
-      depth: 2.8,
+      count: Math.round(52 * moteDensityScale),
+      width: 2.75,
+      height: 7.8,
+      depth: 3.1,
       colors,
-      size: 20,
-      opacity: 0.64,
-      speed: 0.24,
+      size: 22,
+      opacity: 0.70,
+      speed: 0.23,
       seed: 211 + i * 37,
     });
-    bm.group.position.set(lw.x + Math.sin(lw.az) * 1.45, 3.65, -3.15);
-    bm.group.rotation.set(0.48, 0, lw.az);
+    bm.group.position.set(lw.x + Math.sin(lw.az) * 1.55, 3.65, -2.95);
+    bm.group.rotation.set(0.50, 0, lw.az);
     group.add(bm.group);
-    moteGroups.push({ handle: bm, baseOp: 0.64, kind: 'interior' });
+    moteGroups.push({ handle: bm, baseOp: 0.70, kind: 'interior' });
   }
 
   // 4c. 窗外远景高空神圣星尘漂浮层（z = -9.9，透过玫瑰窗与四扇彩窗清晰可见）
@@ -531,9 +443,9 @@ export function enhanceFar(THREE, ctx, built) {
   const colMistNightA = new THREE.Color(0x3b76c8);
   const colMistNightB = new THREE.Color(0x93c5fd);
 
-  const colHaloIce = new THREE.Color(0xbae6fd);
-  const colHaloDusk = new THREE.Color(0xffdba8);
-  const colHaloNight = new THREE.Color(0x7dd3fc);
+  const colHaloIce = new THREE.Color(0xb8d4ff);
+  const colHaloDusk = new THREE.Color(0xdfd0ff);
+  const colHaloNight = new THREE.Color(0x88b4ff);
 
   const colBackdropEmDawn = new THREE.Color(0xdbeeff);
   const colBackdropEmDusk = new THREE.Color(0xe6e0f8);

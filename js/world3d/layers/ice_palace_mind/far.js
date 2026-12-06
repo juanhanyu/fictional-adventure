@@ -205,20 +205,20 @@ function buildAuroraIceStarRing(THREE, tracker, {
   const cyanMainMat = regMat(tracker.mat(new THREE.MeshBasicMaterial({
     color: 0x93c5fd,
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.24,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.46, 'cyan');
+  })), 0.24, 'cyan');
 
   const iceFineMat = regMat(tracker.mat(new THREE.MeshBasicMaterial({
     color: 0xeef6ff,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.18,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.34, 'cyan');
+  })), 0.18, 'cyan');
 
   const outerMain = new THREE.Mesh(
     tracker.geo(new THREE.TorusGeometry(outerRadius, outerTube, 10, 108)),
@@ -248,12 +248,12 @@ function buildAuroraIceStarRing(THREE, tracker, {
       map: runeBandTex,
       color: 0xeef6ff,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.20,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
-    })), 0.36, 'cyan');
+    })), 0.20, 'cyan');
     const bandMesh = new THREE.Mesh(
       tracker.geo(new THREE.CylinderGeometry(outerRadius - 1.45, outerRadius - 1.45, 0.96, 84, 1, true)),
       bandMat
@@ -268,21 +268,21 @@ function buildAuroraIceStarRing(THREE, tracker, {
   const starWhiteMat = regMat(tracker.mat(new THREE.MeshBasicMaterial({
     color: 0xeef6ff,
     transparent: true,
-    opacity: 0.80,
+    opacity: 0.46,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.80, 'cyan');
+  })), 0.46, 'cyan');
 
   const starHaloMat = glowTex ? regMat(tracker.mat(new THREE.SpriteMaterial({
     map: glowTex,
     color: 0x93c5fd,
     transparent: true,
-    opacity: 0.40,
+    opacity: 0.16,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.40, 'cyan') : null;
+  })), 0.16, 'cyan') : null;
 
   const outerStars = [];
   for (let i = 0; i < outerStarCount; i++) {
@@ -311,22 +311,22 @@ function buildAuroraIceStarRing(THREE, tracker, {
 
   // --- 内层淡香槟金 + 皇家蓝辉逆向星环组 ---
   const goldMainMat = regMat(tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0xe5c16b,
+    color: 0xf3dca0,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.26,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.42, 'gold');
+  })), 0.26, 'gold');
 
   const royalFineMat = regMat(tracker.mat(new THREE.MeshBasicMaterial({
     color: 0x60a5fa,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.20,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.36, 'royal');
+  })), 0.20, 'royal');
 
   const innerMain = new THREE.Mesh(
     tracker.geo(new THREE.TorusGeometry(innerRadius, innerTube, 10, 92)),
@@ -357,13 +357,13 @@ function buildAuroraIceStarRing(THREE, tracker, {
   const gemGeo = tracker.geo(new THREE.OctahedronGeometry(0.22, 0));
   const gemHaloMat = glowTex ? regMat(tracker.mat(new THREE.SpriteMaterial({
     map: glowTex,
-    color: 0xe5c16b,
+    color: 0xf3dca0,
     transparent: true,
-    opacity: 0.38,
+    opacity: 0.16,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.38, 'gold') : null;
+  })), 0.16, 'gold') : null;
 
   for (let i = 0; i < innerGemCount; i++) {
     const angle = (i / innerGemCount) * Math.PI * 2 + Math.PI / innerGemCount;
@@ -390,7 +390,7 @@ function buildAuroraIceStarRing(THREE, tracker, {
   const cPorcelain = new THREE.Color(0xeef6ff);
   const cIce = new THREE.Color(0x93c5fd);
   const cCyan = new THREE.Color(0x7dd3fc);
-  const cGold = new THREE.Color(0xe5c16b);
+  const cGold = new THREE.Color(0xf3dca0);
 
   for (let i = 0; i < sparkCount; i++) {
     const onInner = i % 3 === 0;
@@ -413,16 +413,16 @@ function buildAuroraIceStarRing(THREE, tracker, {
   sparkGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
   sparkGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
   const sparkMat = regMat(tracker.mat(new THREE.PointsMaterial({
-    size: 0.78,
+    size: 0.62,
     ...(glowTex ? { map: glowTex } : {}),
     vertexColors: true,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.42,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     sizeAttenuation: true,
     fog: false,
-  })), 0.72, 'cyan');
+  })), 0.42, 'cyan');
   const sparkPts = new THREE.Points(sparkGeo, sparkMat);
   sparkPts.renderOrder = -2;
   outerPivot.add(sparkPts);
@@ -439,19 +439,19 @@ function buildAuroraIceStarRing(THREE, tracker, {
     root.rotation.z = Math.sin(elapsed * 0.19) * 0.020;
     root.rotation.x = tiltX + Math.cos(elapsed * 0.16) * 0.016;
 
-    const diurnal = 0.72 + sunF * 0.08 + duskF * 0.18 + nightF * 0.34;
+    const diurnal = 0.68 + sunF * 0.06 + duskF * 0.12 + nightF * 0.22;
     const fogAtten = Math.max(0.48, 1.0 - fog * 0.34);
     const pulse = 0.90 + 0.10 * Math.sin(elapsed * 1.25);
-    const lum = Math.min(1.34, diurnal * fogAtten * pulse + flash * 0.50);
+    const lum = Math.min(1.08, diurnal * fogAtten * pulse + flash * 0.28);
 
     for (let i = 0; i < animatedMats.length; i++) {
       const entry = animatedMats[i];
       const toneBoost = entry.tone === 'gold'
-        ? (1.0 + duskF * 0.22 + nightF * 0.08)
+        ? (1.0 + duskF * 0.16 + nightF * 0.06)
         : entry.tone === 'royal'
-          ? (1.0 + nightF * 0.14)
+          ? (1.0 + nightF * 0.10)
           : 1.0;
-      entry.mat.opacity = Math.min(0.90, entry.baseOp * lum * toneBoost);
+      entry.mat.opacity = Math.min(0.54, entry.baseOp * lum * toneBoost);
     }
 
     for (let i = 0; i < outerStars.length; i++) {
@@ -491,9 +491,9 @@ export function enhanceFar(THREE, ctx, built) {
     curveRadius: 72,
     fog: false,
     edgeFade: true,
-    opacity: 0.94,
-    tint: 0xeef7ff,
-    emissiveIntensity: 0.48,
+    opacity: 0.92,
+    tint: 0xdbeeff,
+    emissiveIntensity: 0.34,
     parallax: 0.16,
     segsX: 44,
     segsY: 6,
@@ -506,7 +506,7 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(backdrop);
 
   // --------------------------------------------------------------------------
-  // 2. 柔和冰蓝极光飘雾带（环绕七座山脚与天际线，雪瓷冰白 × 冰青清冽透视）
+  // 2. 柔和冰蓝极光飘雾带（克制低透明薄雾，不冲白全景画卷）
   // --------------------------------------------------------------------------
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   const mistTex = createAuroraMistRibbonTexture(THREE, tracker);
@@ -514,11 +514,11 @@ export function enhanceFar(THREE, ctx, built) {
 
   if (mistTex) {
     const ribbonSpecs = [
-      { x: -28, y: 2.8, z: -40.5, w: 38, h: 6.4, baseOp: 0.15, phase: 0.4, tone: 'ice' },
-      { x: 0,   y: 3.6, z: -45.5, w: 48, h: 7.4, baseOp: 0.16, phase: 1.8, tone: 'cyan' },
-      { x: 28,  y: 3.0, z: -41.0, w: 38, h: 6.4, baseOp: 0.15, phase: 3.3, tone: 'royal' },
-      { x: -16, y: 9.8, z: -51.5, w: 42, h: 7.6, baseOp: 0.11, phase: 4.7, tone: 'cyan' },
-      { x: 18,  y: 10.4, z: -51.0, w: 40, h: 7.4, baseOp: 0.11, phase: 5.9, tone: 'ice' },
+      { x: -28, y: 2.8, z: -40.5, w: 38, h: 6.4, baseOp: 0.045, phase: 0.4, tone: 'ice' },
+      { x: 0,   y: 3.6, z: -45.5, w: 48, h: 7.4, baseOp: 0.050, phase: 1.8, tone: 'cyan' },
+      { x: 28,  y: 3.0, z: -41.0, w: 38, h: 6.4, baseOp: 0.045, phase: 3.3, tone: 'royal' },
+      { x: -16, y: 9.8, z: -51.5, w: 42, h: 7.6, baseOp: 0.032, phase: 4.7, tone: 'cyan' },
+      { x: 18,  y: 10.4, z: -51.0, w: 40, h: 7.4, baseOp: 0.032, phase: 5.9, tone: 'ice' },
     ];
     for (let i = 0; i < ribbonSpecs.length; i++) {
       const sp = ribbonSpecs[i];
@@ -539,13 +539,13 @@ export function enhanceFar(THREE, ctx, built) {
     }
   }
 
-  // 远山天穹柔和极光光晕（雪瓷冰蓝 + 淡金微辉，零 PointLight）
+  // 远山天穹柔和极光光晕（克制柔光，严防青白过曝）
   const zenithAuras = [];
   if (glowTex) {
     const auraSpecs = [
-      { x: 0.4,  y: 16.5, z: -52.5, sx: 46, sy: 22, col: 0x93c5fd, baseOp: 0.15, phase: 0.0 },
-      { x: -20,  y: 13.5, z: -50.5, sx: 32, sy: 16, col: 0x7dd3fc, baseOp: 0.11, phase: 1.9 },
-      { x: 21,   y: 13.8, z: -50.5, sx: 32, sy: 16, col: 0x60a5fa, baseOp: 0.11, phase: 3.7 },
+      { x: 0.4,  y: 16.5, z: -52.5, sx: 46, sy: 22, col: 0x93c5fd, baseOp: 0.045, phase: 0.0 },
+      { x: -20,  y: 13.5, z: -50.5, sx: 32, sy: 16, col: 0x7dd3fc, baseOp: 0.035, phase: 1.9 },
+      { x: 21,   y: 13.8, z: -50.5, sx: 32, sy: 16, col: 0x60a5fa, baseOp: 0.035, phase: 3.7 },
     ];
     for (let i = 0; i < auraSpecs.length; i++) {
       const a = auraSpecs[i];
@@ -613,13 +613,13 @@ export function enhanceFar(THREE, ctx, built) {
   const crownBeamMat = tracker.mat(new THREE.MeshBasicMaterial({
     color: 0xbae6fd,
     transparent: true,
-    opacity: 0.13,
+    opacity: 0.045,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
   }));
   const crownBeam = new THREE.Mesh(
-    tracker.geo(new THREE.CylinderGeometry(0.07, 0.34, 15.5, 10, 1, true)),
+    tracker.geo(new THREE.CylinderGeometry(0.06, 0.28, 15.5, 10, 1, true)),
     crownBeamMat
   );
   crownBeam.position.set(0.4, 20.4, -48.0);
@@ -634,9 +634,9 @@ export function enhanceFar(THREE, ctx, built) {
     width: 54,
     height: 16,
     depth: 16,
-    colors: [0xeef6ff, 0xbae6fd, 0x93c5fd, 0x7dd3fc, 0xe5c16b],
-    size: 24,
-    opacity: 0.66,
+    colors: [0xeef6ff, 0xbae6fd, 0x93c5fd, 0x7dd3fc, 0xf3dca0],
+    size: 18,
+    opacity: 0.36,
     speed: 0.22,
     seed: 709,
   });
@@ -651,9 +651,9 @@ export function enhanceFar(THREE, ctx, built) {
     width: 60,
     height: 16,
     depth: 14,
-    colors: [0xeef6ff, 0x93c5fd, 0x7dd3fc, 0xe5c16b, 0x60a5fa],
-    size: 27,
-    opacity: 0.60,
+    colors: [0xeef6ff, 0x93c5fd, 0x7dd3fc, 0xf3dca0, 0x60a5fa],
+    size: 20,
+    opacity: 0.32,
     speed: 0.18,
     seed: 821,
   });
@@ -699,12 +699,12 @@ export function enhanceFar(THREE, ctx, built) {
         backdrop.material.color.lerp(colFogTint, Math.min(0.32, fog * 0.32));
       }
       if (flash > 0.01) {
-        backdrop.material.emissiveIntensity += flash * 0.42;
+        backdrop.material.emissiveIntensity += flash * 0.20;
       }
-      backdrop.material.opacity = Math.max(0.76, Math.min(0.96, 0.92 + sunF * 0.04 - fog * 0.10));
+      backdrop.material.opacity = Math.max(0.76, Math.min(0.94, 0.90 + sunF * 0.03 - fog * 0.10));
     }
 
-    // 2. 极光冰蓝飘雾带缓慢飘移与色温呼应
+    // 2. 极光冰蓝飘雾带缓慢飘移与色温呼应（严格控噪防过曝）
     const windBoost = 0.72 + wind * 1.25;
     for (let i = 0; i < mistRibbons.length; i++) {
       const r = mistRibbons[i];
@@ -725,8 +725,8 @@ export function enhanceFar(THREE, ctx, built) {
       r.mat.color.copy(tmpCol);
       r.mesh.position.x = sp.x + Math.sin(safeElapsed * 0.12 * windBoost + sp.phase) * 4.4 + camX * 0.14;
       r.mesh.position.y = sp.y + Math.cos(safeElapsed * 0.19 + sp.phase) * 0.38;
-      const targetOp = sp.baseOp * (0.86 + fog * 1.15 + nightF * 0.22 + duskF * 0.14);
-      r.mat.opacity = Math.min(0.32, targetOp + flash * 0.12);
+      const targetOp = sp.baseOp * (0.86 + fog * 0.90 + nightF * 0.18 + duskF * 0.12);
+      r.mat.opacity = Math.min(0.10, targetOp + flash * 0.04);
     }
 
     // 3. 远山天穹极光光晕呼吸
@@ -734,7 +734,7 @@ export function enhanceFar(THREE, ctx, built) {
       const a = zenithAuras[i];
       const breath = 0.86 + 0.14 * Math.sin(safeElapsed * 0.85 + a.spec.phase);
       a.sprite.position.x = a.spec.x + camX * 0.16;
-      a.mat.opacity = Math.min(0.34, (a.spec.baseOp + nightF * 0.06 + duskF * 0.04 + flash * 0.16) * breath);
+      a.mat.opacity = Math.min(0.09, (a.spec.baseOp + nightF * 0.02 + duskF * 0.015 + flash * 0.05) * breath);
     }
 
     // 4. 穹顶双极光冰晶星环呼吸与旋流进动
@@ -744,8 +744,8 @@ export function enhanceFar(THREE, ctx, built) {
     zenithCrownRing.update(safeElapsed, env);
 
     crownBeamMat.opacity = Math.min(
-      0.32,
-      (0.09 + nightF * 0.07 + duskF * 0.04 + flash * 0.16) * (0.84 + 0.16 * Math.sin(safeElapsed * 1.6)) * Math.max(0.45, 1.0 - fog * 0.35)
+      0.10,
+      (0.035 + nightF * 0.025 + duskF * 0.015 + flash * 0.05) * (0.84 + 0.16 * Math.sin(safeElapsed * 1.6)) * Math.max(0.45, 1.0 - fog * 0.35)
     );
 
     // 5. 远景微颤冰尘与极光尘光

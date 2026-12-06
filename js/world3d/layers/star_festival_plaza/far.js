@@ -227,7 +227,7 @@ function createRisingSkyLanternSea(THREE, tracker, rng, count = 240) {
       uTime: { value: 0 },
       uWind: { value: 0.32 },
       uIntensity: { value: 1.0 },
-      uYMin: { value: 3.4 },
+      uYMin: { value: 4.8 },
       uYMax: { value: 31.8 },
       uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1 },
     },
@@ -316,17 +316,17 @@ function createRisingSkyLanternSea(THREE, tracker, rng, count = 240) {
  */
 function createCathedralAndCityStars(THREE, tracker, rng) {
   const clusters = [
-    // 右上方星灯大圣堂玫瑰花窗与群塔圣光（精确锚定 hero 与 far 双机位黄金上三分之一）
-    { cx: 19.5, cy: 14.6, cz: -34.6, sx: 8.5, sy: 3.2, sz: 1.6, count: 34, iceBias: 0.52 },
-    { cx: 21.8, cy: 19.6, cz: -35.2, sx: 4.2, sy: 1.8, sz: 1.2, count: 14, iceBias: 0.72 },
+    // 右上方星灯大圣堂玫瑰花窗与群塔圣光（对齐抬高后 y=9.4 弧幕的玫瑰窗与尖塔位置）
+    { cx: 19.5, cy: 10.6, cz: -34.6, sx: 8.5, sy: 2.6, sz: 1.6, count: 34, iceBias: 0.52 },
+    { cx: 21.8, cy: 15.6, cz: -35.2, sx: 4.2, sy: 1.8, sz: 1.2, count: 14, iceBias: 0.72 },
     // 中右高架桥拱与大圣堂基座灯火
-    { cx: 11.5, cy: 10.2, cz: -34.2, sx: 9.2, sy: 2.2, sz: 1.8, count: 24, iceBias: 0.28 },
-    // 中央王都阶梯拱廊与暖窗屋海
-    { cx: -3.5, cy: 7.8, cz: -34.8, sx: 11.5, sy: 2.3, sz: 1.8, count: 30, iceBias: 0.18 },
+    { cx: 11.5, cy: 7.4,  cz: -34.2, sx: 9.2, sy: 1.8, sz: 1.8, count: 24, iceBias: 0.28 },
+    // 中央远岸山城阶梯灯火
+    { cx: -3.5, cy: 6.2,  cz: -34.8, sx: 11.5, sy: 1.6, sz: 1.8, count: 26, iceBias: 0.22 },
     // 左侧山麓穹顶钟楼与远岸街屋灯火
-    { cx: -22.5, cy: 7.6, cz: -33.2, sx: 10.5, sy: 2.6, sz: 2.0, count: 28, iceBias: 0.22 },
+    { cx: -22.5, cy: 6.4, cz: -33.2, sx: 10.5, sy: 2.0, sz: 2.0, count: 24, iceBias: 0.24 },
     // 左上银河星轨璀璨闪烁主星
-    { cx: -16.0, cy: 18.2, cz: -35.6, sx: 15.0, sy: 4.0, sz: 1.5, count: 32, iceBias: 0.80 },
+    { cx: -16.0, cy: 14.8, cz: -35.6, sx: 15.0, sy: 3.6, sz: 1.5, count: 32, iceBias: 0.80 },
   ];
 
   let total = 0;
@@ -489,35 +489,126 @@ export function enhanceFar(THREE, ctx, built) {
 
   /* ==========================================================================
    * 2. 高清手绘全景弧幕（assets/world3d/backdrops/star_festival_plaza_far.webp）
-   *    遵循 1080p 抬高放宽铁律 + R10 hero/far 双机位黄金三分实测校准：
-   *    - z = -40.5, curveRadius = 62（同心弧心 Z_center = +21.5）
-   *    - width = 114, height = 35, y = 6.2（范围 y: -11.3 ~ +23.7）
-   *    - v=0.32 对齐地面 y=0；大圣堂蓝金玫瑰花窗（y≈13.5~16.2）在 hero 与 far 双机位均璀璨入画，
-   *      尖塔群与银河浮灯稳居屋脊上方与豁口间壮阔展露
+   *    - 抬升至 backdropPivot.y = 9.4、height = 18.4（世界高度 y ∈ [0.2, 18.6]）
+   *    - UV 纵向裁切采样 v ∈ [0.47, 1.0]，彻底剔除原画下方 2D 前景帐篷/广场，
+   *      仅保留哥特大圣堂尖塔群、玫瑰花窗、远岸灯火与星穹银河
+   *    - 配合定制纵横柔边 alphaMap（y < 4.5 渐隐）+ 蓝紫暮夜大气薄雾弧带，
+   *      让 3D 天球仪背后只剩清朗大圣堂尖塔与浩瀚星空！
    * ========================================================================== */
   const ARC_CENTER_Z = 21.5;
+  const BACKDROP_V_MIN = 0.47;
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 6.2, -40.5);
+  backdropPivot.position.set(0, 9.4, -40.5);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/star_festival_plaza_far.webp',
     fallbackType: 'star_festival_plaza',
     width: 114,
-    height: 35,
+    height: 18.4,
     curveRadius: ARC_CENTER_Z - (-40.5),
     fog: false,
     opacity: 0.99,
     tint: 0xffffff,
     edgeFade: true,
     emissiveMap: null,
-    emissiveIntensity: 0.82,
+    emissiveIntensity: 0.84,
     parallax: 0.11,
     segsX: 44,
-    segsY: 8,
+    segsY: 10,
     depthWrite: false,
   });
+
+  // 重映射弧幕几何体纵向 UV 至 [0.47, 1.0]，杜绝 2D 前景帐篷进入 3D 天球仪视野
+  if (backdrop.mesh && backdrop.mesh.geometry && backdrop.mesh.geometry.attributes && backdrop.mesh.geometry.attributes.uv) {
+    const uvAttr = backdrop.mesh.geometry.attributes.uv;
+    for (let i = 0; i < uvAttr.count; i++) {
+      const origV = uvAttr.getY(i);
+      uvAttr.setY(i, BACKDROP_V_MIN + origV * (1.0 - BACKDROP_V_MIN));
+    }
+    uvAttr.needsUpdate = true;
+  }
+
+  // 定制高柔边 alphaMap（匹配 v ∈ [0.47, 1.0]，在 y < 4.5 即 v < 0.59 处柔和淡出）
+  const fadeCanvas = makeSafeCanvas(256, 256);
+  if (fadeCanvas && backdrop.material) {
+    const fg = fadeCanvas.getContext('2d');
+    if (fg) {
+      fg.fillStyle = '#000000';
+      fg.fillRect(0, 0, 256, 256);
+      // 纵向渐变（canvas y = (1 - v) * 256）
+      const vG = fg.createLinearGradient(0, 0, 0, 256);
+      vG.addColorStop(0.00, '#000000'); // v = 1.00 顶边淡入 3D 星空穹顶
+      vG.addColorStop(0.05, '#ffffff'); // v = 0.95
+      vG.addColorStop(0.35, '#ffffff'); // v = 0.65 (world y ≈ 6.4)
+      vG.addColorStop(0.41, '#b8b8b8'); // v = 0.59 (world y ≈ 4.4)
+      vG.addColorStop(0.47, '#262626'); // v = 0.53 (world y ≈ 2.2)
+      vG.addColorStop(0.52, '#000000'); // v = 0.48 (world y ≈ 0.5)
+      vG.addColorStop(1.00, '#000000');
+      fg.fillStyle = vG;
+      fg.fillRect(0, 0, 256, 256);
+
+      // 左右边缘柔和淡出
+      fg.globalCompositeOperation = 'multiply';
+      const hG = fg.createLinearGradient(0, 0, 256, 0);
+      hG.addColorStop(0.00, '#000000');
+      hG.addColorStop(0.08, '#ffffff');
+      hG.addColorStop(0.92, '#ffffff');
+      hG.addColorStop(1.00, '#000000');
+      fg.fillStyle = hG;
+      fg.fillRect(0, 0, 256, 256);
+      fg.globalCompositeOperation = 'source-over';
+
+      const customAlphaTex = new THREE.CanvasTexture(fadeCanvas);
+      customAlphaTex.wrapS = THREE.ClampToEdgeWrapping;
+      customAlphaTex.wrapT = THREE.ClampToEdgeWrapping;
+      customAlphaTex.needsUpdate = true;
+      backdrop.material.alphaMap = tracker.tex(customAlphaTex);
+      backdrop.material.transparent = true;
+      backdrop.material.needsUpdate = true;
+    }
+  }
   backdropPivot.add(backdrop);
   group.add(backdropPivot);
+
+  // 2.5 下缘蓝紫大气柔和雾带（z = -39.4, y ∈ [-0.4, 6.4]，无缝衔接远景大圣堂底缘与 3D 天球仪背景）
+  const lowerMistGeo = createConcentricArcGeo(THREE, tracker, 112, 6.8, ARC_CENTER_Z - (-39.4), 36, 2);
+  const lowerMistMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+    fog: false,
+    uniforms: {
+      uColorLow: { value: new THREE.Color(0x142048) },
+      uColorHigh: { value: new THREE.Color(0x28356e) },
+      uOpacity: { value: 0.62 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColorLow;
+      uniform vec3 uColorHigh;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        float sideFade = smoothstep(0.0, 0.10, vUv.x) * smoothstep(1.0, 0.90, vUv.x);
+        // 底部稳固覆盖远地平线、y > 4.5（vUv.y > 0.72）平滑消散露出大圣堂与远城灯火
+        float topFade = smoothstep(1.0, 0.42, vUv.y);
+        float botFade = smoothstep(0.0, 0.18, vUv.y);
+        vec3 col = mix(uColorLow, uColorHigh, smoothstep(0.15, 0.85, vUv.y));
+        float alpha = sideFade * topFade * botFade * uOpacity;
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  }));
+  const lowerMistMesh = new THREE.Mesh(lowerMistGeo, lowerMistMat);
+  lowerMistMesh.position.set(0, 3.0, -39.4);
+  group.add(lowerMistMesh);
 
   /* ==========================================================================
    * 3. 2 层星穹银河薄云带（同心弧幕 GLSL Shader，水平无缝缓移，零穿模）
@@ -695,6 +786,20 @@ export function enhanceFar(THREE, ctx, built) {
       emit *= (1.0 - fog * 0.16);
       backdrop.material.emissiveIntensity = emit + lightning * 0.45;
     }
+
+    // 1.5 下缘蓝紫大气柔和雾带随昼夜/雾雨平滑联动
+    lowerMistMesh.position.x = smoothCamX * 0.24;
+    tmpColA.setHex(0x6e8ac2);
+    if (dusk > 0.01) tmpColA.lerp(cFogDusk, dusk * 0.85);
+    if (night > 0.01) tmpColA.lerp(cFogNight, night * 0.94);
+    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.32);
+    lowerMistMat.uniforms.uColorLow.value.copy(tmpColA);
+    tmpColB.setHex(0x88a2d6);
+    if (dusk > 0.01) tmpColB.lerp(cCloudDusk, dusk * 0.82);
+    if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.72);
+    if (lightning > 0.01) tmpColB.lerp(cFlash, lightning * 0.36);
+    lowerMistMat.uniforms.uColorHigh.value.copy(tmpColB);
+    lowerMistMat.uniforms.uOpacity.value = Math.min(0.84, 0.56 + night * 0.14 + fog * 0.18 + rain * 0.08);
 
     // 2. 2 层星穹银河薄云带缓行联动
     tmpColA.copy(cCloudDay);

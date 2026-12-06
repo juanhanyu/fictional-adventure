@@ -20,14 +20,14 @@
 const BACK_WALL_Z = -10.9;
 const BACK_WALL_FRONT_Z = -10.62;
 
-// 与 water_class.js 中 6 扇高耸蓝白哥特彩窗精确对齐（y = 5.25, w = 2.75, h = 6.3 => y ∈ [2.10, 8.40]）
+// 与 water_class.js 中 6 扇高耸蓝白哥特彩窗精确对齐（y = 4.80, w = 2.75, h = 5.40 => 窗台 2.10, 起拱 6.65, 拱尖 8.49）
 const BACK_GOTHIC_WINDOWS = [
-  { x: -21.2, y: 5.25, w: 2.75, h: 6.3, theme: 'frost', az: 0.14, main: false },
-  { x: -13.2, y: 5.25, w: 2.75, h: 6.3, theme: 'frost', az: 0.16, main: true },
-  { x: -8.4, y: 5.25, w: 2.75, h: 6.3, theme: 'cobalt', az: 0.1, main: true },
-  { x: 8.4, y: 5.25, w: 2.75, h: 6.3, theme: 'cobalt', az: -0.1, main: true },
-  { x: 13.2, y: 5.25, w: 2.75, h: 6.3, theme: 'frost', az: -0.16, main: true },
-  { x: 21.2, y: 5.25, w: 2.75, h: 6.3, theme: 'cobalt', az: -0.14, main: false },
+  { x: -21.2, y: 4.8, w: 2.75, h: 5.4, theme: 'frost', az: 0.14, main: false },
+  { x: -13.2, y: 4.8, w: 2.75, h: 5.4, theme: 'frost', az: 0.16, main: true },
+  { x: -8.4, y: 4.8, w: 2.75, h: 5.4, theme: 'cobalt', az: 0.1, main: true },
+  { x: 8.4, y: 4.8, w: 2.75, h: 5.4, theme: 'cobalt', az: -0.1, main: true },
+  { x: 13.2, y: 4.8, w: 2.75, h: 5.4, theme: 'frost', az: -0.16, main: true },
+  { x: 21.2, y: 4.8, w: 2.75, h: 5.4, theme: 'cobalt', az: -0.14, main: false },
 ];
 
 // 上檐（backCornice y=8.65 之上）四扇弧形琉璃高窗采光券，令 far 仰视机位直通蔚蓝水庭穹顶
@@ -125,29 +125,35 @@ export function enhanceFar(THREE, ctx, built) {
         return;
       }
 
-      // 6 扇哥特彩窗玻璃 PlaneGeometry(2.75, 6.3) at y=5.25, z=-10.52
+      // 6 扇哥特彩窗玻璃（支持 ShapeGeometry 尖拱玻璃与显式 isGothicWindowPane 标记，彻底修复外景被遮死问题）
       if (
-        gType === 'PlaneGeometry' &&
-        Math.abs((params.width || 0) - 2.75) < 0.15 &&
-        Math.abs((params.height || 0) - 6.3) < 0.2 &&
-        obj.material &&
-        obj.material.isMeshStandardMaterial &&
-        obj.material.emissiveMap &&
-        Math.abs(tmpWorld.z - (-10.52)) < 0.35
+        (obj.userData && obj.userData.isGothicWindowPane) ||
+        (
+          (gType === 'ShapeGeometry' || gType === 'PlaneGeometry') &&
+          obj.material &&
+          obj.material.isMeshStandardMaterial &&
+          obj.material.emissiveMap &&
+          Math.abs(tmpWorld.z - (-10.52)) < 0.45 &&
+          tmpWorld.y > 1.8 &&
+          tmpWorld.y < 8.5
+        )
       ) {
         found.gothicPanes.push(obj);
         return;
       }
 
-      // 后墙中央玫瑰圆窗 CircleGeometry(1.02, 36) at (0, 7.92, -10.38)
+      // 后墙中央玫瑰圆窗 CircleGeometry(1.01, 64) at (0, 7.92, -10.38)
       if (
-        gType === 'CircleGeometry' &&
-        Math.abs((params.radius || 0) - 1.02) < 0.1 &&
-        obj.material &&
-        obj.material.isMeshStandardMaterial &&
-        obj.material.emissiveMap &&
-        Math.abs(tmpWorld.y - 7.92) < 0.3 &&
-        Math.abs(tmpWorld.z - (-10.38)) < 0.35
+        (obj.userData && obj.userData.isRoseWindowPane) ||
+        (
+          gType === 'CircleGeometry' &&
+          Math.abs((params.radius || 0) - 1.02) < 0.12 &&
+          obj.material &&
+          obj.material.isMeshStandardMaterial &&
+          obj.material.emissiveMap &&
+          Math.abs(tmpWorld.y - 7.92) < 0.35 &&
+          Math.abs(tmpWorld.z - (-10.38)) < 0.4
+        )
       ) {
         found.rosePane = obj;
       }
@@ -207,15 +213,14 @@ export function enhanceFar(THREE, ctx, built) {
     const revealCenterZ = BACK_WALL_Z - 0.02;
     const revealThick = 0.09;
 
-    // 6 扇主/副哥特高窗尖拱开孔（与 near.js 斜角尖拱窗框内缘严丝合缝）+ 深砌窗洞内壁 + 双层细石棂
+    // 6 扇主/副哥特高窗尖拱开孔（精准对齐 H.createGothicWindow 尖拱内框，零露缝且完整透出窗外水庭全景）
     for (let i = 0; i < BACK_GOTHIC_WINDOWS.length; i++) {
       const ws = BACK_GOTHIC_WINDOWS[i];
-      // 内缩 0.045m 隐藏于哥特尖拱石框内缘，杜绝任何矩形露角或侧视角缝隙
-      const x0 = ws.x - ws.w * 0.5 + 0.045;
-      const x1 = ws.x + ws.w * 0.5 - 0.045;
-      const y0 = ws.y - ws.h * 0.5 + 0.045;
-      const springY = 2.06 + 6.42 * 0.68; // 与 near.js winArch (y=2.06, h=6.42, springRatio=0.68) 同步
-      const apexY = 8.26;
+      const x0 = ws.x - ws.w * 0.5 + 0.04;
+      const x1 = ws.x + ws.w * 0.5 - 0.04;
+      const y0 = 2.12;
+      const springY = 6.64;
+      const apexY = 8.42;
       const ctrlY = springY + (apexY - springY) * 0.62;
 
       const hole = new THREE.Path();
@@ -333,7 +338,7 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(perfWallMesh);
   }
 
-  // 1b. 将 6 扇彩窗与中央玫瑰窗可逆调为半透晶璃质感，清晰透出窗外琉璃水庭与瀑布远景
+  // 1b. 将 6 扇彩窗与中央玫瑰窗可逆调为清透半透铅条晶璃质感，清晰透出窗外琉璃水庭与瀑布远景
   const translucentGlassMats = [];
   for (let i = 0; i < found.gothicPanes.length; i++) {
     const mat = found.gothicPanes[i].material;
@@ -341,16 +346,19 @@ export function enhanceFar(THREE, ctx, built) {
       transparent: mat.transparent,
       opacity: mat.opacity,
       depthWrite: mat.depthWrite,
+      emissiveIntensity: mat.emissiveIntensity,
     };
     mat.transparent = true;
-    mat.opacity = 0.24;
+    mat.opacity = 0.34;
     mat.depthWrite = false;
+    mat.emissiveIntensity = Math.min(0.45, prev.emissiveIntensity || 0.45);
     mat.needsUpdate = true;
-    translucentGlassMats.push({ mat, baseOp: 0.24 });
+    translucentGlassMats.push({ mat, baseOp: 0.34, maxEmissive: 0.46 });
     restorers.push(() => {
       mat.transparent = prev.transparent;
       mat.opacity = prev.opacity;
       mat.depthWrite = prev.depthWrite;
+      mat.emissiveIntensity = prev.emissiveIntensity;
       mat.needsUpdate = true;
     });
   }
@@ -360,16 +368,19 @@ export function enhanceFar(THREE, ctx, built) {
       transparent: rMat.transparent,
       opacity: rMat.opacity,
       depthWrite: rMat.depthWrite,
+      emissiveIntensity: rMat.emissiveIntensity,
     };
     rMat.transparent = true;
-    rMat.opacity = 0.4;
+    rMat.opacity = 0.44;
     rMat.depthWrite = false;
+    rMat.emissiveIntensity = Math.min(0.48, prev.emissiveIntensity || 0.48);
     rMat.needsUpdate = true;
-    translucentGlassMats.push({ mat: rMat, baseOp: 0.4 });
+    translucentGlassMats.push({ mat: rMat, baseOp: 0.44, maxEmissive: 0.48 });
     restorers.push(() => {
       rMat.transparent = prev.transparent;
       rMat.opacity = prev.opacity;
       rMat.depthWrite = prev.depthWrite;
+      rMat.emissiveIntensity = prev.emissiveIntensity;
       rMat.needsUpdate = true;
     });
   }
@@ -767,38 +778,38 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(extDewMotes.group);
   moteHandles.push({ handle: extDewMotes, baseOpacity: 0.66, kind: 'exterior' });
 
-  // 5d. 窗洞与玫瑰窗折射柔光晕精灵（零额外 PointLight）
+  // 5d. 窗洞与玫瑰窗克制柔光晕精灵（严格收束于窗洞内并削减 75%+ 叠加亮度，彻底杜绝 #FFFFFF 核爆过曝）
   const winGlows = [];
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   for (let i = 0; i < BACK_GOTHIC_WINDOWS.length; i++) {
     const ws = BACK_GOTHIC_WINDOWS[i];
     const spMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
-      color: ws.theme === 'frost' ? 0xc8f0ff : 0x93d5fd,
+      color: ws.theme === 'frost' ? 0xbbe8ff : 0x8cccf8,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.055,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const sp = new THREE.Sprite(spMat);
-    sp.position.set(ws.x, ws.y + 0.2, BACK_WALL_FRONT_Z - 0.18);
-    sp.scale.set(ws.w * 2.1, ws.h * 1.28, 1);
+    sp.position.set(ws.x, ws.y + 0.15, BACK_WALL_FRONT_Z - 0.24);
+    sp.scale.set(ws.w * 1.04, ws.h * 0.78, 1);
     group.add(sp);
-    winGlows.push({ mat: spMat, phase: i * 1.15 });
+    winGlows.push({ mat: spMat, phase: i * 1.15, mult: 1.0 });
   }
   const roseGlowMat = tracker.mat(new THREE.SpriteMaterial({
     map: glowTex,
-    color: 0xdff4ff,
+    color: 0xcbeeff,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.06,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
   const roseGlow = new THREE.Sprite(roseGlowMat);
-  roseGlow.position.set(0, 7.92, BACK_WALL_FRONT_Z - 0.12);
-  roseGlow.scale.set(4.2, 4.2, 1);
+  roseGlow.position.set(0, 7.92, BACK_WALL_FRONT_Z - 0.18);
+  roseGlow.scale.set(2.1, 2.1, 1);
   group.add(roseGlow);
-  winGlows.push({ mat: roseGlowMat, phase: 6.4 });
+  winGlows.push({ mat: roseGlowMat, phase: 6.4, mult: 1.08 });
 
   // =========================================================================
   // 6. 零 GC 预分配调色 scratch 与帧更新（dawn / dusk / night / storm-lightning 全响应）
@@ -872,12 +883,15 @@ export function enhanceFar(THREE, ctx, built) {
     if (night > 0.01) tmpCol.lerp(colZenithNight, night * 0.88);
     skyZenithMat.color.copy(tmpCol);
 
-    // 6c. 保持高窗与玫瑰窗轻盈半透，傍晚/星夜微抬彩璃通透光泽
+    // 6c. 保持高窗与玫瑰窗清透半透铅条质感，严控自发光上限杜绝白爆
     for (let i = 0; i < translucentGlassMats.length; i++) {
       const gm = translucentGlassMats[i];
       gm.mat.opacity = gm.baseOp + night * 0.08 + dusk * 0.04;
+      if (typeof gm.mat.emissiveIntensity === 'number' && gm.mat.emissiveIntensity > gm.maxEmissive) {
+        gm.mat.emissiveIntensity = gm.maxEmissive;
+      }
     }
-    lunetteGlassMat.emissiveIntensity = 0.2 + sun * 0.18 + dusk * 0.16 + night * 0.14 + lightning * 0.5;
+    lunetteGlassMat.emissiveIntensity = 0.16 + sun * 0.12 + dusk * 0.12 + night * 0.1 + lightning * 0.35;
 
     // 6d. 窗外水庭倒影池、露台暖灯与冬日雪松微风摆动
     extPoolMat.uniforms.uTime.value = t;
@@ -929,12 +943,12 @@ export function enhanceFar(THREE, ctx, built) {
     tmpCol.copy(colWinDay);
     if (dusk > 0.01) tmpCol.lerp(colWinDusk, dusk * 0.68);
     if (night > 0.01) tmpCol.lerp(colWinNight, night * 0.75);
-    const glowBase = 0.2 + sun * 0.1 + dusk * 0.12 + night * 0.1 + lightning * 0.32;
+    const glowBase = 0.04 + sun * 0.02 + dusk * 0.022 + night * 0.018 + lightning * 0.065;
     for (let i = 0; i < winGlows.length; i++) {
       const wg = winGlows[i];
-      const pulse = 0.9 + 0.1 * Math.sin(t * 1.95 + wg.phase);
+      const pulse = 0.92 + 0.08 * Math.sin(t * 1.95 + wg.phase);
       wg.mat.color.copy(tmpCol);
-      wg.mat.opacity = Math.min(0.72, glowBase * pulse);
+      wg.mat.opacity = Math.min(0.11, glowBase * (wg.mult || 1.0) * pulse);
     }
   }
 

@@ -5,8 +5,8 @@
  * 视觉主题：雪瓷玫瑰花园 · 巴洛克庄园晨雪全景
  * 规范约束：
  *   - 零 import 语句；统一经 enhanceFar(THREE, ctx, built) 注入依赖
- *   - 挂载高清手绘全景弧幕 assets/world3d/backdrops/garden_far.webp，精准抬升地平线使巴洛克蓝顶庄园与晨雪山峦在屋脊树冠上方壮阔呈现
- *   - 可逆掩隐原场景 z <= -22 处 3 座与弧幕硬穿模的低模圆锥远山（dispose 100% 还原原可见性）
+ *   - 挂载高清手绘全景弧幕 assets/world3d/backdrops/garden_far.webp，精准对齐地平线使巴洛克蓝顶庄园、晨曦金阳与晨雪山峦在主镜头与远景镜头均壮阔入画
+ *   - 可逆掩隐原场景 z <= -25 处无贴图纯色/顶点色远山山脊墙（nearHillRidge/farMountainRidge 等 PlaneGeometry/ExtrudeGeometry/BufferGeometry）及旧版低模圆锥远山（dispose 100% 还原原可见性）
  *   - 同心弧面高空无缝微光云带 + 2 层克制通透晨雪山岚雾带 + 左侧晨曦日光冰晶散射 + 远景巴洛克宫殿窗火与花房反光微闪烁 + 远空冰金微尘
  *   - 零新增 PointLight，全部新建几何/材质/纹理经 H.createTracker() 闭环回收，无 DOM 环境安全退化
  */
@@ -261,18 +261,16 @@ function createDawnSunScatterGlow(THREE, tracker) {
  * 构建远景巴洛克宫殿暖光窗火、尖顶琉璃反光与雪林灯火星点（GLSL Points Shader）
  */
 function createManorGlintStars(THREE, tracker, rng) {
-  // 精准呼应 garden_far.webp 右中侧巴洛克宫殿窗廊、皇家蓝尖顶与左侧凉亭/花廊灯火
+  // 精准呼应 garden_far.webp（y=2.2, height=33 → y∈[-14.3,+18.7]）右中侧巴洛克宫殿窗廊、皇家蓝尖顶与左侧凉亭/花廊灯火
   const clusters = [
-    // 主殿中层暖光窗廊与立柱灯（右中，u ≈ 0.50..0.82）
-    { cx: 14.5, cy: 11.2, cz: -35.8, sx: 13.5, sy: 3.4, sz: 1.6, count: 44, warmBias: 0.82 },
+    // 主殿中层暖光窗廊与立柱灯（右中，v ≈ 0.56..0.68；白天微隐，黄昏/入夜柔和亮起）
+    { cx: 14.5, cy: 6.2, cz: -35.8, sx: 13.5, sy: 2.4, sz: 1.6, count: 22, warmBias: 0.88 },
     // 主殿顶部皇家蓝尖塔与鎏金檐饰反光点
-    { cx: 17.5, cy: 17.5, cz: -36.2, sx: 11.0, sy: 3.2, sz: 1.4, count: 24, warmBias: 0.38 },
-    // 远东侧花房/侧翼玻璃廊反光点
-    { cx: 33.5, cy: 10.0, cz: -33.2, sx: 7.5, sy: 2.8, sz: 1.8, count: 22, warmBias: 0.52 },
+    { cx: 17.5, cy: 11.2, cz: -36.2, sx: 10.0, sy: 2.2, sz: 1.4, count: 10, warmBias: 0.52 },
+    // 远东侧花房/侧翼玻璃廊暖灯
+    { cx: 33.5, cy: 5.0, cz: -33.2, sx: 7.0, sy: 2.0, sz: 1.8, count: 10, warmBias: 0.72 },
     // 远西侧雪松林与观景亭微光灯火
-    { cx: -21.0, cy: 8.6, cz: -34.6, sx: 9.5, sy: 2.6, sz: 1.6, count: 22, warmBias: 0.68 },
-    // 远中庭喷泉露台晨雪晶闪微芒
-    { cx: 3.2, cy: 6.4, cz: -34.0, sx: 14.0, sy: 1.8, sz: 1.4, count: 24, warmBias: 0.34 },
+    { cx: -21.0, cy: 4.2, cz: -34.6, sx: 8.5, sy: 1.8, sz: 1.6, count: 10, warmBias: 0.78 },
   ];
 
   let total = 0;
@@ -311,9 +309,9 @@ function createManorGlintStars(THREE, tracker, rng) {
       colors[idx * 3 + 1] = tmpCol.g;
       colors[idx * 3 + 2] = tmpCol.b;
 
-      sizes[idx] = 5.0 + rng() * 8.5;
+      sizes[idx] = 2.6 + rng() * 3.8;
       phases[idx] = rng() * Math.PI * 2;
-      speeds[idx] = 1.0 + rng() * 2.2;
+      speeds[idx] = 0.85 + rng() * 1.4;
       idx++;
     }
   }
@@ -387,57 +385,7 @@ function createManorGlintStars(THREE, tracker, rng) {
   return { points, mat };
 }
 
-/**
- * 构建远景温室玻璃穹顶与巴洛克尖顶低对比大气轮廓点缀（InstancedMesh 单批绘制）
- */
-function createDistantGlassPavilionSilhouettes(THREE, tracker) {
-  // 置于远东与远西景深过渡区，融入晨雪山岚，绝不遮挡主弧幕宫殿主体
-  const spireSpecs = [
-    { x: -31.5, y: 2.2, z: -31.0, rx: 1.05, ry: 6.4, rz: 1.05 },
-    { x: -24.2, y: 2.4, z: -32.2, rx: 0.92, ry: 5.8, rz: 0.92 },
-    { x: 28.6,  y: 2.5, z: -31.6, rx: 1.12, ry: 7.2, rz: 1.12 },
-    { x: 35.4,  y: 2.1, z: -29.8, rx: 0.96, ry: 6.0, rz: 0.96 },
-  ];
-
-  const spireGeo = tracker.geo(new THREE.ConeGeometry(1.0, 1.0, 6));
-  spireGeo.translate(0, 0.5, 0);
-  const spireMat = tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0x5c7eb8,
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false,
-    fog: false,
-  }));
-
-  const inst = new THREE.InstancedMesh(spireGeo, spireMat, spireSpecs.length);
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < spireSpecs.length; i++) {
-    const s = spireSpecs[i];
-    dummy.position.set(s.x, s.y, s.z);
-    dummy.rotation.set(0, Math.PI / 6, 0);
-    dummy.scale.set(s.rx, s.ry, s.rz);
-    dummy.updateMatrix();
-    inst.setMatrixAt(i, dummy.matrix);
-  }
-  inst.instanceMatrix.needsUpdate = true;
-
-  // 远东雪林温室玻璃拱顶微光轮廓（半圆晶蓝玻璃穹顶，呼应贵族庄园玫瑰温室）
-  const domeGeo = tracker.geo(new THREE.SphereGeometry(2.6, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5));
-  const domeMat = tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0xbfe2ff,
-    transparent: true,
-    opacity: 0.22,
-    depthWrite: false,
-    fog: false,
-  }));
-  const domeMesh = new THREE.Mesh(domeGeo, domeMat);
-  domeMesh.position.set(29.8, 1.8, -30.4);
-  domeMesh.scale.set(1.45, 0.92, 0.85);
-
-  const subGroup = new THREE.Group();
-  subGroup.add(inst, domeMesh);
-  return { group: subGroup, spireMat, domeMat };
-}
+// 远景建筑与群山完全交由高清 GPT 手绘全景弧幕 garden_far.webp 与柔和山岚衔接，严禁再叠加纯色圆锥/灰白三角折纸山。
 
 /**
  * 公爵府雪瓷玫瑰花园远景增强入口
@@ -457,47 +405,125 @@ export function enhanceFar(THREE, ctx, built) {
   const rng = makeSeededRng(20260619);
 
   /* ==========================================================================
-   * 1. 可逆掩隐原场景 z <= -22 处 3 座与全景弧幕硬穿模的低模圆锥远山
-   *    （garden.js L1794-1799: [-18,-32,22,9], [6,-35,28,11], [28,-30,20,8]）
+   * 1. 可逆掩隐原场景远山挡板（dispose() 100% 还原原可见性）：
+   *    - 兼容旧版 z <= -22 低模圆锥远山（ConeGeometry, radius >= 14）
+   *    - 精准命中 z <= -25 的无贴图/顶点色纯色远山山脊墙（garden.js nearHillRidge@z=-29.6 width=118、
+   *      farMountainRidge@z=-35.6 width=136），绝不触碰草坪(z=-5)、主宅(z=-13.5)、东围墙(z=-11.2)或树木
    * ========================================================================== */
-  const maskedFarObjs = [];
-  if (built && built.group && Array.isArray(built.group.children)) {
-    const children = built.group.children;
-    for (let i = 0; i < children.length; i++) {
-      const obj = children[i];
-      if (
-        obj &&
-        obj.isMesh &&
-        obj.geometry &&
-        obj.geometry.type === 'ConeGeometry' &&
-        obj.position &&
-        obj.position.z <= -22 &&
-        obj.geometry.parameters &&
-        obj.geometry.parameters.radius >= 14
-      ) {
-        maskedFarObjs.push({ obj, prevVisible: obj.visible });
-        obj.visible = false;
+  function hasDiffuseColorMap(material) {
+    if (!material) return false;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        if (material[i] && material[i].map) return true;
+      }
+      return false;
+    }
+    return !!material.map;
+  }
+
+  function isTransparentOrShaderMat(material) {
+    if (!material) return false;
+    if (Array.isArray(material)) {
+      for (let i = 0; i < material.length; i++) {
+        const m = material[i];
+        if (m && (m.isShaderMaterial || m.transparent)) return true;
+      }
+      return false;
+    }
+    return !!(material.isShaderMaterial || material.transparent);
+  }
+
+  function getMeshWorldSpanX(obj) {
+    const geo = obj && obj.geometry;
+    if (!geo) return 0;
+    if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+      geo.computeBoundingBox();
+    }
+    const sx = (obj.scale && Number.isFinite(obj.scale.x)) ? Math.abs(obj.scale.x) : 1;
+    if (geo.boundingBox) {
+      return (geo.boundingBox.max.x - geo.boundingBox.min.x) * sx;
+    }
+    if (geo.parameters && typeof geo.parameters.width === 'number') {
+      return geo.parameters.width * sx;
+    }
+    return 0;
+  }
+
+  function getMeshWorldCenterZ(obj, parentZ) {
+    const localZ = (obj && obj.position && Number.isFinite(obj.position.z)) ? obj.position.z : 0;
+    const geo = obj && obj.geometry;
+    let bbCenterZ = 0;
+    if (geo) {
+      if (!geo.boundingBox && typeof geo.computeBoundingBox === 'function') {
+        geo.computeBoundingBox();
+      }
+      if (geo.boundingBox) {
+        const sz = (obj.scale && Number.isFinite(obj.scale.z)) ? obj.scale.z : 1;
+        bbCenterZ = ((geo.boundingBox.min.z + geo.boundingBox.max.z) * 0.5) * sz;
       }
     }
+    return parentZ + localZ + bbCenterZ;
+  }
+
+  function isFarPureColorRidgeWall(obj, worldZ) {
+    if (!obj || !obj.isMesh || obj.isInstancedMesh || !obj.geometry) return false;
+    const gType = obj.geometry.type || '';
+    if (gType !== 'PlaneGeometry' && gType !== 'ExtrudeGeometry' && gType !== 'BufferGeometry') return false;
+    if (worldZ > -25) return false;
+    if (hasDiffuseColorMap(obj.material) || isTransparentOrShaderMat(obj.material)) return false;
+    return getMeshWorldSpanX(obj) > 20;
+  }
+
+  const maskedFarObjs = [];
+  function scanAndMaskFarBlockers(container, parentZ = 0, depth = 0) {
+    if (!container || !Array.isArray(container.children) || depth > 2) return;
+    const children = container.children;
+    for (let i = 0; i < children.length; i++) {
+      const obj = children[i];
+      if (!obj || obj === group) continue;
+      if (obj.isMesh) {
+        const worldZ = getMeshWorldCenterZ(obj, parentZ);
+        const isLegacyFarCone =
+          obj.geometry &&
+          obj.geometry.type === 'ConeGeometry' &&
+          worldZ <= -22 &&
+          obj.geometry.parameters &&
+          obj.geometry.parameters.radius >= 14;
+        if (isLegacyFarCone || isFarPureColorRidgeWall(obj, worldZ)) {
+          maskedFarObjs.push({ obj, prevVisible: obj.visible });
+          obj.visible = false;
+        }
+      } else if (obj.isGroup && depth < 2 && obj.name !== 'garden_far_layer') {
+        // 仅向下扫描位于原点的通用容器，绝不深入有位移的宅邸/围墙等建筑组
+        if (Math.abs(obj.position.x) < 0.01 && Math.abs(obj.position.y) < 0.01 && Math.abs(obj.position.z) < 0.01) {
+          scanAndMaskFarBlockers(obj, parentZ + (obj.position.z || 0), depth + 1);
+        }
+      }
+    }
+  }
+  if (built && built.group) {
+    scanAndMaskFarBlockers(built.group, 0, 0);
   }
 
   /* ==========================================================================
    * 2. GPT 高清手绘全景远景弧幕（assets/world3d/backdrops/garden_far.webp）
    *    基准：z = -41.5, curveRadius = 62（共享同心弧心 ARC_CENTER_Z = +20.5）
-   *    width = 108, height = 36, y = 4.8 → 竖直覆盖 y ∈ [-13.2, +22.8]：
-   *      - 庄园大理石露台(v≈0.45) 位于 y = +3.0m，衔接喷泉与东侧开阔花园；
-   *      - 主殿暖窗与雪松林(v≈0.62) 位于 y = +9.1m，晨曦金阳(v≈0.68) 位于 y = +11.3m，在 hero 机位清晰入画；
-   *      - 皇家蓝巴洛克主尖塔(v≈0.90) 耸立至 y = +19.2m，在 far 机位高踞树梢与屋脊上方壮阔呈现！
+   *    width = 108, height = 33, y = 2.2 → 竖直覆盖 y ∈ [-14.3, +18.7]：
+   *      - 底部深埋 y = -14.3，远低于草坪后沿投影(y = -1.68, v = 0.382)，主/远镜头均零空缝断层；
+   *      - 庄园雪瓷露台与雪松林(v ≈ 0.43..0.58) 顺接东侧锻铁围墙外视野；
+   *      - 左侧晨曦金阳(v ≈ 0.69, y = +8.5m) 与右侧巴洛克皇家蓝主殿屋脊(v ≈ 0.68..0.81, y = +8.1..+12.4m)
+   *        完整落入 hero 主镜头上三分之一视野(y_top = +12.36m, v = 0.808)，零提前雾裁；
+   *      - 顶缘 18% 柔羽化自 y = +12.76m 起衔接蓝天穹顶，尖塔主顶(v ≈ 0.96, y = +17.4m) 在 far 镜头壮阔直插晴空。
    * ========================================================================== */
   const ARC_CENTER_Z = 20.5;
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 4.8, -41.5);
+  backdropPivot.position.set(0, 2.2, -41.5);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/garden_far.webp',
     fallbackType: 'garden',
     width: 108,
-    height: 36,
+    height: 33,
     curveRadius: ARC_CENTER_Z - (-41.5),
     fog: false,
     opacity: 0.99,
@@ -572,55 +598,55 @@ export function enhanceFar(THREE, ctx, built) {
   if (cloudTexA) {
     cloudBands.push(buildCloudBand({
       zPos: -38.4,
-      yPos: 22.8,
+      yPos: 19.2,
       width: 100,
-      height: 11.2,
+      height: 10.6,
       tex: cloudTexA,
       repeatX: 1.45,
       speed: 0.0048,
-      baseOpacity: 0.40,
+      baseOpacity: 0.36,
     }));
   }
   if (cloudTexB) {
     cloudBands.push(buildCloudBand({
       zPos: -36.8,
-      yPos: 17.6,
+      yPos: 14.8,
       width: 94,
-      height: 8.4,
+      height: 7.8,
       tex: cloudTexB,
       repeatX: 1.75,
       speed: 0.0074,
-      baseOpacity: 0.28,
+      baseOpacity: 0.25,
     }));
   }
 
   /* ==========================================================================
-   * 4. 同心多层晨雪山岚雾带（2 层极通透雪松谷雾，托举空气纵深绝不遮死庄园主殿）
+   * 4. 同心多层晨雪山岚雾带（2 层极通透雪松谷雾，柔化 z=-28 草坪后沿并托举纵深，绝不遮死庄园主殿）
    * ========================================================================== */
   const mistConfigs = [
     {
       zPos: -34.4,
-      yPos: 5.2,
+      yPos: 3.8,
       width: 94,
-      height: 10.5,
-      baseOpacity: 0.24,
+      height: 8.8,
+      baseOpacity: 0.18,
       parallaxFactor: 0.20,
       dayHex: 0xdff0ff,
       duskHex: 0xd8b4b8,
       nightHex: 0x304a7d,
-      texOpts: { seed: 211, mistColor: '#dceeff', warmColor: '#fff0d4', density: 0.62 },
+      texOpts: { seed: 211, mistColor: '#dceeff', warmColor: '#fff0d4', density: 0.58 },
     },
     {
       zPos: -28.8,
-      yPos: 2.6,
+      yPos: 2.0,
       width: 86,
-      height: 7.4,
-      baseOpacity: 0.20,
+      height: 6.4,
+      baseOpacity: 0.18,
       parallaxFactor: 0.11,
       dayHex: 0xeaf5ff,
       duskHex: 0xc9a8bc,
       nightHex: 0x253b68,
-      texOpts: { seed: 479, mistColor: '#e6f4ff', warmColor: '#ffe7c4', density: 0.58 },
+      texOpts: { seed: 479, mistColor: '#e6f4ff', warmColor: '#ffe7c4', density: 0.56 },
     },
   ];
 
@@ -655,32 +681,29 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 5. 左侧晨曦日光冰晶散射 + 远景玻璃温室轮廓 + 巴洛克宫殿窗火星点 + 远空雪尘
+   * 5. 左侧晨曦日光冰晶散射 + 远景巴洛克宫殿窗火星点（黄昏/夜晚亮起）+ 极克制远空微尘
    * ========================================================================== */
   const dawnScatter = createDawnSunScatterGlow(THREE, tracker);
-  dawnScatter.mesh.position.set(-25.5, 11.2, -37.6);
+  dawnScatter.mesh.position.set(-25.5, 8.5, -37.6);
   dawnScatter.mesh.rotation.y = 0.30;
   group.add(dawnScatter.mesh);
-
-  const distantPavilion = createDistantGlassPavilionSilhouettes(THREE, tracker);
-  group.add(distantPavilion.group);
 
   const manorStars = createManorGlintStars(THREE, tracker, rng);
   group.add(manorStars.points);
 
-  // 远空漂浮冰晶雪尘与晨曦微芒（H.createSunbeamDustMotes）
+  // 远空极细腻晨曦微芒（克制颗粒密度与体量，杜绝满屏浮噪白点）
   const farSkyDust = H.createSunbeamDustMotes(tracker, {
-    count: 96,
+    count: 26,
     width: 58,
-    height: 18,
+    height: 16,
     depth: 10,
-    colors: [0xffffff, 0xdbeafe, 0x93c5fd, 0xffefbf],
-    size: 18,
-    opacity: 0.52,
-    speed: 0.24,
+    colors: [0xfff8e6, 0xe0f2fe, 0xffefbf],
+    size: 8.5,
+    opacity: 0.20,
+    speed: 0.18,
     seed: 801,
   });
-  farSkyDust.position.set(0, 10.2, -24.5);
+  farSkyDust.position.set(0, 10.6, -24.5);
   group.add(farSkyDust);
 
   /* ==========================================================================
@@ -714,10 +737,6 @@ export function enhanceFar(THREE, ctx, built) {
   const cSunHaloDawn = new THREE.Color(0xbce3ff);
   const cSunHaloDusk = new THREE.Color(0xffa67a);
   const cSunHaloNight = new THREE.Color(0x5c8ad6);
-
-  const cSpireDay = new THREE.Color(0x7293c8);
-  const cSpireDusk = new THREE.Color(0x5d5e94);
-  const cSpireNight = new THREE.Color(0x213566);
 
   const tmpColA = new THREE.Color();
   const tmpColB = new THREE.Color();
@@ -830,27 +849,20 @@ export function enhanceFar(THREE, ctx, built) {
     uSun.uIntensity.value = THREE.MathUtils.clamp(sunStrength + lightning * 0.35, 0.12, 0.92);
     dawnScatter.mesh.position.x = -25.5 + smoothCamX * 0.24;
 
-    // 5. 远景玻璃温室与巴洛克尖顶轮廓 + 宫殿窗火星点
-    tmpColA.copy(cSpireDay);
-    if (dusk > 0.01) tmpColA.lerp(cSpireDusk, dusk * 0.82);
-    if (night > 0.01) tmpColA.lerp(cSpireNight, night * 0.88);
-    distantPavilion.spireMat.color.copy(tmpColA);
-    distantPavilion.spireMat.opacity = THREE.MathUtils.clamp(0.28 - fog * 0.10 + night * 0.10, 0.12, 0.42);
-    distantPavilion.domeMat.opacity = THREE.MathUtils.clamp(0.24 - fog * 0.10 + sun * 0.08, 0.10, 0.36);
-
+    // 5. 远景巴洛克宫殿窗火星点（白天极克制隐约，黄昏与夜晚温暖亮起）
     manorStars.mat.uniforms.uTime.value = elapsed;
     manorStars.mat.uniforms.uWarmIntensity.value = THREE.MathUtils.clamp(
-      (0.32 + dusk * 0.65 + night * 0.98) * (1 - fog * 0.38),
-      0.16,
-      1.32
-    );
-    manorStars.mat.uniforms.uIceIntensity.value = THREE.MathUtils.clamp(
-      (0.68 * (1 - night * 0.38) + sun * 0.22) * (1 - fog * 0.34) + lightning * 0.35,
-      0.18,
+      (0.06 + dusk * 0.58 + night * 0.92) * (1 - fog * 0.38),
+      0.03,
       1.05
     );
+    manorStars.mat.uniforms.uIceIntensity.value = THREE.MathUtils.clamp(
+      (0.08 + dusk * 0.14 + night * 0.26) * (1 - fog * 0.34) + lightning * 0.28,
+      0.04,
+      0.55
+    );
 
-    // 6. 远空冰晶晨雪微尘
+    // 6. 远空晨曦微尘
     farSkyDust.update(safeDt, elapsed, e);
   }
 

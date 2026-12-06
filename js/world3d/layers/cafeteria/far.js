@@ -19,13 +19,13 @@
 const BACK_WALL_Z = -5.8;
 const BACK_WALL_FRONT_Z = -5.45;
 
-// 与 cafeteria.js 后壁 5 扇哥特高窗（y = 6.2, z = -5.36, w = 2.5, h = 5.4）完全对齐
+// 与 cafeteria.js 后壁 5 扇哥特高窗（y = 5.90, z = -5.36, w = 2.36, h = 4.60）100% 几何对齐
 const GOTHIC_WINDOWS = [
-  { x: -15.2, y: 6.2, w: 2.5, h: 5.4, theme: 'cobalt', angleZ: 0.14 },
-  { x: -7.6, y: 6.2, w: 2.5, h: 5.4, theme: 'crimson', angleZ: 0.17 },
-  { x: 0.0, y: 6.2, w: 2.5, h: 5.4, theme: 'crimson', angleZ: 0.20 },
-  { x: 7.6, y: 6.2, w: 2.5, h: 5.4, theme: 'cobalt', angleZ: 0.16 },
-  { x: 15.2, y: 6.2, w: 2.5, h: 5.4, theme: 'crimson', angleZ: 0.12 },
+  { x: -15.2, y: 5.90, w: 2.36, h: 4.60, theme: 'cathedral_violet', angleZ: 0.14 },
+  { x: -7.6, y: 5.90, w: 2.36, h: 4.60, theme: 'cathedral_violet', angleZ: 0.16 },
+  { x: 0.0, y: 5.90, w: 2.36, h: 4.60, theme: 'cathedral_violet', angleZ: 0.18 },
+  { x: 7.6, y: 5.90, w: 2.36, h: 4.60, theme: 'cathedral_violet', angleZ: 0.16 },
+  { x: 15.2, y: 5.90, w: 2.36, h: 4.60, theme: 'cathedral_violet', angleZ: 0.12 },
 ];
 
 function makeSafeCanvas(w, h) {
@@ -67,6 +67,55 @@ function createWarmMistRibbonTexture(THREE, tracker) {
     ctx.fill();
     ctx.restore();
   }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  if ('SRGBColorSpace' in THREE) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/** 柔和上下左右四缘羽化窗璃反光贴图（边缘 alpha 严格归零，彻底消除水平硬切割线） */
+function createSoftWindowSheenTexture(THREE, tracker) {
+  const w = 128;
+  const h = 256;
+  const canvas = makeSafeCanvas(w, h);
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, w, h);
+
+  const grad = ctx.createRadialGradient(w * 0.5, h * 0.52, w * 0.05, w * 0.5, h * 0.52, h * 0.48);
+  grad.addColorStop(0.0, 'rgba(255, 246, 224, 0.72)');
+  grad.addColorStop(0.45, 'rgba(255, 236, 198, 0.36)');
+  grad.addColorStop(0.78, 'rgba(255, 228, 182, 0.09)');
+  grad.addColorStop(1.0, 'rgba(255, 228, 182, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 上下缘二次柔和淡出，杜绝任何水平截断感
+  ctx.globalCompositeOperation = 'destination-in';
+  const vMask = ctx.createLinearGradient(0, 0, 0, h);
+  vMask.addColorStop(0.0, 'rgba(255,255,255,0)');
+  vMask.addColorStop(0.18, 'rgba(255,255,255,1)');
+  vMask.addColorStop(0.82, 'rgba(255,255,255,1)');
+  vMask.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = vMask;
+  ctx.fillRect(0, 0, w, h);
+
+  const hMask = ctx.createLinearGradient(0, 0, w, 0);
+  hMask.addColorStop(0.0, 'rgba(255,255,255,0)');
+  hMask.addColorStop(0.16, 'rgba(255,255,255,1)');
+  hMask.addColorStop(0.84, 'rgba(255,255,255,1)');
+  hMask.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hMask;
+  ctx.fillRect(0, 0, w, h);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -136,16 +185,19 @@ export function enhanceFar(THREE, ctx, built) {
         return;
       }
 
-      // 定位 5 扇哥特彩窗玻璃面：PlaneGeometry(2.5, 5.4) at y≈6.2, z≈-5.36
+      // 定位 5 扇哥特彩窗玻璃面（兼容 ShapeGeometry 与 PlaneGeometry，精准匹配 y≈5.90, z≈-5.405）
+      const isGothicGlassGeo =
+        gType === 'ShapeGeometry' ||
+        (gType === 'PlaneGeometry' &&
+          Math.abs((params.width || 0) - 2.36) < 0.30 &&
+          Math.abs((params.height || 0) - 4.60) < 0.90);
       if (
-        gType === 'PlaneGeometry' &&
-        Math.abs((params.width || 0) - 2.5) < 0.15 &&
-        Math.abs((params.height || 0) - 5.4) < 0.15 &&
+        isGothicGlassGeo &&
         obj.material &&
         obj.material.isMeshStandardMaterial &&
         obj.material.emissiveMap &&
-        Math.abs(tmpWorld.y - 6.2) < 0.25 &&
-        Math.abs(tmpWorld.z - (-5.36)) < 0.25
+        Math.abs(tmpWorld.y - 5.90) < 0.85 &&
+        Math.abs(tmpWorld.z - (-5.405)) < 0.35
       ) {
         found.gothicPanes.push(obj);
       }
@@ -158,21 +210,14 @@ export function enhanceFar(THREE, ctx, built) {
     metalness: 0.05,
     side: THREE.DoubleSide,
   }));
-  const revealGoldMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe2be66,
-    roughness: 0.30,
-    metalness: 0.84,
-  }));
-  const outerGlassSheenMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xfff8eb,
-    emissive: new THREE.Color(0xffe0a8),
-    emissiveIntensity: 0.10,
-    roughness: 0.10,
-    metalness: 0.04,
-    clearcoat: 1.0,
+  const softSheenTex = createSoftWindowSheenTexture(THREE, tracker);
+  const outerGlassSheenMat = tracker.mat(new THREE.MeshBasicMaterial({
+    ...(softSheenTex ? { map: softSheenTex } : {}),
+    color: 0xc8dcff,
     transparent: true,
-    opacity: 0.12,
+    opacity: softSheenTex ? 0.04 : 0.02,
     depthWrite: false,
+    fog: false,
   }));
 
   // 1a. 可逆替换后壁为 5 扇哥特尖拱开孔石墙 + 深石窗洞内衬 + 外层哥特石棂
@@ -201,27 +246,45 @@ export function enhanceFar(THREE, ctx, built) {
 
     for (let i = 0; i < GOTHIC_WINDOWS.length; i++) {
       const ws = GOTHIC_WINDOWS[i];
-      // 内缩 0.06m 严密藏于石窗框之后，任何斜角零漏缝
-      const x0 = ws.x - ws.w * 0.5 + 0.06;
-      const x1 = ws.x + ws.w * 0.5 - 0.06;
-      const y0 = ws.y - ws.h * 0.5 + 0.06;
-      const ySpring = ws.y + ws.h * 0.24;
-      const yApex = ws.y + ws.h * 0.5 - 0.04;
+      // 与 H.createGothicWindow 两心哥特尖拱方程 100% 对齐，内缩 0.04m 藏于石窗框倒角之后，左右完全对称零空缺
+      const riseFull = Math.max(ws.w * 0.62, Math.min(ws.w * 0.78, ws.h * 0.34));
+      const yBottomFull = ws.y - ws.h * 0.5;
+      const ySpringFull = ws.y + ws.h * 0.5 - riseFull * 0.46;
+      const halfOpenW = ws.w * 0.5 - 0.04;
+      const openSpan = halfOpenW * 2;
+      const openRise = riseFull - 0.04;
+      const x0 = ws.x - halfOpenW;
+      const x1 = ws.x + halfOpenW;
+      const y0 = yBottomFull + 0.03;
+      const ySpring = ySpringFull;
+      const yApex = ySpring + openRise;
+
+      // 精确双心尖拱圆弧采样（与 createGothicWindow buildLancetArchShape 数学一致）
+      const archR = (openRise * openRise + halfOpenW * halfOpenW) / openSpan;
+      const cxL = archR - halfOpenW;
+      const thetaApexL = Math.atan2(openRise, -cxL);
+      const arcSegs = 14;
 
       const hole = new THREE.Path();
       hole.moveTo(x0, y0);
       hole.lineTo(x0, ySpring);
-      hole.quadraticCurveTo(x0, ySpring + (yApex - ySpring) * 0.62, ws.x, yApex);
-      hole.quadraticCurveTo(x1, ySpring + (yApex - ySpring) * 0.62, x1, ySpring);
+      for (let s = 1; s <= arcSegs; s++) {
+        const theta = Math.PI + (thetaApexL - Math.PI) * (s / arcSegs);
+        hole.lineTo(ws.x + cxL + archR * Math.cos(theta), ySpring + archR * Math.sin(theta));
+      }
+      for (let s = arcSegs - 1; s >= 0; s--) {
+        const theta = Math.PI + (thetaApexL - Math.PI) * (s / arcSegs);
+        hole.lineTo(ws.x - (cxL + archR * Math.cos(theta)), ySpring + archR * Math.sin(theta));
+      }
       hole.lineTo(x1, y0);
       hole.closePath();
       wallShape.holes.push(hole);
 
-      // 深窗洞两侧、底部与顶部厚石内壁
+      // 深窗洞两侧与底部厚石内衬（严格对齐窗洞边缘，无额外横档切割玻璃）
       const openW = x1 - x0;
       const sideH = ySpring - y0;
-      const sideGeo = tracker.geo(new THREE.BoxGeometry(revealThick, sideH + 0.12, revealDepth));
-      const botGeo = tracker.geo(new THREE.BoxGeometry(openW + 0.18, revealThick, revealDepth));
+      const sideGeo = tracker.geo(new THREE.BoxGeometry(revealThick, sideH + 0.10, revealDepth));
+      const botGeo = tracker.geo(new THREE.BoxGeometry(openW + 0.16, revealThick, revealDepth));
 
       const leftRev = new THREE.Mesh(sideGeo, revealStoneMat);
       leftRev.position.set(x0 - revealThick * 0.45, y0 + sideH * 0.5, revealCenterZ);
@@ -230,42 +293,18 @@ export function enhanceFar(THREE, ctx, built) {
       const botRev = new THREE.Mesh(botGeo, revealStoneMat);
       botRev.position.set(ws.x, y0 - revealThick * 0.45, revealCenterZ);
 
-      // 窗洞深处外层哥特竖棂、双层横档与鎏金窗芯饰条（前后双层窗格视差）
-      const fullOpenH = yApex - y0 - 0.22;
-      const outerMullion = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(0.06, fullOpenH, 0.075)),
-        revealStoneMat
-      );
-      outerMullion.position.set(ws.x, y0 + fullOpenH * 0.5, BACK_WALL_Z - 0.22);
-
-      const outerTransomA = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(openW, 0.055, 0.075)),
-        revealStoneMat
-      );
-      outerTransomA.position.set(ws.x, y0 + fullOpenH * 0.36, BACK_WALL_Z - 0.22);
-
-      const outerTransomB = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(openW, 0.055, 0.075)),
-        revealStoneMat
-      );
-      outerTransomB.position.set(ws.x, ySpring - 0.04, BACK_WALL_Z - 0.22);
-
-      const goldBar = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(openW + 0.02, 0.028, 0.085)),
-        revealGoldMat
-      );
-      goldBar.position.set(ws.x, ySpring - 0.04, BACK_WALL_Z - 0.18);
-
+      // 四缘柔和羽化微光层（alpha 边缘完全归零，零水平硬切割线）
+      const fullOpenH = yApex - y0;
       const outerSheen = new THREE.Mesh(
-        tracker.geo(new THREE.PlaneGeometry(openW, fullOpenH)),
+        tracker.geo(new THREE.PlaneGeometry(openW * 0.96, fullOpenH * 0.96)),
         outerGlassSheenMat
       );
-      outerSheen.position.set(ws.x, y0 + fullOpenH * 0.5, BACK_WALL_Z - 0.26);
+      outerSheen.position.set(ws.x, y0 + fullOpenH * 0.5, BACK_WALL_Z - 0.18);
 
-      group.add(leftRev, rightRev, botRev, outerMullion, outerTransomA, outerTransomB, goldBar, outerSheen);
+      group.add(leftRev, rightRev, botRev, outerSheen);
     }
 
-    const perforatedGeo = tracker.geo(new THREE.ShapeGeometry(wallShape, 14));
+    const perforatedGeo = tracker.geo(new THREE.ShapeGeometry(wallShape, 16));
     remapWallUv(perforatedGeo, wallMinX, wallWidth, wallMinY, wallHeight);
     // 复用原后壁材质（不交由 tracker.mat 托管，防止提前销毁 cafeteria.js 材质）
     const perforatedWall = new THREE.Mesh(perforatedGeo, found.backWall.material);
@@ -274,7 +313,7 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(perforatedWall);
   }
 
-  // 1b. 将基底 5 扇彩窗玻璃可逆调为通透半透彩璃，让暖晴全景窗外风光跃然入厅
+  // 1b. 将基底 5 扇彩窗玻璃可逆调为深宝石蓝紫高饱和半透琉璃（严控透出比例防止窗外暖幕洗粉或过曝）
   const translucentPanes = [];
   for (let i = 0; i < found.gothicPanes.length; i++) {
     const mat = found.gothicPanes[i].material;
@@ -284,7 +323,7 @@ export function enhanceFar(THREE, ctx, built) {
       depthWrite: mat.depthWrite,
     };
     mat.transparent = true;
-    mat.opacity = 0.22;
+    mat.opacity = 0.88;
     mat.depthWrite = false;
     mat.needsUpdate = true;
     translucentPanes.push(mat);
@@ -392,11 +431,11 @@ export function enhanceFar(THREE, ctx, built) {
 
   if (mistTex) {
     const ribbonSpecs = [
-      { x: -15.5, y: 5.6, z: -11.2, w: 22, h: 5.4, baseOp: 0.17, phase: 0.4 },
-      { x: 0.0, y: 6.4, z: -11.6, w: 28, h: 6.2, baseOp: 0.19, phase: 1.9 },
-      { x: 15.5, y: 5.8, z: -11.2, w: 22, h: 5.4, baseOp: 0.17, phase: 3.4 },
-      { x: -7.5, y: 8.8, z: -12.1, w: 24, h: 5.2, baseOp: 0.13, phase: 4.7 },
-      { x: 8.2, y: 9.0, z: -12.0, w: 24, h: 5.2, baseOp: 0.13, phase: 5.8 },
+      { x: -15.5, y: 5.6, z: -11.2, w: 22, h: 5.4, baseOp: 0.10, phase: 0.4 },
+      { x: 0.0, y: 6.4, z: -11.6, w: 28, h: 6.2, baseOp: 0.09, phase: 1.9 },
+      { x: 15.5, y: 5.8, z: -11.2, w: 22, h: 5.4, baseOp: 0.10, phase: 3.4 },
+      { x: -7.5, y: 8.8, z: -12.1, w: 24, h: 5.2, baseOp: 0.08, phase: 4.7 },
+      { x: 8.2, y: 9.0, z: -12.0, w: 24, h: 5.2, baseOp: 0.08, phase: 5.8 },
     ];
     for (let i = 0; i < ribbonSpecs.length; i++) {
       const sp = ribbonSpecs[i];
@@ -416,74 +455,74 @@ export function enhanceFar(THREE, ctx, built) {
     }
   }
 
-  // 5 扇哥特高窗柔和透光天穹光晕（Additive Sprite，零新增 PointLight）
+  // 5 扇哥特高窗克制冷宝石蓝紫柔光晕（严控 0.042~0.062，杜绝中窗死白过曝与暖橙串粉）
   const windowHalos = [];
   if (glowTex) {
     for (let i = 0; i < GOTHIC_WINDOWS.length; i++) {
       const ws = GOTHIC_WINDOWS[i];
+      const isCenter = i === 2;
+      const baseOp = isCenter ? 0.042 : 0.052;
       const hMat = tracker.mat(new THREE.SpriteMaterial({
         map: glowTex,
-        color: ws.theme === 'crimson' ? 0xffdf9e : 0xdbeafe,
+        color: isCenter ? 0x8eb6ff : 0x9cb4ff,
         transparent: true,
-        opacity: 0.28,
+        opacity: baseOp,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }));
       const sp = new THREE.Sprite(hMat);
-      sp.position.set(ws.x, ws.y + 0.25, -5.62);
-      sp.scale.set(ws.w * 2.1, ws.h * 1.35, 1);
+      sp.position.set(ws.x, ws.y + 0.18, -5.66);
+      sp.scale.set(ws.w * 1.38, ws.h * 0.98, 1);
       group.add(sp);
-      windowHalos.push({ mat: hMat, theme: ws.theme, phase: i * 1.15 });
+      windowHalos.push({ mat: hMat, theme: ws.theme, phase: i * 1.15, isCenter, baseOp });
     }
   }
 
-  // 体积光尘系统（H.createSunbeamDustMotes）：窗外暖晴光尘 + 5 道沿高窗斜洒入厅的金色尘光
+  // 体积光尘系统（柔和暖金细微光点：尺寸大幅缩小 68% 杜绝发灰大纸片，细腻如午后悬浮金尘）
   const moteDensity = isSoftware ? 0.62 : 1.0;
   const moteEntries = [];
 
-  // 4a. 窗外柔光晴空微尘带（z = -9.4，透过高窗闪烁漂浮）
+  // 4a. 窗外柔光晴空微尘带（z = -9.4）
   const exteriorMotes = H.createSunbeamDustMotes(tracker, {
-    count: Math.round(96 * moteDensity),
-    width: 40,
-    height: 8.5,
-    depth: 3.6,
-    colors: [0xfff6dc, 0xffe4a0, 0xfef3c7, 0xbae6fd],
-    size: 25,
-    opacity: 0.66,
-    speed: 0.20,
+    count: Math.round(52 * moteDensity),
+    width: 38,
+    height: 7.6,
+    depth: 3.2,
+    colors: [0xfff5d6, 0xffe4a0, 0xfde68a, 0xffd275],
+    size: 7.5,
+    opacity: 0.36,
+    speed: 0.18,
     seed: 517,
   });
-  exteriorMotes.group.position.set(0, 6.4, -9.4);
+  exteriorMotes.group.position.set(0, 6.2, -9.4);
   group.add(exteriorMotes.group);
-  moteEntries.push({ handle: exteriorMotes, baseOp: 0.66, kind: 'exterior' });
+  moteEntries.push({ handle: exteriorMotes, baseOp: 0.36, kind: 'exterior' });
 
-  // 4b. 5 道沿哥特高窗倾泻至橡木长桌的暖金午后尘光束
+  // 4b. 5 道沿哥特高窗倾泻入厅的细碎暖金午后光尘
   for (let i = 0; i < GOTHIC_WINDOWS.length; i++) {
     const ws = GOTHIC_WINDOWS[i];
     const isCenter = i === 2;
-    const beamColors = ws.theme === 'crimson'
-      ? [0xffe59e, 0xfff7df, 0xffcc78, 0xfde68a]
-      : [0xffe8a8, 0xfff8e6, 0xbae6fd, 0xfef08a];
+    const beamColors = [0xffe8a3, 0xfff6dc, 0xffcf78, 0xfde68a];
 
     const beam = H.createSunbeamDustMotes(tracker, {
-      count: Math.round((isCenter ? 62 : 44) * moteDensity),
-      width: ws.w * 1.12,
-      height: 6.2,
-      depth: 3.2,
+      count: Math.round((isCenter ? 34 : 26) * moteDensity),
+      width: ws.w * 1.02,
+      height: 5.6,
+      depth: 2.8,
       colors: beamColors,
-      size: isCenter ? 24 : 21,
-      opacity: 0.68,
-      speed: 0.26,
+      size: isCenter ? 7.0 : 6.4,
+      opacity: 0.38,
+      speed: 0.22,
       seed: 601 + i * 37,
     });
     beam.group.position.set(
-      ws.x + Math.sin(ws.angleZ) * 1.9,
-      ws.y - 2.35,
-      -2.35
+      ws.x + Math.sin(ws.angleZ) * 1.7,
+      ws.y - 2.15,
+      -2.25
     );
-    beam.group.rotation.set(0.48, 0, ws.angleZ);
+    beam.group.rotation.set(0.46, 0, ws.angleZ);
     group.add(beam.group);
-    moteEntries.push({ handle: beam, baseOp: 0.68, kind: 'interior' });
+    moteEntries.push({ handle: beam, baseOp: 0.38, kind: 'interior' });
   }
 
   // =========================================================================
@@ -497,10 +536,10 @@ export function enhanceFar(THREE, ctx, built) {
   const colBackdropDusk = new THREE.Color(0xffd2a4);
   const colBackdropNight = new THREE.Color(0x5272b4);
 
-  const colHaloWarmDawn = new THREE.Color(0xffe8b2);
-  const colHaloCoolDawn = new THREE.Color(0xdbeafe);
-  const colHaloDusk = new THREE.Color(0xffbd75);
-  const colHaloNight = new THREE.Color(0x7dd3fc);
+  const colHaloWarmDawn = new THREE.Color(0x9ec2ff);
+  const colHaloCoolDawn = new THREE.Color(0x90b8ff);
+  const colHaloDusk = new THREE.Color(0x9eb0ff);
+  const colHaloNight = new THREE.Color(0x70a8f5);
 
   const colExtEmissiveDawn = new THREE.Color(0xfff1d6);
   const colExtEmissiveDusk = new THREE.Color(0xffbe82);
@@ -525,13 +564,13 @@ export function enhanceFar(THREE, ctx, built) {
 
     if (backdrop.material) {
       tmpCol.copy(colBackdropDawn);
-      if (duskF > 0.01) tmpCol.lerp(colBackdropDusk, duskF * 0.58);
+      if (duskF > 0.01) tmpCol.lerp(colBackdropDusk, duskF * 0.46);
       if (nightF > 0.01) tmpCol.lerp(colBackdropNight, nightF * 0.72);
       if (fogF > 0.02) tmpCol.lerp(colMistDawn, Math.min(0.35, fogF * 0.35));
       backdrop.material.color.copy(tmpCol);
       backdrop.material.emissive.copy(tmpCol);
       backdrop.material.emissiveIntensity =
-        (0.46 + sunF * 0.34 + duskF * 0.24 + nightF * 0.16) * (1 - fogF * 0.18) + flash * 0.55;
+        (0.42 + sunF * 0.24 + duskF * 0.16 + nightF * 0.14) * (1 - fogF * 0.18) + flash * 0.45;
     }
 
     // 2. 窗外石栏与覆雪雪松随昼夜和微风同步联动
@@ -544,8 +583,8 @@ export function enhanceFar(THREE, ctx, built) {
       exteriorPines[i].update(elapsed, e);
     }
 
-    // 3. 彩窗半透度随昼夜微调（白昼/黄昏清透展现暖晴全景，星夜微增彩璃柔辉）
-    const glassOp = 0.20 + duskF * 0.04 + nightF * 0.09;
+    // 3. 彩窗高饱和宝石半透度锁控（保留蓝紫宝石与黑铅条细节，杜绝暖幕透射洗粉）
+    const glassOp = Math.min(0.92, 0.87 + duskF * 0.02 + nightF * 0.04);
     for (let i = 0; i < translucentPanes.length; i++) {
       translucentPanes[i].opacity = glassOp;
     }
@@ -562,33 +601,32 @@ export function enhanceFar(THREE, ctx, built) {
       r.mesh.position.x = sp.x + Math.sin(elapsed * 0.14 * driftSpeed + sp.phase) * 3.2 + camX * 0.12;
       r.mesh.position.y = sp.y + Math.cos(elapsed * 0.20 + sp.phase) * 0.28;
       r.mat.color.copy(tmpCol);
-      const targetOp = sp.baseOp * (0.85 + sunF * 0.15 + duskF * 0.20 + fogF * 1.25 - nightF * 0.18);
-      r.mat.opacity = Math.max(0.05, Math.min(0.36, targetOp + flash * 0.14));
+      const targetOp = sp.baseOp * (0.85 + sunF * 0.12 + duskF * 0.16 + fogF * 0.85 - nightF * 0.18);
+      r.mat.opacity = Math.max(0.04, Math.min(0.22, targetOp + flash * 0.08));
     }
 
-    // 5. 高窗暖光/月辉 Halo 呼吸
+    // 5. 高窗克制冷宝石蓝紫 Halo 呼吸（严格锁控 0.036~0.065，杜绝中窗死白与橙粉漂移）
     for (let i = 0; i < windowHalos.length; i++) {
       const wh = windowHalos[i];
-      tmpCol.copy(wh.theme === 'crimson' ? colHaloWarmDawn : colHaloCoolDawn);
-      if (duskF > 0.01) tmpCol.lerp(colHaloDusk, duskF * 0.68);
-      if (nightF > 0.01) tmpCol.lerp(colHaloNight, nightF * 0.75);
+      tmpCol.copy(wh.isCenter ? colHaloCoolDawn : colHaloWarmDawn);
+      if (duskF > 0.01) tmpCol.lerp(colHaloDusk, duskF * 0.55);
+      if (nightF > 0.01) tmpCol.lerp(colHaloNight, nightF * 0.70);
       wh.mat.color.copy(tmpCol);
-      const breath = 0.90 + 0.10 * Math.sin(elapsed * 1.35 + wh.phase);
-      wh.mat.opacity = Math.min(
-        0.52,
-        (0.20 + sunF * 0.14 + duskF * 0.14 + nightF * 0.08 + flash * 0.22) * breath
-      );
+      const breath = 0.92 + 0.08 * Math.sin(elapsed * 1.35 + wh.phase);
+      const maxOp = wh.isCenter ? 0.056 : 0.066;
+      const rawOp = (wh.baseOp * (0.88 + sunF * 0.10 + duskF * 0.10 + nightF * 0.08) + flash * 0.06) * breath;
+      wh.mat.opacity = Math.min(maxOp, Math.max(0.035, rawOp));
     }
 
-    // 6. 窗外及 5 道高窗暖金尘光动态飘浮
+    // 6. 窗外及 5 道高窗暖金细光尘动态飘浮
     for (let i = 0; i < moteEntries.length; i++) {
       const me = moteEntries[i];
       me.handle.update(safeDt, elapsed, e);
       if (me.handle.material && me.handle.material.uniforms && me.handle.material.uniforms.uOpacity) {
         const lumBoost = me.kind === 'exterior'
-          ? (0.68 + sunF * 0.30 + duskF * 0.24 + nightF * 0.28)
-          : (0.72 + sunF * 0.34 + duskF * 0.30 + nightF * 0.12);
-        me.handle.material.uniforms.uOpacity.value = Math.min(0.95, me.baseOp * lumBoost);
+          ? (0.68 + sunF * 0.22 + duskF * 0.18 + nightF * 0.18)
+          : (0.72 + sunF * 0.24 + duskF * 0.22 + nightF * 0.10);
+        me.handle.material.uniforms.uOpacity.value = Math.min(0.54, me.baseOp * lumBoost);
       }
     }
   }

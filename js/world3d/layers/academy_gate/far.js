@@ -4,9 +4,9 @@
  * 圣阿斯拉 · 学院正门雪庭广场 — 远景精修层（Far Layer）
  *
  * 视觉构成（严格零 import，自包含供 ESM 与 file:// 双轨加载）：
- *   1. 圣阿斯拉学院全景远景（createPaintedBackdropPlane · 96×36 弧形环幕）
+ *   1. 圣阿斯拉学院全景远景（createPaintedBackdropPlane · 100×37 弧形环幕）
  *      精准对齐地平线与雪原底盘，呈现蓝白圣晶主塔群、大钟楼与覆雪远山；
- *      同步可逆隐藏基底 5 座低模锥形山体占位网格，彻底杜绝穿模与遮挡。
+ *      同步可逆隐藏基底 alpineRange 纯色/顶点色远山墙与旧锥形占位（绝不触碰 3D 礼堂/钟塔/东翼/雪原），彻底杜绝遮挡。
  *   2. 学院魔导结界双层星环（冰青 × 淡金）：
  *      - 主塔魔导结界双环（英雄视角与远景仰拍双可见）：纤细发光环轨、程序化星盘符文环带、
  *        12 枚冰晶菱星节点 + 8 枚香槟金符文星点与 36 粒流转星芒微粒，双向缓慢旋流。
@@ -460,23 +460,73 @@ function buildArcaneStarRingAssembly(THREE, tracker, {
 }
 
 /**
- * 可逆隐藏 academy_gate.js 基底中 5 座低模锥形远山占位网格（z <= -38 的 ConeGeometry），
- * 避免与高清手绘远景环幕发生穿模或大面积遮挡；同时完全保留 3D 大礼堂、主钟塔与教学翼。
+ * 判断材质是否具备漫反射贴图（用于严格区分带纹理建筑/雪原地面与无贴图纯色远山墙）
  */
-function hidePlaceholderMountainCones(built) {
+function materialHasDiffuseMap(mat) {
+  if (!mat) return false;
+  if (Array.isArray(mat)) {
+    for (let i = 0; i < mat.length; i++) {
+      if (mat[i] && mat[i].map) return true;
+    }
+    return false;
+  }
+  return Boolean(mat.map);
+}
+
+/**
+ * 可逆隐藏 academy_gate.js 基底中遮挡 GPT 弧幕的纯色远山墙：
+ *   - buildAlpineMountainRange 产出的双层无贴图宽幅 BufferGeometry 山脉（世界包围盒 center.z ≈ -43.5 / -55.0，宽 118–142m，高 26–28m，注意其局部 position 为 (0,0,0) 故必须用世界 Box3 判定！）
+ *   - 兼容历史低模圆锥占位（世界坐标 z <= -38 的 ConeGeometry）
+ * 严格排除大礼堂(z=-25)、主钟塔(z=-26)、东翼教学楼(z=-22.2)与所有雪原地面（有贴图且薄片 height < 0.2m）。
+ */
+function hidePlaceholderMountainCones(THREE, built) {
   const hidden = [];
   if (!built || !built.group || typeof built.group.traverse !== 'function') {
     return hidden;
   }
+  if (typeof built.group.updateMatrixWorld === 'function') {
+    built.group.updateMatrixWorld(true);
+  }
+  const hiddenSet = new Set();
+  const tmpWorldPos = new THREE.Vector3();
+  const tmpBox = new THREE.Box3();
+  const tmpSize = new THREE.Vector3();
+  const tmpCenter = new THREE.Vector3();
+
   built.group.traverse((obj) => {
+    if (!obj || !obj.isMesh || obj.isInstancedMesh || !obj.geometry || hiddenSet.has(obj)) {
+      return;
+    }
+    const gType = obj.geometry.type;
+    obj.getWorldPosition(tmpWorldPos);
+
+    const isLegacyCone = gType === 'ConeGeometry' && tmpWorldPos.z <= -38.0;
+    let isAlpineRangeWall = false;
     if (
-      obj &&
-      obj.isMesh &&
-      obj.geometry &&
-      obj.geometry.type === 'ConeGeometry' &&
-      obj.position &&
-      obj.position.z <= -38
+      !isLegacyCone &&
+      (gType === 'BufferGeometry' || gType === 'PlaneGeometry') &&
+      !materialHasDiffuseMap(obj.material)
     ) {
+      if (!obj.geometry.boundingBox && typeof obj.geometry.computeBoundingBox === 'function') {
+        obj.geometry.computeBoundingBox();
+      }
+      if (obj.geometry.boundingBox) {
+        tmpBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+        tmpBox.getSize(tmpSize);
+        tmpBox.getCenter(tmpCenter);
+        if (
+          tmpCenter.z <= -34.0 &&
+          tmpBox.max.z <= -28.0 &&
+          tmpSize.x >= 50.0 &&
+          tmpSize.y >= 6.0
+        ) {
+          isAlpineRangeWall = true;
+        }
+      }
+    }
+
+    if (isLegacyCone || isAlpineRangeWall) {
+      hiddenSet.add(obj);
       hidden.push({ obj, prevVisible: obj.visible });
       obj.visible = false;
     }
@@ -595,48 +645,50 @@ export function enhanceFar(THREE, ctx, built) {
   const group = new THREE.Group();
   group.name = 'academy_gate_far_layer';
 
-  // 1. 隐藏基底低模圆锥山体占位，完整释放手绘圣阿斯拉远景天际线
-  const hiddenCones = hidePlaceholderMountainCones(built);
+  // 1. 隐藏基底纯色远山墙（alpineRange）及低模圆锥占位，完整释放手绘圣阿斯拉远景天际线
+  const hiddenCones = hidePlaceholderMountainCones(THREE, built);
 
-  // 2. 挂载圣阿斯拉学院全景远景（100×36 弧形环幕，精确贴合雪原与地平线，让圣晶钟塔与远山从门楼屋脊间清晰展露）
+  // 2. 挂载圣阿斯拉学院全景远景（100×37 弧形环幕，y = 14.5 → y ∈ [-4.0, +33.0]）
+  //    雪原后沿落于 v ≈ 0.10 隐去画底前景灯柱，hero 顶缘（y ≈ 26.4）恰齐 v ≈ 0.82，
+  //    使圣晶主塔、两侧雪山群峰与苍穹星环在 3D 门楼/钟塔/大礼堂背后清晰壮阔呈现
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/academy_gate_far.webp',
     fallbackType: 'academy',
     width: 100,
-    height: 36,
+    height: 37,
     curveRadius: 64,
     fog: false,
     edgeFade: true,
     opacity: 0.99,
-    tint: 0xf6fbff,
-    emissiveIntensity: 0.54,
+    tint: 0xdceafb,
+    emissiveIntensity: 0.30,
     parallax: 0.24,
     segsX: 40,
     segsY: 6,
   });
-  backdrop.position.set(0, 16.4, -54.5);
+  backdrop.position.set(0, 14.5, -54.5);
   if (backdrop.mesh) {
     backdrop.mesh.renderOrder = -10;
   }
   group.add(backdrop);
 
-  // 3. 远景光雾（水平飘带云雾 + 塔尖天穹圣晶光晕 + 圣晶钟楼斜射体积晨辉光束 + 远空雪星微闪）
+  // 3. 远景光雾（柔和冷蓝衔接光雾飘带 + 压控不透明度 <= 0.10 的柔和晨辉光束 + 远空雪星）
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   const mistRibbonTex = createHorizonMistRibbonTexture(THREE, tracker);
   const mistRibbons = [];
 
   if (mistRibbonTex) {
     const ribbonSpecs = [
-      { x: -24, y: 5.0, z: -47.5, w: 34, h: 7.0, baseOp: 0.13, speed: 0.42, phase: 0.3 },
-      { x: 0,   y: 6.0, z: -48.2, w: 42, h: 7.6, baseOp: 0.13, speed: 0.34, phase: 1.7 },
-      { x: 25,  y: 5.2, z: -47.0, w: 34, h: 7.0, baseOp: 0.12, speed: 0.38, phase: 3.1 },
-      { x: -14, y: 10.2, z: -49.5, w: 36, h: 6.8, baseOp: 0.08, speed: -0.26, phase: 4.5 },
-      { x: 16,  y: 10.6, z: -49.0, w: 34, h: 6.8, baseOp: 0.08, speed: -0.22, phase: 5.8 },
+      { x: -24, y: 3.8, z: -47.5, w: 34, h: 6.0, baseOp: 0.065, speed: 0.42, phase: 0.3 },
+      { x: 0,   y: 4.4, z: -48.2, w: 44, h: 6.4, baseOp: 0.070, speed: 0.34, phase: 1.7 },
+      { x: 25,  y: 4.0, z: -47.0, w: 34, h: 6.0, baseOp: 0.062, speed: 0.38, phase: 3.1 },
+      { x: -14, y: 9.4, z: -49.5, w: 36, h: 6.0, baseOp: 0.045, speed: -0.26, phase: 4.5 },
+      { x: 16,  y: 9.8, z: -49.0, w: 34, h: 6.0, baseOp: 0.045, speed: -0.22, phase: 5.8 },
     ];
     for (const sp of ribbonSpecs) {
       const mat = tracker.mat(new THREE.MeshBasicMaterial({
         map: mistRibbonTex,
-        color: 0xe6f4ff,
+        color: 0xcce2f8,
         transparent: true,
         opacity: sp.baseOp,
         depthWrite: false,
@@ -650,21 +702,22 @@ export function enhanceFar(THREE, ctx, built) {
     }
   }
 
-  // 3.1 远景圣晶钟楼与大礼堂斜射体积晨辉光柱（3 道柔光斜射，随晨曦/晴昼/暮色/星夜流畅过渡）
+  // 3.1 远景圣晶钟楼与大礼堂极柔和体积光束（严格压控不透明度 <= 0.10，绝不漂白前景/中景建筑！）
   const farSunbeams = [];
   if (typeof H.createVolumetricShaft === 'function') {
     const beamSpecs = [
-      { x: -14.2, y: 21.5, z: -44.2, topR: 1.5, botR: 5.2, height: 28.0, rx: 0.16, rz: -0.30, baseOp: 0.16, phase: 0.4 },
-      { x: 1.8,   y: 23.2, z: -45.6, topR: 1.9, botR: 6.1, height: 30.5, rx: 0.14, rz: -0.27, baseOp: 0.18, phase: 1.9 },
-      { x: 17.6,  y: 20.8, z: -43.8, topR: 1.4, botR: 4.8, height: 26.5, rx: 0.16, rz: -0.25, baseOp: 0.14, phase: 3.4 },
+      { x: -14.2, y: 21.5, z: -44.2, topR: 1.35, botR: 4.5, height: 26.0, rx: 0.16, rz: -0.30, baseOp: 0.058, phase: 0.4 },
+      { x: 1.8,   y: 23.2, z: -45.6, topR: 1.65, botR: 5.2, height: 28.0, rx: 0.14, rz: -0.27, baseOp: 0.068, phase: 1.9 },
+      { x: 17.6,  y: 20.8, z: -43.8, topR: 1.30, botR: 4.2, height: 25.0, rx: 0.16, rz: -0.25, baseOp: 0.052, phase: 3.4 },
     ];
     for (const bs of beamSpecs) {
       const shaft = H.createVolumetricShaft(tracker, {
         topR: bs.topR,
         botR: bs.botR,
         height: bs.height,
-        color: 0xffe8bd,
+        color: 0xf4dfb8,
         opacity: bs.baseOp,
+        readabilityBoost: 0.55,
       });
       shaft.mesh.position.set(bs.x, bs.y, bs.z);
       shaft.mesh.rotation.set(bs.rx, 0, bs.rz);
@@ -681,22 +734,22 @@ export function enhanceFar(THREE, ctx, built) {
   });
   group.add(skySnowStars.points);
 
-  // 主塔群上空柔和圣晶天光光晕
+  // 主塔群上空轻柔天光光晕（严格压低不透明度防过曝）
   let zenithAura = null;
   let zenithAuraMat = null;
   if (glowTex) {
     zenithAuraMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
-      color: 0xbae6fd,
+      color: 0x93c5fd,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.055,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
     }));
     zenithAura = new THREE.Sprite(zenithAuraMat);
     zenithAura.position.set(0, 22.8, -49.5);
-    zenithAura.scale.set(38, 22, 1);
+    zenithAura.scale.set(34, 18, 1);
     zenithAura.renderOrder = -4;
     group.add(zenithAura);
   }
@@ -758,16 +811,16 @@ export function enhanceFar(THREE, ctx, built) {
   spireBeam.renderOrder = 1;
   group.add(spireBeam);
 
-  // 5. 飘荡的柔亮雪晶微尘（H.createSunbeamDustMotes · 双纵深层）
+  // 5. 飘荡的柔亮雪晶微尘（压低密度与透明度防糊化远景塔楼）
   const farMotesMain = H.createSunbeamDustMotes(tracker, {
-    count: isSoftware ? 64 : 136,
+    count: isSoftware ? 48 : 96,
     width: 46,
     height: 18,
     depth: 14,
-    colors: [0xf0f9ff, 0xbae6fd, 0x7dd3fc, 0xfef3c7, 0xfde68a],
-    size: 26,
-    opacity: 0.72,
-    speed: 0.26,
+    colors: [0xeaf6ff, 0xbae6fd, 0x7dd3fc, 0xfef3c7],
+    size: 20,
+    opacity: 0.38,
+    speed: 0.24,
     seed: 109,
   });
   farMotesMain.position.set(0, 12.6, -34.0);
@@ -777,14 +830,14 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(farMotesMain);
 
   const farMotesCrown = H.createSunbeamDustMotes(tracker, {
-    count: isSoftware ? 42 : 92,
+    count: isSoftware ? 32 : 68,
     width: 34,
     height: 15,
     depth: 10,
-    colors: [0xf0f9ff, 0x7dd3fc, 0xffe9a8, 0xbae6fd],
-    size: 28,
-    opacity: 0.68,
-    speed: 0.21,
+    colors: [0xeaf6ff, 0x7dd3fc, 0xf5dfa2, 0xbae6fd],
+    size: 22,
+    opacity: 0.34,
+    speed: 0.20,
     seed: 211,
   });
   farMotesCrown.position.set(0, 22.4, -42.5);
@@ -829,7 +882,7 @@ export function enhanceFar(THREE, ctx, built) {
         tmpCol.copy(mistDayCol);
         if (duskF > 0.01) tmpCol.lerp(mistDuskCol, duskF * 0.62);
         if (nightF > 0.01) tmpCol.lerp(mistNightCol, nightF * 0.72);
-        backdrop.material.color.lerp(tmpCol, Math.min(0.42, fog * 0.42));
+        backdrop.material.color.lerp(tmpCol, Math.min(0.32, fog * 0.32));
       }
       if (flash > 0.01) {
         backdrop.material.emissiveIntensity += flash * 0.48;
@@ -859,22 +912,22 @@ export function enhanceFar(THREE, ctx, built) {
       if (nightF > 0.01) tmpCol.lerp(auraNightCol, nightF * 0.55);
       zenithAuraMat.color.copy(tmpCol);
       const breath = 0.88 + 0.12 * Math.sin(elapsed * 0.9);
-      zenithAuraMat.opacity = Math.min(0.42, (0.15 + duskF * 0.07 + nightF * 0.12 + flash * 0.22) * breath);
+      zenithAuraMat.opacity = Math.min(0.11, (0.045 + duskF * 0.03 + nightF * 0.04 + flash * 0.08) * breath);
       zenithAura.position.x = camX * 0.18;
     }
 
-    // 2.1 远景圣晶钟楼晨辉斜射光束（随晨/昼/暮/夜平滑变色呼吸）
+    // 2.1 远景圣晶钟楼晨辉斜射光束（严格压控不透明度 <= 0.10，淡暖金/冰青柔和衰减！）
     if (farSunbeams.length > 0) {
       tmpBeamCol.copy(beamDayCol);
-      if (isDawn > 0.5) tmpBeamCol.lerp(beamDawnCol, 0.85);
-      if (duskF > 0.01) tmpBeamCol.lerp(beamDuskCol, Math.min(1, duskF * 0.92));
+      if (isDawn > 0.5) tmpBeamCol.lerp(beamDawnCol, 0.80);
+      if (duskF > 0.01) tmpBeamCol.lerp(beamDuskCol, Math.min(1, duskF * 0.90));
       if (nightF > 0.01) tmpBeamCol.lerp(beamNightCol, Math.min(1, nightF * 0.95));
-      const beamEnvScale = (0.72 + sunF * 0.32 + isDawn * 0.26 + duskF * 0.34 + nightF * 0.08)
+      const beamEnvScale = (0.68 + sunF * 0.22 + isDawn * 0.16 + duskF * 0.24 + nightF * 0.08)
         * Math.max(0.45, 1.0 - fog * 0.28);
       for (let i = 0; i < farSunbeams.length; i++) {
         const fb = farSunbeams[i];
-        const sway = 0.86 + 0.14 * Math.sin(elapsed * 0.65 + fb.spec.phase);
-        const op = Math.min(0.36, fb.spec.baseOp * beamEnvScale * sway + flash * 0.16);
+        const sway = 0.88 + 0.12 * Math.sin(elapsed * 0.65 + fb.spec.phase);
+        const op = Math.min(0.10, fb.spec.baseOp * beamEnvScale * sway + flash * 0.04);
         fb.shaft.mesh.position.x = fb.spec.x + camX * 0.14;
         fb.shaft.mesh.rotation.z = fb.spec.rz + Math.sin(elapsed * 0.22 + fb.spec.phase) * 0.018;
         fb.shaft.setState(tmpBeamCol, op, elapsed);

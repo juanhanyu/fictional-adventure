@@ -4,15 +4,13 @@
  * 前世记忆 · 槐树教室与雨夜十字路口（prologue_crosswalk）— 近景框景与中景精修层（Near Layer）
  *
  * 严格遵循零 import、零新增 PointLight、不遮挡中央行走通道与四机位（hero/near/props/far）及斑马线/双黄线规范：
- *   1. R2 双幕前景框景（严格 z > walkBounds.maxZ + 0.55，即 z ∈ [4.65, 5.45]）：
- *      - 左侧（x <= -4.75）：苍劲老槐树枝干（CatmullRomCurve3 + TubeGeometry）+ 夏日澄澈绿槐叶冠与垂落奶油白槐花簇；
- *      - 右侧（x >= +5.65）：现代都市暗钢红绿灯悬臂边角与防潮灯罩 + 反光漆黑人行护栏柱（严保斑马线与四机位视野 100% 通透）。
+ *   1. R2 前景克制框景（严保教室 17:28 挂钟、斑马线与主红绿灯 100% 通透无遮挡，仅在右缘安全边角保留现代暗钢护栏段）。
  *   2. R3 中景立面解积木化（接入 worldTex.pbrMaps('walnut'|'plaster'|'cobble')）：
- *      - 左侧教室胡桃木窗框线脚、窗台挑檐托口与可逆替换的立体折褶米白薄纱窗帘（H.createDrapedFabricBanner style:'curtain'）；
- *      - 中央断裂带（x ≈ -1.05）碎墙石膏层次、裸露砖茬与断木护墙板立面；
- *      - 右侧人行道花岗岩路缘压顶、金属防撞柱、铸铁排水格栅与便利店铝合金门柱。
- *   3. R4 路缘与人行道雨后水洼镜滩（H.createWetPuddleMirror，严避黑白斑马线与双黄线，含主角踏水涟漪）+
- *      全场课桌椅、讲台、红绿灯柱、便利店、护栏、邮筒、电线杆与浅蓝轿车底盘/四轮接触阴影（H.createContactShadowDecal）。
+ *      - 左侧教室胡桃木窗框线脚、窗台挑檐托口、与铜挂环严丝合缝的立体米白薄纱窗帘及布艺束带与黄铜挂钩；
+ *      - 中央断裂带（x ≈ -1.02）锯齿倒角撕裂饰边与微光裂隙檐缘；
+ *      - 右侧人行道花岗岩路缘压顶（斑马线低坡段严格避让）、防撞钢柱、排水格栅与齐平 z = -5.42 的便利店门框立柱。
+ *   3. R4 深夜雨后深靛霓虹倒影水洼（专属暗夜 Shader：深靛沥青底 + 超柔羽化边 + 青/粉/红绿霓虹水波倒影，含主角踏水涟漪）+
+ *      全场课桌椅、讲台、红绿灯柱、便利店、护栏、邮筒、电线杆与流线轿车底盘/四轮接触阴影（H.createContactShadowDecal）。
  */
 
 /** 安全获取程序化 PBR 凹凸/粗糙度贴图组（无 DOM 或旧库环境下自动降级） */
@@ -177,153 +175,55 @@ export function enhanceNear(THREE, ctx, built) {
       roughness: 0.25,
       metalness: 0.35,
     })),
-    visorLensCool: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x7aa4c8,
-      emissive: new THREE.Color(0x64a2d4),
-      emissiveIntensity: 0.35,
-      roughness: 0.22,
-      metalness: 0.15,
+    tiebackLinen: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xe6d4b2,
+      roughness: 0.78,
+      metalness: 0.04,
     })),
     drainDark: tracker.mat(new THREE.MeshBasicMaterial({
       color: 0x05080f,
     })),
   };
 
-  const foliageClusters = [];
   const curtains = [];
   const wetPuddles = [];
   const contactShadows = [];
 
   // ==========================================================================
-  // 一、R2 前景双幕电影级框景（严格 z >= 4.65，严保中轴与四机位视野 100% 通透）
+  // 一、R2 前景克制框景（严格清除室内侵入枝叶与遮挡主红绿灯的前景灯罩，仅在右缘安全边角保留现代护栏）
   // ==========================================================================
   const fgGroup = new THREE.Group();
   fgGroup.name = 'prologue_crosswalk_foreground_frame';
   group.add(fgGroup);
 
-  const fgZLeft = Math.max(fgMinZ + 1.55, 4.95);
-  const fgZRight = Math.max(fgMinZ + 1.35, 4.75);
+  const fgZRight = Math.max(fgMinZ + 1.25, 4.65);
 
-  // 1.1 左前景：苍劲夏日老槐树枝干（CatmullRomCurve3 + TubeGeometry）与翠绿槐叶/白槐花簇
-  function addLocustBough(pts, r) {
-    const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-    const geo = tracker.geo(new THREE.TubeGeometry(curve, 18, r, 8, false));
-    const mesh = new THREE.Mesh(geo, mats.locustBark);
-    fgGroup.add(mesh);
-    return mesh;
-  }
-
-  // 主上探槐枝（自画面左上外沿舒展至 x = -4.85，严避教室黑板/课桌中心）
-  addLocustBough([
-    [-11.4, 3.6, fgZLeft + 0.22],
-    [-9.2, 5.15, fgZLeft + 0.16],
-    [-7.1, 6.02, fgZLeft + 0.08],
-    [-5.55, 6.22, fgZLeft + 0.02],
-    [-4.75, 6.05, fgZLeft - 0.04],
-  ], 0.115);
-
-  // 次级斜垂细槐枝
-  addLocustBough([
-    [-8.6, 5.25, fgZLeft + 0.12],
-    [-7.35, 5.38, fgZLeft + 0.04],
-    [-6.25, 5.15, fgZLeft - 0.02],
-  ], 0.062);
-
-  // 左侧外沿低枝（压稳左侧边角，绝不挡教室课桌）
-  addLocustBough([
-    [-11.0, 2.35, fgZLeft + 0.18],
-    [-9.45, 3.35, fgZLeft + 0.10],
-    [-8.15, 3.72, fgZLeft + 0.04],
-  ], 0.075);
-
-  // 左前景夏日绿槐叶冠与奶油白槐花簇（澄澈夏日翠绿 + 奶油白花 + 琥珀暖阳金）
-  const fgLocustSpecs = [
-    { x: -7.45, y: 6.18, z: fgZLeft + 0.06, variant: 'canopy', style: 'oak', w: 3.45, h: 2.05, d: 1.75, layers: 9, color: 0xcbf4b8, seed: 811, sway: 0.048 },
-    { x: -5.45, y: 6.15, z: fgZLeft + 0.02, variant: 'canopy', style: 'oak', w: 2.55, h: 1.55, d: 1.35, layers: 8, color: 0xe8f5b2, seed: 821, sway: 0.056 },
-    { x: -6.35, y: 5.25, z: fgZLeft + 0.02, variant: 'canopy', style: 'cherry', w: 1.85, h: 1.25, d: 1.10, layers: 7, color: 0xfffef2, seed: 827, sway: 0.060 },
-    { x: -5.15, y: 5.85, z: fgZLeft - 0.02, variant: 'vine', style: 'frostBloom', w: 1.35, h: 1.55, d: 0.42, layers: 4, color: 0xfffdf0, seed: 829, sway: 0.064 },
-    { x: -8.35, y: 3.78, z: fgZLeft + 0.04, variant: 'canopy', style: 'oak', w: 2.45, h: 1.55, d: 1.35, layers: 7, color: 0xd6f6be, seed: 839, sway: 0.052 },
-    // 左下边角夏日低矮灌丛（x = -9.15，避开 -16.2 霜晶与 -9.6 课桌前景视野）
-    { x: -9.15, y: 0.0, z: fgZLeft + 0.12, variant: 'bush', style: 'oak', w: 2.55, h: 1.55, d: 1.65, layers: 7, color: 0xbceaa8, seed: 853, sway: 0.036, shadow: true },
-  ];
-
-  for (let i = 0; i < fgLocustSpecs.length; i++) {
-    const sp = fgLocustSpecs[i];
-    const cl = H.createLayeredFoliageCluster(tracker, {
-      variant: sp.variant,
-      style: sp.style,
-      width: sp.w,
-      height: sp.h,
-      depth: sp.d,
-      layers: isSoftware ? Math.max(4, sp.layers - 2) : sp.layers,
-      color: sp.color,
-      seed: sp.seed,
-      swayAmp: sp.sway,
-      withShadow: !!sp.shadow,
-    });
-    cl.position.set(sp.x, sp.y, sp.z);
-    fgGroup.add(cl);
-    foliageClusters.push(cl);
-  }
-
-  // 1.2 右前景：现代都市红绿灯金属悬臂杆边角 + 反光人行护栏柱（x >= +5.65，绝不挡斑马线/双黄线/四机位）
+  // 右下安全边角现代漆黑反光人行护栏段（严格位于斑马线东侧外缘 x ∈ [12.35, 13.95]，绝不切割斑马线与红绿灯视野）
   const fgUrbanGroup = new THREE.Group();
   fgGroup.add(fgUrbanGroup);
 
-  // 右上外沿红绿灯悬臂立柱与横臂（立柱位于画面外右侧 x = +9.45，悬臂轻探至 x = +5.70）
-  const fgMast = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.11, 0.14, 7.2, 10)), mats.darkSteel);
-  fgMast.position.set(9.45, 3.6, fgZRight + 0.25);
-  const fgArm = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.068, 0.088, 3.85, 10)), mats.darkSteel);
-  fgArm.rotation.z = Math.PI * 0.5;
-  fgArm.position.set(7.55, 6.02, fgZRight + 0.25);
-  const fgArmCollar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.115, 0.115, 0.22, 10)), mats.gunmetal);
-  fgArmCollar.rotation.z = Math.PI * 0.5;
-  fgArmCollar.position.set(9.28, 6.02, fgZRight + 0.25);
-  const fgArmBrace = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.028, 0.028, 1.95, 8)), mats.gunmetal);
-  fgArmBrace.rotation.z = 0.62;
-  fgArmBrace.position.set(8.62, 6.42, fgZRight + 0.25);
-
-  // 悬臂末端侧面灯箱边角与遮雨罩（克制冷白微光，零 PointLight，不抢中景主信号灯）
-  const fgHoodGroup = new THREE.Group();
-  fgHoodGroup.position.set(6.05, 5.88, fgZRight + 0.14);
-  fgHoodGroup.rotation.y = 0.26;
-  const fgBox = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.38, 0.66, 0.34)), mats.darkSteel);
-  const fgVisor = new THREE.Mesh(
-    tracker.geo(new THREE.CylinderGeometry(0.13, 0.13, 0.22, 10, 1, true, Math.PI * 0.5, Math.PI)),
-    mats.darkSteel
-  );
-  fgVisor.rotation.x = Math.PI * 0.5;
-  fgVisor.position.set(0, -0.10, -0.22);
-  const fgLens = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.11, 14)), mats.visorLensCool);
-  fgLens.rotation.y = Math.PI;
-  fgLens.position.set(0, -0.10, -0.175);
-  fgHoodGroup.add(fgBox, fgVisor, fgLens);
-  fgUrbanGroup.add(fgMast, fgArm, fgArmCollar, fgArmBrace, fgHoodGroup);
-
-  // 右下外沿现代漆黑反光人行护栏柱段（x = 6.65 ~ 8.35, z = 4.75，避开基底 3.4 & 15.2 警示柱）
-  const fgRailXs = [6.65, 8.25];
+  const fgRailXs = [12.35, 13.95];
   for (let i = 0; i < fgRailXs.length; i++) {
     const rx = fgRailXs[i];
-    const baseFlange = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.11, 0.13, 0.06, 10)), mats.gunmetal);
-    baseFlange.position.set(rx, 0.03, fgZRight);
-    const post = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.055, 0.062, 0.96, 10)), mats.darkSteel);
-    post.position.set(rx, 0.51, fgZRight);
-    const cap = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.058, 10, 8)), mats.chromeBand);
-    cap.position.set(rx, 0.99, fgZRight);
-    const reflectBand = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.058, 0.058, 0.09, 10)), mats.reflectorWarm);
-    reflectBand.position.set(rx, 0.78, fgZRight);
+    const baseFlange = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.10, 0.12, 0.055, 10)), mats.gunmetal);
+    baseFlange.position.set(rx, 0.028, fgZRight);
+    const post = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.052, 0.058, 0.88, 10)), mats.darkSteel);
+    post.position.set(rx, 0.47, fgZRight);
+    const cap = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.054, 10, 8)), mats.chromeBand);
+    cap.position.set(rx, 0.91, fgZRight);
+    const reflectBand = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.056, 0.056, 0.08, 10)), mats.reflectorWarm);
+    reflectBand.position.set(rx, 0.72, fgZRight);
     fgUrbanGroup.add(baseFlange, post, cap, reflectBand);
 
-    const rSh = H.createContactShadowDecal(tracker, { w: 0.65, d: 0.65, opacity: 0.42, y: 0.011, color: 0x070c16, shape: 'oval' });
+    const rSh = H.createContactShadowDecal(tracker, { w: 0.62, d: 0.62, opacity: 0.40, y: 0.011, color: 0x070c16, shape: 'oval' });
     rSh.position.set(rx, 0.011, fgZRight);
     fgUrbanGroup.add(rSh);
-    contactShadows.push({ decal: rSh, baseOp: 0.42 });
+    contactShadows.push({ decal: rSh, baseOp: 0.40 });
   }
-  // 护栏双横杆（连接 6.65 至 8.25）
-  [0.86, 0.48].forEach((ry) => {
-    const bar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.026, 0.026, 1.62, 8)), mats.gunmetal);
+  [0.80, 0.44].forEach((ry) => {
+    const bar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.024, 0.024, 1.60, 8)), mats.gunmetal);
     bar.rotation.z = Math.PI * 0.5;
-    bar.position.set(7.45, ry, fgZRight);
+    bar.position.set(13.15, ry, fgZRight);
     fgUrbanGroup.add(bar);
   });
 
@@ -363,17 +263,24 @@ export function enhanceNear(THREE, ctx, built) {
   const curtainRail = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, 8.15, 10)), mats.walnutTrim);
   curtainRail.rotation.z = Math.PI * 0.5;
   curtainRail.position.set(0, 5.49, 0.15);
-  // 窗帘杆端头圆木饰与铜挂环
+  // 窗帘杆端头圆木饰、挂杆托架与精准对齐每幅窗帘波峰的铜挂环 + 挂钩
   [-4.10, 4.10].forEach((fx) => {
     const finial = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.048, 8, 8)), mats.brassRing);
     finial.position.set(fx, 5.49, 0.15);
-    winMoldGroup.add(finial);
+    const bracket = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.04, 0.05, 0.16)), mats.brassRing);
+    bracket.position.set(fx * 0.94, 5.49, 0.08);
+    winMoldGroup.add(finial, bracket);
   });
-  [-3.65, -3.35, -3.05, 3.05, 3.35, 3.65].forEach((rx) => {
-    const ring = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.036, 0.007, 6, 12)), mats.brassRing);
+  const ringXs = [-3.85, -3.60, -3.35, -3.10, -2.85, 2.75, 3.00, 3.25, 3.50, 3.75];
+  const ringGeo = tracker.geo(new THREE.TorusGeometry(0.036, 0.007, 6, 12));
+  const clipGeo = tracker.geo(new THREE.CylinderGeometry(0.006, 0.006, 0.038, 6));
+  ringXs.forEach((rx) => {
+    const ring = new THREE.Mesh(ringGeo, mats.brassRing);
     ring.rotation.y = Math.PI * 0.5;
     ring.position.set(rx, 5.49, 0.15);
-    winMoldGroup.add(ring);
+    const clip = new THREE.Mesh(clipGeo, mats.brassRing);
+    clip.position.set(rx, 5.448, 0.15);
+    winMoldGroup.add(ring, clip);
   });
   winMoldGroup.add(sillNose, sillApron, headCornice, curtainRail);
 
@@ -387,22 +294,22 @@ export function enhanceNear(THREE, ctx, built) {
   ceilingCrown.position.set(-9.8, 6.12, -4.88);
   midGroup.add(ceilingCrown);
 
-  // 2.2 左半教室窗畔微风轻拂的立体米白薄纱窗帘（H.createDrapedFabricBanner style: 'curtain'）
+  // 2.2 左半教室窗畔立体米白薄纱窗帘（零偏航精准挂合铜环 + 立体布艺束带与窗框黄铜挂钩）
   const curtainSpecs = [
-    { x: -8.24, y: 5.46, z: -4.70, ry: 0.12, phase: 0.0 },
-    { x: -1.72, y: 5.46, z: -4.70, ry: -0.12, phase: 1.85 },
+    { x: -8.30, y: 5.445, z: -4.71, jambX: -8.84, dir: -1, phase: 0.0 },
+    { x: -1.70, y: 5.445, z: -4.71, jambX: -1.08, dir: 1, phase: 1.85 },
   ];
   for (let i = 0; i < curtainSpecs.length; i++) {
     const cs = curtainSpecs[i];
     const curtain = H.createDrapedFabricBanner(tracker, {
       style: 'curtain',
-      width: 1.24,
+      width: 1.16,
       height: 3.92,
       primaryColor: '#fbf5e6',
       accentColor: '#d9bc8c',
       emblem: 'none',
       pleats: 5,
-      foldDepth: 0.13,
+      foldDepth: 0.11,
       swallowtail: false,
       tieBack: true,
       fringe: false,
@@ -417,58 +324,110 @@ export function enhanceNear(THREE, ctx, built) {
       curtain.clothMesh.material.roughness = 0.82;
     }
     curtain.position.set(cs.x, cs.y, cs.z);
-    curtain.rotation.y = cs.ry;
     midGroup.add(curtain);
     curtains.push({ banner: curtain, phase: cs.phase });
+
+    // 真实束腰布艺绑带（在 downT=0.62 束腰处 y ≈ 3.015 紧裹纱帘并牵向窗框柱黄铜挂钩）
+    const waistY = cs.y - 3.92 * 0.62;
+    const strapCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(cs.jambX, waistY + 0.04, -4.81),
+      new THREE.Vector3(cs.x + cs.dir * 0.30, waistY - 0.02, -4.56),
+      new THREE.Vector3(cs.x, waistY - 0.05, -4.53),
+      new THREE.Vector3(cs.x - cs.dir * 0.34, waistY - 0.01, -4.64),
+      new THREE.Vector3(cs.jambX, waistY + 0.01, -4.80),
+    ]);
+    const tieStrap = new THREE.Mesh(
+      tracker.geo(new THREE.TubeGeometry(strapCurve, 20, 0.022, 8, false)),
+      mats.tiebackLinen
+    );
+    // 窗框木柱上的黄铜束带挂钩底座与圆钮
+    const hookBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.038, 0.024, 10)), mats.brassRing);
+    hookBase.rotation.x = Math.PI * 0.5;
+    hookBase.position.set(cs.jambX, waistY + 0.025, -4.81);
+    const hookStem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.010, 0.012, 0.085, 8)), mats.brassRing);
+    hookStem.rotation.x = Math.PI * 0.5;
+    hookStem.position.set(cs.jambX, waistY + 0.025, -4.77);
+    const hookKnob = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.022, 8, 8)), mats.brassRing);
+    hookKnob.position.set(cs.jambX, waistY + 0.035, -4.725);
+    midGroup.add(tieStrap, hookBase, hookStem, hookKnob);
   }
 
-  // 2.3 中央断裂带碎墙立面解积木化（x ≈ -1.05 ~ -0.35, z = -5.05，打破教室后墙与屋檐的生硬直角断口）
+  // 2.3 中央断裂带锯齿倒角撕裂边缘精修（用优雅倒角 ExtrudeGeometry 替代堆叠矩形砖块）
   const fractureGroup = new THREE.Group();
   fractureGroup.position.set(-1.02, 0, -5.04);
   midGroup.add(fractureGroup);
 
-  // 锯齿状剥落石膏墙茬与裸露砖石内芯
-  const fractureSlabs = [
-    { x: 0.14, y: 0.36, z: 0.01, w: 0.36, h: 0.68, d: 0.28, rz: -0.05, mat: mats.agedPlaster },
-    { x: 0.32, y: 0.22, z: -0.02, w: 0.24, h: 0.42, d: 0.22, rz: -0.14, mat: mats.fractureBrick },
-    { x: 0.22, y: 0.92, z: 0.02, w: 0.44, h: 0.48, d: 0.26, rz: 0.08, mat: mats.agedPlaster },
-    { x: 0.12, y: 1.24, z: 0.04, w: 0.32, h: 0.24, d: 0.22, rz: -0.10, mat: mats.fractureBrick },
-    { x: 0.18, y: 5.76, z: 0.01, w: 0.46, h: 0.48, d: 0.28, rz: 0.12, mat: mats.agedPlaster },
-    { x: 0.38, y: 6.02, z: -0.02, w: 0.32, h: 0.28, d: 0.24, rz: 0.22, mat: mats.fractureBrick },
-  ];
-  for (let i = 0; i < fractureSlabs.length; i++) {
-    const fs = fractureSlabs[i];
-    const slab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(fs.w, fs.h, fs.d)), fs.mat);
-    slab.position.set(fs.x, fs.y, fs.z);
-    slab.rotation.z = fs.rz;
-    fractureGroup.add(slab);
-  }
-  // 断裂胡桃木护墙板残片与裸露木龙骨条
-  [0.24, 0.56, 0.88, 1.14].forEach((ly, idx) => {
-    const lath = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32 + (idx % 2) * 0.16, 0.065, 0.07)), mats.walnutTrim);
-    lath.position.set(0.18 + (idx % 2) * 0.08, ly, 0.15);
-    lath.rotation.z = (idx % 2 === 0 ? -1 : 1) * 0.06;
-    fractureGroup.add(lath);
-  });
-  // 天花板右断口阶梯碎檐与微光记忆裂纹棱
-  for (let i = 0; i < 4; i++) {
-    const ceilChip = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(0.34 + i * 0.08, 0.16, 1.35 - i * 0.18)),
-      i % 2 === 0 ? mats.agedPlaster : mats.fractureEdgeGlow
-    );
-    ceilChip.position.set(-0.55 + i * 0.12, 6.24 - i * 0.03, 0.65 + i * 1.45);
-    ceilChip.rotation.y = (i - 1.5) * 0.16;
-    fractureGroup.add(ceilChip);
+  // 窗下墙体与窗上楣墙的流线锯齿状倒角撕裂饰边
+  function createJaggedTearMesh(points2D, depth, mat) {
+    const sh = new THREE.Shape();
+    sh.moveTo(points2D[0][0], points2D[0][1]);
+    for (let i = 1; i < points2D.length; i++) sh.lineTo(points2D[i][0], points2D[i][1]);
+    sh.closePath();
+    const geo = tracker.geo(new THREE.ExtrudeGeometry(sh, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.012,
+      bevelSegments: 2,
+    }));
+    geo.translate(0, 0, -depth * 0.5);
+    return new THREE.Mesh(geo, mat);
   }
 
-  // 2.4 右半段人行道精细化：花岗岩路缘压顶、防撞钢柱、排水格栅与便利店门框立柱（严避斑马线）
+  const lowerWallTear = createJaggedTearMesh([
+    [-0.06, 0.0], [0.22, 0.0], [0.14, 0.24], [0.28, 0.48], [0.16, 0.72],
+    [0.24, 0.98], [0.10, 1.20], [0.18, 1.36], [-0.06, 1.36],
+  ], 0.26, mats.agedPlaster);
+  const lowerEdgeGlow = createJaggedTearMesh([
+    [0.14, 0.0], [0.23, 0.0], [0.15, 0.24], [0.29, 0.48], [0.17, 0.72],
+    [0.25, 0.98], [0.11, 1.20], [0.19, 1.36], [0.12, 1.36], [0.08, 1.20],
+    [0.20, 0.98], [0.12, 0.72], [0.23, 0.48], [0.10, 0.24],
+  ], 0.29, mats.fractureEdgeGlow);
+  const upperWallTear = createJaggedTearMesh([
+    [-0.06, 5.52], [0.18, 5.52], [0.12, 5.74], [0.26, 5.96], [0.16, 6.22], [-0.06, 6.22],
+  ], 0.26, mats.agedPlaster);
+  const upperEdgeGlow = createJaggedTearMesh([
+    [0.14, 5.52], [0.20, 5.52], [0.14, 5.74], [0.28, 5.96], [0.18, 6.22], [0.12, 6.22],
+    [0.22, 5.96], [0.09, 5.74],
+  ], 0.29, mats.fractureEdgeGlow);
+  fractureGroup.add(lowerWallTear, lowerEdgeGlow, upperWallTear, upperEdgeGlow);
+
+  // 天花板右断口流线锯齿倒角撕裂檐边（紧贴 ceilingSlab 右缘 x = -1.70，y = 6.25）
+  const ceilTearShape = new THREE.Shape();
+  ceilTearShape.moveTo(-0.08, -3.72);
+  ceilTearShape.lineTo(0.18, -3.72);
+  ceilTearShape.lineTo(0.06, -2.55);
+  ceilTearShape.lineTo(0.24, -1.45);
+  ceilTearShape.lineTo(0.08, -0.35);
+  ceilTearShape.lineTo(0.26, 0.85);
+  ceilTearShape.lineTo(0.10, 2.05);
+  ceilTearShape.lineTo(0.20, 3.30);
+  ceilTearShape.lineTo(-0.08, 3.72);
+  ceilTearShape.closePath();
+  const ceilTearGeo = tracker.geo(new THREE.ExtrudeGeometry(ceilTearShape, {
+    depth: 0.16,
+    bevelEnabled: true,
+    bevelThickness: 0.014,
+    bevelSize: 0.012,
+    bevelSegments: 2,
+  }));
+  ceilTearGeo.rotateX(Math.PI * 0.5);
+  const ceilTearMesh = new THREE.Mesh(ceilTearGeo, mats.agedPlaster);
+  ceilTearMesh.position.set(-0.66, 6.33, 3.64);
+  const ceilRimMesh = new THREE.Mesh(ceilTearGeo, mats.fractureEdgeGlow);
+  ceilRimMesh.scale.set(1.06, 0.35, 1.005);
+  ceilRimMesh.position.set(-0.62, 6.24, 3.64);
+  fractureGroup.add(ceilTearMesh, ceilRimMesh);
+
+  // 2.4 右半段人行道精细化：花岗岩路缘压顶（斑马线低坡段严格避让零悬空）、防撞柱、排水格栅与便利店门框立柱
   const urbanTrimGroup = new THREE.Group();
   midGroup.add(urbanTrimGroup);
 
-  // 路缘斜角花岗岩压顶条（沿 z = -3.44 贴合原路缘石顶面，赋予粗糙颗粒与湿润反光质感）
-  for (let cx = 2.0; cx <= 20.5; cx += 1.6) {
-    const coping = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.48, 0.038, 0.26)), mats.wetGranite);
-    coping.position.set(cx, 0.218, -3.44);
+  // 路缘花岗岩压顶条（严格跳过斑马线无障碍低坡段 x ∈ [4.8, 9.0]，零悬空滑板砖！）
+  for (let cx = 2.0; cx <= 21.4; cx += 1.54) {
+    if (cx + 0.74 > 4.75 && cx - 0.74 < 9.10) continue;
+    const coping = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.42, 0.028, 0.18)), mats.wetGranite);
+    coping.position.set(cx, 0.214, -3.42);
     urbanTrimGroup.add(coping);
   }
 
@@ -494,8 +453,8 @@ export function enhanceNear(THREE, ctx, built) {
     urbanTrimGroup.add(dg);
   }
 
-  // 人行道缘侧 3 根现代暗钢防撞柱（精准位于护栏衔接节点 x = 5.45, 13.75, 18.20，绝不挡斑马线与控制箱）
-  const curbBollardXs = [5.45, 13.75, 18.20];
+  // 人行道缘侧 3 根现代暗钢防撞柱（精准位于护栏衔接节点 x = 4.92, 13.75, 18.20，绝不挡斑马线低坡与控制箱）
+  const curbBollardXs = [4.92, 13.75, 18.20];
   for (let i = 0; i < curbBollardXs.length; i++) {
     const bx = curbBollardXs[i];
     const bg = new THREE.Group();
@@ -517,42 +476,169 @@ export function enhanceNear(THREE, ctx, built) {
     contactShadows.push({ decal: bSh, baseOp: 0.36 });
   }
 
-  // 24H 便利店门面铝合金立柱与金属门槛踢脚板（增强立面建筑纵深，不遮挡招牌与橱窗）
-  [7.04, 10.02, 12.78, 15.76].forEach((sx) => {
-    const pil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.14, 3.04, 0.18)), mats.gunmetal);
-    pil.position.set(sx, 1.70, -5.52);
+  // 24H 便利店门面铝合金立柱与金属门槛踢脚板（精准齐平 z = -5.42，完整让出内凹发光橱窗）
+  [7.16, 10.56, 12.24, 15.64].forEach((sx) => {
+    const pil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.12, 2.98, 0.12)), mats.gunmetal);
+    pil.position.set(sx, 1.67, -5.42);
     urbanTrimGroup.add(pil);
   });
-  const storeKickplate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.84, 0.18, 0.12)), mats.darkSteel);
-  storeKickplate.position.set(11.4, 0.27, -5.50);
+  const storeKickplate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.64, 0.16, 0.10)), mats.darkSteel);
+  storeKickplate.position.set(11.4, 0.26, -5.42);
   urbanTrimGroup.add(storeKickplate);
 
   // ==========================================================================
-  // 三、R4 路缘与人行道雨后反光水洼镜滩（H.createWetPuddleMirror）
-  //     严守压低至路缘与人行道边缘：100% 保全黑白斑马线（x: 4.4~9.6, z: -3.0~3.3）与双黄线（z=±0.16）
+  // 三、R4 深夜雨后深靛霓虹倒影水洼（专属暗夜 Shader：深靛湿沥青底 + 极柔羽化边缘 + 细长青/粉/红绿霓虹水波倒影，零白昼蓝天白云！）
   // ==========================================================================
+  function createMidnightNeonPuddle({ radiusX, radiusZ, y, seed, neonTintA, neonTintB, sigTint, opacity }) {
+    const g = new THREE.Group();
+    const geo = tracker.geo(new THREE.PlaneGeometry(radiusX * 2.4, radiusZ * 2.4));
+    geo.rotateX(-Math.PI * 0.5);
+
+    const mat = tracker.mat(new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: 0 },
+        uSeed: { value: seed * 0.137 },
+        uOpacity: { value: opacity },
+        uNight: { value: 0.88 },
+        uFlash: { value: 0.0 },
+        uNeonA: { value: new THREE.Color(neonTintA) },
+        uNeonB: { value: new THREE.Color(neonTintB) },
+        uSigCol: { value: new THREE.Color(sigTint) },
+        uStepPos: { value: new THREE.Vector2(0, 0) },
+        uStepTime: { value: -20.0 },
+        uRadii: { value: new THREE.Vector2(radiusX, radiusZ) },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uSeed;
+        uniform float uOpacity;
+        uniform float uNight;
+        uniform float uFlash;
+        uniform vec3 uNeonA;
+        uniform vec3 uNeonB;
+        uniform vec3 uSigCol;
+        uniform vec2 uStepPos;
+        uniform float uStepTime;
+        uniform vec2 uRadii;
+        varying vec2 vUv;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(234.34, 435.345));
+          p += dot(p, p + 34.23);
+          return fract(p.x * p.y);
+        }
+
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.4;
+          float ang = atan(p.y, p.x);
+          // 有机不规则水洼轮廓（多谐波扰动，零硬切椭圆边）
+          float shapeMod = 1.0
+            + 0.14 * sin(ang * 2.0 + uSeed * 3.1)
+            + 0.09 * cos(ang * 3.0 - uSeed * 5.7)
+            + 0.05 * sin(ang * 5.0 + uSeed * 1.9);
+          float r = length(p) / shapeMod;
+
+          // 超柔羽化透明外缘，自然融进深色湿沥青
+          float edgeMask = 1.0 - smoothstep(0.28, 1.02, r);
+          if (edgeMask <= 0.002) discard;
+
+          // 极细微的雨滴水面涟漪扰动
+          float waveA = sin(p.y * 18.0 + uTime * 2.4 + sin(p.x * 9.0 + uSeed)) * 0.5 + 0.5;
+          float waveB = cos(p.y * 27.0 - uTime * 3.1 + p.x * 11.0) * 0.5 + 0.5;
+          float rippleWarp = (waveA - 0.5) * 0.10 + (waveB - 0.5) * 0.06;
+
+          // 深夜镜面深靛黑底色（绝不反射白昼晴空白云）
+          vec3 baseCol = vec3(0.018, 0.028, 0.054) * (0.85 + 0.25 * (1.0 - r));
+
+          // 纵向拉长的柔和霓虹/信号灯湿润倒影光柱
+          float streakA = exp(-pow((p.x + 0.28 + rippleWarp) / 0.24, 2.0)) * (0.48 + 0.52 * waveA);
+          float streakB = exp(-pow((p.x - 0.34 - rippleWarp) / 0.22, 2.0)) * (0.46 + 0.54 * waveB);
+          float streakSig = exp(-pow((p.x - 0.02 + rippleWarp * 1.3) / 0.28, 2.0)) * (0.42 + 0.58 * sin(p.y * 14.0 + uTime * 2.0) * 0.5 + 0.25);
+          float vFade = 1.0 - smoothstep(0.15, 0.92, abs(p.y));
+
+          float nightBoost = 0.55 + 0.55 * uNight;
+          vec3 col = baseCol;
+          col += uNeonA * streakA * vFade * 0.34 * nightBoost;
+          col += uNeonB * streakB * vFade * 0.28 * nightBoost;
+          col += uSigCol * streakSig * vFade * 0.24 * nightBoost;
+
+          // 细微雨点同心微圈
+          vec2 cell = floor((p + uSeed) * 3.2);
+          vec2 loc = fract((p + uSeed) * 3.2) - 0.5;
+          float rnd = hash21(cell);
+          float ph = fract(uTime * (0.55 + rnd * 0.45) + rnd * 6.28);
+          float dr = length(loc - (vec2(hash21(cell + 7.1), hash21(cell + 13.7)) - 0.5) * 0.45);
+          float rainRing = smoothstep(0.045, 0.0, abs(dr - ph * 0.38)) * (1.0 - ph);
+          col += vec3(0.28, 0.48, 0.68) * rainRing * 0.28;
+
+          // 主角踏水涟漪（若有触发）
+          float sdt = uTime - uStepTime;
+          if (sdt > 0.0 && sdt < 2.2) {
+            vec2 spNorm = uStepPos / max(uRadii, vec2(0.1));
+            float sd = length(p - spNorm);
+            float sr = sdt * 0.85;
+            float sRing = smoothstep(0.08, 0.0, abs(sd - sr)) * (1.0 - sdt / 2.2);
+            col += vec3(0.42, 0.76, 0.96) * sRing * 0.55;
+          }
+
+          col += vec3(0.24, 0.36, 0.52) * uFlash * 0.38;
+          float alpha = edgeMask * edgeMask * uOpacity;
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.72));
+        }
+      `,
+    }));
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = y;
+    mesh.renderOrder = 1;
+    g.add(mesh);
+
+    g.update = (elapsed, env = {}) => {
+      mat.uniforms.uTime.value = elapsed || 0;
+      mat.uniforms.uNight.value = typeof env.nightFactor === 'number' ? env.nightFactor : 0.88;
+      mat.uniforms.uFlash.value = typeof env.lightningFlash === 'number' ? env.lightningFlash : 0.0;
+    };
+    g.triggerRipple = (lx, lz) => {
+      mat.uniforms.uStepPos.value.set(lx, lz);
+      mat.uniforms.uStepTime.value = mat.uniforms.uTime.value;
+    };
+    return g;
+  }
+
   const puddleSpecs = [
-    // ① 过渡带右缘路边水洼（可行走区内，靠深蓝书包侧，可触发主角踏水涟漪）
-    { x: 2.45, z: -2.38, rx: 1.18, rz: 0.58, ry: 0.14, y: 0.013, color: 0x628ec0, opacity: 0.62, seed: 109, walkable: true },
-    // ② 斑马线南缘路外反光水洼（严格 z > 3.35，完全不盖白斑马线，承接信号灯微光倒影）
-    { x: 6.45, z: 3.62, rx: 1.48, rz: 0.56, ry: -0.07, y: 0.013, color: 0x5c86b8, opacity: 0.60, seed: 217, walkable: false },
-    // ③ 便利店门前人行道湿润镜滩（坐落于人行道顶面 y = 0.18，倒映橱窗冷暖微光）
-    { x: 12.15, z: -4.32, rx: 1.42, rz: 0.54, ry: 0.05, y: 0.193, color: 0x7099c8, opacity: 0.58, seed: 331, walkable: false },
-    // ④ 东侧路缘水洼（可行走区内，避开双黄线 z = ±0.16 与轿车轮胎，可触发踏水涟漪）
-    { x: 15.85, z: -2.58, rx: 1.26, rz: 0.54, ry: -0.14, y: 0.013, color: 0x6089bc, opacity: 0.60, seed: 443, walkable: true },
+    // ① 过渡带右缘路边水洼（可行走区内，靠深蓝书包侧，映照微弱冷青/暖黄光痕）
+    { x: 2.45, z: -2.38, rx: 1.15, rz: 0.55, ry: 0.14, y: 0.012, neonTintA: 0x0ea5e9, neonTintB: 0xf59e0b, sigTint: 0x22c55e, opacity: 0.58, seed: 109, walkable: true },
+    // ② 斑马线南缘路外暗夜水洼（严格 z > 3.35，承接红绿灯微光倒影）
+    { x: 6.45, z: 3.65, rx: 1.42, rz: 0.52, ry: -0.07, y: 0.012, neonTintA: 0x22c55e, neonTintB: 0x06b6d4, sigTint: 0x38bdf8, opacity: 0.56, seed: 217, walkable: false },
+    // ③ 便利店门前人行道湿润暗镜滩（坐落于人行道顶面 y = 0.18，倒映青/粉霓虹丝）
+    { x: 12.15, z: -4.32, rx: 1.38, rz: 0.50, ry: 0.05, y: 0.190, neonTintA: 0x06b6d4, neonTintB: 0xec4899, sigTint: 0xfde68a, opacity: 0.54, seed: 331, walkable: false },
+    // ④ 东侧路缘水洼（可行走区内，避开双黄线与轿车轮胎）
+    { x: 15.85, z: -2.58, rx: 1.22, rz: 0.50, ry: -0.14, y: 0.012, neonTintA: 0xec4899, neonTintB: 0x0ea5e9, sigTint: 0x60a5fa, opacity: 0.56, seed: 443, walkable: true },
   ];
 
   for (let i = 0; i < puddleSpecs.length; i++) {
     const ps = puddleSpecs[i];
-    const puddle = H.createWetPuddleMirror(tracker, {
+    const puddle = createMidnightNeonPuddle({
       radiusX: ps.rx,
       radiusZ: ps.rz,
-      color: ps.color,
-      opacity: ps.opacity,
-      seed: ps.seed,
-      ripples: true,
-      alwaysRipple: true,
       y: ps.y,
+      seed: ps.seed,
+      neonTintA: ps.neonTintA,
+      neonTintB: ps.neonTintB,
+      sigTint: ps.sigTint,
+      opacity: ps.opacity,
     });
     puddle.position.set(ps.x, 0, ps.z);
     puddle.rotation.y = ps.ry;
@@ -594,19 +680,19 @@ export function enhanceNear(THREE, ctx, built) {
     { x: -17.65, z: -1.05, w: 1.45, d: 1.45, op: 0.36, y: 0.010, color: 0x0b2038, shape: 'oval' },
     { x: -17.35, z: 1.18, w: 1.25, d: 1.25, op: 0.34, y: 0.010, color: 0x0b2038, shape: 'oval' },
     { x: -16.20, z: 4.35, w: 1.10, d: 1.10, op: 0.32, y: 0.010, color: 0x0b2038, shape: 'oval' },
-    // --- 右半段：红绿灯柱与控制箱、便利店门面、自动贩卖机、雨伞、邮筒、电线杆、护栏、前警示柱 ---
-    { x: 6.20, z: -3.15, w: 1.15, d: 1.15, op: 0.48, y: 0.010, color: coolAo, shape: 'oval' },
-    { x: 6.20, z: -2.50, w: 1.05, d: 0.85, op: 0.46, y: 0.010, color: coolAo, shape: 'rect' },
-    { x: 11.40, z: -5.42, w: 9.10, d: 0.95, op: 0.42, y: 0.187, color: coolAo, shape: 'rect' },
-    { x: 8.25, z: -5.25, w: 0.62, d: 0.62, op: 0.34, y: 0.188, color: coolAo, shape: 'oval' },
+    // --- 右半段：人行道红绿灯柱与控制箱、便利店门面、伞架、自动贩卖机、邮筒、电线杆、护栏、前缘警示柱 ---
+    { x: 5.80, z: -4.10, w: 1.10, d: 1.10, op: 0.46, y: 0.188, color: coolAo, shape: 'oval' },
+    { x: 5.18, z: -4.14, w: 1.05, d: 0.82, op: 0.44, y: 0.188, color: coolAo, shape: 'rect' },
+    { x: 11.40, z: -5.36, w: 9.00, d: 0.90, op: 0.40, y: 0.187, color: coolAo, shape: 'rect' },
+    { x: 9.52, z: -5.18, w: 0.68, d: 0.48, op: 0.36, y: 0.188, color: coolAo, shape: 'rect' },
     { x: 16.25, z: -5.65, w: 1.55, d: 1.22, op: 0.44, y: 0.188, color: coolAo, shape: 'rect' },
     { x: 4.15, z: -3.95, w: 0.88, d: 0.88, op: 0.42, y: 0.188, color: coolAo, shape: 'oval' },
-    { x: 2.80, z: -4.55, w: 0.95, d: 0.95, op: 0.44, y: 0.188, color: coolAo, shape: 'oval' },
+    { x: 1.25, z: -4.65, w: 0.95, d: 0.95, op: 0.44, y: 0.188, color: coolAo, shape: 'oval' },
     { x: 17.40, z: -5.10, w: 0.95, d: 0.95, op: 0.44, y: 0.188, color: coolAo, shape: 'oval' },
-    { x: 3.55, z: -3.56, w: 3.25, d: 0.48, op: 0.32, y: 0.187, color: coolAo, shape: 'rect' },
-    { x: 15.65, z: -3.56, w: 3.25, d: 0.48, op: 0.32, y: 0.187, color: coolAo, shape: 'rect' },
-    { x: 3.40, z: 4.15, w: 0.62, d: 0.62, op: 0.42, y: 0.010, color: coolAo, shape: 'oval' },
-    { x: 15.20, z: 4.15, w: 0.62, d: 0.62, op: 0.42, y: 0.010, color: coolAo, shape: 'oval' },
+    { x: 3.48, z: -3.56, w: 3.25, d: 0.48, op: 0.32, y: 0.187, color: coolAo, shape: 'rect' },
+    { x: 15.85, z: -3.56, w: 4.50, d: 0.48, op: 0.32, y: 0.187, color: coolAo, shape: 'rect' },
+    { x: 2.65, z: 4.35, w: 0.62, d: 0.62, op: 0.42, y: 0.010, color: coolAo, shape: 'oval' },
+    { x: 14.85, z: 4.35, w: 0.62, d: 0.62, op: 0.42, y: 0.010, color: coolAo, shape: 'oval' },
   ];
 
   for (let i = 0; i < staticShadowSpecs.length; i++) {
@@ -633,28 +719,28 @@ export function enhanceNear(THREE, ctx, built) {
   midGroup.add(carShadowGroup);
 
   const carBodyShadow = H.createContactShadowDecal(tracker, {
-    w: 5.05,
-    d: 2.38,
+    w: 4.90,
+    d: 2.26,
     opacity: 0.56,
     y: 0.010,
     color: coolAo,
     shape: 'rect',
   });
-  carBodyShadow.position.x = 0.38;
+  carBodyShadow.position.x = 0.26;
   carShadowGroup.add(carBodyShadow);
   contactShadows.push({ decal: carBodyShadow, baseOp: 0.56 });
 
   const tireOffsets = [
-    [-0.95, 0.98],
-    [-0.95, -0.98],
-    [1.75, 0.98],
-    [1.75, -0.98],
+    [-1.00, 0.88],
+    [-1.00, -0.88],
+    [1.55, 0.88],
+    [1.55, -0.88],
   ];
   for (let i = 0; i < tireOffsets.length; i++) {
     const [tx, tz] = tireOffsets[i];
     const tireSh = H.createContactShadowDecal(tracker, {
-      w: 0.88,
-      d: 0.46,
+      w: 0.84,
+      d: 0.42,
       opacity: 0.58,
       y: 0.012,
       color: 0x04070d,
@@ -679,19 +765,14 @@ export function enhanceNear(THREE, ctx, built) {
     const nightF = typeof env.nightFactor === 'number' ? env.nightFactor : 0.85;
     const flash = typeof env.lightningFlash === 'number' ? env.lightningFlash : 0;
 
-    // 1. 左前景老槐叶冠与白槐花簇微风摇曳
-    for (let i = 0; i < foliageClusters.length; i++) {
-      foliageClusters[i].update(t, env);
-    }
-
-    // 2. 教室立体米白薄纱窗帘夏日微风拂动
+    // 1. 教室立体米白薄纱窗帘夏日微风拂动
     const curtainStrength = 0.42 + wind * 1.35;
     for (let i = 0; i < curtains.length; i++) {
       const c = curtains[i];
       c.banner.sway(t + c.phase, curtainStrength);
     }
 
-    // 3. 雨后路缘与人行道水洼镜滩反射与主角踏水涟漪
+    // 2. 雨后路缘与人行道暗夜霓虹水洼倒影与主角踏水涟漪
     const hasPlayer = typeof env.playerX === 'number' && typeof env.playerZ === 'number';
     const playerMoved =
       hasPlayer &&
@@ -717,13 +798,12 @@ export function enhanceNear(THREE, ctx, built) {
       lastPlayerZ = env.playerZ;
     }
 
-    // 4. 轿车接触阴影精准跟随基底轿车微移
+    // 3. 轿车接触阴影精准跟随基底轿车微移
     if (carGroupRef) {
       carShadowGroup.position.x = carGroupRef.position.x;
     }
 
-    // 5. 右前景悬臂冷光微弱脉动 & 接触阴影自然呼吸
-    mats.visorLensCool.emissiveIntensity = 0.24 + nightF * 0.26 + 0.08 * Math.sin(t * 2.4) + flash * 0.45;
+    // 4. 反光条微弱脉动 & 接触阴影自然呼吸
     mats.reflectorWarm.emissiveIntensity = 0.30 + nightF * 0.22 + duskF * 0.14;
     mats.fractureEdgeGlow.emissiveIntensity = 0.22 + 0.08 * Math.sin(t * 1.9) + flash * 0.35;
 

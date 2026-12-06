@@ -5,9 +5,8 @@
  * 规范与艺术定位：
  *   - 零 import 语句；统一通过 enhanceFar(THREE, ctx, built) 注入依赖
  *   - 挂载高清手绘全景远景 assets/world3d/backdrops/wind_god_altar_far.webp（同心弧幕精确对齐 lookY: 5.35 高空宏大视野）
- *   - 可逆掩隐与全景弧幕硬冲突的昏暗低模雷云筒壁（stormWall）与风暴眼中心占位远岛（dispose() 100% 复原）
- *   - 叠加 3 层明亮通透的翻涌万丈云海与高空卷云弧带（GLSL Shader 涡流涌动）、高空风暴眼冰青香槟金星环辉光、
- *     以及左右外翼远天浮空神殿遗迹剪影与星芒微粒，严守风暴眼核心视野完全通透
+ *   - 可逆掩隐与全景弧幕硬冲突的昏暗低模雷云筒壁（stormWall）、低模浮空残岛/碎石与几何占位山峰（dispose() 100% 复原）
+ *   - 叠加多层明亮通透的翻涌万丈云海与祭坛后缘 z=-22..-8 银蓝云雾衔接待（GLSL Shader 涡流涌动）、高空风暴眼冰青香槟金星环辉光与星芒微粒，严守手绘雪峰与风暴眼核心视野完全通透
  *   - 坚持明亮通透日系奇幻色彩（通透冰青 #7dd3fc + 灿烂香槟金 #e8c776 + 云海银白暖霞），夜晚默认态亦澄明壮阔
  *   - 全部新建几何/材质/纹理交由 H.createTracker() 统一释放，绝不污染共享 worldTex 纹理
  */
@@ -253,65 +252,6 @@ function createStormEyeStarHalo(THREE, tracker) {
 }
 
 /**
- * 远天浮空遗迹剪影（严格分布在左右远翼 |x| >= 22，绝不侵入中央风暴眼构图）
- * 使用低对比大气透视冰蓝/淡紫剪影与 InstancedMesh 合批渲染。
- */
-function createFarFloatingRuinSilhouettes(THREE, tracker) {
-  const g = new THREE.Group();
-
-  const spireSpecs = [
-    // 左远翼云海浮空古塔与断拱剪影
-    { x: -39.5, y: 8.6, z: -34.2, sx: 1.85, sy: 6.4, sz: 1.5, rz: 0.08 },
-    { x: -35.8, y: 10.2, z: -35.6, sx: 1.35, sy: 8.2, sz: 1.3, rz: -0.05 },
-    { x: -31.2, y: 7.4, z: -33.0, sx: 1.60, sy: 5.2, sz: 1.4, rz: 0.11 },
-    { x: -26.4, y: 12.6, z: -36.4, sx: 1.18, sy: 6.6, sz: 1.1, rz: -0.07 },
-    // 右远翼云海浮空古塔与断拱剪影
-    { x: 26.8, y: 12.4, z: -36.2, sx: 1.22, sy: 6.8, sz: 1.1, rz: 0.06 },
-    { x: 31.6, y: 7.8, z: -33.2, sx: 1.55, sy: 5.4, sz: 1.4, rz: -0.09 },
-    { x: 36.2, y: 10.5, z: -35.4, sx: 1.40, sy: 8.4, sz: 1.3, rz: 0.05 },
-    { x: 40.0, y: 8.8, z: -34.0, sx: 1.80, sy: 6.2, sz: 1.5, rz: -0.08 },
-  ];
-
-  // 倒锥浮岩底座 + 哥特断塔剪影合批
-  const rockGeo = tracker.geo(new THREE.ConeGeometry(1.0, 1.0, 6));
-  rockGeo.rotateX(Math.PI);
-  const spireGeo = tracker.geo(new THREE.CylinderGeometry(0.28, 0.56, 1.0, 6));
-  spireGeo.translate(0, 0.5, 0);
-
-  const silMat = tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0x6286ba,
-    transparent: true,
-    opacity: 0.36,
-    depthWrite: false,
-    fog: false,
-  }));
-
-  const rockInst = new THREE.InstancedMesh(rockGeo, silMat, spireSpecs.length);
-  const spireInst = new THREE.InstancedMesh(spireGeo, silMat, spireSpecs.length);
-  const dummy = new THREE.Object3D();
-
-  for (let i = 0; i < spireSpecs.length; i++) {
-    const s = spireSpecs[i];
-    dummy.position.set(s.x, s.y - s.sy * 0.24, s.z);
-    dummy.rotation.set(0, i * 0.7, s.rz);
-    dummy.scale.set(s.sx * 1.35, s.sy * 0.52, s.sz * 1.2);
-    dummy.updateMatrix();
-    rockInst.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(s.x, s.y - 0.15, s.z);
-    dummy.rotation.set(0, i * 0.5, s.rz);
-    dummy.scale.set(s.sx * 0.75, s.sy, s.sz * 0.75);
-    dummy.updateMatrix();
-    spireInst.setMatrixAt(i, dummy.matrix);
-  }
-  rockInst.instanceMatrix.needsUpdate = true;
-  spireInst.instanceMatrix.needsUpdate = true;
-  g.add(rockInst, spireInst);
-
-  return { group: g, material: silMat };
-}
-
-/**
  * 苍穹风暴眼远天星芒与浮空遗迹微光粒子（GLSL Points，冰青 + 香槟金闪烁）
  */
 function createCelestialStormStars(THREE, tracker, rng) {
@@ -438,10 +378,9 @@ export function enhanceFar(THREE, ctx, built) {
   const rng = makeSeededRng(20260904);
 
   /* ==========================================================================
-   * 1. 可逆掩隐与全景弧幕硬冲突的昏暗低模雷云筒壁（stormWall）及中央占位远岛
-   *    - stormWall 为 radius=39 暗蓝半圆柱（z=-41），会严密遮盖并压黑 wind_god_altar_far.webp
-   *    - 中央极远端 (-1.2, 4.6, -33.2) 低模残岛恰挡风暴眼中心；隐藏后保留左右 4 座立体浮空断柱岛提供纵深视差
-   *    - 绝不触碰中景、出口或交互，dispose() 100% 完整还原
+   * 1. 可逆掩隐与全景弧幕硬冲突的昏暗低模雷云筒壁（stormWall）、全部 5 座外围低模浮空残岛、
+   *    全部低模悬浮碎岩块（skyBoulderSpecs）与几何占位远峰（atmosphericPeaks），
+   *    让高清手绘雪峰与万丈云海 100% 澄明呈现，dispose() 100% 完整还原
    * ========================================================================== */
   const maskedFarObjs = [];
   if (built && built.group && Array.isArray(built.group.children)) {
@@ -450,6 +389,8 @@ export function enhanceFar(THREE, ctx, built) {
       const obj = children[i];
       if (!obj) continue;
 
+      const taggedFar = !!(obj.userData && obj.userData.farMaskTarget);
+
       const isDarkStormWall =
         obj.isMesh &&
         obj.geometry &&
@@ -457,13 +398,30 @@ export function enhanceFar(THREE, ctx, built) {
         obj.geometry.parameters &&
         obj.geometry.parameters.radiusTop >= 35;
 
-      const isCenterFarPlaceholderIsland =
+      const isRuinedFarIsland =
         obj.isGroup &&
         obj.position &&
-        obj.position.z <= -32 &&
-        Math.abs(obj.position.x) <= 4.0;
+        obj.position.z <= -20.5 &&
+        Array.isArray(obj.children) &&
+        obj.children.length >= 6;
 
-      if (isDarkStormWall || isCenterFarPlaceholderIsland) {
+      const isFarSkyBoulder =
+        obj.isGroup &&
+        obj.position &&
+        obj.position.z <= -18.0 &&
+        Array.isArray(obj.children) &&
+        obj.children.some((c) => c && c.isMesh && c.geometry && (
+          c.geometry.type === 'DodecahedronGeometry' ||
+          c.geometry.type === 'IcosahedronGeometry'
+        ));
+
+      const isGeometricFarPeaks =
+        obj.isGroup &&
+        Array.isArray(obj.children) &&
+        obj.children.length === 6 &&
+        obj.children.every((c) => c && c.isMesh && c.renderOrder === -2);
+
+      if (taggedFar || isDarkStormWall || isRuinedFarIsland || isFarSkyBoulder || isGeometricFarPeaks) {
         maskedFarObjs.push({ obj, prevVisible: obj.visible });
         obj.visible = false;
       }
@@ -502,51 +460,100 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(backdropPivot);
 
   /* ==========================================================================
-   * 3. 三层翻涌滚动的万丈云海与高空卷云同心弧带（GLSL Shader 涡流涌动）
-   *    明亮通透银白/冰青/香槟暖霞配色，衔接脚下云海平面与全景地平线，绝不挡死风暴眼中心
+   * 3. 翻涌万丈云海远景弧带 + 祭坛边缘 z = -22..-8 无缝银蓝云雾衔接待（GLSL Shader 涡流涌动）
+   *    明亮通透银白/冰青/香槟暖霞配色，将浮空祭坛边缘丝滑融进 wind_god_altar_far.webp 手绘云海，
+   *    绝不挡死风暴眼核心与左右手绘雪峰！
    * ========================================================================== */
   const cloudBands = [
+    // 远景云海地平线涌动弧带
     createCloudSeaArcBand(THREE, tracker, {
       zPos: -38.8,
       yPos: -0.6,
       width: 118,
-      height: 16.5,
+      height: 15.5,
       arcCenterZ: ARC_CENTER_Z,
       speed: 0.10,
       scaleX: 5.2,
       scaleY: 2.4,
       swirlAmp: 0.44,
-      baseOpacity: 0.54,
-      crestBias: 0.50,
+      baseOpacity: 0.48,
+      crestBias: 0.48,
       isUpperCirrus: false,
       parallax: 0.22,
     }),
     createCloudSeaArcBand(THREE, tracker, {
-      zPos: -32.2,
-      yPos: -2.1,
+      zPos: -31.8,
+      yPos: -2.0,
       width: 102,
-      height: 11.8,
+      height: 11.4,
       arcCenterZ: ARC_CENTER_Z,
-      speed: 0.155,
-      scaleX: 6.4,
-      scaleY: 2.8,
-      swirlAmp: 0.52,
+      speed: 0.15,
+      scaleX: 6.2,
+      scaleY: 2.7,
+      swirlAmp: 0.48,
       baseOpacity: 0.44,
-      crestBias: 0.54,
+      crestBias: 0.50,
       isUpperCirrus: false,
       parallax: 0.15,
     }),
+    // 祭坛外缘至远景过渡区（z = -21.5 / -15.4 / -9.8）三层银蓝翻涌云雾带，彻底消除海天/悬崖暗缝
+    createCloudSeaArcBand(THREE, tracker, {
+      zPos: -21.5,
+      yPos: -1.75,
+      width: 86,
+      height: 8.4,
+      arcCenterZ: ARC_CENTER_Z,
+      speed: 0.17,
+      scaleX: 6.8,
+      scaleY: 2.8,
+      swirlAmp: 0.46,
+      baseOpacity: 0.48,
+      crestBias: 0.46,
+      isUpperCirrus: false,
+      parallax: 0.11,
+    }),
+    createCloudSeaArcBand(THREE, tracker, {
+      zPos: -15.4,
+      yPos: -2.25,
+      width: 74,
+      height: 6.8,
+      arcCenterZ: ARC_CENTER_Z,
+      speed: 0.20,
+      scaleX: 7.4,
+      scaleY: 3.0,
+      swirlAmp: 0.42,
+      baseOpacity: 0.44,
+      crestBias: 0.48,
+      isUpperCirrus: false,
+      parallax: 0.08,
+    }),
+    createCloudSeaArcBand(THREE, tracker, {
+      zPos: -9.8,
+      yPos: -2.65,
+      width: 60,
+      height: 5.2,
+      arcCenterZ: ARC_CENTER_Z,
+      speed: 0.23,
+      scaleX: 8.0,
+      scaleY: 3.2,
+      swirlAmp: 0.36,
+      baseOpacity: 0.38,
+      crestBias: 0.52,
+      isUpperCirrus: false,
+      parallax: 0.05,
+    }),
+    // 高空风暴眼外缘卷云弧带（正中保持完全澄明）
     createCloudSeaArcBand(THREE, tracker, {
       zPos: -36.8,
       yPos: 19.2,
       width: 114,
-      height: 11.2,
+      height: 10.6,
       arcCenterZ: ARC_CENTER_Z,
       speed: 0.13,
       scaleX: 4.8,
       scaleY: 2.2,
       swirlAmp: 0.36,
-      baseOpacity: 0.34,
+      baseOpacity: 0.30,
       crestBias: 0.56,
       isUpperCirrus: true,
       parallax: 0.19,
@@ -557,13 +564,10 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 4. 高空风暴眼星环辉光 & 左右外翼远天浮空遗迹剪影 & 苍穹星芒粒子
+   * 4. 高空风暴眼星环辉光 & 苍穹星芒粒子（已彻底移除旧 6 边圆锥残塔，让手绘雪峰壮阔无遮）
    * ========================================================================== */
   const stormHalo = createStormEyeStarHalo(THREE, tracker);
   group.add(stormHalo.mesh);
-
-  const farRuins = createFarFloatingRuinSilhouettes(THREE, tracker);
-  group.add(farRuins.group);
 
   const stormStars = createCelestialStormStars(THREE, tracker, rng);
   group.add(stormStars.points);
@@ -577,34 +581,30 @@ export function enhanceFar(THREE, ctx, built) {
   let smoothCamX = 0;
   let hasInitCam = false;
 
-  // 明亮通透日系奇幻调色板（确保默认夜晚/暴风下依然澄明绚丽，绝不灰暗发黑）
+  // 明亮通透日系奇幻调色板（无缝贴合 wind_god_altar_far.webp 雪峰云海银蓝暖霞，杜绝暗沉黑洞）
   const cDayBackdrop = new THREE.Color(0xfafdff);
   const cDuskBackdrop = new THREE.Color(0xfff0dc);
-  const cNightBackdrop = new THREE.Color(0xa6cff8);
+  const cNightBackdrop = new THREE.Color(0xcce4ff);
   const cFogDay = new THREE.Color(0xdff1ff);
   const cFogDusk = new THREE.Color(0xdfb8b4);
-  const cFogNight = new THREE.Color(0x527ab5);
+  const cFogNight = new THREE.Color(0x6b9ad4);
   const cFlash = new THREE.Color(0xe6f8ff);
 
   const cCloudShadDay = new THREE.Color(0x6398d4);
   const cCloudShadDusk = new THREE.Color(0x6a5c9a);
-  const cCloudShadNight = new THREE.Color(0x2d538e);
+  const cCloudShadNight = new THREE.Color(0x4170ad);
 
   const cCloudMidDay = new THREE.Color(0xbce4fc);
   const cCloudMidDusk = new THREE.Color(0xd2bce8);
-  const cCloudMidNight = new THREE.Color(0x6fb7e8);
+  const cCloudMidNight = new THREE.Color(0x8ec8f2);
 
   const cCloudCrestDay = new THREE.Color(0xf8fcff);
   const cCloudCrestDusk = new THREE.Color(0xfff1dc);
-  const cCloudCrestNight = new THREE.Color(0xe4f5ff);
+  const cCloudCrestNight = new THREE.Color(0xf0f8ff);
 
   const cCloudGoldDay = new THREE.Color(0xffe9b5);
   const cCloudGoldDusk = new THREE.Color(0xffcd8a);
-  const cCloudGoldNight = new THREE.Color(0xf3d78e);
-
-  const cRuinDay = new THREE.Color(0x7ca2d4);
-  const cRuinDusk = new THREE.Color(0x746aa4);
-  const cRuinNight = new THREE.Color(0x4b70a8);
+  const cCloudGoldNight = new THREE.Color(0xf8e0a4);
 
   const tmpColA = new THREE.Color();
   const tmpColB = new THREE.Color();
@@ -654,13 +654,13 @@ export function enhanceFar(THREE, ctx, built) {
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      const dayLit = 0.86 + sun * 0.10;
-      const duskLit = 0.84;
-      const nightLit = 0.76;
+      const dayLit = 0.90 + sun * 0.08;
+      const duskLit = 0.88;
+      const nightLit = 0.86;
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
-      emit *= (1.0 - fog * 0.10);
-      backdrop.material.emissiveIntensity = emit + lightning * 0.42;
+      emit *= (1.0 - fog * 0.08);
+      backdrop.material.emissiveIntensity = emit + lightning * 0.36;
     }
 
     // 2. 三层万丈云海与高空卷云弧带动态涌动
@@ -711,15 +711,7 @@ export function enhanceFar(THREE, ctx, built) {
     stormHalo.mesh.position.x = smoothCamX * 0.16;
     stormHalo.mesh.rotation.z = elapsed * 0.045;
 
-    // 4. 远天浮空遗迹剪影轻缓浮沉 + 苍穹星芒闪烁
-    tmpColA.copy(cRuinDay);
-    if (dusk > 0.01) tmpColA.lerp(cRuinDusk, dusk * 0.82);
-    if (night > 0.01) tmpColA.lerp(cRuinNight, night * 0.85);
-    farRuins.material.color.copy(tmpColA);
-    farRuins.material.opacity = THREE.MathUtils.clamp(0.38 - fog * 0.12 + night * 0.08, 0.18, 0.50);
-    farRuins.group.position.x = smoothCamX * 0.18;
-    farRuins.group.position.y = Math.sin(elapsed * 0.42) * 0.22;
-
+    // 4. 苍穹星芒闪烁
     stormStars.material.uniforms.uTime.value = elapsed;
     stormStars.material.uniforms.uIntensity.value = THREE.MathUtils.clamp(
       (0.42 + dusk * 0.36 + night * 0.52 + lightning * 0.28) * (1.0 - fog * 0.28),

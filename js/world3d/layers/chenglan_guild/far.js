@@ -130,13 +130,13 @@ export function enhanceFar(THREE, ctx, built) {
   }));
   const glassSheenMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0xf4f9ff,
-    emissive: new THREE.Color(0xffe6ba),
-    emissiveIntensity: 0.08,
+    emissive: new THREE.Color(0xffe0aa),
+    emissiveIntensity: 0.04,
     roughness: 0.12,
     metalness: 0.04,
-    clearcoat: 0.9,
+    clearcoat: 0.85,
     transparent: true,
-    opacity: 0.12,
+    opacity: 0.08,
     depthWrite: false,
   }));
 
@@ -261,7 +261,7 @@ export function enhanceFar(THREE, ctx, built) {
       roughness: mat.roughness,
     };
     mat.transparent = true;
-    mat.opacity = 0.22;
+    mat.opacity = 0.15;
     mat.depthWrite = false;
     mat.roughness = 0.14;
     mat.needsUpdate = true;
@@ -288,158 +288,30 @@ export function enhanceFar(THREE, ctx, built) {
     curveRadius: 112,
     fog: true,
     opacity: 1.0,
-    tint: 0xfff8ed,
+    tint: 0xf7efe2,
     edgeFade: false,
-    emissiveIntensity: 0.62,
+    emissiveIntensity: 0.24,
     parallax: 0.12,
     segsX: 40,
     segsY: 4,
     depthWrite: true,
   });
-  backdrop.group.position.set(0, 9.1, -14.8);
+  backdrop.group.position.set(0, 8.75, -14.8);
   group.add(backdrop.group);
 
   // ---------------------------------------------------------------------------
-  // 3. 窗外澄岚水巷 3D 中远景层次（z ∈ [-9.6, -7.6]，严格置于后墙外侧）
-  //    透过 3 扇高拱窗清晰可见粉墙黛瓦飞檐、暖灯河街木阁与苍翠松柳剪影，与水巷远景无缝融合
+  // 3. 窗外高清手绘远景净空保护（R3：彻底移除遮挡 chenglan_guild_far.webp 的无纹理低模屋顶与圆锥假树）
   // ---------------------------------------------------------------------------
-  const exteriorTownGroup = new THREE.Group();
-  exteriorTownGroup.name = 'chenglan_exterior_water_alley';
-  group.add(exteriorTownGroup);
-
-  const extPlasterMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe8dfd0,
-    roughness: 0.84,
-    metalness: 0.02,
-  }));
-  const extSlateRoofMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x314054,
-    roughness: 0.72,
-    metalness: 0.14,
-  }));
-  const extTimberMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x4c3322,
-    roughness: 0.78,
-  }));
-  const extPineMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x2c4b42,
-    emissive: new THREE.Color(0x162b26),
-    emissiveIntensity: 0.16,
-    roughness: 0.88,
-    flatShading: true,
-  }));
-  const extWinGlowMat = tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0xffd78a,
-  }));
-
-  // 沿 3 扇高拱窗外侧布置错落黛瓦飞檐民居屋顶（屋脊 y ∈ [6.6, 7.6]，仅占窗下 1/3，绝不遮挡壮阔远景天际）
-  const roofHouseSpecs = [
-    { x: -14.1, z: -8.3, w: 3.4, wallH: 6.4, roofH: 1.35, rotY: 0.08, lantern: true },
-    { x: -11.4, z: -8.9, w: 3.2, wallH: 6.7, roofH: 1.25, rotY: -0.06, lantern: false },
-    { x: -3.6, z: -8.4, w: 3.6, wallH: 6.5, roofH: 1.32, rotY: 0.05, lantern: true },
-    { x: -0.9, z: -9.1, w: 3.4, wallH: 6.85, roofH: 1.4, rotY: -0.08, lantern: true },
-    { x: 6.5, z: -8.5, w: 3.5, wallH: 6.45, roofH: 1.3, rotY: 0.07, lantern: true },
-    { x: 9.4, z: -8.9, w: 3.4, wallH: 6.75, roofH: 1.38, rotY: -0.05, lantern: false },
-  ];
-
   const glowDiscTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
-  const extLanternHalos = [];
-  const lanternBulbGeo = tracker.geo(new THREE.SphereGeometry(0.11, 8, 8));
 
-  for (let i = 0; i < roofHouseSpecs.length; i++) {
-    const hs = roofHouseSpecs[i];
-    const hg = new THREE.Group();
-    hg.position.set(hs.x, 0, hs.z);
-    hg.rotation.y = hs.rotY;
-
-    // 江南白灰墙体 + 马头墙/黛瓦双坡屋面 + 木屋脊
-    const body = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(hs.w, hs.wallH, 2.2)),
-      extPlasterMat
-    );
-    body.position.y = hs.wallH * 0.5;
-
-    const eaveBand = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(hs.w + 0.36, 0.16, 2.55)),
-      extTimberMat
-    );
-    eaveBand.position.y = hs.wallH;
-
-    const roof = new THREE.Mesh(
-      tracker.geo(new THREE.ConeGeometry(hs.w * 0.64, hs.roofH, 4)),
-      extSlateRoofMat
-    );
-    roof.rotation.y = Math.PI * 0.25;
-    roof.scale.set(1.18, 1.0, 0.72);
-    roof.position.y = hs.wallH + hs.roofH * 0.5 + 0.04;
-
-    const ridge = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(hs.w * 0.78, 0.12, 0.14)),
-      extSlateRoofMat
-    );
-    ridge.position.y = hs.wallH + hs.roofH + 0.04;
-
-    // 屋檐下微暖木格窗
-    const smallWin = new THREE.Mesh(
-      tracker.geo(new THREE.PlaneGeometry(0.54, 0.62)),
-      extWinGlowMat
-    );
-    smallWin.position.set(0.32 * (i % 2 === 0 ? 1 : -1), hs.wallH - 0.55, 1.12);
-
-    hg.add(body, eaveBand, roof, ridge, smallWin);
-
-    if (hs.lantern) {
-      const lx = hs.w * 0.36 * (i % 2 === 0 ? -1 : 1);
-      const ly = hs.wallH - 0.14;
-      const bulb = new THREE.Mesh(lanternBulbGeo, extWinGlowMat);
-      bulb.position.set(lx, ly, 1.24);
-      hg.add(bulb);
-
-      if (glowDiscTex) {
-        const hMat = tracker.mat(new THREE.SpriteMaterial({
-          map: glowDiscTex,
-          color: 0xffd280,
-          transparent: true,
-          opacity: 0.48,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        }));
-        const halo = new THREE.Sprite(hMat);
-        halo.position.set(lx, ly, 1.3);
-        halo.scale.set(1.55, 1.55, 1);
-        hg.add(halo);
-        extLanternHalos.push({ mat: hMat, phase: i * 1.45 });
-      }
-    }
-
-    exteriorTownGroup.add(hg);
-  }
-
-  // 屋脊间隙点缀温润苍翠的澄岚岸柳与北境青松冠影（z = -9.4 ~ -9.8）
-  const extTreeCrownGeo = tracker.geo(new THREE.DodecahedronGeometry(0.92, 1));
-  const extPineConeGeo = tracker.geo(new THREE.ConeGeometry(0.82, 2.4, 7));
-  const treeSpots = [
-    { x: -12.8, y: 6.75, z: -9.55, pine: false, s: 1.05 },
-    { x: -2.25, y: 6.85, z: -9.65, pine: true, s: 1.0 },
-    { x: 7.95, y: 6.75, z: -9.55, pine: false, s: 1.08 },
-    { x: 11.2, y: 7.1, z: -9.7, pine: true, s: 1.12 },
-  ];
-  for (let i = 0; i < treeSpots.length; i++) {
-    const ts = treeSpots[i];
-    const m = new THREE.Mesh(ts.pine ? extPineConeGeo : extTreeCrownGeo, extPineMat);
-    m.position.set(ts.x, ts.y, ts.z);
-    m.scale.set(1.25 * ts.s, 0.92 * ts.s, 0.85 * ts.s);
-    exteriorTownGroup.add(m);
-  }
-
-  // 3b. 窗外澄岚水巷晨雾/晚霞大气微润光幕（位于 z = -6.88，严格在后墙外侧）
+  // 3b. 窗外澄岚水巷极柔薄雾光幕（仅轻抚窗台下缘，窗上缘 100% 透明杜绝死白过曝；严格在后墙外侧 z = -6.88）
   const extMistMat = tracker.mat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
-      uMistColor: { value: new THREE.Color(0xffe7c2) },
-      uOpacity: { value: 0.16 },
+      uMistColor: { value: new THREE.Color(0xf6e6ce) },
+      uOpacity: { value: 0.06 },
       uLightning: { value: 0 },
     },
     vertexShader: /* glsl */ `
@@ -472,9 +344,9 @@ export function enhanceFar(THREE, ctx, built) {
 
       void main() {
         float n = noise(vec2(vUv.x * 5.2 + uTime * 0.07, vUv.y * 2.6));
-        float band = smoothstep(0.95, 0.08, vUv.y) * (0.62 + 0.38 * n);
-        vec3 col = uMistColor + vec3(0.75, 0.88, 1.0) * uLightning * 0.6;
-        float a = clamp(band * uOpacity + uLightning * 0.18, 0.0, 0.85);
+        float band = smoothstep(0.66, 0.06, vUv.y) * smoothstep(0.0, 0.14, vUv.y) * (0.62 + 0.38 * n);
+        vec3 col = uMistColor + vec3(0.65, 0.80, 0.96) * uLightning * 0.45;
+        float a = clamp(band * uOpacity + uLightning * 0.10, 0.0, 0.42);
         gl_FragColor = vec4(col, a);
       }
     `,
@@ -487,47 +359,69 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(extMistPlane);
 
   // ---------------------------------------------------------------------------
-  // 4. R1 + R7：高窗斜射丁达尔尘雾光束、拱顶高空微尘与冷暖折射晕光（零 PointLight）
+  // 4. R1 + R7：高窗斜射柔边径向暖金光点（Additive 柔光）、拱顶柔光微尘与控曝折射晕光（零 PointLight）
   // ---------------------------------------------------------------------------
+  // 自建柔边径向暖金光点贴图（确保全部粒子均为柔边径向 Additive 光点，彻底杜绝硬边灰菱形脏点！）
+  let softGoldMoteTex = glowDiscTex || null;
+  if (typeof document !== 'undefined' && document.createElement) {
+    const mc = document.createElement('canvas');
+    mc.width = 64;
+    mc.height = 64;
+    const mg = mc.getContext('2d');
+    if (mg) {
+      const rg = mg.createRadialGradient(32, 32, 0, 32, 32, 31);
+      rg.addColorStop(0.0, 'rgba(255, 250, 224, 0.96)');
+      rg.addColorStop(0.28, 'rgba(255, 224, 146, 0.56)');
+      rg.addColorStop(0.62, 'rgba(255, 198, 98, 0.16)');
+      rg.addColorStop(1.0, 'rgba(255, 180, 72, 0.0)');
+      mg.fillStyle = rg;
+      mg.fillRect(0, 0, 64, 64);
+      const t = new THREE.CanvasTexture(mc);
+      if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+      t.needsUpdate = true;
+      softGoldMoteTex = tracker.tex(t);
+    }
+  }
+
   const moteDensity = isSoftware ? 0.68 : 1.0;
   const moteHandles = [];
 
   for (let i = 0; i < HIGH_ARCH_WINDOWS.length; i++) {
     const ws = HIGH_ARCH_WINDOWS[i];
     const shaftMotes = H.createSunbeamDustMotes(tracker, {
-      count: Math.round((i === 1 ? 58 : 44) * moteDensity),
-      width: 2.55,
-      height: 5.8,
-      depth: 3.1,
-      colors: [0xffe7b3, 0xfff6dc, 0xffd28a, 0xcbe8ff],
-      size: i === 1 ? 23 : 20,
-      opacity: 0.68,
-      speed: 0.25,
+      count: Math.round((i === 1 ? 38 : 28) * moteDensity),
+      width: 2.45,
+      height: 5.5,
+      depth: 2.9,
+      colors: [0xf5ebd2, 0xfff8ea, 0xe8d7b4, 0xe4edf6],
+      size: i === 1 ? 9 : 8,
+      opacity: 0.24,
+      speed: 0.20,
       seed: 811 + i * 37,
     });
     shaftMotes.group.position.set(ws.x + ws.shiftX * 0.55, ws.y - 2.45, -2.55);
     shaftMotes.group.rotation.set(0.52, 0, ws.az);
     group.add(shaftMotes.group);
-    moteHandles.push({ handle: shaftMotes, baseOpacity: 0.68, kind: 'beam' });
+    moteHandles.push({ handle: shaftMotes, baseOpacity: 0.24, kind: 'beam' });
   }
 
-  // 挑高木梁大厅上空漂浮的暖金空气微尘（提升挑高空间体积感，绝不挡镜头）
+  // 挑高木梁大厅上空漂浮的细碎低饱和暖白微尘（细腻空灵，杜绝悬浮橙色脏光斑！）
   const hallLoftMotes = H.createSunbeamDustMotes(tracker, {
-    count: Math.round(78 * moteDensity),
+    count: Math.round(48 * moteDensity),
     width: 24.0,
     height: 4.8,
     depth: 6.2,
-    colors: [0xffe6b0, 0xfff5db, 0xffca7a, 0xd8ecff],
-    size: 19,
-    opacity: 0.52,
-    speed: 0.18,
+    colors: [0xf3e8cf, 0xfff7e6, 0xe6d4b2],
+    size: 7.5,
+    opacity: 0.20,
+    speed: 0.15,
     seed: 941,
   });
   hallLoftMotes.group.position.set(0, 5.8, -1.1);
   group.add(hallLoftMotes.group);
-  moteHandles.push({ handle: hallLoftMotes, baseOpacity: 0.52, kind: 'loft' });
+  moteHandles.push({ handle: hallLoftMotes, baseOpacity: 0.20, kind: 'loft' });
 
-  // 高窗内口温润冷暖折射晕光 + 深景木梁拱顶环境柔光精灵
+  // 高窗内口极柔和控曝柔光晕 + 深景木梁拱顶环境柔光精灵（杜绝窗上缘死白过曝）
   const winGlowSprites = [];
   const loftGlowSprites = [];
   if (glowDiscTex) {
@@ -535,22 +429,22 @@ export function enhanceFar(THREE, ctx, built) {
       const ws = HIGH_ARCH_WINDOWS[i];
       const spMat = tracker.mat(new THREE.SpriteMaterial({
         map: glowDiscTex,
-        color: 0xffe8bf,
+        color: 0xf7e3be,
         transparent: true,
-        opacity: 0.26,
+        opacity: 0.045,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }));
       const sp = new THREE.Sprite(spMat);
-      sp.position.set(ws.x, ws.y + 0.35, -5.80);
-      sp.scale.set(4.8, 5.2, 1);
+      sp.position.set(ws.x, ws.y + 0.10, -5.80);
+      sp.scale.set(2.9, 3.1, 1);
       group.add(sp);
       winGlowSprites.push({ mat: spMat, phase: i * 1.6 });
     }
 
     const loftSpecs = [
-      { x: -6.4, y: 9.2, z: -1.8, sx: 10.0, sy: 6.4, col: 0xffd596 },
-      { x: 6.2, y: 9.2, z: -1.8, sx: 10.0, sy: 6.4, col: 0xffe2b4 },
+      { x: -6.4, y: 9.2, z: -1.8, sx: 9.2, sy: 5.6, col: 0xf4d4a2 },
+      { x: 6.2, y: 9.2, z: -1.8, sx: 9.2, sy: 5.6, col: 0xf7deb6 },
     ];
     for (let i = 0; i < loftSpecs.length; i++) {
       const ls = loftSpecs[i];
@@ -558,7 +452,7 @@ export function enhanceFar(THREE, ctx, built) {
         map: glowDiscTex,
         color: ls.col,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.09,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }));
@@ -570,8 +464,8 @@ export function enhanceFar(THREE, ctx, built) {
     }
   }
 
-  // 窗外澄岚水巷轻盈漂浮光尘/花絮（严格位于 z ∈ [-9.4, -7.1]，零每帧 GC）
-  const extCount = Math.round(110 * moteDensity);
+  // 窗外澄岚水巷轻盈暖金柔光微尘（严格位于 z ∈ [-9.4, -7.1]，零每帧 GC）
+  const extCount = Math.round(96 * moteDensity);
   const extPos = new Float32Array(extCount * 3);
   const extVel = new Float32Array(extCount * 3);
   const extPhase = new Float32Array(extCount);
@@ -593,11 +487,11 @@ export function enhanceFar(THREE, ctx, built) {
   const extPointsGeo = tracker.geo(new THREE.BufferGeometry());
   extPointsGeo.setAttribute('position', new THREE.BufferAttribute(extPos, 3));
   const extPointsMat = tracker.mat(new THREE.PointsMaterial({
-    map: glowDiscTex || null,
-    color: 0xfff1d6,
-    size: 0.28,
+    map: softGoldMoteTex,
+    color: 0xf7f0e2,
+    size: 0.085,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.24,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
@@ -635,29 +529,23 @@ export function enhanceFar(THREE, ctx, built) {
 
     if (backdrop.material) {
       backdrop.material.emissiveIntensity =
-        0.52 + sun * 0.26 + dusk * 0.20 + night * 0.14 + lightning * 0.52;
+        0.20 + sun * 0.10 + dusk * 0.09 + night * 0.07 + lightning * 0.30;
     }
 
-    // 5b. 保持半透高窗清透度（夜晚略增冰蓝琉璃柔光，白昼透出明朗澄岚水巷）
-    const glassOp = 0.20 + night * 0.08 + dusk * 0.04;
+    // 5b. 保持半透高窗清透度（控曝不炸白，完整呈现高清手绘 chenglan_guild_far.webp 远景）
+    const glassOp = 0.09 + night * 0.05 + dusk * 0.02;
     for (let i = 0; i < found.windowMats.length; i++) {
       found.windowMats[i].opacity = glassOp;
     }
 
-    // 5c. 窗外水巷薄雾与河岸暖灯呼吸
+    // 5c. 窗外水巷极柔薄雾
     tmpCol.copy(colDawnMist);
     if (dusk > 0.01) tmpCol.lerp(colDuskMist, dusk * 0.72);
     if (night > 0.01) tmpCol.lerp(colNightMist, night * 0.84);
     extMistMat.uniforms.uTime.value = elapsed;
     extMistMat.uniforms.uMistColor.value.copy(tmpCol);
-    extMistMat.uniforms.uOpacity.value = 0.12 + (e.fogDensity || 0) * 0.22 + dusk * 0.06 + night * 0.07;
+    extMistMat.uniforms.uOpacity.value = 0.04 + (e.fogDensity || 0) * 0.10 + dusk * 0.03 + night * 0.04;
     extMistMat.uniforms.uLightning.value = lightning;
-
-    const lanternLvl = 0.34 + dusk * 0.42 + night * 0.54;
-    for (let i = 0; i < extLanternHalos.length; i++) {
-      const lh = extLanternHalos[i];
-      lh.mat.opacity = Math.min(0.86, lanternLvl * (0.91 + 0.09 * Math.sin(elapsed * 4.8 + lh.phase)));
-    }
 
     // 5d. 高窗体积光尘与高空漂浮微尘
     for (let i = 0; i < moteHandles.length; i++) {
@@ -667,7 +555,7 @@ export function enhanceFar(THREE, ctx, built) {
     // 5e. 窗外轻盈飘尘（零每帧 GC）
     tmpCol.copy(colFlurryDay).lerp(colFlurryNight, night * 0.75);
     extPointsMat.color.copy(tmpCol);
-    extPointsMat.opacity = 0.46 + sun * 0.18 + dusk * 0.12 + night * 0.10;
+    extPointsMat.opacity = 0.20 + sun * 0.07 + dusk * 0.06 + night * 0.05;
     const posAttr = extPointsGeo.attributes.position;
     const arr = posAttr.array;
     const gust = 0.7 + wind * 1.25;
@@ -689,19 +577,19 @@ export function enhanceFar(THREE, ctx, built) {
     }
     posAttr.needsUpdate = true;
 
-    // 5f. 高窗冷暖折射晕光与木梁拱顶余光呼吸
+    // 5f. 高窗控曝折射晕光与木梁拱顶余光呼吸
     tmpCol.copy(colWinDawn);
     if (dusk > 0.01) tmpCol.lerp(colWinDusk, dusk * 0.76);
     if (night > 0.01) tmpCol.lerp(colWinNight, night * 0.80);
-    const winGlowBase = 0.20 + sun * 0.12 + dusk * 0.14 + night * 0.10 + lightning * 0.32;
+    const winGlowBase = 0.032 + sun * 0.028 + dusk * 0.032 + night * 0.028 + lightning * 0.14;
     for (let i = 0; i < winGlowSprites.length; i++) {
       const wg = winGlowSprites[i];
       wg.mat.color.copy(tmpCol);
-      wg.mat.opacity = Math.min(0.68, winGlowBase * (0.91 + 0.09 * Math.sin(elapsed * 2.0 + wg.phase)));
+      wg.mat.opacity = Math.min(0.18, winGlowBase * (0.91 + 0.09 * Math.sin(elapsed * 2.0 + wg.phase)));
     }
     for (let i = 0; i < loftGlowSprites.length; i++) {
       const lg = loftGlowSprites[i];
-      lg.mat.opacity = (0.14 + dusk * 0.08 + night * 0.12) * (0.90 + 0.10 * Math.sin(elapsed * 1.4 + lg.phase));
+      lg.mat.opacity = (0.075 + dusk * 0.04 + night * 0.07) * (0.90 + 0.10 * Math.sin(elapsed * 1.4 + lg.phase));
     }
   }
 

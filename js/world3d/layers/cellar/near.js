@@ -5,15 +5,15 @@
  * 严格零外部模块引入约束：统一通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次：
  *  1. R2 前景电影级框景（严格 z = 4.18 > walkBounds.maxZ + 0.5）：
- *     三跨粗犷厚重哥特石砌酒窖拱廊（H.createExtrudedGothicArch）+ 锻铁铆钉抱箍 + 悬链 +
- *     陈旧深蓝纹章防潮布幔（H.createDrapedFabricBanner），中央净空 10.6m 确保四机位零遮挡；
- *  2. R3 中景拱窟立面解积木化：
+ *     三跨粗犷厚重哥特石砌酒窖拱廊（H.createExtrudedGothicArch）+ 精工锻铁箍带与细铆钉 + 悬链，
+ *     中央净空 10.6m 确保四机位零遮挡，摒弃僵硬黑帘与悬浮拉环；
+ *  2. R3 中景拱窟立面精雕：
  *     - 后壁五跨透视拱门增补斜角哥特石拱框（H.createExtrudedGothicArch）；
- *     - PBR ashlar / cobble / iron / walnut 微浮雕材质精修 6 根石墩、拱肩托石、拱顶雕花锁石、
- *       锻铁抱箍、右侧孤悬火把支撑石柱、4 座巨桶石托座及公爵石碑低矮石桩铁链护栏；
+ *     - 与主场景一体化石墩无缝协作（零叠撞壁肋/箍带），保留穹顶锁石铁环、高空抗拉系杆、
+ *       4 座巨桶石托座及公爵石碑低矮石桩铁链护栏；
  *     - 可逆隐藏原场景粗糙方块青苔，替换为自然暗绿湿苔簇（零荧光色）；
- *  3. R4 地坪水镜与全量接触阴影：
- *     - 4 处高光泽潮湿反光水镜（H.createWetPuddleMirror），倒映冰蓝与暖焰双色光晕；
+ *  3. R4 全量接触阴影：
+ *     - 摒弃重复水镜贴片（由 scenes/cellar.js 统一渲染柔和暗湿石面光泽）；
  *     - 为全部石墩、橡木巨桶、滴酒盆、储酒架、碑文石柱、账簿台、木箱、暗砖墙及前景石柱全铺接触阴影。
  */
 
@@ -117,11 +117,11 @@ export function enhanceNear(THREE, ctx, built) {
       metalness: 0.86,
     })),
     pewterAccent: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x8e9eb4,
+      color: 0x353e4c,
       bumpMap: ironBump,
       bumpScale: 0.014,
-      roughness: 0.36,
-      metalness: 0.78,
+      roughness: 0.44,
+      metalness: 0.80,
     })),
     agedWalnut: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x583823,
@@ -132,13 +132,6 @@ export function enhanceNear(THREE, ctx, built) {
       metalness: 0.05,
     })),
   };
-
-  const swayingFabrics = [];
-  function registerFabric(handle, phase, draftScale = 1.0) {
-    if (handle && typeof handle.update === 'function') {
-      swayingFabrics.push({ handle, phase, draftScale });
-    }
-  }
 
   function addContactShadow(x, z, w, d, opacity = 0.46, { shape = 'oval', y = 0.009, rotY = 0, color = 0x0b1220 } = {}) {
     const decal = H.createContactShadowDecal(tracker, { w, d, opacity, y, shape, color });
@@ -229,13 +222,14 @@ export function enhanceNear(THREE, ctx, built) {
   fgIronBand.position.set(0, 7.22, frontArchZ);
   fgGroup.add(fgSpandrel, fgCornice, fgIronBand);
 
-  // 双联前景石柱接缝加固：暗灰切角石芯 + 锻铁抱箍铆钉 + 悬垂铁链
+  // 双联前景石柱接缝加固：切角石芯 + 克制纤细中世纪锻铁抱箍与小六角铆钉 + 轻盈悬链
   const coupledPierXs = [-5.88, 5.88];
-  const seamCoreGeo = tracker.geo(new THREE.BoxGeometry(0.24, 4.42, 0.78));
-  const strapGeo = tracker.geo(new THREE.BoxGeometry(1.42, 0.12, 0.86));
-  const rivetGeo = tracker.geo(new THREE.SphereGeometry(0.032, 7, 7));
-  const ringHookGeo = tracker.geo(new THREE.TorusGeometry(0.11, 0.024, 8, 16));
-  const capBlockGeo = tracker.geo(new THREE.BoxGeometry(1.48, 0.30, 0.88));
+  const seamCoreGeo = tracker.geo(new THREE.BoxGeometry(0.24, 4.42, 0.76));
+  const strapGeo = tracker.geo(new THREE.BoxGeometry(1.34, 0.058, 0.82));
+  const rivetGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.017, 0.016, 6));
+  rivetGeo.rotateX(Math.PI * 0.5);
+  const ringHookGeo = tracker.geo(new THREE.TorusGeometry(0.082, 0.016, 8, 16));
+  const capBlockGeo = tracker.geo(new THREE.BoxGeometry(1.44, 0.28, 0.86));
 
   for (let i = 0; i < coupledPierXs.length; i++) {
     const px = coupledPierXs[i];
@@ -245,73 +239,38 @@ export function enhanceNear(THREE, ctx, built) {
     cap.position.set(px, 4.46, frontArchZ);
     fgGroup.add(core, cap);
 
-    // 三道锻铁抱箍与圆头铆钉
-    [1.05, 2.55, 4.18].forEach((sy) => {
+    // 两道克制比例的锻铁抱箍与小六角锤锻铆钉
+    [1.32, 3.68].forEach((sy) => {
       const strap = new THREE.Mesh(strapGeo, mats.forgedIron);
       strap.position.set(px, sy, frontArchZ);
       fgGroup.add(strap);
-      for (let r = -2; r <= 2; r++) {
+      [-0.46, -0.16, 0.16, 0.46].forEach((rx) => {
         const rvF = new THREE.Mesh(rivetGeo, mats.pewterAccent);
-        rvF.position.set(px + r * 0.28, sy, frontArchZ + 0.44);
+        rvF.position.set(px + rx, sy, frontArchZ + 0.415);
         const rvB = new THREE.Mesh(rivetGeo, mats.pewterAccent);
-        rvB.position.set(px + r * 0.28, sy, frontArchZ - 0.44);
+        rvB.position.set(px + rx, sy, frontArchZ - 0.415);
         fgGroup.add(rvF, rvB);
-      }
+      });
     });
 
-    // 柱身铸铁挂环 + 拱肩垂挂弧形铁链（增强中世纪古窖纵深剪影）
+    // 柱身小铸铁挂环 + 拱肩轻盈垂挂弧形铁链
     const hook = new THREE.Mesh(ringHookGeo, mats.forgedIron);
-    hook.position.set(px, 3.12, frontArchZ - 0.45);
+    hook.position.set(px, 3.05, frontArchZ - 0.43);
     fgGroup.add(hook);
 
     const sideSign = px < 0 ? 1 : -1;
     const chainCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(px + sideSign * 0.54, 6.28, frontArchZ - 0.36),
-      new THREE.Vector3(px + sideSign * 1.15, 5.72, frontArchZ - 0.38),
-      new THREE.Vector3(px + sideSign * 1.88, 6.08, frontArchZ - 0.36),
+      new THREE.Vector3(px + sideSign * 1.15, 5.78, frontArchZ - 0.38),
+      new THREE.Vector3(px + sideSign * 1.88, 6.10, frontArchZ - 0.36),
     ]);
     const chainMesh = new THREE.Mesh(
-      tracker.geo(new THREE.TubeGeometry(chainCurve, 16, 0.022, 6, false)),
+      tracker.geo(new THREE.TubeGeometry(chainCurve, 16, 0.015, 6, false)),
       mats.forgedIron
     );
     fgGroup.add(chainMesh);
   }
 
-  // 前景陈旧深蓝纹章防潮布幔（贴靠左右前景石柱内缘，净空 x∈[-4.68,+4.68] 丝毫不遮四机位）
-  const fgDrapeZ = frontArchZ - 0.52;
-  const fgDrapeSpecs = [
-    { x: -5.06, w: 0.76, h: 4.55, phase: 0.6 },
-    { x: 5.06, w: 0.76, h: 4.55, phase: 2.3 },
-    { x: -6.70, w: 0.72, h: 4.45, phase: 3.8 },
-    { x: 6.70, w: 0.72, h: 4.45, phase: 5.1 },
-  ];
-  const tieIronGeo = tracker.geo(new THREE.TorusGeometry(0.24, 0.022, 8, 16));
-  for (let i = 0; i < fgDrapeSpecs.length; i++) {
-    const ds = fgDrapeSpecs[i];
-    const drape = H.createDrapedFabricBanner(tracker, {
-      style: 'curtain',
-      width: ds.w,
-      height: ds.h,
-      primaryColor: '#162b4f',
-      accentColor: '#98adc7',
-      emblem: 'none',
-      pleats: 4,
-      foldDepth: 0.12,
-      tieBack: true,
-      fringe: true,
-      withRod: true,
-      anchor: 'center',
-    });
-    drape.position.set(ds.x, 2.52, fgDrapeZ);
-    fgGroup.add(drape);
-    registerFabric(drape, ds.phase, 0.65);
-
-    const tie = new THREE.Mesh(tieIronGeo, mats.pewterAccent);
-    tie.rotation.x = Math.PI * 0.5;
-    tie.scale.set(1.15, 0.55, 1.0);
-    tie.position.set(ds.x, 1.98, fgDrapeZ + 0.02);
-    fgGroup.add(tie);
-  }
 
   // =========================================================================
   // 2. R3 中景地下拱窟建筑解积木化：五跨斜角石拱 + 粗石墩线脚/托石 + 桶座石台 + 石碑铁链护栏
@@ -339,44 +298,15 @@ export function enhanceNear(THREE, ctx, built) {
     midGroup.add(bayArch);
   }
 
-  // 2b. 6 根主石墩解积木化：切角柱脚护边、双侧半圆石肋、锻铁箍带铆钉、阶梯石托架与穹顶拱心锁石环
-  const pierSideRibGeo = tracker.geo(new THREE.CylinderGeometry(0.085, 0.095, 4.15, 8));
-  const pierBandGeo = tracker.geo(new THREE.BoxGeometry(1.06, 0.11, 1.18));
-  const corbelTier1Geo = tracker.geo(new THREE.BoxGeometry(1.12, 0.24, 1.38));
-  const corbelTier2Geo = tracker.geo(new THREE.BoxGeometry(1.28, 0.22, 1.54));
-  const vaultBossRingGeo = tracker.geo(new THREE.TorusGeometry(0.42, 0.08, 8, 16));
-  const tieRodGeo = tracker.geo(new THREE.CylinderGeometry(0.024, 0.024, 5.2, 6));
+  // 2b. 穹顶中脊雕花锁石铁环与拱间高空抗拉系杆（主石墩由 scenes/cellar.js 一体化精雕，零重复叠撞件）
+  const vaultBossRingGeo = tracker.geo(new THREE.TorusGeometry(0.38, 0.065, 8, 16));
+  const tieRodGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 5.2, 6));
   tieRodGeo.rotateZ(Math.PI * 0.5);
 
   for (let i = 0; i < ARCH_PIER_XS.length; i++) {
     const ax = ARCH_PIER_XS[i];
-    // 两侧立柱半圆壁肋（破除纯方箱轮廓）
-    [-0.46, 0.46].forEach((ox) => {
-      const rib = new THREE.Mesh(pierSideRibGeo, mats.ashlarTrim);
-      rib.position.set(ax + ox, 2.52, -4.84);
-      midGroup.add(rib);
-    });
 
-    // 锻铁加固箍带与铆钉（避开 y=3.05 壁挂火把背板）
-    [1.58, 3.92].forEach((by) => {
-      const band = new THREE.Mesh(pierBandGeo, mats.forgedIron);
-      band.position.set(ax, by, -5.35);
-      midGroup.add(band);
-      [-0.32, 0, 0.32].forEach((rx) => {
-        const rv = new THREE.Mesh(rivetGeo, mats.pewterAccent);
-        rv.position.set(ax + rx, by, -4.75);
-        midGroup.add(rv);
-      });
-    });
-
-    // 拱肩二阶切角托石（支撑桶形石拱肋起拱点）
-    const c1 = new THREE.Mesh(corbelTier1Geo, mats.ashlarDark);
-    c1.position.set(ax, 4.44, -5.28);
-    const c2 = new THREE.Mesh(corbelTier2Geo, mats.ashlarTrim);
-    c2.position.set(ax, 4.78, -5.22);
-    midGroup.add(c1, c2);
-
-    // 穹顶中脊雕花锁石铁环（z = -0.75, y = 8.05）
+    // 穹顶中脊雕花锁石铁环（z = -0.75, y = 8.02）
     const boss = new THREE.Mesh(vaultBossRingGeo, mats.forgedIron);
     boss.rotation.x = Math.PI * 0.5;
     boss.position.set(ax, 8.02, -0.75);
@@ -390,20 +320,6 @@ export function enhanceNear(THREE, ctx, built) {
       midGroup.add(rod);
     }
   }
-
-  // 2c. 补建右侧孤悬火把 (11.4, 3.05, -4.72) 后方的粗石+锻铁支撑壁柱，彻底根除火把悬空
-  const torchPierG = new THREE.Group();
-  torchPierG.position.set(11.4, 0, -4.92);
-  const tpBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.34, 0.56)), mats.cobbleCradle);
-  tpBase.position.y = 0.17;
-  const tpShaft = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 3.25, 0.38)), mats.ashlarDark);
-  tpShaft.position.y = 1.95;
-  const tpCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.60, 0.22, 0.50)), mats.ashlarTrim);
-  tpCap.position.y = 3.62;
-  const tpBand = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.52, 0.09, 0.44)), mats.forgedIron);
-  tpBand.position.y = 1.65;
-  torchPierG.add(tpBase, tpShaft, tpCap, tpBand);
-  midGroup.add(torchPierG);
 
   // 2d. 4 座下排百年橡木巨桶石砌托座与铁艺锚固抱角（消除木枕直落石板单薄感）
   const lowerBarrels = [
@@ -484,44 +400,16 @@ export function enhanceNear(THREE, ctx, built) {
   midGroup.add(steleChain);
 
   // =========================================================================
-  // 3. R4 潮湿石板高光反光水镜（H.createWetPuddleMirror）
-  //    布局于滴酒桶区、中央冷暖光交汇主道、石碑冷光区与厨房暗阶排水口
-  // =========================================================================
-  const puddleSpecs = [
-    { x: -4.80, z: -1.65, rx: 1.32, rz: 0.76, color: 0x90b4dc, alwaysRipple: true, seed: 11 },
-    { x: -0.35, z: 0.48, rx: 1.82, rz: 0.90, color: 0x7cb0e6, alwaysRipple: true, seed: 23 },
-    { x: 4.35, z: -0.35, rx: 1.52, rz: 0.82, color: 0x6baee8, alwaysRipple: true, seed: 37 },
-    { x: -11.80, z: 0.35, rx: 1.40, rz: 0.78, color: 0x9ab4d2, alwaysRipple: false, seed: 53 },
-  ];
-  const wetPuddles = [];
-  for (let i = 0; i < puddleSpecs.length; i++) {
-    const ps = puddleSpecs[i];
-    const pm = H.createWetPuddleMirror(tracker, {
-      radiusX: ps.rx,
-      radiusZ: ps.rz,
-      color: ps.color,
-      opacity: 0.76,
-      seed: ps.seed,
-      ripples: true,
-      alwaysRipple: ps.alwaysRipple,
-      y: 0.019,
-    });
-    pm.position.set(ps.x, 0, ps.z);
-    group.add(pm);
-    wetPuddles.push(pm);
-  }
-
-  // =========================================================================
-  // 4. R4 全景接地接触阴影贴片（H.createContactShadowDecal）：全量覆盖，零悬浮感
+  // 3. R4 全景接地接触阴影贴片（H.createContactShadowDecal）：全量覆盖，零悬浮感
+  //    （地坪潮湿光泽已统一交由 scenes/cellar.js 轻薄暗石湿痕渲染，零双层水镜）
   // =========================================================================
 
-  // 4a. 全部 6 根后壁主石墩 + 新增右侧火把石柱底部
+  // 3a. 全部 6 根后壁主石墩底部
   for (let i = 0; i < ARCH_PIER_XS.length; i++) {
     addContactShadow(ARCH_PIER_XS[i], -5.32, 1.95, 1.92, 0.52, { shape: 'rect', y: 0.009 });
   }
-  addContactShadow(11.4, -4.92, 1.05, 0.95, 0.48, { shape: 'rect', y: 0.009 });
 
-  // 4b. 4 座下排百年橡木巨桶石托座 + 各座前端滴酒木盆
+  // 3b. 4 座下排百年橡木巨桶石托座 + 各座前端滴酒木盆
   for (let i = 0; i < lowerBarrels.length; i++) {
     const lb = lowerBarrels[i];
     addContactShadow(lb.x, lb.z, 2.25 * lb.s, 2.15 * lb.s, 0.52, { shape: 'rect', y: 0.009, rotY: lb.ry });
@@ -530,18 +418,18 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(tubX, tubZ, 0.88 * lb.s, 0.88 * lb.s, 0.44, { shape: 'oval', y: 0.01 });
   }
 
-  // 4c. 2 座立式苹果白兰地小木桶
+  // 3c. 2 座立式苹果白兰地小木桶
   addContactShadow(-12.5, -3.15, 1.22, 1.22, 0.48);
   addContactShadow(8.6, -4.05, 1.22, 1.22, 0.48);
 
-  // 4d. 4 座高大储酒格架底部
+  // 3d. 4 座高大储酒格架底部（严密对齐无穿模新布局）
   [
-    { x: -12.45, z: -5.05, w: 2.55 },
-    { x: -6.45, z: -5.05, w: 2.55 },
-    { x: 0.45, z: -5.05, w: 2.98 },
-    { x: 7.45, z: -4.95, w: 2.55 },
+    { x: -12.65, z: -5.18, w: 1.75 },
+    { x: -6.30, z: -5.20, w: 1.75 },
+    { x: 0.15, z: -5.22, w: 2.24 },
+    { x: 9.75, z: -5.20, w: 2.24 },
   ].forEach((rk) => {
-    addContactShadow(rk.x, rk.z, rk.w, 1.15, 0.50, { shape: 'rect', y: 0.009 });
+    addContactShadow(rk.x, rk.z, rk.w, 1.05, 0.50, { shape: 'rect', y: 0.009 });
   });
 
   // 4e. 既有品酒账簿台 + 5 座储藏木箱
@@ -573,36 +461,15 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(16.0, -0.4, 1.15, 11.4, 0.32, { shape: 'rect', y: 0.007 });
 
   // =========================================================================
-  // 5. 零 GC 帧更新：地下微风布幔轻摆 + 水镜冷暖涟漪呼吸
+  // 4. 零 GC 帧更新（纯静态精雕建筑与阴影层，保持轻量稳定）
   // =========================================================================
-  const draftEnv = { windStrength: 0.20 };
-  let frameTick = 0;
-
-  function update(dt, elapsed, env) {
-    const e = env || {};
-    const rawWind = typeof e.windStrength === 'number' ? e.windStrength : 0.22;
-    const baseDraft = 0.14 + rawWind * 0.32;
-
-    const stride = isSoftware && frameTick > 0 ? 2 : 1;
-    const start = stride > 1 ? (frameTick & 1) : 0;
-    for (let i = start; i < swayingFabrics.length; i += stride) {
-      const item = swayingFabrics[i];
-      draftEnv.windStrength = baseDraft * item.draftScale;
-      item.handle.update(elapsed + item.phase, draftEnv);
-    }
-
-    for (let i = 0; i < wetPuddles.length; i++) {
-      wetPuddles[i].update(elapsed + i * 0.55, e);
-    }
-    frameTick++;
-  }
+  function update() {}
 
   function dispose() {
     for (let i = restorers.length - 1; i >= 0; i--) {
       try { restorers[i](); } catch (_) {}
     }
     restorers.length = 0;
-    swayingFabrics.length = 0;
     tracker.dispose();
   }
 

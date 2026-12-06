@@ -209,6 +209,57 @@ function createCampfireFlameMat(THREE, tracker) {
 }
 
 /**
+ * P1-5：柔边融雪粉雪漂移贴片纹理（无缝过渡融入冻雪路面，彻底消除突兀半球雪疙瘩！）
+ */
+function createSoftSnowDriftTex(THREE, tracker, seed = 812) {
+  const sz = 256;
+  const c = makeSafeCanvas(sz, sz);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const rng = makeSeededRng(seed);
+  ctx.clearRect(0, 0, sz, sz);
+  const cx = sz * 0.5;
+  const cy = sz * 0.5;
+
+  // 多团交叠柔和风蚀雪晕
+  for (let i = 0; i < 14; i++) {
+    const ox = cx + (rng() - 0.5) * sz * 0.36;
+    const oy = cy + (rng() - 0.5) * sz * 0.32;
+    const rx = sz * (0.14 + rng() * 0.22);
+    const ry = rx * (0.48 + rng() * 0.32);
+    const g = ctx.createRadialGradient(ox, oy, rx * 0.05, ox, oy, rx);
+    g.addColorStop(0.0, 'rgba(238, 248, 255, 0.38)');
+    g.addColorStop(0.55, 'rgba(218, 238, 252, 0.16)');
+    g.addColorStop(1.0, 'rgba(218, 238, 252, 0.0)');
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.rotate((rng() - 0.5) * 0.6);
+    ctx.scale(1, ry / rx);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 四周柔边衰减
+  ctx.globalCompositeOperation = 'destination-in';
+  const mask = ctx.createRadialGradient(cx, cy, sz * 0.10, cx, cy, sz * 0.48);
+  mask.addColorStop(0.0, 'rgba(255,255,255,1)');
+  mask.addColorStop(0.60, 'rgba(255,255,255,0.65)');
+  mask.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = mask;
+  ctx.fillRect(0, 0, sz, sz);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(c);
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/**
  * 冰封峡谷细致物品景与故事微交互层入口
  * @param {object} THREE
  * @param {object} ctx - { H, worldTex, meta, sceneMeta }
@@ -367,6 +418,7 @@ export function enhanceProps(THREE, ctx, built) {
   const interactMarkers = [];
   const steamWisps = [];
   const chimeDangles = [];
+  const chimePivots = [];
 
   /* ==========================================================================
    * 【一】R5 英雄焦点 1：赫兰前线篝火铁壶营地（西岸铁桥西侧背风平地 x = -4.10, z = -1.68）
@@ -383,21 +435,29 @@ export function enhanceProps(THREE, ctx, built) {
 
   const ashBed = new THREE.Mesh(
     tracker.geo(new THREE.CylinderGeometry(0.56, 0.62, 0.07, 14)),
-    tracker.mat(new THREE.MeshStandardMaterial({ color: 0x262120, roughness: 0.96 }))
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0x221d1c, roughness: 0.96 }))
   );
   ashBed.position.y = 0.035;
   campGroup.add(ashBed);
 
+  // P1-5：棱角炽热余烬炭块簇（取代光滑橙球炭饼）
   const coalBedMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x3b1308,
-    emissive: new THREE.Color(0xff5a18),
+    color: 0x2e0e06,
+    emissive: new THREE.Color(0xff5216),
     emissiveIntensity: 2.35,
-    roughness: 0.72,
+    roughness: 0.78,
+    flatShading: true,
   }));
-  const coalBed = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.36, 10, 8)), coalBedMat);
-  coalBed.scale.set(1.0, 0.34, 1.0);
-  coalBed.position.y = 0.09;
-  campGroup.add(coalBed);
+  const emberChunkGeo = tracker.geo(new THREE.DodecahedronGeometry(0.088, 0));
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2 + (i % 3) * 0.35;
+    const rad = i < 3 ? i * 0.05 : (0.12 + (i % 4) * 0.055);
+    const ch = new THREE.Mesh(emberChunkGeo, coalBedMat);
+    ch.position.set(Math.cos(a) * rad, 0.08 + (i < 4 ? 0.04 : 0.015), Math.sin(a) * rad);
+    ch.scale.set(0.9 + (i % 3) * 0.25, 0.48 + (i % 2) * 0.22, 0.85 + ((i + 1) % 3) * 0.20);
+    ch.rotation.set(i * 0.7, a, i * 0.5);
+    campGroup.add(ch);
+  }
 
   // 10 块错落冻岩围石
   const hearthRockGeo = tracker.geo(new THREE.DodecahedronGeometry(0.16, 0));
@@ -411,20 +471,29 @@ export function enhanceProps(THREE, ctx, built) {
     campGroup.add(rk);
   }
 
-  // 3 根交叉炭化木柴
+  // P1-5：4 根焦黑哑光木柴（主体碳黑深棕，仅埋入火芯的内侧端头附着炽红余烬炭尖，彻底告别“亮橙热狗”！）
   const charredLogMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x2f1d14,
-    emissive: new THREE.Color(0x9a3412),
-    emissiveIntensity: 0.65,
-    roughness: 0.88,
+    color: 0x1c1411,
+    map: darkWoodMap,
+    roughness: 0.95,
+    metalness: 0.02,
   }));
-  const logGeo = tracker.geo(new THREE.CylinderGeometry(0.048, 0.058, 0.68, 7));
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + 0.3;
+  const logGeo = tracker.geo(new THREE.CylinderGeometry(0.042, 0.058, 0.62, 7));
+  const emberTipGeo = tracker.geo(new THREE.DodecahedronGeometry(0.052, 0));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.42;
+    const logHolder = new THREE.Group();
+    logHolder.position.set(Math.cos(a) * 0.20, 0.13, Math.sin(a) * 0.20);
+    logHolder.rotation.y = -a + Math.PI * 0.5;
+
     const lg = new THREE.Mesh(logGeo, charredLogMat);
-    lg.position.set(Math.cos(a) * 0.12, 0.15, Math.sin(a) * 0.12);
-    lg.rotation.set(Math.sin(a) * 1.18, a, Math.cos(a) * 1.18);
-    campGroup.add(lg);
+    lg.rotation.x = 1.24; // 外端压在围石旁，内端斜插炭火中心
+    lg.castShadow = true;
+    const tip = new THREE.Mesh(emberTipGeo, coalBedMat);
+    tip.position.set(0, -0.04, -0.26);
+    tip.scale.set(1.05, 0.82, 1.15);
+    logHolder.add(lg, tip);
+    campGroup.add(logHolder);
   }
 
   // 柔和跳动多层 GLSL 篝火火焰（非硬圆锥！）
@@ -716,26 +785,97 @@ export function enhanceProps(THREE, ctx, built) {
     pool.position.set(spec.x + ox, 0.014, spec.z + oz);
     group.add(pool);
 
-    // 营地防风灯悬臂下挂一串「垂冰古铜风铃」（R7 随极北寒风清脆摆动）
+    // P0-2：垂冰古铜风铃直接锚固于营灯真实弯臂（crook）之上——可见锻铁挂环 + 竖向吊杆 + 三股铜链吊索（彻底消除悬空小凳子！）
     if (spec.hasChime) {
+      const h = Math.max(1.8, spec.height);
+      // 精确复现 H.createCarvedLanternPost (style='curved') 的弯臂曲线，取弯臂中段 t = 0.48 实点挂载
+      const crookCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, h - 0.12, 0),
+        new THREE.Vector3(0.08, h + 0.34, 0),
+        new THREE.Vector3(0.46, h + 0.48, 0),
+        new THREE.Vector3(0.68, h + 0.18, 0),
+      ]);
+      const attachPt = crookCurve.getPoint(0.48);
+
+      // 挂环直接箍紧弯臂铁管（固定于灯杆局部坐标系，绝不脱离！）
+      const hangerCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.040, 0.011, 8, 16)), sootIronMat);
+      hangerCollar.position.copy(attachPt);
+      hangerCollar.rotation.y = Math.PI * 0.5;
+      post.add(hangerCollar);
+
       const chimeRoot = new THREE.Group();
-      chimeRoot.position.set(spec.x + ox * 0.65, spec.height * 0.86, spec.z + oz * 0.65);
-      const ring = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.11, 0.012, 6, 16)), brassMat);
+      chimeRoot.name = 'camp_lantern_anchored_wind_chime';
+      chimeRoot.position.set(attachPt.x, attachPt.y - 0.025, attachPt.z);
+
+      // 可见锻铁竖向吊杆 + 下端铜转环
+      const suspRod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.24, 6)), sootIronMat);
+      suspRod.position.y = -0.12;
+      const swivelRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.020, 0.0055, 6, 12)), brassMat);
+      swivelRing.position.y = -0.245;
+      chimeRoot.add(suspRod, swivelRing);
+
+      // 水平古铜风铃吊环（位于 y = -0.35）+ 3 根斜拉细铜吊链连接转环与风铃环
+      const ringY = -0.35;
+      const ringR = 0.086;
+      const ring = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(ringR, 0.011, 8, 18)), brassMat);
       ring.rotation.x = Math.PI * 0.5;
+      ring.position.y = ringY;
       chimeRoot.add(ring);
-      const chimeIcicleGeo = tracker.geo(new THREE.ConeGeometry(0.022, 0.26, 5));
-      chimeIcicleGeo.rotateX(Math.PI);
-      chimeIcicleGeo.translate(0, -0.13, 0);
+
+      const chainTop = new THREE.Vector3(0, -0.25, 0);
+      const chainEnd = new THREE.Vector3();
+      const chainDir = new THREE.Vector3();
+      const upVec = new THREE.Vector3(0, 1, 0);
+      for (let c = 0; c < 3; c++) {
+        const ca = (c / 3) * Math.PI * 2 + 0.35;
+        chainEnd.set(Math.cos(ca) * ringR, ringY, Math.sin(ca) * ringR);
+        const len = chainTop.distanceTo(chainEnd);
+        const linkCord = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.0038, 0.0038, len, 5)), brassMat);
+        linkCord.position.copy(chainTop).add(chainEnd).multiplyScalar(0.5);
+        chainDir.subVectors(chainEnd, chainTop).normalize();
+        linkCord.quaternion.setFromUnitVectors(upVec, chainDir);
+        chimeRoot.add(linkCord);
+      }
+
+      // 5 枚纤细冰凌与古铜风铃管（每枚自带清晰细吊线与纤长晶锥）
+      const dropWireGeo = tracker.geo(new THREE.CylinderGeometry(0.003, 0.003, 0.055, 5));
+      dropWireGeo.translate(0, -0.0275, 0);
+      const chimeIcicleGeo = tracker.geo(new THREE.LatheGeometry([
+        new THREE.Vector2(0.002, 0.00),
+        new THREE.Vector2(0.015, -0.02),
+        new THREE.Vector2(0.012, -0.10),
+        new THREE.Vector2(0.008, -0.19),
+        new THREE.Vector2(0.002, -0.26),
+      ], 8));
+      const chimeTubeGeo = tracker.geo(new THREE.CylinderGeometry(0.008, 0.007, 0.21, 8));
+      chimeTubeGeo.translate(0, -0.105, 0);
+
       for (let k = 0; k < 5; k++) {
         const a = (k / 5) * Math.PI * 2;
         const dg = new THREE.Group();
-        dg.position.set(Math.cos(a) * 0.095, -0.02, Math.sin(a) * 0.095);
-        const drop = new THREE.Mesh(chimeIcicleGeo, k % 2 === 0 ? icicleChimeMat : brassMat);
-        dg.add(drop);
+        dg.position.set(Math.cos(a) * ringR, ringY - 0.006, Math.sin(a) * ringR);
+        const wire = new THREE.Mesh(dropWireGeo, brassMat);
+        const drop = new THREE.Mesh(k % 2 === 0 ? chimeIcicleGeo : chimeTubeGeo, k % 2 === 0 ? icicleChimeMat : brassMat);
+        drop.position.y = -0.052;
+        dg.add(wire, drop);
         chimeRoot.add(dg);
         chimeDangles.push({ group: dg, phase: k * 1.25 });
       }
-      group.add(chimeRoot);
+
+      // 中央风帆细垂绳 + 菱形透光风晶坠
+      const clapperGroup = new THREE.Group();
+      clapperGroup.position.set(0, ringY, 0);
+      const clapperCord = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.003, 0.003, 0.34, 5)), brassMat);
+      clapperCord.position.y = -0.17;
+      const sailGem = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.028, 0)), icicleChimeMat);
+      sailGem.scale.set(0.75, 1.45, 0.35);
+      sailGem.position.y = -0.35;
+      clapperGroup.add(clapperCord, sailGem);
+      chimeRoot.add(clapperGroup);
+      chimeDangles.push({ group: clapperGroup, phase: 3.14 });
+
+      post.add(chimeRoot);
+      chimePivots.push({ group: chimeRoot, phase: idx * 1.1 });
     }
 
     carvedLanterns.push({ post, poolMat: pMat, phase: idx * 1.6, tag: spec.tag });
@@ -966,7 +1106,7 @@ export function enhanceProps(THREE, ctx, built) {
   const lilyBushSpecs = [
     { x: -12.15, z: -1.78, w: 0.92, h: 0.56, d: 0.64, seed: 11 }, // 艾诺哨位石垒岩缝
     { x: -5.32,  z: -1.86, w: 0.86, h: 0.52, d: 0.62, seed: 23 }, // 篝火营地旁背风岩缝
-    { x: -3.08,  z: 1.76,  w: 0.78, h: 0.48, d: 0.58, seed: 37 }, // 手帕标桩岩脚
+    { x: -4.22,  z: 1.66,  w: 0.78, h: 0.48, d: 0.58, seed: 37 }, // 手帕标桩岩脚（同步迁至 -3.85, 1.35 旁）
     { x: 3.72,   z: 1.82,  w: 0.84, h: 0.52, d: 0.60, seed: 49 }, // 东桥头南侧岩缝
     { x: 6.42,   z: 1.88,  w: 0.98, h: 0.58, d: 0.66, seed: 61 }, // 北极铃兰纪念木箱旁雪缝
     { x: 12.15,  z: -1.90, w: 0.88, h: 0.54, d: 0.62, seed: 73 }, // 东石垒掩体岩缝
@@ -998,7 +1138,7 @@ export function enhanceProps(THREE, ctx, built) {
     foliageItems.push(cluster);
   }
 
-  // 2. 8 组峡谷路面自然散落微细节（H.createGroundScatterCluster：碎冰渣、散石、积雪丘、巡逻纸页与干花瓣）
+  // 2. P1-5：峡谷路面自然散落微细节（碎冰渣、散石、巡逻纸页与干花瓣；生硬球形雪堆改柔边雪粉贴片无缝融入路面！）
   const scatterSpecs = [
     // 晶蓝碎冰渣沿南北道缘与桥头分布
     { x: -7.8,  z: -2.05, opts: { type: 'pebbles', count: 26, width: 10.5, depth: 0.72, scale: 0.82, color: 0xbde6ff, seed: 101 } },
@@ -1006,9 +1146,6 @@ export function enhanceProps(THREE, ctx, built) {
     // 霜灰冰谷碎石沿南侧路缘自然过渡
     { x: -9.5,  z: 2.35,  opts: { type: 'pebbles', count: 28, width: 12.5, depth: 0.56, scale: 0.78, color: 0x7f95b0, seed: 201 } },
     { x: 9.8,   z: 2.32,  opts: { type: 'pebbles', count: 28, width: 12.2, depth: 0.56, scale: 0.78, color: 0x7f95b0, seed: 202 } },
-    // 低矮积雪小丘柔化营地与木箱接地
-    { x: -4.4,  z: -2.08, opts: { type: 'snow',    count: 10, radius: 1.65, scale: 0.74, color: 0xeef7ff, seed: 301 } },
-    { x: 7.4,   z: 2.02,  opts: { type: 'snow',    count: 10, radius: 1.55, scale: 0.72, color: 0xeef7ff, seed: 302 } },
     // 被寒风吹落的赫兰前线巡逻纸页（篝火营地旁）
     { x: -3.55, z: -0.96, opts: { type: 'papers',  count: 5,  radius: 1.05, scale: 0.86, color: 0x1658eb, y: 0.022, seed: 401 } },
     // 零星风干北极铃兰冰白花瓣（纪念木箱与东桥头花丛周围）
@@ -1022,6 +1159,33 @@ export function enhanceProps(THREE, ctx, built) {
     group.add(cluster);
     scatterClusters.push(cluster);
   }
+
+  // P1-5：柔边贴地风蚀粉雪软晕（取代突兀高光球形雪疙瘩，无缝过渡融入营地与木箱接地雪面）
+  const softSnowTexA = createSoftSnowDriftTex(THREE, tracker, 301);
+  const softSnowTexB = createSoftSnowDriftTex(THREE, tracker, 302);
+  [
+    { x: -4.4, z: -2.08, w: 3.4, d: 2.6, tex: softSnowTexA, ry: 0.18 },
+    { x: 7.4,  z: 1.88,  w: 3.2, d: 2.4, tex: softSnowTexB, ry: -0.24 },
+  ].forEach((sd) => {
+    if (!sd.tex) return;
+    const sGeo = tracker.geo(new THREE.PlaneGeometry(sd.w, sd.d));
+    sGeo.rotateX(-Math.PI * 0.5);
+    const sMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: sd.tex,
+      color: 0xf0f8ff,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+    const sMesh = new THREE.Mesh(sGeo, sMat);
+    sMesh.position.set(sd.x, 0.013, sd.z);
+    sMesh.rotation.y = sd.ry;
+    sMesh.renderOrder = 1;
+    group.add(sMesh);
+  });
 
   /* ==========================================================================
    * 【四】R8 新增 2 处原著赫兰前线与艾诺羁绊 [E] 微交互
@@ -1203,7 +1367,12 @@ export function enhanceProps(THREE, ctx, built) {
       const breath = 0.90 + 0.10 * Math.sin(elapsed * 5.2 + cl.phase);
       cl.poolMat.opacity = Math.min(0.56, (0.16 + nightWarm * 0.16 + boost * 0.18) * breath);
     }
-    const chimeAmp = 0.08 + wind * 0.16;
+    const chimeAmp = 0.07 + wind * 0.14;
+    for (let i = 0; i < chimePivots.length; i++) {
+      const cp = chimePivots[i];
+      cp.group.rotation.z = Math.sin(elapsed * (2.2 + wind * 1.1) + cp.phase) * (0.045 + wind * 0.055);
+      cp.group.rotation.x = Math.cos(elapsed * 1.8 + cp.phase) * 0.028;
+    }
     for (let i = 0; i < chimeDangles.length; i++) {
       const cd = chimeDangles[i];
       cd.group.rotation.z = Math.sin(elapsed * (3.8 + wind * 2.2) + cd.phase) * chimeAmp;
@@ -1247,6 +1416,7 @@ export function enhanceProps(THREE, ctx, built) {
     interactMarkers.length = 0;
     steamWisps.length = 0;
     chimeDangles.length = 0;
+    chimePivots.length = 0;
     if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }

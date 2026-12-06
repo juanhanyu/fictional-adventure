@@ -612,7 +612,7 @@ export const WORLD_SCENES = Object.freeze({
     isInterior: false,
     defaultTime: 'dusk',
     defaultWeather: 'clear',
-    leafType: 'maple',
+    leafType: 'crystal',
     bgm: 'academy1',
     locIds: ['clocktower'],
     bgClasses: ['bg-img-clocktower'],

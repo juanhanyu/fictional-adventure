@@ -367,6 +367,8 @@ class WorldStage3DController {
     this.musicEnabled = true;
     this.userOverrodeEnv = false;
     this.transitioning = false;
+    this.loadingScene = false;
+    this._loadingLayers = false;
     this.rafId = null;
     this.lastTs = 0;
     this.lastRenderEndMs = 0;
@@ -447,7 +449,20 @@ class WorldStage3DController {
       this.camera.lookAt(0, 2.1, 0);
 
       this.texLib = createPBRTextureLibrary(THREE);
-      this.worldTex = createWorldTextureLibrary(THREE);
+      const maxAniso = Math.min(
+        8,
+        Math.max(
+          1,
+          (this.renderer &&
+            this.renderer.capabilities &&
+            typeof this.renderer.capabilities.getMaxAnisotropy === 'function' &&
+            this.renderer.capabilities.getMaxAnisotropy()) ||
+            8
+        )
+      );
+      this.worldTex = createWorldTextureLibrary(THREE, maxAniso, {
+        onTextureUpdated: () => this._requestImmediateRender(),
+      });
       this.helpers = createWorldHelpers(THREE, this.texLib, this.worldTex);
       this.atmosphere = createWorldAtmosphere(THREE, this.renderer, this.scene, this.camera, this.worldTex, {
         isSoftware: this.isSoftware,
@@ -1289,71 +1304,78 @@ class WorldStage3DController {
   }
 
   async _applySceneLayers(sceneId, built, ctx, preloadedFns, isFileProto, seq) {
-    // Check if buildScene() dynamically declared extra layers on built.layers
-    let fns = preloadedFns || Object.create(null);
-    if (built && built.layers) {
-      const extraDecl = this._resolveDeclaredLayers(sceneId, null, built);
-      const missingSpecs = extraDecl.keys.filter((s) => !fns[s.key]);
-      if (missingSpecs.length > 0) {
-        const extraFns = await this._loadLayerModules(
-          sceneId,
-          { keys: missingSpecs, inlineFns: extraDecl.inlineFns },
-          isFileProto
-        );
-        if (seq !== this.loadSeq) return false;
-        fns = Object.assign(Object.create(null), fns, extraFns);
+    this._loadingLayers = true;
+    try {
+      // Check if buildScene() dynamically declared extra layers on built.layers
+      let fns = preloadedFns || Object.create(null);
+      if (built && built.layers) {
+        const extraDecl = this._resolveDeclaredLayers(sceneId, null, built);
+        const missingSpecs = extraDecl.keys.filter((s) => !fns[s.key]);
+        if (missingSpecs.length > 0) {
+          const extraFns = await this._loadLayerModules(
+            sceneId,
+            { keys: missingSpecs, inlineFns: extraDecl.inlineFns },
+            isFileProto
+          );
+          if (seq !== this.loadSeq) return false;
+          fns = Object.assign(Object.create(null), fns, extraFns);
+        }
       }
-    }
 
-    if (!built.group) {
-      built.group = new THREE.Group();
-      this.scene.add(built.group);
-    }
+      if (!built.group) {
+        built.group = new THREE.Group();
+        this.scene.add(built.group);
+      }
 
-    // Execute strictly in canonical order: far -> near -> props
-    for (const spec of LAYER_SPECS) {
-      const fn = fns[spec.key];
-      if (typeof fn !== 'function') continue;
+      // Execute strictly in canonical order: far -> near -> props
+      for (const spec of LAYER_SPECS) {
+        const fn = fns[spec.key];
+        if (typeof fn !== 'function') continue;
 
-      let res = null;
-      try {
-        res = fn(THREE, ctx, built);
-        if (res && typeof res.then === 'function') {
-          res = await res;
-          if (seq !== this.loadSeq) {
-            if (res && typeof res.dispose === 'function') {
-              try { res.dispose(); } catch (_) {}
+        let res = null;
+        try {
+          res = fn(THREE, ctx, built);
+          if (res && typeof res.then === 'function') {
+            res = await res;
+            if (seq !== this.loadSeq) {
+              if (res && typeof res.dispose === 'function') {
+                try { res.dispose(); } catch (_) {}
+              }
+              return false;
             }
-            return false;
+          }
+        } catch (err) {
+          console.warn(`[WorldStage3D] Layer "${sceneId}/${spec.key}" failed cleanly:`, err);
+          continue;
+        }
+
+        this.activeLayers.push(spec.key);
+        if (!res || typeof res !== 'object') continue;
+
+        if (res.group && res.group !== built.group && res.group.parent !== built.group) {
+          built.group.add(res.group);
+        }
+        if (typeof res.update === 'function') {
+          this.layerUpdaters.push(res.update);
+        }
+        if (Array.isArray(res.interactables) && res.interactables.length > 0) {
+          if (!Array.isArray(built.interactables)) built.interactables = [];
+          for (const item of res.interactables) {
+            if (item && !built.interactables.includes(item)) {
+              built.interactables.push(item);
+            }
           }
         }
-      } catch (err) {
-        console.warn(`[WorldStage3D] Layer "${sceneId}/${spec.key}" failed cleanly:`, err);
-        continue;
-      }
-
-      this.activeLayers.push(spec.key);
-      if (!res || typeof res !== 'object') continue;
-
-      if (res.group && res.group !== built.group && res.group.parent !== built.group) {
-        built.group.add(res.group);
-      }
-      if (typeof res.update === 'function') {
-        this.layerUpdaters.push(res.update);
-      }
-      if (Array.isArray(res.interactables) && res.interactables.length > 0) {
-        if (!Array.isArray(built.interactables)) built.interactables = [];
-        for (const item of res.interactables) {
-          if (item && !built.interactables.includes(item)) {
-            built.interactables.push(item);
-          }
+        if (typeof res.dispose === 'function') {
+          this.layerDisposers.push(res.dispose);
         }
       }
-      if (typeof res.dispose === 'function') {
-        this.layerDisposers.push(res.dispose);
+      return true;
+    } finally {
+      if (seq === this.loadSeq) {
+        this._loadingLayers = false;
       }
     }
-    return true;
   }
 
   async transitionToScene(sceneId, spawnId = 'default') {
@@ -1375,140 +1397,156 @@ class WorldStage3DController {
     if (!meta || !this.mounted) return false;
 
     const seq = ++this.loadSeq;
-    const isFileProto = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
-    let mod = null;
+    this.loadingScene = true;
+    this._loadingLayers = false;
     try {
-      if (isFileProto) {
-        mod = await this._loadClassicScene(resolvedId);
-      } else {
-        mod = await import(`./scenes/${resolvedId}.js`);
+      const isFileProto = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
+      let mod = null;
+      try {
+        if (isFileProto) {
+          mod = await this._loadClassicScene(resolvedId);
+        } else {
+          mod = await import(`./scenes/${resolvedId}.js`);
+        }
+      } catch (err) {
+        console.error(`[WorldStage3D] Failed to import scene "${resolvedId}":`, err);
+        this.notify(`场景「${meta.name}」加载失败：${err && err.message ? err.message : err}`, 4500);
+        return false;
       }
-    } catch (err) {
-      console.error(`[WorldStage3D] Failed to import scene "${resolvedId}":`, err);
-      this.notify(`场景「${meta.name}」加载失败：${err && err.message ? err.message : err}`, 4500);
-      return false;
-    }
-    if (seq !== this.loadSeq) return false;
-
-    const sceneMeta = Object.assign({}, meta, mod.SCENE_META || {});
-
-    // Preload optional 3-layer refinement modules ONLY if declared (0 speculative 404s)
-    const declaredLayers = this._resolveDeclaredLayers(resolvedId, sceneMeta, null);
-    let preloadedLayerFns = Object.create(null);
-    if (declaredLayers.keys.length > 0) {
-      preloadedLayerFns = await this._loadLayerModules(resolvedId, declaredLayers, isFileProto);
       if (seq !== this.loadSeq) return false;
-    }
 
-    // Cleanly dispose previous cinema overlays, layers, scene & NPCs
-    this._disposeCurrentCinema();
-    this._disposeCurrentLayers();
-    if (this.currentBuild) {
-      if (this.currentBuild.group) this.scene.remove(this.currentBuild.group);
-      if (typeof this.currentBuild.dispose === 'function') {
-        try { this.currentBuild.dispose(); } catch (_) {}
+      const sceneMeta = Object.assign({}, meta, mod.SCENE_META || {});
+
+      // Preload optional 3-layer refinement modules ONLY if declared (0 speculative 404s)
+      const declaredLayers = this._resolveDeclaredLayers(resolvedId, sceneMeta, null);
+      let preloadedLayerFns = Object.create(null);
+      if (declaredLayers.keys.length > 0) {
+        this._loadingLayers = true;
+        try {
+          preloadedLayerFns = await this._loadLayerModules(resolvedId, declaredLayers, isFileProto);
+        } finally {
+          if (seq === this.loadSeq) {
+            this._loadingLayers = false;
+          }
+        }
+        if (seq !== this.loadSeq) return false;
       }
-      this.currentBuild = null;
-    }
-    for (const npc of this.npcActors) {
-      this.scene.remove(npc.actor.group);
-      npc.actor.dispose();
-    }
-    this.npcActors = [];
 
-    this.currentSceneId = resolvedId;
-    this.currentMeta = sceneMeta;
-    this.activeRegionTab = meta.region;
+      // Cleanly dispose previous cinema overlays, layers, scene & NPCs
+      this._disposeCurrentCinema();
+      this._disposeCurrentLayers();
+      if (this.currentBuild) {
+        if (this.currentBuild.group) this.scene.remove(this.currentBuild.group);
+        if (typeof this.currentBuild.dispose === 'function') {
+          try { this.currentBuild.dispose(); } catch (_) {}
+        }
+        this.currentBuild = null;
+      }
+      for (const npc of this.npcActors) {
+        this.scene.remove(npc.actor.group);
+        npc.actor.dispose();
+      }
+      this.npcActors = [];
 
-    const ctx = {
-      texLib: this.texLib,
-      worldTex: this.worldTex,
-      H: this.helpers,
-      meta,
-      sceneMeta,
-      isSoftware: this.isSoftware,
-      notify: (m, ms) => this.notify(m, ms),
-      playSfx: (k) => this.audio.playSfx(k),
-      triggerAtmospherePulse: (o) => this.atmosphere.triggerPulse(o),
-      setWeather: (w) => { this.atmosphere.setWeather(w); this._syncControlStates(); this._requestImmediateRender(); },
-      setTime: (t) => { this.atmosphere.setTime(t); this._syncControlStates(); this._requestImmediateRender(); },
-    };
+      this.currentSceneId = resolvedId;
+      this.currentMeta = sceneMeta;
+      this.activeRegionTab = meta.region;
 
-    const built = mod.buildScene(THREE, ctx);
-    this.currentBuild = built;
-    if (built.group) this.scene.add(built.group);
+      const ctx = {
+        texLib: this.texLib,
+        worldTex: this.worldTex,
+        H: this.helpers,
+        meta,
+        sceneMeta,
+        isSoftware: this.isSoftware,
+        notify: (m, ms) => this.notify(m, ms),
+        playSfx: (k) => this.audio.playSfx(k),
+        triggerAtmospherePulse: (o) => this.atmosphere.triggerPulse(o),
+        setWeather: (w) => { this.atmosphere.setWeather(w); this._syncControlStates(); this._requestImmediateRender(); },
+        setTime: (t) => { this.atmosphere.setTime(t); this._syncControlStates(); this._requestImmediateRender(); },
+      };
 
-    // Hot-mount optional 3-layer scene refinement plugins (far -> near -> props)
-    const layersOk = await this._applySceneLayers(resolvedId, built, ctx, preloadedLayerFns, isFileProto, seq);
-    if (!layersOk || seq !== this.loadSeq) return false;
+      const built = mod.buildScene(THREE, ctx);
+      this.currentBuild = built;
+      if (built.group) this.scene.add(built.group);
 
-    // Walk bounds & camera framing
-    this.walkBounds = Object.assign({ minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 }, sceneMeta.walkBounds || {});
-    this.camCfg = Object.assign({ height: 4.9, dist: 14.4, fov: 36, lookY: 2.1, minX: -11, maxX: 11 }, sceneMeta.camera || {});
+      // Hot-mount optional 3-layer scene refinement plugins (far -> near -> props)
+      const layersOk = await this._applySceneLayers(resolvedId, built, ctx, preloadedLayerFns, isFileProto, seq);
+      if (!layersOk || seq !== this.loadSeq) return false;
 
-    // Engine-level cinematic auto-enhancements (outdoor wet-ground sheen + interior 35° volumetric shafts)
-    this._attachCinemaEnhancements(resolvedId, meta, sceneMeta, built);
+      // Walk bounds & camera framing
+      this.walkBounds = Object.assign({ minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 }, sceneMeta.walkBounds || {});
+      this.camCfg = Object.assign({ height: 4.9, dist: 14.4, fov: 36, lookY: 2.1, minX: -11, maxX: 11 }, sceneMeta.camera || {});
 
-    // Spawn player cleanly at matching arrival portal or default
-    const sp = (built.spawns && (built.spawns[spawnId] || built.spawns.default)) || [0, 0.5];
-    this.playerPos.set(
-      THREE.MathUtils.clamp(sp[0], this.walkBounds.minX + 0.4, this.walkBounds.maxX - 0.4),
-      0,
-      THREE.MathUtils.clamp(sp[1], this.walkBounds.minZ + 0.2, this.walkBounds.maxZ - 0.2)
-    );
-    this.player.group.position.copy(this.playerPos);
-    this.camX = THREE.MathUtils.clamp(this.playerPos.x, this.camCfg.minX, this.camCfg.maxX);
-    this._syncTiltShiftPreset();
-    this._applyCameraPose(0, true);
-    this._updateShadowFollow(0, true);
+      // Engine-level cinematic auto-enhancements (outdoor wet-ground sheen + interior 35° volumetric shafts)
+      this._attachCinemaEnhancements(resolvedId, meta, sceneMeta, built);
 
-    // Optional cameos / scene NPCs
-    if (Array.isArray(built.npcs)) {
-      for (const nd of built.npcs) {
-        const actor = createSpriteActor(THREE, { spriteId: nd.spriteId || 'beatrice', height: nd.height || 2.35, name: nd.name });
-        actor.group.position.set(nd.x, 0, nd.z);
-        if (nd.facing) actor.setFacing(nd.facing);
-        this.scene.add(actor.group);
-        this.npcActors.push({ def: nd, actor });
+      // Spawn player cleanly at matching arrival portal or default
+      const sp = (built.spawns && (built.spawns[spawnId] || built.spawns.default)) || [0, 0.5];
+      this.playerPos.set(
+        THREE.MathUtils.clamp(sp[0], this.walkBounds.minX + 0.4, this.walkBounds.maxX - 0.4),
+        0,
+        THREE.MathUtils.clamp(sp[1], this.walkBounds.minZ + 0.2, this.walkBounds.maxZ - 0.2)
+      );
+      this.player.group.position.copy(this.playerPos);
+      this.camX = THREE.MathUtils.clamp(this.playerPos.x, this.camCfg.minX, this.camCfg.maxX);
+      this._syncTiltShiftPreset();
+      this._applyCameraPose(0, true);
+      this._updateShadowFollow(0, true);
+
+      // Optional cameos / scene NPCs
+      if (Array.isArray(built.npcs)) {
+        for (const nd of built.npcs) {
+          const actor = createSpriteActor(THREE, { spriteId: nd.spriteId || 'beatrice', height: nd.height || 2.35, name: nd.name });
+          actor.group.position.set(nd.x, 0, nd.z);
+          if (nd.facing) actor.setFacing(nd.facing);
+          this.scene.add(actor.group);
+          this.npcActors.push({ def: nd, actor });
+        }
+      }
+
+      // Atmosphere defaults (respect bg-night override when synced from story)
+      let initTime = sceneMeta.defaultTime || 'dawn';
+      if (String(bgCls || '').includes('bg-night')) initTime = 'night';
+      this.atmosphere.configureForScene({
+        isInterior: !!sceneMeta.isInterior,
+        defaultTime: initTime,
+        defaultWeather: sceneMeta.defaultWeather || 'clear',
+        leafType: sceneMeta.leafType || 'maple',
+        keepUserOverride: keepEnv && this.userOverrodeEnv,
+      });
+
+      // Sync HUD text (computed after 3-layer plugins merge interactables)
+      if (this.hudEl) {
+        this.hudEl.querySelector('[data-w3d="title"]').textContent = sceneMeta.name;
+        this.hudEl.querySelector('[data-w3d="subtitle"]').textContent = sceneMeta.subtitle || '';
+        const innList = (sceneMeta.innovations || []).slice(0, 2).join(' · ');
+        const portalCnt = (built.portals || []).length;
+        const interCnt = (built.interactables || []).length;
+        this.hudEl.querySelector('[data-w3d="meta"]').textContent =
+          `连通出口 ${portalCnt} · 微交互 ${interCnt}${innList ? ' · 创意亮点: ' + innList : ''}`;
+        this._renderScenePills();
+        this._syncControlStates();
+      }
+
+      if (showBanner) this._showBanner(`踏入 · ${sceneMeta.name}`);
+
+      // Play matching game BGM in Explorer mode
+      if (this.mode === 'explorer' && this.musicEnabled && meta.bgm && typeof window.bgmPlayType === 'function') {
+        try { window.bgmPlayType(meta.bgm); } catch (_) {}
+      }
+
+      this._requestImmediateRender();
+      if (typeof this.onSceneChanged === 'function') {
+        this.onSceneChanged(resolvedId, sceneMeta);
+      }
+      return true;
+    } finally {
+      if (seq === this.loadSeq) {
+        this.loadingScene = false;
+        this._loadingLayers = false;
       }
     }
-
-    // Atmosphere defaults (respect bg-night override when synced from story)
-    let initTime = sceneMeta.defaultTime || 'dawn';
-    if (String(bgCls || '').includes('bg-night')) initTime = 'night';
-    this.atmosphere.configureForScene({
-      isInterior: !!sceneMeta.isInterior,
-      defaultTime: initTime,
-      defaultWeather: sceneMeta.defaultWeather || 'clear',
-      leafType: sceneMeta.leafType || 'maple',
-      keepUserOverride: keepEnv && this.userOverrodeEnv,
-    });
-
-    // Sync HUD text (computed after 3-layer plugins merge interactables)
-    if (this.hudEl) {
-      this.hudEl.querySelector('[data-w3d="title"]').textContent = sceneMeta.name;
-      this.hudEl.querySelector('[data-w3d="subtitle"]').textContent = sceneMeta.subtitle || '';
-      const innList = (sceneMeta.innovations || []).slice(0, 2).join(' · ');
-      const portalCnt = (built.portals || []).length;
-      const interCnt = (built.interactables || []).length;
-      this.hudEl.querySelector('[data-w3d="meta"]').textContent =
-        `连通出口 ${portalCnt} · 微交互 ${interCnt}${innList ? ' · 创意亮点: ' + innList : ''}`;
-      this._renderScenePills();
-      this._syncControlStates();
-    }
-
-    if (showBanner) this._showBanner(`踏入 · ${sceneMeta.name}`);
-
-    // Play matching game BGM in Explorer mode
-    if (this.mode === 'explorer' && this.musicEnabled && meta.bgm && typeof window.bgmPlayType === 'function') {
-      try { window.bgmPlayType(meta.bgm); } catch (_) {}
-    }
-
-    this._requestImmediateRender();
-    if (typeof this.onSceneChanged === 'function') {
-      this.onSceneChanged(resolvedId, sceneMeta);
-    }
-    return true;
   }
 
   /** Sync 3D backdrop seamlessly with game.js story / roam state */
@@ -1832,6 +1870,19 @@ class WorldStage3DController {
     }
   }
 
+  getPendingTextureCount() {
+    return this.worldTex?.getPendingLoadCount?.() || 0;
+  }
+
+  async waitForAssetsReady(timeoutMs = 8000) {
+    try {
+      const res = await this.worldTex?.whenAllLoaded?.(timeoutMs);
+      return res !== undefined ? res : this.getPendingTextureCount() === 0;
+    } finally {
+      this._requestImmediateRender();
+    }
+  }
+
   getState() {
     return {
       mounted: this.mounted,
@@ -1850,6 +1901,7 @@ class WorldStage3DController {
       shadowMapSize: this.keyLight ? this.keyLight.shadow.mapSize.x : 0,
       wetGroundOverlay: this._hasWetGroundOverlay,
       volumetricShaftCount: this.cinemaShaftUpdaters.length,
+      pendingTextures: this.getPendingTextureCount(),
     };
   }
 }

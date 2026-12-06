@@ -493,110 +493,186 @@ export function enhanceProps(THREE, ctx, built) {
     group.add(pg);
   }
 
-  // 4 处白石融冰白花坛（严避所有裂口、圣剑基座与出口，均衡勾勒安魂盆地节奏）
-  buildWhiteBlossomIcePlanter({ x: 2.25, z: -2.25, scale: 1.04, seed: 201 });
-  buildWhiteBlossomIcePlanter({ x: -0.55, z: 2.15, scale: 0.90, seed: 202 });
-  buildWhiteBlossomIcePlanter({ x: 6.95, z: -2.22, scale: 0.98, seed: 203 });
+  // 3 处外翼白石融冰白花坛（严避中央视觉走廊、所有裂口、圣剑基座与出口）
+  buildWhiteBlossomIcePlanter({ x: -6.95, z: 2.02, scale: 0.94, seed: 201 });
+  buildWhiteBlossomIcePlanter({ x: 0.45, z: 2.22, scale: 0.90, seed: 202 });
   buildWhiteBlossomIcePlanter({ x: 12.65, z: 1.72, scale: 0.94, seed: 204 });
 
   /* ==========================================================================
-   * 【R5 · 英雄小景 2A】4 盏雪瓷淡金雕花安魂长明灯柱（withLight: false 守住 PointLight 预算）
-   * ========================================================================== */
-  const carvedLanternSpecs = [
-    { x: -5.45, z: -2.62, style: 'curved', height: 2.85, ry: 0.14, tag: 'pavilion' },
-    { x: 1.92, z: -2.62, style: 'curved', height: 2.85, ry: Math.PI - 0.14, tag: 'mirror' },
-    { x: -13.35, z: -2.25, style: 'standing', height: 3.15, ry: 0.0, tag: 'west' },
-    { x: 11.85, z: -2.22, style: 'standing', height: 3.15, ry: 0.0, tag: 'east' },
-  ];
-
-  const carvedLanterns = [];
-  const lanternPlinthGeo = tracker.geo(new THREE.CylinderGeometry(0.32, 0.40, 0.22, 8));
-  const lanternPoolGeo = tracker.geo(new THREE.CircleGeometry(1.48, 24));
-  lanternPoolGeo.rotateX(-Math.PI * 0.5);
-
-  for (let i = 0; i < carvedLanternSpecs.length; i++) {
-    const spec = carvedLanternSpecs[i];
-    const plinth = new THREE.Mesh(lanternPlinthGeo, snowPorcelainMat);
-    plinth.position.set(spec.x, 0.11, spec.z);
-    plinth.receiveShadow = true;
-    const plinthShadow = H.createContactShadowDecal(tracker, { w: 1.18, d: 1.18, opacity: 0.42 });
-    plinthShadow.position.set(spec.x, 0.011, spec.z);
-    group.add(plinth, plinthShadow);
-
-    const post = H.createCarvedLanternPost(tracker, {
-      height: spec.height,
-      style: spec.style,
-      color: 0xfde68a,
-      ironColor: 0x4b6284, // 霜银冷钢配香槟金饰环，契合雪瓷圣地
-      goldTrim: true,
-      withLight: false,
-      withShadow: false, // 接地阴影由下方贴地石座统一承载，避免随石座抬高悬空
-      scale: 1.0,
-    });
-    post.position.set(spec.x, 0.20, spec.z);
-    post.rotation.y = spec.ry;
-    group.add(post);
-
-    // 地面暖金柔和光晕反光碟（零 PointLight 营造温柔长明灯氛围）
-    const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
-      map: glowDiscTex,
-      color: 0xfde68a,
-      transparent: true,
-      opacity: 0.24,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }));
-    const pool = new THREE.Mesh(lanternPoolGeo, poolMat);
-    const ox = spec.style === 'curved' ? Math.cos(spec.ry) * 0.58 : 0;
-    const oz = spec.style === 'curved' ? -Math.sin(spec.ry) * 0.58 : 0;
-    pool.position.set(spec.x + ox, 0.016, spec.z + oz);
-    group.add(pool);
-
-    carvedLanterns.push({ post, poolMat, phase: i * 1.52, tag: spec.tag });
-  }
-
-  /* ==========================================================================
-   * 【R5 · 英雄小景 2B】素雅雪瓷祭茶席、悼念白花瓶与独立白石手札矮几（x: -2.65 ~ -1.85, z: 1.66 ~ 1.88）
-   * 位于默认出生点 (-4.0, 1.05) 右前方与 props 机位清晰视野内，全件高度 <= 0.78m 绝不挡后景
+   * 【R5 · 英雄小景 2】单一精雕哥特覆雪白石安魂供奉长凳祭坛（x: -1.90, z: 2.06）
+   * 彻底淘汰 3-box 宜家板凳、咖啡圆桌与洗衣机方柜；S 形卷涡哥特雕花石腿 + 倒角线脚石板 +
+   * 东端一体斜坡哥特手札读经台，距希尔维亚 (-4.0, 1.05) 达 2.33m 绝不撞腿！
+   * （已彻底删除全部 4 盏重复 carvedLanternSpecs，彻底消除 9 灯柱森林！）
    * ========================================================================== */
   const teaAltarGroup = new THREE.Group();
   teaAltarGroup.name = 'requiem_tea_altar';
+  teaAltarGroup.position.set(-1.90, 0, 2.06);
+  teaAltarGroup.rotation.y = -0.16;
   group.add(teaAltarGroup);
 
-  const stoneTableGroup = new THREE.Group();
-  stoneTableGroup.position.set(-2.65, 0, 1.86);
-  const tableProfile = [
-    new THREE.Vector2(0.002, 0.0),
-    new THREE.Vector2(0.32, 0.0),
-    new THREE.Vector2(0.28, 0.07),
-    new THREE.Vector2(0.14, 0.16),
-    new THREE.Vector2(0.095, 0.28),
-    new THREE.Vector2(0.115, 0.46),
-    new THREE.Vector2(0.088, 0.62),
-    new THREE.Vector2(0.18, 0.70),
-    new THREE.Vector2(0.002, 0.71),
-  ];
-  const tablePedestal = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(tableProfile, 16)), snowPorcelainMat);
-  tablePedestal.castShadow = true;
-  const tableTop = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.58, 0.55, 0.055, 24)), snowPorcelainMat);
-  tableTop.position.y = 0.73;
-  tableTop.castShadow = true;
-  tableTop.receiveShadow = true;
-  const tableGoldRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.575, 0.012, 8, 28)), champagneGoldMat);
-  tableGoldRim.rotation.x = Math.PI * 0.5;
-  tableGoldRim.position.y = 0.742;
-
-  stoneTableGroup.add(
-    tablePedestal,
-    tableTop,
-    tableGoldRim,
-    H.createContactShadowDecal(tracker, { w: 1.56, d: 1.56, opacity: 0.44 })
+  teaAltarGroup.add(
+    H.createContactShadowDecal(tracker, { w: 2.32, d: 0.98, opacity: 0.42, shape: 'rect' })
   );
-  teaAltarGroup.add(stoneTableGroup);
 
-  // 素雅白金配色雪瓷清茶（居中稳放于雪瓷圆桌，两盏清茶：一盏敬故人，一盏伴晨曦）
+  // 1) 倒角阶梯基座（ExtrudeGeometry 切角八边形底台，零裸方盒）
+  const plinthShape = new THREE.Shape();
+  const pw = 0.98, pd = 0.32, ch = 0.08;
+  plinthShape.moveTo(-pw + ch, -pd);
+  plinthShape.lineTo(pw - ch, -pd);
+  plinthShape.lineTo(pw, -pd + ch);
+  plinthShape.lineTo(pw, pd - ch);
+  plinthShape.lineTo(pw - ch, pd);
+  plinthShape.lineTo(-pw + ch, pd);
+  plinthShape.lineTo(-pw, pd - ch);
+  plinthShape.lineTo(-pw, -pd + ch);
+  plinthShape.closePath();
+  const altarPlinthGeo = tracker.geo(new THREE.ExtrudeGeometry(plinthShape, {
+    depth: 0.085,
+    bevelEnabled: true,
+    bevelThickness: 0.022,
+    bevelSize: 0.022,
+    bevelSegments: 2,
+  }));
+  altarPlinthGeo.rotateX(-Math.PI * 0.5);
+  altarPlinthGeo.translate(0, 0.022, 0);
+  const altarPlinth = new THREE.Mesh(altarPlinthGeo, carvedMarbleMat);
+  altarPlinth.receiveShadow = true;
+  teaAltarGroup.add(altarPlinth);
+
+  // 2) 两座雕塑 S 形哥特卷涡雕花石腿（Curved Volute Legs，ExtrudeGeometry）
+  const voluteLegShape = new THREE.Shape();
+  voluteLegShape.moveTo(-0.24, 0.0);
+  voluteLegShape.bezierCurveTo(-0.25, 0.14, -0.14, 0.22, -0.18, 0.38);
+  voluteLegShape.bezierCurveTo(-0.22, 0.46, -0.27, 0.50, -0.25, 0.54);
+  voluteLegShape.lineTo(0.25, 0.54);
+  voluteLegShape.bezierCurveTo(0.27, 0.50, 0.22, 0.46, 0.18, 0.38);
+  voluteLegShape.bezierCurveTo(0.14, 0.22, 0.25, 0.14, 0.24, 0.0);
+  voluteLegShape.closePath();
+  const voluteLegGeo = tracker.geo(new THREE.ExtrudeGeometry(voluteLegShape, {
+    depth: 0.12,
+    bevelEnabled: true,
+    bevelThickness: 0.024,
+    bevelSize: 0.020,
+    bevelSegments: 2,
+    curveSegments: 14,
+  }));
+  voluteLegGeo.rotateY(Math.PI * 0.5);
+  voluteLegGeo.translate(-0.06, 0.10, 0);
+
+  [-0.68, 0.68].forEach((lx) => {
+    const leg = new THREE.Mesh(voluteLegGeo, carvedMarbleMat);
+    leg.position.x = lx;
+    leg.castShadow = true;
+    leg.receiveShadow = true;
+    teaAltarGroup.add(leg);
+  });
+
+  // 中央镂空哥特双尖拱石楣连梁
+  const stretcherShape = new THREE.Shape();
+  stretcherShape.moveTo(-0.62, 0.0);
+  stretcherShape.lineTo(0.62, 0.0);
+  stretcherShape.lineTo(0.62, 0.24);
+  stretcherShape.lineTo(-0.62, 0.24);
+  stretcherShape.closePath();
+  [-0.28, 0.28].forEach((hx) => {
+    const archH = new THREE.Path();
+    archH.moveTo(hx - 0.18, 0.03);
+    archH.lineTo(hx - 0.18, 0.11);
+    archH.quadraticCurveTo(hx, 0.22, hx + 0.18, 0.11);
+    archH.lineTo(hx + 0.18, 0.03);
+    archH.closePath();
+    stretcherShape.holes.push(archH);
+  });
+  const stretcherGeo = tracker.geo(new THREE.ExtrudeGeometry(stretcherShape, {
+    depth: 0.08,
+    bevelEnabled: true,
+    bevelThickness: 0.015,
+    bevelSize: 0.014,
+    bevelSegments: 2,
+  }));
+  stretcherGeo.translate(0, 0.36, -0.04);
+  const stretcher = new THREE.Mesh(stretcherGeo, carvedMarbleMat);
+  stretcher.castShadow = true;
+  teaAltarGroup.add(stretcher);
+
+  // 3) 多重倒角线脚雪瓷石桌面（Beveled Molded Slab + 暖金镶线）
+  const topSlabShape = new THREE.Shape();
+  const tw = 1.02, td = 0.34, tch = 0.07;
+  topSlabShape.moveTo(-tw + tch, -td);
+  topSlabShape.lineTo(tw - tch, -td);
+  topSlabShape.lineTo(tw, -td + tch);
+  topSlabShape.lineTo(tw, td - tch);
+  topSlabShape.lineTo(tw - tch, td);
+  topSlabShape.lineTo(-tw + tch, td);
+  topSlabShape.lineTo(-tw, td - tch);
+  topSlabShape.lineTo(-tw, -td + tch);
+  topSlabShape.closePath();
+  const topSlabGeo = tracker.geo(new THREE.ExtrudeGeometry(topSlabShape, {
+    depth: 0.068,
+    bevelEnabled: true,
+    bevelThickness: 0.022,
+    bevelSize: 0.024,
+    bevelSegments: 2,
+  }));
+  topSlabGeo.rotateX(-Math.PI * 0.5);
+  topSlabGeo.translate(0, 0.64, 0);
+  const topSlab = new THREE.Mesh(topSlabGeo, snowPorcelainMat);
+  topSlab.castShadow = true;
+  topSlab.receiveShadow = true;
+  teaAltarGroup.add(topSlab);
+
+  const goldMoldingGeo = tracker.geo(new THREE.ExtrudeGeometry(plinthShape, {
+    depth: 0.018,
+    bevelEnabled: false,
+  }));
+  goldMoldingGeo.rotateX(-Math.PI * 0.5);
+  goldMoldingGeo.translate(0, 0.618, 0);
+  const goldMolding = new THREE.Mesh(goldMoldingGeo, champagneGoldMat);
+  teaAltarGroup.add(goldMolding);
+
+  // 4) 东端一体精雕哥特手札斜坡读经架（与长凳无缝一体，零方箱感！）
+  const lecternSideShape = new THREE.Shape();
+  lecternSideShape.moveTo(-0.20, 0);
+  lecternSideShape.lineTo(0.20, 0);
+  lecternSideShape.lineTo(0.18, 0.07);
+  lecternSideShape.lineTo(-0.16, 0.19);
+  lecternSideShape.closePath();
+  const lecternSideGeo = tracker.geo(new THREE.ExtrudeGeometry(lecternSideShape, {
+    depth: 0.036,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.008,
+    bevelSegments: 1,
+  }));
+  lecternSideGeo.rotateY(Math.PI * 0.5);
+  [0.24, 0.72].forEach((cx) => {
+    const cheek = new THREE.Mesh(lecternSideGeo, carvedMarbleMat);
+    cheek.position.set(cx, 0.72, 0.0);
+    teaAltarGroup.add(cheek);
+  });
+  const lecternBoard = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.56, 0.028, 0.40)), snowPorcelainMat);
+  lecternBoard.position.set(0.49, 0.82, 0.01);
+  lecternBoard.rotation.x = 0.28;
+  teaAltarGroup.add(lecternBoard);
+
+  // 翻开的雪国追忆手札稳放于东端斜坡读经台上
+  const memorialJournal = H.createDetailedBookstack(tracker, {
+    count: 2,
+    openBook: true,
+    openLayout: 'beside',
+    bookmark: true,
+    leaning: 0,
+    scale: 0.66,
+    seed: 91,
+    withShadow: false,
+  });
+  memorialJournal.position.set(0.47, 0.84, 0.02);
+  memorialJournal.rotation.set(0.26, 0.0, 0);
+  teaAltarGroup.add(memorialJournal);
+
+  // 西端稳放雪瓷清茶与悼念白铃小花瓶
   const teaService = H.createTeaServiceSet(tracker, {
-    scale: 0.88,
+    scale: 0.76,
     includeStand: false,
     cups: 2,
     laceDoily: true,
@@ -605,207 +681,164 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xefd07c,
     accentBlue: 0x3b82f6,
   });
-  teaService.position.set(-2.68, 0.76, 1.88);
-  teaService.rotation.y = 0.32;
+  teaService.position.set(-0.56, 0.73, 0.02);
+  teaService.rotation.y = 0.24;
   teaAltarGroup.add(teaService);
 
-  // 桌缘雪瓷悼念小白花瓶与一束破雪白花（距桌心 0.40m，与茶盏零重叠）
   const vaseGroup = new THREE.Group();
-  vaseGroup.position.set(-2.36, 0.76, 1.56);
+  vaseGroup.position.set(-0.14, 0.73, -0.10);
   const vaseProfile = [
     new THREE.Vector2(0.002, 0.0),
-    new THREE.Vector2(0.055, 0.0),
-    new THREE.Vector2(0.082, 0.08),
-    new THREE.Vector2(0.064, 0.16),
-    new THREE.Vector2(0.042, 0.21),
-    new THREE.Vector2(0.056, 0.24),
+    new THREE.Vector2(0.052, 0.0),
+    new THREE.Vector2(0.078, 0.075),
+    new THREE.Vector2(0.060, 0.15),
+    new THREE.Vector2(0.040, 0.20),
+    new THREE.Vector2(0.052, 0.23),
   ];
   const vaseMesh = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(vaseProfile, 14)), snowPorcelainMat);
-  const vaseRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.068, 0.006, 6, 16)), champagneGoldMat);
+  const vaseRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.064, 0.006, 6, 16)), champagneGoldMat);
   vaseRing.rotation.x = Math.PI * 0.5;
-  vaseRing.position.y = 0.14;
+  vaseRing.position.y = 0.13;
   vaseGroup.add(vaseMesh, vaseRing);
   for (let i = 0; i < 4; i++) {
-    const sprig = buildSnowbellSprig(0.24 + (i % 2) * 0.06, 0.45, (i / 4) * Math.PI * 2 + 0.4);
-    sprig.position.y = 0.20;
+    const sprig = buildSnowbellSprig(0.22 + (i % 2) * 0.06, 0.42, (i / 4) * Math.PI * 2 + 0.4);
+    sprig.position.y = 0.19;
     vaseGroup.add(sprig);
   }
   teaAltarGroup.add(vaseGroup);
   snowbellGroups.push({ group: vaseGroup, phase: 3.14 });
 
-  // 祭茶席东侧精雕白石手札矮几 + 翻开的雪国追忆手札（独立台面彻底杜绝悬边与穿模）
-  const journalStandGroup = new THREE.Group();
-  journalStandGroup.position.set(-1.82, 0, 1.66);
-  journalStandGroup.rotation.y = -0.22;
-  const jStandBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.76, 0.52, 0.54)), carvedMarbleMat);
-  jStandBody.position.y = 0.26;
-  jStandBody.castShadow = true;
-  jStandBody.receiveShadow = true;
-  const jStandTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.84, 0.055, 0.62)), snowPorcelainMat);
-  jStandTop.position.y = 0.545;
-  jStandTop.receiveShadow = true;
-  const jStandTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.79, 0.025, 0.57)), champagneGoldMat);
-  jStandTrim.position.y = 0.48;
-  journalStandGroup.add(
-    jStandBody,
-    jStandTop,
-    jStandTrim,
-    H.createContactShadowDecal(tracker, { w: 1.04, d: 0.84, opacity: 0.42, shape: 'rect' })
-  );
-  teaAltarGroup.add(journalStandGroup);
-
-  const memorialJournal = H.createDetailedBookstack(tracker, {
-    count: 3,
-    openBook: true,
-    openLayout: 'beside',
-    bookmark: true,
-    leaning: 0,
-    scale: 0.72,
-    seed: 91,
-    withShadow: true,
-  });
-  memorialJournal.position.set(-1.96, 0.576, 1.66);
-  memorialJournal.rotation.y = -0.22;
-  teaAltarGroup.add(memorialJournal);
-
-  // 茶席西侧低矮雕花白石安魂长凳（高 0.48m，供旅人歇脚望晨曦）
-  const benchGroup = new THREE.Group();
-  benchGroup.position.set(-3.75, 0, 2.08);
-  benchGroup.rotation.y = 0.26;
-  const benchTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.42, 0.09, 0.46)), snowPorcelainMat);
-  benchTop.position.y = 0.46;
-  benchTop.castShadow = true;
-  benchTop.receiveShadow = true;
-  const benchTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.36, 0.025, 0.48)), champagneGoldMat);
-  benchTrim.position.y = 0.42;
-  const benchLegGeo = tracker.geo(new THREE.BoxGeometry(0.18, 0.42, 0.38));
-  [-0.50, 0.50].forEach((lx) => {
-    const leg = new THREE.Mesh(benchLegGeo, carvedMarbleMat);
-    leg.position.set(lx, 0.21, 0);
-    leg.castShadow = true;
-    benchGroup.add(leg);
-  });
-  benchGroup.add(
-    benchTop,
-    benchTrim,
-    H.createContactShadowDecal(tracker, { w: 1.72, d: 0.78, opacity: 0.40, shape: 'rect' })
-  );
-  teaAltarGroup.add(benchGroup);
-
   /* ==========================================================================
-   * 【R5 · 英雄小景 3】破冰终章圣像纪念画碑白石小亭（x: -4.15, z: -2.42）
-   * 位于西侧镜池后方，总高 2.38m 优雅精巧，绝不遮挡远方雪谷破冰霞光！
-   * 左嵌 H.createOrnateFramePainting 晨曦雪谷画作，右嵌手刻白石安魂诗碑。
+   * 【R5 · 英雄小景 3】露天精雕哥特雪石安魂铭碑与斜坡石 lectern（x: 7.35, z: -2.52）
+   * 彻底移离希尔维亚中轴，淘汰公交站棚、画廊顶灯条与星图 seed: 9！
    * ========================================================================== */
   const pavilionGroup = new THREE.Group();
   pavilionGroup.name = 'requiem_memorial_pavilion';
-  pavilionGroup.position.set(-4.15, 0, -2.42);
-  pavilionGroup.rotation.y = 0.20;
+  pavilionGroup.position.set(7.35, 0, -2.52);
+  pavilionGroup.rotation.y = -0.32;
   group.add(pavilionGroup);
 
   pavilionGroup.add(
-    H.createContactShadowDecal(tracker, { w: 2.52, d: 1.24, opacity: 0.44, shape: 'rect' })
+    H.createContactShadowDecal(tracker, { w: 1.56, d: 1.18, opacity: 0.40, shape: 'rect' })
   );
 
-  // 阶梯大理石台基 + 车床旋削雪瓷白石立柱
-  const pavBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.28, 0.20, 0.62)), carvedMarbleMat);
-  pavBase.position.y = 0.10;
-  pavBase.receiveShadow = true;
-  const pavStep = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.14, 0.10, 0.52)), snowPorcelainMat);
-  pavStep.position.y = 0.24;
-  pavilionGroup.add(pavBase, pavStep);
+  // 两阶切角雪石碑座
+  const stBaseShape = new THREE.Shape();
+  stBaseShape.moveTo(-0.56, -0.34);
+  stBaseShape.lineTo(0.56, -0.34);
+  stBaseShape.lineTo(0.64, -0.24);
+  stBaseShape.lineTo(0.64, 0.24);
+  stBaseShape.lineTo(0.56, 0.34);
+  stBaseShape.lineTo(-0.56, 0.34);
+  stBaseShape.lineTo(-0.64, 0.24);
+  stBaseShape.lineTo(-0.64, -0.24);
+  stBaseShape.closePath();
+  const stBaseGeo = tracker.geo(new THREE.ExtrudeGeometry(stBaseShape, {
+    depth: 0.16,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.025,
+    bevelSegments: 2,
+  }));
+  stBaseGeo.rotateX(-Math.PI * 0.5);
+  stBaseGeo.translate(0, 0.025, 0);
+  const stBase = new THREE.Mesh(stBaseGeo, carvedMarbleMat);
+  stBase.receiveShadow = true;
+  const stStep = new THREE.Mesh(stBaseGeo, snowPorcelainMat);
+  stStep.scale.set(0.84, 0.72, 0.80);
+  stStep.position.y = 0.18;
+  pavilionGroup.add(stBase, stStep);
 
-  const pavColProfile = [
-    new THREE.Vector2(0.002, 0),
-    new THREE.Vector2(0.11, 0),
-    new THREE.Vector2(0.08, 0.14),
-    new THREE.Vector2(0.068, 1.72),
-    new THREE.Vector2(0.095, 1.84),
-    new THREE.Vector2(0.11, 1.92),
-  ];
-  const pavColGeo = tracker.geo(new THREE.LatheGeometry(pavColProfile, 12));
-  [-1.00, 1.00].forEach((cx) => {
-    const col = new THREE.Mesh(pavColGeo, snowPorcelainMat);
-    col.position.set(cx, 0.26, 0);
-    col.castShadow = true;
-    const collar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.095, 0.013, 6, 16)), champagneGoldMat);
-    collar.rotation.x = Math.PI * 0.5;
-    collar.position.set(cx, 2.06, 0);
-    pavilionGroup.add(col, collar);
-  });
+  // 露天哥特尖拱雪石铭碑本体（ExtrudeGeometry 优雅三叶尖拱 + 内凹浮雕框）
+  const steleBodyShape = new THREE.Shape();
+  steleBodyShape.moveTo(-0.48, 0);
+  steleBodyShape.lineTo(-0.48, 1.32);
+  steleBodyShape.quadraticCurveTo(-0.42, 1.78, 0, 2.04);
+  steleBodyShape.quadraticCurveTo(0.42, 1.78, 0.48, 1.32);
+  steleBodyShape.lineTo(0.48, 0);
+  steleBodyShape.closePath();
+  const steleBodyGeo = tracker.geo(new THREE.ExtrudeGeometry(steleBodyShape, {
+    depth: 0.20,
+    bevelEnabled: true,
+    bevelThickness: 0.032,
+    bevelSize: 0.032,
+    bevelSegments: 2,
+    curveSegments: 16,
+  }));
+  steleBodyGeo.translate(0, 0.30, -0.10);
+  const steleBody = new THREE.Mesh(steleBodyGeo, snowPorcelainMat);
+  steleBody.castShadow = true;
+  steleBody.receiveShadow = true;
+  pavilionGroup.add(steleBody);
 
-  // 雕花雪瓷背板与冰蓝双坡小亭檐（总高 2.38m）
-  const pavBack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.94, 1.22, 0.085)), carvedMarbleMat);
-  pavBack.position.set(0, 1.34, 0);
-  pavBack.castShadow = true;
-  pavBack.receiveShadow = true;
-  const pavLedge = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.08, 0.08, 0.22)), snowPorcelainMat);
-  pavLedge.position.set(0, 0.72, 0.05);
-  const pavBeam = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.22, 0.09, 0.22)), snowPorcelainMat);
-  pavBeam.position.set(0, 2.02, 0);
-  pavilionGroup.add(pavBack, pavLedge, pavBeam);
+  // 立体镂空哥特石龛外框（包裹手刻白石安魂诗碑，深雕立体光影！）
+  const nicheOuter = new THREE.Shape();
+  nicheOuter.moveTo(-0.45, 0.10);
+  nicheOuter.lineTo(-0.45, 1.30);
+  nicheOuter.quadraticCurveTo(-0.38, 1.70, 0, 1.94);
+  nicheOuter.quadraticCurveTo(0.38, 1.70, 0.45, 1.30);
+  nicheOuter.lineTo(0.45, 0.10);
+  nicheOuter.closePath();
+  const nicheInner = new THREE.Path();
+  nicheInner.moveTo(-0.33, 0.22);
+  nicheInner.lineTo(-0.33, 1.24);
+  nicheInner.quadraticCurveTo(-0.27, 1.56, 0, 1.75);
+  nicheInner.quadraticCurveTo(0.27, 1.56, 0.33, 1.24);
+  nicheInner.lineTo(0.33, 0.22);
+  nicheInner.closePath();
+  nicheOuter.holes.push(nicheInner);
+  const nicheFrameGeo = tracker.geo(new THREE.ExtrudeGeometry(nicheOuter, {
+    depth: 0.075,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.018,
+    bevelSegments: 2,
+    curveSegments: 14,
+  }));
+  nicheFrameGeo.translate(0, 0.30, 0.08);
+  const nicheFrame = new THREE.Mesh(nicheFrameGeo, carvedMarbleMat);
+  nicheFrame.castShadow = true;
+  pavilionGroup.add(nicheFrame);
 
-  const roofFront = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.42, 0.07, 0.50)), iceSlateRoofMat);
-  roofFront.position.set(0, 2.24, 0.17);
-  roofFront.rotation.x = 0.44;
-  roofFront.castShadow = true;
-  const roofBack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.42, 0.07, 0.48)), iceSlateRoofMat);
-  roofBack.position.set(0, 2.24, -0.16);
-  roofBack.rotation.x = -0.44;
-  const roofRidge = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.44, 0.06, 0.08)), champagneGoldMat);
-  roofRidge.position.set(0, 2.36, 0.01);
-  const roofFinial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.082, 0)), champagneGoldMat);
-  roofFinial.position.set(0, 2.48, 0.01);
-  pavilionGroup.add(roofFront, roofBack, roofRidge, roofFinial);
-
-  // 左半展板：H.createOrnateFramePainting 银蓝晨曦雪谷放晴画作（withPointLight: false）
-  const dawnPainting = H.createOrnateFramePainting(tracker, {
-    width: 1.04,
-    height: 0.88,
-    frameWidth: 0.082,
-    subject: 'alpine',
-    seed: 9,
-    frameColor: 0xefd07c,
-    withLightBar: true,
-    withPointLight: false,
-    scale: 1.0,
-  });
-  dawnPainting.position.set(-0.36, 1.34, 0.055);
-  pavilionGroup.add(dawnPainting);
-
-  // 右半展板：CanvasTexture 手刻白石安魂诗碑（无 DOM 环境安全降级为洁白碑面）
+  // 嵌入哥特石龛内的手刻白石安魂铭碑浮雕面
   const verseTex = createRequiemVerseTex(THREE, tracker);
-  const steleFrame = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.72, 0.92, 0.042)), champagneGoldMat);
-  steleFrame.position.set(0.56, 1.34, 0.058);
   const steleFaceMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: verseTex,
     color: 0xffffff,
     emissive: new THREE.Color(0x28436b),
     emissiveIntensity: 0.22,
-    roughness: 0.54,
+    roughness: 0.52,
     metalness: 0.05,
   }));
-  const steleFace = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.65, 0.85)), steleFaceMat);
-  steleFace.position.set(0.56, 1.34, 0.082);
-  pavilionGroup.add(steleFrame, steleFace);
+  const steleFace = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.68, 1.18)), steleFaceMat);
+  steleFace.position.set(0, 1.16, 0.132);
+  pavilionGroup.add(steleFace);
 
-  // 画碑前低矮雪瓷白花槽
-  const pavPlanter = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.48, 0.24, 0.32)), carvedMarbleMat);
-  pavPlanter.position.set(0, 0.12, 0.34);
+  // 碑顶淡金星芒尖饰 + 碑前低矮哥特雕花石读经托
+  const steleFinial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.085, 0)), champagneGoldMat);
+  steleFinial.scale.set(0.72, 1.48, 0.72);
+  steleFinial.position.set(0, 2.46, 0);
+  const lecternPed = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.11, 0.16, 0.56, 8)), carvedMarbleMat);
+  lecternPed.position.set(0, 0.44, 0.42);
+  const lecternSlope = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.56, 0.04, 0.36)), snowPorcelainMat);
+  lecternSlope.position.set(0, 0.74, 0.44);
+  lecternSlope.rotation.x = 0.38;
+  pavilionGroup.add(steleFinial, lecternPed, lecternSlope);
+
   const pavFlowers = H.createLayeredFoliageCluster(tracker, {
     variant: 'flowerbed',
     style: 'frostBloom',
-    width: 1.36,
-    height: 0.46,
-    depth: 0.36,
-    layers: 6,
-    color: 0xf8fdff,
+    width: 0.96,
+    height: 0.38,
+    depth: 0.34,
+    layers: 5,
+    color: 0xf4faff,
     seed: 309,
-    swayAmp: 0.038,
+    swayAmp: 0.036,
     withShadow: false,
   });
-  pavFlowers.position.set(0, 0.24, 0.34);
-  pavilionGroup.add(pavPlanter, pavFlowers);
+  pavFlowers.position.set(0, 0.20, 0.42);
+  pavilionGroup.add(pavFlowers);
   foliageItems.push(pavFlowers);
 
   /* ==========================================================================
@@ -844,22 +877,21 @@ export function enhanceProps(THREE, ctx, built) {
     foliageItems.push(cl);
   }
 
-  // 2. 地面自然散落微细节（H.createGroundScatterCluster：纯白落瓣、融冰碎晶、微掀手札页、残雪块）
+  // 2. 地面自然散落微细节（严避 4 处冰镜水池与中央行道，仅点缀外缘与祭坛旁）
   const scatterSpecs = [
-    // 纯白落瓣：环绕中央镜池、祭茶席、圣剑外沿与老霁剑旁
-    { x: 1.85, z: 1.55, opts: { type: 'petals', count: 24, width: 3.8, depth: 1.5, scale: 0.96, color: 0xf8fcff, y: 0.036, seed: 501 } },
-    { x: -2.45, z: 1.55, opts: { type: 'petals', count: 22, radius: 1.85, scale: 0.94, color: 0xf4fbff, y: 0.036, seed: 502 } },
-    { x: 5.85, z: 0.85, opts: { type: 'petals', count: 20, radius: 2.2, scale: 0.92, color: 0xfffdf5, y: 0.036, seed: 503 } },
-    { x: 13.45, z: 0.92, opts: { type: 'petals', count: 16, radius: 1.75, scale: 0.90, color: 0xf4fbff, y: 0.036, seed: 504 } },
-    // 透亮融冰小冰晶石子：沿步道南北融雪边自然铺陈
-    { x: -6.5, z: -2.18, opts: { type: 'pebbles', count: 24, width: 9.5, depth: 0.65, scale: 0.78, color: 0xbde0fe, seed: 601 } },
-    { x: 5.5, z: 2.28, opts: { type: 'pebbles', count: 26, width: 12.0, depth: 0.58, scale: 0.76, color: 0xc8e7ff, seed: 602 } },
-    // 晨风轻掀的追忆手札纸页：茶席与纪念画碑干燥石边
-    { x: -2.15, z: 1.38, opts: { type: 'papers', count: 5, radius: 0.95, scale: 0.84, color: 0x3b82f6, y: 0.037, seed: 701 } },
-    { x: -3.55, z: -1.78, opts: { type: 'papers', count: 5, radius: 0.88, scale: 0.82, color: 0x60a5fa, y: 0.037, seed: 702 } },
-    // 步道边缘零星柔软融雪积块
-    { x: -12.5, z: 2.12, opts: { type: 'snow', count: 10, width: 5.2, depth: 0.85, scale: 0.62, color: 0xf0f8ff, seed: 801 } },
-    { x: 10.6, z: 2.08, opts: { type: 'snow', count: 10, width: 4.8, depth: 0.85, scale: 0.62, color: 0xf0f8ff, seed: 802 } },
+    // 纯白落瓣：环绕祭坛长凳外缘、圣剑外沿与老霁剑旁
+    { x: -1.90, z: 2.38, opts: { type: 'petals', count: 16, radius: 1.25, scale: 0.90, color: 0xf6fbff, y: 0.036, seed: 502 } },
+    { x: 5.95,  z: 2.28, opts: { type: 'petals', count: 14, radius: 1.45, scale: 0.88, color: 0xf8fcff, y: 0.036, seed: 503 } },
+    { x: 13.45, z: 1.45, opts: { type: 'petals', count: 14, radius: 1.35, scale: 0.88, color: 0xf4fbff, y: 0.036, seed: 504 } },
+    // 透亮融冰小冰晶石子：仅沿最外侧步道边缘散布，绝不散入中路与水池
+    { x: -10.5, z: -2.42, opts: { type: 'pebbles', count: 16, width: 5.5, depth: 0.45, scale: 0.72, color: 0xbde0fe, seed: 601 } },
+    { x: 11.2,  z: 2.45,  opts: { type: 'pebbles', count: 16, width: 6.2, depth: 0.45, scale: 0.72, color: 0xc8e7ff, seed: 602 } },
+    // 晨风轻掀的追忆手札纸页：祭坛长凳干燥雪边与铭碑旁
+    { x: -1.35, z: 2.22, opts: { type: 'papers', count: 4, radius: 0.65, scale: 0.82, color: 0x3b82f6, y: 0.037, seed: 701 } },
+    { x: 7.45,  z: -1.95, opts: { type: 'papers', count: 4, radius: 0.65, scale: 0.80, color: 0x60a5fa, y: 0.037, seed: 702 } },
+    // 步道最外缘零星柔软融雪积块
+    { x: -13.2, z: 2.38, opts: { type: 'snow', count: 8, width: 4.2, depth: 0.65, scale: 0.60, color: 0xf0f8ff, seed: 801 } },
+    { x: 11.4,  z: 2.35, opts: { type: 'snow', count: 8, width: 4.2, depth: 0.65, scale: 0.60, color: 0xf0f8ff, seed: 802 } },
   ];
 
   for (let i = 0; i < scatterSpecs.length; i++) {
@@ -870,7 +902,7 @@ export function enhanceProps(THREE, ctx, built) {
     scatterClusters.push(cluster);
   }
 
-  // 3. 4 处迷你白石祈愿石堆与晨风轻拂的银蓝/雪白祈愿丝带
+  // 3. 3 处外缘白石祈愿石堆与晨风轻拂的银蓝/雪白祈愿丝带（cairnSpecs[0] 已移离圣剑阶前！）
   const cairnStoneGeo = tracker.geo(new THREE.DodecahedronGeometry(0.14, 1));
   const ribbonMatBlue = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x93c5fd,
@@ -888,10 +920,9 @@ export function enhanceProps(THREE, ctx, built) {
   }));
 
   const cairnSpecs = [
-    { x: 3.42, z: 0.48, ry: -0.35, blue: true, phase: 0.4 },
-    { x: -3.28, z: -0.95, ry: 0.42, blue: false, phase: 1.7 },
-    { x: 8.65, z: 0.85, ry: -0.22, blue: true, phase: 3.0 },
-    { x: 13.38, z: -0.28, ry: -0.50, blue: false, phase: 4.3 },
+    { x: -7.95, z: 1.88, ry: 0.42, blue: false, phase: 0.4 },
+    { x: 8.85,  z: 1.72, ry: -0.22, blue: true, phase: 2.1 },
+    { x: 13.38, z: -0.28, ry: -0.50, blue: false, phase: 4.0 },
   ];
 
   for (let i = 0; i < cairnSpecs.length; i++) {
@@ -976,14 +1007,22 @@ export function enhanceProps(THREE, ctx, built) {
     '暖金色的光尘在白花和茶盏之间缓缓浮起。把没合上的手札替主人理平压好后，忽然觉得往后的路，大概真的可以像从前想的那样，走得慢一点、悠闲一点了。',
   ];
 
+  // 走近显形交互地标光环（隐藏半空悬浮菱钻、绝不落于家具下方！）
   function addPropInteractMarker(x, z, color) {
-    const mk = H.createFloorMarker(tracker, { color, radius: 0.60, isPortal: false });
+    const mk = H.createFloorMarker(tracker, { color, radius: 0.58, isPortal: false });
     mk.group.position.set(x, 0, z);
+    const ringMesh = mk.group.children && mk.group.children[0];
+    const gemMesh = mk.group.children && mk.group.children[1];
+    if (gemMesh) gemMesh.visible = false;
+    const ringMat = ringMesh && ringMesh.material && ringMesh.material.uniforms && ringMesh.material.uniforms.uOpacity
+      ? ringMesh.material
+      : null;
+    const baseOp = ringMat ? ringMat.uniforms.uOpacity.value : 0.26;
     group.add(mk.group);
-    interactMarkers.push(mk);
+    interactMarkers.push({ mk, x, z, ringMat, baseOp });
   }
-  addPropInteractMarker(1.85, 1.52, 0xbae6fd);
-  addPropInteractMarker(-3.25, 1.38, 0xfde68a);
+  addPropInteractMarker(1.85, 1.92, 0xbae6fd);   // 中央冰镜水池南岸干雪边
+  addPropInteractMarker(-2.05, 1.28, 0xfde68a);  // 哥特安魂供奉长凳祭坛正前方（零穿家具）
 
   const interactables = [
     {
@@ -991,7 +1030,7 @@ export function enhanceProps(THREE, ctx, built) {
       label: '驻足凝视冰镜水池中初晴的天光',
       prompt: '按 [E] 驻足凝视冰镜水池中初晴的天光',
       x: 1.85,
-      z: 1.52,
+      z: 1.92,
       radius: 1.55,
       onInteract({ notify, playSfx, triggerAtmospherePulse }) {
         fxState.mirrorBurstTimer = fxState.mirrorBurstTotal;
@@ -1008,14 +1047,14 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'requiem_blossom_journal',
       label: '轻触破雪盛放的安魂白花与手札',
       prompt: '按 [E] 轻触破雪盛放的安魂白花 · 翻看雪国手札',
-      x: -3.25,
-      z: 1.38,
+      x: -2.05,
+      z: 1.28,
       radius: 1.55,
       onInteract({ notify, playSfx, triggerAtmospherePulse }) {
         fxState.journalBurstTimer = fxState.journalBurstTotal;
         playSfx('crystal');
         scheduleEvent(0.26, () => playSfx('chime'));
-        triggerAtmospherePulse({ color: 0xfde68a, intensity: 4.0, x: -2.55, y: 1.45, z: 1.85 });
+        triggerAtmospherePulse({ color: 0xfde68a, intensity: 4.0, x: -1.90, y: 1.35, z: 2.06 });
 
         const msg = blossomJournalLines[fxState.journalDialogIdx % blossomJournalLines.length];
         fxState.journalDialogIdx++;
@@ -1069,31 +1108,12 @@ export function enhanceProps(THREE, ctx, built) {
     const fSc = 0.62 + flameLevel * 0.56;
     softBrazierFlame.group.scale.set(fSc, 0.52 + flameLevel * 0.68, fSc);
 
-    // 4. 4 盏雪瓷淡金安魂长明灯柱呼吸微光 + 地面暖金光池
-    const lanternWarm = 0.42 + dusk * 0.55 + night * 0.85;
-    for (let i = 0; i < carvedLanterns.length; i++) {
-      const cl = carvedLanterns[i];
-      const tagBoost = (cl.tag === 'pavilion' ? journalBoost : cl.tag === 'mirror' ? mirrorBoost : 0);
-      cl.post.setForcedOn(tagBoost > 0.10 || night > 0.35);
-      cl.post.update(elapsed, safeEnv);
-
-      const breath = 0.88 + 0.12 * Math.sin(elapsed * 4.0 + cl.phase);
-      cl.poolMat.opacity = Math.min(
-        0.56,
-        (0.14 + lanternWarm * 0.16 + rain * 0.08 + tagBoost * 0.22) * breath
-      );
-    }
-
-    // 5. 雪瓷清茶温热白汽、手札铜书签微动、圣像纪念画碑顶灯条呼吸
+    // 4. 雪瓷清茶温热白汽与手札铜书签微动（已删除重复 4 盏雕花灯柱与画廊灯条！）
     steamClock += safeDt * (1.0 + journalBoost * 1.05);
     teaService.update(steamClock);
     memorialJournal.update(elapsed);
-    dawnPainting.update(elapsed, safeEnv);
-    if (dawnPainting.lampMat && journalBoost > 0.02) {
-      dawnPainting.lampMat.emissiveIntensity += journalBoost * 1.45;
-    }
 
-    // 6. 雪中白花簇、3D 白铃雪滴花与祈愿丝带轻风柔摆
+    // 5. 雪中白花簇、3D 白铃雪滴花与祈愿丝带轻风柔摆
     for (let i = 0; i < foliageItems.length; i++) {
       foliageItems[i].update(elapsed, safeEnv);
     }
@@ -1117,7 +1137,7 @@ export function enhanceProps(THREE, ctx, built) {
       posAttr.needsUpdate = true;
     }
 
-    // 7. 地面落瓣与手札纸页随晨风轻掀（复用 flutterEnv 杜绝逐帧 GC）
+    // 6. 地面落瓣与手札纸页随晨风轻掀（复用 flutterEnv 杜绝逐帧 GC）
     flutterEnv.windStrength = (mirrorBoost > 0.05 || journalBoost > 0.05)
       ? Math.max(wind, 0.52)
       : wind;
@@ -1125,10 +1145,22 @@ export function enhanceProps(THREE, ctx, built) {
       scatterClusters[i].update(elapsed, flutterEnv);
     }
 
-    // 8. 局部暖金破冰光尘与交互提示光环
+    // 7. 局部暖金破冰光尘与走近显形交互提示光环
     altarMotes.update(safeDt, elapsed, safeEnv);
+    const px = typeof safeEnv.playerX === 'number' ? safeEnv.playerX : -4.0;
+    const pz = typeof safeEnv.playerZ === 'number' ? safeEnv.playerZ : 1.05;
     for (let i = 0; i < interactMarkers.length; i++) {
-      interactMarkers[i].update(elapsed);
+      const im = interactMarkers[i];
+      const dist = Math.hypot(px - im.x, pz - im.z);
+      const prox = THREE.MathUtils.clamp((4.0 - dist) / 1.8, 0, 1);
+      const smoothProx = prox * prox * (3 - 2 * prox);
+      im.mk.group.visible = smoothProx > 0.015;
+      if (im.mk.group.visible) {
+        im.mk.update(elapsed);
+        if (im.ringMat) {
+          im.ringMat.uniforms.uOpacity.value = im.baseOp * smoothProx;
+        }
+      }
     }
   }
 
@@ -1147,7 +1179,6 @@ export function enhanceProps(THREE, ctx, built) {
     interactMarkers.length = 0;
     prayerRibbons.length = 0;
     snowbellGroups.length = 0;
-    carvedLanterns.length = 0;
 
     if (group.parent) {
       group.parent.remove(group);

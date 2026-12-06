@@ -22,12 +22,12 @@ const BACK_WALL_Z = -11.0;
 
 // 与 scenes/auditorium.js 完全对齐的 6 扇哥特彩窗坐标规格
 const REAR_GOTHIC_WINDOWS = [
-  { x: -16.8, y: 8.1, w: 2.3, h: 5.4, theme: 'frost',  az: 0.24 },
-  { x: -11.6, y: 8.2, w: 2.4, h: 5.8, theme: 'starry', az: 0.16 },
-  { x: -6.8,  y: 8.3, w: 2.4, h: 5.9, theme: 'cobalt', az: 0.08 },
-  { x:  6.8,  y: 8.3, w: 2.4, h: 5.9, theme: 'cobalt', az: -0.08 },
-  { x:  11.6, y: 8.2, w: 2.4, h: 5.8, theme: 'starry', az: -0.16 },
-  { x:  16.8, y: 8.1, w: 2.3, h: 5.4, theme: 'frost',  az: -0.24 },
+  { x: -16.8, y: 7.38, w: 2.10, h: 3.44, theme: 'frost',  az: 0.24 },
+  { x: -11.6, y: 7.42, w: 2.20, h: 3.54, theme: 'starry', az: 0.16 },
+  { x: -6.9,  y: 7.42, w: 2.20, h: 3.54, theme: 'cobalt', az: 0.08 },
+  { x:  6.9,  y: 7.42, w: 2.20, h: 3.54, theme: 'cobalt', az: -0.08 },
+  { x:  11.6, y: 7.42, w: 2.20, h: 3.54, theme: 'starry', az: -0.16 },
+  { x:  16.8, y: 7.38, w: 2.10, h: 3.44, theme: 'frost',  az: -0.24 },
 ];
 
 function makeSafeCanvas(w, h) {
@@ -273,6 +273,66 @@ function createStarDomeVaultTexture(THREE, tracker) {
 }
 
 /**
+ * 程序化玫瑰彩窗深钴蓝星云柔光背衬贴图（512×512）：
+ * 彻底隔绝后景 auditorium_far.webp 花窗重影，同时衬托前景蓝宝石玫瑰窗深邃通透的圣堂星辉。
+ */
+function createRoseNebulaBackingTexture(THREE, tracker) {
+  const size = 512;
+  const canvas = makeSafeCanvas(size, size);
+  if (!canvas) return null;
+  const ctx = canvas.getContext ? canvas.getContext('2d') : null;
+  if (!ctx) return null;
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const rad = size * 0.5;
+
+  const grad = ctx.createRadialGradient(cx, cy, rad * 0.05, cx, cy, rad);
+  grad.addColorStop(0.0, '#22358e');
+  grad.addColorStop(0.38, '#152268');
+  grad.addColorStop(0.76, '#0c1546');
+  grad.addColorStop(1.0, '#060c2c');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // 柔和深靛蓝×丁香紫星云光晕与细微星尘（严控明度，绝不发白过曝）
+  const puffs = [
+    [cx - 62, cy - 48, 150, 'rgba(96, 185, 250, 0.14)'],
+    [cx + 70, cy + 36, 165, 'rgba(167, 139, 250, 0.14)'],
+    [cx, cy - 10, 120, 'rgba(196, 181, 253, 0.11)'],
+  ];
+  for (let i = 0; i < puffs.length; i++) {
+    const [px, py, pr, col] = puffs[i];
+    const g = ctx.createRadialGradient(px, py, 8, px, py, pr);
+    g.addColorStop(0, col);
+    g.addColorStop(1, 'rgba(6, 12, 44, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  let s = 31991;
+  const rnd = () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  for (let i = 0; i < 90; i++) {
+    const a = rnd() * Math.PI * 2;
+    const d = Math.sqrt(rnd()) * (rad * 0.88);
+    const sx = cx + Math.cos(a) * d;
+    const sy = cy + Math.sin(a) * d;
+    const sr = 0.7 + rnd() * 1.4;
+    const op = 0.20 + rnd() * 0.38;
+    ctx.fillStyle = rnd() > 0.72
+      ? `rgba(253, 230, 138, ${op.toFixed(2)})`
+      : `rgba(186, 230, 253, ${op.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  return finalizeTexture(THREE, tracker, canvas, { repeatX: 1, repeatY: 1, wrapRepeat: false });
+}
+
+/**
  * 构建多层 3D 蓝金星象仪天球环轨组件
  * 含：三层逆向旋转黄道/赤道/子午金环、程序化星图符文透光带、十二星宿菱晶与极星核心
  */
@@ -318,29 +378,29 @@ function buildAstrolabeSphereAssembly(THREE, tracker, {
     metalness: 0.88,
   }));
   const goldGlowMat = registerMat(tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0xfde68a,
+    color: 0xf5cc72,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.34,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.62, true);
+  })), 0.34, true);
   const cyanGlowMat = registerMat(tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0x7dd3fc,
+    color: 0x60a5fa,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.32,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.56, false);
+  })), 0.32, false);
   const iceWhiteMat = registerMat(tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0xf0f9ff,
+    color: 0xdbeafe,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.36,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.84, false);
+  })), 0.36, false);
 
   // 外环主体与双辅细光轨
   const outerMain = new THREE.Mesh(
@@ -379,14 +439,14 @@ function buildAstrolabeSphereAssembly(THREE, tracker, {
   if (withRuneBand && runeBandTex) {
     const bandMat = registerMat(tracker.mat(new THREE.MeshBasicMaterial({
       map: runeBandTex,
-      color: 0xfef3c7,
+      color: 0xf6d88b,
       transparent: true,
-      opacity: 0.54,
+      opacity: 0.36,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
-    })), 0.54, true);
+    })), 0.36, true);
     const bandMesh = new THREE.Mesh(
       tracker.geo(new THREE.CylinderGeometry(outerRadius - 0.68, outerRadius - 0.68, 0.92, 72, 1, true)),
       bandMat
@@ -394,26 +454,35 @@ function buildAstrolabeSphereAssembly(THREE, tracker, {
     outerPivot.add(bandMesh);
   }
 
-  // 十二星宿菱晶节点（冰蓝与香槟金交替，带发光星晕精灵）
+  // 十二星宿菱晶节点（冰蓝与香槟金交替，轻柔克制星晕精灵，杜绝叠加烧白！）
   const starGeo = tracker.geo(new THREE.OctahedronGeometry(0.24, 0));
   const cyanHaloMat = glowTex ? registerMat(tracker.mat(new THREE.SpriteMaterial({
     map: glowTex,
-    color: 0x7dd3fc,
+    color: 0x60a5fa,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.18,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.56, false) : null;
+  })), 0.18, false) : null;
   const goldHaloMat = glowTex ? registerMat(tracker.mat(new THREE.SpriteMaterial({
     map: glowTex,
-    color: 0xfde68a,
+    color: 0xf5c869,
     transparent: true,
-    opacity: 0.54,
+    opacity: 0.17,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
-  })), 0.54, true) : null;
+  })), 0.17, true) : null;
+  const coreHaloMat = glowTex ? tracker.mat(new THREE.SpriteMaterial({
+    map: glowTex,
+    color: 0xf6cf78,
+    transparent: true,
+    opacity: 0.16,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  })) : null;
 
   const starNodes = [];
   for (let i = 0; i < constellationCount; i++) {
@@ -427,8 +496,8 @@ function buildAstrolabeSphereAssembly(THREE, tracker, {
       starGeo,
       isCardinal ? iceWhiteMat : (isGold ? goldGlowMat : cyanGlowMat)
     );
-    const baseSc = isCardinal ? 1.32 : 0.86;
-    crystal.scale.set(0.72 * baseSc, 1.85 * baseSc, 0.72 * baseSc);
+    const baseSc = isCardinal ? 1.04 : 0.78;
+    crystal.scale.set(0.68 * baseSc, 1.35 * baseSc, 0.68 * baseSc);
     crystal.position.set(sx, 0, sz);
     outerPivot.add(crystal);
     starNodes.push({ mesh: crystal, phase: i * 0.73, baseSc });
@@ -437,7 +506,7 @@ function buildAstrolabeSphereAssembly(THREE, tracker, {
     if (hMat) {
       const sp = new THREE.Sprite(hMat);
       sp.position.set(sx, 0, sz);
-      const szHalo = isCardinal ? 2.6 : 1.65;
+      const szHalo = isCardinal ? 1.45 : 0.95;
       sp.scale.set(szHalo, szHalo, 1);
       outerPivot.add(sp);
     }
@@ -491,9 +560,9 @@ function buildAstrolabeSphereAssembly(THREE, tracker, {
       goldGlowMat
     );
     polarCore.add(coreGem, coreRing);
-    if (goldHaloMat) {
-      const coreHalo = new THREE.Sprite(goldHaloMat);
-      coreHalo.scale.set(4.8, 4.8, 1);
+    if (coreHaloMat) {
+      const coreHalo = new THREE.Sprite(coreHaloMat);
+      coreHalo.scale.set(2.1, 2.1, 1);
       polarCore.add(coreHalo);
     }
     root.add(polarCore);
@@ -525,16 +594,16 @@ function buildAstrolabeSphereAssembly(THREE, tracker, {
   sparkGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
   sparkGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
   const sparkMat = registerMat(tracker.mat(new THREE.PointsMaterial({
-    size: 0.56,
+    size: 0.38,
     ...(glowTex ? { map: glowTex } : {}),
     vertexColors: true,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.44,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     sizeAttenuation: true,
     fog: false,
-  })), 0.78, false);
+  })), 0.44, false);
   const sparkPoints = new THREE.Points(sparkGeo, sparkMat);
   outerPivot.add(sparkPoints);
 
@@ -556,23 +625,26 @@ function buildAstrolabeSphereAssembly(THREE, tracker, {
       polarCore.rotation.z = Math.sin(elapsed * 0.42) * 0.14;
     }
 
-    const timeLum = 0.76 + sunF * 0.08 + duskF * 0.22 + nightF * 0.38;
+    const timeLum = 0.78 + sunF * 0.06 + duskF * 0.14 + nightF * 0.24;
     const pulse = 0.92 + 0.08 * Math.sin(elapsed * 1.45);
-    const lum = Math.min(1.42, timeLum * pulse + flash * 0.55);
+    const lum = Math.min(1.18, timeLum * pulse + flash * 0.28);
 
-    goldSolidMat.emissiveIntensity = 0.44 * lum + duskF * 0.18 + nightF * 0.24;
+    goldSolidMat.emissiveIntensity = 0.36 * lum + duskF * 0.12 + nightF * 0.16;
+    if (coreHaloMat) {
+      coreHaloMat.opacity = Math.min(0.18, 0.14 * lum * (1.0 + duskF * 0.10));
+    }
 
     for (let i = 0; i < animatedMats.length; i++) {
       const entry = animatedMats[i];
-      const boost = entry.isGold ? (1.0 + duskF * 0.16) : (1.0 + nightF * 0.18);
-      entry.mat.opacity = Math.min(0.95, entry.baseOp * lum * boost);
+      const boost = entry.isGold ? (1.0 + duskF * 0.12) : (1.0 + nightF * 0.14);
+      entry.mat.opacity = Math.min(0.62, entry.baseOp * lum * boost);
     }
 
     for (let i = 0; i < starNodes.length; i++) {
       const s = starNodes[i];
       const tw = 0.88 + 0.16 * Math.sin(elapsed * 2.1 + s.phase);
       s.mesh.rotation.y = elapsed * 0.85 + s.phase;
-      s.mesh.scale.set(0.72 * s.baseSc * tw, 1.85 * s.baseSc * tw, 0.72 * s.baseSc * tw);
+      s.mesh.scale.set(0.68 * s.baseSc * tw, 1.35 * s.baseSc * tw, 0.68 * s.baseSc * tw);
     }
   }
 
@@ -605,65 +677,81 @@ function openAuditorySanctuaryVista(THREE, tracker, built, group) {
     if (!obj || !obj.isMesh || !obj.geometry) return;
     const gType = obj.geometry.type;
     const p = obj.geometry.parameters || {};
+    const nm = obj.name || '';
     obj.getWorldPosition(tmpWorld);
 
     if (
-      gType === 'BoxGeometry' &&
-      Math.abs((p.width || 0) - 49) < 0.5 &&
-      Math.abs((p.height || 0) - 15.6) < 0.5 &&
-      Math.abs(tmpWorld.z - BACK_WALL_Z) < 0.4
+      nm === 'auditorium_back_wall' ||
+      (
+        gType === 'BoxGeometry' &&
+        Math.abs((p.width || 0) - 49) < 0.5 &&
+        Math.abs((p.height || 0) - 15.6) < 0.5 &&
+        Math.abs(tmpWorld.z - BACK_WALL_Z) < 0.4
+      )
     ) {
       backWall = obj;
       return;
     }
 
     if (
-      gType === 'BoxGeometry' &&
-      Math.abs((p.width || 0) - 10.6) < 0.5 &&
-      Math.abs((p.height || 0) - 13.8) < 0.5 &&
-      Math.abs(tmpWorld.z - (-10.55)) < 0.4
+      nm === 'auditorium_apse_back' ||
+      (
+        gType === 'BoxGeometry' &&
+        Math.abs((p.width || 0) - 10.6) < 0.5 &&
+        Math.abs((p.height || 0) - 13.8) < 0.5 &&
+        Math.abs(tmpWorld.z - (-10.55)) < 0.4
+      )
     ) {
       apseBack = obj;
       return;
     }
 
     if (
-      gType === 'CylinderGeometry' &&
-      Math.abs((p.radiusTop || 0) - 12.2) < 0.5 &&
-      Math.abs((p.height || 0) - 48.0) < 1.0 &&
-      Math.abs(tmpWorld.y - 10.6) < 0.6
+      nm === 'auditorium_roof_curve' ||
+      (
+        gType === 'CylinderGeometry' &&
+        Math.abs((p.radiusTop || 0) - 12.2) < 0.5 &&
+        Math.abs((p.height || 0) - 48.0) < 1.0 &&
+        Math.abs(tmpWorld.y - 10.6) < 0.6
+      )
     ) {
       roofCurve = obj;
       return;
     }
 
     if (
-      gType === 'PlaneGeometry' &&
-      Math.abs((p.width || 0) - 50) < 0.5 &&
-      Math.abs((p.height || 0) - 25) < 0.5 &&
-      Math.abs(tmpWorld.y - 14.8) < 0.6
+      nm === 'auditorium_top_cap' ||
+      (
+        gType === 'PlaneGeometry' &&
+        Math.abs((p.width || 0) - 50) < 0.5 &&
+        Math.abs((p.height || 0) - 25) < 0.5 &&
+        Math.abs(tmpWorld.y - 14.8) < 0.6
+      )
     ) {
       topCap = obj;
       return;
     }
 
     if (
-      gType === 'PlaneGeometry' &&
+      (gType === 'PlaneGeometry' || gType === 'ShapeGeometry') &&
       obj.material &&
       obj.material.isMeshStandardMaterial &&
       obj.material.emissiveMap &&
       tmpWorld.y > 5.0 &&
-      Math.abs(tmpWorld.z - (-10.35)) < 0.3
+      Math.abs(tmpWorld.z - (-10.35)) < 0.4
     ) {
       rearWindowPanes.push(obj);
       return;
     }
 
     if (
-      gType === 'CircleGeometry' &&
-      Math.abs((p.radius || 0) - 2.8) < 0.3 &&
-      Math.abs(tmpWorld.y - 10.2) < 0.5 &&
-      Math.abs(tmpWorld.z - (-10.18)) < 0.3
+      nm === 'auditorium_rose_disc' ||
+      (
+        gType === 'CircleGeometry' &&
+        Math.abs((p.radius || 0) - 2.65) < 0.45 &&
+        Math.abs(tmpWorld.y - 10.35) < 0.65 &&
+        Math.abs(tmpWorld.z - (-10.18)) < 0.35
+      )
     ) {
       roseDisc = obj;
     }
@@ -676,7 +764,7 @@ function openAuditorySanctuaryVista(THREE, tracker, built, group) {
     restorers.push(() => { mesh.visible = prevVisible; });
   }
 
-  function makePaneTranslucent(mesh, targetOpacity) {
+  function makePaneTranslucent(mesh, targetOpacity, maxOpacity = 0.86) {
     if (!mesh || !mesh.material) return;
     const mat = mesh.material;
     const prev = {
@@ -688,7 +776,7 @@ function openAuditorySanctuaryVista(THREE, tracker, built, group) {
     mat.opacity = targetOpacity;
     mat.depthWrite = false;
     mat.needsUpdate = true;
-    translucentPanes.push({ mat, baseOpacity: targetOpacity });
+    translucentPanes.push({ mat, baseOpacity: targetOpacity, maxOpacity });
     restorers.push(() => {
       mat.transparent = prev.transparent;
       mat.opacity = prev.opacity;
@@ -697,82 +785,135 @@ function openAuditorySanctuaryVista(THREE, tracker, built, group) {
     });
   }
 
-  // 可逆隐藏平封穹顶顶盖，改由下方升穹式蓝金星图穹顶无缝承接
+  // 可逆隐藏平封穹顶顶盖，改由下方高挑升穹式蓝金星图穹顶无缝承接
   hideReversibly(roofCurve);
   hideReversibly(topCap);
 
-  // 可逆开孔改造后墙：保留下层实心护壁与《七座山》圣龛背壁，镂空 6 扇高窗与中央玫瑰彩窗上方星穹圣龛拱洞
+  // 可逆改造实心后墙为「高雅雪瓷哥特尖拱通透石廊」：
+  //   - 仅保留下方雪瓷护墙基座（y <= 4.35）与优雅细石柱间拱肩，上部大规模哥特尖拱镂空！
+  //   - 中央圣龛（x ∈ [-4.95, +4.95]）于《七座山》壁画顶沿 y = 6.38 以上 100% 彻底敞开，
+  //     完整释放后方绝美 auditorium_far.webp 的八芒星大玫瑰窗与黄金星穹拱顶纵深！
   if (backWall) {
     hideReversibly(backWall);
 
     const wallMinX = -24.5;
     const wallW = 49.0;
     const wallMinY = -0.2;
-    const wallTopY = 10.75; // 与 z=-10.45 哥特檐口横梁精准对齐，檐口上方豁然敞开至蓝金星穹大穹顶！
+    const wallTopY = 10.90;
     const wallShape = new THREE.Shape();
     wallShape.moveTo(wallMinX, wallMinY);
     wallShape.lineTo(wallMinX + wallW, wallMinY);
     wallShape.lineTo(wallMinX + wallW, wallTopY);
-    // 中央圣龛高处（x ∈ [-4.8, +4.8]）下切至壁画顶沿 y = 7.52，完整解放巨型玫瑰彩窗与后方星象仪大穹顶
-    wallShape.lineTo(4.82, wallTopY);
-    wallShape.lineTo(4.82, 7.52);
-    wallShape.lineTo(-4.82, 7.52);
-    wallShape.lineTo(-4.82, wallTopY);
+    // 中央大圣龛高处（x ∈ [-5.0, +5.0]）全部通透下切至 y = 4.35，彻底释放玫瑰窗与星穹纵深
+    wallShape.lineTo(5.05, wallTopY);
+    wallShape.lineTo(5.05, 4.35);
+    wallShape.lineTo(-5.05, 4.35);
+    wallShape.lineTo(-5.05, wallTopY);
     wallShape.lineTo(wallMinX, wallTopY);
     wallShape.closePath();
 
-    // 6 扇哥特彩窗精准镂空窗洞 + 厚实深石窗框内壁
+    // 左右两翼上层 6 跨哥特彩窗开洞严格收紧贴合窗洞外径（比石窗外框小 >=0.25m、完全藏于窗框背后，彻底消灭“白色大耳朵”与粉紫缝！）
+    const galleryArchBays = [
+      { x: -16.8, w: 2.16, botY: 5.66, springY: 8.50, apexY: 9.84 },
+      { x: -11.6, w: 2.26, botY: 5.65, springY: 8.56, apexY: 9.96 },
+      { x: -6.9,  w: 2.26, botY: 5.65, springY: 8.56, apexY: 9.96 },
+      { x:  6.9,  w: 2.26, botY: 5.65, springY: 8.56, apexY: 9.96 },
+      { x:  11.6, w: 2.26, botY: 5.65, springY: 8.56, apexY: 9.96 },
+      { x:  16.8, w: 2.16, botY: 5.66, springY: 8.50, apexY: 9.84 },
+    ];
+
     const revealStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xd0ddef,
-      roughness: 0.6,
-      metalness: 0.08,
+      color: 0xeaf2fc,
+      roughness: 0.44,
+      metalness: 0.06,
     }));
     const revealGoldMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xe2bc62,
-      roughness: 0.28,
-      metalness: 0.86,
+      color: 0xe6c36b,
+      roughness: 0.26,
+      metalness: 0.88,
+    }));
+    const wainscotRoyalMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x1641a6,
+      roughness: 0.50,
+      metalness: 0.20,
     }));
 
-    for (let i = 0; i < REAR_GOTHIC_WINDOWS.length; i++) {
-      const ws = REAR_GOTHIC_WINDOWS[i];
-      const x0 = ws.x - ws.w * 0.5 + 0.05;
-      const x1 = ws.x + ws.w * 0.5 - 0.05;
-      const y0 = ws.y - ws.h * 0.5 + 0.05;
-      const y1 = Math.min(wallTopY - 0.08, ws.y + ws.h * 0.5 - 0.05);
-
+    for (let i = 0; i < galleryArchBays.length; i++) {
+      const bay = galleryArchBays[i];
+      const hw = bay.w * 0.5;
       const hole = new THREE.Path();
-      hole.moveTo(x0, y0);
-      hole.lineTo(x0, y1);
-      hole.lineTo(x1, y1);
-      hole.lineTo(x1, y0);
+      hole.moveTo(bay.x - hw, bay.botY);
+      hole.lineTo(bay.x - hw, bay.springY);
+      hole.quadraticCurveTo(bay.x - hw, bay.springY + (bay.apexY - bay.springY) * 0.65, bay.x, bay.apexY);
+      hole.quadraticCurveTo(bay.x + hw, bay.springY + (bay.apexY - bay.springY) * 0.65, bay.x + hw, bay.springY);
+      hole.lineTo(bay.x + hw, bay.botY);
       hole.closePath();
       wallShape.holes.push(hole);
 
-      const ow = x1 - x0;
-      const oh = y1 - y0;
-      const revDepth = 0.72;
-      const revZ = BACK_WALL_Z + 0.1;
-      const sideGeo = tracker.geo(new THREE.BoxGeometry(0.12, oh + 0.12, revDepth));
-      const topGeo = tracker.geo(new THREE.BoxGeometry(ow + 0.24, 0.12, revDepth));
+      // （已删除原鼓出窗框外侧的 archRib 白管，由基底 createGothicWindow 实体石窗框完整包边！）
 
-      const rL = new THREE.Mesh(sideGeo, revealStoneMat);
-      rL.position.set(x0 - 0.05, (y0 + y1) * 0.5, revZ);
-      const rR = new THREE.Mesh(sideGeo, revealStoneMat);
-      rR.position.set(x1 + 0.05, (y0 + y1) * 0.5, revZ);
-      const rT = new THREE.Mesh(topGeo, revealStoneMat);
-      rT.position.set(ws.x, y1 + 0.05, revZ);
-      const rB = new THREE.Mesh(topGeo, revealStoneMat);
-      rB.position.set(ws.x, y0 - 0.05, revZ);
-      const rGold = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(ow + 0.16, 0.04, 0.1)),
+      // 观礼席后方 y=0..4.95 素面墙面增补雪瓷哥特盲拱壁柱与精雕尖拱券饰（彻底告别光秃素墙！）
+      const blindHw = Math.min(1.42, hw * 0.84);
+      const blindBotY = 1.62;
+      const blindSpringY = 3.72;
+      const blindApexY = 4.68;
+      const blindPts = [
+        new THREE.Vector3(bay.x - blindHw, blindBotY, -10.46),
+        new THREE.Vector3(bay.x - blindHw, blindSpringY, -10.46),
+        new THREE.Vector3(bay.x - blindHw * 0.58, blindSpringY + (blindApexY - blindSpringY) * 0.68, -10.46),
+        new THREE.Vector3(bay.x, blindApexY, -10.46),
+        new THREE.Vector3(bay.x + blindHw * 0.58, blindSpringY + (blindApexY - blindSpringY) * 0.68, -10.46),
+        new THREE.Vector3(bay.x + blindHw, blindSpringY, -10.46),
+        new THREE.Vector3(bay.x + blindHw, blindBotY, -10.46),
+      ];
+      const blindRib = new THREE.Mesh(
+        tracker.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(blindPts), 22, 0.085, 8, false)),
+        revealStoneMat
+      );
+      const blindGoldInner = new THREE.Mesh(
+        tracker.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(blindPts.map((pt) => new THREE.Vector3(
+          bay.x + (pt.x - bay.x) * 0.90,
+          blindBotY + (pt.y - blindBotY) * 0.94,
+          -10.44
+        ))), 18, 0.024, 6, false)),
         revealGoldMat
       );
-      rGold.position.set(ws.x, y0 + oh * 0.56, BACK_WALL_Z - 0.16);
-      group.add(rL, rR, rT, rB, rGold);
+      const blindBoss = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.11, 0)), revealGoldMat);
+      blindBoss.scale.set(0.95, 1.35, 0.45);
+      blindBoss.position.set(bay.x, 4.18, -10.43);
+      group.add(blindRib, blindGoldInner, blindBoss);
+
+      // 盲拱两侧雪瓷壁柱小半柱与鎏金柱头
+      const pilasterGeo = tracker.geo(new THREE.CylinderGeometry(0.095, 0.11, 2.25, 10));
+      const pilCapGeo = tracker.geo(new THREE.BoxGeometry(0.28, 0.12, 0.24));
+      [-blindHw, blindHw].forEach((ox) => {
+        const pil = new THREE.Mesh(pilasterGeo, revealStoneMat);
+        pil.position.set(bay.x + ox, 2.74, -10.45);
+        const cap = new THREE.Mesh(pilCapGeo, revealGoldMat);
+        cap.position.set(bay.x + ox, 3.84, -10.44);
+        group.add(pil, cap);
+      });
     }
 
-    const perfGeo = tracker.geo(new THREE.ShapeGeometry(wallShape, 12));
-    // 归一化 UV 以无缝复用 backWall 原石墙贴图
+    // 观礼席后方左右两翼连续皇家蓝金护墙腰线 + 包厢底沿雪瓷压顶线条（y = 0..4.95，严密承接包厢底板）
+    const wingBandGeo = tracker.geo(new THREE.BoxGeometry(16.6, 0.34, 0.14));
+    const wingGoldLineGeo = tracker.geo(new THREE.BoxGeometry(16.7, 0.055, 0.18));
+    const wingSoffitTrimGeo = tracker.geo(new THREE.BoxGeometry(16.7, 0.14, 0.22));
+    [-13.45, 13.45].forEach((wx) => {
+      const royalBelt = new THREE.Mesh(wingBandGeo, wainscotRoyalMat);
+      royalBelt.position.set(wx, 3.36, -10.48);
+      const goldUp = new THREE.Mesh(wingGoldLineGeo, revealGoldMat);
+      goldUp.position.set(wx, 3.55, -10.46);
+      const goldDn = new THREE.Mesh(wingGoldLineGeo, revealGoldMat);
+      goldDn.position.set(wx, 3.17, -10.46);
+      const soffitMould = new THREE.Mesh(wingSoffitTrimGeo, revealStoneMat);
+      soffitMould.position.set(wx, 4.88, -10.44);
+      const soffitGold = new THREE.Mesh(wingGoldLineGeo, revealGoldMat);
+      soffitGold.position.set(wx, 4.78, -10.42);
+      group.add(royalBelt, goldUp, goldDn, soffitMould, soffitGold);
+    });
+
+    const perfGeo = tracker.geo(new THREE.ShapeGeometry(wallShape, 18));
     const pos = perfGeo.attributes.position;
     const uv = perfGeo.attributes.uv;
     for (let i = 0; i < pos.count; i++) {
@@ -780,31 +921,50 @@ function openAuditorySanctuaryVista(THREE, tracker, built, group) {
     }
     uv.needsUpdate = true;
 
-    // 直接复用 backWall 原材质（不纳入 tracker.mat，避免 dispose 误毁基底材质）
     const perfWall = new THREE.Mesh(perfGeo, backWall.material);
     perfWall.position.set(0, 0, -10.58);
     perfWall.receiveShadow = true;
     group.add(perfWall);
   }
 
-  // 圣龛背板仅保留《七座山》壁画后方实心石座（y <= 7.55），其上彻底敞开呈现玫瑰窗与巨型星象仪深景
+  // 圣龛背板严格贴合《七座山》壁画后背（y ∈ [1.32 .. 6.38]），壁画上方 100% 彻底敞开呈现玫瑰窗与星穹拱顶纵深！
   if (apseBack) {
     hideReversibly(apseBack);
     const apseLower = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(10.5, 7.6, 0.66)),
+      tracker.geo(new THREE.BoxGeometry(10.2, 5.06, 0.44)),
       apseBack.material
     );
-    apseLower.position.set(0, 3.8, -10.56);
+    apseLower.position.set(0, 3.85, -10.35);
     group.add(apseLower);
   }
 
-  // 6 扇彩窗与中央巨型玫瑰彩窗升级为通透琉璃透景（保留全部绚烂彩璃光晕同时清晰透视星穹深景）
+  // 蓝紫大教堂高窗保持饱满宝石琉璃饱和度（0.84），中央玫瑰彩窗提至 0.94 并配深靛紫星云背衬，彻底隔离重影且零冲淡！
   for (let i = 0; i < rearWindowPanes.length; i++) {
-    makePaneTranslucent(rearWindowPanes[i], 0.44);
+    makePaneTranslucent(rearWindowPanes[i], 0.84, 0.92);
   }
   if (roseDisc) {
-    makePaneTranslucent(roseDisc, 0.48);
+    makePaneTranslucent(roseDisc, 0.94, 0.97);
   }
+
+  // 中央玫瑰彩窗背面薄层深靛蓝星云柔光背衬（严密藏于玫瑰石框 R=2.70 内，0 溢出，彻底杜绝双玫瑰窗重影套娃！）
+  const roseNebulaTex = createRoseNebulaBackingTexture(THREE, tracker);
+  const roseBackingMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: roseNebulaTex ? 0xd8e6ff : 0x10205c,
+    ...(roseNebulaTex ? { map: roseNebulaTex, emissiveMap: roseNebulaTex } : {}),
+    emissive: new THREE.Color(0x1f3694),
+    emissiveIntensity: 0.24,
+    roughness: 0.86,
+    metalness: 0.04,
+    side: THREE.FrontSide,
+    depthWrite: true,
+  }));
+  const roseBackingDisc = new THREE.Mesh(
+    tracker.geo(new THREE.CircleGeometry(2.70, 56)),
+    roseBackingMat
+  );
+  roseBackingDisc.name = 'auditorium_rose_nebula_backing';
+  roseBackingDisc.position.set(0, 10.45, -10.36);
+  group.add(roseBackingDisc);
 
   return { restorers, translucentPanes };
 }
@@ -821,61 +981,62 @@ export function enhanceFar(THREE, ctx, built) {
   const tracker = H.createTracker();
   const group = new THREE.Group();
   group.name = 'auditorium_far_layer';
-  const camMeta = (sceneMeta && sceneMeta.camera) || { minX: -14, maxX: 14 };
+  const camMeta = (sceneMeta && sceneMeta.camera) || { minX: -13.5, maxX: 13.5 };
 
-  // 1. 可逆开孔改造后墙与平顶，解放皇家星穹大穹顶深邃纵深
+  // 1. 可逆改造后墙为高雅哥特尖拱通透石廊，解放皇家星穹大穹顶深邃纵深
   const { restorers, translucentPanes } = openAuditorySanctuaryVista(THREE, tracker, built, group);
 
-  // 2. 挂载皇家星穹大礼堂弧形全景画幅（auditorium_far.webp + 合法星穹预设 fallbackType: 'night'）
-  //    几何校核：width=72, curveRadius=56 => 弧端前凸 11.18m；中心 z=-24.5 => 弧端 z=-13.32 < -11.0，零穿墙！
+  // 2. 挂载皇家星穹大礼堂弧形全景画幅（auditorium_far.webp）
+  //    黄金投影校核：width=60, height=22, y=9.8 (底 y=-1.2, 顶 y=20.8), z=-24.5, curveRadius=50
+  //    => 弧端 z = -15.3 < -11.0 零穿墙；八芒星玫瑰窗中心精准落于 y≈10.6，黄金星穹穹顶落于 y=14.6..20.8 完整可见！
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/auditorium_far.webp',
     fallbackType: 'night',
-    width: 72,
-    height: 30,
-    curveRadius: 56,
+    width: 60,
+    height: 22.0,
+    curveRadius: 50,
     fog: false,
     edgeFade: false,
     opacity: 0.99,
-    tint: 0xf2f7ff,
-    emissiveIntensity: 0.56,
+    tint: 0xecf3ff,
+    emissiveIntensity: 0.48,
     parallax: 0.14,
     segsX: 44,
     segsY: 6,
     depthWrite: true,
   });
-  backdrop.position.set(0, 12.6, -24.5);
+  backdrop.position.set(0, 9.8, -24.5);
   if (backdrop.mesh) {
     backdrop.mesh.renderOrder = -10;
   }
   group.add(backdrop);
 
-  // 3. 升穹式皇家蓝金星图穹顶天幕（覆盖中殿至后殿正上方，四机位仰拍无缝闭合，绝不遮挡后殿弧幕）
+  // 3. 高挑升穹式皇家蓝金星图穹顶天幕（覆盖前中殿顶部 z∈[-11.2, +11.6]，后缘高扬至 y=20.2 敞开衔接 auditorium_far.webp 星穹大穹顶，绝不遮挡！）
   const vaultTex = createStarDomeVaultTexture(THREE, tracker);
   const starVaultMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xdbeafe,
     ...(vaultTex ? { map: vaultTex, emissiveMap: vaultTex } : { color: 0x102354 }),
     emissive: new THREE.Color(0x60a5fa),
-    emissiveIntensity: 0.42,
-    roughness: 0.72,
+    emissiveIntensity: 0.44,
+    roughness: 0.70,
     metalness: 0.18,
     side: THREE.DoubleSide,
   }));
 
-  // 构造平滑升穹曲面（z 从 +11.6 的 y=12.4 拱升至 z=-23.5 的 y=23.6，并在 X 两侧优雅下垂贴合侧墙 y=14.8）
   const vaultSegX = 28;
-  const vaultSegZ = 16;
-  const vaultGeo = tracker.geo(new THREE.PlaneGeometry(46.8, 35.4, vaultSegX, vaultSegZ));
+  const vaultSegZ = 14;
+  const vaultLenZ = 22.8;
+  const vaultGeo = tracker.geo(new THREE.PlaneGeometry(46.8, vaultLenZ, vaultSegX, vaultSegZ));
   vaultGeo.rotateX(Math.PI * 0.5);
   const vPos = vaultGeo.attributes.position;
   for (let i = 0; i < vPos.count; i++) {
     const vx = vPos.getX(i); // -23.4 .. +23.4
-    const vz = vPos.getZ(i); // -17.7 .. +17.7
-    const worldZ = vz - 6.0; // -23.7 .. +11.7
-    const zNorm = THREE.MathUtils.clamp((11.7 - worldZ) / 35.4, 0.0, 1.0); // 0 在最前, 1 在最深处（钳位防 Float32 负微偏导致 Math.pow NaN）
+    const vz = vPos.getZ(i); // -11.4 .. +11.4
+    const worldZ = vz + 0.2; // -11.2 .. +11.6（在后墙处优雅上扬敞开，绝不挡后方黄金星穹大穹顶！）
+    const zNorm = THREE.MathUtils.clamp((11.6 - worldZ) / vaultLenZ, 0.0, 1.0);
     const xNorm = THREE.MathUtils.clamp(Math.abs(vx) / 23.4, 0.0, 1.0);
-    const spineY = 12.6 + Math.pow(zNorm, 0.82) * 11.4 + Math.sin(zNorm * Math.PI) * 1.45;
-    const archDrop = (1.0 - Math.cos(xNorm * Math.PI * 0.5)) * (3.2 + zNorm * 2.4);
+    const spineY = 14.2 + Math.pow(zNorm, 0.88) * 6.0 + Math.sin(zNorm * Math.PI) * 1.1;
+    const archDrop = (1.0 - Math.cos(xNorm * Math.PI * 0.5)) * (2.6 + zNorm * 1.6);
     vPos.setXYZ(i, vx, spineY - archDrop, worldZ);
   }
   vPos.needsUpdate = true;
@@ -886,10 +1047,10 @@ export function enhanceFar(THREE, ctx, built) {
   starVaultMesh.renderOrder = -8;
   group.add(starVaultMesh);
 
-  // 左右侧墙高处封边（衔接原侧墙顶 y=15.4 至星穹拱顶，杜绝侧移露空）
+  // 左右侧墙高处皇家星蓝封边（衔接原侧墙顶 y=15.4 至升穹拱顶，杜绝侧移露空）
   const spandrelMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x112046,
-    roughness: 0.82,
+    color: 0x162d66,
+    roughness: 0.78,
     metalness: 0.12,
     side: THREE.DoubleSide,
   }));
@@ -901,18 +1062,18 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(sp);
   });
 
-  // 4. 双组宏伟 3D 蓝金星象仪天球环轨（后殿深景主星象仪 + 中殿穹顶星冠天球仪）
+  // 4. 双组宏伟 3D 蓝金星象仪天球环轨（后殿高穹星象仪 + 中殿穹顶星冠天球仪，避开中央玫瑰窗视线！）
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   const runeBandTex = createZodiacRuneBandTexture(THREE, tracker);
 
-  // 4.1 后殿深景巨型蓝金星象仪（透过中央玫瑰彩窗与高耸圣龛拱洞可见，hero 与 far 双视角绝美！）
+  // 4.1 后殿高穹巨型蓝金星象仪（严格置于凯旋石拱后方深度 z=-18.0、y=15.8，最前缘 z=-11.8 < -10.58，绝不切穿石拱冠！）
   const apseAstrolabe = buildAstrolabeSphereAssembly(THREE, tracker, {
-    outerRadius: 7.8,
-    midRadius: 6.1,
-    innerRadius: 4.4,
-    outerTube: 0.092,
-    midTube: 0.072,
-    innerTube: 0.058,
+    outerRadius: 6.2,
+    midRadius: 4.9,
+    innerRadius: 3.4,
+    outerTube: 0.078,
+    midTube: 0.060,
+    innerTube: 0.048,
     constellationCount: 12,
     sparkCount: isSoftware ? 28 : 54,
     withRuneBand: true,
@@ -923,18 +1084,18 @@ export function enhanceFar(THREE, ctx, built) {
     innerSpeed: 0.135,
     withPolarCore: true,
   });
-  apseAstrolabe.group.position.set(0, 13.0, -15.8);
-  apseAstrolabe.group.rotation.x = 0.28; // 优雅前倾朝向礼堂观众席，hero 与 far 均可领略黄道金环层次
+  apseAstrolabe.group.position.set(0, 15.8, -18.0);
+  apseAstrolabe.group.rotation.x = 0.16;
   group.add(apseAstrolabe.group);
 
-  // 4.2 中殿天顶星冠天球仪（高悬于礼堂中轴白石肋拱之上、吊灯之上，far 机位核心奇观）
+  // 4.2 中殿天顶星冠天球仪（高抬至穹顶高处 y=16.8、z=-5.2，彻底让出凯旋拱顶净空，零金环/白菱晶/符文带切穿拱冠！）
   const naveAstrolabe = buildAstrolabeSphereAssembly(THREE, tracker, {
-    outerRadius: 5.2,
-    midRadius: 3.9,
-    innerRadius: 2.65,
-    outerTube: 0.068,
-    midTube: 0.052,
-    innerTube: 0.042,
+    outerRadius: 4.2,
+    midRadius: 3.2,
+    innerRadius: 2.2,
+    outerTube: 0.058,
+    midTube: 0.046,
+    innerTube: 0.036,
     constellationCount: 8,
     sparkCount: isSoftware ? 18 : 34,
     withRuneBand: true,
@@ -945,24 +1106,24 @@ export function enhanceFar(THREE, ctx, built) {
     innerSpeed: -0.122,
     withPolarCore: true,
   });
-  naveAstrolabe.group.position.set(0, 12.95, -3.6);
-  naveAstrolabe.group.rotation.x = 0.14;
+  naveAstrolabe.group.position.set(0, 16.8, -5.2);
+  naveAstrolabe.group.rotation.x = 0.08;
   group.add(naveAstrolabe.group);
 
-  // 贯通穹顶极星与圣龛的纤细星穹圣光轴丝
+  // 贯通穹顶极星与圣龛的纤细星穹圣光轴丝（严格置于石拱后方，克制柔辉，绝不过曝）
   const zenithAxisMat = tracker.mat(new THREE.MeshBasicMaterial({
-    color: 0x93c5fd,
+    color: 0x60a5fa,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.07,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
   }));
   const zenithAxis = new THREE.Mesh(
-    tracker.geo(new THREE.CylinderGeometry(0.06, 0.34, 12.5, 12, 1, true)),
+    tracker.geo(new THREE.CylinderGeometry(0.05, 0.28, 12.5, 12, 1, true)),
     zenithAxisMat
   );
-  zenithAxis.position.set(0, 16.4, -15.8);
+  zenithAxis.position.set(0, 17.8, -18.2);
   group.add(zenithAxis);
 
   // 5. 深景星穹微光星海点阵（z = -11.5 ~ -22.5，烘托深邃宇宙星河纵深）
@@ -1002,26 +1163,26 @@ export function enhanceFar(THREE, ctx, built) {
   const starSeaPoints = new THREE.Points(starSeaGeo, starSeaMat);
   group.add(starSeaPoints);
 
-  // 6. R7 礼堂高窗与巨型玫瑰窗倾泻的蓝金星穹圣光微尘（H.createSunbeamDustMotes）
+  // 6. R7 礼堂高窗与巨型玫瑰窗倾泻的蓝紫罗兰×香槟金星穹圣光微尘（H.createSunbeamDustMotes）
   const moteDensity = isSoftware ? 0.58 : 1.0;
   const sunbeamMotes = [];
 
   for (let i = 0; i < REAR_GOTHIC_WINDOWS.length; i++) {
     const ws = REAR_GOTHIC_WINDOWS[i];
     const colors = ws.theme === 'starry'
-      ? [0xfde68a, 0xfff8e1, 0x93c5fd, 0xc7d2fe]
+      ? [0xc4b5fd, 0xfde68a, 0x93c5fd, 0xd8b4fe]
       : ws.theme === 'frost'
-        ? [0xe0f2fe, 0x7dd3fc, 0xbae6fd, 0xfef3c7]
-        : [0x93c5fd, 0xbae6fd, 0xfde68a, 0xffffff];
+        ? [0x7dd3fc, 0xc4b5fd, 0xbae6fd, 0xfef3c7]
+        : [0xa78bfa, 0x93c5fd, 0xfde68a, 0xbae6fd];
 
     const bm = H.createSunbeamDustMotes(tracker, {
-      count: Math.round(36 * moteDensity),
-      width: ws.w * 1.18,
+      count: Math.round(34 * moteDensity),
+      width: ws.w * 1.15,
       height: 6.4,
       depth: 3.4,
       colors,
-      size: 21,
-      opacity: 0.62,
+      size: 16,
+      opacity: 0.44,
       speed: 0.24,
       seed: 401 + i * 31,
     });
@@ -1031,15 +1192,15 @@ export function enhanceFar(THREE, ctx, built) {
     sunbeamMotes.push(bm);
   }
 
-  // 中央巨型玫瑰彩窗斜泻向主讲台与穹顶的星穹圣光光尘柱
+  // 中央巨型蓝紫玫瑰彩窗斜泻向主讲台与穹顶的星穹圣光光尘柱（细腻蓝紫×冰青×香槟金丁达尔微尘，零白雾过曝！）
   const roseMotes = H.createSunbeamDustMotes(tracker, {
-    count: Math.round(86 * moteDensity),
-    width: 6.2,
-    height: 8.6,
-    depth: 5.8,
-    colors: [0xfde68a, 0xfff7dc, 0x7dd3fc, 0xbae6fd, 0xe0f2fe],
-    size: 25,
-    opacity: 0.68,
+    count: Math.round(78 * moteDensity),
+    width: 6.0,
+    height: 8.4,
+    depth: 5.6,
+    colors: [0xc4b5fd, 0x7dd3fc, 0xf6cf78, 0xa78bfa, 0xbae6fd],
+    size: 18,
+    opacity: 0.44,
     speed: 0.22,
     seed: 701,
   });
@@ -1048,22 +1209,22 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(roseMotes);
   sunbeamMotes.push(roseMotes);
 
-  // 圣龛深处高空蓝金极光柔晕精灵
+  // 圣龛深处高空蓝金极光柔晕精灵（严格控制 opacity <= 0.10，呈现清透冰蓝色阶！）
   let apseAura = null;
   let apseAuraMat = null;
   if (glowTex) {
     apseAuraMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
-      color: 0x93c5fd,
+      color: 0x7ab8ff,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.08,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
     }));
     apseAura = new THREE.Sprite(apseAuraMat);
     apseAura.position.set(0, 12.4, -18.5);
-    apseAura.scale.set(28, 18, 1);
+    apseAura.scale.set(20, 12, 1);
     apseAura.renderOrder = -3;
     group.add(apseAura);
   }
@@ -1095,7 +1256,7 @@ export function enhanceFar(THREE, ctx, built) {
 
     if (backdrop.material) {
       backdrop.material.emissiveIntensity =
-        0.50 + sunF * 0.16 + duskF * 0.20 + nightF * 0.22 + flash * 0.48;
+        0.46 + sunF * 0.08 + duskF * 0.08 + nightF * 0.10 + flash * 0.20;
     }
 
     // 2. 升穹蓝金星图拱顶辉度响应
@@ -1104,30 +1265,31 @@ export function enhanceFar(THREE, ctx, built) {
     if (nightF > 0.01) tmpCol.lerp(colVaultNight, nightF * 0.72);
     starVaultMat.emissive.copy(tmpCol);
     starVaultMat.emissiveIntensity =
-      0.34 + sunF * 0.08 + duskF * 0.18 + nightF * 0.28 + flash * 0.42;
+      0.34 + sunF * 0.06 + duskF * 0.14 + nightF * 0.20 + flash * 0.28;
 
-    // 3. 半透彩窗根据昼夜略微增润光泽
-    const glassOp = 0.42 + duskF * 0.07 + nightF * 0.06;
+    // 3. 半透彩窗按各自基准透光度轻柔联动（保留高窗宝石饱和度与玫瑰窗 0.90–0.94 稳定隔离重影）
+    const glassDelta = duskF * 0.04 + nightF * 0.04;
     for (let i = 0; i < translucentPanes.length; i++) {
-      translucentPanes[i].mat.opacity = Math.min(0.62, glassOp + (i === translucentPanes.length - 1 ? 0.04 : 0));
+      const tp = translucentPanes[i];
+      tp.mat.opacity = Math.min(tp.maxOpacity || 0.86, tp.baseOpacity + glassDelta);
     }
 
-    // 4. 双组 3D 蓝金星象仪天球环轨优雅进动与呼吸
-    apseAstrolabe.group.position.y = 13.0 + Math.sin(safeElapsed * 0.48) * 0.22;
-    naveAstrolabe.group.position.y = 12.95 + Math.cos(safeElapsed * 0.56) * 0.16;
+    // 4. 双组 3D 蓝金星象仪天球环轨优雅进动与呼吸（始终严格居于石拱后方/上方净空）
+    apseAstrolabe.group.position.y = 15.8 + Math.sin(safeElapsed * 0.48) * 0.16;
+    naveAstrolabe.group.position.y = 16.8 + Math.cos(safeElapsed * 0.56) * 0.12;
     apseAstrolabe.update(safeElapsed, env);
     naveAstrolabe.update(safeElapsed, env);
 
     zenithAxisMat.opacity = Math.min(
-      0.38,
-      (0.12 + duskF * 0.06 + nightF * 0.10 + flash * 0.18) * (0.86 + 0.14 * Math.sin(safeElapsed * 1.5))
+      0.11,
+      (0.06 + duskF * 0.02 + nightF * 0.03 + flash * 0.05) * (0.86 + 0.14 * Math.sin(safeElapsed * 1.5))
     );
 
     // 5. 深景星海缓慢漂移微颤
     starSeaPoints.rotation.y = Math.sin(safeElapsed * 0.08) * 0.025;
     starSeaMat.opacity = Math.min(
-      0.92,
-      (0.56 + duskF * 0.16 + nightF * 0.28 + flash * 0.25) * Math.max(0.5, 1.0 - fog * 0.35)
+      0.72,
+      (0.46 + duskF * 0.12 + nightF * 0.18 + flash * 0.18) * Math.max(0.5, 1.0 - fog * 0.35)
     );
 
     if (apseAura && apseAuraMat) {
@@ -1136,8 +1298,8 @@ export function enhanceFar(THREE, ctx, built) {
       if (nightF > 0.01) tmpCol.lerp(colAuraNight, nightF * 0.65);
       apseAuraMat.color.copy(tmpCol);
       apseAuraMat.opacity = Math.min(
-        0.46,
-        (0.18 + duskF * 0.08 + nightF * 0.12 + flash * 0.22) * (0.9 + 0.1 * Math.sin(safeElapsed * 0.95))
+        0.10,
+        (0.065 + duskF * 0.02 + nightF * 0.025 + flash * 0.04) * (0.9 + 0.1 * Math.sin(safeElapsed * 0.95))
       );
       apseAura.position.x = camX * 0.14;
     }

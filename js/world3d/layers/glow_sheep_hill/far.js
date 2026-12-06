@@ -7,8 +7,8 @@
  *   - 严禁任何 import 语句；全部 Three.js 与辅助能力经 enhanceFar(THREE, ctx, built) 注入
  *   - R1: 挂载高清全景手绘弧幕 assets/world3d/backdrops/glow_sheep_hill_far.webp（同心弧幕精确对齐星夜雪丘地平线与银河苍穹），
  *         保持明亮通透的日系奇幻星夜色温与高发光清透度，绝不灰暗发黑
- *   - R1: 探测并可逆掩隐原场景 z <= -33 处会遮挡弧幕的平面山体剪影 / 远景占位圆锥（dispose 100% 还原 prevVisible）
- *   - R1/R7: 双层冰蓝/翠青/靛紫流转极光帷幕波带 + 双层星夜雪丘柔雾远脊 + 漫山萤尾星点呼吸粒子（GLSL Points）
+ *   - R1: 探测并可逆掩隐原场景 z <= -30 处会遮挡弧幕的纯色/无贴图远山墙（含 GLSL 远山山脊层、平面剪影与占位圆锥，绝不误伤风车/草坡/羊群/星河带，dispose 100% 还原 prevVisible）
+ *   - R1/R7: 双层冰蓝/翠青/靛紫流转极光帷幕波带 + 双层低谷星夜柔雾过渡脊 + 漫山萤尾星点呼吸粒子（GLSL Points）
  *            + 星河溪流与远方冰湖倒影光带 + 高空星辉光尘（H.createSunbeamDustMotes）
  *   - 零新增 PointLight；严禁将共享 worldTex 贴图放进 tracker.tex()；update 热循环零每帧 GC 分配
  */
@@ -43,8 +43,8 @@ function sampleHillHeight(hx, wz) {
   const undulate =
     Math.sin(hx * 0.14 + 0.6) * 0.85 * Math.min(1, distBack / 6.5) +
     Math.cos(hx * 0.08 - wz * 0.12) * 0.62 * Math.min(1, distBack / 9.5);
-  const dWind = Math.hypot((hx - 10.0) * 0.17, (wz + 13.6) * 0.23);
-  const windmillMound = Math.exp(-dWind * dWind * 0.58) * 1.52;
+  const dWind = Math.hypot((hx - 10.0) * 0.16, (wz + 13.6) * 0.21);
+  const windmillMound = Math.exp(-dWind * dWind * 0.48) * 0.96;
   return Math.max(0.02, baseSlope + undulate + windmillMound);
 }
 
@@ -210,6 +210,111 @@ function createSnowRidgeMistTex(THREE, tracker, {
 }
 
 /**
+ * 绘制低矮连绵的暗青冷杉远林剪影 CanvasTexture（柔融 3D 北坡脊顶与手绘雪山脚）
+ */
+function createDistantTreelineTex(THREE, tracker, seed = 613) {
+  const w = 1024;
+  const h = 192;
+  const c = makeSafeCanvas(w, h);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const rng = makeSeededRng(seed);
+
+  ctx.clearRect(0, 0, w, h);
+
+  // 底层连绵起伏暗青林坡底带
+  const baseLine = new Float32Array(w);
+  for (let x = 0; x < w; x++) {
+    const u = x / (w - 1);
+    const wave = Math.sin(u * Math.PI * 3.0 + 0.8) * 14
+      + Math.cos(u * Math.PI * 7.0 + 1.4) * 7
+      + Math.sin(u * Math.PI * 13.0) * 3;
+    // 风车区域 u ≈ 0.61 略压低，保持风车塔身清爽剪影
+    const millDip = Math.exp(-Math.pow((u - 0.61) / 0.08, 2)) * 18;
+    baseLine[x] = h * 0.60 - wave + millDip;
+  }
+
+  // 先绘后排微淡冷青远林
+  ctx.fillStyle = 'rgba(20, 48, 66, 0.72)';
+  for (let i = 0; i < 210; i++) {
+    const cx = (i / 209) * w + (rng() - 0.5) * 6;
+    const idx = Math.max(0, Math.min(w - 1, Math.floor(cx)));
+    const by = baseLine[idx] + 8;
+    const th = 22 + rng() * 34;
+    const tw = 6 + rng() * 7;
+    ctx.beginPath();
+    ctx.moveTo(cx, by - th);
+    ctx.lineTo(cx - tw, by + 24);
+    ctx.lineTo(cx + tw, by + 24);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 再绘前排浓郁暗青冷杉针叶锯齿梢
+  const treeGrad = ctx.createLinearGradient(0, h * 0.25, 0, h);
+  treeGrad.addColorStop(0.0, '#163a4c');
+  treeGrad.addColorStop(0.55, '#112f3f');
+  treeGrad.addColorStop(1.0, '#0d2534');
+  ctx.fillStyle = treeGrad;
+  for (let i = 0; i < 260; i++) {
+    const cx = (i / 259) * w + (rng() - 0.5) * 5;
+    const idx = Math.max(0, Math.min(w - 1, Math.floor(cx)));
+    const by = baseLine[idx] + 12;
+    const th = 18 + rng() * 30;
+    const tw = 5.5 + rng() * 6.5;
+    // 分层针叶锯齿轮廓（2-3 层小枝，避免硬三角）
+    for (let tier = 0; tier < 3; tier++) {
+      const ty = by - th + tier * (th * 0.28);
+      const tSpan = tw * (0.55 + tier * 0.26);
+      const tBot = ty + th * 0.44;
+      ctx.beginPath();
+      ctx.moveTo(cx, ty);
+      ctx.lineTo(cx - tSpan, tBot);
+      ctx.lineTo(cx + tSpan, tBot);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // 底部林带自然闭合与四边柔化羽化（无硬底边/无左右硬切边）
+  ctx.fillStyle = '#0e2838';
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  for (let x = 0; x < w; x += 4) {
+    ctx.lineTo(x, baseLine[x] + 18);
+  }
+  ctx.lineTo(w, h);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.globalCompositeOperation = 'destination-in';
+  const mx = ctx.createLinearGradient(0, 0, w, 0);
+  mx.addColorStop(0.0, 'rgba(255,255,255,0)');
+  mx.addColorStop(0.09, 'rgba(255,255,255,1)');
+  mx.addColorStop(0.91, 'rgba(255,255,255,1)');
+  mx.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = mx;
+  ctx.fillRect(0, 0, w, h);
+
+  const my = ctx.createLinearGradient(0, 0, 0, h);
+  my.addColorStop(0.0, 'rgba(255,255,255,0)');
+  my.addColorStop(0.18, 'rgba(255,255,255,1)');
+  my.addColorStop(0.76, 'rgba(255,255,255,0.92)');
+  my.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = my;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(c);
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/**
  * 构建极光丝带帷幕波带（Custom GLSL Concentric Arc）
  * 冰蓝 / 翡翠青 / 靛紫 / 淡金边缘柔和流转，完全不遮蔽手绘银河，反以轻盈透光叠加史诗纵深
  */
@@ -354,7 +459,7 @@ function createHillsideGlowFlockPoints(THREE, tracker, rng, isSoftware) {
     colors[i * 3 + 1] = col.g;
     colors[i * 3 + 2] = col.b;
 
-    sizes[i] = isHillFlock ? (6.8 + rng() * 8.6) : (4.8 + rng() * 7.2);
+    sizes[i] = isHillFlock ? (3.2 + rng() * 3.8) : (2.4 + rng() * 3.2);
     phases[i] = rng() * Math.PI * 2;
     speeds[i] = 0.85 + rng() * 1.65;
     drifts[i] = isHillFlock ? (0.35 + rng() * 0.75) : (0.65 + rng() * 1.35);
@@ -375,7 +480,7 @@ function createHillsideGlowFlockPoints(THREE, tracker, rng, isSoftware) {
     fog: false,
     uniforms: {
       uTime: { value: 0 },
-      uIntensity: { value: 0.95 },
+      uIntensity: { value: 0.78 },
       uWind: { value: 0.32 },
       uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1 },
     },
@@ -402,7 +507,7 @@ function createHillsideGlowFlockPoints(THREE, tracker, rng, isSoftware) {
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float dist = max(10.0, -mv.z);
-        gl_PointSize = clamp(aSize * uPixelRatio * (38.0 / dist) * (0.86 + 0.22 * vPulse), 2.5, 28.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (32.0 / dist) * (0.86 + 0.22 * vPulse), 1.8, 11.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -443,8 +548,11 @@ function createStarReflectionBand(THREE, tracker, {
   x,
   y,
   z,
-  baseOpacity = 0.56,
+  baseOpacity = 0.24,
   tiltX = 0,
+  auroraA = 0x3b8a88,
+  auroraB = 0x3463ad,
+  starGold = 0xd8c37a,
 } = {}) {
   const geo = tracker.geo(new THREE.PlaneGeometry(width, depth, 1, 1));
   geo.rotateX(-Math.PI * 0.5);
@@ -462,9 +570,9 @@ function createStarReflectionBand(THREE, tracker, {
       uWind: { value: 0.32 },
       uOpacity: { value: baseOpacity },
       uNight: { value: 1.0 },
-      uAuroraA: { value: new THREE.Color(0x6ee7b7) },
-      uAuroraB: { value: new THREE.Color(0x7dd3fc) },
-      uStarGold: { value: new THREE.Color(0xfef08a) },
+      uAuroraA: { value: new THREE.Color(auroraA) },
+      uAuroraB: { value: new THREE.Color(auroraB) },
+      uStarGold: { value: new THREE.Color(starGold) },
       uFlash: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
@@ -491,26 +599,26 @@ function createStarReflectionBand(THREE, tracker, {
 
       void main() {
         float edgeX = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
-        float edgeY = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.76, vUv.y);
+        float edgeY = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
 
-        float spd = 0.75 + uWind * 1.1;
-        float w1 = sin(vWorldPos.x * 0.42 + uTime * (0.95 * spd) + vWorldPos.z * 1.4);
-        float w2 = cos(vWorldPos.x * 1.15 - uTime * (1.45 * spd) + vWorldPos.z * 2.8);
-        float shimmer = 0.5 + 0.3 * w1 + 0.2 * w2;
+        float spd = 0.65 + uWind * 0.85;
+        // 柔和打散水波纹，消除水银水平斑马条纹感
+        float w1 = sin(vWorldPos.x * 0.36 + uTime * (0.85 * spd) + vWorldPos.z * 0.9);
+        float w2 = cos(vWorldPos.x * 0.78 - uTime * (1.15 * spd) + vWorldPos.z * 1.45);
+        float shimmer = 0.58 + 0.24 * w1 + 0.18 * w2;
 
-        // 柔和横向银河与极光丝带倒影（随水波微漾）
-        float bandCenter = 0.5 + sin(vUv.x * 6.2831 + uTime * 0.32) * 0.16;
-        float auroraBand = exp(-pow((vUv.y - bandCenter) * 3.4, 2.0));
-        float sparkles = pow(max(0.0, sin(vWorldPos.x * 3.4 + uTime * 2.1) * cos(vWorldPos.z * 5.2 - uTime * 1.7)), 6.0);
+        float bandCenter = 0.5 + sin(vUv.x * 5.0 + uTime * 0.26) * 0.14;
+        float auroraBand = exp(-pow((vUv.y - bandCenter) * 2.4, 2.0));
+        float sparkles = pow(max(0.0, sin(vWorldPos.x * 2.8 + uTime * 1.7) * cos(vWorldPos.z * 4.2 - uTime * 1.4)), 8.0);
 
-        vec3 col = mix(uAuroraB, uAuroraA, 0.5 + 0.5 * sin(vUv.x * 9.0 + uTime * 0.4));
-        col = mix(col, uStarGold, sparkles * 0.65);
-        col += vec3(0.75, 0.90, 1.0) * uFlash * 0.4;
+        vec3 col = mix(uAuroraB, uAuroraA, 0.5 + 0.5 * sin(vUv.x * 7.5 + uTime * 0.32));
+        col = mix(col, uStarGold, sparkles * 0.55);
+        col += vec3(0.55, 0.72, 0.96) * uFlash * 0.32;
 
-        float alpha = (auroraBand * (0.34 + 0.44 * shimmer) + sparkles * 0.42)
+        float alpha = (auroraBand * (0.28 + 0.36 * shimmer) + sparkles * 0.28)
                     * edgeX * edgeY * uOpacity * (0.45 + 0.55 * uNight);
         if (alpha < 0.003) discard;
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.85));
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.58));
       }
     `,
   }));
@@ -539,152 +647,232 @@ export function enhanceFar(THREE, ctx, built) {
   const rng = makeSeededRng(20260309);
 
   /* ==========================================================================
-   * 1. 可逆掩隐原场景远处与手绘银河弧幕冲突的平面剪影山体 / 占位远山
-   *    （严格仅掩隐 z <= -33 的平面 ShapeGeometry 剪影或大型远景圆锥，绝不动风车/草坡/羊群/交互）
+   * 1. 可逆掩隐原场景远处会遮挡手绘银河弧幕的纯色/无贴图远山脊墙与占位圆锥
+   *    （严格按世界位置 z <= -30 + 无漫反射贴图 + 宽山脊包围盒尺寸过滤，
+   *      精准清理 glow_sheep_hill.js 中 z = -33.6/-36.8/-40.2 三层 GLSL 远山与旧占位，
+   *      100% 保留 rollingHills 草坡(z=-19.75)、风车山脊高台、星河弧带(z=+12/+13.5)、羊群与交互）
    * ========================================================================== */
   const maskedFarMeshes = [];
-  if (built && built.group && Array.isArray(built.group.children)) {
-    const children = built.group.children;
-    for (let i = 0; i < children.length; i++) {
-      const obj = children[i];
-      if (!obj || !obj.isMesh || !obj.geometry || !obj.position) continue;
+  const maskedSet = new Set();
+  const hasDiffuseMap = (mat) => {
+    if (!mat) return false;
+    if (Array.isArray(mat)) {
+      for (let i = 0; i < mat.length; i++) {
+        if (mat[i] && mat[i].map) return true;
+      }
+      return false;
+    }
+    return Boolean(mat.map);
+  };
+  if (built && built.group && typeof built.group.traverse === 'function') {
+    if (typeof built.group.updateMatrixWorld === 'function') {
+      built.group.updateMatrixWorld(true);
+    }
+    const tmpWorldPos = new THREE.Vector3();
+    const tmpBox = new THREE.Box3();
+    const tmpSize = new THREE.Vector3();
+    const tmpCenter = new THREE.Vector3();
+
+    built.group.traverse((obj) => {
+      if (!obj || !obj.isMesh || obj.isInstancedMesh || !obj.geometry || maskedSet.has(obj)) return;
       const gType = obj.geometry.type;
-      const isFlatFarMountain = gType === 'ShapeGeometry' && obj.position.z <= -33.0;
+      obj.getWorldPosition(tmpWorldPos);
+
+      const isFlatFarMountain = gType === 'ShapeGeometry' && tmpWorldPos.z <= -33.0;
       const isFarPlaceholderCone =
         gType === 'ConeGeometry' &&
-        obj.position.z <= -32.0 &&
+        tmpWorldPos.z <= -32.0 &&
         obj.geometry.parameters &&
         obj.geometry.parameters.radius >= 10;
-      if (isFlatFarMountain || isFarPlaceholderCone) {
+
+      let isWideUnmappedFarRidge = false;
+      if (
+        !isFlatFarMountain &&
+        !isFarPlaceholderCone &&
+        (gType === 'PlaneGeometry' || gType === 'BufferGeometry') &&
+        tmpWorldPos.z <= -30.0 &&
+        !hasDiffuseMap(obj.material)
+      ) {
+        if (!obj.geometry.boundingBox && typeof obj.geometry.computeBoundingBox === 'function') {
+          obj.geometry.computeBoundingBox();
+        }
+        if (obj.geometry.boundingBox) {
+          tmpBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+          tmpBox.getSize(tmpSize);
+          tmpBox.getCenter(tmpCenter);
+          if (
+            tmpBox.min.z <= -30.0 &&
+            tmpCenter.z <= -24.0 &&
+            tmpSize.x >= 50.0 &&
+            tmpSize.y >= 3.5
+          ) {
+            isWideUnmappedFarRidge = true;
+          }
+        }
+      }
+
+      if (isFlatFarMountain || isFarPlaceholderCone || isWideUnmappedFarRidge) {
+        maskedSet.add(obj);
         maskedFarMeshes.push({ obj, prevVisible: obj.visible });
         obj.visible = false;
       }
-    }
+    });
   }
 
   /* ==========================================================================
    * 2. GPT 高清手绘全景银河极光雪丘弧幕（glow_sheep_hill_far.webp）
    *    几何校核：
    *      - 共享同心弧心 ARC_CENTER_Z = 42.5, z = -43.5 => curveRadius = 86.0
-   *      - width = 118, height = 46, y = 12.6 => 覆盖 y ∈ [-10.4, +35.6]
-   *      - 在 hero(fov=40°) 与 far(fov=52°, 仰拍) 双镜头下完整包覆天际与苍穹，零裁边零穿模
-   *      - 保持清亮通透星夜色调与充足 emissiveIntensity，绝不灰暗发黑
+   *      - width = 118, height = 38, y = 7.6 => 覆盖 y ∈ [-11.4, +26.6]
+   *      - rollingHills 后沿山脊（y ≈ 4.7）恰好落于 v ≈ 0.42 柔雾谷带，
+   *        hero 镜头顶缘（y ≈ 16.5）直达 v ≈ 0.74，将雪峰群岭、翠紫极光与银河核心完整呈现在主视野内；
+   *        上缘 edgeFade（v ≥ 0.82 → y ≥ 19.8）高于 hero 顶缘并在 far 仰拍中丝滑溶入 3D 星空穹顶
    * ========================================================================== */
   const ARC_CENTER_Z = 42.5;
   const backdropPivot = new THREE.Group();
-  backdropPivot.position.set(0, 12.6, -43.5);
+  backdropPivot.position.set(0, 7.6, -43.5);
 
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/glow_sheep_hill_far.webp',
     fallbackType: 'night',
     width: 118,
-    height: 46,
+    height: 38,
     curveRadius: ARC_CENTER_Z - (-43.5),
     fog: false,
     opacity: 0.99,
-    tint: 0xf4faff,
+    tint: 0xf6fbff,
     edgeFade: true,
     emissiveMap: null,
-    emissiveIntensity: 0.94,
+    emissiveIntensity: 0.96,
     parallax: 0.14,
     segsX: 44,
     segsY: 6,
     depthWrite: false,
   });
+  backdrop.renderOrder = -4;
   backdropPivot.add(backdrop);
   group.add(backdropPivot);
 
   /* ==========================================================================
-   * 3. 多层次明亮冰蓝 / 翡翠青 / 靛紫极光帷幕波带（2 层同心弧幕 GLSL）
-   *    在银河全景前轻盈摇曳流转，强化极北星夜史诗氛围而不喧宾夺主
+   * 3. 柔和控曝极光帷幕波带（2 层同心弧幕 GLSL，baseOpacity 压柔至 0.12 / 0.08 彻底杜绝顶缘与右上 HUD 爆白！）
    * ========================================================================== */
   const auroraBands = [
     createAuroraCurtainBand(THREE, tracker, {
       width: 108,
-      height: 17.5,
+      height: 16.5,
       arcCenterZ: ARC_CENTER_Z,
       zPos: -39.6,
-      yPos: 19.2,
+      yPos: 17.4,
       phase: 0.4,
-      colLow: 0x6ee7b7,
-      colMid: 0x7dd3fc,
-      colHigh: 0x818cf8,
-      colRim: 0xfef08a,
-      baseOpacity: 0.34,
+      colLow: 0x52c4a0,
+      colMid: 0x5ba8e8,
+      colHigh: 0x6f7ce6,
+      colRim: 0xebd888,
+      baseOpacity: 0.12,
     }),
     createAuroraCurtainBand(THREE, tracker, {
       width: 102,
-      height: 13.8,
+      height: 13.0,
       arcCenterZ: ARC_CENTER_Z,
       zPos: -37.4,
-      yPos: 14.8,
+      yPos: 13.4,
       phase: 2.35,
-      colLow: 0x93c5fd,
-      colMid: 0xa7f3d0,
-      colHigh: 0xa5b4fc,
-      colRim: 0xe0f2fe,
-      baseOpacity: 0.28,
+      colLow: 0x70a8e8,
+      colMid: 0x78cdb0,
+      colHigh: 0x8694e8,
+      colRim: 0xc2e2fc,
+      baseOpacity: 0.08,
     }),
   ];
   for (let i = 0; i < auroraBands.length; i++) {
+    auroraBands[i].mesh.renderOrder = -3;
     group.add(auroraBands[i].mesh);
   }
 
   /* ==========================================================================
-   * 4. 双层星夜雪丘远脊柔雾过渡层（z: -36.2 / -33.8 同心弧幕）
-   *    柔和衔接中景 3D 起伏草坡（z = -33 止）与手绘雪丘银河全景，严格压低高度让出漫天银河
+   * 4. 三层星夜谷雾柔化过渡带（z: -36.2 / -33.4 / -30.2 同心弧幕）
+   *    平滑融合 3D 草坡后沿（z ∈ [-27.2, -33.0] 羽化消隐区）与极光雪山全景，彻底消除暗黑刀切地平线！
    * ========================================================================== */
   const ridgeConfigs = [
     {
       zPos: -36.2,
-      yPos: 4.9,
+      yPos: 4.5,
       width: 98,
-      height: 11.4,
-      baseOpacity: 0.34,
+      height: 9.4,
+      baseOpacity: 0.24,
       parallaxFactor: 0.22,
-      dayHex: 0xbcd8f8,
-      duskHex: 0x9d94cc,
-      nightHex: 0x5c84c8,
+      renderOrder: -2,
+      dayHex: 0xc2dcf8,
+      duskHex: 0xa49ad0,
+      nightHex: 0x6f9ce0,
       texOpts: {
         seed: 409,
-        baseYRatio: 0.62,
-        ridgeAmp: 0.24,
-        ridgeColor: '#365896',
-        mistColor: '#98caf8',
-        snowRimColor: '#e8f6ff',
-        mistOpacity: 0.66,
+        baseYRatio: 0.68,
+        ridgeAmp: 0.16,
+        ridgeColor: '#3c62a6',
+        mistColor: '#a8d4fc',
+        snowRimColor: '#eaf6ff',
+        mistOpacity: 0.78,
         starGlowDots: true,
         peaks: [
-          { u: 0.14, w: 0.14, h: 0.56 },
-          { u: 0.36, w: 0.15, h: 0.28 },
-          { u: 0.68, w: 0.15, h: 0.52 },
-          { u: 0.88, w: 0.13, h: 0.46 },
+          { u: 0.14, w: 0.14, h: 0.42 },
+          { u: 0.36, w: 0.15, h: 0.20 },
+          { u: 0.68, w: 0.15, h: 0.38 },
+          { u: 0.88, w: 0.13, h: 0.34 },
         ],
       },
     },
     {
-      zPos: -33.8,
+      zPos: -33.4,
       yPos: 3.6,
       width: 92,
-      height: 8.6,
-      baseOpacity: 0.28,
+      height: 7.6,
+      baseOpacity: 0.22,
       parallaxFactor: 0.14,
+      renderOrder: -1,
       dayHex: 0xcce4fc,
-      duskHex: 0xa99ad0,
-      nightHex: 0x4c74b8,
+      duskHex: 0xae9ed4,
+      nightHex: 0x6692d8,
       texOpts: {
         seed: 733,
         baseYRatio: 0.66,
-        ridgeAmp: 0.19,
-        ridgeColor: '#2c4c86',
-        mistColor: '#8ec4f6',
-        snowRimColor: '#dff3ff',
-        mistOpacity: 0.74,
+        ridgeAmp: 0.12,
+        ridgeColor: '#355a9a',
+        mistColor: '#9ed0fa',
+        snowRimColor: '#e2f4ff',
+        mistOpacity: 0.84,
         starGlowDots: true,
         peaks: [
-          { u: 0.20, w: 0.15, h: 0.40 },
-          { u: 0.52, w: 0.18, h: 0.20 },
-          { u: 0.82, w: 0.14, h: 0.44 },
+          { u: 0.20, w: 0.15, h: 0.28 },
+          { u: 0.52, w: 0.18, h: 0.14 },
+          { u: 0.82, w: 0.14, h: 0.30 },
+        ],
+      },
+    },
+    // 前沿薄纱谷雾过渡带（微压不透明度防远坡泛灰）
+    {
+      zPos: -30.2,
+      yPos: 4.1,
+      width: 88,
+      height: 6.4,
+      baseOpacity: 0.16,
+      parallaxFactor: 0.08,
+      renderOrder: 1,
+      dayHex: 0xc8dff4,
+      duskHex: 0xa898c8,
+      nightHex: 0x5c88c4,
+      texOpts: {
+        seed: 911,
+        baseYRatio: 0.64,
+        ridgeAmp: 0.05,
+        ridgeColor: '#3a6298',
+        mistColor: '#90c2ec',
+        snowRimColor: '#d4ecff',
+        mistOpacity: 0.72,
+        starGlowDots: false,
+        peaks: [
+          { u: 0.25, w: 0.22, h: 0.12 },
+          { u: 0.72, w: 0.22, h: 0.14 },
         ],
       },
     },
@@ -706,6 +894,7 @@ export function enhanceFar(THREE, ctx, built) {
     }));
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(0, rc.yPos, rc.zPos);
+    mesh.renderOrder = rc.renderOrder;
     group.add(mesh);
     mistRidges.push({
       mesh,
@@ -720,45 +909,81 @@ export function enhanceFar(THREE, ctx, built) {
     });
   }
 
+  // 4b. 远脊低矮暗青冷杉远林弧带（坐落于 3D 北坡后脊与手绘雪山脚之间，丝滑衔接地平线消除灰雾生硬切边！）
+  const treelineTex = createDistantTreelineTex(THREE, tracker, 613);
+  if (treelineTex) {
+    const tlGeo = createConcentricArcGeo(THREE, tracker, 86, 4.6, ARC_CENTER_Z - (-29.4), 36, 2);
+    const tlMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: treelineTex,
+      color: new THREE.Color(0x9fc2d8),
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      fog: false,
+    }));
+    const tlMesh = new THREE.Mesh(tlGeo, tlMat);
+    tlMesh.position.set(0, 4.45, -29.4);
+    tlMesh.renderOrder = 0;
+    group.add(tlMesh);
+    mistRidges.push({
+      mesh: tlMesh,
+      mat: tlMat,
+      baseY: 4.45,
+      baseOpacity: 0.78,
+      parallaxFactor: 0.06,
+      dayCol: new THREE.Color(0xc2dcd4),
+      duskCol: new THREE.Color(0x8884a4),
+      nightCol: new THREE.Color(0x8eb4cc),
+      phase: 5.2,
+      isTreeline: true,
+    });
+  }
+
   /* ==========================================================================
    * 5. 漫山萤尾微光粒子群（GLSL Points 柔和呼吸）与星河冰湖/浅溪倒影光带
    * ========================================================================== */
   const hillsideFlock = createHillsideGlowFlockPoints(THREE, tracker, rng, !!isSoftware);
   group.add(hillsideFlock.points);
 
-  // (a) 中景星尘浅溪极光银河倒影叠层（精准贴合原溪水面 y = -0.202, z = -5.1）
+  // (a) 中景星尘浅溪极光银河倒影叠层（压柔至 0.14 偏深邃星夜靛青，彻底告别水银斑马纹！）
   const streamAuroraRefl = createStarReflectionBand(THREE, tracker, {
     width: 46,
     depth: 4.1,
     x: 0,
     y: -0.202,
     z: -5.1,
-    baseOpacity: 0.52,
+    baseOpacity: 0.14,
+    auroraA: 0x3b8a88,
+    auroraB: 0x3463ad,
+    starGold: 0xcbb670,
   });
   group.add(streamAuroraRefl.mesh);
 
-  // (b) 远方西侧谷地冰湖星河倒影光带（微倾贴合远谷视线，在 hero 与 far 镜头中闪烁湖面星辉）
+  // (b) 远方西侧谷地冰湖星河倒影光带（微倾贴合远谷视线，柔和映照湖面星辉）
   const farIceLakeRefl = createStarReflectionBand(THREE, tracker, {
     width: 34,
     depth: 6.5,
     x: -16.5,
     y: 4.85,
     z: -32.2,
-    baseOpacity: 0.42,
+    baseOpacity: 0.18,
     tiltX: 0.14,
+    auroraA: 0x4b999c,
+    auroraB: 0x4578bd,
+    starGold: 0xdcc67c,
   });
   group.add(farIceLakeRefl.mesh);
 
-  // 6. 远坡高空星辉微尘（H.createSunbeamDustMotes，暖金与冰蓝轻柔流转）
+  // 6. 远坡高空星辉微尘（收细尺寸至 9.5 彻底告别肥皂泡！）
   const skyDust = H.createSunbeamDustMotes(tracker, {
-    count: isSoftware ? 56 : 88,
+    count: isSoftware ? 48 : 76,
     width: 34,
     height: 11,
     depth: 10,
     colors: [0xfef08a, 0xbae6fd, 0xa7f3d0, 0xe0f2fe],
-    size: 22,
-    opacity: 0.68,
-    speed: 0.24,
+    size: 9.5,
+    opacity: 0.46,
+    speed: 0.22,
     seed: 917,
   });
   skyDust.position.set(0, 7.6, -18.5);
@@ -859,7 +1084,7 @@ export function enhanceFar(THREE, ctx, built) {
       ab.mesh.position.y = ab.baseY + Math.sin(elapsed * 0.24 + ab.phase) * 0.28;
     }
 
-    // 3. 双层雪丘远脊柔雾动态融合
+    // 3. 远脊柔雾与暗青冷杉远林动态融合
     for (let i = 0; i < mistRidges.length; i++) {
       const mr = mistRidges[i];
       tmpColA.copy(mr.dayCol);
@@ -868,10 +1093,16 @@ export function enhanceFar(THREE, ctx, built) {
       if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.35);
       mr.mat.color.copy(tmpColA);
 
-      const breathe = 0.94 + 0.06 * Math.sin(elapsed * 0.36 + mr.phase);
-      mr.mat.opacity = Math.min(0.56, mr.baseOpacity * (0.86 + fog * 0.55 + rain * 0.18) * breathe);
-      mr.mesh.position.x = smoothCamX * mr.parallaxFactor + Math.sin(elapsed * 0.12 + mr.phase) * 0.38;
-      mr.mesh.position.y = mr.baseY + Math.cos(elapsed * 0.20 + mr.phase) * 0.06;
+      if (mr.isTreeline) {
+        mr.mat.opacity = mr.baseOpacity * (1.0 - fog * 0.22);
+        mr.mesh.position.x = smoothCamX * mr.parallaxFactor;
+        mr.mesh.position.y = mr.baseY;
+      } else {
+        const breathe = 0.94 + 0.06 * Math.sin(elapsed * 0.36 + mr.phase);
+        mr.mat.opacity = Math.min(0.28, mr.baseOpacity * (0.86 + fog * 0.42 + rain * 0.14) * breathe);
+        mr.mesh.position.x = smoothCamX * mr.parallaxFactor + Math.sin(elapsed * 0.12 + mr.phase) * 0.38;
+        mr.mesh.position.y = mr.baseY + Math.cos(elapsed * 0.20 + mr.phase) * 0.06;
+      }
     }
 
     // 4. 漫山萤尾微光粒子柔和呼吸
@@ -880,8 +1111,8 @@ export function enhanceFar(THREE, ctx, built) {
     uFlock.uWind.value = wind;
     uFlock.uIntensity.value = THREE.MathUtils.clamp((0.26 + dusk * 0.58 + night * 0.96) * (1.0 - fog * 0.28), 0.18, 1.18);
 
-    // 5. 星河与冰湖倒影光带微光波纹
-    const reflBoost = THREE.MathUtils.clamp(0.32 + dusk * 0.45 + night * 0.85, 0.24, 1.15) * (1.0 - fog * 0.25);
+    // 5. 星河与冰湖倒影光带微光波纹（收敛亮度保深邃星夜水镜质感，零泛白过曝！）
+    const reflBoost = THREE.MathUtils.clamp(0.32 + dusk * 0.36 + night * 0.62, 0.24, 0.96) * (1.0 - fog * 0.25);
     streamAuroraRefl.mat.uniforms.uTime.value = elapsed;
     streamAuroraRefl.mat.uniforms.uWind.value = wind;
     streamAuroraRefl.mat.uniforms.uNight.value = night;

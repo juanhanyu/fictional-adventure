@@ -36,8 +36,8 @@ export const TIME_PRESETS = Object.freeze({
     moonAlpha: 0.12,
     bloom: 0.26,
     envKey: 'dawn',
-    envInt: 0.76,
-    interiorEnvInt: 0.56,
+    envInt: 0.78,
+    interiorEnvInt: 0.66,
   },
   day: {
     label: '晴昼',
@@ -63,8 +63,8 @@ export const TIME_PRESETS = Object.freeze({
     moonAlpha: 0.0,
     bloom: 0.24,
     envKey: 'day',
-    envInt: 0.80,
-    interiorEnvInt: 0.58,
+    envInt: 0.82,
+    interiorEnvInt: 0.68,
   },
   dusk: {
     label: '黄昏',
@@ -90,8 +90,8 @@ export const TIME_PRESETS = Object.freeze({
     moonAlpha: 0.65,
     bloom: 0.44,
     envKey: 'sunset',
-    envInt: 0.76,
-    interiorEnvInt: 0.58,
+    envInt: 0.78,
+    interiorEnvInt: 0.68,
   },
   sunset: {
     label: '暮霞',
@@ -117,8 +117,8 @@ export const TIME_PRESETS = Object.freeze({
     moonAlpha: 0.65,
     bloom: 0.44,
     envKey: 'sunset',
-    envInt: 0.76,
-    interiorEnvInt: 0.58,
+    envInt: 0.78,
+    interiorEnvInt: 0.68,
   },
   night: {
     label: '夜晚',
@@ -144,95 +144,182 @@ export const TIME_PRESETS = Object.freeze({
     moonAlpha: 1.0,
     bloom: 0.36,
     envKey: 'night',
-    envInt: 0.48,
-    interiorEnvInt: 0.55,
+    envInt: 0.52,
+    interiorEnvInt: 0.64,
   },
 });
 
 export const PMREM_PROFILES = Object.freeze({
   dawn: Object.freeze({
     label: '晨曦金粉',
-    top: 0x2f6fd6,
-    mid: 0x9bc8f5,
-    hor: 0xfce2d4,
-    gndBounce: 0x928296,
-    gnd: 0x5c5368,
-    gain: 0.96,
-    sigma: 0.035,
+    top: 0x163c8c,
+    mid: 0x7ab4eb,
+    hor: 0xfce4d6,
+    gndBounce: 0x6e6a82,
+    gnd: 0x2a2d42,
+    gain: 1.00,
+    sigma: 0.015,
+    vaultContrast: Object.freeze({ zenithDarken: 0.34, horizonCrisp: 0.24, ribDepth: 0.14, coolTint: 0x102248 }),
     orbs: Object.freeze([
-      { pos: [-18, 14, 14], radius: 4.2, color: 0xffe6bd, intensity: 3.4 },
-      { pos: [-17, 13, 13], radius: 9.2, color: 0xffd7c2, intensity: 1.3 },
-      { pos: [20, 12, -10], radius: 7.5, color: 0x82a6d9, intensity: 1.35 },
-      { pos: [-10, 2.5, -20], radius: 6.0, color: 0xffc8b0, intensity: 1.1 },
-      { pos: [0, -18, 4], radius: 12.0, color: 0x9e8b8c, intensity: 0.36 },
+      { pos: [-18, 14, 14], radius: 3.1, color: 0xffe8c2, intensity: 4.4 },
+      { pos: [-17, 13, 13], radius: 7.4, color: 0xffd7c2, intensity: 1.15 },
+      { pos: [20, 12, -10], radius: 6.2, color: 0x7cb0f2, intensity: 1.25 },
+      { pos: [-10, 2.5, -20], radius: 5.0, color: 0xffcbb0, intensity: 1.05 },
+      { pos: [0, -18, 4], radius: 10.5, color: 0x6e6478, intensity: 0.28 },
+    ]),
+    strips: Object.freeze([
+      // Crisp morning sunrise golden specular blade
+      { pos: [-22, 12, 16], size: [3.4, 16.5], color: 0xffe6b2, intensity: 7.4, mullions: 0 },
+      // Tall cool sapphire-violet high-window light strips for cold-warm metallic contrast
+      { pos: [22, 14, 10], size: [3.0, 15.0], color: 0x8cc6ff, intensity: 5.8, mullions: 2 },
+      { pos: [16, 16, -18], size: [3.2, 15.5], color: 0x9fa8ff, intensity: 5.0, mullions: 2 },
+      // Delicate warm-gold horizon rim strip
+      { pos: [-12, 3.8, 24], size: [12.0, 1.5], color: 0xffd28c, intensity: 4.8, mullions: 0 },
+      // Overhead skylight strip
+      { pos: [0, 25, 4], size: [10.0, 2.8], color: 0xd8ecff, intensity: 4.2, mullions: 0 },
+    ]),
+    darkBaffles: Object.freeze([
+      // Deep cool sapphire-slate negative-fill flags giving metals crisp dark reflection creases
+      { pos: [0, 22, -16], size: [26.0, 14.0], color: 0x0b1630 },
+      { pos: [-24, 6, -12], size: [18.0, 16.0], color: 0x111d38 },
+      { pos: [18, -8, 18], size: [22.0, 14.0], color: 0x121b30 },
     ]),
   }),
   day: Object.freeze({
     label: '雪瓷晴蓝',
-    top: 0x1658eb,
-    mid: 0x7ec2fa,
-    hor: 0xeaf4ff,
-    gndBounce: 0x8fa2bc,
-    gnd: 0x62667a,
-    gain: 0.98,
-    sigma: 0.032,
+    top: 0x0d3699,
+    mid: 0x69b4f4,
+    hor: 0xeef6ff,
+    gndBounce: 0x6a7c98,
+    gnd: 0x26324a,
+    gain: 1.02,
+    sigma: 0.014,
+    vaultContrast: Object.freeze({ zenithDarken: 0.36, horizonCrisp: 0.26, ribDepth: 0.16, coolTint: 0x0a1e46 }),
     orbs: Object.freeze([
-      { pos: [-12, 22, 14], radius: 3.8, color: 0xfff6dc, intensity: 3.9 },
-      { pos: [-11, 20, 13], radius: 8.5, color: 0xffeac2, intensity: 1.25 },
-      { pos: [18, 14, -12], radius: 8.0, color: 0x82a6d9, intensity: 1.45 },
-      { pos: [6, 7, 20], radius: 7.0, color: 0xdce8fa, intensity: 0.95 },
-      { pos: [0, -18, 2], radius: 12.0, color: 0x9ca4b4, intensity: 0.38 },
+      { pos: [-12, 22, 14], radius: 2.8, color: 0xfff8e2, intensity: 5.2 },
+      { pos: [-11, 20, 13], radius: 7.0, color: 0xffecc8, intensity: 1.15 },
+      { pos: [18, 14, -12], radius: 6.5, color: 0x78b2f8, intensity: 1.35 },
+      { pos: [6, 7, 20], radius: 5.8, color: 0xdcecff, intensity: 0.90 },
+      { pos: [0, -18, 2], radius: 10.5, color: 0x6c7a90, intensity: 0.28 },
+    ]),
+    strips: Object.freeze([
+      // Razor-sharp solar key light-bar
+      { pos: [-15, 21, 16], size: [3.2, 16.0], color: 0xfff6dc, intensity: 8.6, mullions: 0 },
+      // Tall cool sapphire & lavender-violet architectural clerestory strips
+      { pos: [23, 13, 8], size: [3.2, 17.0], color: 0x7cc8ff, intensity: 6.2, mullions: 3 },
+      { pos: [-23, 11, -10], size: [3.0, 16.0], color: 0xa49eff, intensity: 5.2, mullions: 3 },
+      // Warm champagne specular accent bar
+      { pos: [12, 5.0, 22], size: [11.0, 1.4], color: 0xffdf9e, intensity: 4.8, mullions: 0 },
+      // Crisp zenith ice-porcelain rim strip
+      { pos: [2, 26, -6], size: [12.0, 2.6], color: 0xe6f5ff, intensity: 4.6, mullions: 0 },
+    ]),
+    darkBaffles: Object.freeze([
+      // Deep cool cyan-indigo studio contrast planes to eliminate washed-out plastic metals
+      { pos: [0, 23, -18], size: [28.0, 15.0], color: 0x08152e },
+      { pos: [24, 2, -16], size: [18.0, 18.0], color: 0x0d1b36 },
+      { pos: [-16, -9, 18], size: [24.0, 14.0], color: 0x101c32 },
     ]),
   }),
   sunset: Object.freeze({
     label: '琥珀余晖',
-    top: 0x1e2559,
-    mid: 0xa94a62,
-    hor: 0xffac59,
-    gndBounce: 0x9c605e,
-    gnd: 0x4c354b,
-    gain: 1.06,
-    sigma: 0.038,
+    top: 0x10173e,
+    mid: 0x863b5a,
+    hor: 0xffa854,
+    gndBounce: 0x6c424e,
+    gnd: 0x22182d,
+    gain: 1.08,
+    sigma: 0.015,
+    vaultContrast: Object.freeze({ zenithDarken: 0.40, horizonCrisp: 0.28, ribDepth: 0.16, coolTint: 0x111536 }),
     orbs: Object.freeze([
-      { pos: [22, 7.5, 10], radius: 4.5, color: 0xff9d42, intensity: 4.4 },
-      { pos: [20, 7.0, 9], radius: 10.5, color: 0xffbf6b, intensity: 1.55 },
-      { pos: [-20, 15, -12], radius: 8.5, color: 0x7a96e8, intensity: 1.35 },
-      { pos: [4, 5, -20], radius: 6.5, color: 0xf47a74, intensity: 1.15 },
-      { pos: [0, -18, 0], radius: 11.0, color: 0x7d4c5c, intensity: 0.48 },
+      { pos: [22, 7.5, 10], radius: 3.2, color: 0xffa244, intensity: 5.6 },
+      { pos: [20, 7.0, 9], radius: 8.4, color: 0xffc06e, intensity: 1.35 },
+      { pos: [-20, 15, -12], radius: 7.0, color: 0x7e94f0, intensity: 1.35 },
+      { pos: [4, 5, -20], radius: 5.5, color: 0xf07a74, intensity: 1.05 },
+      { pos: [0, -18, 0], radius: 9.5, color: 0x563546, intensity: 0.34 },
+    ]),
+    strips: Object.freeze([
+      // Bold warm amber-gold sunset specular bar
+      { pos: [24, 8.0, 11], size: [14.0, 2.2], color: 0xffb24c, intensity: 8.8, mullions: 0 },
+      // Tall cool twilight blue-violet stained-glass counter-strips
+      { pos: [-23, 13, 8], size: [3.2, 16.5], color: 0x8a9aff, intensity: 5.8, mullions: 3 },
+      { pos: [-16, 15, -18], size: [3.0, 15.5], color: 0xb682ff, intensity: 5.2, mullions: 3 },
+      // Warm champagne candle rim bar
+      { pos: [8, 4.0, 23], size: [9.5, 1.4], color: 0xffd27c, intensity: 5.0, mullions: 0 },
+    ]),
+    darkBaffles: Object.freeze([
+      { pos: [0, 24, -10], size: [28.0, 16.0], color: 0x090e26 },
+      { pos: [-22, -4, -14], size: [20.0, 16.0], color: 0x10132a },
+      { pos: [14, -10, -18], size: [22.0, 14.0], color: 0x141226 },
     ]),
   }),
   night: Object.freeze({
     label: '星月幽蓝',
-    top: 0x070f28,
-    mid: 0x142856,
-    hor: 0x2f4d86,
-    gndBounce: 0x2c3c64,
-    gnd: 0x172038,
-    gain: 1.05,
-    sigma: 0.036,
+    top: 0x050a1e,
+    mid: 0x10224c,
+    hor: 0x2c4a82,
+    gndBounce: 0x223054,
+    gnd: 0x0d152a,
+    gain: 1.08,
+    sigma: 0.016,
+    vaultContrast: Object.freeze({ zenithDarken: 0.36, horizonCrisp: 0.22, ribDepth: 0.14, coolTint: 0x060e24 }),
     orbs: Object.freeze([
-      { pos: [12, 20, -16], radius: 3.8, color: 0xd8ecff, intensity: 4.0 },
-      { pos: [12, 18, -16], radius: 9.5, color: 0x7bb4ff, intensity: 1.65 },
-      { pos: [-18, 9, -12], radius: 6.8, color: 0x5ec8ff, intensity: 1.75 },
-      { pos: [-8, 1.5, 18], radius: 4.2, color: 0xffbd6b, intensity: 0.85 },
-      { pos: [0, -18, 0], radius: 10.0, color: 0x263a66, intensity: 0.45 },
+      { pos: [12, 20, -16], radius: 2.9, color: 0xdceeff, intensity: 5.0 },
+      { pos: [12, 18, -16], radius: 7.8, color: 0x7cb6ff, intensity: 1.45 },
+      { pos: [-18, 9, -12], radius: 5.6, color: 0x5ec8ff, intensity: 1.55 },
+      { pos: [-8, 1.5, 18], radius: 3.4, color: 0xffbf6c, intensity: 1.05 },
+      { pos: [0, -18, 0], radius: 9.0, color: 0x1e3056, intensity: 0.34 },
+    ]),
+    strips: Object.freeze([
+      // Crisp silver-moonlight vertical blade
+      { pos: [14, 19, -18], size: [2.8, 15.0], color: 0xe2f2ff, intensity: 7.2, mullions: 0 },
+      // Ice-cyan & amethyst stained-glass moonlit tall strips
+      { pos: [-22, 11, 8], size: [2.8, 14.5], color: 0x66ccff, intensity: 4.8, mullions: 3 },
+      { pos: [20, 12, 12], size: [2.6, 13.5], color: 0x9882ff, intensity: 4.2, mullions: 3 },
+      // Warm lantern gold specular strip
+      { pos: [-10, 3.2, 22], size: [7.5, 1.3], color: 0xffbe68, intensity: 4.4, mullions: 0 },
+    ]),
+    darkBaffles: Object.freeze([
+      { pos: [0, 24, 6], size: [28.0, 16.0], color: 0x040916 },
+      { pos: [-20, -6, -16], size: [22.0, 16.0], color: 0x060d1f },
     ]),
   }),
   interior: Object.freeze({
     label: '暖烛大厅',
-    top: 0x2a2434,
-    mid: 0x5a463c,
-    hor: 0xc99358,
-    gndBounce: 0x7c5a44,
-    gnd: 0x4a372e,
-    gain: 1.04,
-    sigma: 0.042,
+    top: 0x0d152c,
+    mid: 0x2b334f,
+    hor: 0x9a7b5a,
+    gndBounce: 0x423d50,
+    gnd: 0x161b2c,
+    gain: 1.08,
+    sigma: 0.015,
+    vaultContrast: Object.freeze({ zenithDarken: 0.44, horizonCrisp: 0.24, ribDepth: 0.22, coolTint: 0x091326 }),
     orbs: Object.freeze([
-      { pos: [0, 16, 4], radius: 4.5, color: 0xffcf78, intensity: 3.4 },
-      { pos: [-18, 5, 8], radius: 4.2, color: 0xffa64d, intensity: 2.4 },
-      { pos: [17, 6, 10], radius: 3.8, color: 0xffbf66, intensity: 2.1 },
-      { pos: [14, 10, -18], radius: 7.2, color: 0x9ad2ff, intensity: 1.85 },
-      { pos: [-10, 8, -16], radius: 6.5, color: 0xf0dec6, intensity: 0.95 },
+      { pos: [0, 16, 4], radius: 3.2, color: 0xffd27c, intensity: 4.2 },
+      { pos: [-18, 5, 8], radius: 3.0, color: 0xffae52, intensity: 2.8 },
+      { pos: [17, 6, 10], radius: 2.8, color: 0xffc670, intensity: 2.5 },
+      { pos: [14, 10, -18], radius: 5.6, color: 0x8ecaff, intensity: 1.95 },
+      { pos: [-10, 8, -16], radius: 5.0, color: 0xd4beff, intensity: 1.45 },
+    ]),
+    strips: Object.freeze([
+      // Tall Gothic cathedral stained-glass lancet light-strips (cold sapphire, ice-cyan & amethyst violet)
+      { pos: [-24, 11.5, 8], size: [3.2, 17.5], color: 0x82b8ff, intensity: 7.8, mullions: 4 },
+      { pos: [-24, 11.5, -9], size: [3.2, 17.5], color: 0xb68cff, intensity: 7.2, mullions: 4 },
+      { pos: [24, 11.5, 8], size: [3.0, 17.0], color: 0x70dcff, intensity: 7.0, mullions: 4 },
+      { pos: [24, 11.5, -9], size: [3.0, 17.0], color: 0x9d8eff, intensity: 6.4, mullions: 4 },
+      // High apse rose-window crown specular strip
+      { pos: [0, 18.0, -24], size: [7.5, 7.5], color: 0x96d4ff, intensity: 5.8, mullions: 2 },
+      // Razor-sharp warm champagne-gold chandelier & sconce candle specular bars
+      { pos: [-11, 5.2, 19], size: [10.5, 1.35], color: 0xffd27a, intensity: 7.6, mullions: 0 },
+      { pos: [11, 5.6, 19], size: [10.5, 1.35], color: 0xffbe5e, intensity: 6.8, mullions: 0 },
+      { pos: [0, 13.5, 16], size: [12.0, 1.6], color: 0xffe4a8, intensity: 6.2, mullions: 0 },
+    ]),
+    darkBaffles: Object.freeze([
+      // Deep cold cyan-indigo cathedral vault shadow bands so forged gold & iron gleam with true dark-edge contrast
+      { pos: [0, 26, 0], size: [32.0, 20.0], color: 0x070d1c },
+      { pos: [-16, 17, 15], size: [14.0, 12.0], color: 0x0a1428 },
+      { pos: [16, 17, 15], size: [14.0, 12.0], color: 0x0a1428 },
+      { pos: [0, -16, 12], size: [30.0, 16.0], color: 0x0b1222 },
+      { pos: [0, 2, -25], size: [22.0, 14.0], color: 0x0d1528 },
     ]),
   }),
 });
@@ -366,10 +453,11 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   function buildPMREMTarget(profileKey) {
     if (!pmremGenerator) return null;
     const profile = PMREM_PROFILES[profileKey] || PMREM_PROFILES.dawn;
+    const vc = profile.vaultContrast || { zenithDarken: 0.30, horizonCrisp: 0.22, ribDepth: 0.14, coolTint: 0x0b162e };
     const envScene = new THREE.Scene();
     const tempDisposables = [];
     try {
-      const domeGeo = new THREE.SphereGeometry(42, 24, 16);
+      const domeGeo = new THREE.SphereGeometry(42, 28, 18);
       const domeMat = new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
@@ -379,6 +467,10 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
           uHor: { value: new THREE.Color(profile.hor) },
           uGndBounce: { value: new THREE.Color(profile.gndBounce) },
           uGnd: { value: new THREE.Color(profile.gnd) },
+          uCoolTint: { value: new THREE.Color(vc.coolTint ?? 0x0b162e) },
+          uZenithDarken: { value: vc.zenithDarken ?? 0.30 },
+          uHorizonCrisp: { value: vc.horizonCrisp ?? 0.22 },
+          uRibDepth: { value: vc.ribDepth ?? 0.14 },
           uGain: { value: profile.gain },
         },
         vertexShader: /* glsl */ `
@@ -394,18 +486,32 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
           uniform vec3 uHor;
           uniform vec3 uGndBounce;
           uniform vec3 uGnd;
+          uniform vec3 uCoolTint;
+          uniform float uZenithDarken;
+          uniform float uHorizonCrisp;
+          uniform float uRibDepth;
           uniform float uGain;
           varying vec3 vDir;
           void main() {
             vec3 d = normalize(vDir);
             float y = d.y;
-            vec3 upper = mix(uHor, uMid, smoothstep(0.0, 0.32, max(y, 0.0)));
-            upper = mix(upper, uTop, smoothstep(0.28, 0.88, max(y, 0.0)));
-            vec3 lower = mix(uHor, uGndBounce, smoothstep(0.0, 0.22, max(-y, 0.0)));
-            lower = mix(lower, uGnd, smoothstep(0.18, 0.82, max(-y, 0.0)));
-            vec3 col = mix(lower, upper, smoothstep(-0.04, 0.04, y));
-            float horRibbon = exp(-abs(y) * 14.0) * 0.14;
+            vec3 upper = mix(uHor, uMid, smoothstep(0.0, 0.28, max(y, 0.0)));
+            upper = mix(upper, uTop, smoothstep(0.24, 0.82, max(y, 0.0)));
+            vec3 lower = mix(uHor, uGndBounce, smoothstep(0.0, 0.18, max(-y, 0.0)));
+            lower = mix(lower, uGnd, smoothstep(0.15, 0.76, max(-y, 0.0)));
+            // Crisp studio horizon transition so metallic bevels catch sharp sky-to-shadow breaks
+            vec3 col = mix(lower, upper, smoothstep(-0.025, 0.025, y));
+            float horRibbon = exp(-abs(y) * 20.0) * uHorizonCrisp;
             col += uHor * horRibbon;
+            // Subtle cathedral dark vault contrast cap + azimuthal arch-rib modulation
+            float zenithMask = smoothstep(0.45, 0.94, y);
+            col = mix(col, uCoolTint, zenithMask * uZenithDarken);
+            float az = atan(d.z, d.x);
+            float vaultRibs = pow(0.5 + 0.5 * cos(az * 6.0), 4.0) * smoothstep(0.18, 0.78, y) * (1.0 - smoothstep(0.84, 0.98, y));
+            col = mix(col, uCoolTint * 0.85, vaultRibs * uRibDepth);
+            // Ground crease shadow fold right below the horizon line
+            float subHorFold = exp(-pow((y + 0.14) * 9.0, 2.0)) * 0.22;
+            col = mix(col, uCoolTint * 0.75, subHorFold);
             gl_FragColor = vec4(col * uGain, 1.0);
           }
         `,
@@ -413,6 +519,49 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       tempDisposables.push(domeGeo, domeMat);
       envScene.add(new THREE.Mesh(domeGeo, domeMat));
 
+      const panelGeo = new THREE.PlaneGeometry(1, 1);
+      tempDisposables.push(panelGeo);
+
+      // 1. Deep cool negative-fill dark baffles (studio flags for authentic metal dark folds)
+      if (Array.isArray(profile.darkBaffles)) {
+        for (const baffle of profile.darkBaffles) {
+          const bMat = new THREE.ShaderMaterial({
+            transparent: true,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            toneMapped: false,
+            uniforms: {
+              uColor: { value: new THREE.Color(baffle.color ?? 0x081224) },
+            },
+            vertexShader: /* glsl */ `
+              varying vec2 vUv;
+              void main() {
+                vUv = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              }
+            `,
+            fragmentShader: /* glsl */ `
+              uniform vec3 uColor;
+              varying vec2 vUv;
+              void main() {
+                vec2 edge = smoothstep(0.0, 0.22, vUv) * smoothstep(0.0, 0.22, 1.0 - vUv);
+                float mask = edge.x * edge.y;
+                if (mask < 0.005) discard;
+                gl_FragColor = vec4(uColor, mask * 0.90);
+              }
+            `,
+          });
+          tempDisposables.push(bMat);
+          const mesh = new THREE.Mesh(panelGeo, bMat);
+          mesh.position.set(baffle.pos[0], baffle.pos[1], baffle.pos[2]);
+          mesh.lookAt(0, 0, 0);
+          if (baffle.roll) mesh.rotateZ(baffle.roll);
+          mesh.scale.set(baffle.size[0], baffle.size[1], 1);
+          envScene.add(mesh);
+        }
+      }
+
+      // 2. Soft bounce & primary celestial spheres
       const orbGeo = new THREE.SphereGeometry(1, 14, 10);
       tempDisposables.push(orbGeo);
       for (const orb of profile.orbs) {
@@ -427,6 +576,61 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
         mesh.position.set(orb.pos[0], orb.pos[1], orb.pos[2]);
         mesh.scale.setScalar(orb.radius);
         envScene.add(mesh);
+      }
+
+      // 3. High-contrast architectural HDR light-strips (tall stained-glass lancets + razor candle specular bars)
+      if (Array.isArray(profile.strips)) {
+        for (const strip of profile.strips) {
+          const stripColor = new THREE.Color(strip.color).multiplyScalar(strip.intensity ?? 4.0);
+          const sMat = new THREE.ShaderMaterial({
+            transparent: true,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            toneMapped: false,
+            uniforms: {
+              uColor: { value: stripColor },
+              uMullions: { value: Number(strip.mullions) || 0.0 },
+            },
+            vertexShader: /* glsl */ `
+              varying vec2 vUv;
+              void main() {
+                vUv = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              }
+            `,
+            fragmentShader: /* glsl */ `
+              uniform vec3 uColor;
+              uniform float uMullions;
+              varying vec2 vUv;
+              void main() {
+                vec2 p = abs(vUv - 0.5) * 2.0;
+                // Pointed lancet arch silhouette top when mullions > 0, crisp softbox strip otherwise
+                float archCut = uMullions > 0.5 ? smoothstep(0.68, 1.0, vUv.y) * 0.65 : 0.0;
+                float edgeX = 1.0 - smoothstep(max(0.15, 0.84 - archCut), max(0.32, 1.0 - archCut * 0.85), p.x);
+                float edgeY = 1.0 - smoothstep(0.86, 1.0, p.y);
+                float mask = edgeX * edgeY;
+                if (mask < 0.005) discard;
+                // Razor-bright incandescent center core falling smoothly toward crisp frame edge
+                float core = 0.68 + 0.52 * (1.0 - p.x * p.x) * (1.0 - p.y * p.y * 0.45);
+                // Crisp dark lead transom/mullion bars for Gothic window specular reflections
+                float lead = 1.0;
+                if (uMullions > 0.5) {
+                  float barV = smoothstep(0.035, 0.085, abs(vUv.x - 0.5));
+                  float barH = smoothstep(0.025, 0.075, abs(fract(vUv.y * uMullions) - 0.5));
+                  lead = mix(0.16, 1.0, barV * barH);
+                }
+                gl_FragColor = vec4(uColor * core * lead, mask);
+              }
+            `,
+          });
+          tempDisposables.push(sMat);
+          const mesh = new THREE.Mesh(panelGeo, sMat);
+          mesh.position.set(strip.pos[0], strip.pos[1], strip.pos[2]);
+          mesh.lookAt(0, 0, 0);
+          if (strip.roll) mesh.rotateZ(strip.roll);
+          mesh.scale.set(strip.size[0], strip.size[1], 1);
+          envScene.add(mesh);
+        }
       }
 
       return pmremGenerator.fromScene(envScene, profile.sigma, 0.1, 100);
@@ -1513,9 +1717,10 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
 
     // Swirling Leaves / Snow / Petals / Fireflies
     const isFirefly = state.leafType === 'firefly' || state.leafType === 'ember' || state.leafType === 'crystal';
+    const isOutdoorFall = state.leafType === 'snow' || state.leafType === 'maple' || state.leafType === 'petal';
     const leafRatio = isFirefly
       ? (state.nightFactor > 0.3 || state.isInterior ? 0.75 : 0.35)
-      : (state.isInterior ? 0.12 : wm.leaves);
+      : (state.isInterior ? (isOutdoorFall ? 0 : 0.12) : wm.leaves);
     const activeCount = Math.floor(leafCount * leafRatio);
     leafInst.count = activeCount;
     leafInst.visible = activeCount > 0;

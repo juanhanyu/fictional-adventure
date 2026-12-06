@@ -253,22 +253,48 @@ export function enhanceFar(THREE, ctx, built) {
       const params = obj.geometry.parameters || {};
       obj.getWorldPosition(tmpWorld);
 
-      // 1a. 临时隐藏原纯色远景背景平面 (38 x 16 at z ≈ -14.5)
+      // 1a. 临时隐藏原纯色远景背景平面 (42x18 / 38x16 at z < -12)
       if (
-        gType === 'PlaneGeometry' &&
-        Math.abs((params.width || 0) - 38) < 0.5 &&
-        Math.abs((params.height || 0) - 16) < 0.5 &&
-        tmpWorld.z < -12.0
+        obj.name === 'northwind_base_ext_backdrop' ||
+        (
+          gType === 'PlaneGeometry' &&
+          (params.width || 0) >= 36 && (params.width || 0) <= 46 &&
+          (params.height || 0) >= 15 && (params.height || 0) <= 21 &&
+          tmpWorld.z < -12.0
+        )
       ) {
         hideTemporarily(obj);
         return;
       }
 
-      // 1b. 临时隐藏原窗外 4 座生硬四棱锥山脊 (ConeGeometry radialSegments=4, z < -10)
+      // 1b. 临时隐藏原窗外连续山脊网格 (42x12 at z ≈ -12.2) 与旧版四棱锥山脊，避免遮挡 northwind_tavern_far.webp
       if (
-        gType === 'ConeGeometry' &&
-        (params.radialSegments || 0) === 4 &&
-        tmpWorld.z < -10.0
+        obj.name === 'northwind_base_ext_ridge' ||
+        (
+          gType === 'PlaneGeometry' &&
+          (params.width || 0) >= 38 && (params.width || 0) <= 46 &&
+          (params.height || 0) >= 10 && (params.height || 0) <= 14 &&
+          tmpWorld.z < -9.5
+        ) ||
+        (
+          gType === 'ConeGeometry' &&
+          (params.radialSegments || 0) === 4 &&
+          tmpWorld.z < -10.0
+        )
+      ) {
+        hideTemporarily(obj);
+        return;
+      }
+
+      // 1b2. 临时隐藏原窗外基础雪坡面 (36x9 at z ≈ -7.8)，交由 far.js 统一管理窗外远景地平线
+      if (
+        obj.name === 'northwind_base_ext_snow_slope' ||
+        (
+          gType === 'PlaneGeometry' &&
+          (params.width || 0) >= 32 && (params.width || 0) <= 40 &&
+          (params.height || 0) >= 7 && (params.height || 0) <= 11 &&
+          tmpWorld.z < -6.0
+        )
       ) {
         hideTemporarily(obj);
         return;
@@ -429,13 +455,13 @@ export function enhanceFar(THREE, ctx, built) {
   }));
   const lampCoreMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xffdc88 }));
 
-  // 4a. 窗外雪坡地平线（稳托窗外雪松，不遮窗中景）
+  // 4a. 窗外雪坡地平线（严格限定 z ∈ [-15.2, -5.2]，稳托窗外雪松，不遮窗中景、绝不穿墙）
   const extSnowSlope = new THREE.Mesh(
-    tracker.geo(new THREE.PlaneGeometry(46, 14, 16, 4)),
+    tracker.geo(new THREE.PlaneGeometry(46, 10, 16, 4)),
     snowGroundMat
   );
-  extSnowSlope.rotation.x = -Math.PI * 0.5 + 0.05;
-  extSnowSlope.position.set(0, 0.15, -9.8);
+  extSnowSlope.rotation.x = -Math.PI * 0.5 + 0.04;
+  extSnowSlope.position.set(0, 0.14, -10.2);
   fortressGroup.add(extSnowSlope);
 
   // 4b. 低矮北风堡石砌城垛 + 两侧远翼瞭望塔 + 12 处暖琥珀远灯闪烁星点

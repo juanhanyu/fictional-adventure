@@ -9,11 +9,12 @@
  *   - 全部资源经 H.createTracker() 闭环释放；dispose() 100% 复原基底隐藏节点
  *
  * 视觉构成：
- *   1. 可逆掩隐基底两翼渐变挡板（z=-26.5）与 16 座低模方块尖顶占位组（y<=-8, z<=-13.5），
- *      完全释放高清手绘七座雪峰、翻涌云海、圣阿斯拉蓝顶城堡海与璀璨银河全景；
- *   2. 挂载 assets/world3d/backdrops/clocktower_far.webp（146×56 大跨度同心弧幕，
- *      fallbackType: 'mountain'，精调水平相位让七座雪峰居中雄峙、云端学院城堡浮于右翼）；
- *   3. 三层同心弧面流动高空云海飘带 + 8 缕高空羽化流云，随昼夜与风力动态染色与飘移；
+ *   1. 可逆掩隐基底非 Cone 远山墙（nearRidge @ z=-48 / farSnowPeaks @ z=-66）、两翼渐变挡板（z=-26.5）、
+ *      16 座低模尖顶占位组（y<=-8, z<=-13.5）及远排旧云（z<=-20.5），绝不误伤钟塔建筑、巨型钟盘、齿轮、
+ *      橘猫石阶、螺旋铁梯亭与可走露台；完全释放高清手绘七座雪峰、翻涌云海、圣阿斯拉蓝顶城堡与璀璨银河全景；
+ *   2. 挂载 assets/world3d/backdrops/clocktower_far.webp（166×58 大跨度同心弧幕 + 轻柔边缘羽化遮罩，
+ *      fallbackType: 'mountain'，精准标定高度让七座雪峰于 hero 与 far 机位完整跃出云海之上）；
+ *   3. 同心下缘云海大气雾融合幕 + 三层流动高空云海飘带 + 8 缕高空羽化流云，随昼夜与风力动态染色与飘移；
  *   4. 苍穹倾斜星河光带、140 颗闪烁高空星芒点阵、天际霞光光晕与双层流光微尘
  *      （H.createSunbeamDustMotes），在默认黄昏 dusk 与星夜 night 呈现戏剧化光色交响。
  */
@@ -268,58 +269,244 @@ function createMilkyWayRibbonTex(THREE, tracker, seed = 901) {
 }
 
 /**
- * 可逆调整 clocktower.js 基底中会遮挡/穿帮手绘全景弧幕的粗糙远景占位体：
- *   1. 两翼大渐变背景板 skyWing（PlaneGeometry, width>=20, z<=-20），避免左右两翼遮死雪峰与云海；
- *   2. skylineGroup 中 16 座低模方块/圆锥远景尖顶组（Group, y<=-8, z<=-13.5）；
- *   3. 远排高悬挡住雪峰轮廓的旧版远层云团 Sprite（Sprite, z<=-22）；
- *   4. 中央半透机械室背板 vaultBack（BoxGeometry, opacity≈0.62, 局部 z≈-3.2）轻度降不透明度至 0.36，
+ * 极细四周羽化遮罩：精准匹配重映射后的 UV 区间 u∈[0.36, 1.00]（彻底裁去底图左侧重复前景阳台，
+ * 完整保留 100% 纯净七座雪峰、翻涌云海与蓝瓦白墙圣阿斯拉学院城堡全景），四周柔化无硬切缝。
+ */
+function createClocktowerVistaAlphaMask(THREE, tracker, uMin = 0.36) {
+  const w = 512;
+  const h = 256;
+  const c = makeSafeCanvas(w, h);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, w, h);
+
+  const x0 = Math.floor(w * uMin);
+  const spanW = w - x0;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x0, 0, spanW, h);
+
+  const lg = ctx.createLinearGradient(x0, 0, x0 + spanW * 0.08, 0);
+  lg.addColorStop(0, '#000000');
+  lg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(x0, 0, spanW * 0.08, h);
+
+  const rg = ctx.createLinearGradient(w, 0, w - spanW * 0.07, 0);
+  rg.addColorStop(0, '#000000');
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rg;
+  ctx.fillRect(w - spanW * 0.07, 0, spanW * 0.07, h);
+
+  const tg = ctx.createLinearGradient(0, 0, 0, h * 0.09);
+  tg.addColorStop(0, '#000000');
+  tg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = tg;
+  ctx.fillRect(x0, 0, spanW, h * 0.09);
+
+  const bg = ctx.createLinearGradient(0, h, 0, h * 0.94);
+  bg.addColorStop(0, '#000000');
+  bg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(x0, h * 0.94, spanW, h * 0.06);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  if ('NoColorSpace' in THREE) tex.colorSpace = THREE.NoColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/**
+ * 窗外多层次大气远山云霞柔和剪影带（纯柔和曲线多峰剪影，绝非折纸三角山！）
+ */
+function createSoftDistantRidgeLayer(THREE, tracker, { width, height, radius, y, z, seed = 1.7 }) {
+  const geo = createConcentricArcGeo(THREE, tracker, width, height, radius, 64, 4);
+  const mat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uRidgeCol: { value: new THREE.Color(0x6c7fa8) },
+      uRimCol: { value: new THREE.Color(0xffcfa0) },
+      uMistCol: { value: new THREE.Color(0xd8c6da) },
+      uOpacity: { value: 0.44 },
+      uSeed: { value: seed },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uRidgeCol;
+      uniform vec3 uRimCol;
+      uniform vec3 uMistCol;
+      uniform float uOpacity;
+      uniform float uSeed;
+      varying vec2 vUv;
+      void main() {
+        float x = vUv.x * 6.2831853;
+        float h = 0.42
+          + 0.14 * sin(x * 1.8 + uSeed)
+          + 0.10 * sin(x * 3.7 - uSeed * 1.4)
+          + 0.055 * cos(x * 7.3 + uSeed * 2.1)
+          + 0.025 * sin(x * 13.5 + uSeed * 0.7);
+        float ridgeMask = smoothstep(h + 0.035, h - 0.035, vUv.y);
+        if (ridgeMask < 0.005) discard;
+        float rimGlow = exp(-pow((vUv.y - (h - 0.01)) * 18.0, 2.0));
+        float lowMist = smoothstep(h * 0.78, 0.05, vUv.y);
+        vec3 col = mix(uRidgeCol, uMistCol, lowMist * 0.72);
+        col += uRimCol * rimGlow * 0.42;
+        float sideFade = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
+        float botFade = smoothstep(0.0, 0.10, vUv.y);
+        float alpha = ridgeMask * sideFade * botFade * uOpacity;
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  }));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(0, y, z);
+  mesh.renderOrder = -11;
+  return { mesh, mat };
+}
+
+/**
+ * 同心云海下缘大气雾融合幕（将脚下翻涌云海与远方雪峰山麓平滑融入 scene.fog 雾色）
+ */
+function createHorizonFogVeil(THREE, tracker, { width, height, radius }) {
+  const geo = createConcentricArcGeo(THREE, tracker, width, height, radius, 36, 4);
+  const mat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uFogColor: { value: new THREE.Color(0xc88a7d) },
+      uOpacity: { value: 0.28 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uFogColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        float sideFade = smoothstep(0.0, 0.10, vUv.x) * smoothstep(1.0, 0.90, vUv.x);
+        float bottomRise = smoothstep(0.0, 0.14, vUv.y);
+        float vertical = exp(-pow(max(0.0, vUv.y - 0.14) * 2.45, 1.6)) * bottomRise;
+        float alpha = clamp(vertical * sideFade * uOpacity, 0.0, 0.65);
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(uFogColor, alpha);
+      }
+    `,
+  }));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = -10;
+  return { mesh, mat };
+}
+
+/**
+ * 可逆调整 clocktower.js 基底中会遮挡/穿帮手绘全景弧幕的粗糙远景占位体与非 Cone 远山墙：
+ *   1. 分形远山墙 nearRidge（z=-48）与 farSnowPeaks（z=-66），以及任何 z<=-28 的非 Cone/Cone 远山网格；
+ *   2. 两翼大渐变背景板 skyWing（PlaneGeometry, width>=20, z<=-20），避免左右两翼遮死雪峰与云海；
+ *   3. skylineGroup 中 16 座低模方块/尖顶远景建筑组（Group, y<=-8, z<=-13.5）；
+ *   4. 远排高悬挡住雪峰轮廓的旧版远层云团 Sprite（Sprite, z<=-20.5）；
+ *   5. 中央半透机械室背板 vaultBack（BoxGeometry 14.4×12.6×0.35, opacity≈0.62）轻度降不透明度至 0.34，
  *      让 hero 视角也能透过 14m 哥特大拱门清晰望见后方的云海与雪峰霞光；
+ *   严格保护钟塔扶壁、侧翼彩窗、巨型钟盘、齿轮、钟摆、大钟、橘猫石阶、螺旋铁梯亭与可走观风台！
  *   全部改动均记录原始状态并在 dispose() 时 100% 精确复原！
  */
-function adaptBaseFarPlaceholders(built) {
+function adaptBaseFarPlaceholders(THREE, built) {
   const hidden = [];
   const matRestores = [];
   if (!built || !built.group || typeof built.group.traverse !== 'function') {
     return { hidden, matRestores };
   }
 
-  built.group.traverse((obj) => {
-    if (!obj || !obj.position) return;
+  try {
+    built.group.updateMatrixWorld(true);
+  } catch (_) {}
 
-    // 1. 左右两翼渐变平面 skyWing（x = ±24.5, y = 4.2, z = -26.5, PlaneGeometry(34, 24)）
-    if (
-      obj.isMesh &&
-      obj.geometry &&
-      obj.geometry.type === 'PlaneGeometry' &&
-      obj.position.z <= -20
-    ) {
-      const gw = obj.geometry.parameters && obj.geometry.parameters.width;
-      if (gw >= 20) {
-        hidden.push({ obj, prevVisible: obj.visible });
-        obj.visible = false;
+  const seenHidden = new Set();
+  const seenMat = new Set();
+  const wp = new THREE.Vector3();
+  const hideObj = (obj) => {
+    if (!obj || seenHidden.has(obj)) return;
+    seenHidden.add(obj);
+    hidden.push({ obj, prevVisible: obj.visible });
+    obj.visible = false;
+  };
+
+  built.group.traverse((obj) => {
+    if (!obj || obj === built.group || !obj.position) return;
+
+    obj.getWorldPosition(wp);
+
+    // 1. 分形/程序化远山墙 nearRidge（z=-48）与 farSnowPeaks（z=-66），及任意 z <= -28 远山网格
+    if (obj.isMesh && !obj.isPoints && wp.z <= -28.0) {
+      const attrs = obj.geometry && obj.geometry.attributes;
+      const uniforms = obj.material && obj.material.uniforms;
+      const geoType = obj.geometry ? obj.geometry.type : '';
+      const gw = obj.geometry && obj.geometry.parameters ? (obj.geometry.parameters.width || 0) : 0;
+      const isFractalMountain = !!(
+        (attrs && (attrs.aElev || attrs.aMask)) ||
+        (uniforms && uniforms.uBaseCol && uniforms.uSnowCol) ||
+        (obj.material && obj.material.vertexColors) ||
+        geoType === 'ConeGeometry' ||
+        ((geoType === 'PlaneGeometry' || geoType === 'BufferGeometry') && gw >= 40)
+      );
+      if (isFractalMountain) {
+        hideObj(obj);
         return;
       }
     }
 
-    // 2. 远景 16 座低模尖顶建筑组（y ∈ [-12.8, -9.8], z ∈ [-44, -14.2]）
+    // 2. 左右两翼渐变平面 skyWing（x = ±24.5, y = 4.2, z = -26.5, PlaneGeometry(34, 24)）
+    if (
+      obj.isMesh &&
+      obj.geometry &&
+      obj.geometry.type === 'PlaneGeometry' &&
+      wp.z <= -20.0
+    ) {
+      const gw = obj.geometry.parameters && obj.geometry.parameters.width;
+      const hasSkyUniforms = !!(obj.material && obj.material.uniforms && obj.material.uniforms.uTopCol);
+      if (gw >= 20 || hasSkyUniforms) {
+        hideObj(obj);
+        return;
+      }
+    }
+
+    // 3. 远景 16 座低模尖顶建筑组（y ∈ [-12.8, -9.8], z ∈ [-44, -14.2]）
     if (
       obj.isGroup &&
-      obj.position.y <= -8.0 &&
-      obj.position.z <= -13.5
+      wp.y <= -8.0 &&
+      wp.z <= -13.5
     ) {
-      hidden.push({ obj, prevVisible: obj.visible });
-      obj.visible = false;
+      hideObj(obj);
       return;
     }
 
-    // 3. 远层旧版 Sprite 云团（z <= -22），由本层高清同心弧面云海飘带接替，消除发灰糊遮雪峰
-    if (obj.isSprite && obj.position.z <= -22.0) {
-      hidden.push({ obj, prevVisible: obj.visible });
-      obj.visible = false;
+    // 4. 远层旧版 Sprite 云团（z <= -20.5），由本层高清同心弧面云海飘带接替，消除发灰糊遮雪峰
+    if (obj.isSprite && wp.z <= -20.5) {
+      hideObj(obj);
       return;
     }
 
-    // 4. 中央机械室半透背板 vaultBack（BoxGeometry 14.4×12.6×0.35, opacity≈0.62），适度通透显露后方雪峰霞光
+    // 5. 中央机械室半透背板 vaultBack（BoxGeometry 14.4×12.6×0.35, opacity≈0.62），适度通透显露后方雪峰霞光
     if (
       obj.isMesh &&
       obj.geometry &&
@@ -330,8 +517,10 @@ function adaptBaseFarPlaceholders(built) {
       obj.material &&
       obj.material.transparent &&
       typeof obj.material.opacity === 'number' &&
-      obj.material.opacity > 0.45
+      obj.material.opacity > 0.45 &&
+      !seenMat.has(obj.material)
     ) {
+      seenMat.add(obj.material);
       matRestores.push({ mat: obj.material, prevOpacity: obj.material.opacity });
       obj.material.opacity = 0.34;
     }
@@ -353,35 +542,68 @@ export function enhanceFar(THREE, ctx, built) {
   const group = new THREE.Group();
   group.name = 'clocktower_far_layer';
 
-  // 1. 可逆隐藏基底遮挡板、低模尖顶与远排旧云，并柔化拱洞背板透光度
-  const { hidden: hiddenNodes, matRestores } = adaptBaseFarPlaceholders(built);
+  // 1. 可逆隐藏基底非 Cone 远山墙（nearRidge/farSnowPeaks）、遮挡板、低模尖顶与远排旧云，并柔化拱洞背板透光度
+  const { hidden: hiddenNodes, matRestores } = adaptBaseFarPlaceholders(THREE, built);
 
   // 2. 挂载手绘全景弧幕 assets/world3d/backdrops/clocktower_far.webp
-  //    精准按 hero(pos y=5.15, z=16) 与 far(pos y=2.78, z=18.88, fov=52°) 射线投影校准：
-  //    width=166, height=66, curveRadius=86, position=(-12.0, 18.0, -56.0) → 覆盖 y∈[-15.0, +51.0]
-  //    - 云海与蓝顶学院城堡海落于 y∈[-8.4, +19.3]，透过拱洞与两翼清晰可见；
-  //    - 七座晚霞雪峰落于 y∈[+19.3, +29.2]，在 hero 与 far 机位中绝不沉入栏杆或翼墙后方；
-  //    - 璀璨倾斜星河贯通 y∈[+29.2, +49.7]，完整铺满高空苍穹无黑边截断！
+  //    通过几何 UV 重映射至 u∈[0.36, 1.00] 彻底裁除原图左端重复的前景阳台/齿轮，
+  //    让窗外 100% 呈现圣阿斯拉蓝瓦白墙城堡群、翻涌云海、七座晚霞雪峰与璀璨银河！
+  const VISTA_U_MIN = 0.36;
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/clocktower_far.webp',
     fallbackType: 'mountain',
-    width: 166,
-    height: 66,
+    width: 158,
+    height: 56,
     curveRadius: 86,
     fog: false,
-    edgeFade: true,
-    opacity: 0.98,
-    tint: 0xf6f2ff,
-    emissiveIntensity: 0.50,
-    parallax: 0.22,
+    edgeFade: false,
+    opacity: 0.99,
+    tint: 0xfaf6ff,
+    emissiveIntensity: 0.72,
+    parallax: 0.20,
     segsX: 48,
     segsY: 8,
+    depthWrite: false,
   });
-  backdrop.position.set(-12.0, 18.0, -56.0);
+  if (backdrop.mesh && backdrop.mesh.geometry && backdrop.mesh.geometry.attributes.uv) {
+    const uvAttr = backdrop.mesh.geometry.attributes.uv;
+    for (let i = 0; i < uvAttr.count; i++) {
+      const origU = uvAttr.getX(i);
+      uvAttr.setX(i, VISTA_U_MIN + origU * (1.0 - VISTA_U_MIN));
+    }
+    uvAttr.needsUpdate = true;
+  }
+  const vistaMask = createClocktowerVistaAlphaMask(THREE, tracker, VISTA_U_MIN);
+  if (vistaMask && backdrop.material) {
+    backdrop.material.alphaMap = vistaMask;
+    backdrop.material.transparent = true;
+    backdrop.material.needsUpdate = true;
+  }
+  backdrop.position.set(-2.0, 11.4, -56.0);
   if (backdrop.mesh) {
     backdrop.mesh.renderOrder = -12;
   }
   group.add(backdrop);
+
+  // 2.2 窗外轻盈远山薄雾剪影（彻底移除遮挡 clocktower_far.webp 的低模方块圆锥塔，让手绘城堡/云海/雪峰 100% 通透绽放！）
+  const softRidge = createSoftDistantRidgeLayer(THREE, tracker, {
+    width: 146,
+    height: 22,
+    radius: 78,
+    y: 4.8,
+    z: -49.5,
+    seed: 2.4,
+  });
+  group.add(softRidge.mesh);
+
+  // 2.5 同心云海下缘大气雾融合幕（将脚下翻涌云海与远方雪峰山麓平滑融入 scene.fog 雾色，消除地平线硬切缝）
+  const horizonFogVeil = createHorizonFogVeil(THREE, tracker, {
+    width: 156,
+    height: 32,
+    radius: 80.5,
+  });
+  horizonFogVeil.mesh.position.set(0, 3.2, -50.8);
+  group.add(horizonFogVeil.mesh);
 
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
 
@@ -473,7 +695,7 @@ export function enhanceFar(THREE, ctx, built) {
     }));
     const milkyGeo = createConcentricArcGeo(THREE, tracker, 108, 34, 80, 32, 2);
     milkyMesh = new THREE.Mesh(milkyGeo, milkyMat);
-    milkyMesh.position.set(10.0, 36.5, -51.5);
+    milkyMesh.position.set(10.0, 33.0, -51.5);
     milkyMesh.rotation.z = -0.14;
     milkyMesh.renderOrder = -10;
     group.add(milkyMesh);
@@ -483,8 +705,8 @@ export function enhanceFar(THREE, ctx, built) {
   const skyAuras = [];
   if (glowTex) {
     const auraConfigs = [
-      { x: -2.0, y: 21.5, z: -48.5, sx: 62, sy: 26, baseOp: 0.21, isWarm: true },
-      { x: 24.0, y: 36.0, z: -49.5, sx: 50, sy: 30, baseOp: 0.19, isWarm: false },
+      { x: -2.0, y: 18.5, z: -48.5, sx: 62, sy: 24, baseOp: 0.21, isWarm: true },
+      { x: 24.0, y: 32.5, z: -49.5, sx: 50, sy: 28, baseOp: 0.19, isWarm: false },
     ];
     for (let i = 0; i < auraConfigs.length; i++) {
       const ac = auraConfigs[i];
@@ -630,9 +852,17 @@ export function enhanceFar(THREE, ctx, built) {
   const colCoolDusk = new THREE.Color(0xc4b5fd);
   const colCoolNight = new THREE.Color(0x7dd3fc);
 
+  const colBackdropDay = new THREE.Color(0xf6f9ff);
+  const colBackdropDusk = new THREE.Color(0xfff0e6);
+  const colBackdropNight = new THREE.Color(0x9fbdf0);
+  const colFogDay = new THREE.Color(0xd8e8f8);
+  const colFogDusk = new THREE.Color(0xc88a7d);
+  const colFogNight = new THREE.Color(0x21355e);
   const colMistFog = new THREE.Color(0xdbeafe);
   const tmpCloudCol = new THREE.Color();
   const tmpAuraCol = new THREE.Color();
+  const tmpBackdropCol = new THREE.Color();
+  const tmpFogCol = new THREE.Color();
 
   function update(dt, elapsed, env = {}) {
     const safeDt = Math.min(Math.max(dt || 0.016, 0.001), 0.08);
@@ -651,20 +881,45 @@ export function enhanceFar(THREE, ctx, built) {
       ? e.cameraX
       : Math.max(-10, Math.min(10, e.playerX || 0));
 
-    // 1. 全景雪峰星河弧幕视差与昼夜调色
-    backdrop.update(t, e, camX);
+    // 动态计算四时同步大气雾色（对齐 world-atmosphere.js TIME_PRESETS）
+    tmpFogCol.copy(colFogDay);
+    if (duskF > 0.01) tmpFogCol.lerp(colFogDusk, Math.min(1, duskF * 0.88));
+    if (nightF > 0.01) tmpFogCol.lerp(colFogNight, Math.min(1, nightF * 0.86));
+    if (flash > 0.02) tmpFogCol.lerp(colMistFog, Math.min(0.45, flash * 0.45));
+
+    // 1. 全景雪峰星河弧幕视差与昼夜调色（color + emissive 双通道同步大气雾融合）
+    backdrop.update(t, null, camX);
     if (backdrop.material) {
-      // 黄昏与星夜略微提亮星河雪峰层次，雨雾时柔和融入天幕
-      const baseEm = 0.50;
+      tmpBackdropCol.copy(colBackdropDay);
+      if (duskF > 0.01) tmpBackdropCol.lerp(colBackdropDusk, Math.min(1, duskF * 0.78));
+      if (nightF > 0.01) tmpBackdropCol.lerp(colBackdropNight, Math.min(1, nightF * 0.64));
+      const hazeMix = Math.min(0.44, 0.04 + fog * 0.36 + rain * 0.06);
+      tmpBackdropCol.lerp(tmpFogCol, hazeMix);
+      if (flash > 0.02) tmpBackdropCol.lerp(colMistFog, Math.min(0.35, flash * 0.35));
+
+      backdrop.material.color.copy(tmpBackdropCol);
+      backdrop.material.emissive.copy(tmpBackdropCol);
+
+      const baseEm = 0.62;
+      const fogAtten = Math.max(0.62, 1.0 - fog * 0.24);
       backdrop.material.emissiveIntensity =
-        baseEm * (0.72 + sunF * 0.24 + duskF * 0.42 + nightF * 0.56) + flash * 0.45;
-      if (fog > 0.02) {
-        tmpCloudCol.copy(colMistFog);
-        if (duskF > 0.01) tmpCloudCol.lerp(colCloudDusk, duskF * 0.55);
-        if (nightF > 0.01) tmpCloudCol.lerp(colCloudNight, nightF * 0.70);
-        backdrop.material.color.lerp(tmpCloudCol, Math.min(0.42, fog * 0.42));
-      }
+        baseEm * (0.86 + sunF * 0.14 + duskF * 0.24 + nightF * 0.28) * fogAtten + flash * 0.45;
     }
+
+    // 1.5 同心云海下缘大气雾融合幕 & 柔和远山薄雾剪影昼夜染色
+    horizonFogVeil.mat.uniforms.uFogColor.value.copy(tmpFogCol);
+    horizonFogVeil.mat.uniforms.uOpacity.value = Math.min(0.56, 0.24 + fog * 0.30 + rain * 0.08);
+    horizonFogVeil.mesh.position.x = camX * 0.16;
+
+    softRidge.mesh.position.x = camX * 0.18;
+    softRidge.mat.uniforms.uRidgeCol.value.setHex(
+      nightF > 0.5 ? 0x2a4072 : duskF > 0.35 ? 0x6c72a4 : 0x7c9bc6
+    );
+    softRidge.mat.uniforms.uRimCol.value.setHex(
+      nightF > 0.5 ? 0x93c5fd : duskF > 0.35 ? 0xffc896 : 0xf4f8ff
+    );
+    softRidge.mat.uniforms.uMistCol.value.copy(tmpFogCol);
+    softRidge.mat.uniforms.uOpacity.value = Math.min(0.36, 0.20 + duskF * 0.08 + fog * 0.08);
 
     // 2. 计算当前高空云海色彩（清晨白金 / 白昼雪瓷 / 默认黄昏熔金晚霞 / 星夜月辉 / 雷暴）
     if (tod === 'dawn') {

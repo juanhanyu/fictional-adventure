@@ -10,7 +10,7 @@
  *  2. R3 中景沙龙立面解积木化：
  *     - 为中央巨幅法式落地花窗及东西两翼阳光拱窗增补斜角巴洛克-哥特石框与四叶草窗肋；
  *     - 运用 worldTex.normals/bumps/roughness 的 marble / plaster 整石微颗粒（安全 clone() 独立平铺）精修护墙框板、石膏齿饰檐口与凹槽壁柱线脚；
- *     - 在东西侧墙空墙段及前景双联石柱垂挂威斯特利亚皇家蓝香槟金优雅织锦挂毯；
+ *     - 在东西侧墙空墙段及前景双联石柱垂挂维斯特利亚皇家蓝香槟金优雅织锦挂毯；
  *  3. R4 阳光窗下抛光雪瓷大理石微光映带（自定义柔光反光 Shader，拒绝铺满变水坑）+
  *     绯红中央花毯前后鎏金压边与双层细流苏 + 全场景柱脚/沙发/茶几/壁炉/扶手椅/书柜/竖琴/留声机全量接触阴影。
  */
@@ -600,7 +600,7 @@ export function enhanceNear(THREE, ctx, built) {
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(0xfff1c9) },
-      uIntensity: { value: 0.20 },
+      uIntensity: { value: 0.11 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -791,8 +791,8 @@ export function enhanceNear(THREE, ctx, built) {
     sunlitFloorSheenMat.uniforms.uTime.value = elapsed;
     sunlitFloorSheenMat.uniforms.uColor.value.copy(tmpSheenCol);
     sunlitFloorSheenMat.uniforms.uIntensity.value = Math.min(
-      0.34,
-      (0.11 + sun * 0.12 + dusk * 0.12 + night * 0.07 + flash * 0.18) * (1.0 - fog * 0.35)
+      0.19,
+      (0.06 + sun * 0.065 + dusk * 0.065 + night * 0.04 + flash * 0.10) * (1.0 - fog * 0.35)
     );
 
     // 4b. 前景皇家蓝丝绒帷幕与织锦挂毯柔和气流摆动

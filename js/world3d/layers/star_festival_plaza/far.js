@@ -367,7 +367,9 @@ function createCathedralAndCityStars(THREE, tracker, rng) {
       colors[idx * 3 + 1] = tmpCol.g;
       colors[idx * 3 + 2] = tmpCol.b;
 
-      sizes[idx] = 5.0 + rng() * 9.5;
+      // 远景大圣堂尖塔星点略微收敛尺寸，避免雪白尖顶泛光粘连
+      const isSpireCluster = cIdx === 0 || cIdx === 1;
+      sizes[idx] = isSpireCluster ? (4.0 + rng() * 6.8) : (5.0 + rng() * 9.0);
       phases[idx] = rng() * Math.PI * 2;
       speeds[idx] = 1.2 + rng() * 2.6;
       idx++;
@@ -388,7 +390,7 @@ function createCathedralAndCityStars(THREE, tracker, rng) {
     fog: false,
     uniforms: {
       uTime: { value: 0 },
-      uIntensity: { value: 0.92 },
+      uIntensity: { value: 0.76 },
       uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1 },
     },
     vertexShader: /* glsl */ `
@@ -508,10 +510,10 @@ export function enhanceFar(THREE, ctx, built) {
     curveRadius: ARC_CENTER_Z - (-40.5),
     fog: false,
     opacity: 0.99,
-    tint: 0xffffff,
+    tint: 0xc6dbf2,
     edgeFade: true,
     emissiveMap: null,
-    emissiveIntensity: 0.84,
+    emissiveIntensity: 0.56,
     parallax: 0.11,
     segsX: 44,
     segsY: 10,
@@ -714,9 +716,9 @@ export function enhanceFar(THREE, ctx, built) {
   let hasInitCam = false;
 
   // 预分配复用色彩（热循环零 new Color）
-  const cDayBackdrop = new THREE.Color(0xd6e6ff);
-  const cDuskBackdrop = new THREE.Color(0xffe7d4);
-  const cNightBackdrop = new THREE.Color(0xf4f8ff); // 星辰祭夜空本身就是夜景主图，保持清透华丽不过暗
+  const cDayBackdrop = new THREE.Color(0xd0e2fa);
+  const cDuskBackdrop = new THREE.Color(0xf4decb);
+  const cNightBackdrop = new THREE.Color(0xb4cbe8); // 将远景中轴纯白城堡尖顶压暗 ~15% 转为月光冰蓝灰白，让前方香槟金星核剪影更突出
   const cFogDay = new THREE.Color(0xc8dcf8);
   const cFogDusk = new THREE.Color(0x9b7fa6);
   const cFogNight = new THREE.Color(0x1b2e5a);
@@ -777,14 +779,14 @@ export function enhanceFar(THREE, ctx, built) {
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      // 夜晚与黄昏高星辉通透，白天略微柔和避免违和（闪电峰值严格 <= 1.15 防过曝）
-      const dayEmit = 0.66 + sun * 0.08;
-      const duskEmit = 0.82;
-      const nightEmit = 0.84;
+      // 远景中轴纯白城堡尖顶再压暗 ~15% 转为月光冰蓝灰白，烘托前方香槟金星核与天球仪剪影
+      const dayEmit = 0.52 + sun * 0.06;
+      const duskEmit = 0.60;
+      const nightEmit = 0.56;
       let emit = THREE.MathUtils.lerp(dayEmit, duskEmit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightEmit, night);
       emit *= (1.0 - fog * 0.16);
-      backdrop.material.emissiveIntensity = Math.min(1.15, emit + lightning * 0.30);
+      backdrop.material.emissiveIntensity = Math.min(0.88, emit + lightning * 0.22);
     }
 
     // 1.5 下缘蓝紫大气柔和雾带随昼夜/雾雨平滑联动
@@ -833,11 +835,11 @@ export function enhanceFar(THREE, ctx, built) {
     uLantern.uIntensity.value = THREE.MathUtils.clamp(lanternBright + lightning * 0.18, 0.20, 1.35);
     lanternSea.points.position.x = smoothCamX * 0.14;
 
-    // 4. 远处大圣堂玫瑰窗格与王都城郭节庆暖星点
+    // 4. 远处大圣堂玫瑰窗格与王都城郭节庆暖星点（配合月光冰蓝尖顶收敛泛光，凸显前景香槟金星核）
     const uStars = cathedralStars.material.uniforms;
     uStars.uTime.value = elapsed;
-    const starBright = (0.28 + dusk * 0.68 + night * 0.96) * (1.0 - fog * 0.40);
-    uStars.uIntensity.value = THREE.MathUtils.clamp(starBright + lightning * 0.25, 0.16, 1.40);
+    const starBright = (0.22 + dusk * 0.52 + night * 0.66) * (1.0 - fog * 0.40);
+    uStars.uIntensity.value = THREE.MathUtils.clamp(starBright + lightning * 0.18, 0.14, 0.98);
     cathedralStars.points.position.x = smoothCamX * 0.20;
   }
 

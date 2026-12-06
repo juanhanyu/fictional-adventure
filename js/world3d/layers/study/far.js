@@ -17,10 +17,10 @@ const BACK_WALL_WIDTH = 36.0;
 const BACK_WALL_MIN_Y = 0.0;
 const BACK_WALL_HEIGHT = 11.4;
 
-// 与 scenes/study.js 中两扇公爵府极简菱格清透尖拱主窗 winL (-5.35) 和 winR (+5.35) 1:1 精确对齐
+// 与 scenes/study.js 中两扇维斯特利亚家族私堂尖拱彩窗 winL (-5.35) 和 winR (+5.35) 1:1 精确对齐
 const STUDY_WINDOWS = [
-  { id: 'winL', x: -5.35, y: 4.66, w: 2.4, h: 6.2, bottomY: 1.56, archSpringY: 6.9, archApexY: 8.77, theme: 'manor_minimal', az: 0.12 },
-  { id: 'winR', x: 5.35, y: 4.66, w: 2.4, h: 6.2, bottomY: 1.56, archSpringY: 6.9, archApexY: 8.77, theme: 'manor_minimal', az: -0.12 },
+  { id: 'winL', x: -5.35, y: 4.66, w: 2.4, h: 6.2, bottomY: 1.56, archSpringY: 6.9, archApexY: 8.77, theme: 'family_chapel', az: 0.12 },
+  { id: 'winR', x: 5.35, y: 4.66, w: 2.4, h: 6.2, bottomY: 1.56, archSpringY: 6.9, archApexY: 8.77, theme: 'family_chapel', az: -0.12 },
 ];
 
 export function enhanceFar(THREE, ctx, built) {
@@ -195,8 +195,8 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(piercedWall);
   }
 
-  // 1b. 两扇公爵府极简菱格主窗设为清透半透明材质（transparent: true, opacity: 0.46, depthWrite: false，零物理透射），
-  //     让淡雪白/浅冰蓝菱格铅条清晰可读，同时通透映出窗外黄昏晚霞天幕与立体分枝庭院乔木，dispose() 100% 原样复原！
+  // 1b. 两扇维斯特利亚家族私堂彩窗保持宝石蓝紫饱和半透（transparent: true, opacity: 0.84, depthWrite: false，零物理透射），
+  //     保留霜雪银百合与星冠彩璃丰富层次，同时透出柔和暮霞背光与庭院剪影，严防 #FFFFFF 过曝且 dispose() 100% 原样复原！
   const translucentPanes = [];
   const seenGlassMats = new Set();
   for (let i = 0; i < found.windowPanes.length; i++) {
@@ -211,7 +211,7 @@ export function enhanceFar(THREE, ctx, built) {
       renderOrder: pane.renderOrder,
     };
     mat.transparent = true;
-    mat.opacity = 0.46;
+    mat.opacity = 0.84;
     mat.depthWrite = false;
     mat.needsUpdate = true;
     pane.renderOrder = 2;
@@ -510,25 +510,25 @@ export function enhanceFar(THREE, ctx, built) {
   const moteDensity = isSoftware ? 0.65 : 1.0;
   const moteHandles = [];
 
-  // 4a. 沿两扇清透菱格主窗斜射入室的柔和丁达尔暖金雪白书尘粒子（克制不透明度防窗面白爆）
+  // 4a. 沿两扇清透菱格主窗斜射入室的柔和丁达尔暖金雪白书尘粒子（克制不透明度防窗面白爆，柔和延长落距至回廊栏杆与书柜边缘）
   for (let i = 0; i < STUDY_WINDOWS.length; i++) {
     const ws = STUDY_WINDOWS[i];
     const beamMotes = H.createSunbeamDustMotes(tracker, {
-      count: Math.round(44 * moteDensity),
-      width: ws.w * 0.92,
-      height: 5.4,
-      depth: 2.1,
+      count: Math.round(48 * moteDensity),
+      width: ws.w * 0.98,
+      height: 6.0,
+      depth: 2.3,
       colors: [0xfff5db, 0xffe4b0, 0xdbeafe, 0xe8f4ff],
       size: 16,
-      opacity: 0.30,
+      opacity: 0.36,
       speed: 0.22,
       seed: 411 + i * 37,
     });
-    // 严格沿后墙清透主窗（z≈-5.0, y≈7.2）斜向下射向中景地面（z≈-1.2, y≈0.2），彻底避让双水晶吊灯
-    beamMotes.group.position.set(ws.x + Math.sin(ws.az) * 0.55, 3.25, -3.15);
+    // 严格沿后墙清透主窗（z≈-5.0, y≈7.2）斜向下射向二层回廊栏杆、书柜边缘与中景地面，彻底避让双水晶吊灯
+    beamMotes.group.position.set(ws.x + Math.sin(ws.az) * 0.62, 3.12, -3.02);
     beamMotes.group.rotation.set(-0.42, 0, ws.az);
     group.add(beamMotes.group);
-    moteHandles.push({ handle: beamMotes, baseOpacity: 0.30, kind: 'interior' });
+    moteHandles.push({ handle: beamMotes, baseOpacity: 0.36, kind: 'interior' });
   }
 
   // 4b. 右侧星月露台高窗门斜入室内的银蓝星尘光雾
@@ -647,7 +647,7 @@ export function enhanceFar(THREE, ctx, built) {
 
     if (backdrop.material) {
       backdrop.material.emissiveIntensity =
-        0.36 + sun * 0.22 + dusk * 0.18 + night * 0.12 + lightning * 0.50;
+        0.30 + sun * 0.16 + dusk * 0.14 + night * 0.10 + lightning * 0.35;
     }
 
     // 5a2. 更新窗外自然黄昏晚霞渐层天穹幕

@@ -1,7 +1,7 @@
 /**
  * js/world3d/layers/clocktower/near.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 钟塔顶层观风台 — 近景框景、中景建筑精修与地坪扎根层（Near Layer · R2/R3/R4/R6）
+ * 阿斯拉 · 钟塔顶层观风台 — 近景框景、中景建筑精修与地坪扎根层（Near Layer · R2/R3/R4/R6）
  *
  * 规范铁律：
  *   - 严禁任何 import 语句，纯 LF 行尾；仅导出 enhanceNear(THREE, ctx, built)
@@ -17,7 +17,7 @@
  *   2. R3 中景建筑立面解积木化：背面双扶壁彩窗与侧翼琥珀窗加装真斜角哥特窗框与四叶草窗肋、
  *      4 道哥特弧形石质飞扶壁、PBR ashlar/marble 凹凸粗糙度齿饰檐口与柱身凹槽线脚、
  *      尖顶黄铜风向标尖饰、石栏压顶雕纹及左侧螺旋梯亭尖拱檐楣与井口黄铜包边；
- *   3. R6 迎风垂旗：4 面圣阿斯拉 GPT 纹章织锦垂旗（H.createHeraldicBannerMesh，左右大扶壁搭载 banner_asra_grand & banner_asra_combat，
+ *   3. R6 迎风垂旗：4 面阿斯拉 GPT 纹章织锦垂旗（H.createHeraldicBannerMesh，左右大扶壁搭载 banner_asra_grand & banner_asra_combat，
  *      外角尖塔搭载 banner_asra_ice & banner_asra_water），绝不穿钟盘/栏杆/窗台齿饰，随高空风力猎猎飘扬；
  *   4. R4 地坪水镜与全员扎根：4 处有机雨水清浅水镜（H.createWetPuddleMirror，微风持续涟漪）+
  *      全场景石柱/栏杆墩/石亭/风向标/日志台/长椅/街灯/暖阳石阶与「晒太阳的橘猫」身下精准接触阴影。
@@ -872,7 +872,7 @@ export function enhanceNear(THREE, ctx, built) {
   });
 
   // =========================================================================
-  // 3. R6 迎风猎猎圣阿斯拉 GPT 纹章织锦长垂旗（H.createHeraldicBannerMesh，左右大扶壁搭载 grand & combat，
+  // 3. R6 迎风猎猎阿斯拉 GPT 纹章织锦长垂旗（H.createHeraldicBannerMesh，左右大扶壁搭载 grand & combat，
   //    外角尖塔搭载 ice & water，顶杆齐平 y=5.55 严格低于齿饰 y=5.63，离钟盘/栏杆安全净空 >= 1.2m！）
   // =========================================================================
   const bannerGroup = new THREE.Group();
@@ -890,11 +890,15 @@ export function enhanceNear(THREE, ctx, built) {
     { x:  16.9 + Math.sin(-0.18) * 0.78, y: 4.95, z: -4.8 + Math.cos(-0.18) * 0.78, rotY: -0.18, w: 0.80, h: 1.60, key: 'banner_asra_water', hem: 'swallowtail', fringe: true, phase: 4.1, windScale: 1.42, isTurret: true },
   ];
 
-  const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.10, 0.10, 0.44));
-  const bracketPlateGeo = tracker.geo(new THREE.BoxGeometry(0.20, 0.44, 0.05));
-  const turretArmGeo = tracker.geo(new THREE.BoxGeometry(0.075, 0.075, 0.62));
-  const turretPlateGeo = tracker.geo(new THREE.BoxGeometry(0.14, 0.34, 0.05));
-  const turretBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.018, 0.020, 0.52, 6));
+  // 内侧主旗纤细古铜外挂肩托（精准夹持于横杆旗幅外肩 ax = ±(w/2 + 0.075)，臂端止于横杆背面 z = -0.025，背板紧贴石壁 z = -0.38 且低于齿饰，彻底根除挂环与旗顶重叠！）
+  const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.042, 0.044, 0.34));
+  const bracketCollarGeo = tracker.geo(new THREE.CylinderGeometry(0.034, 0.034, 0.048, 12));
+  bracketCollarGeo.rotateZ(Math.PI * 0.5);
+  const bracketPlateGeo = tracker.geo(new THREE.BoxGeometry(0.10, 0.24, 0.04));
+  const bracketBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.016, 0.28, 8));
+  const turretArmGeo = tracker.geo(new THREE.BoxGeometry(0.048, 0.048, 0.56));
+  const turretPlateGeo = tracker.geo(new THREE.BoxGeometry(0.14, 0.32, 0.05));
+  const turretBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.016, 0.018, 0.48, 6));
   for (let i = 0; i < bannerSpecs.length; i++) {
     const bs = bannerSpecs[i];
     const mount = new THREE.Group();
@@ -932,26 +936,32 @@ export function enhanceNear(THREE, ctx, built) {
       });
     mount.add(ban);
 
-    // 古铜双柱托臂 + 墙锚背板沿旗面法线精准锚接至雪瓷扶壁/锥塔壁面，绝对零悬空穿模与浮出锥塔外
+    // 古铜双柱托臂 + 墙锚背板沿旗面法线精准锚接至雪瓷扶壁/锥塔壁面，零穿模、零重叠旗顶与挂环
     const rodLocalY = bs.h * 0.5 + 0.032;
     if (bs.isTurret) {
       [-0.14, 0.14].forEach((ax) => {
         const arm = new THREE.Mesh(turretArmGeo, mats.bronzeBearing);
-        arm.position.set(ax, rodLocalY, -0.31);
+        arm.position.set(ax, rodLocalY, -0.305);
         const plate = new THREE.Mesh(turretPlateGeo, mats.bronzeBearing);
         plate.position.set(ax, rodLocalY - 0.10, -0.53);
         const brace = new THREE.Mesh(turretBraceGeo, mats.bronzeBearing);
-        brace.position.set(ax, rodLocalY - 0.21, -0.25);
+        brace.position.set(ax, rodLocalY - 0.20, -0.27);
         brace.rotation.x = 0.86;
         mount.add(arm, plate, brace);
       });
     } else {
-      [-bs.w * 0.36, bs.w * 0.36].forEach((ax) => {
+      const shoulderX = bs.w * 0.5 + 0.075;
+      [-shoulderX, shoulderX].forEach((ax) => {
         const arm = new THREE.Mesh(bracketArmGeo, mats.bronzeBearing);
-        arm.position.set(ax, rodLocalY, -0.20);
+        arm.position.set(ax, rodLocalY, -0.195);
+        const collar = new THREE.Mesh(bracketCollarGeo, mats.bronzeBearing);
+        collar.position.set(ax, rodLocalY, 0);
         const plate = new THREE.Mesh(bracketPlateGeo, mats.bronzeBearing);
-        plate.position.set(ax, rodLocalY - 0.10, -0.40);
-        mount.add(arm, plate);
+        plate.position.set(ax, rodLocalY - 0.06, -0.365);
+        const brace = new THREE.Mesh(bracketBraceGeo, mats.bronzeBearing);
+        brace.position.set(ax, rodLocalY - 0.085, -0.23);
+        brace.rotation.x = 1.08;
+        mount.add(arm, collar, plate, brace);
       });
     }
 

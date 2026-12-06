@@ -898,13 +898,22 @@ export function enhanceProps(THREE, ctx, built) {
     const cTop = new THREE.Mesh(collarRingGeo, mats.champagneGold);
     cTop.position.set(lx, 0.64 * legScaleY, lz);
     teaSalonGroup.add(leg, sabot, cBot, cTop);
+    const legAo = H.createContactShadowDecal(tracker, {
+      w: 0.26,
+      d: 0.26,
+      opacity: 0.34,
+      y: 0.030,
+      shape: 'oval',
+    });
+    legAo.position.set(lx, 0.030, lz);
+    teaSalonGroup.add(legAo);
   });
 
-  // 茶几落地接触阴影（落于地毯前缘之上 y = 0.029）
+  // 茶几落地柔和环境遮蔽阴影（配合四脚独立接触 AO 清晰咬合地毯前缘 y = 0.029，无硬黑圈）
   teaSalonGroup.add(H.createContactShadowDecal(tracker, {
-    w: tW + 0.36,
-    d: tD + 0.36,
-    opacity: 0.46,
+    w: tW + 0.34,
+    d: tD + 0.34,
+    opacity: 0.34,
     y: 0.029,
   }));
 
@@ -936,10 +945,28 @@ export function enhanceProps(THREE, ctx, built) {
   teaBookstack.position.set(0.14, tSurfaceY, 0.08);
   teaSalonGroup.add(teaBookstack);
 
-  // 1d. 桌面右侧：定制英雄级「悬浮冰晶魔导棱镜仪」（LatheGeometry + TubeGeometry + 双星环 + 自转晶核）
+  // 1d. 桌面右侧：定制英雄级「悬浮冰晶魔导棱镜仪」（LatheGeometry + TubeGeometry + 双色黄铜 #C2A054 / 烤蓝精钢 #232D3F 刻度齿环 + 自转晶核）
   const prismGroup = new THREE.Group();
   prismGroup.position.set(0.68, tSurfaceY, -0.02);
   teaSalonGroup.add(prismGroup);
+
+  // 古铜亮金 #D6B468 × 冷钴蓝钢 #4876BC 双金属高光材质（室内光下金属反射通透不发黑）
+  const prismBrassMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xd6b468,
+    roughness: 0.24,
+    metalness: 0.78,
+    envMapIntensity: 1.48,
+    emissive: 0x3b2a0e,
+    emissiveIntensity: 0.14,
+  }));
+  const prismBluedSteelMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x4876bc,
+    roughness: 0.22,
+    metalness: 0.74,
+    envMapIntensity: 1.55,
+    emissive: 0x163872,
+    emissiveIntensity: 0.20,
+  }));
 
   const prismBaseProfile = [
     new THREE.Vector2(0.002, 0.0),
@@ -957,21 +984,87 @@ export function enhanceProps(THREE, ctx, built) {
     mats.snowPorcelain
   );
   const prismBaseRing = new THREE.Mesh(
-    tracker.geo(new THREE.TorusGeometry(0.14, 0.007, 8, 24)),
-    mats.champagneGold
+    tracker.geo(new THREE.TorusGeometry(0.14, 0.0075, 8, 28)),
+    prismBrassMat
   );
   prismBaseRing.rotation.x = Math.PI * 0.5;
   prismBaseRing.position.y = 0.018;
+  // 底座内嵌烤蓝钢方位刻度圈 + 12 枚黄铜精密锯齿刻度钉
+  const prismAzimuthRing = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.124, 0.0055, 8, 28)),
+    prismBluedSteelMat
+  );
+  prismAzimuthRing.rotation.x = Math.PI * 0.5;
+  prismAzimuthRing.position.y = 0.026;
+  const prismWaistCollar = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.066, 0.005, 8, 22)),
+    prismBluedSteelMat
+  );
+  prismWaistCollar.rotation.x = Math.PI * 0.5;
+  prismWaistCollar.position.y = 0.094;
   const prismBowlRing = new THREE.Mesh(
-    tracker.geo(new THREE.TorusGeometry(0.106, 0.006, 8, 22)),
-    mats.silverFiligree
+    tracker.geo(new THREE.TorusGeometry(0.106, 0.0062, 8, 26)),
+    prismBrassMat
   );
   prismBowlRing.rotation.x = Math.PI * 0.5;
   prismBowlRing.position.y = 0.124;
-  prismGroup.add(prismPedestal, prismBaseRing, prismBowlRing);
+  const prismBowlSteelLip = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.097, 0.0042, 8, 24)),
+    prismBluedSteelMat
+  );
+  prismBowlSteelLip.rotation.x = Math.PI * 0.5;
+  prismBowlSteelLip.position.y = 0.128;
+  prismGroup.add(prismPedestal, prismBaseRing, prismAzimuthRing, prismWaistCollar, prismBowlRing, prismBowlSteelLip);
+
+  // 底座外圈 12 枚精切黄铜方位刻度齿（InstancedMesh，零额外 draw call 负担）
+  const notchMat4 = new THREE.Matrix4();
+  const notchQuat = new THREE.Quaternion();
+  const notchPos = new THREE.Vector3();
+  const notchScale = new THREE.Vector3(1, 1, 1);
+  const notchAxisY = new THREE.Vector3(0, 1, 0);
+  const notchAxisZ = new THREE.Vector3(0, 0, 1);
+  const baseNotchGeo = tracker.geo(new THREE.BoxGeometry(0.012, 0.0065, 0.0055));
+  const baseNotchInst = new THREE.InstancedMesh(baseNotchGeo, prismBrassMat, 12);
+  for (let n = 0; n < 12; n++) {
+    const a = (n / 12) * Math.PI * 2;
+    const isMajor = (n % 3) === 0;
+    notchPos.set(Math.cos(a) * 0.132, 0.029, Math.sin(a) * 0.132);
+    notchQuat.setFromAxisAngle(notchAxisY, -a);
+    notchScale.set(isMajor ? 1.35 : 0.88, isMajor ? 1.25 : 0.9, isMajor ? 1.2 : 0.85);
+    notchMat4.compose(notchPos, notchQuat, notchScale);
+    baseNotchInst.setMatrixAt(n, notchMat4);
+  }
+  baseNotchInst.instanceMatrix.needsUpdate = true;
+  prismGroup.add(baseNotchInst);
+
+  // 承托碗内水平旋转 16 齿黄铜擒纵齿轮 + 烤蓝精钢中轴小齿轮
+  const prismBaseGearGroup = new THREE.Group();
+  prismBaseGearGroup.position.set(0, 0.122, 0);
+  const gearWeb = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.068, 0.070, 0.006, 20)), prismBrassMat);
+  const gearSteelHub = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.026, 0.030, 0.014, 14)), prismBluedSteelMat);
+  gearSteelHub.position.y = 0.004;
+  const gearPinionCap = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.044, 0.0038, 6, 20)), prismBluedSteelMat);
+  gearPinionCap.rotation.x = Math.PI * 0.5;
+  gearPinionCap.position.y = 0.004;
+  const gearToothGeo = tracker.geo(new THREE.BoxGeometry(0.012, 0.0065, 0.0075));
+  const gearTeethInst = new THREE.InstancedMesh(gearToothGeo, prismBrassMat, 16);
+  for (let t = 0; t < 16; t++) {
+    const a = (t / 16) * Math.PI * 2;
+    notchPos.set(Math.cos(a) * 0.074, 0.0, Math.sin(a) * 0.074);
+    notchQuat.setFromAxisAngle(notchAxisY, -a);
+    notchScale.set(1, 1, 1);
+    notchMat4.compose(notchPos, notchQuat, notchScale);
+    gearTeethInst.setMatrixAt(t, notchMat4);
+  }
+  gearTeethInst.instanceMatrix.needsUpdate = true;
+  prismBaseGearGroup.add(gearWeb, gearSteelHub, gearPinionCap, gearTeethInst);
+  prismGroup.add(prismBaseGearGroup);
+
   prismGroup.add(H.createContactShadowDecal(tracker, { w: 0.34, d: 0.34, opacity: 0.36, y: 0.004 }));
 
-  // 三爪雕花银丝托臂（TubeGeometry）
+  // 三爪雕花银丝托臂（TubeGeometry + 烤蓝钢底座套环 + 黄铜宝石爪托）
+  const clawCollarGeo = tracker.geo(new THREE.CylinderGeometry(0.013, 0.015, 0.016, 10));
+  const clawColletGeo = tracker.geo(new THREE.CylinderGeometry(0.015, 0.010, 0.014, 10));
   for (let c = 0; c < 3; c++) {
     const a = (c / 3) * Math.PI * 2 + 0.3;
     const ca = Math.cos(a);
@@ -986,15 +1079,19 @@ export function enhanceProps(THREE, ctx, built) {
       tracker.geo(new THREE.TubeGeometry(clawCurve, 14, 0.0075, 7, false)),
       mats.silverFiligree
     );
+    const baseSocket = new THREE.Mesh(clawCollarGeo, prismBluedSteelMat);
+    baseSocket.position.set(ca * 0.096, 0.126, sa * 0.096);
+    const tipCollet = new THREE.Mesh(clawColletGeo, prismBrassMat);
+    tipCollet.position.set(ca * 0.138, 0.378, sa * 0.138);
     const tipGem = new THREE.Mesh(
       tracker.geo(new THREE.OctahedronGeometry(0.014, 0)),
-      mats.champagneGold
+      prismBrassMat
     );
-    tipGem.position.set(ca * 0.135, 0.39, sa * 0.135);
-    prismGroup.add(claw, tipGem);
+    tipGem.position.set(ca * 0.135, 0.394, sa * 0.135);
+    prismGroup.add(claw, baseSocket, tipCollet, tipGem);
   }
 
-  // 悬浮旋转核心组（八面冰晶棱镜 + 双正交子午星环 + 柔蓝光晕）
+  // 悬浮旋转核心组（八面冰晶棱镜 + 双色黄铜/烤蓝钢刻度子午星环 + 柔蓝光晕）
   const prismFloatPivot = new THREE.Group();
   prismFloatPivot.position.set(0, 0.32, 0);
   prismGroup.add(prismFloatPivot);
@@ -1019,25 +1116,87 @@ export function enhanceProps(THREE, ctx, built) {
   const prismCore = new THREE.Mesh(prismCoreGeo, prismCrystalMat);
   prismFloatPivot.add(prismCore);
 
+  // 外子午环：拉丝黄铜主环 (#C2A054) + 内嵌烤蓝钢微棱圈 (#232D3F) + 24 枚精切分度刻齿 + 轴承耳套
   const gimbalOuter = new THREE.Mesh(
-    tracker.geo(new THREE.TorusGeometry(0.148, 0.0065, 8, 30)),
-    mats.champagneGold
+    tracker.geo(new THREE.TorusGeometry(0.148, 0.0068, 8, 32)),
+    prismBrassMat
   );
   gimbalOuter.rotation.set(0.55, 0.25, 0.1);
-  const gimbalInner = new THREE.Mesh(
-    tracker.geo(new THREE.TorusGeometry(0.118, 0.005, 8, 26)),
-    mats.silverFiligree
+  const gimbalOuterLiner = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.140, 0.0036, 8, 30)),
+    prismBluedSteelMat
   );
-  gimbalInner.rotation.set(-0.68, 0.4, 0.22);
+  gimbalOuter.add(gimbalOuterLiner);
 
-  // 子午环上的 4 枚微星钉
-  const starPinGeo = tracker.geo(new THREE.OctahedronGeometry(0.013, 0));
+  const outerNotchGeo = tracker.geo(new THREE.BoxGeometry(0.011, 0.0042, 0.0062));
+  const outerMajorTicks = new THREE.InstancedMesh(outerNotchGeo, prismBrassMat, 8);
+  const outerMinorTicks = new THREE.InstancedMesh(outerNotchGeo, prismBluedSteelMat, 16);
+  let omIdx = 0;
+  let onIdx = 0;
+  for (let t = 0; t < 24; t++) {
+    const a = (t / 24) * Math.PI * 2;
+    const isMajor = (t % 3) === 0;
+    const rad = isMajor ? 0.155 : 0.1525;
+    notchPos.set(Math.cos(a) * rad, Math.sin(a) * rad, 0);
+    notchQuat.setFromAxisAngle(notchAxisZ, a);
+    notchScale.set(isMajor ? 1.25 : 0.78, isMajor ? 1.15 : 0.85, isMajor ? 1.2 : 0.9);
+    notchMat4.compose(notchPos, notchQuat, notchScale);
+    if (isMajor) outerMajorTicks.setMatrixAt(omIdx++, notchMat4);
+    else outerMinorTicks.setMatrixAt(onIdx++, notchMat4);
+  }
+  outerMajorTicks.instanceMatrix.needsUpdate = true;
+  outerMinorTicks.instanceMatrix.needsUpdate = true;
+  gimbalOuter.add(outerMajorTicks, outerMinorTicks);
+
+  // 外环烤蓝精钢耳轴轴承套 + 4 枚黄铜四方位微星铆钉
+  const trunnionGeo = tracker.geo(new THREE.CylinderGeometry(0.010, 0.010, 0.022, 10));
+  for (const sgn of [-1, 1]) {
+    const tr = new THREE.Mesh(trunnionGeo, prismBluedSteelMat);
+    tr.rotation.z = Math.PI * 0.5;
+    tr.position.set(sgn * 0.148, 0, 0);
+    gimbalOuter.add(tr);
+  }
+  const starPinGeo = tracker.geo(new THREE.OctahedronGeometry(0.0125, 0));
   for (let s = 0; s < 4; s++) {
     const sa = (s / 4) * Math.PI * 2;
-    const pin = new THREE.Mesh(starPinGeo, mats.champagneGold);
-    pin.position.set(Math.cos(sa) * 0.148, Math.sin(sa) * 0.148, 0);
+    const pin = new THREE.Mesh(starPinGeo, prismBrassMat);
+    pin.position.set(Math.cos(sa) * 0.150, Math.sin(sa) * 0.150, 0);
     gimbalOuter.add(pin);
   }
+
+  // 内赤道环：烤蓝精钢主环 (#232D3F) + 外偏黄铜游标细轨 (#C2A054) + 16 枚黄铜精切分度刻齿 + 极轴铜针
+  const gimbalInner = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.118, 0.0056, 8, 28)),
+    prismBluedSteelMat
+  );
+  gimbalInner.rotation.set(-0.68, 0.4, 0.22);
+  const gimbalInnerBrassRail = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.1235, 0.0028, 6, 28)),
+    prismBrassMat
+  );
+  gimbalInner.add(gimbalInnerBrassRail);
+
+  const innerNotchGeo = tracker.geo(new THREE.BoxGeometry(0.0095, 0.0038, 0.0052));
+  const innerNotchInst = new THREE.InstancedMesh(innerNotchGeo, prismBrassMat, 16);
+  for (let t = 0; t < 16; t++) {
+    const a = (t / 16) * Math.PI * 2;
+    const isCard = (t % 4) === 0;
+    notchPos.set(Math.cos(a) * 0.126, Math.sin(a) * 0.126, 0);
+    notchQuat.setFromAxisAngle(notchAxisZ, a);
+    notchScale.set(isCard ? 1.25 : 0.82, isCard ? 1.15 : 0.85, 1.0);
+    notchMat4.compose(notchPos, notchQuat, notchScale);
+    innerNotchInst.setMatrixAt(t, notchMat4);
+  }
+  innerNotchInst.instanceMatrix.needsUpdate = true;
+  gimbalInner.add(innerNotchInst);
+
+  const polarPinGeo = tracker.geo(new THREE.CylinderGeometry(0.0032, 0.0048, 0.026, 8));
+  for (const sgn of [-1, 1]) {
+    const pPin = new THREE.Mesh(polarPinGeo, prismBrassMat);
+    pPin.position.set(0, sgn * 0.108, 0);
+    gimbalInner.add(pPin);
+  }
+
   prismFloatPivot.add(gimbalOuter, gimbalInner);
 
   const prismHaloMat = tracker.mat(new THREE.SpriteMaterial({
@@ -1156,13 +1315,22 @@ export function enhanceProps(THREE, ctx, built) {
     topRing.position.set(lx, 0.62 * vLegScale, lz);
     topRing.scale.setScalar(0.92);
     vanityGroup.add(leg, sabot, ring, topRing);
+    const vLegAo = H.createContactShadowDecal(tracker, {
+      w: 0.22,
+      d: 0.22,
+      opacity: 0.32,
+      y: 0.032 / VANITY_SCALE,
+      shape: 'oval',
+    });
+    vLegAo.position.set(lx, 0.032 / VANITY_SCALE, lz);
+    vanityGroup.add(vLegAo);
   });
 
-  // 梳妆台接地阴影（按 1.38× 缩放反向折算高度，稳贴大理石边带之上世界 y = 0.031）
+  // 梳妆台柔和落地阴影（配合四脚独立接触 AO 稳贴大理石边带之上世界 y = 0.031）
   vanityGroup.add(H.createContactShadowDecal(tracker, {
-    w: vW + 0.32,
-    d: vD + 0.32,
-    opacity: 0.44,
+    w: vW + 0.30,
+    d: vD + 0.30,
+    opacity: 0.34,
     y: 0.031 / VANITY_SCALE,
   }));
 
@@ -1943,6 +2111,7 @@ export function enhanceProps(THREE, ctx, built) {
     }
     const pp = state.prismPulse;
     const pWave = Math.sin(pp * Math.PI);
+    prismBaseGearGroup.rotation.y = -elapsed * (0.55 + pp * 2.4);
     prismFloatPivot.position.y = 0.32 + Math.sin(elapsed * 1.9) * 0.028 + pWave * 0.065;
     prismCore.rotation.y = elapsed * (0.95 + pp * 4.2);
     prismCore.rotation.z = Math.sin(elapsed * 1.1) * 0.12;

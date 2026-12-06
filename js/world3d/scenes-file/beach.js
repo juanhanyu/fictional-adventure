@@ -6379,7 +6379,7 @@ global.__WORLD3D_LAYERS__["beach"] = {
  *   3. 叠加海面月虹星辉延伸波光带（GLSL Shader，金色与冰青月光海道随风浪与昼夜流动闪烁）
  *   4. 2 层高空无缝漫游海云带（GLSL 同心弧幕，晨/暮/夜/雾/闪电平滑响应）
  *   5. 2 层低对比远海礁岩与薄海雾弧层（柔和融合 3D 水岸与手绘海天交界）
- *   6. 夜空微闪烁星座与海际星辉光点（GLSL Points，含威斯特利亚星冠星群与海际灯火微芒）
+ *   6. 夜空微闪烁星座与海际星辉光点（GLSL Points，含维斯特利亚星冠星群与海际灯火微芒）
  */
 
 function makeSafeCanvas(w, h) {
@@ -6728,10 +6728,10 @@ function createMoonbowSeaShimmerBand(THREE, tracker) {
 
 /**
  * 构建夜空微闪烁星座与远海星芒光点层（GLSL Shader Points）
- * 包含高空星穹散星、中右天际「威斯特利亚星冠」星座亮星与远岸孤灯微点。
+ * 包含高空星穹散星、中右天际「维斯特利亚星冠」星座亮星与远岸孤灯微点。
  */
 function createConstellationStars(THREE, tracker, rng) {
-  // 精选 12 颗「威斯特利亚星冠与海航南十字」特征亮星（弧面高悬于夜空之上，锐利星辉）
+  // 精选 12 颗「维斯特利亚星冠与海航南十字」特征亮星（弧面高悬于夜空之上，锐利星辉）
   const constellationPts = [
     // 中右主星座（海崖灯塔斜上方夜空）
     { x: 6.5, y: 20.5, z: -63.0, size: 6.8, col: 0xfff5d6 },
@@ -7306,7 +7306,7 @@ return { "enhanceFar": enhanceFar };
  *   3. R3 中景海滨别墅露台与灯塔连桥解积木化：
  *      - 别墅外廊 4 跨斜角哥特石拱券 + 3 扇法式落地窗凹拱石框 + 灯塔石栈桥头白石拱门
  *        （H.createExtrudedGothicArch + worldTex.bumps.ashlar / roughness PBR 凹凸肌理）
- *      - 海风轻扬的雪瓷白半透露台帷幔与皇家蓝威斯特利亚纹章旗（H.createDrapedFabricBanner）
+ *      - 海风轻扬的雪瓷白半透露台帷幔与皇家蓝维斯特利亚纹章旗（H.createDrapedFabricBanner）
  *   4. R4 5 处高反光潮汐镜面水洼（H.createWetPuddleMirror，联动雨风与主角踏水涟漪）+
  *      全员接触阴影贴花（H.createContactShadowDecal 覆盖柱脚/石阶/晚宴桌椅/栈台/长椅/灯柱/栏柱/礁石）
  *   5. R7 海雾月光微尘与滨海星萤（H.createSunbeamDustMotes，冰青/月白/淡金柔和渐变）
@@ -8864,12 +8864,12 @@ function enhanceNear(THREE, ctx, built) {
   addShadow(-6.8, sampleCliffY(-6.8, -0.26) + 0.068, -0.26, 2.20, 0.72, 0.30, 'rect');
   addShadow(-9.4, sampleCliffY(-9.4, 1.95) + 0.068, 1.95, 1.85, 0.56, 0.16, 'oval');
 
-  // (d) 崖边观海木长椅、东西双雕花石灯笼、灯塔调频水晶石碑、艾丽丝 NPC（全部按 sampleCliffY 精准贴地）
+  // (d) 崖边观海木长椅、东西双雕花石灯笼、灯塔调频水晶石碑、爱丽丝 NPC（全部按 sampleCliffY 精准贴地）
   addShadow(2.65, sampleCliffY(2.65, -1.95) + 0.014, -1.95, 2.18, 0.96, 0.22, 'oval');
   addShadow(-3.55, sampleCliffY(-3.55, -1.95) + 0.014, -1.95, 1.38, 1.38, 0.42, 'oval');
   addShadow(8.6, sampleCliffY(8.6, -1.95) + 0.014, -1.95, 1.38, 1.38, 0.42, 'oval');
   addShadow(13.4, sampleCliffY(13.4, -0.95) + 0.014, -0.95, 1.32, 1.32, 0.42, 'oval');
-  addShadow(-8.65, sampleCliffY(-8.65, 0.00) + 0.068, 0.00, 1.05, 0.62, 0.46, 'oval'); // 艾丽丝脚底贴地接触阴影
+  addShadow(-8.65, sampleCliffY(-8.65, 0.00) + 0.068, 0.00, 1.05, 0.62, 0.46, 'oval'); // 爱丽丝脚底贴地接触阴影
 
   // (d2) 主角希尔维亚双靴贴地柔和椭圆双层接触阴影（实时零 GC 跟随 playerX / playerZ，彻底消除漂浮感）
   const playerContactShadow = new THREE.Group();

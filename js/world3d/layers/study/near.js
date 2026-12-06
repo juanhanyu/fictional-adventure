@@ -522,12 +522,136 @@ export function enhanceNear(THREE, ctx, built) {
     midGroup.add(bBack, bGold);
   }
 
-  // 2e. 西侧雕花雪瓷石壁炉（x = -11.55, z = -4.82）雪瓷大理石线脚与黄铜护火栏精修
+  // 2e. 西侧雕花雪瓷石壁炉（x = -11.55, z = -4.82）暖石凿面微粗糙度 PBR 精修与黄铜护火栏
+  //     程序化生成 256px 暖石矿物颗粒 + 砌缝哑光/凿面微缎面法线与粗糙度贴图（0.64..0.97），彻底消除石炉台塑料反光！
+  const hearthPbr = (() => {
+    const sz = 256;
+    const mask = sz - 1;
+    const invSz = 1.0 / sz;
+    const hGrid = new Float32Array(sz * sz);
+    const rGrid = new Float32Array(sz * sz);
+    const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const hash2i = (ix, iy, seed) => {
+      let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(seed, 1442695041);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    const makeNoise = (px, py, seed) => {
+      const stride = px + 1;
+      const tbl = new Float32Array(stride * (py + 1));
+      for (let y = 0; y < py; y++) {
+        for (let x = 0; x < px; x++) tbl[y * stride + x] = hash2i(x, y, seed);
+        tbl[y * stride + px] = tbl[y * stride];
+      }
+      for (let x = 0; x <= px; x++) tbl[py * stride + x] = tbl[x];
+      const mx = px - 1;
+      const my = py - 1;
+      return (u, v) => {
+        const fx0 = u * px;
+        const fy0 = v * py;
+        const ix0 = Math.floor(fx0);
+        const iy0 = Math.floor(fy0);
+        const fx = fx0 - ix0;
+        const fy = fy0 - iy0;
+        const sx = fx * fx * (3 - 2 * fx);
+        const sy = fy * fy * (3 - 2 * fy);
+        const idx = (iy0 & my) * stride + (ix0 & mx);
+        const a = tbl[idx] + (tbl[idx + 1] - tbl[idx]) * sx;
+        const b = tbl[idx + stride] + (tbl[idx + stride + 1] - tbl[idx + stride]) * sx;
+        return a + (b - a) * sy;
+      };
+    };
+    const nMacro = makeNoise(6, 6, 9103);
+    const nMineral = makeNoise(28, 28, 9221);
+    const nPit = makeNoise(64, 64, 9349);
+    for (let y = 0; y < sz; y++) {
+      const v = y * invSz;
+      const rowOff = y * sz;
+      const slabV = (v * 3.0) - Math.floor(v * 3.0);
+      const jV = Math.min(slabV, 1.0 - slabV);
+      for (let x = 0; x < sz; x++) {
+        const u = x * invSz;
+        const slabU = (u * 3.0) - Math.floor(u * 3.0);
+        const jU = Math.min(slabU, 1.0 - slabU);
+        const tileId = hash2i(Math.floor(u * 3.0), Math.floor(v * 3.0), 9473);
+        const seam = clamp((jU - 0.014) / 0.026, 0, 1) * clamp((jV - 0.014) / 0.026, 0, 1);
+        const macro = nMacro(u, v);
+        const mineral = nMineral(u, v);
+        const pit = nPit(u, v);
+        const pitDip = pit < 0.17 ? (0.17 - pit) * 3.4 : 0.0;
+        const hVal = 0.72 + (tileId - 0.5) * 0.045 + (macro - 0.5) * 0.075 + (mineral - 0.5) * 0.055 - pitDip * 0.065;
+        const faceR = clamp(0.67 + (tileId - 0.5) * 0.07 + (macro - 0.5) * 0.11 + (1.0 - mineral) * 0.095 + pitDip * 0.14, 0.63, 0.88);
+        const speck = (hash2i(x, y, 9587) - 0.5) * 0.022;
+        hGrid[rowOff + x] = clamp(0.16 + (hVal - 0.16) * seam + speck * 0.4, 0, 1);
+        rGrid[rowOff + x] = clamp(0.955 + (faceR - 0.955) * seam + speck, 0.63, 0.97);
+      }
+    }
+    const normBytes = new Uint8Array(sz * sz * 4);
+    const roughBytes = new Uint8Array(sz * sz * 4);
+    for (let y = 0; y < sz; y++) {
+      const rowM = ((y - 1) & mask) * sz;
+      const rowC = y * sz;
+      const rowP = ((y + 1) & mask) * sz;
+      const outRow = (sz - 1 - y) * sz;
+      for (let x = 0; x < sz; x++) {
+        const xm = (x - 1) & mask;
+        const xp = (x + 1) & mask;
+        const gx = (hGrid[rowM + xp] + 2 * hGrid[rowC + xp] + hGrid[rowP + xp]) - (hGrid[rowM + xm] + 2 * hGrid[rowC + xm] + hGrid[rowP + xm]);
+        const gy = (hGrid[rowP + xm] + 2 * hGrid[rowP + x] + hGrid[rowP + xp]) - (hGrid[rowM + xm] + 2 * hGrid[rowM + x] + hGrid[rowM + xp]);
+        let nx = -gx * 0.76, ny = gy * 0.76, nz = 1.0;
+        const invL = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+        nx *= invL; ny *= invL; nz *= invL;
+        const p = (outRow + x) << 2;
+        normBytes[p] = clamp((nx * 127.5 + 127.5 + 0.5) | 0, 0, 255);
+        normBytes[p + 1] = clamp((ny * 127.5 + 127.5 + 0.5) | 0, 0, 255);
+        normBytes[p + 2] = clamp((nz * 127.5 + 127.5 + 0.5) | 0, 0, 255);
+        normBytes[p + 3] = 255;
+        const rb = clamp((rGrid[rowC + x] * 255 + 0.5) | 0, 0, 255);
+        roughBytes[p] = rb; roughBytes[p + 1] = rb; roughBytes[p + 2] = rb; roughBytes[p + 3] = 255;
+      }
+    }
+    const normalMap = tracker.tex(new THREE.DataTexture(normBytes, sz, sz, THREE.RGBAFormat));
+    normalMap.wrapS = THREE.RepeatWrapping; normalMap.wrapT = THREE.RepeatWrapping;
+    normalMap.repeat.set(2.0, 1.5);
+    normalMap.minFilter = THREE.LinearMipmapLinearFilter; normalMap.magFilter = THREE.LinearFilter;
+    normalMap.generateMipmaps = true;
+    if ('NoColorSpace' in THREE) normalMap.colorSpace = THREE.NoColorSpace;
+    normalMap.needsUpdate = true;
+
+    const roughnessMap = tracker.tex(new THREE.DataTexture(roughBytes, sz, sz, THREE.RGBAFormat));
+    roughnessMap.wrapS = THREE.RepeatWrapping; roughnessMap.wrapT = THREE.RepeatWrapping;
+    roughnessMap.repeat.set(2.0, 1.5);
+    roughnessMap.minFilter = THREE.LinearMipmapLinearFilter; roughnessMap.magFilter = THREE.LinearFilter;
+    roughnessMap.generateMipmaps = true;
+    if ('NoColorSpace' in THREE) roughnessMap.colorSpace = THREE.NoColorSpace;
+    roughnessMap.needsUpdate = true;
+    return { normalMap, roughnessMap };
+  })();
+
+  const hearthLimestoneMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xd0d7e0,
+    normalMap: hearthPbr.normalMap,
+    normalScale: new THREE.Vector2(0.46, 0.46),
+    roughnessMap: hearthPbr.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.02,
+    envMapIntensity: 0.46,
+  }));
+  const hearthAshlarMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xc2cbd7,
+    normalMap: hearthPbr.normalMap,
+    normalScale: new THREE.Vector2(0.54, 0.54),
+    roughnessMap: hearthPbr.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.02,
+    envMapIntensity: 0.42,
+  }));
+
   const hearthGroup = new THREE.Group();
   hearthGroup.position.set(-11.55, 0, -4.82);
   midGroup.add(hearthGroup);
 
-  // 炉口斜角暖石大理石哥特拱套（降低反照率并提升 roughness >= 0.56，彻底杜绝壁炉左上转角与楣板死白烧穿）
+  // 炉口斜角暖石大理石哥特拱套（绑定凿石法线与哑光-微缎面粗糙度贴图，彻底杜绝塑料感与死白烧穿）
   const hearthArch = H.createExtrudedGothicArch(tracker, {
     width: 1.48,
     height: 1.54,
@@ -543,8 +667,12 @@ export function enhanceNear(THREE, ctx, built) {
   hearthArch.traverse((child) => {
     if (child && child.isMesh && child.material && child.material.isMeshStandardMaterial) {
       if (child.material.metalness < 0.3) {
-        child.material.roughness = Math.max(0.56, child.material.roughness || 0.56);
-        child.material.metalness = 0.03;
+        child.material.normalMap = hearthPbr.normalMap;
+        child.material.normalScale = new THREE.Vector2(0.48, 0.48);
+        child.material.roughnessMap = hearthPbr.roughnessMap;
+        child.material.roughness = 1.0;
+        child.material.metalness = 0.02;
+        child.material.envMapIntensity = 0.46;
       } else {
         child.material.roughness = Math.max(0.46, child.material.roughness || 0.46);
       }
@@ -555,10 +683,10 @@ export function enhanceNear(THREE, ctx, built) {
   hearthGroup.add(hearthArch);
 
   // 暖石大理石炉台底板（净宽收束至 2.52m 彻底避开两侧壁柱底座 x=-13.15 与 -9.95，零穿模！）+ 哑光古铜顶台细边
-  const hearthSlab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.52, 0.08, 1.32)), mats.snowMarble);
+  const hearthSlab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.52, 0.08, 1.32)), hearthLimestoneMat);
   hearthSlab.position.set(0, 0.04, 0.28);
   hearthSlab.receiveShadow = true;
-  const hearthCurb = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.60, 0.036, 1.38)), mats.ashlarTrim);
+  const hearthCurb = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.60, 0.036, 1.38)), hearthAshlarMat);
   hearthCurb.position.set(0, 0.018, 0.29);
   hearthCurb.receiveShadow = true;
   const mantelGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.48, 0.026, 1.14)), mats.antiqueBronze);
@@ -567,7 +695,7 @@ export function enhanceNear(THREE, ctx, built) {
 
   // 炉楣下齿饰雕块（收束于壁柱内侧净跨 [-1.04, +1.04]）
   for (let dx = -1.04; dx <= 1.05; dx += 0.26) {
-    const dent = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.10, 0.10, 0.12)), mats.ashlarTrim);
+    const dent = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.10, 0.10, 0.12)), hearthAshlarMat);
     dent.position.set(dx, 2.02, 0.52);
     hearthGroup.add(dent);
   }

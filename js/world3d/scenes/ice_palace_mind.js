@@ -59,7 +59,7 @@ const MEMORY_PRISMS_DATA = Object.freeze([
   {
     index: 4,
     chapter: '第四记忆 · 启程',
-    title: '圣阿斯拉冰系八座静室',
+    title: '阿斯拉冰系八座静室',
     color: 0x4c75f5,
     emissive: 0x1e40af,
     coreHex: '#dbeafe',
@@ -302,62 +302,292 @@ function createSnowPorcelainSigilTex(THREE, tracker) {
   return registerCanvasTex(THREE, tracker, c, { repeat: false, srgb: true });
 }
 
-/** 2. 雪瓷冰晶步道纹砖 */
+/** 2. 雪瓷冰晶步道纹砖 PBR 三通道套组（漫反射 + 同源 Sobel 法线 + 哑光石缝/磨砂瓷面/冰脉反光高对比粗糙度，彻底去塑料感） */
 function createIceWalkwayTex(THREE, tracker) {
   const w = 512;
   const h = 512;
   const c = makeCanvas(w, h);
   const ctx = c.getContext('2d');
+  const rc = makeCanvas(w, h);
+  const rctx = rc.getContext('2d');
+  const hc = makeCanvas(w, h);
+  const hctx = hc.getContext('2d');
+  const rng = makeRng(44109);
 
+  // 基础雪瓷微渐层 + 磨砂瓷石基准粗糙度 (0.50) + 基准石面高度
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, '#c8e4fb');
-  grad.addColorStop(0.15, '#eaf6ff');
-  grad.addColorStop(0.5, '#f7fcff');
-  grad.addColorStop(0.85, '#eaf6ff');
-  grad.addColorStop(1, '#c8e4fb');
+  grad.addColorStop(0, '#c4dff6');
+  grad.addColorStop(0.15, '#e4f2fd');
+  grad.addColorStop(0.5, '#f0f8ff');
+  grad.addColorStop(0.85, '#e4f2fd');
+  grad.addColorStop(1, '#c4dff6');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // 镶边冰蓝导光带
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
+  rctx.fillStyle = 'rgb(138,138,138)'; // ~0.54 丝缎磨砂雪瓷石面（绝非光滑塑料）
+  rctx.fillRect(0, 0, w, h);
+  hctx.fillStyle = 'rgb(168,168,168)';
+  hctx.fillRect(0, 0, w, h);
+
+  // 单块雪瓷方砖微妙明暗与独立粗糙度起伏（4 列 × 2 半跨）
+  const step = 128;
+  for (let col = 0; col < 4; col++) {
+    const x0 = col * step;
+    for (let row = 0; row < 2; row++) {
+      const y0 = row === 0 ? 48 : h * 0.5;
+      const bh = h * 0.5 - 48;
+      const lumDelta = Math.round((rng() - 0.5) * 18);
+      const slabRough = Math.round(118 + rng() * 38); // 0.46..0.61 丝缎磨砂微差
+      const slabH = Math.round(164 + (rng() - 0.5) * 26);
+      ctx.fillStyle = lumDelta >= 0
+        ? `rgba(246, 252, 255, ${0.10 + (lumDelta / 18) * 0.14})`
+        : `rgba(116, 152, 198, ${0.08 + (-lumDelta / 18) * 0.14})`;
+      ctx.fillRect(x0 + 4, y0 + 3, step - 8, bh - 6);
+      rctx.fillStyle = `rgb(${slabRough},${slabRough},${slabRough})`;
+      rctx.fillRect(x0 + 4, y0 + 3, step - 8, bh - 6);
+      hctx.fillStyle = `rgb(${slabH},${slabH},${slabH})`;
+      hctx.fillRect(x0 + 4, y0 + 3, step - 8, bh - 6);
+    }
+  }
+
+  // 天然雪瓷大理石云纹与微晶石粒（在漫反射/粗糙度/高度三通道打破大面积均一高光！）
+  for (let i = 0; i < 36; i++) {
+    const sx = rng() * w;
+    const sy = 44 + rng() * (h - 88);
+    const rx = 24 + rng() * 68;
+    const ry = 8 + rng() * 26;
+    const ang = (rng() - 0.5) * 0.9;
+    const frosted = rng() > 0.42;
+    ctx.fillStyle = frosted ? 'rgba(176, 206, 236, 0.13)' : 'rgba(242, 249, 255, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, rx, ry, ang, 0, Math.PI * 2);
+    ctx.fill();
+    // 霜雾云纹斑块微增粗糙度 (0.64..0.74)，清透冰脉处略滑 (0.34..0.44)
+    rctx.fillStyle = frosted ? 'rgba(182,182,182,0.52)' : 'rgba(94,94,94,0.44)';
+    rctx.beginPath();
+    rctx.ellipse(sx, sy, rx * 0.9, ry * 0.9, ang, 0, Math.PI * 2);
+    rctx.fill();
+    hctx.fillStyle = frosted ? 'rgba(138,138,138,0.34)' : 'rgba(192,192,192,0.28)';
+    hctx.beginPath();
+    hctx.ellipse(sx, sy, rx * 0.85, ry * 0.85, ang, 0, Math.PI * 2);
+    hctx.fill();
+  }
+  for (let i = 0; i < 950; i++) {
+    const gx = rng() * w;
+    const gy = rng() * h;
+    const gs = 1.4 + rng() * 2.2;
+    const hi = i % 2 === 0;
+    ctx.fillStyle = hi ? 'rgba(255,255,255,0.16)' : 'rgba(90,126,172,0.12)';
+    ctx.fillRect(gx, gy, gs, gs);
+    rctx.fillStyle = hi ? 'rgba(188,188,188,0.34)' : 'rgba(104,104,104,0.30)';
+    rctx.fillRect(gx, gy, gs, gs);
+    hctx.fillStyle = hi ? 'rgba(198,198,198,0.28)' : 'rgba(112,112,112,0.32)';
+    hctx.fillRect(gx, gy, gs, gs);
+  }
+
+  // 镶边冰蓝导光带（低粗糙度抛光冰晶镶条 0.24..0.30 + 两侧哑光嵌槽 0.90）
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.76)';
   ctx.fillRect(0, 22, w, 12);
   ctx.fillRect(0, h - 34, w, 12);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
   ctx.fillRect(0, 38, w, 5);
   ctx.fillRect(0, h - 43, w, 5);
 
-  // 菱形雪瓷地砖拼花与中心冰莲菱纹
-  ctx.strokeStyle = 'rgba(96, 165, 250, 0.42)';
-  ctx.lineWidth = 2.5;
-  const step = 128;
+  rctx.fillStyle = 'rgb(66,66,66)';
+  rctx.fillRect(0, 22, w, 12);
+  rctx.fillRect(0, h - 34, w, 12);
+  rctx.fillStyle = 'rgb(232,232,232)';
+  rctx.fillRect(0, 44, w, 4);
+  rctx.fillRect(0, h - 48, w, 4);
+  hctx.fillStyle = 'rgb(48,48,48)';
+  hctx.fillRect(0, 44, w, 4);
+  hctx.fillRect(0, h - 48, w, 4);
+
+  // 菱形雪瓷地砖拼花、深嵌石缝与中心蚀刻冰莲菱纹（石缝哑光 0.92，蚀刻菱花磨砂 0.72）
   for (let x = 0; x <= w; x += step) {
+    ctx.strokeStyle = 'rgba(64, 108, 168, 0.56)';
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.moveTo(x, 46);
     ctx.lineTo(x, h - 46);
     ctx.stroke();
 
+    hctx.strokeStyle = 'rgb(34,34,34)';
+    hctx.lineWidth = 4.6;
+    hctx.beginPath();
+    hctx.moveTo(x, 46);
+    hctx.lineTo(x, h - 46);
+    hctx.stroke();
+
+    rctx.strokeStyle = 'rgb(238,238,238)';
+    rctx.lineWidth = 5.0;
+    rctx.beginPath();
+    rctx.moveTo(x, 46);
+    rctx.lineTo(x, h - 46);
+    rctx.stroke();
+
     // 中轴菱形雕花
     const mx = x + step * 0.5;
     const my = h * 0.5;
     if (mx < w) {
-      ctx.beginPath();
-      ctx.moveTo(mx, my - 72);
-      ctx.lineTo(mx + 44, my);
-      ctx.lineTo(mx, my + 72);
-      ctx.lineTo(mx - 44, my);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.32)';
+      const traceDiamond = (c2d) => {
+        c2d.beginPath();
+        c2d.moveTo(mx, my - 72);
+        c2d.lineTo(mx + 44, my);
+        c2d.lineTo(mx, my + 72);
+        c2d.lineTo(mx - 44, my);
+        c2d.closePath();
+      };
+      traceDiamond(ctx);
+      ctx.fillStyle = 'rgba(182, 224, 250, 0.34)';
       ctx.fill();
+      ctx.strokeStyle = 'rgba(72, 128, 204, 0.52)';
+      ctx.lineWidth = 2.6;
       ctx.stroke();
+
+      traceDiamond(rctx);
+      rctx.fillStyle = 'rgb(184,184,184)'; // 0.72 蚀刻磨砂菱花
+      rctx.fill();
+      rctx.strokeStyle = 'rgb(236,236,236)';
+      rctx.lineWidth = 4.0;
+      rctx.stroke();
+
+      traceDiamond(hctx);
+      hctx.fillStyle = 'rgb(132,132,132)';
+      hctx.fill();
+      hctx.strokeStyle = 'rgb(38,38,38)';
+      hctx.lineWidth = 4.2;
+      hctx.stroke();
 
       ctx.beginPath();
       ctx.arc(mx, my, 12, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(56, 189, 248, 0.65)';
       ctx.fill();
+      rctx.beginPath();
+      rctx.arc(mx, my, 12, 0, Math.PI * 2);
+      rctx.fillStyle = 'rgb(62,62,62)'; // 0.24 中心抛光冰晶镶嵌圆心
+      rctx.fill();
     }
   }
 
-  return registerCanvasTex(THREE, tracker, c, { repeat: true, rx: 10, ry: 1, srgb: true });
+  // 同源 Sobel 法线贴图（100% 防 NaN）
+  const imgData = hctx.getImageData(0, 0, w, h).data;
+  const normBuf = new Uint8Array(w * h * 4);
+  const strength = 2.6;
+  for (let y = 0; y < h; y++) {
+    const ym = (y - 1 + h) % h;
+    const yp = (y + 1) % h;
+    for (let x = 0; x < w; x++) {
+      const xm = (x - 1 + w) % w;
+      const xp = (x + 1) % w;
+      const gx = (imgData[(ym * w + xp) * 4] + 2 * imgData[(y * w + xp) * 4] + imgData[(yp * w + xp) * 4]
+                - imgData[(ym * w + xm) * 4] - 2 * imgData[(y * w + xm) * 4] - imgData[(yp * w + xm) * 4]) / 255;
+      const gy = (imgData[(yp * w + xm) * 4] + 2 * imgData[(yp * w + x) * 4] + imgData[(yp * w + xp) * 4]
+                - imgData[(ym * w + xm) * 4] - 2 * imgData[(ym * w + x) * 4] - imgData[(ym * w + xp) * 4]) / 255;
+      let nx = -gx * strength;
+      let ny = -gy * strength;
+      let nz = 1.0;
+      const inv = 1.0 / Math.max(1e-5, Math.hypot(nx, ny, nz));
+      nx *= inv; ny *= inv; nz *= inv;
+      const idx = (y * w + x) * 4;
+      normBuf[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      normBuf[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      normBuf[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      normBuf[idx + 3] = 255;
+    }
+  }
+  const normalMap = tracker.tex(new THREE.DataTexture(normBuf, w, h, THREE.RGBAFormat));
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(1, 1);
+  normalMap.anisotropy = 4;
+  normalMap.needsUpdate = true;
+
+  const map = registerCanvasTex(THREE, tracker, c, { repeat: true, rx: 1, ry: 1, srgb: true });
+  const roughnessMap = registerCanvasTex(THREE, tracker, rc, { repeat: true, rx: 1, ry: 1, srgb: false });
+  if ('NoColorSpace' in THREE) roughnessMap.colorSpace = THREE.NoColorSpace;
+
+  return { map, normalMap, roughnessMap };
+}
+
+/** 2b. 玄冰镜湖霜带与星阵圆台粗糙度层次贴图（彻底打散大面积均质塑料反光） */
+function createPalaceFloorBreakupRoughnessTex(THREE, tracker, { mode = 'lake', rx = 1, ry = 1 } = {}) {
+  const sz = 512;
+  const c = makeCanvas(sz, sz);
+  const ctx = c.getContext('2d');
+  const rng = makeRng(mode === 'sigil' ? 52891 : 52837);
+
+  if (mode === 'sigil') {
+    const cx = sz * 0.5;
+    const cy = sz * 0.5;
+    ctx.fillStyle = 'rgb(148,148,148)'; // 0.58 磨砂雪瓷石台主面
+    ctx.fillRect(0, 0, sz, sz);
+    for (let i = 0; i < 65; i++) {
+      const x = rng() * sz;
+      const y = rng() * sz;
+      const r = 16 + rng() * 52;
+      const v = Math.round(126 + rng() * 52); // 0.49..0.70 局部云纹石感微差
+      const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, `rgba(${v},${v},${v},0.55)`);
+      g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 同心雕刻符文凹槽：哑光高粗糙度 (0.86..0.92)
+    ctx.strokeStyle = 'rgb(228,228,228)';
+    for (const rad of [238, 206, 152, 92]) {
+      ctx.lineWidth = rad === 238 ? 9 : 5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // 中心八芒星抛光冰晶嵌线 (0.28)
+    ctx.strokeStyle = 'rgb(72,72,72)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 34, cy + Math.sin(a) * 34);
+      ctx.lineTo(cx + Math.cos(a) * 204, cy + Math.sin(a) * 204);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 800; i++) {
+      const v = rng() > 0.5 ? 186 : 112;
+      ctx.fillStyle = `rgba(${v},${v},${v},0.32)`;
+      ctx.fillRect(rng() * sz, rng() * sz, 2.2, 2.2);
+    }
+  } else {
+    // 玄冰湖面：暗清冰镜通道 (0.22..0.34) 与风扫雾霜带 (0.58..0.78) 交替打散
+    ctx.fillStyle = 'rgb(84,84,84)';
+    ctx.fillRect(0, 0, sz, sz);
+    for (let i = 0; i < 88; i++) {
+      const x = rng() * sz;
+      const y = rng() * sz;
+      const rX = 28 + rng() * 92;
+      const rY = 12 + rng() * 34;
+      const ang = (rng() - 0.5) * 0.65;
+      const isFrost = rng() > 0.34;
+      const v = isFrost ? Math.round(154 + rng() * 48) : Math.round(46 + rng() * 26);
+      const g = ctx.createRadialGradient(x, y, 2, x, y, rX);
+      g.addColorStop(0, `rgba(${v},${v},${v},0.62)`);
+      g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rX, rY, ang, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 900; i++) {
+      const v = rng() > 0.5 ? 196 : 62;
+      ctx.fillStyle = `rgba(${v},${v},${v},0.28)`;
+      ctx.fillRect(rng() * sz, rng() * sz, 2.0, 2.0);
+    }
+  }
+
+  const tex = registerCanvasTex(THREE, tracker, c, { repeat: mode !== 'sigil', rx, ry, srgb: false });
+  if ('NoColorSpace' in THREE) tex.colorSpace = THREE.NoColorSpace;
+  return tex;
 }
 
 /** 3. 意识时停冰晷 · 罗马数字星象盘面 */
@@ -502,7 +732,7 @@ function createMirrorPortalTex(THREE, tracker, kind) {
     ctx.beginPath(); ctx.arc(w * 0.5, h * 0.54, 78, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.54, 78, 28, -0.35, 0, Math.PI * 2); ctx.stroke();
   } else {
-    // 圣阿斯拉冰系教室尖窗 + 冰莲魔阵
+    // 阿斯拉冰系教室尖窗 + 冰莲魔阵
     ctx.strokeStyle = 'rgba(224, 242, 254, 0.8)';
     ctx.lineWidth = 6;
     ctx.beginPath();
@@ -1512,11 +1742,15 @@ function createMirrorIceLake(THREE, tracker) {
         vec3 pastCol = mix(vec3(0.28, 0.72, 1.0), vec3(0.58, 0.44, 0.98), smoothstep(-3.0, 2.0, dPast.y));
         col += pastCol * warmRefl * 0.42;
 
-        // 8. 掠射菲涅尔清澈高光 + 闪电瞬亮 + 远景冰雾无缝衔接 + 电影级高光压肩（彻底消除远海硬切线）
+        // 8. 多尺度风霜粗糙度打散 + 掠射菲涅尔清澈高光（雾霜带哑光抑反光、清冰纹微透光，杜绝均一塑料膜感）
+        float frostPatch = hash21(floor(wp * 0.55));
+        float frostFine = sin(wp.x * 2.1 + sin(wp.y * 1.4)) * 0.5 + 0.5;
+        float smoothIceMask = clamp(0.42 + 0.42 * (1.0 - frostPatch) + 0.16 * frostFine + crackWide * 0.35, 0.28, 1.0);
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 3.4);
+        float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 3.8);
         vec3 sheenTint = mix(vec3(0.42, 0.74, 0.96), uAuroraColorB, 0.35);
-        col += sheenTint * fresnel * (0.14 + 0.08 * crackFine);
+        col += sheenTint * fresnel * (0.10 + 0.07 * crackFine) * smoothIceMask;
+        col = mix(col, col * vec3(0.92, 0.96, 1.02) + vec3(0.018, 0.032, 0.052), (1.0 - smoothIceMask) * 0.24);
 
         col += vec3(0.52, 0.72, 0.92) * uFlash * 0.20;
         vec3 fogTint = mix(vec3(0.08, 0.18, 0.34), vec3(0.44, 0.58, 0.76), uSunFactor * 0.58 + uDuskFactor * 0.24);
@@ -2842,20 +3076,22 @@ export function buildScene(THREE, ctx) {
     pbrFadeCtx.fillRect(0, 0, 64, 256);
   }
   const pbrFadeAlphaTex = registerCanvasTex(THREE, tracker, pbrFadeCanvas, { repeat: false, srgb: false });
+  const lakeFrostRoughTex = createPalaceFloorBreakupRoughnessTex(THREE, tracker, { mode: 'lake', rx: 1, ry: 1 });
   const pbrLakeMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0x1a4876,
     normalMap: pbrIce?.normalMap || pbrMarble?.normalMap || fbMarbleNorm || null,
-    normalScale: new THREE.Vector2(0.34, 0.34),
-    roughnessMap: pbrIce?.roughnessMap || pbrMarble?.roughnessMap || fbMarbleRough || null,
+    normalScale: new THREE.Vector2(0.40, 0.40),
+    roughnessMap: lakeFrostRoughTex || pbrIce?.roughnessMap || pbrMarble?.roughnessMap || fbMarbleRough || null,
     alphaMap: pbrFadeAlphaTex,
-    roughness: 0.22,
-    metalness: 0.14,
-    clearcoat: 0.88,
-    clearcoatRoughness: 0.10,
-    reflectivity: 0.84,
-    envMapIntensity: 0.56,
+    roughness: 0.88,
+    metalness: 0.10,
+    transmission: 0,
+    clearcoat: 0.56,
+    clearcoatRoughness: 0.24,
+    reflectivity: 0.72,
+    envMapIntensity: 0.46,
     transparent: true,
-    opacity: 0.32,
+    opacity: 0.30,
     depthWrite: false,
   }));
   const pbrLakeSheen = new THREE.Mesh(pbrLakeGeo, pbrLakeMat);
@@ -2869,19 +3105,18 @@ export function buildScene(THREE, ctx) {
   sylviaGrounding.rig.position.set(0.2, 0, 1.35);
   group.add(sylviaGrounding.rig);
 
-  // 贯穿东西的雪瓷大理石 PBR 拼花主步道（10 跨精工雪瓷石板，1:1 匹配 marble PBR 法线与粗糙度，顶面 y=0.014 不遮光阵）
-  walkwayTex.repeat.set(1, 1);
+  // 贯穿东西的雪瓷大理石 PBR 拼花主步道（10 跨精工雪瓷石板，同源 Sobel 法线 + 哑光石缝/磨砂瓷面粗糙度打散，零塑料炫光！）
   const walkwayMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xd6eafb,
-    map: walkwayTex,
-    normalMap: pbrMarble?.normalMap || fbMarbleNorm || null,
-    normalScale: new THREE.Vector2(0.34, 0.34),
-    roughnessMap: pbrMarble?.roughnessMap || fbMarbleRough || null,
-    roughness: 0.28,
-    metalness: 0.12,
-    envMapIntensity: 0.56,
+    map: walkwayTex.map,
+    normalMap: walkwayTex.normalMap || pbrMarble?.normalMap || fbMarbleNorm || null,
+    normalScale: new THREE.Vector2(0.78, 0.78),
+    roughnessMap: walkwayTex.roughnessMap || pbrMarble?.roughnessMap || fbMarbleRough || null,
+    roughness: 0.96,
+    metalness: 0.06,
+    envMapIntensity: 0.46,
     transparent: true,
-    opacity: 0.94,
+    opacity: 0.95,
   }));
   const walkwayTileGeo = tracker.geo(new THREE.BoxGeometry(3.60, 0.028, 3.35));
   const walkwayGoldJointMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -2965,19 +3200,20 @@ export function buildScene(THREE, ctx) {
   daisGlowRing.position.set(daisCx, 0.020, daisCz);
   group.add(daisGoldRim, daisGlowRing);
 
-  // 中央雪瓷八芒星阵圆台（挂 marble PBR 法线 + 微微抬升零穿插 + 克制自发光保留清晰星纹）
+  // 中央雪瓷八芒星阵圆台（专属径向蚀刻槽/丝缎瓷面/抛光星芒粗糙度打散，零塑料眩光 + 清晰星纹）
+  const sigilRoughTex = createPalaceFloorBreakupRoughnessTex(THREE, tracker, { mode: 'sigil', rx: 1, ry: 1 });
   const sigilMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xdcedfc,
     map: sigilTex,
     normalMap: pbrMarble?.normalMap || fbMarbleNorm || null,
-    normalScale: new THREE.Vector2(0.32, 0.32),
-    roughnessMap: pbrMarble?.roughnessMap || fbMarbleRough || null,
+    normalScale: new THREE.Vector2(0.46, 0.46),
+    roughnessMap: sigilRoughTex || pbrMarble?.roughnessMap || fbMarbleRough || null,
     emissiveMap: sigilTex,
     emissive: new THREE.Color(0x38bdf8),
     emissiveIntensity: 0.14,
-    roughness: 0.26,
-    metalness: 0.12,
-    envMapIntensity: 0.54,
+    roughness: 0.94,
+    metalness: 0.06,
+    envMapIntensity: 0.44,
   }));
   const centerSigilDisc = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(4.2, 4.45, 0.03, 64)), sigilMat);
   centerSigilDisc.position.set(daisCx, 0.006, daisCz);

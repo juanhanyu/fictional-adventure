@@ -1,7 +1,7 @@
 /**
  * clocktower.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 阿斯拉 · 钟塔顶层观风台（Saint Asra Academy - Clocktower Belfry & Wind Terrace）
+ * 阿斯拉 · 钟塔顶层观风台（Asra Academy - Clocktower Belfry & Wind Terrace）
  *
  * 室外百米高空哥特观景圣地：
  * - 背面 7.6m 琥珀暖光巨型哥特钟盘 + 实时运转鎏金指针 + 体积暖光倾泻
@@ -1983,9 +1983,11 @@ export function buildScene(THREE, ctx) {
     roughness: 0.32,
     metalness: 0.82,
   }));
-  // 拉丝古铜 PBR（metalness: 0.82, roughness: 0.32）
+  // 拉丝古铜 PBR（metalness: 0.82, roughness: 0.32，低阈值暖铜微自发光防背光死黑）
   const brassAgedMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xa48244,
+    color: 0xa88648,
+    emissive: 0x3a280b,
+    emissiveIntensity: 0.12,
     ...safePbrProps(THREE, tracker, worldTex, 'iron', 2, 2, { bumpScale: 0.015 }),
     roughness: 0.32,
     metalness: 0.82,
@@ -2081,8 +2083,44 @@ export function buildScene(THREE, ctx) {
   compassRoot.position.set(0, 0, -0.05);
   group.add(compassRoot);
 
+  // 外圈雪瓷雕花嵌边石环外缘极细柔和嵌入接触 AO（消除高视角白环轻微贴片感，稳贴于 y=0.0085 低于白环 y=0.010）
+  const compOuterAoGeo = tracker.geo(new THREE.RingGeometry(2.30, 2.56, 72));
+  compOuterAoGeo.rotateX(-Math.PI * 0.5);
+  const compOuterAoMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    uniforms: {
+      uColor: { value: new THREE.Color(0x162238) },
+    },
+    vertexShader: /* glsl */ `
+      varying float vR;
+      void main() {
+        vR = length(position.xz);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      varying float vR;
+      void main() {
+        float innerMask = smoothstep(2.305, 2.338, vR);
+        float crease = exp(-pow((vR - 2.344) / 0.024, 2.0)) * 0.44;
+        float softFalloff = pow(smoothstep(2.545, 2.340, vR), 2.35) * 0.26;
+        float alpha = clamp((crease + softFalloff) * innerMask, 0.0, 0.52);
+        if (alpha < 0.003) discard;
+        gl_FragColor = vec4(uColor, alpha);
+      }
+    `,
+  }));
+  const compOuterAo = new THREE.Mesh(compOuterAoGeo, compOuterAoMat);
+  compOuterAo.position.y = 0.0085;
+  compOuterAo.renderOrder = 1;
+
   // 外圈雪瓷雕花嵌边石环 + 真 3D 拉丝黄铜外圈
-  const compCurbGeo = tracker.geo(new THREE.RingGeometry(2.12, 2.34, 48));
+  const compCurbGeo = tracker.geo(new THREE.RingGeometry(2.12, 2.34, 64));
   compCurbGeo.rotateX(-Math.PI * 0.5);
   const compCurb = new THREE.Mesh(compCurbGeo, stoneTrimMat);
   compCurb.position.y = 0.010;
@@ -2154,7 +2192,7 @@ export function buildScene(THREE, ctx) {
   compBoss.position.y = 0.024;
   const compGem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.13, 0.14, 0.032, 20)), royalEnamelMat);
   compGem.position.y = 0.026;
-  compassRoot.add(compCurb, compBrassBezel, compInnerBrass, compassDisc, starMajor, starMinor, compBoss, compGem);
+  compassRoot.add(compOuterAo, compCurb, compBrassBezel, compInnerBrass, compassDisc, starMajor, starMinor, compBoss, compGem);
 
   // 1.2 观风台前缘：低矮精雕宝瓶石栏杆（z = 3.88, 顶高 0.62m 完整露脚露罗盘！）+ 高细分雪瓷雕花棱晶柱头
   const frontRailZ = 3.88;
@@ -2338,6 +2376,58 @@ export function buildScene(THREE, ctx) {
     (typeof worldTex?.stainedGlass === 'function' ? worldTex.stainedGlass('cathedral_violet') : null);
   const cathedralGlassUd = cathedralGlassTex?.userData || {};
   const stainedWindowMats = [];
+  const lancetLeadMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x1e2538,
+    emissive: new THREE.Color(0x0c111d),
+    emissiveIntensity: 0.08,
+    roughness: 0.42,
+    metalness: 0.68,
+  }));
+  const buildLancetLeadwork = (halfW, springY, apexY, horizCount, ribR) => {
+    const lg = new THREE.Group();
+    const rise = apexY - springY;
+    const pts = [];
+    for (let s = 0; s <= 10; s++) {
+      const t = s / 10, omt = 1 - t;
+      pts.push(new THREE.Vector3(
+        omt * omt * (-halfW) + 2 * omt * t * (-halfW),
+        omt * omt * springY + 2 * omt * t * (springY + rise * 0.62) + t * t * apexY,
+        0
+      ));
+    }
+    for (let s = 1; s <= 10; s++) {
+      const t = s / 10, omt = 1 - t;
+      pts.push(new THREE.Vector3(
+        2 * omt * t * halfW + t * t * halfW,
+        omt * omt * apexY + 2 * omt * t * (springY + rise * 0.62) + t * t * springY,
+        0
+      ));
+    }
+    lg.add(new THREE.Mesh(
+      tracker.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, ribR * 1.15, 6, false)),
+      lancetLeadMat
+    ));
+    // 对齐蓝紫大教堂三联尖拱分格的双侧铅条竖棂（避让中央金星）+ 水平锻铁横档（ferramenta）
+    const mullH = springY + rise * 0.36;
+    const mullGeo = tracker.geo(new THREE.CylinderGeometry(ribR * 0.82, ribR * 0.82, mullH, 6));
+    [-halfW * 0.42, halfW * 0.42].forEach((mx) => {
+      const m = new THREE.Mesh(mullGeo, lancetLeadMat);
+      m.position.set(mx, mullH * 0.5, 0);
+      lg.add(m);
+    });
+    const hGeo = tracker.geo(new THREE.CylinderGeometry(ribR * 0.72, ribR * 0.72, halfW * 2 - 0.02, 6));
+    hGeo.rotateZ(Math.PI * 0.5);
+    for (let hi = 1; hi <= horizCount; hi++) {
+      const hb = new THREE.Mesh(hGeo, lancetLeadMat);
+      hb.position.set(0, (hi / (horizCount + 1)) * springY, 0);
+      lg.add(hb);
+    }
+    const springBar = new THREE.Mesh(hGeo, lancetLeadMat);
+    springBar.scale.set(1, 1.25, 1.25);
+    springBar.position.set(0, springY, 0);
+    lg.add(springBar);
+    return lg;
+  };
 
   // 左右对称哥特大扶壁石墩 + 双层曲线雕花飞扶壁与哥特卷叶顶饰
   [-9.4, 9.4].forEach((tx) => {
@@ -2405,18 +2495,20 @@ export function buildScene(THREE, ctx) {
     topCourse.position.set(0, 12.2, -0.32);
     buttress.add(step1, step1Cap, step1Gold, step2, step2Cap, step2Gold, beltCourse, topCourse);
 
-    // 扶壁嵌镶新 GPT 蓝紫大教堂尖拱彩窗（显式绑定 stained_lancet_cathedral_violet + PBR 法线/自发光，精准 UV 零拉伸！）
+    // 扶壁嵌镶新 GPT 蓝紫大教堂尖拱彩窗（显式绑定 stained_lancet_cathedral_violet + PBR 法线/自发光，宝石蓝青紫 0.76–0.92 + #1E2538 立体铅条！）
     const lancetMat = tracker.mat(new THREE.MeshStandardMaterial({
       ...(cathedralGlassTex ? { map: cathedralGlassTex } : {}),
       ...(cathedralGlassUd.emissiveMap || cathedralGlassTex ? { emissiveMap: cathedralGlassUd.emissiveMap || cathedralGlassTex } : {}),
-      ...(cathedralGlassUd.normalMap ? { normalMap: cathedralGlassUd.normalMap, normalScale: new THREE.Vector2(0.62, 0.62) } : {}),
+      ...(cathedralGlassUd.normalMap ? { normalMap: cathedralGlassUd.normalMap, normalScale: new THREE.Vector2(0.64, 0.64) } : {}),
       ...(cathedralGlassUd.roughnessMap ? { roughnessMap: cathedralGlassUd.roughnessMap } : {}),
-      emissive: new THREE.Color(0xf0e8ff),
-      emissiveIntensity: 0.62,
-      roughness: 0.18,
-      metalness: 0.06,
+      color: new THREE.Color(0xd6e2ff),
+      emissive: new THREE.Color(0xdce6ff),
+      emissiveIntensity: 0.82,
+      envMapIntensity: 0.42,
+      roughness: 0.22,
+      metalness: 0.05,
     }));
-    stainedWindowMats.push({ mat: lancetMat, baseEmis: 0.56 });
+    stainedWindowMats.push({ mat: lancetMat, baseEmis: 0.78 });
     const lHalfW = 0.72;
     const lSpringY = 2.54;
     const lApexY = 3.96;
@@ -2440,7 +2532,9 @@ export function buildScene(THREE, ctx) {
     lUv.needsUpdate = true;
     const lancet = new THREE.Mesh(lancetGeo, lancetMat);
     lancet.position.set(0, 6.06, 1.26);
-    buttress.add(lancet);
+    const lancetLead = buildLancetLeadwork(lHalfW, lSpringY, lApexY, 3, 0.015);
+    lancetLead.position.set(0, 6.06, 1.275);
+    buttress.add(lancet, lancetLead);
 
     // 扶壁顶端八角镂空石灯小冠 + 哥特卷叶石雕尖塔 + 鎏金鸢尾花十字
     const lanternBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(1.22, 1.38, 1.25, 8)), stoneTrimMat);
@@ -2508,18 +2602,20 @@ export function buildScene(THREE, ctx) {
       }
     });
 
-    // 侧翼高耸哥特尖拱彩窗（与 near.js wingArch 精确尖拱对齐，同样绑定蓝紫大教堂彩玻 + 精准比例 UV 零拉伸！）
+    // 侧翼高耸哥特尖拱彩窗（与 near.js wingArch 精确尖拱对齐，蓝紫大教堂彩玻 0.76–0.92 + #1E2538 立体铅条！）
     const sideWindowMat = tracker.mat(new THREE.MeshStandardMaterial({
       ...(cathedralGlassTex ? { map: cathedralGlassTex } : {}),
       ...(cathedralGlassUd.emissiveMap || cathedralGlassTex ? { emissiveMap: cathedralGlassUd.emissiveMap || cathedralGlassTex } : {}),
-      ...(cathedralGlassUd.normalMap ? { normalMap: cathedralGlassUd.normalMap, normalScale: new THREE.Vector2(0.58, 0.58) } : {}),
+      ...(cathedralGlassUd.normalMap ? { normalMap: cathedralGlassUd.normalMap, normalScale: new THREE.Vector2(0.62, 0.62) } : {}),
       ...(cathedralGlassUd.roughnessMap ? { roughnessMap: cathedralGlassUd.roughnessMap } : {}),
-      emissive: new THREE.Color(0xede6ff),
-      emissiveIntensity: 0.60,
-      roughness: 0.18,
-      metalness: 0.06,
+      color: new THREE.Color(0xd2dfff),
+      emissive: new THREE.Color(0xd6e2ff),
+      emissiveIntensity: 0.80,
+      envMapIntensity: 0.42,
+      roughness: 0.22,
+      metalness: 0.05,
     }));
-    stainedWindowMats.push({ mat: sideWindowMat, baseEmis: 0.54 });
+    stainedWindowMats.push({ mat: sideWindowMat, baseEmis: 0.76 });
     const swHalfW = 1.24;
     const swSpringY = 3.96;
     const swApexY = 6.08;
@@ -2542,9 +2638,11 @@ export function buildScene(THREE, ctx) {
     swUv.needsUpdate = true;
     const sideWin = new THREE.Mesh(sideWinGeo, sideWindowMat);
     sideWin.position.set(outSign * 5.2, 3.45, -0.04);
+    const sideWinLead = buildLancetLeadwork(swHalfW, swSpringY, swApexY, 4, 0.019);
+    sideWinLead.position.set(outSign * 5.2, 3.45, -0.022);
     const sideWinSill = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.75, 0.22, 0.42)), stoneTrimMat);
     sideWinSill.position.set(outSign * 5.2, 3.45, -0.04);
-    buttress.add(wingWall, wingCornice, wingOuterPier, wingSpire, sideWin, sideWinSill);
+    buttress.add(wingWall, wingCornice, wingOuterPier, wingSpire, sideWin, sideWinLead, sideWinSill);
 
     towerWallGroup.add(buttress);
   });
@@ -5002,10 +5100,10 @@ export function buildScene(THREE, ctx) {
     const clockGlowBoost = chimeFactor * 0.45 + flash * 0.45;
     clockFaceMat.emissiveIntensity = 0.16 + sunF * 0.06 + duskF * 0.12 + nightF * 0.18 + clockGlowBoost;
     clockLight.intensity = 0.55 + sunF * 0.22 + duskF * 0.35 + nightF * 0.45 + chimeFactor * 1.6 + flash * 1.1;
-    const winEmisDelta = sunF * 0.06 + duskF * 0.10 + nightF * 0.14 + chimeFactor * 0.08 + flash * 0.14;
+    const winEmisDelta = sunF * 0.04 + duskF * 0.07 + nightF * 0.10 + chimeFactor * 0.05 + flash * 0.05;
     for (let i = 0; i < stainedWindowMats.length; i++) {
       const sw = stainedWindowMats[i];
-      sw.mat.emissiveIntensity = Math.min(0.82, sw.baseEmis + winEmisDelta);
+      sw.mat.emissiveIntensity = THREE.MathUtils.clamp(sw.baseEmis + winEmisDelta, 0.76, 0.92);
     }
 
     const targetHour = safeEnv.timeOfDay === 'dawn' ? 7.25 : safeEnv.timeOfDay === 'night' ? 22.15 : 17.65;
@@ -5015,7 +5113,7 @@ export function buildScene(THREE, ctx) {
     hourHandPivot.rotation.z = -(liveHour / 12) * Math.PI * 2;
 
     const shaftCol = duskF > 0.35 ? 0xffc872 : nightF > 0.45 ? 0xa5d2ff : 0xfff0cc;
-    const shaftBaseOp = 0.065 + sunF * 0.055 + duskF * 0.065 + nightF * 0.045 + chimeFactor * 0.08;
+    const shaftBaseOp = Math.min(0.135, 0.065 + sunF * 0.048 + duskF * 0.055 + nightF * 0.038 + chimeFactor * 0.05);
     for (let i = 0; i < clockShafts.length; i++) {
       clockShafts[i].shaft.setState(shaftCol, shaftBaseOp * clockShafts[i].weight, tElapsed + i * 0.8);
     }

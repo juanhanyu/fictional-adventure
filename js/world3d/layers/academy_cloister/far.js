@@ -1,13 +1,13 @@
 /**
  * js/world3d/layers/academy_cloister/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 哥特教学回廊 (academy_cloister) — 远景窗外雪庭与圣晶钟塔精修层（Far Layer）
+ * 阿斯拉 · 哥特教学回廊 (academy_cloister) — 远景窗外雪庭与圣晶钟塔精修层（Far Layer）
  *
  * 严格零 import 铁律：全部依赖由 enhanceFar(THREE, ctx, built) 注入，支持 ESM 与 file:// 双轨加载。
  * 核心层次（R1 + R7 远景闭环）：
  *   1. 可逆隐藏基底遮挡视线的粗糙远景背板（farCloisterWall）与灰块矮墙（farRail），
  *      并将后壁东西段两扇哥特高窗（x = ±13.0）无损开洞 + 彩璃半透化，于 dispose() 中 100% 还原。
- *   2. 挂载圣阿斯拉雪庭钟塔高清弧形全景幕（H.createPaintedBackdropPlane · academy_cloister_far.webp），
+ *   2. 挂载阿斯拉雪庭钟塔高清弧形全景幕（H.createPaintedBackdropPlane · academy_cloister_far.webp），
  *      精准对准回廊两扇真透景落地拱窗（x = ±3.95）、两扇高窗（x = ±13.0）及西端拱门视域，
  *      随相机视差、晨昏星夜、雪雾与雷电实时调色融合。
  *   3. 原位精修中庭远景景深：雪瓷哥特雕花石栏（替代粗糙 farRail）、覆雪矮冬青/雪瓷花钵、
@@ -291,7 +291,7 @@ export function enhanceFar(THREE, ctx, built) {
       depthWrite: mat.depthWrite,
     };
     mat.transparent = true;
-    mat.opacity = 0.36;
+    mat.opacity = 0.72;
     mat.depthWrite = false;
     mat.needsUpdate = true;
     restorers.push(() => {
@@ -305,7 +305,7 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   // ==========================================================================
-  // 2. 圣阿斯拉雪庭手绘高清远景全景幕（academy_cloister_far.webp · 100% 释放原画魅力！）
+  // 2. 阿斯拉雪庭手绘高清远景全景幕（academy_cloister_far.webp · 100% 释放原画魅力！）
   //    精密射线相位对齐：
   //    - 原画右侧哥特蓝顶大钟塔 (u≈0.805) 精准对准右落地窗上大格黄金中轴 (X≈9.22)！
   //    - 原画左侧雪庭蓝顶哥特连廊与雪松林 (u≈0.23..0.30) 正对左落地窗 C 位！
@@ -887,13 +887,13 @@ export function enhanceFar(THREE, ctx, built) {
       speed: 0.24,
       seed: 419 + i * 37,
     });
-    tallMotes.position.set(tw.x + 0.18, 3.6, -2.45);
-    tallMotes.rotation.set(0.32, 0, 0.14);
+    tallMotes.position.set(tw.x + 0.45, 3.25, -2.05);
+    tallMotes.rotation.set(-0.58, 0, 0.18);
     group.add(tallMotes);
     moteHandles.push(tallMotes);
   }
 
-  // 5c. 两扇高处哥特彩窗向廊内洒落的细腻冰蓝微尘
+  // 5c. 两扇高处哥特彩窗向廊内 35° 斜洒的细腻冰蓝微尘（与彩窗体积柔光柱同向对齐）
   for (let i = 0; i < HIGH_WINDOWS.length; i++) {
     const hw = HIGH_WINDOWS[i];
     const highMotes = H.createSunbeamDustMotes(tracker, {
@@ -907,8 +907,8 @@ export function enhanceFar(THREE, ctx, built) {
       speed: 0.22,
       seed: 571 + i * 41,
     });
-    highMotes.position.set(hw.x, 4.65, -2.15);
-    highMotes.rotation.set(0.38, 0, hw.side * -0.10);
+    highMotes.position.set(hw.x + 0.48, 4.35, -1.95);
+    highMotes.rotation.set(-0.58, 0, 0.18);
     group.add(highMotes);
     moteHandles.push(highMotes);
   }

@@ -75,24 +75,25 @@ export function enhanceNear(THREE, ctx, built) {
   const cobbleNorm1 = cloneNearTex(normCobble || normAshlar, 1, 1);
   const cobbleRough1 = cloneNearTex(roughCobble || roughAshlar, 1, 1);
 
-  // P1-4：温润江南西幻灰岩/湿石驳岸全通道 PBR 材质（Albedo + Normal + Roughness，彻底告别纯色灰塑料！）
+  // P1-4：温润江南西幻灰岩/湿石驳岸全通道 PBR 材质（哑光粗粒干石 0.76–0.94 vs 湿石驳岸 0.48–0.68，彻底告别纯色灰塑料！）
   const bluestoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xc2cbd4,
     ...(porcelainStoneMap ? { map: porcelainStoneMap } : {}),
-    ...(ashlarNorm1 ? { normalMap: ashlarNorm1, normalScale: new THREE.Vector2(0.76, 0.76) } : { bumpMap: bumpAshlar, bumpScale: 0.026 }),
+    ...(ashlarNorm1 ? { normalMap: ashlarNorm1, normalScale: new THREE.Vector2(0.94, 0.94) } : { bumpMap: bumpAshlar, bumpScale: 0.030 }),
     roughnessMap: ashlarRough1 || roughAshlar,
-    roughness: 0.85,
-    metalness: 0.03,
+    roughness: 0.95,
+    metalness: 0.02,
     envMapIntensity: 0.24,
   }));
 
   const wetStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xadb8c0,
+    color: 0xa7b3bc,
     ...(darkStoneMap ? { map: darkStoneMap } : {}),
-    ...(ashlarNorm1 ? { normalMap: ashlarNorm1, normalScale: new THREE.Vector2(0.88, 0.88) } : { bumpMap: bumpCobble || bumpAshlar, bumpScale: 0.032 }),
+    ...(ashlarNorm1 ? { normalMap: ashlarNorm1, normalScale: new THREE.Vector2(1.04, 1.04) } : { bumpMap: bumpCobble || bumpAshlar, bumpScale: 0.036 }),
     roughnessMap: cobbleRough1 || roughCobble || roughAshlar,
-    roughness: 0.72,
-    metalness: 0.06,
+    roughness: 0.68,
+    metalness: 0.05,
+    envMapIntensity: 0.34,
   }));
 
   // 挂接 3A 物理毛细湿岸着色器至木桥墩石基、墩帽与下水石阶刻边（高处护栏柱础 y>=0.19 自动保持干爽）
@@ -147,25 +148,27 @@ export function enhanceNear(THREE, ctx, built) {
   const warmLimestoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xddd1be,
     ...(warmStoneMap ? { map: warmStoneMap } : {}),
-    ...(ashlarNorm1 ? { normalMap: ashlarNorm1, normalScale: new THREE.Vector2(0.74, 0.74) } : { bumpMap: bumpAshlar, bumpScale: 0.026 }),
+    ...(ashlarNorm1 ? { normalMap: ashlarNorm1, normalScale: new THREE.Vector2(0.92, 0.92) } : { bumpMap: bumpAshlar, bumpScale: 0.030 }),
     roughnessMap: ashlarRough1 || roughAshlar,
-    roughness: 0.76,
-    metalness: 0.04,
+    roughness: 0.92,
+    metalness: 0.02,
+    envMapIntensity: 0.24,
   }));
 
   const deepStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xc2b5a2,
     ...(warmStoneMap ? { map: warmStoneMap } : {}),
-    ...(ashlarNorm1 ? { normalMap: ashlarNorm1, normalScale: new THREE.Vector2(0.80, 0.80) } : { bumpMap: bumpAshlar, bumpScale: 0.030 }),
+    ...(ashlarNorm1 ? { normalMap: ashlarNorm1, normalScale: new THREE.Vector2(0.98, 0.98) } : { bumpMap: bumpAshlar, bumpScale: 0.034 }),
     roughnessMap: ashlarRough1 || roughAshlar,
-    roughness: 0.80,
-    metalness: 0.05,
+    roughness: 0.96,
+    metalness: 0.02,
+    envMapIntensity: 0.24,
   }));
 
   const mortarShadowMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x3b352e,
-    roughness: 0.94,
-    metalness: 0.02,
+    color: 0x221f1b,
+    roughness: 0.98,
+    metalness: 0.01,
   }));
 
   // 可逆掩隐原场景 28 块低模粗糙十二面体青苔（mossInst: detail=0 DodecahedronGeometry），交由精细水际苔带与柔和苔枕替换
@@ -321,6 +324,7 @@ export function enhanceNear(THREE, ctx, built) {
     vineStyleB,
     seedBase,
     reach = 3.15,
+    vineScaleY = 1.0,
   }) {
     const pivot = new THREE.Group();
     pivot.position.set(rootX, rootY, rootZ);
@@ -347,7 +351,7 @@ export function enhanceNear(THREE, ctx, built) {
       height: 1.78,
       depth: 1.55,
       layers: 8,
-      color: canopyStyleA === 'birch' ? 0xe4f7d8 : 0xffebd6,
+      color: canopyStyleA === 'birch' ? 0xe4f7d8 : (canopyStyleA === 'mapleRed' ? 0xffa088 : 0xffebd6),
       swayAmp: 0.062,
       seed: seedBase + 1,
       withShadow: false,
@@ -363,7 +367,7 @@ export function enhanceNear(THREE, ctx, built) {
       height: 1.42,
       depth: 1.32,
       layers: 7,
-      color: canopyStyleB === 'mapleRed' ? 0xffe2ce : 0xdcf4d2,
+      color: canopyStyleB === 'mapleRed' ? 0xff9a82 : 0xdcf4d2,
       swayAmp: 0.068,
       seed: seedBase + 2,
       withShadow: false,
@@ -377,7 +381,7 @@ export function enhanceNear(THREE, ctx, built) {
       variant: 'vine',
       style: vineStyleA,
       width: 1.52,
-      height: 2.25,
+      height: 2.25 * vineScaleY,
       depth: 0.48,
       layers: 6,
       color: 0xdcf6d4,
@@ -393,7 +397,7 @@ export function enhanceNear(THREE, ctx, built) {
       variant: 'vine',
       style: vineStyleB,
       width: 1.24,
-      height: 1.92,
+      height: 1.92 * vineScaleY,
       depth: 0.40,
       layers: 5,
       color: 0xe6f2d8,
@@ -409,30 +413,31 @@ export function enhanceNear(THREE, ctx, built) {
     boughSwayers.push({ pivot, seed: seedBase * 0.71, dirSign });
   }
 
-  // 主画面极外上角柔垂入镜的暮金夕阳边青柳枫枝（根部外撤至 |x|=9.8, y=8.2, z=10.6 绝不露断根）
+  // 主画面左上角轻柔垂枝框景（经 FOV 35.5° 与 39° 双视锥校准：绯红秋枫 + 冰紫垂藤于左上角自然垂露，根部严格藏于视锥外绝不露断根、不遮挡中央公会/木桥/主角！）
   addOverhangingWillowMapleCorner({
-    rootX: -9.8,
-    rootY: 8.2,
-    rootZ: 10.65,
+    rootX: -6.55,
+    rootY: 5.95,
+    rootZ: 7.45,
     dirSign: 1,
-    canopyStyleA: 'birch',
+    canopyStyleA: 'mapleRed',
+    canopyStyleB: 'birch',
+    vineStyleA: 'wisteria',
+    vineStyleB: 'ivy',
+    seedBase: 811,
+    reach: 3.55,
+    vineScaleY: 0.58,
+  });
+  addOverhangingWillowMapleCorner({
+    rootX: 7.95,
+    rootY: 6.95,
+    rootZ: 6.25,
+    dirSign: -1,
+    canopyStyleA: 'wisteria',
     canopyStyleB: 'mapleRed',
     vineStyleA: 'ivy',
     vineStyleB: 'wisteria',
-    seedBase: 811,
-    reach: 2.55,
-  });
-  addOverhangingWillowMapleCorner({
-    rootX: 9.9,
-    rootY: 8.2,
-    rootZ: 10.65,
-    dirSign: -1,
-    canopyStyleA: 'mapleRed',
-    canopyStyleB: 'birch',
-    vineStyleA: 'ivy',
-    vineStyleB: 'wisteria',
     seedBase: 911,
-    reach: 2.55,
+    reach: 2.38,
   });
 
   // 街区东西端远翼垂柳入镜角
@@ -711,12 +716,13 @@ export function enhanceNear(THREE, ctx, built) {
    *  注：mainStreet 顶面精确为 y = +0.010！因此水洼统一抬至 y = 0.026，接触阴影统一抬至 y = 0.020，零穿模零 Z-fighting！
    * ========================================================================== */
 
-  // 1. 4 处雨雾驱动湿青石倒影洼（晴天彻底隐退，雨雾天自然浮现水光；严避全部出口、木桥中心线与交互符印）
+  // 1. 5 处雨雾驱动湿青石与码头广场倒影洼（晴天彻底隐退，雨雾天自然浮现水光；严避全部出口、出生点、木桥中心线与交互符印）
   const puddleConfigs = [
-    { x: -4.85, z: -0.45, rx: 0.96, rz: 0.50, col: 0x1b2b3c, baseOp: 0.70, seed: 31 },
-    { x: 2.35,  z: 0.42,  rx: 0.92, rz: 0.48, col: 0x1b2b3c, baseOp: 0.72, seed: 47 },
-    { x: -11.45, z: 0.68, rx: 1.04, rz: 0.55, col: 0x1b2b3c, baseOp: 0.66, seed: 63 },
-    { x: 11.85, z: 0.55,  rx: 0.98, rz: 0.52, col: 0x1b2b3c, baseOp: 0.68, seed: 79 },
+    { x: -4.85,  z: -0.45, rx: 0.96, rz: 0.50, col: 0x1b2b3c, baseOp: 0.70, seed: 31 },
+    { x:  2.35,  z:  0.42, rx: 0.92, rz: 0.48, col: 0x1b2b3c, baseOp: 0.72, seed: 47 },
+    { x: -1.65,  z:  1.85, rx: 0.78, rz: 0.40, col: 0x1b2b3c, baseOp: 0.68, seed: 55 },
+    { x: -11.45, z:  0.68, rx: 1.04, rz: 0.55, col: 0x1b2b3c, baseOp: 0.66, seed: 63 },
+    { x:  11.85, z:  0.55, rx: 0.98, rz: 0.52, col: 0x1b2b3c, baseOp: 0.68, seed: 79 },
   ];
 
   for (let i = 0; i < puddleConfigs.length; i++) {
@@ -777,9 +783,13 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(-2.6, groundShY, -3.55, 3.85, 1.75, 0.42, 'rect');
   addShadow(-17.075, groundShY, -4.25, 1.85, 1.10, 0.40, 'oval');
   addShadow(-14.85, groundShY, -4.18, 1.05, 1.05, 0.36, 'oval');
-  // （热气肉饼烤炉铺已升级为 H.createMedievalTimberKiosk 内置接触阴影，此处不再重复叠影）
+  // 肉饼烤炉铺石砌基座台贴地柔和接触阴影（托住摊体与附建烤炉零浮空）
+  addShadow(4.86, groundShY, -4.45, 5.25, 2.85, 0.36, 'rect');
   // 古樟树八角石砌花台（外移至 z=-5.15，清爽不侵街）
   addShadow(9.8, groundShY, -5.15, 3.75, 3.75, 0.44, 'oval');
+  // 中左码头金叶白桦树池 (-7.35, 2.34) 与中右码头冰紫树池 (8.42, 2.34) 贴地柔和接触阴影
+  addShadow(-7.35, streetShY, 2.34, 1.38, 1.38, 0.38, 'oval');
+  addShadow(8.42,  streetShY, 2.34, 1.38, 1.38, 0.38, 'oval');
   // 霁馆门楼双柱与院墙脚
   addShadow(13.45, groundShY, -4.6, 0.95, 0.95, 0.40, 'rect');
   addShadow(16.15, groundShY, -4.6, 0.95, 0.95, 0.40, 'rect');
@@ -791,16 +801,16 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(2.15, 0.205, 3.05, 0.86, 0.86, 0.38, 'rect');
   addShadow(-2.15, 0.205, 9.35, 0.86, 0.86, 0.36, 'rect');
   addShadow(2.15, 0.205, 9.35, 0.86, 0.86, 0.36, 'rect');
-  // 沿街 3 盏铁艺路灯（同步右双头灯移至 [-3.95, -2.05]）+ 2 盏萤尾羊小径石灯笼（同步迁离压顶石与东阶梯）
-  [[-14.6, -2.85], [-3.95, -2.05], [12.6, -2.85]].forEach(([lx, lz]) => {
+  // 沿街 3 盏铁艺路灯（同步两侧路灯南移至 z = -2.72 脱离北路缘石）+ 2 盏萤尾羊小径石灯笼
+  [[-14.6, -2.72], [-3.95, -2.05], [12.6, -2.72]].forEach(([lx, lz]) => {
     addShadow(lx, streetShY, lz, 0.92, 0.92, 0.38, 'oval');
   });
   [[17.35, 2.18], [18.65, 0.95]].forEach(([lx, lz]) => addShadow(lx, streetShY, lz, 1.02, 1.02, 0.38, 'oval'));
-  // 2 座长木凳 + 晾晒木架 + 2 组净空街边花箱（同步迁至公会正门右侧 [0.75, -3.25] 与霁馆入口前 [14.25, -3.30]）
+  // 2 座长木凳 + 晾晒木架 + 2 组净空街边花箱（同步南移至 [0.75, -2.84] 与 [14.25, -2.84] 彻底脱离北路缘石！）
   addShadow(4.75, streetShY, 1.52, 2.30, 1.08, 0.38, 'rect');
   addShadow(-16.1, streetShY, 2.12, 2.25, 1.06, 0.38, 'rect');
   addShadow(-11.20, streetShY, 2.55, 2.35, 0.88, 0.36, 'rect');
-  [[0.75, -3.25], [14.25, -3.30]].forEach(([fx, fz]) => {
+  [[0.75, -2.84], [14.25, -2.84]].forEach(([fx, fz]) => {
     addShadow(fx, streetShY, fz, 1.44, 0.78, 0.38, 'rect');
   });
 

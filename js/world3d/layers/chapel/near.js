@@ -140,8 +140,8 @@ export function enhanceNear(THREE, ctx, built) {
       bumpMap: marbleNorm ? null : (bumps.marble || null),
       bumpScale: 0.010,
       roughnessMap: marbleRough,
-      roughness: 0.36,
-      metalness: 0.06,
+      roughness: 0.46,
+      metalness: 0.05,
       vertexColors: typeof H.applyVerticalCavityAO === 'function',
     })),
     walnutRelief: tracker.mat(new THREE.MeshStandardMaterial({
@@ -166,40 +166,48 @@ export function enhanceNear(THREE, ctx, built) {
       metalness: 0.14,
     })),
     champagneGold: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xdcc076,
+      color: 0xe2c47a,
       normalMap: normals.iron || null,
-      normalScale: new THREE.Vector2(0.32, 0.32),
+      normalScale: new THREE.Vector2(0.30, 0.30),
       roughnessMap: roughs.iron || null,
-      roughness: 0.36,
-      metalness: 0.90,
-      envMapIntensity: 1.32,
+      emissive: new THREE.Color(0x5c4215),
+      emissiveIntensity: 0.18,
+      roughness: 0.34,
+      metalness: 0.84,
+      envMapIntensity: 1.40,
     })),
     gildedBrass: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xc99f4c,
+      color: 0xd0a652,
       normalMap: normals.iron || null,
-      normalScale: new THREE.Vector2(0.36, 0.36),
+      normalScale: new THREE.Vector2(0.34, 0.34),
       roughnessMap: roughs.iron || null,
-      roughness: 0.40,
-      metalness: 0.88,
-      envMapIntensity: 1.30,
+      emissive: new THREE.Color(0x5c4215),
+      emissiveIntensity: 0.18,
+      roughness: 0.36,
+      metalness: 0.82,
+      envMapIntensity: 1.38,
     })),
     antiqueBronze: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x866332,
+      color: 0x9c763e,
       normalMap: normals.iron || null,
-      normalScale: new THREE.Vector2(0.40, 0.40),
+      normalScale: new THREE.Vector2(0.38, 0.38),
       roughnessMap: roughs.iron || null,
-      roughness: 0.46,
-      metalness: 0.84,
-      envMapIntensity: 1.25,
+      emissive: new THREE.Color(0x5c4215),
+      emissiveIntensity: 0.16,
+      roughness: 0.42,
+      metalness: 0.80,
+      envMapIntensity: 1.32,
     })),
     iceSilver: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xdbeafe,
+      color: 0xe0eeff,
       normalMap: normals.iron || null,
       normalScale: new THREE.Vector2(0.24, 0.24),
       roughnessMap: roughs.iron || null,
-      roughness: 0.28,
-      metalness: 0.90,
-      envMapIntensity: 1.30,
+      emissive: new THREE.Color(0x22324a),
+      emissiveIntensity: 0.14,
+      roughness: 0.26,
+      metalness: 0.84,
+      envMapIntensity: 1.38,
     })),
     crystalPendant: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0xdbf4ff,
@@ -712,14 +720,20 @@ export function enhanceNear(THREE, ctx, built) {
     });
   });
 
-  // 4 排核桃木祈祷长椅（对称收窄左排释放左侧圣画架落地腿视野）
+  // 4 排核桃木祈祷长椅主体落影 + 两端三叶端板底脚与跪垫支脚贴地 Contact AO
   [
     { x: -5.55, z: -3.55, len: 3.6 },
     { x: -5.55, z: -2.42, len: 3.6 },
     { x: 5.45, z: -3.55, len: 3.4 },
     { x: 5.45, z: -2.42, len: 3.4 },
   ].forEach((pew) => {
-    addContactShadow(pew.x, pew.z - 0.06, pew.len + 0.55, 1.32, 0.36, { shape: 'rect', y: 0.004 });
+    addContactShadow(pew.x, pew.z - 0.06, pew.len + 0.55, 1.32, 0.34, { shape: 'rect', y: 0.004 });
+    const endOff = pew.len * 0.5 - 0.04;
+    addContactShadow(pew.x - endOff, pew.z + 0.02, 0.42, 0.90, 0.32, { shape: 'rect', y: 0.0044 });
+    addContactShadow(pew.x + endOff, pew.z + 0.02, 0.42, 0.90, 0.32, { shape: 'rect', y: 0.0044 });
+    [-pew.len * 0.36, 0, pew.len * 0.36].forEach((kx) => {
+      addContactShadow(pew.x + kx, pew.z - 0.36, 0.28, 0.32, 0.28, { shape: 'oval', y: 0.0044 });
+    });
   });
 
   // 圣坛两翼实墙柱旁双圣画架落地三脚接触阴影（精确同步 -8.35 / +8.15, -3.68 精修比例）

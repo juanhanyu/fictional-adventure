@@ -379,9 +379,24 @@ export function enhanceNear(THREE, ctx, built) {
     bumpMap: bumpAshlar,
     bumpScale: 0.028,
     roughnessMap: roughAshlar,
-    roughness: 0.80,
-    metalness: 0.08,
+    roughness: 0.88,
+    metalness: 0.03,
+    envMapIntensity: 0.30,
   }));
+  if (typeof H.applyWetShoreShader === 'function') {
+    H.applyWetShoreShader(quayPlinthMat, {
+      waterY: -0.52,
+      above: 0.44,
+      below: 0.28,
+      darken: 0.50,
+      wetRoughness: 0.16,
+      mossColor: 0x22403a,
+      mossStrength: 0.22,
+      noiseAmp: 0.065,
+      noiseFreq: 0.72,
+      cacheTag: 'town_near_quay',
+    });
+  }
 
   // 柔和锻铁深蓝灰（摆脱死黑监狱铁栏压迫感）
   const ironMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -682,7 +697,7 @@ export function enhanceNear(THREE, ctx, built) {
     }
 
     addVolumetricCanopyCluster(canopyStyleA, dirSign * reach * 0.78, -0.05, -0.18, spanA, seedBase + 1);
-    addVolumetricCanopyCluster(canopyStyleB, dirSign * reach * 0.44, -0.30, -0.30, spanB, seedBase + 2);
+    addVolumetricCanopyCluster(canopyStyleB, dirSign * reach * 0.48, -0.18, -0.26, spanB, seedBase + 2);
 
     // 仅在远东蓝枫侧克制点缀 3D 拱弯淡紫紫藤花穗
     if (withSoftWisteria) {
@@ -700,33 +715,49 @@ export function enhanceNear(THREE, ctx, built) {
     boughSwayers.push({ pivot, seed: seedBase * 0.73, dirSign });
   }
 
-  // 主画面极左上/极右上角柔和点缀多树种探枝（绯红枫 + 金叶银桦 + 冰紫雾叶，收敛尺寸并外扩，绝不越界压迫建筑与彩窗！）
+  // 主画面极左上/极右上前缘高处轻盈红枫/金桦垂枝前景框景（适配 FOV 35.5° 近景镜头，于左右顶角占画幅 ~6%–10%，绝不露断根、绝不挡主角与教堂主体！）
+  const birchBarkMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xe6e9ef,
+    bumpMap: bumpWood,
+    bumpScale: 0.018,
+    roughness: 0.78,
+    metalness: 0.02,
+  }));
+
   addOverhangingBoughCorner({
-    rootX: -12.0,
-    rootY: 8.35,
-    rootZ: fgEdgeZ + 3.85,
+    rootX: -5.55,
+    rootY: 4.92,
+    rootZ: fgEdgeZ + 2.70, // z = 6.20（树根位于画幅外 sx≈-528，零断根；叶簇轻盈探入左上顶角）
     dirSign: 1,
     canopyStyleA: 'mapleRed',
     canopyStyleB: 'birchGold',
     withSoftWisteria: false,
     seedBase: 101,
-    reach: 2.45,
-    spanA: 1.72,
-    spanB: 1.36,
+    reach: 3.00,
+    spanA: 1.48,
+    spanB: 1.24,
   });
+  const rightBirchBoughAnchor = boughSwayers.length;
   addOverhangingBoughCorner({
-    rootX: 13.0,
-    rootY: 8.55,
-    rootZ: fgEdgeZ + 3.85,
+    rootX: 5.55,
+    rootY: 4.95,
+    rootZ: fgEdgeZ + 2.70, // z = 6.20（树根位于画幅外 sx≈+2449，零断根；金桦/红枫叶簇轻盈探入右上顶角）
     dirSign: -1,
-    canopyStyleA: 'iceViolet',
-    canopyStyleB: 'birchGold',
+    canopyStyleA: 'birchGold',
+    canopyStyleB: 'mapleRed',
     withSoftWisteria: false,
     seedBase: 201,
-    reach: 1.95,
-    spanA: 1.62,
-    spanB: 1.28,
+    reach: 3.00,
+    spanA: 1.46,
+    spanB: 1.22,
   });
+  if (boughSwayers[rightBirchBoughAnchor] && boughSwayers[rightBirchBoughAnchor].pivot) {
+    boughSwayers[rightBirchBoughAnchor].pivot.traverse((ch) => {
+      if (ch && ch.isMesh && ch.material === darkBarkMat) {
+        ch.material = birchBarkMat;
+      }
+    });
+  }
 
   // 街区远西与远东漫游角落探枝（抬升越过远端前景石拱翼顶部，彻底零穿石！）
   addOverhangingBoughCorner({
@@ -757,15 +788,17 @@ export function enhanceNear(THREE, ctx, built) {
   });
 
   /* ==========================================================================
-   * 【二】中景滨水建筑与湿石路面精修（4 处高反光有机积水 + 哥特拱窗 + 纹章旗 + 阴影 + 微尘）
+   * 【二】中景滨水建筑与湿石路面精修（6 处雨天专属有机镜面水洼 + 哥特拱窗 + 纹章旗 + 阴影 + 斜射体积光束 + 微尘）
    * ========================================================================== */
 
-  // 1. 滨水石堤与主街 4 处深镜面通透湿石积水（深色通透底色 + 低不透明度，清晰透出精致鹅卵石砖缝）
+  // 1. 滨水石堤与主广场 6 处有机镜面水洼（仅在雨天 rain > 0.03 显露，呈现 干石哑光 -> 暗色湿边 -> 镜面水洼 + 透视椭圆雨滴涟漪；晴天严格隐藏！）
   const puddleConfigs = [
-    { x: -4.15,  z: -1.35, rx: 1.08, rz: 0.58, col: 0x16243d, baseOp: 0.24, seed: 11 },
-    { x: 3.95,   z: 0.58,  rx: 1.02, rz: 0.56, col: 0x16243d, baseOp: 0.24, seed: 23 },
-    { x: -13.15, z: 1.18,  rx: 1.18, rz: 0.64, col: 0x16243d, baseOp: 0.24, seed: 37 },
-    { x: 10.55,  z: -0.92, rx: 1.14, rz: 0.62, col: 0x16243d, baseOp: 0.24, seed: 51 },
+    { x: -4.15,  z: -1.35, rx: 1.16, rz: 0.62, col: 0x10203a, baseOp: 0.56, seed: 11 },
+    { x:  3.95,  z:  0.58, rx: 1.12, rz: 0.60, col: 0x10203a, baseOp: 0.56, seed: 23 },
+    { x: -1.95,  z:  0.15, rx: 1.18, rz: 0.58, col: 0x0f1f38, baseOp: 0.58, seed: 29 },
+    { x:  1.95,  z:  1.28, rx: 1.14, rz: 0.56, col: 0x0f1f38, baseOp: 0.56, seed: 31 },
+    { x: -13.15, z:  1.18, rx: 1.20, rz: 0.64, col: 0x10203a, baseOp: 0.54, seed: 37 },
+    { x:  10.55, z: -0.92, rx: 1.16, rz: 0.62, col: 0x10203a, baseOp: 0.54, seed: 51 },
   ];
 
   for (let i = 0; i < puddleConfigs.length; i++) {
@@ -778,9 +811,10 @@ export function enhanceNear(THREE, ctx, built) {
       seed: pc.seed,
       ripples: true,
       alwaysRipple: false,
-      y: 0.024, // 略高于旧圆洼 0.018，零 Z-fighting
+      y: 0.024, // 略高于路面与 wetOverlay，零 Z-fighting
     });
     puddle.position.set(pc.x, 0, pc.z);
+    puddle.visible = false;
     group.add(puddle);
     puddleEntries.push({
       puddle,
@@ -828,12 +862,12 @@ export function enhanceNear(THREE, ctx, built) {
     if (typeof archObj.update === 'function') gothicArchAnimators.push(archObj);
   }
 
-  // 东段白石拱桥与西段深木拱桥水下桥墩台（同步新桥坐标，东桥墩退离喷泉亭水墩 >= 0.55m 零穿模！）
+  // 东段白石拱桥与西段深木拱桥水下桥墩台（同步微调桥位，零穿树岛零穿喷泉亭！）
   const bridgeAbutments = [
-    { x: 6.05, z: -4.22, ry: -0.14, mat: quayPlinthMat },
-    { x: 12.15, z: -5.06, ry: -0.14, mat: quayPlinthMat },
-    { x: -11.82, z: -4.38, ry: 0.16, mat: quayPlinthMat },
-    { x: -5.30, z: -5.36, ry: 0.16, mat: quayPlinthMat },
+    { x:  6.35, z: -4.22, ry: -0.14, mat: quayPlinthMat },
+    { x: 12.15, z: -5.04, ry: -0.14, mat: quayPlinthMat },
+    { x: -12.02, z: -4.28, ry: 0.15, mat: quayPlinthMat },
+    { x: -6.10, z: -5.18, ry: 0.15, mat: quayPlinthMat },
   ];
   const abutGeo = tracker.geo(new THREE.BoxGeometry(0.92, 0.78, 2.24));
   const abutCapGeo = tracker.geo(new THREE.BoxGeometry(1.04, 0.12, 2.36));
@@ -859,8 +893,8 @@ export function enhanceNear(THREE, ctx, built) {
   // 1. 4 座白色八角花盆同步新坐标（town.js 已全面升级为 3D H.createFloweringShrub，彻底移除盆壁浮贴绿苔/垂藤贴纸，保留干净雪瓷石盆壁！）
   const planterCoords = [
     { x: -20.20, z: -1.96 },
-    { x: -6.85,  z: -1.72 },
-    { x: 7.85,   z: -1.74 },
+    { x: -9.45,  z: -1.82 },
+    { x:  9.35,  z: -1.74 },
     { x: 19.55,  z: -1.78 },
   ];
 
@@ -1019,9 +1053,9 @@ export function enhanceNear(THREE, ctx, built) {
     });
     group.add(sg);
   }
-  // 仅加固北岸两座桥口过渡石阶（同步新东西桥位，东桥北口退至 12.35 远离喷泉亭零切割！）
-  buildBridgeEndSteps({ x: 12.35, z: -4.98, ry: -0.14, width: 2.55, mat: porcelainMat, cheekMat: quayPlinthMat, dirSign: 1 });
-  buildBridgeEndSteps({ x: -5.18, z: -5.32, ry: 0.16,  width: 2.85, mat: darkBarkMat,  cheekMat: quayPlinthMat, dirSign: 1 });
+  // 仅加固北岸两座桥口过渡石阶（同步新东西桥位，零穿树岛与喷泉亭！）
+  buildBridgeEndSteps({ x: 12.35, z: -4.96, ry: -0.14, width: 2.55, mat: porcelainMat, cheekMat: quayPlinthMat, dirSign: 1 });
+  buildBridgeEndSteps({ x: -5.98, z: -5.14, ry: 0.15,  width: 2.75, mat: darkBarkMat,  cheekMat: quayPlinthMat, dirSign: 1 });
 
   // 运河亲水石阶小码头修边（西侧贡多拉停泊岸 x = -15.4 & 东侧凉亭对望岸 x = 16.4，探入水下）
   [-15.4, 16.4].forEach((sx) => {
@@ -1055,8 +1089,8 @@ export function enhanceNear(THREE, ctx, built) {
     color: waterlineTex ? 0xffffff : 0x1a2c3c,
     transparent: true,
     opacity: waterlineTex ? 0.88 : 0.42,
-    roughness: 0.24,
-    metalness: 0.10,
+    roughness: 0.22,
+    metalness: 0.04,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -1095,9 +1129,9 @@ export function enhanceNear(THREE, ctx, built) {
     { x: -17.85, y: 6.02, z: -4.28, ry: 0, w: 0.46, h: 1.64, p: '#3730a3', a: '#f3d17c', emblem: 'fleur', fringe: true, bracketD: 0.20 },
     { x: -18.78, y: 5.84, z: -5.32, ry: 0, w: 0.50, h: 1.56, p: '#b7802e', a: '#fef3c7', emblem: 'crest', fringe: false, bracketD: 0.20 },
     { x:  -8.64, y: 6.30, z: -6.62, ry: 0, w: 0.56, h: 2.02, p: '#1658eb', a: '#e8c776', emblem: 'crystal', fringe: false, bracketD: 0.20 },
-    // [9–10] 东段钟楼双侧转角扶壁正面（角柱正面 z=-8.52、隅石 -8.49；z=-8.38 外推 10cm 彻底根除埋墙 6cm，上下严避腰线 9.12/6.42！）
-    { x: 17.75, y: 8.95, z: -8.38, ry: 0, w: 0.64, h: 2.40, p: '#1658eb', a: '#e8c776', emblem: 'crystal', fringe: false, bracketD: 0.24, artKey: 'banner_royal_capital', useHeraldicMesh: true },
-    { x: 21.85, y: 8.95, z: -8.38, ry: 0, w: 0.64, h: 2.40, p: '#1658eb', a: '#e8c776', emblem: 'crystal', fringe: false, bracketD: 0.24, artKey: 'banner_royal_capital', useHeraldicMesh: true },
+    // [9–10] 东段钟楼双侧转角扶壁正面（同步钟楼移位 x=12.25, z=-15.85, scale=0.68 精准贴墙实锚！）
+    { x: 10.86, y: 6.12, z: -14.22, ry: 0, w: 0.44, h: 1.64, p: '#1658eb', a: '#e8c776', emblem: 'crystal', fringe: false, bracketD: 0.20, artKey: 'banner_royal_capital', useHeraldicMesh: true },
+    { x: 13.64, y: 6.12, z: -14.22, ry: 0, w: 0.44, h: 1.64, p: '#1658eb', a: '#e8c776', emblem: 'crystal', fringe: false, bracketD: 0.20, artKey: 'banner_royal_capital', useHeraldicMesh: true },
   ];
 
   for (let i = 0; i < bannerConfigs.length; i++) {
@@ -1176,8 +1210,7 @@ export function enhanceNear(THREE, ctx, built) {
     pCap.position.y = 0.48;
     pCap.rotation.y = Math.PI / 8;
     const pGoldRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.225, 0.015, 6, 8)), goldMat);
-    pGoldRing.rotation.x = Math.PI * 0.5;
-    pGoldRing.rotation.y = Math.PI / 8;
+    pGoldRing.rotation.set(Math.PI * 0.5, 0, Math.PI / 8);
     pGoldRing.position.y = 0.46;
     const pSocket = new THREE.Mesh(poleSocketGeo, ironMat);
     pSocket.position.y = 0.62;
@@ -1235,9 +1268,9 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(-14.6, northBankY, -4.52, 7.5, 1.55, 0.40, 'rect'); // 月堇甜点铺墙脚
   addShadow(-21.4, northBankY, -5.56, 5.8, 1.45, 0.38, 'rect'); // 西侧书屋墙脚
   addShadow(-10.1, northBankY, -6.82, 4.0, 1.35, 0.38, 'rect'); // 钟表小塔楼墙脚
-  addShadow(11.35, northBankY, -9.45, 5.4, 1.55, 0.40, 'rect'); // 东岸新滨水半木联排屋墙脚
-  addShadow(16.15, northBankY, -7.75, 5.6, 2.7, 0.32, 'oval'); // 绿顶喷泉凉亭北岸台地侧阴影（同步东移）
-  addShadow(19.8, northBankY, -8.32, 5.9, 2.05, 0.44, 'rect'); // 钟楼塔基墙脚（同步 x=19.8, z=-10.8）
+  addShadow(10.15, northBankY, -9.45, 4.8, 1.45, 0.40, 'rect'); // 东岸滨水半木联排屋墙脚（同步 x=10.15）
+  addShadow(16.15, northBankY, -7.75, 5.6, 2.7, 0.32, 'oval'); // 绿顶喷泉凉亭北岸台地侧阴影
+  addShadow(12.25, northBankY, -14.15, 4.2, 1.55, 0.44, 'rect'); // 钟楼塔基墙脚（同步 x=12.25, z=-15.85）
 
   // 主街道石堤接触阴影（路面 y = 0.0，贴花设在 0.011）
   const deckY = 0.011;
@@ -1252,8 +1285,9 @@ export function enhanceNear(THREE, ctx, built) {
   [[-2.75, 2.12], [19.75, 2.04], [-18.65, 2.02], [15.65, 2.04]].forEach(([bx, bz]) => {
     addShadow(bx, deckY, bz, 2.30, 1.12, 0.40, 'rect');
   });
-  // 4 座石雕花坛（同步新落位：脱离北岸压顶与桥头石垛）
-  [[-6.85, -1.72], [7.85, -1.74], [19.55, -1.78], [-20.20, -1.96]].forEach(([fx, fz]) => addShadow(fx, deckY, fz, 1.48, 1.48, 0.40, 'oval'));
+  // 4 座石雕花坛 + 2 座主镜头滨水白桦树池接触阴影（与 town.js 同步）
+  [[-9.45, -1.82], [9.35, -1.74], [19.55, -1.78], [-20.20, -1.96]].forEach(([fx, fz]) => addShadow(fx, deckY, fz, 1.48, 1.48, 0.40, 'oval'));
+  [[-6.85, -2.35], [7.45, -2.30]].forEach(([bx, bz]) => addShadow(bx, deckY, bz, 1.62, 1.56, 0.44, 'oval'));
   // 9 盏铸铁双头路灯底座（与 town.js lampSpecs 100% 同步）
   [
     [-22.20, -2.52], [-16.65, 2.72], [-13.65, -2.28], [-4.60, 2.72],
@@ -1276,10 +1310,11 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(-20.05, northBankY, -5.52, 1.38, 0.78, 0.36, 'rect');
   addShadow(-2.95,  northBankY, -6.22, 1.45, 1.85, 0.40, 'rect');
   addShadow(2.95,   northBankY, -6.22, 1.45, 1.85, 0.40, 'rect');
-  // 北岸实体台地与东桥水岸树岛上的红蓝枫树脚部接触阴影（与 town.js 精校树位 100% 同步）
+  // 北岸实体台地与涉水树岛乔木脚部接触阴影（与 town.js 精校树位 100% 同步）
   [
+    [-5.15, -5.25], [5.05, -5.30], [9.65, -7.65],
     [-27.25, -7.15], [-26.50, -14.40], [-20.80, -14.60], [-15.40, -14.35], [-10.25, -15.10],
-    [-5.20, -15.55], [5.35, -15.65], [10.72, -8.02], [14.30, -18.05], [25.35, -6.70], [26.50, -12.60],
+    [-5.20, -15.55], [5.35, -15.65], [16.20, -17.60], [25.35, -6.70], [26.50, -12.60],
   ].forEach(([tx, tz]) => {
     addShadow(tx, northBankY, tz, 1.45, 1.35, 0.36, 'oval');
   });
@@ -1411,7 +1446,7 @@ export function enhanceNear(THREE, ctx, built) {
 
   const npcList = (built && Array.isArray(built.npcs) && built.npcs.length > 0)
     ? built.npcs
-    : [{ spriteId: 'beatrice', x: -11.2, z: 0.8 }];
+    : [{ spriteId: 'beatrice', x: -10.30, z: 0.8 }];
   const npcGroundEntries = [];
   for (let ni = 0; ni < npcList.length; ni++) {
     const nd = npcList[ni];
@@ -1609,6 +1644,36 @@ export function enhanceNear(THREE, ctx, built) {
     });
   }
 
+  // 6. 左上方晚霞方向斜射 3 缕暖杏金黄昏丁达尔体积光束（rz > 0 自左上向右下斜穿 x∈[-6,+5], y∈[1.5,6.5]，opacity 0.13–0.18 高斯羽化零硬边）
+  const duskGodRays = [];
+  if (typeof H.createVolumetricShaft === 'function') {
+    const raySpecs = [
+      { x: -3.6, y: 4.10, z: -1.8, rz: 0.44, rx: 0.10, topR: 0.92, botR: 2.55, height: 9.6, color: 0xffc982, baseOp: 0.165, phase: 0.0 },
+      { x: -0.7, y: 4.30, z: -2.4, rz: 0.42, rx: 0.10, topR: 1.05, botR: 2.85, height: 10.0, color: 0xffd292, baseOp: 0.175, phase: 1.8 },
+      { x:  2.2, y: 4.45, z: -3.0, rz: 0.40, rx: 0.10, topR: 0.95, botR: 2.65, height: 9.8, color: 0xffdba0, baseOp: 0.148, phase: 3.5 },
+    ];
+    for (let i = 0; i < raySpecs.length; i++) {
+      const rs = raySpecs[i];
+      const sh = H.createVolumetricShaft(tracker, {
+        topR: rs.topR,
+        botR: rs.botR,
+        height: rs.height,
+        color: rs.color,
+        opacity: rs.baseOp,
+        fixedColor: true,
+        readabilityBoost: 1.12,
+        streakIntensity: 0.92,
+      });
+      const mesh = (sh && sh.mesh) ? sh.mesh : (sh && sh.isObject3D ? sh : null);
+      if (mesh) {
+        mesh.position.set(rs.x, rs.y, rs.z);
+        mesh.rotation.set(rs.rx, 0, rs.rz);
+        group.add(mesh);
+        duskGodRays.push({ shaft: sh, mesh, color: rs.color, baseOp: rs.baseOp, phase: rs.phase });
+      }
+    }
+  }
+
   /* ==========================================================================
    * 【三】动态更新循环 update(dt, elapsed, env) 与完整释放 dispose()
    * ========================================================================== */
@@ -1681,14 +1746,18 @@ export function enhanceNear(THREE, ctx, built) {
       npcGroundEntries[ni].castSh.position.set(-0.22 * (1 - night * 0.60), BOOT_SHADOW_Y - 0.0008, -0.11 * (1 - night * 0.45));
     }
 
+    const hasRainPuddles = rain > 0.03;
+    const puddleFade = THREE.MathUtils.clamp((rain - 0.03) / 0.25, 0, 1);
     for (let i = 0; i < puddleEntries.length; i++) {
       const pe = puddleEntries[i];
+      pe.puddle.visible = hasRainPuddles;
+      if (!hasRainPuddles) continue;
       pe.puddle.update(elapsed, safeEnv);
       if (pe.puddle.material) {
-        const rainBoost = 0.62 + rain * 0.46 + dusk * 0.08 + lightning * 0.14;
-        pe.puddle.material.opacity = Math.min(0.34, pe.baseOp * rainBoost);
+        const rainBoost = (0.76 + rain * 0.36 + dusk * 0.10 + lightning * 0.14) * puddleFade;
+        pe.puddle.material.opacity = Math.min(0.66, pe.baseOp * rainBoost);
         pe.puddle.material.color.setHex(pe.col);
-        pe.puddle.material.roughness = THREE.MathUtils.lerp(0.06, 0.02, rain);
+        pe.puddle.material.roughness = THREE.MathUtils.lerp(0.05, 0.018, rain);
       }
       if (playerMoved && (elapsed - pe.lastStepRipple) > 0.42) {
         const lx = px - pe.x;
@@ -1700,8 +1769,8 @@ export function enhanceNear(THREE, ctx, built) {
       }
     }
 
-    // 4B. 运河水线潮湿光泽更新（已移除穿模水晕贴花，零 GC、零 PointLight）
-    waterlineMat.roughness = THREE.MathUtils.lerp(0.28, 0.10, rain);
+    // 4B. 运河水线潮湿光泽更新（严格落于 0.12–0.22 潮润区间，已移除穿模水晕贴花，零 GC、零 PointLight）
+    waterlineMat.roughness = THREE.MathUtils.lerp(0.22, 0.12, rain);
 
     // 4C. 半透明渐变拖尾雨丝更新 + 柔和控制大气层飘叶（替换死白直线雨丝、告别卡通红海星）
     bindWeatherRefinement();
@@ -1770,6 +1839,20 @@ export function enhanceNear(THREE, ctx, built) {
         );
       }
     }
+
+    // 7. 左上方晚霞斜射丁达尔体积光束更新（黄昏/昼间稳驻 opacity 0.13–0.18 柔和呼吸，高斯羽化零硬边）
+    const dayDuskFactor = 1.0 - night * 0.70;
+    const raySunWeight = THREE.MathUtils.clamp((0.86 + dusk * 0.24) * dayDuskFactor, 0.0, 1.12);
+    const minRayOp = 0.13 * dayDuskFactor;
+    for (let i = 0; i < duskGodRays.length; i++) {
+      const gr = duskGodRays[i];
+      const breathe = 0.94 + 0.06 * Math.sin(elapsed * 0.55 + gr.phase);
+      const op = THREE.MathUtils.clamp(gr.baseOp * raySunWeight * breathe, 0.0, 0.18);
+      gr.mesh.visible = op > 0.015;
+      if (gr.mesh.visible && gr.shaft && typeof gr.shaft.setState === 'function') {
+        gr.shaft.setState(gr.color, Math.max(minRayOp, op), elapsed);
+      }
+    }
   }
 
   function dispose() {
@@ -1803,6 +1886,7 @@ export function enhanceNear(THREE, ctx, built) {
     puddleEntries.length = 0;
     dustAnimators.length = 0;
     gothicArchAnimators.length = 0;
+    duskGodRays.length = 0;
     softRacemeEntries.length = 0;
     if (group.parent) group.parent.remove(group);
     tracker.dispose();

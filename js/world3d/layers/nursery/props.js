@@ -740,6 +740,15 @@ export function enhanceProps(THREE, ctx, built) {
     const cTop = new THREE.Mesh(collarSmallGeo, mats.gold);
     cTop.position.set(lx, 0.44, lz);
     careTableGroup.add(leg, cBot, cTop);
+    const legAo = H.createContactShadowDecal(tracker, {
+      w: 0.24,
+      d: 0.24,
+      opacity: 0.32,
+      y: 0.007,
+      shape: 'oval',
+    });
+    legAo.position.set(lx, 0.007, lz);
+    careTableGroup.add(legAo);
   }
 
   const lowerShelf = new THREE.Mesh(buildExtrudedOvalGeo(tblW - 0.24, tblD - 0.20, 0.020, 0.005), mats.snowCedar);
@@ -807,11 +816,11 @@ export function enhanceProps(THREE, ctx, built) {
   blanketStack.add(foldEdgeL, foldEdgeR, blanketRibbon, bBowKnot);
   careTableGroup.add(blanketStack);
 
-  // 护理矮几接触阴影（精确坐落于中央绒毯面之上）
+  // 护理矮几柔和环境遮蔽接触阴影（配合四腿独立脚底 AO 精准贴合中央绒毯面，无硬黑斑）
   careTableGroup.add(H.createContactShadowDecal(tracker, {
-    w: tblW + 0.30,
-    d: tblD + 0.30,
-    opacity: 0.40,
+    w: tblW + 0.28,
+    d: tblD + 0.28,
+    opacity: 0.30,
     y: 0.006,
   }));
 
@@ -1084,11 +1093,23 @@ export function enhanceProps(THREE, ctx, built) {
   rockingHorseRoot.rotation.y = 0.48;
 
   rockingHorseRoot.add(H.createContactShadowDecal(tracker, {
-    w: 1.56,
-    d: 0.68,
-    opacity: 0.38,
+    w: 1.54,
+    d: 0.66,
+    opacity: 0.24,
     y: 0.008,
   }));
+  // 双弧雪松滑轨精准贴地接触 AO（柔和条状咬地影，与滑轨间距 ±0.17m 严丝合缝）
+  for (const rz of [-0.17, 0.17]) {
+    const railAo = H.createContactShadowDecal(tracker, {
+      w: 1.18,
+      d: 0.16,
+      opacity: 0.30,
+      y: 0.009,
+      shape: 'oval',
+    });
+    railAo.position.set(0, 0.009, rz);
+    rockingHorseRoot.add(railAo);
+  }
 
   // 摇马滚摆枢轴精准锚定地面接触点 y=0.004，内部 horsePivot 下移 -0.083m 令弧脚全程贴地零悬空零穿地！
   const horseRockPivot = new THREE.Group();

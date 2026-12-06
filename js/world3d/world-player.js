@@ -15,7 +15,54 @@ for (let i = 0; i < BANK_CHARS.length; i++) {
   if (c < 128) BANK_LUT[c] = i;
 }
 
-function decodeRLEFrameToCanvas(spriteDef, frameIdx) {
+export const BASE_FOOT_Y = 0.004;
+
+export function measureSpriteFootRow(spriteDef, frameIdx = 0) {
+  const w = spriteDef?.w || 142;
+  const h = spriteDef?.h || 124;
+  const rows = spriteDef?.frames?.[frameIdx] || spriteDef?.frames?.[0];
+  const pal = spriteDef?.palette || [];
+  let lowestPixelRow = -1;
+  if (rows) {
+    for (let y = 0; y < Math.min(h, rows.length); y++) {
+      const row = rows[y];
+      let x = 0;
+      let i = 0;
+      const len = row.length;
+      while (i < len && x < w) {
+        const ch = row[i++];
+        let count = 1;
+        if (i < len && row[i] === '*') {
+          i++;
+          let num = 0;
+          while (i < len) {
+            const d = row.charCodeAt(i) - 48;
+            if (d >= 0 && d <= 9) { num = num * 10 + d; i++; }
+            else break;
+          }
+          count = num || 1;
+        }
+        const code = ch.charCodeAt(0);
+        const pi = code < 128 ? BANK_LUT[code] : -1;
+        if (pi > 0 && pal[pi] && count > 0) {
+          lowestPixelRow = y;
+          break;
+        }
+        x += count;
+      }
+    }
+  }
+  const anchorFootY = Array.isArray(spriteDef?.anchors?.feet) ? spriteDef.anchors.feet[1] : undefined;
+  const hasAnchor = typeof anchorFootY === 'number' && Number.isFinite(anchorFootY) && anchorFootY >= 0 && anchorFootY < h;
+  if (lowestPixelRow >= 0) {
+    // Cross-checked with def.anchors?.feet?.[1]: honor real lowest opaque boot row
+    // so boot soles sit strictly flush on canvas bottom y = h - 1 without clipping.
+    return lowestPixelRow;
+  }
+  return hasAnchor ? Math.round(anchorFootY) : (h - 1);
+}
+
+export function decodeRLEFrameToCanvas(spriteDef, frameIdx, footShiftPx) {
   const w = spriteDef.w || 142;
   const h = spriteDef.h || 124;
   const c = document.createElement('canvas');
@@ -25,8 +72,13 @@ function decodeRLEFrameToCanvas(spriteDef, frameIdx) {
   const rows = spriteDef.frames?.[frameIdx] || spriteDef.frames?.[0];
   if (!rows) return c;
   const pal = spriteDef.palette || [];
+  const shiftY = footShiftPx === undefined
+    ? Math.max(0, h - 1 - measureSpriteFootRow(spriteDef, 0))
+    : Math.max(0, Math.round(footShiftPx || 0));
 
   for (let y = 0; y < Math.min(h, rows.length); y++) {
+    const destY = y + shiftY;
+    if (destY < 0 || destY >= h) continue;
     const row = rows[y];
     let x = 0;
     let i = 0;
@@ -48,7 +100,7 @@ function decodeRLEFrameToCanvas(spriteDef, frameIdx) {
       const pi = code < 128 ? BANK_LUT[code] : -1;
       if (pi > 0 && pal[pi]) {
         ctx.fillStyle = pal[pi];
-        ctx.fillRect(x, y, count, 1);
+        ctx.fillRect(x, destY, count, 1);
       }
       x += count;
     }
@@ -64,28 +116,30 @@ function createFallbackSylviaCanvas(frame = 0, silver = true) {
   const ctx = c.getContext('2d');
   const bob = frame === 1 ? -2 : frame === 2 ? 1 : 0;
   const step = frame === 1 ? 3 : frame === 2 ? -3 : 0;
+  // +4px downward alignment so boot soles sit strictly flush on bottom row y = h - 1 (83)
+  const fy = 4;
   // Hair cloak
   ctx.fillStyle = silver ? '#d8ecff' : '#1e293b';
-  ctx.beginPath(); ctx.ellipse(32, 34 + bob, 15, 22, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(32, 34 + fy + bob, 15, 22, 0, 0, Math.PI * 2); ctx.fill();
   // Dress
   ctx.fillStyle = silver ? '#1d4ed8' : '#263656';
-  ctx.beginPath(); ctx.moveTo(22, 42 + bob); ctx.lineTo(42, 42 + bob); ctx.lineTo(48, 70 + bob); ctx.lineTo(16, 70 + bob); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(22, 42 + fy + bob); ctx.lineTo(42, 42 + fy + bob); ctx.lineTo(48, 70 + fy + bob); ctx.lineTo(16, 70 + fy + bob); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(28, 44 + bob, 8, 22);
-  // Boots
+  ctx.fillRect(28, 44 + fy + bob, 8, 22);
+  // Boots (y = 74..83, flush with canvas bottom row)
   ctx.fillStyle = '#1e293b';
-  ctx.fillRect(24 + step, 70, 6, 10);
-  ctx.fillRect(34 - step, 70, 6, 10);
+  ctx.fillRect(24 + step, 70 + fy, 6, 10);
+  ctx.fillRect(34 - step, 70 + fy, 6, 10);
   // Face
   ctx.fillStyle = '#fde2cc';
-  ctx.beginPath(); ctx.arc(32, 24 + bob, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(32, 24 + fy + bob, 9, 0, Math.PI * 2); ctx.fill();
   // Eyes
   ctx.fillStyle = '#1658eb';
-  ctx.fillRect(28, 23 + bob, 2, 3);
-  ctx.fillRect(34, 23 + bob, 2, 3);
+  ctx.fillRect(28, 23 + fy + bob, 2, 3);
+  ctx.fillRect(34, 23 + fy + bob, 2, 3);
   // Silver ribbon & ice crest
   ctx.fillStyle = '#7dd3fc';
-  ctx.fillRect(24, 14 + bob, 16, 3);
+  ctx.fillRect(24, 14 + fy + bob, 16, 3);
   return c;
 }
 
@@ -108,18 +162,18 @@ const DEFAULT_SUN_PRESETS = Object.freeze({
   night: [11, 21, -15],
 });
 
-/** Soft white-alpha radial mask texture (tinted in real time via material.color) */
+/** Soft white-alpha radial mask texture (128x128 with 4px zero-alpha border, tinted via material.color) */
 function createRadialMaskCanvas(stops) {
   const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
+  c.width = 128;
+  c.height = 128;
   const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 60);
   for (let i = 0; i < stops.length; i++) {
     g.addColorStop(stops[i][0], `rgba(255,255,255,${stops[i][1]})`);
   }
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillRect(0, 0, 128, 128);
   return c;
 }
 
@@ -276,6 +330,20 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
   let runIndices = [0, 1];
   let defaultFacing = 'right';
   let aspect = 1.1;
+  let facing = 1; // 1 = right, -1 = left
+  let idleBreath = 0;
+
+  function applyBodyScale() {
+    if (!bodyMesh) return;
+    const flip = defaultFacing === 'left' ? -facing : facing;
+    const baseW = Math.abs(height * aspect);
+    bodyMesh.scale.set(
+      baseW * flip * (1 - idleBreath * 0.28),
+      height * (1 + idleBreath),
+      1
+    );
+    reflMesh.scale.set(baseW * flip, -height * 0.72, 1);
+  }
 
   function loadSpriteBank(id) {
     for (const t of frameTexes) { try { t.dispose(); } catch (_) {} }
@@ -284,8 +352,11 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
     const bank = (typeof window !== 'undefined' && window.PIXEL_SPRITE_BANK) ? window.PIXEL_SPRITE_BANK : null;
     const def = bank && (bank[id] || bank.sylvia_silver || bank.sylvia_young);
     if (def && Array.isArray(def.frames) && def.frames.length) {
-      aspect = (def.w || 142) / (def.h || 124);
+      const h = def.h || 124;
+      aspect = (def.w || 142) / h;
       defaultFacing = def.facing || 'right';
+      const baseFootRow = measureSpriteFootRow(def, 0);
+      const footShiftPx = Math.max(0, h - 1 - baseFootRow);
       const needed = new Set([0, 1, 2]);
       const rawRun = Array.isArray(def.animMap?.run)
         ? def.animMap.run
@@ -295,7 +366,7 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
       const idxMap = new Map();
       for (const fi of needed) {
         const clamped = Math.min(fi, def.frames.length - 1);
-        const cv = decodeRLEFrameToCanvas(def, clamped);
+        const cv = decodeRLEFrameToCanvas(def, clamped, footShiftPx);
         const tex = new THREE.CanvasTexture(cv);
         tex.magFilter = THREE.NearestFilter;
         tex.minFilter = THREE.NearestFilter;
@@ -303,7 +374,6 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
         tex.needsUpdate = true;
         idxMap.set(fi, frameTexes.length);
         frameTexes.push(tex);
-        textures.push(tex);
       }
       runIndices = buildRunCycleSequence(rm.map((fi) => idxMap.get(fi) ?? 0));
     } else {
@@ -316,25 +386,24 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
         tex.minFilter = THREE.NearestFilter;
         if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
         frameTexes.push(tex);
-        textures.push(tex);
       }
       runIndices = buildRunCycleSequence([1, 0, 2, 0]);
     }
     lastFootHalfStep = -1;
     if (bodyMesh) {
-      bodyMesh.scale.set(height * aspect, height, 1);
-      bodyMesh.position.y = height * 0.5;
+      applyBodyScale();
+      bodyMesh.position.y = BASE_FOOT_Y;
       bodyMat.map = frameTexes[0];
       bodyMat.needsUpdate = true;
-      reflMesh.scale.set(height * aspect, -height * 0.72, 1);
-      reflMesh.position.y = -height * 0.32;
+      reflMesh.position.y = BASE_FOOT_Y;
       reflMat.map = frameTexes[0];
       reflMat.needsUpdate = true;
     }
   }
 
-  // Main billboard quad — crisp unlit-hybrid tint so pixel characters NEVER crush to black at night!
+  // Main billboard quad — foot-pivot geometry so local y = 0 strictly aligns with texture bottom v = 0 (boot soles)
   const quadGeo = new THREE.PlaneGeometry(1, 1);
+  quadGeo.translate(0, 0.5, 0);
   geos.push(quadGeo);
   const bodyMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
@@ -345,9 +414,11 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
   mats.push(bodyMat);
   const bodyMesh = new THREE.Mesh(quadGeo, bodyMat);
   bodyMesh.castShadow = true;
+  bodyMesh.userData.isSpriteBillboard = true;
+  bodyMesh.position.y = BASE_FOOT_Y;
   group.add(bodyMesh);
 
-  // Subtle wet puddle reflection beneath feet
+  // Subtle wet puddle reflection sharing the same foot-pivot quad (zero gap between real & reflected boot soles)
   const reflMat = new THREE.MeshBasicMaterial({
     color: 0xb8d4f8,
     transparent: true,
@@ -358,31 +429,36 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
   });
   mats.push(reflMat);
   const reflMesh = new THREE.Mesh(quadGeo, reflMat);
+  reflMesh.userData.isSpriteBillboard = true;
+  reflMesh.position.y = BASE_FOOT_Y;
   group.add(reflMesh);
 
-  // Two-layer directional-light-coupled ground contact shadow (always flush with floor, never floats)
+  // Two-layer directional-light-coupled ground contact shadow (strictly grounded beneath boot soles)
   const hScale = height / 2.45;
 
-  // Layer A: Soft directional cast penumbra oval (stretches & tints with sun elevation/time of day)
+  // Layer A: Soft directional cast penumbra oval (0.74 * height x 0.32 * height, stretches in sun/dusk, fades in rain/fog)
   const castTex = new THREE.CanvasTexture(createRadialMaskCanvas([
     [0.0, 0.68],
-    [0.32, 0.45],
-    [0.64, 0.17],
-    [0.88, 0.03],
+    [0.16, 0.60],
+    [0.34, 0.44],
+    [0.56, 0.21],
+    [0.74, 0.08],
+    [0.86, 0.025],
+    [0.94, 0.006],
     [1.0, 0.0],
   ]));
   castTex.generateMipmaps = false;
   castTex.minFilter = THREE.LinearFilter;
   castTex.magFilter = THREE.LinearFilter;
   textures.push(castTex);
-  const castGeo = new THREE.PlaneGeometry(1.68 * hScale, 0.86 * hScale);
+  const castGeo = new THREE.PlaneGeometry(0.74 * height, 0.32 * height);
   castGeo.rotateX(-Math.PI * 0.5);
   geos.push(castGeo);
   const castMat = new THREE.MeshBasicMaterial({
-    color: 0x1c3466,
+    color: 0x152954,
     map: castTex,
     transparent: true,
-    opacity: 0.40,
+    opacity: 0.36,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -390,30 +466,35 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
   });
   mats.push(castMat);
   const castShadowMesh = new THREE.Mesh(castGeo, castMat);
-  castShadowMesh.position.y = 0.030;
+  castShadowMesh.position.y = 0.010;
   castShadowMesh.renderOrder = 1;
   group.add(castShadowMesh);
 
-  // Layer B: Crisp underfoot contact AO oval (keeps feet solidly grounded on bright & dark floors)
+  // Layer B: Core underfoot contact AO oval (0.56 * height x 0.21 * height, ~2.65:1 ratio, locked flush under boots at idle)
+  // Dense tight core (0.0..0.28: 0.98->0.78), rapid soft mid decay (0.28..0.68: 0.78->0.24), ultra-soft long-tail feather (0.68..1.0: 0.24->0.05->0.0)
   const shTex = new THREE.CanvasTexture(createRadialMaskCanvas([
-    [0.0, 0.86],
-    [0.36, 0.60],
+    [0.0, 0.98],
+    [0.14, 0.93],
+    [0.28, 0.78],
+    [0.48, 0.48],
     [0.68, 0.24],
-    [0.90, 0.04],
+    [0.78, 0.13],
+    [0.87, 0.05],
+    [0.94, 0.012],
     [1.0, 0.0],
   ]));
   shTex.generateMipmaps = false;
   shTex.minFilter = THREE.LinearFilter;
   shTex.magFilter = THREE.LinearFilter;
   textures.push(shTex);
-  const shGeo = new THREE.PlaneGeometry(1.56 * hScale, 0.74 * hScale);
+  const shGeo = new THREE.PlaneGeometry(0.56 * height, 0.21 * height);
   shGeo.rotateX(-Math.PI * 0.5);
   geos.push(shGeo);
   const shMat = new THREE.MeshBasicMaterial({
-    color: 0x101d3a,
+    color: 0x0d1832,
     map: shTex,
     transparent: true,
-    opacity: 0.74,
+    opacity: 0.86,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -421,7 +502,7 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
   });
   mats.push(shMat);
   const shadowMesh = new THREE.Mesh(shGeo, shMat);
-  shadowMesh.position.y = 0.035;
+  shadowMesh.position.y = 0.014;
   shadowMesh.renderOrder = 2;
   group.add(shadowMesh);
 
@@ -532,7 +613,6 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
   let prevY = 0;
   let prevZ = 0;
 
-  let facing = 1; // 1 = right, -1 = left
   let animTimer = 0;
   let idleTimer = 0;
 
@@ -542,17 +622,17 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
   const duskTint = new THREE.Color(0xffe6cc);
   const nightTint = new THREE.Color(0xcce0ff);
 
-  // Pre-allocated directional shadow colors & smooth sun state
-  const aoCol = new THREE.Color(0x101d3a);
-  const castCol = new THREE.Color(0x1c3466);
-  const shDawnAo = new THREE.Color(0x112040);
-  const shDayAo = new THREE.Color(0x0e1a34);
-  const shDuskAo = new THREE.Color(0x271438);
-  const shNightAo = new THREE.Color(0x070e22);
-  const shDawnCast = new THREE.Color(0x1d386e);
-  const shDayCast = new THREE.Color(0x172d5c);
-  const shDuskCast = new THREE.Color(0x3f1e56);
-  const shNightCast = new THREE.Color(0x0e1c3d);
+  // Pre-allocated directional shadow colors & smooth sun state (chromatic indigo/violet, never dead black)
+  const aoCol = new THREE.Color(0x0d1832);
+  const castCol = new THREE.Color(0x152954);
+  const shDawnAo = new THREE.Color(0x0d1832);
+  const shDayAo = new THREE.Color(0x0d1832);
+  const shDuskAo = new THREE.Color(0x221233);
+  const shNightAo = new THREE.Color(0x080f24);
+  const shDawnCast = new THREE.Color(0x152954);
+  const shDayCast = new THREE.Color(0x152954);
+  const shDuskCast = new THREE.Color(0x341a4c);
+  const shNightCast = new THREE.Color(0x0c1736);
   let curSunX = -18;
   let curSunY = 20;
   let curSunZ = 14;
@@ -704,7 +784,7 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
     }
   }
 
-  function updateDirectionalShadow(safeDt, hop, env, df, nf, isInterior) {
+  function updateDirectionalShadow(safeDt, hop, moving, env, df, nf, isInterior) {
     let tx, ty, tz;
     const sp = env.sunPos;
     const sd = env.sunDir;
@@ -744,33 +824,39 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
     const nightTighten = 1 - nf * 0.82;
     const elong = rawElong * nightTighten * (1 - diffuse * 0.65);
 
-    const hopTighten = 1 - hop * 0.45;
-    const nightCompact = 1 - nf * 0.10;
+    const hopTighten = moving ? (1 - hop * 0.45) : 1;
 
-    // Layer A: Soft directional cast oval (aligned away from sun, anchored overlapping feet)
-    const lenScale = (0.86 + (1 - nf * 0.30) * 0.24 + elong * 0.74) * hopTighten;
-    const widScale = (0.94 - elong * 0.08 - nf * 0.10) * hopTighten;
-    const castDist = (0.14 + elong * 0.58) * nightTighten * (1 - diffuse * 0.55) * hScale;
+    // Layer A: Soft directional cast oval (0.74*h x 0.32*h, stretches in clear/dusk, fades softly in rain/fog)
+    const lenScale = (0.90 + (1 - nf * 0.28) * 0.18 + elong * 0.56) * hopTighten;
+    const widScale = (0.96 - elong * 0.08 - nf * 0.08) * hopTighten;
+    const castDist = (0.10 + elong * 0.42) * nightTighten * (1 - diffuse * 0.58) * hScale;
 
-    castShadowMesh.position.set(dirX * castDist, 0.030, dirZ * castDist);
+    castShadowMesh.position.set(dirX * castDist, 0.010, dirZ * castDist);
     castShadowMesh.rotation.y = Math.atan2(-dirZ, dirX);
     castShadowMesh.scale.set(lenScale, 1, widScale);
 
-    // Layer B: Grounded underfoot contact AO (tiny directional nudge, never detaches from boots)
-    const aoShift = Math.min(0.075, castDist * 0.16);
-    shadowMesh.position.set(dirX * aoShift, 0.035, dirZ * aoShift);
-    shadowMesh.scale.set(hopTighten * nightCompact, 1, hopTighten * nightCompact);
+    // Layer B: Core underfoot contact AO — strictly centered under boots, locked at idle (zero drift/gap)
+    shadowMesh.position.set(0, 0.014, 0);
+    const aoScale = (moving && hop > 0) ? (1 - hop * 0.45) : 1;
+    shadowMesh.scale.set(aoScale, 1, aoScale);
 
-    // Chromatic atmospheric shadow tint (cool dawn/day blue -> warm dusk violet -> soft night indigo)
+    // Chromatic atmospheric shadow tint (cool blue-indigo #0d1832 -> dusk violet #221233 -> night indigo #080f24)
     const isDay = env.timeOfDay === 'day';
-    aoCol.copy(isDay ? shDayAo : shDawnAo).lerp(shDuskAo, df * 0.88).lerp(shNightAo, nf * 0.90);
-    castCol.copy(isDay ? shDayCast : shDawnCast).lerp(shDuskCast, df * 0.92).lerp(shNightCast, nf * 0.88);
+    const nightBlend = nf * (1 - df * 0.5);
+    aoCol.copy(isDay ? shDayAo : shDawnAo).lerp(shDuskAo, df).lerp(shNightAo, nightBlend);
+    castCol.copy(isDay ? shDayCast : shDawnCast).lerp(shDuskCast, df).lerp(shNightCast, nightBlend);
     shMat.color.copy(aoCol);
     castMat.color.copy(castCol);
 
-    const flashBoost = (env.lightningFlash || 0) * 0.10;
-    shMat.opacity = Math.min(0.86, Math.max(0.42, (0.76 - nf * 0.18 - diffuse * 0.10) + flashBoost));
-    castMat.opacity = Math.min(0.56, Math.max(0.10, (0.40 + elong * 0.10 - nf * 0.20) * (1 - diffuse * 0.45) + flashBoost));
+    const flashBoost = (env.lightningFlash || 0) * 0.06;
+    const weatherSoften = Math.min(1, rainD * 0.65 + fogD * 0.55);
+    const baseAoOpacity = 0.89 - nf * 0.12 - df * 0.02 - (isInterior ? 0.04 : 0) - weatherSoften * 0.16 + flashBoost;
+    const aoMin = weatherSoften > 0.05 ? 0.60 : 0.72;
+    shMat.opacity = Math.min(0.92, Math.max(aoMin, baseAoOpacity));
+
+    const clearCastOpacity = Math.min(0.44, Math.max(0.30, 0.34 + elong * 0.10 - nf * 0.04));
+    const diffuseFade = Math.max(0.18, 1 - diffuse * 0.85);
+    castMat.opacity = Math.min(0.44, Math.max(0.06, clearCastOpacity * diffuseFade + flashBoost));
   }
 
   return {
@@ -779,10 +865,10 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
     getSpriteId: () => currentSpriteId,
     setSpriteId: (id) => { if (id && id !== currentSpriteId) loadSpriteBank(id); },
     setFacing(dir) {
-      if (dir !== 0) facing = dir > 0 ? 1 : -1;
-      const flip = defaultFacing === 'left' ? -facing : facing;
-      bodyMesh.scale.x = Math.abs(height * aspect) * flip;
-      reflMesh.scale.x = Math.abs(height * aspect) * flip;
+      if (dir === 'left') facing = -1;
+      else if (dir === 'right') facing = 1;
+      else if (typeof dir === 'number' && dir !== 0) facing = dir > 0 ? 1 : -1;
+      applyBodyScale();
     },
     update(dt, elapsed, { moving = false, sprinting = false, env = {} } = {}) {
       const rawDt = Math.min(Math.max(dt || 0, 0), 0.3);
@@ -797,16 +883,21 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
         tex = frameTexes[ri] || frameTexes[0];
         const normCycle = (animTimer % seqLen) / seqLen;
         hop = computeRunPhaseHop(normCycle, sprinting);
-        bodyMesh.position.y = height * 0.5 + hop;
+        idleBreath = 0;
+        applyBodyScale();
+        bodyMesh.position.y = BASE_FOOT_Y + hop;
       } else {
         animTimer = 0;
         lastFootHalfStep = -1;
         idleTimer += safeDt * 2.1;
-        // Gentle idle breathing + occasional blink
+        // Gentle idle breathing + occasional blink (foot-pivot scale keeps boot soles 100% pinned at BASE_FOOT_Y)
         const blink = (elapsed % 4.6) > 4.44 && frameTexes[2];
         tex = blink ? frameTexes[2] : frameTexes[Math.floor(idleTimer) % Math.min(2, frameTexes.length)];
-        bodyMesh.position.y = height * 0.5 + Math.sin(elapsed * 2.2) * 0.025;
+        idleBreath = (Math.sin(elapsed * 2.35) * 0.5 + 0.5) * 0.011;
+        applyBodyScale();
+        bodyMesh.position.y = BASE_FOOT_Y;
       }
+      reflMesh.position.y = BASE_FOOT_Y;
       if (bodyMat.map !== tex) {
         bodyMat.map = tex;
         reflMat.map = tex;
@@ -822,7 +913,7 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
       reflMat.opacity = (isInterior ? 0 : (env.rainIntensity || 0)) * 0.28;
 
       // 1. Directional-light-coupled soft contact shadow
-      updateDirectionalShadow(safeDt, hop, env, df, nf, isInterior);
+      updateDirectionalShadow(safeDt, hop, moving, env, df, nf, isInterior);
 
       // 2. Zero-GC 24-slot footstep particle pool (zero update cost when idle & empty)
       const gx = group.position.x;
@@ -1031,6 +1122,8 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
     dispose() {
       clearParticles();
       try { if (typeof particleInst.dispose === 'function') particleInst.dispose(); } catch (_) {}
+      for (const t of frameTexes) { try { t.dispose(); } catch (_) {} }
+      frameTexes = [];
       for (const t of textures) { try { t.dispose(); } catch (_) {} }
       for (const g of geos) { try { g.dispose(); } catch (_) {} }
       for (const m of mats) { try { m.dispose(); } catch (_) {} }

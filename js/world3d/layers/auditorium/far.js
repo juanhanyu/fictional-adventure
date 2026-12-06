@@ -1,7 +1,7 @@
 /**
  * js/world3d/layers/auditorium/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 皇家星穹大礼堂 (auditorium) — 远景精修层（Far Layer）
+ * 阿斯拉 · 皇家星穹大礼堂 (auditorium) — 远景精修层（Far Layer）
  *
  * 设计铁律（严格零 import，自包含供 ESM 与 file:// 双轨加载）：
  *   1. R1 远景蓝金星象仪大穹顶深景：
@@ -292,24 +292,24 @@ function createRoseNebulaBackingTexture(THREE, tracker) {
   const rad = size * 0.5;
 
   const grad = ctx.createRadialGradient(cx, cy, rad * 0.05, cx, cy, rad);
-  grad.addColorStop(0.0, '#22358e');
-  grad.addColorStop(0.38, '#152268');
-  grad.addColorStop(0.76, '#0c1546');
-  grad.addColorStop(1.0, '#060c2c');
+  grad.addColorStop(0.0, '#1c3b8e');
+  grad.addColorStop(0.38, '#132466');
+  grad.addColorStop(0.76, '#0b1442');
+  grad.addColorStop(1.0, '#060c28');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // 柔和深靛蓝×丁香紫星云光晕与细微星尘（严控明度，绝不发白过曝）
+  // 柔和宝石蓝 #2D63E0 × 冰青 #4FD4FA × 紫晶 #8A5CE8 星云背衬（严控明度，绝不发白过曝）
   const puffs = [
-    [cx - 62, cy - 48, 150, 'rgba(96, 185, 250, 0.14)'],
-    [cx + 70, cy + 36, 165, 'rgba(167, 139, 250, 0.14)'],
-    [cx, cy - 10, 120, 'rgba(196, 181, 253, 0.11)'],
+    [cx - 62, cy - 48, 150, 'rgba(79, 212, 250, 0.14)'],
+    [cx + 70, cy + 36, 165, 'rgba(138, 92, 232, 0.15)'],
+    [cx, cy - 10, 128, 'rgba(45, 99, 224, 0.15)'],
   ];
   for (let i = 0; i < puffs.length; i++) {
     const [px, py, pr, col] = puffs[i];
     const g = ctx.createRadialGradient(px, py, 8, px, py, pr);
     g.addColorStop(0, col);
-    g.addColorStop(1, 'rgba(6, 12, 44, 0)');
+    g.addColorStop(1, 'rgba(6, 12, 40, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
   }
@@ -828,9 +828,9 @@ function openAuditorySanctuaryVista(THREE, tracker, built, group) {
     ];
 
     const revealStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xeaf2fc,
-      roughness: 0.44,
-      metalness: 0.06,
+      color: 0xdce4f0,
+      roughness: 0.72,
+      metalness: 0.05,
     }));
     const revealGoldMat = tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xe6c36b,
@@ -943,9 +943,9 @@ function openAuditorySanctuaryVista(THREE, tracker, built, group) {
     group.add(apseLower);
   }
 
-  // 蓝紫大教堂高窗保持饱满宝石琉璃饱和度（0.84），中央玫瑰彩窗提至 0.94 并配深靛紫星云背衬，彻底隔离重影且零冲淡！
+  // 宝石蓝紫大教堂高窗保持饱满宝石琉璃饱和度（0.88），中央玫瑰彩窗提至 0.94 并配深靛紫星云背衬，彻底隔离重影且零冲淡！
   for (let i = 0; i < rearWindowPanes.length; i++) {
-    makePaneTranslucent(rearWindowPanes[i], 0.84, 0.92);
+    makePaneTranslucent(rearWindowPanes[i], 0.88, 0.94);
   }
   if (roseDisc) {
     makePaneTranslucent(roseDisc, 0.94, 0.97);
@@ -954,10 +954,10 @@ function openAuditorySanctuaryVista(THREE, tracker, built, group) {
   // 中央玫瑰彩窗背面薄层深靛蓝星云柔光背衬（严密藏于玫瑰石框 R=2.70 内，0 溢出，彻底杜绝双玫瑰窗重影套娃！）
   const roseNebulaTex = createRoseNebulaBackingTexture(THREE, tracker);
   const roseBackingMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: roseNebulaTex ? 0xd8e6ff : 0x10205c,
+    color: roseNebulaTex ? 0xbcd0f4 : 0x10205c,
     ...(roseNebulaTex ? { map: roseNebulaTex, emissiveMap: roseNebulaTex } : {}),
-    emissive: new THREE.Color(0x1f3694),
-    emissiveIntensity: 0.24,
+    emissive: new THREE.Color(0x2d63e0),
+    emissiveIntensity: 0.20,
     roughness: 0.86,
     metalness: 0.04,
     side: THREE.FrontSide,
@@ -1175,10 +1175,10 @@ export function enhanceFar(THREE, ctx, built) {
   for (let i = 0; i < REAR_GOTHIC_WINDOWS.length; i++) {
     const ws = REAR_GOTHIC_WINDOWS[i];
     const colors = ws.theme === 'starry'
-      ? [0xc4b5fd, 0xfde68a, 0x93c5fd, 0xd8b4fe]
+      ? [0xc98af8, 0xf7d78c, 0x4fd4fa, 0x8a5ce8]
       : ws.theme === 'frost'
-        ? [0x7dd3fc, 0xc4b5fd, 0xbae6fd, 0xfef3c7]
-        : [0xa78bfa, 0x93c5fd, 0xfde68a, 0xbae6fd];
+        ? [0x4fd4fa, 0xc98af8, 0x2d63e0, 0xf7d78c]
+        : [0x8a5ce8, 0x2d63e0, 0xf7d78c, 0x4fd4fa];
 
     const bm = H.createSunbeamDustMotes(tracker, {
       count: Math.round(34 * moteDensity),
@@ -1187,30 +1187,30 @@ export function enhanceFar(THREE, ctx, built) {
       depth: 3.4,
       colors,
       size: 16,
-      opacity: 0.44,
+      opacity: 0.42,
       speed: 0.24,
       seed: 401 + i * 31,
     });
-    bm.position.set(ws.x + Math.sin(ws.az) * 1.6, ws.y - 2.35, -7.2);
-    bm.rotation.set(0.42, 0, ws.az);
+    bm.position.set(ws.x + 1.05, ws.y - 2.45, -7.65);
+    bm.rotation.set(-0.56, 0, 0.22);
     group.add(bm);
     sunbeamMotes.push(bm);
   }
 
-  // 中央巨型蓝紫玫瑰彩窗斜泻向主讲台与穹顶的星穹圣光光尘柱（细腻蓝紫×冰青×香槟金丁达尔微尘，零白雾过曝！）
+  // 中央巨型蓝紫玫瑰彩窗 35° 斜泻向主讲台与穹顶的星穹圣光光尘柱（细腻宝石蓝×冰青×紫晶×淡金微尘，零白雾过曝！）
   const roseMotes = H.createSunbeamDustMotes(tracker, {
     count: Math.round(78 * moteDensity),
     width: 6.0,
     height: 8.4,
     depth: 5.6,
-    colors: [0xc4b5fd, 0x7dd3fc, 0xf6cf78, 0xa78bfa, 0xbae6fd],
+    colors: [0x2d63e0, 0x4fd4fa, 0x8a5ce8, 0xc98af8, 0xf7d78c],
     size: 18,
-    opacity: 0.44,
+    opacity: 0.42,
     speed: 0.22,
     seed: 701,
   });
-  roseMotes.position.set(0, 6.8, -6.2);
-  roseMotes.rotation.set(0.36, 0, 0);
+  roseMotes.position.set(1.25, 6.2, -6.6);
+  roseMotes.rotation.set(-0.58, 0, 0.20);
   group.add(roseMotes);
   sunbeamMotes.push(roseMotes);
 

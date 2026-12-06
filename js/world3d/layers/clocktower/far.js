@@ -1,7 +1,7 @@
 /**
  * js/world3d/layers/clocktower/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 钟塔顶层观风台 — 远景精修层（Far Layer · R1 & R7）
+ * 阿斯拉 · 钟塔顶层观风台 — 远景精修层（Far Layer · R1 & R7）
  *
  * 规范铁律：
  *   - 严禁任何 import 语句，纯 LF 行尾；仅导出 enhanceFar(THREE, ctx, built)
@@ -11,7 +11,7 @@
  * 视觉构成：
  *   1. 可逆掩隐基底非 Cone 远山墙（nearRidge @ z=-48 / farSnowPeaks @ z=-66）、两翼渐变挡板（z=-26.5）、
  *      16 座低模尖顶占位组（y<=-8, z<=-13.5）及远排旧云（z<=-20.5），绝不误伤钟塔建筑、巨型钟盘、齿轮、
- *      橘猫石阶、螺旋铁梯亭与可走露台；完全释放高清手绘七座雪峰、翻涌云海、圣阿斯拉蓝顶城堡与璀璨银河全景；
+ *      橘猫石阶、螺旋铁梯亭与可走露台；完全释放高清手绘七座雪峰、翻涌云海、阿斯拉蓝顶城堡与璀璨银河全景；
  *   2. 挂载 assets/world3d/backdrops/clocktower_far.webp（166×58 大跨度同心弧幕 + 轻柔边缘羽化遮罩，
  *      fallbackType: 'mountain'，精准标定高度让七座雪峰于 hero 与 far 机位完整跃出云海之上）；
  *   3. 同心下缘云海大气雾融合幕 + 三层流动高空云海飘带 + 8 缕高空羽化流云，随昼夜与风力动态染色与飘移；
@@ -270,7 +270,7 @@ function createMilkyWayRibbonTex(THREE, tracker, seed = 901) {
 
 /**
  * 极细四周羽化遮罩：精准匹配重映射后的 UV 区间 u∈[0.36, 1.00]（彻底裁去底图左侧重复前景阳台，
- * 完整保留 100% 纯净七座雪峰、翻涌云海与蓝瓦白墙圣阿斯拉学院城堡全景），四周柔化无硬切缝。
+ * 完整保留 100% 纯净七座雪峰、翻涌云海与蓝瓦白墙阿斯拉学院城堡全景），四周柔化无硬切缝。
  */
 function createClocktowerVistaAlphaMask(THREE, tracker, uMin = 0.36) {
   const w = 512;
@@ -547,7 +547,7 @@ export function enhanceFar(THREE, ctx, built) {
 
   // 2. 挂载手绘全景弧幕 assets/world3d/backdrops/clocktower_far.webp
   //    通过几何 UV 重映射至 u∈[0.36, 1.00] 彻底裁除原图左端重复的前景阳台/齿轮，
-  //    让窗外 100% 呈现圣阿斯拉蓝瓦白墙城堡群、翻涌云海、七座晚霞雪峰与璀璨银河！
+  //    让窗外 100% 呈现阿斯拉蓝瓦白墙城堡群、翻涌云海、七座晚霞雪峰与璀璨银河！
   const VISTA_U_MIN = 0.36;
   const backdrop = H.createPaintedBackdropPlane(tracker, {
     url: 'assets/world3d/backdrops/clocktower_far.webp',

@@ -634,6 +634,255 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+/**
+ * Pure, allocation-light pixel reconstruction of the top inscription band on
+ * `mural_septem_montes.webp` (kept at module scope for fast V8 JIT/OSR).
+ */
+function paintSeptemMontesCleanStrip(ctx, w, h) {
+  const bandH = Math.min(h, Math.ceil(h * 0.165));
+  const maskEndY = Math.min(bandH, Math.ceil(h * 0.106));
+  const sampleY0 = Math.min(bandH - 1, Math.floor(h * 0.084));
+  const sampleY1 = Math.min(bandH, Math.ceil(h * 0.160));
+  if (sampleY1 <= sampleY0) return;
+
+  const strip = ctx.getImageData(0, 0, w, bandH);
+  const data = strip.data;
+  const src = new Uint8ClampedArray(data);
+
+  // 1. Subsampled (2x2) pure cool night-sky column profile below the lettering (rejects gold arcs)
+  const halfW = (w + 1) >> 1;
+  let colR = new Float32Array(halfW);
+  let colG = new Float32Array(halfW);
+  let colB = new Float32Array(halfW);
+  for (let hx = 0; hx < halfW; hx++) {
+    const x = hx << 1;
+    let sr = 0;
+    let sg = 0;
+    let sb = 0;
+    let sw = 0;
+    for (let y = sampleY0; y < sampleY1; y += 2) {
+      const p = (y * w + x) << 2;
+      const r = src[p];
+      const g = src[p + 1];
+      const b = src[p + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const warmth = r - b;
+      if (lum < 122.0 && warmth < 14.0) {
+        const tL = lum <= 72.0 ? 0.0 : (lum - 72.0) * 0.02;
+        const tW = warmth <= -8.0 ? 0.0 : (warmth + 8.0) * 0.0454545;
+        const wt = (1.0 - tL * tL * (3.0 - 2.0 * tL)) * (1.0 - tW * tW * (3.0 - 2.0 * tW));
+        if (wt > 0.01) {
+          sr += r * wt;
+          sg += g * wt;
+          sb += b * wt;
+          sw += wt;
+        }
+      }
+    }
+    if (sw > 0.2) {
+      colR[hx] = sr / sw;
+      colG[hx] = sg / sw;
+      colB[hx] = sb / sw;
+    } else {
+      colR[hx] = 15.0;
+      colG[hx] = 26.0;
+      colB[hx] = 56.0;
+    }
+  }
+
+  const blurRad = Math.max(4, Math.round(halfW * 0.022));
+  const invSpan = 1.0 / (blurRad * 2 + 1);
+  const tmp = new Float32Array(halfW);
+  const blurPass = (arr) => {
+    let sum = 0;
+    for (let i = -blurRad; i <= blurRad; i++) {
+      sum += arr[i < 0 ? 0 : i >= halfW ? halfW - 1 : i];
+    }
+    for (let i = 0; i < halfW; i++) {
+      tmp[i] = sum * invSpan;
+      const a = i + blurRad + 1;
+      const s = i - blurRad;
+      sum += arr[a >= halfW ? halfW - 1 : a] - arr[s < 0 ? 0 : s];
+    }
+    arr.set(tmp);
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    blurPass(colR);
+    blurPass(colG);
+    blurPass(colB);
+  }
+
+  // Compact 64x16 periodic noise lattice (1024 entries)
+  const nStride = 65;
+  const nTab = new Float32Array(nStride * 17);
+  for (let ny = 0; ny < 16; ny++) {
+    const row = ny * nStride;
+    for (let nx = 0; nx < 64; nx++) nTab[row + nx] = hash2i(nx, ny, 77113);
+    nTab[row + 64] = nTab[row];
+  }
+  for (let nx = 0; nx <= 64; nx++) nTab[16 * nStride + nx] = nTab[nx];
+
+  // Precompute per-column horizontal feather mask & organic wavy lower edge once
+  const invW = 1.0 / w;
+  const invH = 1.0 / h;
+  const xStart = Math.max(0, Math.floor(w * 0.092));
+  const xEnd = Math.min(w, Math.ceil(w * 0.920));
+  const hMaskArr = new Float32Array(w);
+  const vEdge0Arr = new Float32Array(w);
+  const vInvSpanArr = new Float32Array(w);
+  for (let x = xStart; x < xEnd; x++) {
+    const u = x * invW;
+    const tL = u <= 0.094 ? 0.0 : u >= 0.118 ? 1.0 : (u - 0.094) * (1.0 / 0.024);
+    const tR = u <= 0.896 ? 0.0 : u >= 0.918 ? 1.0 : (u - 0.896) * (1.0 / 0.022);
+    hMaskArr[x] = (tL * tL * (3.0 - 2.0 * tL)) * (1.0 - tR * tR * (3.0 - 2.0 * tR));
+    const wx = u * 14.0;
+    const wix = wx | 0;
+    const wfx = wx - wix;
+    const wsx = wfx * wfx * (3.0 - 2.0 * wfx);
+    const wn = nTab[wix & 63] + (nTab[(wix + 1) & 63] - nTab[wix & 63]) * wsx;
+    const wave = (wn - 0.5) * 0.008;
+    const e0 = 0.077 + (wave > 0 ? wave * 0.35 : 0);
+    const e1 = 0.096 + wave;
+    vEdge0Arr[x] = e0;
+    vInvSpanArr[x] = 1.0 / Math.max(0.001, e1 - e0);
+  }
+
+  // 2. Reconstruct starry night sky & cool mirrored cosmic dust over the title band
+  const textBotY = Math.round(h * 0.080);
+  const minSampleX = Math.floor(w * 0.12);
+  const maxSampleX = Math.min(w - 1, Math.ceil(w * 0.88));
+  const sampleSpanX = Math.max(1, maxSampleX - minSampleX);
+  const mirrorShiftX = Math.round(w * 0.055);
+  const maxSampleY = sampleY1 - 1;
+
+  for (let y = 0; y < maskEndY; y++) {
+    const v = y * invH;
+    const rowOff = y * w;
+    const tvS = v >= 0.090 ? 1.0 : v * (1.0 / 0.090);
+    const vertShade = 0.80 + 0.23 * (tvS * tvS * (3.0 - 2.0 * tvS));
+    const tmS = v >= 0.085 ? 1.0 : v * (1.0 / 0.085);
+    const mirrorVert = 0.87 + 0.13 * (tmS * tmS * (3.0 - 2.0 * tmS));
+
+    const ny1 = v * 28.0 + 1.7;
+    const iy1 = ny1 | 0;
+    const fy1 = ny1 - iy1;
+    const sy1 = fy1 * fy1 * (3.0 - 2.0 * fy1);
+    const r1a = (iy1 & 15) * nStride;
+    const r1b = r1a + nStride;
+
+    const ny2 = v * 64.0 + 5.2;
+    const r2a = ((ny2 | 0) & 15) * nStride;
+    const baseMirrorY = textBotY + 5 + (textBotY - y) * 0.80;
+
+    for (let x = xStart; x < xEnd; x++) {
+      const hMask = hMaskArr[x];
+      if (hMask <= 0.001) continue;
+
+      const tv = (v - vEdge0Arr[x]) * vInvSpanArr[x];
+      if (tv >= 1.0) continue;
+      const vMask = tv <= 0.0 ? 1.0 : 1.0 - tv * tv * (3.0 - 2.0 * tv);
+      const alpha = vMask * hMask;
+
+      const u = x * invW;
+      const nx1 = u * 18.0 + 3.1;
+      const ix1 = nx1 | 0;
+      const fx1 = nx1 - ix1;
+      const sx1 = fx1 * fx1 * (3.0 - 2.0 * fx1);
+      const c1x = ix1 & 63;
+      const t1a = nTab[r1a + c1x];
+      const t1b = nTab[r1b + c1x];
+      const top1 = t1a + (nTab[r1a + c1x + 1] - t1a) * sx1;
+      const bot1 = t1b + (nTab[r1b + c1x + 1] - t1b) * sx1;
+      const f1 = top1 + (bot1 - top1) * sy1;
+
+      const f2 = nTab[r2a + (((u * 44.0 + 7.4) | 0) & 63)];
+      const cloud = f1 * 0.68 + f2 * 0.32;
+      const dustT = f2 <= 0.56 ? 0.0 : f2 >= 0.92 ? 1.0 : (f2 - 0.56) * 2.777778;
+      const fineDust = dustT * dustT * (3.0 - 2.0 * dustT);
+
+      const hx = x >> 1;
+      const baseR = colR[hx] * vertShade + (cloud - 0.46) * 24.0 + fineDust * 15.0;
+      const baseG = colG[hx] * vertShade + (cloud - 0.45) * 32.0 + fineDust * 23.0;
+      const baseB = colB[hx] * vertShade + (cloud - 0.42) * 52.0 + fineDust * 40.0;
+
+      // Horizontally shifted mirror sample from lower pure-indigo sky (rejects golden rings & galaxy)
+      let mx = x + mirrorShiftX + (((f1 - 0.5) * 22.0) | 0);
+      if (mx > maxSampleX) mx = minSampleX + ((mx - minSampleX) % sampleSpanX);
+      else if (mx < minSampleX) mx = minSampleX;
+      let my = (baseMirrorY + (f2 - 0.5) * 8.0 + 0.5) | 0;
+      if (my < sampleY0) my = sampleY0;
+      else if (my > maxSampleY) my = maxSampleY;
+
+      const mp = (my * w + mx) << 2;
+      const mr = src[mp];
+      const mg = src[mp + 1];
+      const mb = src[mp + 2];
+      const mWarm = mr - mb;
+      const mLum = 0.299 * mr + 0.587 * mg + 0.114 * mb;
+      let mixReal = 0.0;
+      if (mWarm < 4.0 && mLum < 118.0) {
+        const tw = mWarm <= -10.0 ? 0.0 : (mWarm + 10.0) * 0.0714286;
+        const tl = mLum <= 76.0 ? 0.0 : (mLum - 76.0) * 0.0238095;
+        mixReal = (1.0 - tw * tw * (3.0 - 2.0 * tw)) * (1.0 - tl * tl * (3.0 - 2.0 * tl)) * 0.58;
+      }
+
+      const invMix = 1.0 - mixReal;
+      let sr = baseR * invMix + mr * mirrorVert * mixReal;
+      let sg = baseG * invMix + mg * mirrorVert * mixReal;
+      let sb = baseB * invMix + mb * mirrorVert * mixReal;
+
+      // Subtle micro-star dust matching oil canvas grain
+      let h32 = (Math.imul(x * 3 + 17, 374761393) ^ Math.imul(y * 5 + 31, 668265263)) | 0;
+      h32 = Math.imul(h32 ^ (h32 >>> 13), 1274126177);
+      const stVal = ((h32 ^ (h32 >>> 16)) >>> 0);
+      if (stVal > 4260607557) {
+        const st = (stVal - 4260607557) * 2.910383e-8;
+        const boost = st * st;
+        sr += boost * 155.0;
+        sg += boost * 175.0;
+        sb += boost * 215.0;
+      }
+
+      const p = (rowOff + x) << 2;
+      const or0 = src[p];
+      const og0 = src[p + 1];
+      const ob0 = src[p + 2];
+      const nr = (or0 + (sr - or0) * alpha + 0.5) | 0;
+      const ng = (og0 + (sg - og0) * alpha + 0.5) | 0;
+      const nb = (ob0 + (sb - ob0) * alpha + 0.5) | 0;
+      data[p] = nr < 0 ? 0 : nr > 255 ? 255 : nr;
+      data[p + 1] = ng < 0 ? 0 : ng > 255 ? 255 : ng;
+      data[p + 2] = nb < 0 ? 0 : nb > 255 ? 255 : nb;
+    }
+  }
+
+  ctx.putImageData(strip, 0, 0);
+
+  // 3. Soft anti-aliased radial starlight glints blended gently across the reconstructed upper sky
+  const rng = mulberry32(77319);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 46; i++) {
+    const sx = (0.120 + rng() * 0.770) * w;
+    const sy = (0.008 + rng() * 0.068) * h;
+    const rad = (2.0 + rng() * 4.4) * (w / 1280);
+    const coreAlpha = 0.28 + rng() * 0.44;
+    const isWarm = rng() > 0.78;
+    const cr = isWarm ? 255 : 206;
+    const cg = isWarm ? 236 : 228;
+    const cb = isWarm ? 198 : 255;
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad);
+    g.addColorStop(0, rgbaStr(cr, cg, cb, coreAlpha));
+    g.addColorStop(0.35, rgbaStr(cr, cg, cb, coreAlpha * 0.42));
+    g.addColorStop(1, rgbaStr(cr, cg, cb, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
   const libOpts = opts && typeof opts === 'object' ? opts : {};
   const created = [];
@@ -862,7 +1111,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
       : img;
     if (applyOpts && typeof applyOpts.postProcess === 'function') {
       try {
-        const processed = applyOpts.postProcess(finalImg, url);
+        const processed = applyOpts.postProcess(finalImg, url, applyOpts.companionImg || null);
         if (processed) finalImg = processed;
       } catch (_) {}
     }
@@ -973,10 +1222,18 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
       targetW = 0,
       targetH = 0,
       postProcess = null,
+      companionUrl = null,
     } = {}
   ) {
     if (!tex || typeof url !== 'string' || url.length === 0) return tex;
     if (!allowBackdrop && !ALLOWED_EXTERNAL_WEBP_URLS.has(url)) return tex;
+
+    const validCompanionUrl =
+      typeof companionUrl === 'string' &&
+      companionUrl.length > 0 &&
+      ALLOWED_EXTERNAL_WEBP_URLS.has(companionUrl)
+        ? companionUrl
+        : null;
 
     if (typeof repeat === 'boolean') {
       tex.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -1007,15 +1264,19 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
     if (typeof tex.userData.loaded !== 'boolean') tex.userData.loaded = false;
     if (typeof tex.userData.isFallback !== 'boolean') tex.userData.isFallback = true;
 
-    const applyOpts =
+    const buildApplyOpts = (companionImg) =>
       cropRect || typeof postProcess === 'function'
-        ? { cropRect, fillBg, targetW, targetH, postProcess }
+        ? { cropRect, fillBg, targetW, targetH, postProcess, companionImg: companionImg || null }
         : null;
 
     if (!canLoadExternalWebP()) return tex;
 
-    if (loadedExternalImages[url]) {
-      applyLoadedImageToTex(tex, loadedExternalImages[url], url, applyOpts);
+    if (
+      loadedExternalImages[url] &&
+      (!validCompanionUrl || loadedExternalImages[validCompanionUrl] || failedExternalUrls.has(validCompanionUrl))
+    ) {
+      const compImg = validCompanionUrl ? (loadedExternalImages[validCompanionUrl] || null) : null;
+      applyLoadedImageToTex(tex, loadedExternalImages[url], url, buildApplyOpts(compImg));
       return tex;
     }
     if (failedExternalUrls.has(url)) {
@@ -1033,20 +1294,248 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
       pendingLoads.delete(loadPromise);
     });
 
-    fetchExternalImage(url).then((img) => {
-      if (!disposed && img) {
-        applyLoadedImageToTex(tex, img, url, applyOpts);
-        resolvePending(true);
-      } else {
-        if (tex.userData && typeof tex.userData === 'object' && !tex.userData.loaded) {
-          tex.userData.isFallback = true;
-          tex.userData.loaded = false;
+    const mainPromise = fetchExternalImage(url);
+    const companionPromise = validCompanionUrl ? fetchExternalImage(validCompanionUrl) : Promise.resolve(null);
+
+    Promise.all([mainPromise, companionPromise])
+      .then(([img, companionImg]) => {
+        let applied = false;
+        try {
+          if (!disposed && img) {
+            applied = Boolean(applyLoadedImageToTex(tex, img, url, buildApplyOpts(companionImg)));
+          }
+          if (!applied && tex.userData && typeof tex.userData === 'object' && !tex.userData.loaded) {
+            tex.userData.isFallback = true;
+            tex.userData.loaded = false;
+          }
+        } catch (_) {
+          applied = false;
+          if (tex.userData && typeof tex.userData === 'object' && !tex.userData.loaded) {
+            tex.userData.isFallback = true;
+            tex.userData.loaded = false;
+          }
+        } finally {
+          resolvePending(applied);
         }
-        resolvePending(false);
-      }
-    });
+      })
+      .catch(() => {
+        try {
+          if (tex.userData && typeof tex.userData === 'object' && !tex.userData.loaded) {
+            tex.userData.isFallback = true;
+            tex.userData.loaded = false;
+          }
+        } finally {
+          resolvePending(false);
+        }
+      });
 
     return tex;
+  }
+
+  // Shared UV-space multi-scale Silver Birch horizontal lenticel evaluator
+  // (resolution-independent & pixel-aligned across procedural birch and birch_bark.{webp,_n,_r})
+  function createBirchLenticelEvaluator() {
+    const bucketCount = 128;
+    const buckets = new Array(bucketCount);
+    for (let b = 0; b < bucketCount; b++) buckets[b] = [];
+
+    const rng = mulberry32(67511);
+    const tiers = [
+      // Tier 1: Macro bold horizontal charcoal-black lenticel bands (unmistakable at 1080p mid-ground)
+      { count: 36, minU: 0.082, spanU: 0.090, minV: 0.0054, spanV: 0.0042, minStr: 0.92, spanStr: 0.08 },
+      // Tier 2: Classic medium rhythmic horizontal lenticel streaks
+      { count: 112, minU: 0.036, spanU: 0.046, minV: 0.0028, spanV: 0.0027, minStr: 0.80, spanStr: 0.20 },
+      // Tier 3: Fine hairline close-up lenticel striations
+      { count: 130, minU: 0.015, spanU: 0.022, minV: 0.0015, spanV: 0.0014, minStr: 0.66, spanStr: 0.26 },
+    ];
+
+    for (let t = 0; t < tiers.length; t++) {
+      const spec = tiers[t];
+      for (let i = 0; i < spec.count; i++) {
+        const cu = rng();
+        const cv = rng();
+        const halfU = spec.minU + rng() * spec.spanU;
+        const halfV = spec.minV + rng() * spec.spanV;
+        const bend = (rng() - 0.5) * 0.0046;
+        const strength = spec.minStr + rng() * spec.spanStr;
+        const phase = rng() * Math.PI * 2;
+        const item = { cu, cv, halfU, halfV, bend, strength, phase };
+        const reachV = halfV * 2.5 + Math.abs(bend) + 0.009;
+        const bMin = Math.floor((cv - reachV) * bucketCount);
+        const bMax = Math.floor((cv + reachV) * bucketCount);
+        for (let bi = bMin; bi <= bMax; bi++) {
+          const wb = ((bi % bucketCount) + bucketCount) % bucketCount;
+          buckets[wb].push(item);
+        }
+      }
+    }
+
+    const out = { core: 0, collar: 0, lip: 0 };
+
+    return function evalBirchLenticels(u, v) {
+      const bIdx = Math.floor(fract(v) * bucketCount) & 127;
+      const list = buckets[bIdx];
+      const len = list.length;
+      let lentCore = 0;
+      let lentCollar = 0;
+      let lentLip = 0;
+
+      for (let i = 0; i < len; i++) {
+        const lt = list[i];
+        let du = u - lt.cu;
+        if (du > 0.5) du -= 1.0;
+        else if (du < -0.5) du += 1.0;
+        const au = du < 0 ? -du : du;
+        if (au > lt.halfU + 0.005) continue;
+
+        let dv0 = v - lt.cv;
+        if (dv0 > 0.5) dv0 -= 1.0;
+        else if (dv0 < -0.5) dv0 += 1.0;
+        if ((dv0 < 0 ? -dv0 : dv0) > lt.halfV * 2.5 + 0.012) continue;
+
+        const nu = au / lt.halfU;
+        const taper = nu < 1.0 ? Math.sqrt(Math.max(0, 1.0 - nu * nu)) : 0;
+        const waveV = Math.sin(du * 44.0 + lt.phase) * 0.0012 + (du / lt.halfU) * lt.bend;
+        let dv = dv0 - waveV;
+        if (dv > 0.5) dv -= 1.0;
+        else if (dv < -0.5) dv += 1.0;
+        const av = dv < 0 ? -dv : dv;
+
+        const effV = Math.max(0.0010, lt.halfV * (0.32 + 0.68 * taper));
+        if (av < effV * 2.5 + 0.002) {
+          const core = (1.0 - smoothstep(effV * 0.52, effV * 1.18, av)) * smoothstep(1.03, 0.80, nu) * lt.strength;
+          const collar = (1.0 - smoothstep(effV * 0.95, effV * 2.15, av)) * smoothstep(1.07, 0.72, nu) * lt.strength;
+          const lip = smoothstep(effV * 0.90, effV * 1.50, av) * (1.0 - smoothstep(effV * 1.50, effV * 2.55, av)) * taper * lt.strength;
+          if (core > lentCore) lentCore = core;
+          if (collar > lentCollar) lentCollar = collar;
+          if (lip > lentLip) lentLip = lip;
+        }
+      }
+
+      out.core = lentCore;
+      out.collar = lentCollar;
+      out.lip = lentLip;
+      return out;
+    };
+  }
+
+  // Shared 1:1 evaluator aligned to ashlar_limestone.webp's 6-course x 2-block running-bond grid
+  function createAshlarWebpGridEvaluator() {
+    const rows = 6;
+    const cols = 2;
+    const count = rows * cols;
+    const lumMul = new Float32Array(count);
+    const tintR = new Float32Array(count);
+    const tintG = new Float32Array(count);
+    const tintB = new Float32Array(count);
+    const roughShift = new Float32Array(count);
+    const tiltX = new Float32Array(count);
+    const tiltY = new Float32Array(count);
+    const chipBias = new Float32Array(count);
+
+    // Deterministic per-block +/-9% ~ +/-12.5% warm-ivory / cool silver-blue / porcelain-grey offsets
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const id = r * cols + c;
+        const h1 = hash2i(c * 11 + 3, r * 17 + 7, 53101);
+        const h2 = hash2i(c * 19 + 5, r * 23 + 11, 53203);
+        const h3 = hash2i(c * 29 + 13, r * 31 + 17, 53309);
+        const h4 = hash2i(c * 37 + 19, r * 41 + 23, 53407);
+        const sign = ((r + c) & 1) === 0 ? 1 : -1;
+        lumMul[id] = 1.0 + sign * (0.062 + h1 * 0.056);
+        const temp = (h2 - 0.5) * 2.0; // -1 = cool silver-blue, +1 = warm pale ivory
+        tintR[id] = temp * 8.5 + (h3 > 0.65 ? 4.5 : -2.0);
+        tintG[id] = temp * 2.2 + (h3 > 0.65 ? 3.0 : 0.0);
+        tintB[id] = -temp * 10.5 + (h3 <= 0.65 ? 7.5 : 0.5);
+        roughShift[id] = (h3 - 0.5) * 0.075;
+        tiltX[id] = (h4 - 0.5) * 0.14;
+        tiltY[id] = (hash2i(id, 47, 53507) - 0.5) * 0.14;
+        chipBias[id] = 0.70 + hash2i(id, 61, 53609) * 0.65;
+      }
+    }
+
+    const chipNoise = createPeriodicNoiseGrid(64, 64, 53717).sample;
+    const spallNoise = createPeriodicNoiseGrid(32, 32, 53813).sample;
+    const out = {
+      id: 0,
+      slabMask: 1,
+      creviceAO: 1,
+      cornerWear: 0,
+      topLeftRim: 0,
+      botRightRim: 0,
+      bevelNx: 0,
+      bevelNy: 0,
+      lumMul: 1,
+      tintR: 0,
+      tintG: 0,
+      tintB: 0,
+      roughShift: 0,
+      tiltX: 0,
+      tiltY: 0,
+    };
+
+    return function evalAshlarWebp(u, v) {
+      const vScaled = fract(v) * rows;
+      const row = Math.floor(vScaled) % rows;
+      const lv = vScaled - Math.floor(vScaled);
+      const offU = (row & 1) ? 0.247 : 0.0;
+      const uScaled = fract(u - offU) * cols;
+      const col = Math.floor(uScaled) % cols;
+      const lu = uScaled - Math.floor(uScaled);
+      const id = row * cols + col;
+
+      const distTop = lv / rows;
+      const distBot = (1.0 - lv) / rows;
+      const distLeft = lu / cols;
+      const distRight = (1.0 - lu) / cols;
+      const distX = distLeft < distRight ? distLeft : distRight;
+      const distY = distTop < distBot ? distTop : distBot;
+
+      const cornerR = 0.0085;
+      const cx = cornerR - distX;
+      const cy = cornerR - distY;
+      const edgeDist =
+        cx > 0 && cy > 0
+          ? cornerR - Math.sqrt(cx * cx + cy * cy)
+          : (distX < distY ? distX : distY);
+
+      const cornerProx =
+        (1.0 - smoothstep(0.0, 0.022, distX)) *
+        (1.0 - smoothstep(0.0, 0.022, distY));
+      const spall = spallNoise(u, v);
+      const chip = (chipNoise(u, v) - 0.5) * 0.0022 + cornerProx * smoothstep(0.46, 0.86, spall) * 0.0042 * chipBias[id];
+
+      const groutHalf = 0.0030 + chip;
+      const bevelW = 0.0095;
+      const slabMask = smoothstep(groutHalf, groutHalf + bevelW, edgeDist);
+      const creviceAO = smoothstep(groutHalf * 0.45, groutHalf + bevelW * 2.5, edgeDist);
+
+      const topLeftRim = (1.0 - smoothstep(groutHalf, groutHalf + bevelW * 1.25, Math.min(distTop, distLeft))) * slabMask;
+      const botRightRim = (1.0 - smoothstep(groutHalf, groutHalf + bevelW * 1.25, Math.min(distBot, distRight))) * slabMask;
+
+      // Analytical outward bevel normal slopes along the 6x2 mortar edges
+      const bevelBandX = (1.0 - smoothstep(groutHalf, groutHalf + bevelW * 1.35, distX)) * smoothstep(groutHalf * 0.3, groutHalf + bevelW * 0.35, distX);
+      const bevelBandY = (1.0 - smoothstep(groutHalf, groutHalf + bevelW * 1.35, distY)) * smoothstep(groutHalf * 0.3, groutHalf + bevelW * 0.35, distY);
+      const bevelNx = bevelBandX * (distLeft < distRight ? -0.44 : 0.44);
+      const bevelNy = bevelBandY * (distTop < distBot ? 0.44 : -0.44);
+
+      out.id = id;
+      out.slabMask = slabMask;
+      out.creviceAO = creviceAO;
+      out.cornerWear = cornerProx * smoothstep(0.42, 0.85, spall) * slabMask;
+      out.topLeftRim = topLeftRim;
+      out.botRightRim = botRightRim;
+      out.bevelNx = bevelNx;
+      out.bevelNy = bevelNy;
+      out.lumMul = lumMul[id];
+      out.tintR = tintR[id];
+      out.tintG = tintG[id];
+      out.tintB = tintB[id];
+      out.roughShift = roughShift[id];
+      out.tiltX = tiltX[id];
+      out.tiltY = tiltY[id];
+      return out;
+    };
   }
 
   // Shared pixel-aligned Silver Birch knot-eye & coarse lower-trunk fissure evaluator
@@ -1175,14 +1664,57 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
     });
   }
 
-  function calibrateCobbleDiffuseImage(img) {
-    return processImagePixels(img, 'cal_wet_cobble_map', 1024, (data, w, h) => {
+  function calibrateCobbleDiffuseImage(img, _url, roughImg = null) {
+    const cacheKey = roughImg ? 'cal_wet_cobble_map_paired_v2' : 'cal_wet_cobble_map_v2';
+    return processImagePixels(img, cacheKey, 1024, (data, w, h) => {
       const invW = 1 / w;
       const invH = 1 / h;
       const macroVar = createPeriodicFBM(6, 6, 3, 0.54, 19301);
+      const microGrain = createPeriodicNoiseGrid(128, 128, 19333).sample;
+
+      // Sample paired wet_cobble_r.webp into a matching pixel buffer for exact mortar crevice AO masking
+      let roughData = null;
+      if (roughImg && has2DCanvasSupport()) {
+        try {
+          const rc = makeCanvas(w, h);
+          const rctx = rc.getContext('2d', { willReadFrequently: true });
+          if (rctx) {
+            rctx.drawImage(roughImg, 0, 0, w, h);
+            roughData = rctx.getImageData(0, 0, w, h).data;
+          }
+        } catch (_) {
+          roughData = null;
+        }
+      }
+
+      // Staggered 12x7 per-cobble color/luminance diversity table aligned with wet_cobble.webp's 12 courses
+      const cRows = 12;
+      const cCols = 7;
+      const cellCount = cRows * cCols;
+      const cellLum = new Float32Array(cellCount);
+      const cellTR = new Float32Array(cellCount);
+      const cellTG = new Float32Array(cellCount);
+      const cellTB = new Float32Array(cellCount);
+      for (let cr = 0; cr < cRows; cr++) {
+        for (let cc = 0; cc < cCols; cc++) {
+          const cid = cr * cCols + cc;
+          const h1 = hash2i(cc * 11 + 3, cr * 13 + 7, 19501);
+          const h2 = hash2i(cc * 19 + 5, cr * 23 + 11, 19577);
+          const h3 = hash2i(cc * 29 + 7, cr * 31 + 17, 19661);
+          const sign = ((cr * 3 + cc * 5 + (h1 >= 0.5 ? 1 : 0)) & 1) ? 1 : -1;
+          cellLum[cid] = 1.0 + sign * (0.048 + h3 * 0.068);
+          const temp = (h2 - 0.5) * 18.0; // warm pale-ivory vs cool porcelain blue-grey
+          cellTR[cid] = temp * 0.85;
+          cellTG[cid] = temp * 0.20;
+          cellTB[cid] = -temp * 0.88;
+        }
+      }
+
       for (let y = 0; y < h; y++) {
         const v = y * invH;
         const row = y * w;
+        const cr = Math.floor(v * cRows) % cRows;
+        const rowOff = (cr & 1) * 0.5;
         for (let x = 0; x < w; x++) {
           const u = x * invW;
           const p = (row + x) << 2;
@@ -1191,32 +1723,80 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
           let b = data[p + 2];
           const lum = r * 0.299 + g * 0.587 + b * 0.114;
 
-          // Tame oversaturated warm ochre spikes slightly toward noble Gothic limestone greys
-          // (#D7D2CE / #C5C7D0 / #B3BAC8 / #BDB7B3) while preserving individual stone color diversity
+          // Exact mortar mask from paired roughness map (fallback: luminance crevice heuristic)
+          const mortarT = roughData
+            ? smoothstep(0.50, 0.74, roughData[p] / 255)
+            : (1.0 - smoothstep(82, 128, lum));
+
+          // Neutralize muddy ochre cast toward luminous snow-porcelain fantasy limestone greys
           const warmExcess = Math.max(0, (r - b) / 255);
-          const desat = clamp(0.24 + warmExcess * 0.42, 0.22, 0.48);
+          const desat = clamp(0.36 + warmExcess * 0.44, 0.34, 0.62);
           r = lerp(r, lum, desat);
           g = lerp(g, lum, desat);
-          b = lerp(b, lum + 5.0, desat);
+          b = lerp(b, lum + 7.5, desat);
 
-          // Anti-tiling macro stone tone drift (+/- 5%) + deepen recessed mortar grout AO
-          const mTone = 0.95 + macroVar(u, v) * 0.10;
-          const groutAO = lum < 118 ? lerp(0.84, 1.0, smoothstep(54, 118, lum)) : 1.0;
-          const mul = mTone * groutAO;
+          // Per-stone +/-9% ~ +/-12% micro-tone & warm/cool/ivory shift + fine mineral grain
+          const cc = Math.floor(fract(u + rowOff / cCols) * cCols) % cCols;
+          const cid = cr * cCols + cc;
+          const mTone = 0.96 + macroVar(u, v) * 0.08;
+          const speck = (microGrain(u, v) - 0.5) * 14.0 + (hash2i(x, y, 19709) - 0.5) * 6.0;
 
-          data[p] = clamp(r * mul, 0, 255) | 0;
-          data[p + 1] = clamp(g * mul, 0, 255) | 0;
-          data[p + 2] = clamp(b * mul + 2.5 * groutAO, 0, 255) | 0;
+          // Bright snow-porcelain stone face (~185..225 lum, crisp & never dirty/black)
+          const stoneMul = cellLum[cid] * mTone;
+          const sr = clamp((r * 1.12 + 30.0) * stoneMul + cellTR[cid] + speck, 152, 240);
+          const sg = clamp((g * 1.13 + 32.0) * stoneMul + cellTG[cid] + speck, 155, 241);
+          const sb = clamp((b * 1.16 + 36.0) * stoneMul + cellTB[cid] + speck * 1.04, 160, 244);
+
+          // Deep cool-slate recessed mortar crevice AO (~32%-36% darker than stone face)
+          const edgeShadow = 1.0 - smoothstep(0.18, 0.52, mortarT) * 0.12;
+          const mr = clamp(r * 0.78 + 46.0 + speck * 0.65, 102, 148);
+          const mg = clamp(g * 0.80 + 49.0 + speck * 0.65, 106, 152);
+          const mb = clamp(b * 0.85 + 56.0 + speck * 0.68, 114, 162);
+
+          data[p] = clamp(lerp(sr * edgeShadow, mr, mortarT), 0, 255) | 0;
+          data[p + 1] = clamp(lerp(sg * edgeShadow, mg, mortarT), 0, 255) | 0;
+          data[p + 2] = clamp(lerp(sb * edgeShadow, mb, mortarT), 0, 255) | 0;
+        }
+      }
+    });
+  }
+
+  function calibrateCobbleNormalImage(img) {
+    return processImagePixels(img, 'cal_wet_cobble_normal_v2', 512, (data, w, h) => {
+      const invW = 1 / w;
+      const invH = 1 / h;
+      const microN = createPeriodicNoiseGrid(128, 128, 19813).sample;
+      const eps = 1 / 512;
+      for (let y = 0; y < h; y++) {
+        const v = y * invH;
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          const u = x * invW;
+          const p = (row + x) << 2;
+          const mC = microN(u, v);
+          const dmx = (microN(fract(u + eps), v) - mC) * 0.36;
+          const dmy = (microN(u, fract(v + eps)) - mC) * 0.36;
+          let nx = (data[p] / 127.5 - 1.0) * 1.50 - dmx;
+          let ny = (data[p + 1] / 127.5 - 1.0) * 1.50 + dmy;
+          let nz = Math.max(0.18, data[p + 2] / 127.5 - 1.0);
+          const invLen = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+          nx *= invLen;
+          ny *= invLen;
+          nz *= invLen;
+          data[p] = clamp((nx * 127.5 + 127.5 + 0.5) | 0, 0, 255);
+          data[p + 1] = clamp((ny * 127.5 + 127.5 + 0.5) | 0, 0, 255);
+          data[p + 2] = clamp((nz * 127.5 + 127.5 + 0.5) | 0, 0, 255);
         }
       }
     });
   }
 
   function calibrateCobbleRoughnessImage(img) {
-    return processImagePixels(img, 'cal_wet_cobble_rough', 512, (data, w, h) => {
+    return processImagePixels(img, 'cal_wet_cobble_rough_v2', 512, (data, w, h) => {
       const invW = 1 / w;
       const invH = 1 / h;
       const gritFBM = createPeriodicFBM(24, 24, 3, 0.55, 19417);
+      const fineSpeck = createPeriodicNoiseGrid(128, 128, 19439).sample;
       for (let y = 0; y < h; y++) {
         const v = y * invH;
         const row = y * w;
@@ -1224,22 +1804,22 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
           const u = x * invW;
           const p = (row + x) << 2;
           const vin = data[p] / 255;
-          const grit = (gritFBM(u, v) - 0.5) * 0.065 + (hash2i(x, y, 19457) - 0.5) * 0.028;
+          const grit =
+            (gritFBM(u, v) - 0.5) * 0.068 +
+            (fineSpeck(u, v) - 0.5) * 0.056 +
+            (hash2i(x, y, 19457) - 0.5) * 0.036;
 
-          // Remap wet glossy WebP cobble roughness (~0.24..0.88) to tactile granular stone:
-          // worn stone crown: 0.64..0.76 | rough pitted mineral: 0.78..0.92 | deep grout: 0.94..0.98
+          // Remap wet glossy WebP cobble roughness to dry matte granular limestone (zero plastic sheen!):
+          //   dry cobble face: 0.78..0.92 | recessed mortar grooves: 0.95 (0.938..0.968)
           let rout;
-          if (vin < 0.44) {
-            const t = clamp01((vin - 0.16) / 0.28);
-            rout = lerp(0.64, 0.77, t) + grit;
-          } else if (vin < 0.72) {
-            const t = (vin - 0.44) / 0.28;
-            rout = lerp(0.77, 0.92, t) + grit * 0.8;
+          if (vin < 0.62) {
+            const t = clamp01((vin - 0.24) / 0.38);
+            rout = clamp(lerp(0.805, 0.905, t) + grit, 0.78, 0.92);
           } else {
-            const t = clamp01((vin - 0.72) / 0.28);
-            rout = lerp(0.935, 0.98, t) + grit * 0.35;
+            const t = clamp01((vin - 0.62) / 0.32);
+            rout = clamp(lerp(0.938, 0.965, t) + grit * 0.25, 0.938, 0.968);
           }
-          const rb = (clamp(rout, 0.62, 0.98) * 255 + 0.5) | 0;
+          const rb = (clamp(rout, 0.78, 0.968) * 255 + 0.5) | 0;
           data[p] = rb;
           data[p + 1] = rb;
           data[p + 2] = rb;
@@ -1249,44 +1829,123 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
   }
 
   function calibrateAshlarDiffuseImage(img) {
-    return processImagePixels(img, 'cal_ashlar_map', 1024, (data, w, h) => {
+    return processImagePixels(img, 'cal_ashlar_map_v2', 1024, (data, w, h) => {
       const invW = 1 / w;
       const invH = 1 / h;
+      const evalGrid = createAshlarWebpGridEvaluator();
       const weatherFBM = createPeriodicFBM(6, 6, 3, 0.54, 52901);
+      const grainFBM = createPeriodicFBM(24, 24, 2, 0.54, 52937);
+      const fineSpeck = createPeriodicNoiseGrid(128, 128, 52951).sample;
       for (let y = 0; y < h; y++) {
         const v = y * invH;
         const row = y * w;
         for (let x = 0; x < w; x++) {
           const u = x * invW;
           const p = (row + x) << 2;
-          const mod = 0.945 + weatherFBM(u, v) * 0.11;
-          const lum = data[p] * 0.299 + data[p + 1] * 0.587 + data[p + 2] * 0.114;
-          const seamDeepen = lum < 178 ? lerp(0.88, 1.0, smoothstep(112, 178, lum)) : 1.0;
-          const mul = mod * seamDeepen;
-          data[p] = clamp(data[p] * mul, 0, 255) | 0;
-          data[p + 1] = clamp(data[p + 1] * mul, 0, 255) | 0;
-          data[p + 2] = clamp(data[p + 2] * mul, 0, 255) | 0;
+          const g = evalGrid(u, v);
+
+          // Gently cool overly warm pale-cream WebP toward bright snow-porcelain limestone
+          const r0 = data[p];
+          const g0 = data[p + 1];
+          const b0 = data[p + 2];
+          const lum0 = r0 * 0.299 + g0 * 0.587 + b0 * 0.114;
+          let r = lerp(r0, lum0 - 2.0, 0.34);
+          let gr = lerp(g0, lum0 + 1.0, 0.34);
+          let b = lerp(b0, lum0 + 7.5, 0.34);
+
+          const mod = 0.96 + weatherFBM(u, v) * 0.08;
+          const grit =
+            (grainFBM(u, v) - 0.5) * 14.0 +
+            (fineSpeck(u, v) - 0.5) * 12.0 +
+            (hash2i(x, y, 52981) - 0.5) * 5.0;
+
+          // Per-block +/-9% ~ +/-12.5% warm-ivory / cool-blue-grey / porcelain diversity + edge wear
+          const mul = g.lumMul * mod;
+          const edgeCatch = g.topLeftRim * 11.0 - g.botRightRim * 10.5 - g.cornerWear * 15.0;
+          const aoShade = 0.84 + g.creviceAO * 0.16;
+          let sr = (r * mul + g.tintR + grit + edgeCatch) * aoShade;
+          let sg = (gr * mul + g.tintG + grit + edgeCatch) * aoShade;
+          let sb = (b * mul + g.tintB + grit + edgeCatch * 1.04) * aoShade;
+
+          // Crisp recessed mortar seam AO (32%-36% darker than bright porcelain stone face)
+          const mortarR = 136 + grit * 0.65;
+          const mortarG = 141 + grit * 0.65;
+          const mortarB = 152 + grit * 0.68;
+
+          // Also catch any native image micro-seam darkness
+          const nativeSeam = lum0 < 204 ? lerp(0.84, 1.0, smoothstep(168, 204, lum0)) : 1.0;
+
+          data[p] = clamp(lerp(mortarR, sr * nativeSeam, g.slabMask), 0, 245) | 0;
+          data[p + 1] = clamp(lerp(mortarG, sg * nativeSeam, g.slabMask), 0, 246) | 0;
+          data[p + 2] = clamp(lerp(mortarB, sb * nativeSeam, g.slabMask), 0, 249) | 0;
+        }
+      }
+    });
+  }
+
+  function calibrateAshlarNormalImage(img) {
+    return processImagePixels(img, 'cal_ashlar_normal_v2', 512, (data, w, h) => {
+      const invW = 1 / w;
+      const invH = 1 / h;
+      const evalGrid = createAshlarWebpGridEvaluator();
+      const microN = createPeriodicNoiseGrid(128, 128, 53017).sample;
+      const eps = 1 / 512;
+      for (let y = 0; y < h; y++) {
+        const v = y * invH;
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          const u = x * invW;
+          const p = (row + x) << 2;
+          const g = evalGrid(u, v);
+          const mC = microN(u, v);
+          const dmx = (microN(fract(u + eps), v) - mC) * 0.34;
+          const dmy = (microN(u, fract(v + eps)) - mC) * 0.34;
+          let nx = (data[p] / 127.5 - 1.0) * 1.45 + g.bevelNx + g.tiltX * 0.35 - dmx;
+          let ny = (data[p + 1] / 127.5 - 1.0) * 1.45 + g.bevelNy + g.tiltY * 0.35 + dmy;
+          let nz = Math.max(0.18, data[p + 2] / 127.5 - 1.0);
+          const invLen = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+          nx *= invLen;
+          ny *= invLen;
+          nz *= invLen;
+          data[p] = clamp((nx * 127.5 + 127.5 + 0.5) | 0, 0, 255);
+          data[p + 1] = clamp((ny * 127.5 + 127.5 + 0.5) | 0, 0, 255);
+          data[p + 2] = clamp((nz * 127.5 + 127.5 + 0.5) | 0, 0, 255);
         }
       }
     });
   }
 
   function calibrateAshlarRoughnessImage(img) {
-    return processImagePixels(img, 'cal_ashlar_rough', 512, (data, w, h) => {
+    return processImagePixels(img, 'cal_ashlar_rough_v2', 512, (data, w, h) => {
       const invW = 1 / w;
       const invH = 1 / h;
-      const grainFBM = createPeriodicFBM(16, 16, 3, 0.54, 52963);
+      const evalGrid = createAshlarWebpGridEvaluator();
+      const grainFBM = createPeriodicFBM(24, 24, 3, 0.55, 52963);
+      const fineSpeck = createPeriodicNoiseGrid(128, 128, 52979).sample;
       for (let y = 0; y < h; y++) {
         const v = y * invH;
         const row = y * w;
         for (let x = 0; x < w; x++) {
           const u = x * invW;
           const p = (row + x) << 2;
+          const g = evalGrid(u, v);
           const vin = data[p] / 255;
-          const grain = (grainFBM(u, v) - 0.5) * 0.11 + (hash2i(x, y, 52999) - 0.5) * 0.032;
-          // Stretch flat ~0.59 WebP ashlar roughness into tactile granular 0.64..0.96 range
-          const stretched = 0.74 + (vin - 0.59) * 2.35 + grain;
-          const rb = (clamp(stretched, 0.64, 0.96) * 255 + 0.5) | 0;
+          const grain =
+            (grainFBM(u, v) - 0.5) * 0.068 +
+            (fineSpeck(u, v) - 0.5) * 0.056 +
+            (hash2i(x, y, 52999) - 0.5) * 0.036;
+          // High-frequency dry matte limestone roughness (0.78..0.92 on stone face, 0.95 in recessed seams)
+          let stoneRough =
+            0.848 +
+            (vin - 0.62) * 0.72 +
+            g.roughShift +
+            grain +
+            g.cornerWear * 0.055 +
+            (1.0 - g.creviceAO) * 0.048;
+          stoneRough = clamp(stoneRough, 0.78, 0.92);
+          const seamRough = clamp(0.95 + (fineSpeck(u, v) - 0.5) * 0.024, 0.938, 0.968);
+          const rout = lerp(seamRough, stoneRough, g.slabMask);
+          const rb = (clamp(rout, 0.78, 0.968) * 255 + 0.5) | 0;
           data[p] = rb;
           data[p + 1] = rb;
           data[p + 2] = rb;
@@ -1296,10 +1955,14 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
   }
 
   function calibrateBirchDiffuseImage(img) {
-    return processImagePixels(img, 'cal_birch_bark_map', 1024, (data, w, h) => {
+    return processImagePixels(img, 'cal_birch_bark_map_v2', 1024, (data, w, h) => {
       const invW = 1 / w;
       const invH = 1 / h;
       const evalScar = createBirchScarEvaluator();
+      const evalLenticels = createBirchLenticelEvaluator();
+      const peelFBM = createPeriodicFBM(3, 18, 3, 0.52, 67217);
+      const microN = createPeriodicNoiseGrid(64, 64, 67489).sample;
+
       for (let y = 0; y < h; y++) {
         const v = y * invH;
         const row = y * w;
@@ -1310,57 +1973,76 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
           let g = data[p + 1];
           let b = data[p + 2];
           const lum = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
+          const peel = peelFBM(u, v);
+          const micro = microN(u, v);
+          const peelEdge = smoothstep(0.58, 0.66, peel) * (1.0 - smoothstep(0.66, 0.74, peel));
+          const peelShadow = smoothstep(0.49, 0.58, peel) * (1.0 - smoothstep(0.58, 0.65, peel));
 
-          if (lum > 0.52) {
-            // Cool silver-grey-white periderm calibration: #D6D9DE (214,217,222) ~ #E9ECEF (233,236,239)
-            // Tames warm yellowish cream & prevents blown-out pure white under sunlight
-            const hiT = clamp01((lum - 0.52) / 0.48);
-            const targetLum = lerp(176, 234, Math.pow(hiT, 0.85));
-            const neutralR = targetLum - 2.0;
-            const neutralG = targetLum + 0.5;
-            const neutralB = targetLum + 4.5;
-            const coolMix = 0.58;
-            r = lerp(r * 0.94, neutralR, coolMix);
-            g = lerp(g * 0.95, neutralG, coolMix);
-            b = lerp(b * 0.99, neutralB, coolMix);
+          if (lum > 0.62) {
+            // Bright cool silver-white periderm calibration: #E6EAEF (230,234,239) ~ #F1F4F7 (241,244,247)
+            const hiT = clamp01((lum - 0.62) / 0.36);
+            const targetR = lerp(228, 241, hiT);
+            const targetG = lerp(232, 244, hiT);
+            const targetB = lerp(237, 247, hiT);
+            const coolMix = 0.78;
+            r = lerp(r, targetR, coolMix) + peelEdge * 5 - peelShadow * 30;
+            g = lerp(g, targetG, coolMix) + peelEdge * 5 - peelShadow * 28;
+            b = lerp(b, targetB, coolMix) + peelEdge * 4 - peelShadow * 25;
           } else {
-            // Crisp dark charcoal-umber horizontal lenticels (#2A2628)
-            const darkT = 1.0 - smoothstep(0.18, 0.52, lum);
-            r = lerp(r * 0.88, 42, darkT * 0.65);
-            g = lerp(g * 0.86, 38, darkT * 0.65);
-            b = lerp(b * 0.86, 40, darkT * 0.65);
+            // Sharpen native WebP horizontal lenticels toward deep charcoal-black (#20252C)
+            const darkT = 1.0 - smoothstep(0.24, 0.62, lum);
+            r = lerp(r * 0.86, 32, darkT * 0.88);
+            g = lerp(g * 0.88, 37, darkT * 0.88);
+            b = lerp(b * 0.92, 44, darkT * 0.88);
           }
 
-          // Overlay pixel-aligned sculpted dark birch knot scars & basal coarse bark fissures (#1D1A1C)
+          // Composite pixel-aligned multi-scale horizontal charcoal-black lenticels (#20252C)
+          // for instant silver-birch recognition at 1080p mid-ground distance
+          const lt = evalLenticels(u, v);
+          if (lt.collar > 0.01) {
+            r = lerp(r, 134, lt.collar * 0.52);
+            g = lerp(g, 140, lt.collar * 0.52);
+            b = lerp(b, 148, lt.collar * 0.50);
+          }
+          if (lt.core > 0.01) {
+            const cg = (micro - 0.5) * 10;
+            r = lerp(r, 32 + cg, lt.core * 0.95);
+            g = lerp(g, 37 + cg, lt.core * 0.95);
+            b = lerp(b, 44 + cg, lt.core * 0.95);
+          }
+
+          // Overlay pixel-aligned sculpted dark birch knot scars & basal coarse bark fissures
           const scar = evalScar(u, v);
           if (scar.knotHalo > 0.01) {
-            r = lerp(r, 148, scar.knotHalo * 0.42);
-            g = lerp(g, 142, scar.knotHalo * 0.42);
-            b = lerp(b, 144, scar.knotHalo * 0.40);
+            r = lerp(r, 168, scar.knotHalo * 0.44);
+            g = lerp(g, 173, scar.knotHalo * 0.44);
+            b = lerp(b, 180, scar.knotHalo * 0.42);
           }
           if (scar.darkPatch > 0.01) {
-            const crR = lerp(29, 64, scar.crackN * 0.65);
-            const crG = lerp(26, 56, scar.crackN * 0.65);
-            const crB = lerp(28, 54, scar.crackN * 0.65);
-            r = lerp(r, crR, scar.darkPatch * 0.92);
-            g = lerp(g, crG, scar.darkPatch * 0.92);
-            b = lerp(b, crB, scar.darkPatch * 0.92);
+            const crR = lerp(30, 62, scar.crackN * 0.62);
+            const crG = lerp(35, 68, scar.crackN * 0.62);
+            const crB = lerp(42, 76, scar.crackN * 0.62);
+            r = lerp(r, crR, scar.darkPatch * 0.94);
+            g = lerp(g, crG, scar.darkPatch * 0.94);
+            b = lerp(b, crB, scar.darkPatch * 0.94);
           }
 
-          data[p] = clamp(r, 18, 238) | 0;
-          data[p + 1] = clamp(g, 16, 240) | 0;
-          data[p + 2] = clamp(b, 18, 243) | 0;
+          data[p] = clamp(r, 24, 245) | 0;
+          data[p + 1] = clamp(g, 28, 247) | 0;
+          data[p + 2] = clamp(b, 34, 249) | 0;
         }
       }
     });
   }
 
   function calibrateBirchRoughnessImage(img) {
-    return processImagePixels(img, 'cal_birch_bark_rough', 512, (data, w, h) => {
+    return processImagePixels(img, 'cal_birch_bark_rough_v2', 512, (data, w, h) => {
       const invW = 1 / w;
       const invH = 1 / h;
       const evalScar = createBirchScarEvaluator();
-      const peelFBM = createPeriodicFBM(4, 24, 2, 0.52, 68113);
+      const evalLenticels = createBirchLenticelEvaluator();
+      const peelFBM = createPeriodicFBM(3, 18, 3, 0.52, 67217);
+      const microN = createPeriodicNoiseGrid(64, 64, 67489).sample;
       for (let y = 0; y < h; y++) {
         const v = y * invH;
         const row = y * w;
@@ -1369,16 +2051,26 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
           const p = (row + x) << 2;
           const vin = data[p] / 255;
           const scar = evalScar(u, v);
-          const peelVar = (peelFBM(u, v) - 0.5) * 0.07;
+          const lt = evalLenticels(u, v);
+          const peel = peelFBM(u, v);
+          const micro = microN(u, v);
+          const peelMask =
+            smoothstep(0.49, 0.66, peel) * (1.0 - smoothstep(0.66, 0.74, peel));
 
-          // Smooth silver birch periderm: micro-satin ~0.68 (0.65..0.72)
-          // Horizontal lenticels & coarse dark fissures: dead-matte ~0.92 (0.90..0.96)
-          const lentT = smoothstep(0.76, 0.90, vin);
-          let rout = lerp(0.68 + peelVar, 0.93, lentT);
-          if (scar.darkPatch > 0.01 || scar.knotHalo > 0.01) {
-            rout = lerp(rout, 0.935, clamp01(scar.darkPatch * 0.95 + scar.knotHalo * 0.45));
+          // High-matte physical silver birch roughness strictly in 0.82 ~ 0.92:
+          //   silver-white papery periderm: 0.82..0.86
+          //   peeling shadows & curls: 0.86..0.89
+          //   charcoal horizontal lenticels & fissured knots: 0.90..0.92
+          const nativeLentT = smoothstep(0.76, 0.90, vin);
+          let rout = lerp(0.834 + (micro - 0.5) * 0.032, 0.912, nativeLentT);
+          rout = lerp(rout, 0.878, peelMask * 0.75);
+          if (lt.core > 0.01 || lt.collar > 0.01) {
+            rout = lerp(rout, 0.914, clamp01(lt.core * 0.96 + lt.collar * 0.52));
           }
-          const rb = (clamp(rout, 0.64, 0.96) * 255 + 0.5) | 0;
+          if (scar.darkPatch > 0.01 || scar.knotHalo > 0.01) {
+            rout = lerp(rout, 0.918, clamp01(scar.darkPatch * 0.96 + scar.knotHalo * 0.45));
+          }
+          const rb = (clamp(rout, 0.82, 0.92) * 255 + 0.5) | 0;
           data[p] = rb;
           data[p + 1] = rb;
           data[p + 2] = rb;
@@ -1388,32 +2080,45 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
   }
 
   function calibrateBirchNormalImage(img) {
-    return processImagePixels(img, 'cal_birch_bark_normal', 512, (data, w, h) => {
+    return processImagePixels(img, 'cal_birch_bark_normal_v2', 512, (data, w, h) => {
       const invW = 1 / w;
       const invH = 1 / h;
       const evalScar = createBirchScarEvaluator();
+      const evalLenticels = createBirchLenticelEvaluator();
+      const peelFBM = createPeriodicFBM(3, 18, 3, 0.52, 67217);
       const eps = 1 / 512;
+
+      const sampleOverlayHeight = (uu, vv) => {
+        const lt = evalLenticels(uu, vv);
+        const sc = evalScar(uu, vv);
+        const pl = peelFBM(uu, vv);
+        const peelEdge = smoothstep(0.58, 0.66, pl) * (1.0 - smoothstep(0.66, 0.74, pl));
+        const peelShadow = smoothstep(0.49, 0.58, pl) * (1.0 - smoothstep(0.58, 0.65, pl));
+        return (
+          peelEdge * 0.085 -
+          peelShadow * 0.105 +
+          lt.lip * 0.065 -
+          lt.core * 0.46 -
+          sc.darkPatch * (0.48 - sc.crackN * 0.24)
+        );
+      };
+
       for (let y = 0; y < h; y++) {
         const v = y * invH;
         const row = y * w;
         for (let x = 0; x < w; x++) {
           const u = x * invW;
           const p = (row + x) << 2;
-          let nx = (data[p] / 127.5 - 1.0) * 1.28;
-          let ny = (data[p + 1] / 127.5 - 1.0) * 1.32;
+          let nx = (data[p] / 127.5 - 1.0) * 1.38;
+          let ny = (data[p + 1] / 127.5 - 1.0) * 1.48;
           let nz = Math.max(0.18, data[p + 2] / 127.5 - 1.0);
 
-          // Add crisp relief normals along sculpted birch knot scars & basal fissures
-          const sC = evalScar(u, v);
-          if (sC.darkPatch > 0.01 || sC.knotHalo > 0.01) {
-            const hC = -sC.darkPatch * 0.55 + sC.roughCrack * 0.25;
-            const sR = evalScar(fract(u + eps), v);
-            const hR = -sR.darkPatch * 0.55 + sR.roughCrack * 0.25;
-            const sD = evalScar(u, fract(v + eps));
-            const hD = -sD.darkPatch * 0.55 + sD.roughCrack * 0.25;
-            nx -= (hR - hC) * 4.2;
-            ny += (hD - hC) * 4.2;
-          }
+          // Inject crisp relief normals for multi-scale horizontal lenticels, peel lips & knot scars
+          const hC = sampleOverlayHeight(u, v);
+          const hR = sampleOverlayHeight(fract(u + eps), v);
+          const hD = sampleOverlayHeight(u, fract(v + eps));
+          nx -= (hR - hC) * 4.6;
+          ny += (hD - hC) * 4.8;
 
           const invLen = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
           nx *= invLen;
@@ -1425,6 +2130,32 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
         }
       }
     });
+  }
+
+  /**
+   * Seamlessly mask out the embedded top Latin title strip on `mural_septem_montes.webp`
+   * by sampling the pure starry night-sky palette directly below the lettering, blending
+   * cool stardust texture & cosmic nebula clouds with organic feathered edges, and painting
+   * soft radial starlight — preserving all flanking astrolabes, central starburst & 7 peaks.
+   * Cached in `processedImageCache`; executes once in < 10ms.
+   */
+  function maskSeptemMontesMural(img) {
+    const cacheKey = 'art_mural_septem_montes_clean_v1';
+    if (processedImageCache[cacheKey]) return processedImageCache[cacheKey];
+    if (!img || !has2DCanvasSupport()) return img;
+
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    if (w < 64 || h < 64) return img;
+
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return img;
+
+    ctx.drawImage(img, 0, 0, w, h);
+    paintSeptemMontesCleanStrip(ctx, w, h);
+    processedImageCache[cacheKey] = c;
+    return c;
   }
 
   function getPendingLoadCount() {
@@ -1526,14 +2257,14 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
       [0.13, 0.31, 0.48, 0.66, 0.83, 0.97],
     ];
 
-    // Four Gothic stone reference anchors for anti-tiling per-brick variation:
-    //   #D7D2CE warm cream-grey · #C5C7D0 standard light grey
-    //   #B3BAC8 cool pale slate-grey · #BDB7B3 light weathered taupe-grey
+    // Four bright snow-porcelain fantasy limestone anchors (zero muddy dark cast):
+    //   #E6E2DA pale ivory · #D8D3CE warm porcelain-grey
+    //   #C1CAD8 cool silver-blue slate · #CED4E0 light porcelain-grey
     const stoneAnchors = [
-      [215, 210, 206],
-      [197, 199, 208],
-      [179, 186, 200],
-      [189, 183, 179],
+      [230, 226, 218],
+      [216, 211, 206],
+      [193, 202, 216],
+      [206, 212, 224],
     ];
 
     const totalBlocks = rows * cols;
@@ -1545,6 +2276,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
     const blockTiltY = new Float32Array(totalBlocks);
     const blockWear = new Float32Array(totalBlocks);
     const blockCornerR = new Float32Array(totalBlocks);
+    const blockChipBias = new Float32Array(totalBlocks);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -1555,32 +2287,37 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
         const h4 = hash2i(c * 29 + 17, r * 31 + 19, 105019);
         const h5 = hash2i(c * 37 + 23, r * 41 + 29, 105137);
         const h6 = hash2i(c * 43 + 31, r * 47 + 37, 105229);
+        const h7 = hash2i(c * 53 + 41, r * 59 + 43, 105319);
 
         const idxA = (r * 3 + c * 5 + Math.floor(h1 * 4)) & 3;
         const idxB = (idxA + 1 + Math.floor(h2 * 3)) & 3;
-        const mixT = h2 * 0.56;
+        const mixT = h2 * 0.48;
         const baseR = lerp(stoneAnchors[idxA][0], stoneAnchors[idxB][0], mixT);
         const baseG = lerp(stoneAnchors[idxA][1], stoneAnchors[idxB][1], mixT);
         const baseB = lerp(stoneAnchors[idxA][2], stoneAnchors[idxB][2], mixT);
 
-        // +/- 11% deterministic per-brick luminance + subtle warm/cool color-temperature jitter
-        const lumMul = 0.89 + h1 * 0.22;
-        const tempShift = (h4 - 0.5) * 12.0;
-        blockR[i] = clamp(baseR * lumMul + tempShift * 0.85, 140, 232);
-        blockG[i] = clamp(baseG * lumMul + tempShift * 0.22, 142, 232);
-        blockB[i] = clamp(baseB * lumMul - tempShift * 0.80, 144, 236);
+        // Pronounced +/-9% ~ +/-13% deterministic per-brick luminance + warm/cool/ivory shift
+        const lumSign = ((r * 5 + c * 3 + (h1 >= 0.5 ? 1 : 0)) & 1) ? 1 : -1;
+        const lumMul = 1.0 + lumSign * (0.055 + h7 * 0.072);
+        const tempShift = (h4 - 0.5) * 19.0;
+        const ivoryLift = h2 > 0.72 ? (h2 - 0.72) * 26.0 : 0;
+        blockR[i] = clamp(baseR * lumMul + tempShift * 0.88 + ivoryLift * 0.85, 166, 242);
+        blockG[i] = clamp(baseG * lumMul + tempShift * 0.24 + ivoryLift * 0.72, 168, 242);
+        blockB[i] = clamp(baseB * lumMul - tempShift * 0.86 + ivoryLift * 0.30, 172, 244);
 
-        blockElev[i] = (h3 - 0.5) * 0.095;
-        blockTiltX[i] = (h5 - 0.5) * 0.16;
-        blockTiltY[i] = (h6 - 0.5) * 0.16;
+        blockElev[i] = (h3 - 0.5) * 0.11;
+        blockTiltX[i] = (h5 - 0.5) * 0.17;
+        blockTiltY[i] = (h6 - 0.5) * 0.17;
         blockWear[i] = hash2i(i, 53, 105341);
-        blockCornerR[i] = 0.0076 + hash2i(i, 67, 105467) * 0.0050;
+        blockCornerR[i] = 0.0080 + hash2i(i, 67, 105467) * 0.0054;
+        blockChipBias[i] = 0.65 + hash2i(i, 83, 105557) * 0.75;
       }
     }
 
     const warpX = createPeriodicNoiseGrid(14, 14, 10111).sample;
     const warpY = createPeriodicNoiseGrid(14, 14, 10223).sample;
     const chipNoise = createPeriodicNoiseGrid(64, 64, 10271).sample;
+    const cornerSpallN = createPeriodicNoiseGrid(32, 32, 10289).sample;
     const edgeWearN = createPeriodicNoiseGrid(32, 32, 10303).sample;
     const macroFBM = createPeriodicFBM(4, 4, 3, 0.55, 10313);
     const grainFBM = createPeriodicFBM(16, 16, 3, 0.54, 10331);
@@ -1590,17 +2327,17 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
     const mossFBM = createPeriodicFBM(8, 8, 3, 0.56, 10453);
     const pitWorley = createPeriodicWorley(28, 28, 10589, 0.84);
 
-    // Brick height = 1/10 = 0.10; grout width ~5.2% of brick height (~0.0052 UV -> half = 0.0026)
-    const mortarHalf = 0.0027;
-    const baseBevelW = 0.0102;
+    // Brick height = 1/10 = 0.10; crisp recessed grout channel ~6.0% of brick height
+    const mortarHalf = 0.0031;
+    const baseBevelW = 0.0108;
 
     for (let y = 0; y < sz; y++) {
       const v = y * invSz;
       const rowBase = y * sz;
       for (let x = 0; x < sz; x++) {
         const u = x * invSz;
-        const wx = (warpX(u, v) - 0.5) * 0.0062;
-        const wy = (warpY(u, v) - 0.5) * 0.0062;
+        const wx = (warpX(u, v) - 0.5) * 0.0066;
+        const wy = (warpY(u, v) - 0.5) * 0.0066;
         const uw = fract(u + wx);
         const vw = fract(v + wy);
 
@@ -1650,7 +2387,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
         const distX = distLeft < distRight ? distLeft : distRight;
         const bid = row * cols + col;
 
-        // Exact rounded-corner paver SDF so edges wear organically into deep mortar grooves
+        // Exact rounded-corner paver SDF + weathered corner spall chipping
         const cornerR = blockCornerR[bid];
         const cx = cornerR - distX;
         const cy = cornerR - distY;
@@ -1659,13 +2396,19 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
             ? cornerR - Math.sqrt(cx * cx + cy * cy)
             : (distX < distY ? distX : distY);
 
-        const chip = (chipNoise(u, v) - 0.5) * 0.0028 + (edgeWearN(u, v) - 0.5) * 0.0014;
+        const cornerProx =
+          (1.0 - smoothstep(0.0, cornerR * 2.4, distX)) *
+          (1.0 - smoothstep(0.0, cornerR * 2.4, distY));
+        const spall = cornerSpallN(u, v);
+        const cornerChip = cornerProx * smoothstep(0.46, 0.86, spall) * 0.0044 * blockChipBias[bid];
+
+        const chip = (chipNoise(u, v) - 0.5) * 0.0032 + (edgeWearN(u, v) - 0.5) * 0.0016 + cornerChip;
         const groutEdge = mortarHalf + chip;
-        const bevelW = baseBevelW + (edgeWearN(u, v) - 0.5) * 0.0032;
+        const bevelW = baseBevelW + (edgeWearN(u, v) - 0.5) * 0.0036 + cornerChip * 0.50;
 
         const cobbleMask = smoothstep(groutEdge, groutEdge + bevelW, edgeDist);
-        const bevelDome = Math.sqrt(clamp01(cobbleMask));
-        const creviceAO = smoothstep(groutEdge * 0.45, groutEdge + bevelW * 2.1, edgeDist);
+        const bevelDome = Math.pow(clamp01(cobbleMask), 0.58);
+        const creviceAO = smoothstep(groutEdge * 0.42, groutEdge + bevelW * 2.35, edgeDist);
 
         // Multi-scale stone weathering, mineral pores & Worley micro-pitting
         const macro = macroFBM(u, v);
@@ -1673,92 +2416,100 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
         const fineSpeck = fineSpeckN(u, v);
         const speck = hash2i(x, y, 10709);
         const mossN = mossFBM(u, v);
-        const pitZone = smoothstep(0.35, 0.72, pitZoneFBM(u, v) + (1.0 - blockWear[bid]) * 0.18);
+        const pitZone = smoothstep(0.34, 0.72, pitZoneFBM(u, v) + (1.0 - blockWear[bid]) * 0.18);
 
         const pitMacro =
           pitZone > 0.04 && cobbleMask > 0.05
-            ? (1.0 - smoothstep(0.06, 0.27, pitWorley.sampleF1(u, v))) * pitZone
+            ? (1.0 - smoothstep(0.06, 0.28, pitWorley.sampleF1(u, v))) * pitZone
             : 0;
         const mPitV = microPitN(u, v);
-        const pitFine = mPitV < 0.24 ? ((0.24 - mPitV) / 0.24) * (0.45 + pitZone * 0.55) : 0;
-        const pitDepth = clamp01(pitMacro * 0.75 + pitFine * 0.48);
+        const pitFine = mPitV < 0.25 ? ((0.25 - mPitV) / 0.25) * (0.45 + pitZone * 0.55) : 0;
+        const pitDepth = clamp01(pitMacro * 0.78 + pitFine * 0.50);
 
-        const darkFleck = fineSpeck < 0.20 ? (0.20 - fineSpeck) * 3.6 : 0;
-        const quartzSpark = speck > 0.91 ? (speck - 0.91) * 3.8 : 0;
+        const darkFleck = fineSpeck < 0.22 ? (0.22 - fineSpeck) * 3.6 : 0;
+        const quartzSpark = speck > 0.90 ? (speck - 0.90) * 3.6 : 0;
+        const cornerWearMask = cornerProx * smoothstep(0.42, 0.85, spall) * cobbleMask;
 
-        // Subtle sparse moss tucked strictly inside deepest shaded mortar corners
+        // Ultra-subtle moss tucked strictly inside deepest shaded mortar corners
         const crevice = 1.0 - cobbleMask;
-        const mossMask = smoothstep(0.58, 0.84, crevice * (0.58 + mossN * 0.72));
+        const mossMask = smoothstep(0.66, 0.88, crevice * (0.52 + mossN * 0.68));
 
         // Per-brick subtle planar tilt + slightly domed crown
         const tiltOffset = (lu - 0.5) * blockTiltX[bid] + (lv - 0.5) * blockTiltY[bid];
-        const innerDome = smoothstep(0.0, 0.036, Math.max(0, edgeDist - groutEdge)) * 0.075;
+        const innerDome = smoothstep(0.0, 0.036, Math.max(0, edgeDist - groutEdge)) * 0.082;
 
         // Heightfield: deep recessed mortar grooves vs tilted, micro-pitted stone crowns
-        const mortarH = 0.11 + grain * 0.08 + fineSpeck * 0.03 + mossMask * 0.05;
+        const mortarH = 0.09 + grain * 0.07 + fineSpeck * 0.03 + mossMask * 0.04;
         const stoneCrown =
-          0.68 +
+          0.72 +
           innerDome +
           blockElev[bid] +
           tiltOffset +
-          (macro - 0.5) * 0.068 +
-          (grain - 0.5) * 0.058 +
-          (fineSpeck - 0.5) * 0.028 -
-          pitDepth * 0.135 -
-          darkFleck * 0.035;
+          (macro - 0.5) * 0.072 +
+          (grain - 0.5) * 0.064 +
+          (fineSpeck - 0.5) * 0.038 +
+          (speck - 0.5) * 0.018 -
+          pitDepth * 0.155 -
+          darkFleck * 0.038 -
+          cornerWearMask * 0.082;
         const hVal = lerp(mortarH, stoneCrown, bevelDome);
         height[rowBase + x] = clamp01(hVal);
 
-        // Tactile Gothic stone albedo with per-brick variation, mineral speckles & pit cavities
-        const surfVar = (macro - 0.5) * 20 + (grain - 0.5) * 16 + (fineSpeck - 0.5) * 10;
-        let sr = blockR[bid] + surfVar - pitDepth * 25 - darkFleck * 40 + quartzSpark * 14;
-        let sg = blockG[bid] + surfVar * 0.98 - pitDepth * 24 - darkFleck * 37 + quartzSpark * 14;
-        let sb = blockB[bid] + surfVar * 0.96 - pitDepth * 22 - darkFleck * 32 + quartzSpark * 16;
+        // Luminous snow-porcelain Gothic cobble albedo with per-brick diversity & mineral micro-grain
+        const surfVar =
+          (macro - 0.5) * 18 +
+          (grain - 0.5) * 17 +
+          (fineSpeck - 0.5) * 12 +
+          (speck - 0.5) * 6;
+        let sr = blockR[bid] + surfVar - pitDepth * 22 - darkFleck * 36 + quartzSpark * 14 - cornerWearMask * 14;
+        let sg = blockG[bid] + surfVar * 0.98 - pitDepth * 21 - darkFleck * 34 + quartzSpark * 14 - cornerWearMask * 13;
+        let sb = blockB[bid] + surfVar * 0.96 - pitDepth * 19 - darkFleck * 30 + quartzSpark * 16 - cornerWearMask * 11;
 
-        // Subtle worn bevel catchlight + bottom-right shade + deep perimeter contact AO
-        const topLeftRim = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.15, Math.min(distTop, distLeft))) * cobbleMask;
-        const botRightRim = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.15, Math.min(distBot, distRight))) * cobbleMask;
-        const edgeLight = topLeftRim * 11.5 - botRightRim * 10.5;
-        const aoShade = 0.78 + creviceAO * 0.22;
+        // Crisp worn bevel catchlight + bottom-right shade + deep perimeter contact AO
+        const topLeftRim = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.2, Math.min(distTop, distLeft))) * cobbleMask;
+        const botRightRim = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.2, Math.min(distBot, distRight))) * cobbleMask;
+        const edgeLight = topLeftRim * 13.0 - botRightRim * 12.0;
+        const aoShade = 0.80 + creviceAO * 0.20;
         sr = (sr + edgeLight) * aoShade;
         sg = (sg + edgeLight) * aoShade;
         sb = (sb + edgeLight * 1.04) * aoShade;
 
-        // Deep dark recessed mortar-silt AO (40%-48% darker than brick face)
-        const mortarGrit = (grain - 0.5) * 20 + (fineSpeck - 0.5) * 12;
-        const mr = 94 + mortarGrit;
-        const mg = 97 + mortarGrit;
-        const mb = 105 + mortarGrit * 1.05;
+        // Deep cool-slate recessed mortar-silt AO (31%-38% darker than snow-porcelain brick face)
+        const mortarGrit = (grain - 0.5) * 18 + (fineSpeck - 0.5) * 12;
+        const mr = 130 + mortarGrit;
+        const mg = 135 + mortarGrit;
+        const mb = 146 + mortarGrit * 1.05;
 
         let r = lerp(mr, sr, cobbleMask);
         let g = lerp(mg, sg, cobbleMask);
         let b = lerp(mb, sb, cobbleMask);
 
         if (mossMask > 0.01) {
-          r = lerp(r, 56 + grain * 18, mossMask * 0.72);
-          g = lerp(g, 82 + grain * 24, mossMask * 0.72);
-          b = lerp(b, 48 + grain * 14, mossMask * 0.72);
+          r = lerp(r, 72 + grain * 18, mossMask * 0.45);
+          g = lerp(g, 98 + grain * 22, mossMask * 0.45);
+          b = lerp(b, 66 + grain * 14, mossMask * 0.45);
         }
 
-        // High-contrast granular roughnessMap (zero plastic sheen!):
-        //   deep mortar crevices & moss: 0.94..0.98
-        //   rough pitted mineral cavities & chipped stone bevels: 0.84..0.93
-        //   foot-worn stone centers: 0.62..0.76
-        const centerWear = smoothstep(0.010, 0.038, edgeDist) * (0.45 + blockWear[bid] * 0.55);
+        // High-frequency dry matte granular roughnessMap (zero plastic sheen!):
+        //   dry cobble stone face: 0.78..0.92
+        //   recessed mortar grooves: 0.95 (0.938..0.968)
+        const centerWear = smoothstep(0.010, 0.038, edgeDist) * (0.40 + blockWear[bid] * 0.60);
         let stoneRough =
-          0.76 -
-          centerWear * 0.12 +
-          (1.0 - macro) * 0.09 +
-          (grain - 0.5) * 0.14 +
-          (fineSpeck - 0.5) * 0.05 +
-          pitDepth * 0.20 +
-          darkFleck * 0.10 -
-          quartzSpark * 0.09 +
-          (1.0 - creviceAO) * 0.12;
-        stoneRough = clamp(stoneRough, 0.62, 0.93);
-        const groutRough = clamp(0.955 + (fineSpeck - 0.5) * 0.038 + (1.0 - grain) * 0.02, 0.94, 0.98);
+          0.848 -
+          centerWear * 0.056 +
+          (1.0 - macro) * 0.036 +
+          (grain - 0.5) * 0.072 +
+          (fineSpeck - 0.5) * 0.058 +
+          (speck - 0.5) * 0.036 +
+          pitDepth * 0.075 +
+          darkFleck * 0.038 +
+          cornerWearMask * 0.052 -
+          quartzSpark * 0.024 +
+          (1.0 - creviceAO) * 0.055;
+        stoneRough = clamp(stoneRough, 0.78, 0.92);
+        const groutRough = clamp(0.95 + (fineSpeck - 0.5) * 0.024 + (1.0 - grain) * 0.012, 0.938, 0.968);
         let rough = lerp(groutRough, stoneRough, cobbleMask);
-        rough = lerp(rough, 0.96, mossMask * 0.85);
+        rough = lerp(rough, 0.955, mossMask * 0.75);
         const roughByte = (clamp01(rough) * 255 + 0.5) | 0;
 
         const p = (rowBase + x) << 2;
@@ -1777,8 +2528,8 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
     mapCtx.putImageData(mapImg, 0, 0);
     roughCtx.putImageData(roughImg, 0, 0);
 
-    const normalCanvas = heightFieldToNormalCanvas(height, sz, sz, 3.8, true);
-    const bumpCanvas = heightFieldToBumpCanvas(height, sz, sz, 1.2);
+    const normalCanvas = heightFieldToNormalCanvas(height, sz, sz, 4.5, true);
+    const bumpCanvas = heightFieldToBumpCanvas(height, sz, sz, 1.3);
 
     const mapTex = toTex(mapC, { repeat: true, srgb: true });
     const roughnessTex = toTex(roughC, { repeat: true, srgb: false });
@@ -1790,18 +2541,19 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
       roughnessMap: roughnessTex,
       bumpMap: bumpTex,
       pbrKey: 'cobble',
-      normalScale: 0.98,
+      normalScale: 1.04,
     });
 
     upgradeTexFromWebP(mapTex, EXTERNAL_PBR_MANIFEST.wet_cobble.map, {
       repeat: true,
       srgb: true,
+      companionUrl: EXTERNAL_PBR_MANIFEST.wet_cobble.roughness,
       postProcess: calibrateCobbleDiffuseImage,
     });
     upgradeTexFromWebP(normalTex, EXTERNAL_PBR_MANIFEST.wet_cobble.normal, {
       repeat: true,
       srgb: false,
-      postProcess: (img) => enhanceNormalImage(img, 'cal_wet_cobble_normal', 1.26),
+      postProcess: calibrateCobbleNormalImage,
     });
     upgradeTexFromWebP(roughnessTex, EXTERNAL_PBR_MANIFEST.wet_cobble.roughness, {
       repeat: true,
@@ -1814,7 +2566,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
       roughness: roughnessTex,
       normal: normalTex,
       _heightCanvas: null,
-      _normalStrength: 3.8,
+      _normalStrength: 4.5,
     };
 
     return {
@@ -3615,31 +4367,43 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
   // 9. Gothic Ashlar Stone Wall & Terrace Flagstone (1024x1024, 10x5 Tactile PBR)
   // =========================================================================
   function getAshlarBlockTable() {
-    return cached('_ashlarBlockTable10x5', () => {
+    return cached('_ashlarBlockTable10x5_v2', () => {
       const rows = 10;
       const cols = 5;
       const count = rows * cols;
       const tone = new Float32Array(count);
       const warm = new Float32Array(count);
+      const ivory = new Float32Array(count);
       const elev = new Float32Array(count);
       const tiltX = new Float32Array(count);
       const tiltY = new Float32Array(count);
       const roughVar = new Float32Array(count);
+      const chipBias = new Float32Array(count);
       const hasCrack = new Uint8Array(count);
       const crackU = new Float32Array(count);
       const crackAngle = new Float32Array(count);
-      for (let i = 0; i < count; i++) {
-        tone[i] = (hash2i(i, 5, 52029) - 0.5) * 40;
-        warm[i] = (hash2i(i, 13, 52029) - 0.5) * 18;
-        elev[i] = (hash2i(i, 23, 52029) - 0.5) * 0.095;
-        tiltX[i] = (hash2i(i, 27, 52029) - 0.5) * 0.11;
-        tiltY[i] = (hash2i(i, 29, 52029) - 0.5) * 0.11;
-        roughVar[i] = (hash2i(i, 31, 52029) - 0.5) * 0.12;
-        hasCrack[i] = hash2i(i, 41, 52029) > 0.70 ? 1 : 0;
-        crackU[i] = 0.22 + hash2i(i, 53, 52029) * 0.56;
-        crackAngle[i] = (hash2i(i, 61, 52029) - 0.5) * 0.9;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const i = r * cols + c;
+          const h1 = hash2i(i, 5, 52029);
+          const h2 = hash2i(i, 13, 52029);
+          const h3 = hash2i(i, 17, 52029);
+          // Stratified +/-9% ~ +/-13% per-block brightness + warm-grey / cool-blue / pale-ivory shift
+          const sign = ((r * 3 + c * 5 + (h1 >= 0.5 ? 1 : 0)) & 1) ? 1 : -1;
+          tone[i] = sign * (13.0 + h3 * 14.5);
+          warm[i] = (h2 - 0.5) * 24.0;
+          ivory[i] = h3 > 0.70 ? (h3 - 0.70) * 28.0 : 0;
+          elev[i] = (hash2i(i, 23, 52029) - 0.5) * 0.105;
+          tiltX[i] = (hash2i(i, 27, 52029) - 0.5) * 0.13;
+          tiltY[i] = (hash2i(i, 29, 52029) - 0.5) * 0.13;
+          roughVar[i] = (hash2i(i, 31, 52029) - 0.5) * 0.085;
+          chipBias[i] = 0.65 + hash2i(i, 37, 52029) * 0.75;
+          hasCrack[i] = hash2i(i, 41, 52029) > 0.70 ? 1 : 0;
+          crackU[i] = 0.22 + hash2i(i, 53, 52029) * 0.56;
+          crackAngle[i] = (hash2i(i, 61, 52029) - 0.5) * 0.9;
+        }
       }
-      return { rows, cols, tone, warm, elev, tiltX, tiltY, roughVar, hasCrack, crackU, crackAngle };
+      return { rows, cols, tone, warm, ivory, elev, tiltX, tiltY, roughVar, chipBias, hasCrack, crackU, crackAngle };
     });
   }
 
@@ -3647,7 +4411,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
     const sz = 1024;
     const invSz = 1 / sz;
     const tbl = getAshlarBlockTable();
-    const { rows, cols, tone, warm, elev, tiltX, tiltY, roughVar, hasCrack, crackU, crackAngle } = tbl;
+    const { rows, cols, tone, warm, ivory, elev, tiltX, tiltY, roughVar, chipBias, hasCrack, crackU, crackAngle } = tbl;
 
     const needPbr = !pbrEntryCache.ashlar;
     const mapC = populatePbrOnly ? null : makeCanvas(sz, sz);
@@ -3662,46 +4426,48 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
     const height = needPbr ? new Float32Array(sz * sz) : null;
 
     let base;
-    if (tint === 'dark') base = [82, 89, 104];
-    else if (tint === 'warm') base = [202, 192, 180];
-    else if (tint === 'porcelain') base = [212, 220, 232];
-    else if (typeof tint === 'string' && tint.startsWith('#')) base = parseHexColor(tint, [212, 220, 232]);
-    else base = [212, 220, 232];
+    if (tint === 'dark') base = [92, 100, 116];
+    else if (tint === 'warm') base = [212, 204, 194];
+    else if (tint === 'porcelain') base = [216, 222, 232];
+    else if (typeof tint === 'string' && tint.startsWith('#')) base = parseHexColor(tint, [216, 222, 232]);
+    else base = [216, 222, 232];
 
-    // Tactile recessed mortar-silt AO (deeper on dark/warm masonry & flagstones, refined on porcelain walls)
+    // Deep recessed mortar-silt AO (30%-38% darker than block face, crisp cool-slate never muddy black)
     const isDarkStone = tint === 'dark';
     const isPorcelain = tint === 'porcelain';
     const mortarRGB = isDarkStone
       ? [
-          clamp(base[0] * 0.58 + 6, 36, 140),
-          clamp(base[1] * 0.58 + 6, 38, 142),
-          clamp(base[2] * 0.60 + 6, 42, 148),
+          clamp(base[0] * 0.62 + 4, 48, 136),
+          clamp(base[1] * 0.62 + 4, 52, 140),
+          clamp(base[2] * 0.64 + 6, 58, 148),
         ]
       : isPorcelain
         ? [
-            clamp(base[0] * 0.72 + 4, 128, 184),
-            clamp(base[1] * 0.72 + 4, 132, 188),
-            clamp(base[2] * 0.73 + 4, 138, 194),
+            clamp(base[0] * 0.64 + 2, 126, 166),
+            clamp(base[1] * 0.65 + 3, 132, 172),
+            clamp(base[2] * 0.67 + 4, 140, 180),
           ]
         : [
-            clamp(base[0] * 0.62 + 4, 102, 168),
-            clamp(base[1] * 0.61 + 4, 98, 164),
-            clamp(base[2] * 0.61 + 4, 96, 162),
+            clamp(base[0] * 0.64 + 2, 114, 164),
+            clamp(base[1] * 0.64 + 2, 112, 162),
+            clamp(base[2] * 0.65 + 4, 114, 166),
           ];
 
     const warpX = createPeriodicNoiseGrid(16, 16, 52103).sample;
     const warpY = createPeriodicNoiseGrid(16, 16, 52207).sample;
     const chipN = createPeriodicNoiseGrid(64, 64, 52259).sample;
+    const spallN = createPeriodicNoiseGrid(32, 32, 52289).sample;
     const macroFBM = createPeriodicFBM(8, 8, 3, 0.54, 52313);
     const grainFBM = createPeriodicFBM(32, 32, 2, 0.52, 52433);
+    const fineSpeckN = createPeriodicNoiseGrid(128, 128, 52489).sample;
     const chiselNoise = createPeriodicNoiseGrid(16, 128, 52541).sample;
     const crackFBM = createPeriodicFBM(16, 16, 2, 0.5, 52673);
     const pitGridA = createPeriodicNoiseGrid(64, 64, 52747).sample;
     const pitGridB = createPeriodicNoiseGrid(128, 128, 52769).sample;
 
-    // Grout channel ~4.6% of block height on masonry/flagstones, refined ~3.8% on porcelain walls
-    const mortarHalf = isPorcelain ? 0.0019 : 0.0023;
-    const bevelW = isPorcelain ? 0.0056 : 0.0068;
+    // Crisp recessed grout channel (~5.0% of block height on masonry/flagstones, ~4.4% on porcelain)
+    const mortarHalf = isPorcelain ? 0.0022 : 0.0026;
+    const bevelW = isPorcelain ? 0.0064 : 0.0076;
 
     for (let y = 0; y < sz; y++) {
       const v = y * invSz;
@@ -3710,8 +4476,8 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
         const u = x * invSz;
 
         // Subtle hand-dressed chisel wobble along mortar joints
-        const wx = (warpX(u, v) - 0.5) * 0.0028;
-        const wy = (warpY(u, v) - 0.5) * 0.0028;
+        const wx = (warpX(u, v) - 0.5) * 0.0032;
+        const wy = (warpY(u, v) - 0.5) * 0.0032;
         const uw = fract(u + wx);
         const vw = fract(v + wy);
 
@@ -3726,7 +4492,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
 
         const bid = row * cols + col;
 
-        // Normalized distance to block edges in UV space + subtle weathered corner rounding
+        // Normalized distance to block edges in UV space + weathered corner spall wear
         const distLeft = lu / cols;
         const distRight = (1.0 - lu) / cols;
         const distTop = lv / rows;
@@ -3734,7 +4500,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
         const distX = distLeft < distRight ? distLeft : distRight;
         const distY = distTop < distBot ? distTop : distBot;
 
-        const cornerR = 0.0052;
+        const cornerR = 0.0062;
         const cx = cornerR - distX;
         const cy = cornerR - distY;
         const edgeDist =
@@ -3742,31 +4508,39 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
             ? cornerR - Math.sqrt(cx * cx + cy * cy)
             : (distX < distY ? distX : distY);
 
-        const chip = (chipN(u, v) - 0.5) * 0.0018;
+        const cornerProx =
+          (1.0 - smoothstep(0.0, cornerR * 2.4, distX)) *
+          (1.0 - smoothstep(0.0, cornerR * 2.4, distY));
+        const spall = spallN(u, v);
+        const cornerChip = cornerProx * smoothstep(0.46, 0.86, spall) * 0.0036 * chipBias[bid];
+
+        const chip = (chipN(u, v) - 0.5) * 0.0022 + cornerChip;
         const groutEdge = mortarHalf + chip;
         const ex = smoothstep(groutEdge, groutEdge + bevelW, distX);
         const ey = smoothstep(groutEdge, groutEdge + bevelW, distY);
         const slabMask = smoothstep(groutEdge, groutEdge + bevelW, edgeDist);
-        const bevelCurve = Math.sqrt(clamp01(slabMask));
+        const bevelCurve = Math.pow(clamp01(slabMask), 0.58);
+        const cornerWearMask = cornerProx * smoothstep(0.42, 0.85, spall) * slabMask;
 
         // Tactile mortar-lip contact AO
-        const aoEdge = smoothstep(groutEdge * 0.6, groutEdge + 0.015, edgeDist);
-        const seamAO = (isPorcelain ? 0.88 : 0.82) + (isPorcelain ? 0.12 : 0.18) * aoEdge;
+        const aoEdge = smoothstep(groutEdge * 0.55, groutEdge + 0.017, edgeDist);
+        const seamAO = (isPorcelain ? 0.84 : 0.80) + (isPorcelain ? 0.16 : 0.20) * aoEdge;
 
-        // Subtle chamfer bevel catchlight (top & left soft light, bottom & right shade)
-        const topBev = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.2, distTop)) * ex;
-        const leftBev = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.2, distLeft)) * ey;
-        const botBev = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.2, distBot)) * ex;
-        const rightBev = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.2, distRight)) * ey;
-        const bevelHighlight = clamp01((topBev + leftBev) * 0.68) * slabMask;
-        const bevelShadow = clamp01((botBev + rightBev) * 0.68) * slabMask;
+        // Crisp chamfer bevel catchlight (top & left soft light, bottom & right shade)
+        const topBev = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.25, distTop)) * ex;
+        const leftBev = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.25, distLeft)) * ey;
+        const botBev = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.25, distBot)) * ex;
+        const rightBev = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.25, distRight)) * ey;
+        const bevelHighlight = clamp01((topBev + leftBev) * 0.72) * slabMask;
+        const bevelShadow = clamp01((botBev + rightBev) * 0.72) * slabMask;
 
-        // Stone weathering, Worley micro-pitting, mineral pores & hand-dressed chisel strokes
+        // Stone weathering, Worley-like micro-pitting, mineral pores & hand-dressed chisel strokes
         const macro = macroFBM(u, v);
         const grain = grainFBM(u, v);
-        const chisel = (chiselNoise(u, v) - 0.5) * 0.036;
+        const fineSpeck = fineSpeckN(u, v);
+        const chisel = (chiselNoise(u, v) - 0.5) * 0.038;
         const speck = hash2i(x, y, 52817);
-        const darkPit = grain < 0.20 ? (0.20 - grain) * 2.1 : 0;
+        const darkPit = grain < 0.21 ? (0.21 - grain) * 2.1 : 0;
         const pitA = pitGridA(u, v);
         const pitB = pitGridB(u, v);
         const rawPit = (pitA < 0.22 ? (0.22 - pitA) / 0.22 : 0) * 0.7 + (pitB < 0.18 ? (0.18 - pitB) / 0.18 : 0) * 0.45;
@@ -3784,33 +4558,38 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
 
         if (needPbr) {
           const faceH =
-            0.76 +
-            elev[bid] * 0.55 +
+            0.78 +
+            elev[bid] * 0.62 +
             tiltOffset +
-            (macro - 0.5) * 0.062 +
-            (grain - 0.5) * 0.044 +
+            (macro - 0.5) * 0.068 +
+            (grain - 0.5) * 0.052 +
+            (fineSpeck - 0.5) * 0.034 +
             chisel -
-            microPit * 0.11 -
-            darkPit * 0.042 -
-            crackMask * 0.09;
-          const mortarH = 0.28 + grain * 0.06;
+            microPit * 0.125 -
+            darkPit * 0.044 -
+            cornerWearMask * 0.075 -
+            crackMask * 0.095;
+          const mortarH = 0.18 + grain * 0.065 + fineSpeck * 0.025;
           height[rowBase + x] = clamp01(lerp(mortarH, faceH, bevelCurve));
 
-          // High-contrast granular stone roughness:
-          //   worn block center: 0.64..0.76 | pitted rough stone: 0.84..0.92 | mortar joints: 0.94..0.97
+          // High-frequency dry matte limestone roughness (zero plastic sheen!):
+          //   dry stone blocks: 0.78..0.92 | recessed mortar joints: 0.95 (0.938..0.968)
           const centerWear = smoothstep(0.008, 0.032, edgeDist);
           let rough =
-            0.76 -
-            centerWear * 0.09 +
-            roughVar[bid] * 0.75 +
-            (1.0 - macro) * 0.08 +
-            (grain - 0.5) * 0.12 +
-            microPit * 0.18 +
-            darkPit * 0.10 +
-            crackMask * 0.12 +
-            (1.0 - aoEdge) * 0.10;
-          rough = clamp(rough, 0.64, 0.92);
-          const groutRough = clamp(0.95 + (speck - 0.5) * 0.03, 0.94, 0.97);
+            0.848 -
+            centerWear * 0.048 +
+            roughVar[bid] +
+            (1.0 - macro) * 0.034 +
+            (grain - 0.5) * 0.068 +
+            (fineSpeck - 0.5) * 0.056 +
+            (speck - 0.5) * 0.034 +
+            microPit * 0.072 +
+            darkPit * 0.038 +
+            cornerWearMask * 0.052 +
+            crackMask * 0.065 +
+            (1.0 - aoEdge) * 0.048;
+          rough = clamp(rough, 0.78, 0.92);
+          const groutRough = clamp(0.95 + (fineSpeck - 0.5) * 0.024 + (speck - 0.5) * 0.014, 0.938, 0.968);
           rough = lerp(groutRough, rough, slabMask);
           const rb = (clamp01(rough) * 255 + 0.5) | 0;
           const p = (rowBase + x) << 2;
@@ -3822,34 +4601,35 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
 
         if (mapDst) {
           const texVar =
-            (macro - 0.5) * 18 +
-            (grain - 0.5) * 13 +
+            (macro - 0.5) * 16 +
+            (grain - 0.5) * 14 +
+            (fineSpeck - 0.5) * 11 +
             chisel * 92 -
             microPit * 20 -
-            darkPit * 22 +
-            (speck - 0.5) * 9;
-          let sr = base[0] + tone[bid] * 0.72 + warm[bid] * 0.58 + texVar;
-          let sg = base[1] + tone[bid] * 0.72 + warm[bid] * 0.22 + texVar;
-          let sb = base[2] + tone[bid] * 0.72 - warm[bid] * 0.34 + texVar;
+            darkPit * 20 +
+            (speck - 0.5) * 7;
+          let sr = base[0] + tone[bid] * 0.85 + warm[bid] * 0.62 + ivory[bid] * 0.80 + texVar;
+          let sg = base[1] + tone[bid] * 0.85 + warm[bid] * 0.22 + ivory[bid] * 0.68 + texVar;
+          let sb = base[2] + tone[bid] * 0.85 - warm[bid] * 0.42 + ivory[bid] * 0.28 + texVar;
 
           // Subtle lower-course mineral weathering near block base
           const dampBot = (1.0 - smoothstep(0.0, 0.18, 1.0 - lv)) * smoothstep(0.48, 0.78, macro);
-          sr *= 1.0 - dampBot * 0.05;
-          sg *= 1.0 - dampBot * 0.05;
-          sb *= 1.0 - dampBot * 0.04;
+          sr *= 1.0 - dampBot * 0.045;
+          sg *= 1.0 - dampBot * 0.045;
+          sb *= 1.0 - dampBot * 0.038;
 
-          // Bevel rim highlights & recessed contact AO
-          sr += bevelHighlight * 12 - bevelShadow * 11 - crackMask * 16;
-          sg += bevelHighlight * 12 - bevelShadow * 11 - crackMask * 16;
-          sb += bevelHighlight * 13 - bevelShadow * 10 - crackMask * 15;
+          // Bevel rim highlights, corner spall chips & recessed contact AO
+          sr += bevelHighlight * 13 - bevelShadow * 12 - cornerWearMask * 14 - crackMask * 16;
+          sg += bevelHighlight * 13 - bevelShadow * 12 - cornerWearMask * 13 - crackMask * 16;
+          sb += bevelHighlight * 14 - bevelShadow * 11 - cornerWearMask * 11 - crackMask * 15;
 
           sr *= seamAO;
           sg *= seamAO;
           sb *= seamAO;
 
-          const mr = mortarRGB[0] + (grain - 0.5) * 14 + (speck - 0.5) * 8;
-          const mg = mortarRGB[1] + (grain - 0.5) * 14 + (speck - 0.5) * 8;
-          const mb = mortarRGB[2] + (grain - 0.5) * 14 + (speck - 0.5) * 8;
+          const mr = mortarRGB[0] + (grain - 0.5) * 14 + (fineSpeck - 0.5) * 10 + (speck - 0.5) * 6;
+          const mg = mortarRGB[1] + (grain - 0.5) * 14 + (fineSpeck - 0.5) * 10 + (speck - 0.5) * 6;
+          const mb = mortarRGB[2] + (grain - 0.5) * 14 + (fineSpeck - 0.5) * 10 + (speck - 0.5) * 6;
 
           const r = lerp(mr, sr, slabMask);
           const g = lerp(mg, sg, slabMask);
@@ -3866,14 +4646,14 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
 
     if (needPbr) {
       roughCtx.putImageData(roughImg, 0, 0);
-      const normalC = heightFieldToNormalCanvas(height, sz, sz, 3.4, true);
-      const bumpC = heightFieldToBumpCanvas(height, sz, sz, 1.05);
+      const normalC = heightFieldToNormalCanvas(height, sz, sz, 4.2, true);
+      const bumpC = heightFieldToBumpCanvas(height, sz, sz, 1.15);
       const ashlarNormal = toTex(normalC, { repeat: true, srgb: false });
       const ashlarRough = toTex(roughC, { repeat: true, srgb: false });
       upgradeTexFromWebP(ashlarNormal, EXTERNAL_PBR_MANIFEST.ashlar_limestone.normal, {
         repeat: true,
         srgb: false,
-        postProcess: (img) => enhanceNormalImage(img, 'cal_ashlar_normal', 1.24),
+        postProcess: calibrateAshlarNormalImage,
       });
       upgradeTexFromWebP(ashlarRough, EXTERNAL_PBR_MANIFEST.ashlar_limestone.roughness, {
         repeat: true,
@@ -3885,7 +4665,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
         roughness: ashlarRough,
         normal: ashlarNormal,
         _heightCanvas: null,
-        _normalStrength: 3.4,
+        _normalStrength: 4.2,
       };
     }
 
@@ -3899,7 +4679,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
       roughnessMap: entry.roughness,
       bumpMap: entry.bump,
       pbrKey: 'ashlar',
-      normalScale: 0.82,
+      normalScale: 0.92,
     });
     upgradeTexFromWebP(mapTex, EXTERNAL_PBR_MANIFEST.ashlar_limestone.map, {
       repeat: true,
@@ -6683,12 +7463,33 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
       ctx.lineTo(emX + emR * 0.54, emY + emR * 0.48);
       ctx.stroke();
     } else {
-      // Compass / Moon / Town bridge fallback motif
-      drawStar(emX, emY, emR * 0.62, emR * 0.20, 8, gold);
-      ctx.strokeStyle = iceAccent;
-      ctx.lineWidth = 4;
+      // Crisp anti-aliased Compass Rose / Star Emblem fallback motif
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.arc(emX, emY, emR * 0.38, 0, Math.PI * 2);
+      ctx.arc(emX, emY, emR * 0.64, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = iceAccent;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(emX, emY, emR * 0.56, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let ti = 0; ti < 16; ti++) {
+        const ta = (ti / 16) * Math.PI * 2 - Math.PI * 0.5;
+        const r0 = (ti & 3) === 0 ? emR * 0.52 : emR * 0.57;
+        ctx.strokeStyle = (ti & 3) === 0 ? gold : iceAccent;
+        ctx.lineWidth = (ti & 3) === 0 ? 2.6 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(emX + Math.cos(ta) * r0, emY + Math.sin(ta) * r0);
+        ctx.lineTo(emX + Math.cos(ta) * emR * 0.64, emY + Math.sin(ta) * emR * 0.64);
+        ctx.stroke();
+      }
+      drawStar(emX, emY, emR * 0.44, emR * 0.14, 8, iceAccent);
+      drawStar(emX, emY, emR * 0.60, emR * 0.16, 4, gold);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(emX, emY, emR * 0.16, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
@@ -6797,7 +7598,11 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
           artKey: normalized,
           normalScale: isTapestry ? 0.65 : 0.48,
         });
-        upgradeTexFromWebP(mapTex, artEntry.map, { repeat: false, srgb: true, linearFilter: false });
+        const artUpgradeOpts = { repeat: false, srgb: true, linearFilter: false };
+        if (normalized === 'mural_septem_montes') {
+          artUpgradeOpts.postProcess = maskSeptemMontesMural;
+        }
+        upgradeTexFromWebP(mapTex, artEntry.map, artUpgradeOpts);
         return mapTex;
       });
     }
@@ -7042,41 +7847,11 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
     const fineHorizN = createPeriodicNoiseGrid(16, 128, 67343).sample;
     const microGrainN = createPeriodicNoiseGrid(64, 64, 67489).sample;
     const evalScar = createBirchScarEvaluator();
+    const evalLenticels = createBirchLenticelEvaluator();
 
-    // Precompute 176 deterministic seamless-wrapping slender horizontal charcoal lenticels
-    // bucketed by Y row (8px stride) for O(1) crisp anti-aliased evaluation
-    const bucketShift = 3;
-    const bucketCount = sz >> bucketShift;
-    const buckets = new Array(bucketCount);
-    for (let b = 0; b < bucketCount; b++) buckets[b] = [];
-
-    const rng = mulberry32(67511);
-    const lenticelCount = 176;
-    for (let i = 0; i < lenticelCount; i++) {
-      const cx = rng() * sz;
-      const cy = rng() * sz;
-      const isMajor = rng() > 0.62;
-      const halfW = isMajor ? (24 + rng() * 34) : (9 + rng() * 19);
-      const halfH = isMajor ? (1.45 + rng() * 1.15) : (0.85 + rng() * 0.72);
-      const bend = (rng() - 0.5) * 2.2;
-      const strength = isMajor ? (0.82 + rng() * 0.18) : (0.64 + rng() * 0.28);
-      const phase = rng() * Math.PI * 2;
-      const item = { cx, cy, halfW, halfH, bend, strength, phase };
-      const reach = Math.ceil(halfH + Math.abs(bend) + 4);
-      const bMin = Math.floor((cy - reach) / 8);
-      const bMax = Math.floor((cy + reach) / 8);
-      for (let bi = bMin; bi <= bMax; bi++) {
-        const wb = ((bi % bucketCount) + bucketCount) % bucketCount;
-        buckets[wb].push(item);
-      }
-    }
-
-    const halfSz = sz * 0.5;
     for (let y = 0; y < sz; y++) {
       const v = y * invSz;
       const rowBase = y * sz;
-      const rowLenticels = buckets[y >> bucketShift];
-      const lentLen = rowLenticels.length;
 
       for (let x = 0; x < sz; x++) {
         const u = x * invSz;
@@ -7086,119 +7861,76 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
         const hFiber = fineHorizN(u, v);
         const micro = microGrainN(u, v);
 
-        // Papery horizontal birch bark peeling curls (thin lip highlight + subtle shadow crease)
-        const peelEdge = smoothstep(0.60, 0.67, peel) * (1.0 - smoothstep(0.67, 0.75, peel));
-        const peelShadow = smoothstep(0.52, 0.60, peel) * (1.0 - smoothstep(0.60, 0.65, peel));
-        const innerTintMask = smoothstep(0.66, 0.84, peel) * smoothstep(0.42, 0.72, band);
+        // Papery horizontal birch bark peeling curls (crisp curl highlight + pale cool-grey undercut shadow)
+        const peelEdge = smoothstep(0.58, 0.66, peel) * (1.0 - smoothstep(0.66, 0.74, peel));
+        const peelShadow = smoothstep(0.49, 0.58, peel) * (1.0 - smoothstep(0.58, 0.65, peel));
+        const strataShade = smoothstep(0.28, 0.54, band) * (1.0 - smoothstep(0.54, 0.76, band));
 
-        // Noble cool silver-light-grey-white periderm base: #D6D9DE (214,217,222) ~ #E9ECEF (233,236,239)
-        const silverT = clamp01(band * 0.64 + hFiber * 0.22 + (micro - 0.5) * 0.18);
-        let r = lerp(212, 232, silverT) + peelEdge * 7 - peelShadow * 28;
-        let g = lerp(215, 235, silverT) + peelEdge * 7 - peelShadow * 27;
-        let b = lerp(221, 239, silverT) + peelEdge * 6 - peelShadow * 24;
+        // Bright cool silver-white periderm base: #E6EAEF (230,234,239) ~ #F1F4F7 (241,244,247)
+        const silverT = clamp01(band * 0.62 + hFiber * 0.24 + (micro - 0.5) * 0.16);
+        let r = lerp(230, 241, silverT) + peelEdge * 6 - peelShadow * 34 - strataShade * 10;
+        let g = lerp(234, 244, silverT) + peelEdge * 6 - peelShadow * 32 - strataShade * 9;
+        let b = lerp(239, 247, silverT) + peelEdge * 5 - peelShadow * 28 - strataShade * 7;
 
-        // Subtle warm parchment inner-bark hint where thin papery flakes curl back
-        if (innerTintMask > 0.01) {
-          r = lerp(r, 214, innerTintMask * 0.34);
-          g = lerp(g, 204, innerTintMask * 0.34);
-          b = lerp(b, 194, innerTintMask * 0.34);
+        // Multi-scale crisp horizontal charcoal-black lenticel streaks (#20252C)
+        const lt = evalLenticels(u, v);
+        if (lt.collar > 0.01) {
+          r = lerp(r, 128, lt.collar * 0.56);
+          g = lerp(g, 134, lt.collar * 0.56);
+          b = lerp(b, 143, lt.collar * 0.54);
+        }
+        if (lt.core > 0.01) {
+          const coreGrain = (micro - 0.5) * 10;
+          r = lerp(r, 32 + coreGrain, lt.core * 0.96);
+          g = lerp(g, 37 + coreGrain, lt.core * 0.96);
+          b = lerp(b, 44 + coreGrain, lt.core * 0.96);
         }
 
-        // Evaluate crisp horizontal charcoal lenticel dashes (#2A2628)
-        let lentCore = 0;
-        let lentCollar = 0;
-        let lentLip = 0;
-        for (let i = 0; i < lentLen; i++) {
-          const lt = rowLenticels[i];
-          let dx = x - lt.cx;
-          if (dx > halfSz) dx -= sz;
-          else if (dx < -halfSz) dx += sz;
-          const ax = dx < 0 ? -dx : dx;
-          if (ax > lt.halfW + 2.5) continue;
-
-          // Cheap coarse vertical reject before sin/sqrt
-          let dy0 = y - lt.cy;
-          if (dy0 > halfSz) dy0 -= sz;
-          else if (dy0 < -halfSz) dy0 += sz;
-          if ((dy0 < 0 ? -dy0 : dy0) > lt.halfH + 6.0) continue;
-
-          const nx = ax / lt.halfW;
-          const taper = nx < 1.0 ? Math.sqrt(Math.max(0, 1.0 - nx * nx)) : 0;
-          const waveY = Math.sin(dx * 0.09 + lt.phase) * 0.55 + (dx / lt.halfW) * lt.bend;
-          let dy = dy0 - waveY;
-          if (dy > halfSz) dy -= sz;
-          else if (dy < -halfSz) dy += sz;
-          const ay = dy < 0 ? -dy : dy;
-
-          const effH = Math.max(0.45, lt.halfH * (0.28 + 0.72 * taper));
-          if (ay < effH + 2.6) {
-            const core = (1.0 - smoothstep(effH * 0.45, effH * 1.15, ay)) * smoothstep(1.04, 0.82, nx) * lt.strength;
-            const collar = (1.0 - smoothstep(effH * 0.9, effH * 2.1, ay)) * smoothstep(1.08, 0.72, nx) * lt.strength;
-            const lip = smoothstep(effH * 0.85, effH * 1.45, ay) * (1.0 - smoothstep(effH * 1.45, effH * 2.5, ay)) * taper * lt.strength;
-            if (core > lentCore) lentCore = core;
-            if (collar > lentCollar) lentCollar = collar;
-            if (lip > lentLip) lentLip = lip;
-          }
-        }
-
-        // Apply weathered taupe collar + deep charcoal-umber lenticel slit (#2A2628)
-        if (lentCollar > 0.01) {
-          r = lerp(r, 98, lentCollar * 0.55);
-          g = lerp(g, 88, lentCollar * 0.55);
-          b = lerp(b, 84, lentCollar * 0.52);
-        }
-        if (lentCore > 0.01) {
-          const coreGrain = (micro - 0.5) * 14;
-          r = lerp(r, 42 + coreGrain, lentCore * 0.94);
-          g = lerp(g, 38 + coreGrain, lentCore * 0.94);
-          b = lerp(b, 40 + coreGrain, lentCore * 0.94);
-        }
-
-        // Sculpted dark charcoal-brown birch branch-scar knots & coarse basal fissures (#1D1A1C)
+        // Sculpted dark charcoal birch branch-scar knots & coarse basal fissures
         const scar = evalScar(u, v);
         if (scar.knotHalo > 0.01) {
-          r = lerp(r, 154, scar.knotHalo * 0.46);
-          g = lerp(g, 149, scar.knotHalo * 0.46);
-          b = lerp(b, 151, scar.knotHalo * 0.44);
+          r = lerp(r, 168, scar.knotHalo * 0.45);
+          g = lerp(g, 173, scar.knotHalo * 0.45);
+          b = lerp(b, 181, scar.knotHalo * 0.44);
         }
         if (scar.darkPatch > 0.01) {
-          const fissR = lerp(29, 68, scar.crackN * 0.65) + (micro - 0.5) * 12;
-          const fissG = lerp(26, 60, scar.crackN * 0.65) + (micro - 0.5) * 10;
-          const fissB = lerp(28, 58, scar.crackN * 0.65) + (micro - 0.5) * 10;
-          r = lerp(r, fissR, scar.darkPatch * 0.94);
-          g = lerp(g, fissG, scar.darkPatch * 0.94);
-          b = lerp(b, fissB, scar.darkPatch * 0.94);
+          const fissR = lerp(30, 62, scar.crackN * 0.62) + (micro - 0.5) * 10;
+          const fissG = lerp(35, 68, scar.crackN * 0.62) + (micro - 0.5) * 10;
+          const fissB = lerp(42, 76, scar.crackN * 0.62) + (micro - 0.5) * 10;
+          r = lerp(r, fissR, scar.darkPatch * 0.95);
+          g = lerp(g, fissG, scar.darkPatch * 0.95);
+          b = lerp(b, fissB, scar.darkPatch * 0.95);
         }
 
-        // Heightfield: smooth curved papery plates + recessed lenticels + raised peel rims + deep fissured knots
+        // Heightfield: smooth papery bark plates + raised curl lips + deep horizontal lenticel trenches
         const hVal = clamp01(
-          0.74 +
+          0.76 +
           (band - 0.5) * 0.08 +
-          (hFiber - 0.5) * 0.055 +
-          peelEdge * 0.075 -
-          peelShadow * 0.09 +
-          lentLip * 0.055 -
-          lentCore * 0.40 -
-          scar.darkPatch * (0.46 - scar.crackN * 0.24)
+          (hFiber - 0.5) * 0.06 +
+          peelEdge * 0.085 -
+          peelShadow * 0.105 +
+          lt.lip * 0.065 -
+          lt.core * 0.46 -
+          scar.darkPatch * (0.48 - scar.crackN * 0.24)
         );
         height[rowBase + x] = hVal;
 
-        // High-contrast physical birch roughness:
-        //   smooth silver-white outer bark: micro-satin ~0.68 (0.65..0.72)
-        //   papery curl edges: 0.80..0.86
-        //   dark horizontal lenticels & coarse knot fissures: ultra-matte ~0.92 (0.91..0.96)
-        let rough = 0.68 + (0.5 - silverT) * 0.06 + (micro - 0.5) * 0.04;
-        rough = lerp(rough, 0.84, clamp01(peelEdge * 0.85 + peelShadow * 0.75 + innerTintMask * 0.45));
-        rough = lerp(rough, 0.925, clamp01(lentCore * 0.96 + lentCollar * 0.52));
-        rough = lerp(rough, 0.945, clamp01(scar.darkPatch * 0.96 + scar.knotHalo * 0.45));
+        // High-matte physical silver birch roughness strictly in 0.82 ~ 0.92:
+        //   silver-white papery periderm: 0.82..0.86
+        //   papery curl edges & peel shadows: 0.86..0.89
+        //   charcoal horizontal lenticels & coarse knot fissures: 0.90..0.92
+        let rough = 0.836 + (0.5 - silverT) * 0.028 + (micro - 0.5) * 0.028;
+        rough = lerp(rough, 0.878, clamp01(peelEdge * 0.85 + peelShadow * 0.78 + strataShade * 0.45));
+        rough = lerp(rough, 0.912, clamp01(lt.core * 0.96 + lt.collar * 0.55));
+        rough = lerp(rough, 0.918, clamp01(scar.darkPatch * 0.96 + scar.knotHalo * 0.45));
 
         const p = (rowBase + x) << 2;
-        mapDst[p] = clamp(r, 18, 238) | 0;
-        mapDst[p + 1] = clamp(g, 16, 240) | 0;
-        mapDst[p + 2] = clamp(b, 18, 242) | 0;
+        mapDst[p] = clamp(r, 24, 245) | 0;
+        mapDst[p + 1] = clamp(g, 28, 247) | 0;
+        mapDst[p + 2] = clamp(b, 34, 249) | 0;
         mapDst[p + 3] = 255;
 
-        const rb = (clamp(rough, 0.64, 0.96) * 255 + 0.5) | 0;
+        const rb = (clamp(rough, 0.82, 0.92) * 255 + 0.5) | 0;
         roughDst[p] = rb;
         roughDst[p + 1] = rb;
         roughDst[p + 2] = rb;
@@ -7208,8 +7940,8 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
 
     mapCtx.putImageData(mapImg, 0, 0);
     roughCtx.putImageData(roughImg, 0, 0);
-    const normalC = heightFieldToNormalCanvas(height, sz, sz, 4.4, true);
-    const bumpC = heightFieldToBumpCanvas(height, sz, sz, 1.2);
+    const normalC = heightFieldToNormalCanvas(height, sz, sz, 4.8, true);
+    const bumpC = heightFieldToBumpCanvas(height, sz, sz, 1.3);
     return { mapC, roughC, normalC, bumpC };
   }
 
@@ -7232,7 +7964,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
           roughnessMap: roughTex,
           bumpMap: bumpTex,
           pbrKey: 'birch',
-          normalScale: 0.96,
+          normalScale: 1.02,
         });
         upgradeTexFromWebP(mapTex, birchAsset.map, {
           repeat: true,

@@ -10,7 +10,7 @@
  *   3. 叠加海面月虹星辉延伸波光带（GLSL Shader，金色与冰青月光海道随风浪与昼夜流动闪烁）
  *   4. 2 层高空无缝漫游海云带（GLSL 同心弧幕，晨/暮/夜/雾/闪电平滑响应）
  *   5. 2 层低对比远海礁岩与薄海雾弧层（柔和融合 3D 水岸与手绘海天交界）
- *   6. 夜空微闪烁星座与海际星辉光点（GLSL Points，含威斯特利亚星冠星群与海际灯火微芒）
+ *   6. 夜空微闪烁星座与海际星辉光点（GLSL Points，含维斯特利亚星冠星群与海际灯火微芒）
  */
 
 function makeSafeCanvas(w, h) {
@@ -359,10 +359,10 @@ function createMoonbowSeaShimmerBand(THREE, tracker) {
 
 /**
  * 构建夜空微闪烁星座与远海星芒光点层（GLSL Shader Points）
- * 包含高空星穹散星、中右天际「威斯特利亚星冠」星座亮星与远岸孤灯微点。
+ * 包含高空星穹散星、中右天际「维斯特利亚星冠」星座亮星与远岸孤灯微点。
  */
 function createConstellationStars(THREE, tracker, rng) {
-  // 精选 12 颗「威斯特利亚星冠与海航南十字」特征亮星（弧面高悬于夜空之上，锐利星辉）
+  // 精选 12 颗「维斯特利亚星冠与海航南十字」特征亮星（弧面高悬于夜空之上，锐利星辉）
   const constellationPts = [
     // 中右主星座（海崖灯塔斜上方夜空）
     { x: 6.5, y: 20.5, z: -63.0, size: 6.8, col: 0xfff5d6 },

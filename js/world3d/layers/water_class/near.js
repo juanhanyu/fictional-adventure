@@ -1,6 +1,6 @@
 /**
  * js/world3d/layers/water_class/near.js
- * Squad S6 近景框景与中景建筑精修层 — 圣阿斯拉 · 水系魔导教室（water_class）
+ * Squad S6 近景框景与中景建筑精修层 — 阿斯拉 · 水系魔导教室（water_class）
  *
  * 严格零 import 约束：完全通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次（R2 + R3 + R4 + R6）：
@@ -12,7 +12,7 @@
  *    - 6 扇哥特高窗覆建真斜角尖拱石框与四叶草窗肋、雕花 PBR 大理石窗台与石托架；
  *    - 8 根建筑壁柱增补大理石台脚、竖向细哥特石肋、水纹金环柱头与顶檐齿饰（plaster/marble 整石微颗粒 PBR）；
  *    - 阶梯讲台前沿增建青铜水纹矮护栏、大理石踏步收边与导水渠矮护墙浮雕板；
- *    - 墙面空段与廊柱悬挂圣阿斯拉水系海蓝银纹垂旗（H.createDrapedFabricBanner）。
+ *    - 墙面空段与廊柱悬挂阿斯拉水系海蓝银纹垂旗（H.createDrapedFabricBanner）。
  * 3. R4 地坪水镜与全员接触阴影扎根：
  *    - 3 处有机轮廓高光清漆水系法阵镜面水洼（H.createWetPuddleMirror，持续微涟漪）；
  *    - 全场柱脚、讲台水池、控制台、音叉台、诺艾儿课桌、图书馆门柱/书柜、导水渠、
@@ -592,7 +592,7 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 3. R6 圣阿斯拉水系与校徽 GPT 纹章挂旗（H.createHeraldicBannerMesh · banner_asra_water + banner_asra_grand）
+  // 3. R6 阿斯拉水系与校徽 GPT 纹章挂旗（H.createHeraldicBannerMesh · banner_asra_water + banner_asra_grand）
   //    严格遵循 1:2 / 2:3 原始比例零拉伸，全员避让高窗、壁柱与壁灯（零穿模净距 >= 0.25m）
   // =========================================================================
   const bannerGroup = new THREE.Group();

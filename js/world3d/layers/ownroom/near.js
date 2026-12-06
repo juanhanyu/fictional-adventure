@@ -9,7 +9,7 @@
  *   皇家蓝金边天鹅绒垂坠床幔/窗帷（H.createDrapedFabricBanner）与鎏金束带流苏；
  * - R3 中景闺房解积木化：
  *   左右观景窗斜角哥特窗套与四叶草窗肋、克隆独立平铺 PBR 微浮雕（ashlar / marble）护墙板框线、
- *   连续石雕齿饰顶檐（InstancedMesh）、8 根壁柱精雕线脚与威斯特利亚银莲刺绣挂毯；
+ *   连续石雕齿饰顶檐（InstancedMesh）、8 根壁柱精雕线脚与维斯特利亚银莲刺绣挂毯；
  * - R4 地坪修边、窗下柔光抛光反射面与全场景家具/柱脚/镜台/床脚/书桌全覆盖接触阴影（H.createContactShadowDecal）。
  */
 
@@ -414,7 +414,7 @@ export function enhanceNear(THREE, ctx, built) {
     // 后墙最西/最东端对称窄旗（介于端墙 ±15.4 与壁柱 ±13.8 之间）
     { x: -14.6, y: 4.15, z: BACK_Z + 0.15, rotY: 0, textureKey: 'banner_vesteria_hallway', w: 0.80, h: 2.20, pleats: 3, fold: 0.055, phase: 0.4 },
     { x: 14.6, y: 4.15, z: BACK_Z + 0.15, rotY: 0, textureKey: 'banner_vesteria_hallway', w: 0.80, h: 2.20, pleats: 3, fold: 0.055, phase: 1.5 },
-    // 西、东侧墙前翼大幅威斯特利亚银莲纹章挂毯（避开门侧壁灯 z ∈ [-1.45, +2.25] 与后翼油画）
+    // 西、东侧墙前翼大幅维斯特利亚银莲纹章挂毯（避开门侧壁灯 z ∈ [-1.45, +2.25] 与后翼油画）
     { x: -ROOM_HALF_W + 0.16, y: 3.85, z: 3.18, rotY: Math.PI * 0.5, textureKey: 'banner_vesteria_hallway', w: 1.32, h: 2.75, pleats: 4, fold: 0.072, phase: 2.2 },
     { x: ROOM_HALF_W - 0.16, y: 3.85, z: 3.18, rotY: -Math.PI * 0.5, textureKey: 'banner_vesteria_hallway', w: 1.32, h: 2.75, pleats: 4, fold: 0.072, phase: 3.1 },
     // 前景双联石柱高位银莲垂旗（rotY: Math.PI 令托架朝 +Z 深插拱肩实墙背，零悬空反指！）
@@ -495,7 +495,7 @@ export function enhanceNear(THREE, ctx, built) {
       map: worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null,
       color: 0xdbeafe,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.08,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
@@ -597,7 +597,7 @@ export function enhanceNear(THREE, ctx, built) {
     tmpSheenCol.copy(colSheenDawn);
     if (dusk > 0.01) tmpSheenCol.lerp(colSheenDusk, dusk * 0.72);
     if (night > 0.01) tmpSheenCol.lerp(colSheenNight, night * 0.85);
-    const sheenOp = Math.min(0.42, 0.1 + sun * 0.12 + dusk * 0.13 + night * 0.09 + flash * 0.18);
+    const sheenOp = Math.min(0.18, 0.05 + sun * 0.055 + dusk * 0.06 + night * 0.04 + flash * 0.09);
     for (let i = 0; i < floorSheenMats.length; i++) {
       floorSheenMats[i].color.copy(tmpSheenCol);
       floorSheenMats[i].opacity = sheenOp;

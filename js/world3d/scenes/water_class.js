@@ -1,6 +1,6 @@
 /**
  * water_class.js
- * 圣阿斯拉 · 水系魔导教室（安娜·贝尔导师的明净阶梯魔导教室）
+ * 阿斯拉 · 水系魔导教室（安娜·贝尔导师的明净阶梯魔导教室）
  *
  * Ultra-Detailed HD-2D 3D Scene Module for 《转生千金～到了异世界就要悠闲地生活》
  * 5 阶段打磨：精制 → 再精细化 → 高质量化 → 创意化 → 检查
@@ -793,17 +793,17 @@ export function buildScene(THREE, ctx) {
    * PASS 1 · 精制：雪瓷哥特挑高阶梯讲堂主体建筑、全墙地 PBR 与三向门廊
    * ========================================================================== */
 
-  // 公共高质量 PBR 建筑材质（室内干木地板严格干爽温润：roughness 0.74, clearcoat 0, envMapIntensity 0.26）
+  // 公共高质量 PBR 建筑材质（室内温润陈年胡桃/橡木地板：roughness 0.56, clearcoat 0, envMapIntensity 0.30，零塑料油光）
   const oakFloorTex = cloneTiledTex(worldTex?.woodPlanks?.('pale')?.map, 13, 6);
   const floorMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     map: oakFloorTex,
     ...safePbrProps('walnut', 13, 6, { useNormal: true, normalScale: 0.24, useRoughness: false }),
     color: 0xeadbc5,
-    roughness: 0.74,
+    roughness: 0.56,
     metalness: 0.02,
     clearcoat: 0.0,
     clearcoatRoughness: 1.0,
-    envMapIntensity: 0.26,
+    envMapIntensity: 0.30,
   }));
   floorMat.name = 'water_class_dry_oak_floor';
 
@@ -846,25 +846,26 @@ export function buildScene(THREE, ctx) {
   const marbleMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     ...carvedMarblePbr(2, 2, 0.28),
     color: 0xf1f6fc,
-    roughness: 0.26,
-    metalness: 0.06,
-    clearcoat: 0.48,
-    clearcoatRoughness: 0.24,
+    roughness: 0.42,
+    metalness: 0.05,
+    clearcoat: 0.0,
+    clearcoatRoughness: 1.0,
+    envMapIntensity: 0.38,
   }));
 
   const stoneTrimMat = tracker.mat(new THREE.MeshStandardMaterial({
     ...carvedMarblePbr(2, 2, 0.34),
     color: 0xcbd8ea,
     roughness: 0.46,
-    metalness: 0.09,
+    metalness: 0.08,
   }));
 
   // 阶梯课桌与石砌地台专用纯净整石雪瓷大理石 PBR 材质（彻底剥离砖缝斑马纹）
   const deskMasonryMat = tracker.mat(new THREE.MeshStandardMaterial({
     ...carvedMarblePbr(2.5, 1.4, 0.34),
     color: 0xdce7f5,
-    roughness: 0.52,
-    metalness: 0.07,
+    roughness: 0.50,
+    metalness: 0.06,
   }));
 
   const warmOakTex = cloneTiledTex(worldTex?.woodPlanks?.('warm')?.map, 4, 2);
@@ -887,10 +888,11 @@ export function buildScene(THREE, ctx) {
     map: warmOakTex,
     ...safePbrProps('walnut', 3, 1.5, { bumpScale: 0.026 }),
     color: 0x7b5132,
-    roughness: 0.42,
-    metalness: 0.06,
-    clearcoat: 0.32,
-    clearcoatRoughness: 0.34,
+    roughness: 0.54,
+    metalness: 0.05,
+    clearcoat: 0.0,
+    clearcoatRoughness: 1.0,
+    envMapIntensity: 0.36,
   }));
 
   const brassMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -927,13 +929,20 @@ export function buildScene(THREE, ctx) {
     metalness: 0.04,
   }));
 
-  // 地面低反光温润雪瓷镶边材质（防晴天走道镜面油光条带）
+  // 地面低反光微哑雪瓷大理石镶边材质（matte-honed 0.46，与陈年橡木/胡桃木地板 0.56 形成克制质感对比）
   const floorMarbleTrimMat = tracker.mat(new THREE.MeshStandardMaterial({
     ...carvedMarblePbr(4, 1, 0.22),
     color: 0xeaf1fa,
-    roughness: 0.66,
+    roughness: 0.46,
     metalness: 0.03,
-    envMapIntensity: 0.28,
+    envMapIntensity: 0.34,
+  }));
+
+  // 大教堂彩窗专用锐利深铅条材质（#1E2538，严控零泛灰）
+  const leadCameMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x1e2538,
+    roughness: 0.56,
+    metalness: 0.68,
   }));
 
   // 共享高清青白马赛克瓷砖渠底材质（下沉式明渠与中央环形水渠通用）
@@ -1275,12 +1284,29 @@ export function buildScene(THREE, ctx) {
 
   const roseCrest = H.createRoseWindow(tracker, { radius: 1.02, theme: 'stained_rose_cathedral_violet' });
   roseCrest.group.position.set(0, 7.92, -10.38);
-  // 拉高拱顶玫瑰窗大教堂皇家蓝/紫罗兰饱和度与深铅条清晰对比度，严控 emissiveIntensity <= 0.68
+  // 校准大教堂蓝青紫宝石彩玻自发光区间（0.72–0.92，零 #FFFFFF 过曝）+ 锐利 #1E2538 铅条辐射网格
   if (roseCrest.glassMat) {
     roseCrest.glassMat.color.setHex(0xc2d4ff);
-    roseCrest.glassMat.emissive.setHex(0x6c88ff);
-    roseCrest.glassMat.emissiveIntensity = 0.54;
+    roseCrest.glassMat.emissive.setHex(0x7694ff);
+    roseCrest.glassMat.emissiveIntensity = 0.80;
+    roseCrest.glassMat.envMapIntensity = 0.44;
+    roseCrest.glassMat.roughness = 0.20;
+    roseCrest.glassMat.metalness = 0.06;
     roseCrest.glassMat.needsUpdate = true;
+  }
+  {
+    const cameRingOuter = tracker.mesh(new THREE.TorusGeometry(0.86, 0.011, 6, 40), leadCameMat);
+    cameRingOuter.position.z = -0.018;
+    const cameRingMid = tracker.mesh(new THREE.TorusGeometry(0.48, 0.009, 6, 32), leadCameMat);
+    cameRingMid.position.z = -0.018;
+    const cameSpokeGeo = tracker.geo(new THREE.BoxGeometry(0.012, 1.94, 0.010));
+    for (let s = 0; s < 6; s++) {
+      const sp = new THREE.Mesh(cameSpokeGeo, leadCameMat);
+      sp.rotation.z = (s / 6) * Math.PI;
+      sp.position.z = -0.018;
+      roseCrest.group.add(sp);
+    }
+    roseCrest.group.add(cameRingOuter, cameRingMid);
   }
   // 压低第 5 束玫瑰窗体积光（彻底告别遮白黑板中心的白雾墙！）
   if (roseCrest.shaft) {
@@ -1437,25 +1463,37 @@ export function buildScene(THREE, ctx) {
       leftDoorGroup.add(leaf, panelT, panelB, ring);
     });
 
-    // 上方蓝紫大教堂半圆透光气窗（严控自发光 <= 0.55 并接入昼夜调制）
+    // 上方蓝紫大教堂半圆透光气窗（0.72–0.88 蓝紫宝石调 + #1E2538 放射铅条）
     const transomMat = tracker.mat(new THREE.MeshStandardMaterial({
       map: worldTex.stainedGlass('stained_lancet_cathedral_violet'),
       emissiveMap: worldTex.stainedGlass('stained_lancet_cathedral_violet'),
-      emissive: 0x93c5fd,
-      emissiveIntensity: 0.42,
-      roughness: 0.2,
+      color: 0xc0d6ff,
+      emissive: 0x729cff,
+      emissiveIntensity: 0.76,
+      envMapIntensity: 0.44,
+      roughness: 0.20,
     }));
     doorTransoms.push({
       mat: transomMat,
-      dayColor: new THREE.Color(0x93c5fd),
-      duskColor: new THREE.Color(0xf6c9a0),
-      nightColor: new THREE.Color(0x60a5fa),
-      scale: 0.94,
-      max: 0.52,
+      dayColor: new THREE.Color(0x729cff),
+      duskColor: new THREE.Color(0x88a4f6),
+      nightColor: new THREE.Color(0x5c8ef6),
+      scale: 0.98,
+      max: 0.88,
     });
     const transom = tracker.mesh(new THREE.CircleGeometry(1.30, 22, 0, Math.PI), transomMat);
     transom.position.set(0, 3.6, 0.1);
-    leftDoorGroup.add(transom);
+    const tCameArc = tracker.mesh(new THREE.TorusGeometry(0.76, 0.011, 6, 20, Math.PI), leadCameMat);
+    tCameArc.position.set(0, 3.6, 0.116);
+    const tCameGeo = tracker.geo(new THREE.BoxGeometry(0.014, 1.24, 0.012));
+    for (let s = 1; s <= 5; s++) {
+      const ang = (s / 6) * Math.PI;
+      const rib = new THREE.Mesh(tCameGeo, leadCameMat);
+      rib.position.set(Math.cos(ang) * 0.62, 3.6 + Math.sin(ang) * 0.62, 0.116);
+      rib.rotation.z = ang - Math.PI * 0.5;
+      leftDoorGroup.add(rib);
+    }
+    leftDoorGroup.add(transom, tCameArc);
     group.add(leftDoorGroup);
 
     // 侧门两侧暖金壁灯：落于门框外侧空墙（z = -1.72 / +2.02），严格避让门框与 z=2.8 侧壁柱
@@ -1649,21 +1687,33 @@ export function buildScene(THREE, ctx) {
     const frostTransomMat = tracker.mat(new THREE.MeshStandardMaterial({
       map: worldTex.stainedGlass('stained_lancet_cathedral_violet'),
       emissiveMap: worldTex.stainedGlass('stained_lancet_cathedral_violet'),
-      emissive: 0xbae6fd,
-      emissiveIntensity: 0.46,
-      roughness: 0.16,
+      color: 0xc2daff,
+      emissive: 0x6eaef8,
+      emissiveIntensity: 0.78,
+      envMapIntensity: 0.44,
+      roughness: 0.20,
     }));
     doorTransoms.push({
       mat: frostTransomMat,
-      dayColor: new THREE.Color(0xbae6fd),
-      duskColor: new THREE.Color(0x93c5fd),
-      nightColor: new THREE.Color(0x38bdf8),
+      dayColor: new THREE.Color(0x6eaef8),
+      duskColor: new THREE.Color(0x7c9cf6),
+      nightColor: new THREE.Color(0x5292f4),
       scale: 1.0,
-      max: 0.55,
+      max: 0.90,
     });
     const frostTransom = tracker.mesh(new THREE.CircleGeometry(1.30, 22, 0, Math.PI), frostTransomMat);
     frostTransom.position.set(0, 3.6, 0.1);
-    rightDoorGroup.add(frostLeak, frostTransom);
+    const ftCameArc = tracker.mesh(new THREE.TorusGeometry(0.76, 0.011, 6, 20, Math.PI), leadCameMat);
+    ftCameArc.position.set(0, 3.6, 0.116);
+    const ftCameGeo = tracker.geo(new THREE.BoxGeometry(0.014, 1.24, 0.012));
+    for (let s = 1; s <= 5; s++) {
+      const ang = (s / 6) * Math.PI;
+      const rib = new THREE.Mesh(ftCameGeo, leadCameMat);
+      rib.position.set(Math.cos(ang) * 0.62, 3.6 + Math.sin(ang) * 0.62, 0.116);
+      rib.rotation.z = ang - Math.PI * 0.5;
+      rightDoorGroup.add(rib);
+    }
+    rightDoorGroup.add(frostLeak, frostTransom, ftCameArc);
     group.add(rightDoorGroup);
 
     // 门侧双寒晶簇（移至 x = 16.05、z = -1.68 / +1.76，彻底脱离门套与侧柱零穿模且稳坐地面）
@@ -1748,13 +1798,15 @@ export function buildScene(THREE, ctx) {
   // 4 扇高耸大教堂彩窗（带轻透浅冰蓝×香槟金丁达尔光束）+ 2 扇远翼辅助彩窗（单一完整哥特石框，零重复套叠）
   const gothicWindows = [];
   const winSpecs = [
-    { x: -13.2, theme: 'stained_lancet_cathedral_violet', shaft: true, ax: 0.54, az: 0.16, tint: 0x5c8cff },
-    { x: -8.4, theme: 'stained_lancet_cathedral_violet', shaft: true, ax: 0.52, az: 0.1, tint: 0x4b84fa },
-    { x: 8.4, theme: 'stained_lancet_cathedral_violet', shaft: true, ax: 0.52, az: -0.1, tint: 0x4b84fa },
-    { x: 13.2, theme: 'stained_lancet_cathedral_violet', shaft: true, ax: 0.54, az: -0.16, tint: 0x5c8cff },
-    { x: -21.2, theme: 'stained_lancet_cathedral_violet', shaft: false, ax: 0.5, az: 0, tint: 0x5c8cff },
-    { x: 21.2, theme: 'stained_lancet_cathedral_violet', shaft: false, ax: 0.5, az: 0, tint: 0x5c8cff },
+    { x: -13.2, theme: 'stained_lancet_cathedral_violet', shaft: true, ax: 0.54, az: 0.16, tint: 0x7496ff },
+    { x: -8.4, theme: 'stained_lancet_cathedral_violet', shaft: true, ax: 0.52, az: 0.1, tint: 0x6a9cff },
+    { x: 8.4, theme: 'stained_lancet_cathedral_violet', shaft: true, ax: 0.52, az: -0.1, tint: 0x6a9cff },
+    { x: 13.2, theme: 'stained_lancet_cathedral_violet', shaft: true, ax: 0.54, az: -0.16, tint: 0x7496ff },
+    { x: -21.2, theme: 'stained_lancet_cathedral_violet', shaft: false, ax: 0.5, az: 0, tint: 0x7496ff },
+    { x: 21.2, theme: 'stained_lancet_cathedral_violet', shaft: false, ax: 0.5, az: 0, tint: 0x7496ff },
   ];
+  const lancetCameSaddleGeo = tracker.geo(new THREE.BoxGeometry(2.70, 0.016, 0.012));
+  const lancetCameVertGeo = tracker.geo(new THREE.BoxGeometry(0.014, 4.42, 0.012));
 
   winSpecs.forEach((ws, wIdx) => {
     const win = H.createGothicWindow(tracker, {
@@ -1767,13 +1819,26 @@ export function buildScene(THREE, ctx) {
       frameColor: 0xdbe7f6,
     });
     win.group.position.set(ws.x, 4.8, -10.52);
-    // 拉高皇家蓝/钴蓝/紫罗兰饱和度与深铅条锐利对比度，严格防过曝死白（emissiveIntensity <= 0.68）
+    // 校准大教堂蓝青紫宝石彩玻自发光区间（0.72–0.92，零 #FFFFFF 过曝）+ 锐利 #1E2538 铅条格栅
     if (win.glassMat) {
-      win.glassMat.color.setHex(0xbed4ff);
-      win.glassMat.emissive.setHex(ws.tint || 0x5588ff);
-      win.glassMat.emissiveIntensity = 0.56;
+      win.glassMat.color.setHex(0xc0d6ff);
+      win.glassMat.emissive.setHex(ws.tint || 0x6f98ff);
+      win.glassMat.emissiveIntensity = 0.82;
+      win.glassMat.envMapIntensity = 0.44;
+      win.glassMat.roughness = 0.20;
+      win.glassMat.metalness = 0.06;
       win.glassMat.needsUpdate = true;
     }
+    [-1.92, -1.04, -0.16, 0.72, 1.56].forEach((cy) => {
+      const bar = new THREE.Mesh(lancetCameSaddleGeo, leadCameMat);
+      bar.position.set(0, cy, -0.018);
+      win.group.add(bar);
+    });
+    [-0.68, 0.68].forEach((cx) => {
+      const vBar = new THREE.Mesh(lancetCameVertGeo, leadCameMat);
+      vBar.position.set(cx, -0.46, -0.018);
+      win.group.add(vBar);
+    });
     win.group.traverse((obj) => {
       if (obj && obj.isMesh && obj.material === win.glassMat) {
         obj.userData.isGothicWindowPane = true;
@@ -3806,7 +3871,7 @@ export function buildScene(THREE, ctx) {
   const NOELLE_NOTES = [
     '翻开诺艾儿的草稿本：「水球态半径 r₀ = 0.82m 时魔力损耗最低，如果叠加希尔维亚的冰系结晶法，边缘会更剔透！」',
     '草稿本页边写着娟秀批注：「安娜导师说水刃的收敛点在黄金比例处……不过比起公式，下课去图书馆喝红茶更重要呢 ★」',
-    '本子右下角画着一只戴蝴蝶结的笑脸水滴涂鸦，旁边标注：「这是今天练出的第 7 号水精灵——不准被艾诺导师发现！」',
+    '本子右下角画着一只戴蝴蝶结的笑脸水滴涂鸦，旁边标注：「这是今天练出的第 7 号水精灵——不准被安娜导师发现！」',
   ];
 
   const state = {
@@ -3988,14 +4053,14 @@ export function buildScene(THREE, ctx) {
       }
     }
 
-    // 2. 大教堂彩窗、中央玫瑰圆窗与 5 束轻透体积光昼夜联动（严禁白雾墙，emissiveIntensity <= 0.68，uOpacity <= 0.115）
-    const winEmissiveTarget = Math.min(0.68, 0.44 + sun * 0.14 + dusk * 0.06 + night * 0.04 + flash * 0.06);
+    // 2. 大教堂彩窗、中央玫瑰圆窗与 5 束轻透体积光昼夜联动（蓝青紫宝石区间 0.72–0.92，零白爆）
+    const winEmissiveTarget = Math.min(0.92, Math.max(0.72, 0.74 + sun * 0.12 + dusk * 0.05 + night * 0.02 + flash * 0.05));
     const shaftBaseOp = Math.min(0.115, 0.072 + sun * 0.026 + dusk * 0.012 - night * 0.014);
     for (let i = 0; i < gothicWindows.length; i++) {
       const gw = gothicWindows[i];
       gw.update(elapsed, env);
       if (gw.glassMat) {
-        gw.glassMat.emissiveIntensity = Math.min(0.68, winEmissiveTarget);
+        gw.glassMat.emissiveIntensity = winEmissiveTarget;
       }
       if (gw.shaft) {
         const sm = gw.shaft.material || (gw.shaft.mesh && gw.shaft.mesh.material);
@@ -4015,7 +4080,7 @@ export function buildScene(THREE, ctx) {
     }
     roseCrest.update(elapsed, env);
     if (roseCrest.glassMat) {
-      roseCrest.glassMat.emissiveIntensity = Math.min(0.66, winEmissiveTarget * 0.96);
+      roseCrest.glassMat.emissiveIntensity = Math.min(0.90, Math.max(0.72, winEmissiveTarget * 0.96));
     }
     if (roseCrest.shaft) {
       const rsm = roseCrest.shaft.material || (roseCrest.shaft.mesh && roseCrest.shaft.mesh.material);
@@ -4032,14 +4097,14 @@ export function buildScene(THREE, ctx) {
         if (rsm.uniforms.uColor) rsm.uniforms.uColor.value.copy(shaftScratchCol);
       }
     }
-    const transomLight = 0.24 + sun * 0.22 + dusk * 0.14 + night * 0.04 + flash * 0.14;
+    const transomLight = 0.73 + sun * 0.11 + dusk * 0.04 + night * 0.02 + flash * 0.04;
     for (let i = 0; i < doorTransoms.length; i++) {
       const dtItem = doorTransoms[i];
       transomScratchColor.copy(dtItem.dayColor);
       if (dusk > 0.01) transomScratchColor.lerp(dtItem.duskColor, Math.min(1, dusk * 0.65));
       if (night > 0.01) transomScratchColor.lerp(dtItem.nightColor, Math.min(1, night * 0.72));
       dtItem.mat.emissive.copy(transomScratchColor);
-      dtItem.mat.emissiveIntensity = Math.min(dtItem.max, transomLight * dtItem.scale);
+      dtItem.mat.emissiveIntensity = Math.min(dtItem.max, Math.max(0.72, transomLight * dtItem.scale));
     }
     const chBoost = 0.88 + dusk * 0.35 + night * 0.52 + state.gridActivation * 0.28;
     for (let i = 0; i < chandeliers.length; i++) {

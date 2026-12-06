@@ -1,6 +1,6 @@
 /**
  * js/world3d/layers/library/far.js
- * 圣阿斯拉 · 星穹藏书图书馆（library）远景层精修
+ * 阿斯拉 · 星穹藏书图书馆（library）远景层精修
  *
  * 严格零外部模块引入：完全通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次（R1 + R7 远景 + 实机纠偏）：
@@ -237,9 +237,21 @@ export function enhanceFar(THREE, ctx, built) {
   }));
 
   const brassMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe3bd64,
-    roughness: 0.24,
-    metalness: 0.9,
+    color: 0xd8b25c,
+    emissive: new THREE.Color(0x5c4218),
+    emissiveIntensity: 0.16,
+    roughness: 0.27,
+    metalness: 0.86,
+    envMapIntensity: 1.36,
+  }));
+
+  const oculusBluedSteelMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x28426b,
+    emissive: new THREE.Color(0x132644),
+    emissiveIntensity: 0.22,
+    roughness: 0.28,
+    metalness: 0.84,
+    envMapIntensity: 1.48,
   }));
 
   const starGlassSheenMat = tracker.mat(new THREE.MeshPhysicalMaterial({
@@ -428,7 +440,7 @@ export function enhanceFar(THREE, ctx, built) {
         const glass = new THREE.Mesh(glassGeo, starGlassSheenMat);
         glass.position.set(ga.x, ga.y0, BACK_WALL_Z - 0.06);
 
-        // 纤细垂肋不遮视景，只强调圣阿斯拉星穹落地花窗建筑感
+        // 纤细垂肋不遮视景，只强调阿斯拉星穹落地花窗建筑感
         for (const ox of [-ga.halfW * 0.36, ga.halfW * 0.36]) {
           const mullion = new THREE.Mesh(
             tracker.geo(new THREE.BoxGeometry(0.055, ga.springY - ga.y0 + 0.35, 0.12)),
@@ -609,7 +621,7 @@ export function enhanceFar(THREE, ctx, built) {
   const ringOuter = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(6.8, 0.11, 10, 56)), brassMat);
   ringOuter.rotation.x = Math.PI * 0.5 + 0.16;
 
-  const ringMid = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(4.95, 0.085, 10, 48)), brassMat);
+  const ringMid = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(4.95, 0.085, 10, 48)), oculusBluedSteelMat);
   ringMid.rotation.set(Math.PI * 0.5 - 0.24, 0.3, 0.18);
 
   const ringInner = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(3.15, 0.072, 10, 42)), brassMat);
@@ -619,9 +631,9 @@ export function enhanceFar(THREE, ctx, built) {
   const starGemMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xe0f2fe,
     emissive: new THREE.Color(0x60a5fa),
-    emissiveIntensity: 0.92,
+    emissiveIntensity: 0.68,
     roughness: 0.14,
-    metalness: 0.25,
+    metalness: 0.20,
   }));
   const gemGeo = tracker.geo(new THREE.OctahedronGeometry(0.18, 0));
   for (let i = 0; i < 12; i++) {
@@ -638,15 +650,15 @@ export function enhanceFar(THREE, ctx, built) {
     ringMid.add(gem);
   }
 
-  // 中央悬吊冰蓝星晶核与柔和星芒晕光
+  // 中央悬吊冰蓝星晶核与柔和星芒晕光（通透克制不过曝）
   const coreStarMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0xbae6fd,
     emissive: new THREE.Color(0x3b82f6),
-    emissiveIntensity: 0.95,
+    emissiveIntensity: 0.68,
     roughness: 0.10,
     clearcoat: 1.0,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.86,
   }));
   const coreStar = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.68, 1)), coreStarMat);
   const coreHaloMat = tracker.mat(new THREE.SpriteMaterial({
@@ -793,14 +805,14 @@ export function enhanceFar(THREE, ctx, built) {
   const moteDensity = isSoftware ? 0.68 : 1.0;
   const moteHandles = [];
 
-  // 5a. 从星穹天窗与玫瑰窗倾泻而下的细腻香槟金微尘束（粒径缩半 50%，#FFE6B0 零纯白雪花圆点）
+  // 5a. 从星穹天窗与后壁高彩窗 35° 斜泻入殿的细腻香槟金微尘束（与 35° 体积光柱同向对齐 rx=-0.54）
   const beamConfigs = [
-    { x: -2.4, y: 9.2, z: -5.4, w: 3.6, h: 11.2, d: 4.8, rx: 0.2, rz: 0.06, count: 44, size: 5.0, op: 0.30, seed: 401, colors: [0xffe6b0, 0xf6d898, 0xffecbf, 0xe8c882] },
-    { x: 2.4, y: 9.2, z: -5.4, w: 3.6, h: 11.2, d: 4.8, rx: 0.2, rz: -0.06, count: 44, size: 5.0, op: 0.30, seed: 419, colors: [0xffe6b0, 0xf6d898, 0xffecbf, 0xe8c882] },
-    { x: -10.0, y: 8.6, z: -6.8, w: 3.4, h: 10.0, d: 4.2, rx: 0.28, rz: 0.16, count: 42, size: 4.5, op: 0.28, seed: 433, colors: [0xffe6b0, 0xf2d292, 0xffedb8, 0xe6c680] },
-    { x: 10.0, y: 8.6, z: -6.8, w: 3.4, h: 10.0, d: 4.2, rx: 0.28, rz: -0.16, count: 42, size: 4.5, op: 0.28, seed: 467, colors: [0xffe6b0, 0xf2d292, 0xffedb8, 0xe6c680] },
-    { x: -16.8, y: 8.4, z: -7.4, w: 3.0, h: 9.2, d: 3.8, rx: 0.3, rz: 0.2, count: 34, size: 4.5, op: 0.26, seed: 503, colors: [0xffe6b0, 0xf4d698, 0xe8c882] },
-    { x: 16.8, y: 8.4, z: -7.4, w: 3.0, h: 9.2, d: 3.8, rx: 0.3, rz: -0.2, count: 34, size: 4.5, op: 0.26, seed: 541, colors: [0xffe6b0, 0xf4d698, 0xe8c882] },
+    { x: -4.6, y: 9.2, z: -4.4, w: 3.6, h: 11.2, d: 4.8, rx: -0.54, rz: 0.14, count: 44, size: 5.0, op: 0.30, seed: 401, colors: [0xffe6b0, 0xf6d898, 0xffecbf, 0xe8c882] },
+    { x: 4.8, y: 9.2, z: -4.4, w: 3.6, h: 11.2, d: 4.8, rx: -0.54, rz: 0.14, count: 44, size: 5.0, op: 0.30, seed: 419, colors: [0xffe6b0, 0xf6d898, 0xffecbf, 0xe8c882] },
+    { x: -9.2, y: 7.4, z: -9.8, w: 3.4, h: 10.0, d: 4.2, rx: -0.56, rz: 0.16, count: 42, size: 4.5, op: 0.28, seed: 433, colors: [0xffe6b0, 0xf2d292, 0xffedb8, 0xe6c680] },
+    { x: 11.4, y: 7.4, z: -9.8, w: 3.4, h: 10.0, d: 4.2, rx: -0.56, rz: 0.16, count: 42, size: 4.5, op: 0.28, seed: 467, colors: [0xffe6b0, 0xf2d292, 0xffedb8, 0xe6c680] },
+    { x: -16.5, y: 7.4, z: -9.8, w: 3.0, h: 9.2, d: 3.8, rx: -0.56, rz: 0.16, count: 34, size: 4.5, op: 0.26, seed: 503, colors: [0xffe6b0, 0xf4d698, 0xe8c882] },
+    { x: 18.7, y: 7.4, z: -9.8, w: 3.0, h: 9.2, d: 3.8, rx: -0.56, rz: 0.16, count: 34, size: 4.5, op: 0.26, seed: 541, colors: [0xffe6b0, 0xf4d698, 0xe8c882] },
     // 窗外星穹远景漂浮星芒微尘（严格置于 z = -17.2，丰富透窗纵深）
     { x: 0.0, y: 10.4, z: -17.2, w: 38.0, h: 10.5, d: 3.6, rx: 0, rz: 0, count: 78, size: 5.5, op: 0.32, seed: 601, colors: [0xffe6b0, 0xf5d799, 0xdbeafe, 0xffecbf], exterior: true },
   ];

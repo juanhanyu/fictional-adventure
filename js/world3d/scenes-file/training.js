@@ -285,10 +285,16 @@ function createSandArenaTexture(THREE, tracker) {
             } else {
               const bevelT = Math.min(1.0, Math.min(radGapPx - 1.8, ringEdgePx - 0.7) / 2.2);
               const wBias = onOuterBand ? outerWear[segIdx] : innerWear[segIdx];
-              const stonePit = hRng() < 0.07 ? 0.14 : 0.0;
+              const stonePit = hRng() < 0.07 ? 0.12 : 0.0;
+              const macroBreakup =
+                Math.sin(wx * 0.043 + wyBase * 0.037) * 0.035 +
+                Math.cos(wx * 0.097 - wyBase * 0.083) * 0.028;
               hVal = 0.22 + bevelT * 0.28 + fineGrain * 0.18 - stonePit * 0.5;
-              // 界石砖面：磨润石灰石 0.62..0.82（边缘与微坑更粗，中心微磨润）
-              roughF = Math.max(0.60, Math.min(0.86, 0.73 - bevelT * 0.06 + wBias + stonePit + (hRng() - 0.5) * 0.07));
+              // 界石砖面：哑光颗粒石灰石粗糙度分层 0.68..0.88（零塑料反光，边缘与微坑更粗）
+              roughF = Math.max(
+                0.68,
+                Math.min(0.88, 0.785 - bevelT * 0.045 + wBias * 0.80 + macroBreakup + stonePit * 0.85 + (hRng() - 0.5) * 0.065)
+              );
             }
           }
           heightField[y * nw + x] = hVal;
@@ -493,16 +499,17 @@ function createArenaCurbStoneSuite(THREE, tracker) {
 
       const wear = smoothstep(0.06, 0.28, edgeDist) * blkWear[sid];
       let stoneRough =
-        0.76 -
-        wear * 0.11 +
-        (1.0 - mN) * 0.08 +
+        0.79 -
+        wear * 0.065 +
+        (1.0 - mN) * 0.075 +
         (gN - 0.5) * 0.11 +
-        (fN - 0.5) * 0.05 +
-        pitDepth * 0.19 +
-        darkFleck * 0.08 -
-        quartz * 0.07 +
-        (1.0 - creviceAO) * 0.14;
-      stoneRough = Math.max(0.58, Math.min(0.88, stoneRough));
+        (fN - 0.5) * 0.065 +
+        (speck - 0.5) * 0.040 +
+        pitDepth * 0.14 +
+        darkFleck * 0.06 -
+        quartz * 0.04 +
+        (1.0 - creviceAO) * 0.095;
+      stoneRough = Math.max(0.68, Math.min(0.88, stoneRough));
       const jointRough = Math.max(0.93, Math.min(0.98, 0.955 + (speck - 0.5) * 0.035 + (1.0 - gN) * 0.02));
       const finalRough = lerp(jointRough, stoneRough, stoneMask);
       const rb = (clamp01(finalRough) * 255 + 0.5) | 0;
@@ -571,6 +578,91 @@ function createArenaCurbStoneSuite(THREE, tracker) {
     normalMap: mkTex(cNorm, false),
     roughnessMap: mkTex(cRough, false),
   };
+}
+
+/** 1d. 演武场庭院碎石/条石铺装带专属 512×512 哑光颗粒粗糙度贴图（严控 0.68–0.88 颗粒分层，彻底零塑料反光） */
+function createCourtyardPavingRoughnessMap(THREE, tracker, { repeatX = 18, repeatY = 1.0, seed = 202819 } = {}) {
+  const sz = 512;
+  const invSz = 1 / sz;
+  const cRough = makeCanvas(sz, sz);
+  if (!cRough) return null;
+  const rCtx = cRough.getContext('2d');
+  if (!rCtx || typeof rCtx.createImageData !== 'function') return null;
+
+  const hash2i = (ix, iy, s) => {
+    let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(s, 1442695041);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const makePeriodic = (p, s) => {
+    const stride = p + 1;
+    const tbl = new Float32Array(stride * stride);
+    for (let y = 0; y < p; y++) {
+      for (let x = 0; x < p; x++) tbl[y * stride + x] = hash2i(x, y, s);
+      tbl[y * stride + p] = tbl[y * stride];
+    }
+    for (let x = 0; x <= p; x++) tbl[p * stride + x] = tbl[x];
+    const mask = p - 1;
+    return (u, v) => {
+      const fx = u * p;
+      const fy = v * p;
+      const x0 = fx | 0;
+      const y0 = fy | 0;
+      const tx = fx - x0;
+      const ty = fy - y0;
+      const sx = tx * tx * (3 - 2 * tx);
+      const sy = ty * ty * (3 - 2 * ty);
+      const i0 = (y0 & mask) * stride + (x0 & mask);
+      const a = tbl[i0] + (tbl[i0 + 1] - tbl[i0]) * sx;
+      const b = tbl[i0 + stride] + (tbl[i0 + stride + 1] - tbl[i0 + stride]) * sx;
+      return a + (b - a) * sy;
+    };
+  };
+
+  const nMacro = makePeriodic(8, seed + 17);
+  const nMid = makePeriodic(32, seed + 41);
+  const nFine = makePeriodic(64, seed + 83);
+  const nPit = makePeriodic(32, seed + 127);
+
+  const img = rCtx.createImageData(sz, sz);
+  const dst = img.data;
+  for (let y = 0; y < sz; y++) {
+    const v = y * invSz;
+    const rowOff = y * sz;
+    for (let x = 0; x < sz; x++) {
+      const u = x * invSz;
+      const mac = nMacro(u, v);
+      const mid = nMid(u, v);
+      const fin = nFine(u, v);
+      const pit = nPit(u, v);
+      const speck = hash2i(x, y, seed + 199);
+      const pitBoost = pit < 0.22 ? ((0.22 - pit) / 0.22) * 0.085 : 0.0;
+      let rVal =
+        0.78 +
+        (mac - 0.5) * 0.095 +
+        (mid - 0.5) * 0.085 +
+        (fin - 0.5) * 0.055 +
+        (speck - 0.5) * 0.045 +
+        pitBoost;
+      rVal = Math.max(0.68, Math.min(0.88, rVal));
+      const rb = (rVal * 255 + 0.5) | 0;
+      const p = (rowOff + x) << 2;
+      dst[p] = rb;
+      dst[p + 1] = rb;
+      dst[p + 2] = rb;
+      dst[p + 3] = 255;
+    }
+  }
+  rCtx.putImageData(img, 0, 0);
+
+  const tex = tracker.tex(new THREE.CanvasTexture(cRough));
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  if ('NoColorSpace' in THREE) tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /** 1b. 外围霜雪草甸过渡地坪贴图（从近墙覆霜冬绿草坡无痕过渡至远方雪白山麓，彻底告别单色深绿纸板断层） */
@@ -1588,30 +1680,34 @@ function buildScene(THREE, ctx) {
     return out;
   };
 
-  // 共享通用材质（全由 tracker 托管回收，拱柱/立柱墩/压顶/壁龛柱框统一采用纯净整石雕刻石灰石与雪瓷大理石 PBR）
+  // 共享通用材质（全由 tracker 托管回收，拱柱/立柱墩/压顶/壁龛柱框统一采用纯净整石雕刻石灰石与雪瓷大理石 PBR，杜绝 roughness×roughnessMap 叠乘发亮）
   const porcelainMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xdfe7f2,
     ...carvedStoneProps('limestone', 2, 2, 0.36),
-    roughness: 0.56,
-    metalness: 0.06,
+    roughness: 0.92,
+    metalness: 0.02,
+    envMapIntensity: 0.42,
   }));
   const porcelainTrimMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xeef4fb,
     ...carvedStoneProps('marble', 2, 2, 0.32),
-    roughness: 0.44,
-    metalness: 0.09,
+    roughness: 0.86,
+    metalness: 0.03,
+    envMapIntensity: 0.48,
   }));
   const nicheRecessMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x7b8da6,
     ...carvedStoneProps('limestone', 1.5, 1.5, 0.40),
-    roughness: 0.76,
-    metalness: 0.05,
+    roughness: 0.94,
+    metalness: 0.02,
+    envMapIntensity: 0.40,
   }));
   const quoinStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xd2deee,
     ...carvedStoneProps('limestone', 1.5, 1.5, 0.38),
-    roughness: 0.54,
-    metalness: 0.08,
+    roughness: 0.94,
+    metalness: 0.02,
+    envMapIntensity: 0.42,
   }));
   const darkWalnutMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x5a3b25,
@@ -1681,9 +1777,9 @@ function buildScene(THREE, ctx) {
     ...(sandSuite.normalMap ? { normalMap: sandSuite.normalMap, normalScale: new THREE.Vector2(0.36, 0.36) } : {}),
     ...(sandSuite.roughnessMap ? { roughnessMap: sandSuite.roughnessMap } : {}),
     color: 0xffffff,
-    roughness: 0.96,
+    roughness: 1.0,
     metalness: 0.0,
-    envMapIntensity: 0.36,
+    envMapIntensity: 0.34,
   }));
   const sandGround = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(40, 10.6)), sandMat);
   sandGround.name = 'training_sand_ground';
@@ -1757,9 +1853,9 @@ function buildScene(THREE, ctx) {
     ...(arenaCurbSuite.map ? { map: arenaCurbSuite.map } : {}),
     ...(arenaCurbSuite.normalMap ? { normalMap: arenaCurbSuite.normalMap, normalScale: new THREE.Vector2(0.92, 0.92) } : {}),
     ...(arenaCurbSuite.roughnessMap ? { roughnessMap: arenaCurbSuite.roughnessMap } : {}),
-    roughness: arenaCurbSuite.roughnessMap ? 1.0 : 0.78,
-    metalness: 0.04,
-    envMapIntensity: 0.54,
+    roughness: arenaCurbSuite.roughnessMap ? 1.0 : 0.80,
+    metalness: 0.01,
+    envMapIntensity: 0.38,
   }));
 
   const curbFront = new THREE.Mesh(curbGeo, arenaCurbStoneMat);
@@ -1770,19 +1866,20 @@ function buildScene(THREE, ctx) {
   curbBack.receiveShadow = true;
   group.add(curbFront, curbBack);
 
-  // 外缘南北碎石石板铺装带：严格按 44×2.2m 世界比例 18×1 平铺克隆（彻底消除 20:1 横向拉丝，承接高对比粗糙石砖 PBR）
+  // 外缘南北碎石石板铺装带：严格按 44×2.2m 世界比例 18×1 平铺克隆 + 专属 0.68–0.88 哑光颗粒粗糙度贴图（彻底零塑料反光）
   const wetCobbleSrc = worldTex?.wetCobble?.() || null;
   const gravelMap = cloneTiledTex(wetCobbleSrc?.map || null, 18, 1.0);
   const gravelNorm = cloneTiledTex(wetCobbleSrc?.normalMap || cobblePbr?.normalMap || stoneNormFallback, 18, 1.0);
-  const gravelRough = cloneTiledTex(wetCobbleSrc?.roughnessMap || cobblePbr?.roughnessMap || null, 18, 1.0);
+  const courtyardPavingRough = createCourtyardPavingRoughnessMap(THREE, tracker, { repeatX: 18, repeatY: 1.0, seed: 202819 });
+  const gravelRough = courtyardPavingRough || cloneTiledTex(wetCobbleSrc?.roughnessMap || cobblePbr?.roughnessMap || null, 18, 1.0);
   const gravelMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xa2aca8,
     ...(gravelMap ? { map: gravelMap } : {}),
     ...(gravelNorm ? { normalMap: gravelNorm, normalScale: new THREE.Vector2(0.92, 0.92) } : {}),
     ...(gravelRough ? { roughnessMap: gravelRough } : {}),
-    roughness: gravelRough ? 0.98 : 0.88,
-    metalness: 0.03,
-    envMapIntensity: 0.52,
+    roughness: gravelRough ? 1.0 : 0.82,
+    metalness: 0.01,
+    envMapIntensity: 0.36,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
@@ -5087,10 +5184,10 @@ function buildScene(THREE, ctx) {
       }
     }
 
-    // 晴朗干燥时白砂与嵌入界石环由 roughnessMap 直驱（roughness 0.96, metalness 0.0）；仅雨天微润降低粗糙度
+    // 晴朗干燥时白砂与嵌入界石环由 roughnessMap 直驱（0.68–0.88 哑光颗粒界石 + 0.91–0.97 干砂）；仅雨天微润降低粗糙度
     const wetSand = rain > 0.05 ? Math.min(1, (rain - 0.05) / 0.95) : 0;
-    sandMat.roughness = 0.96 - wetSand * 0.36;
-    sandMat.metalness = wetSand * 0.06;
+    sandMat.roughness = 1.0 - wetSand * 0.22;
+    sandMat.metalness = wetSand * 0.02;
 
     // 连廊挂灯与远景公爵府窗灯随昼夜自动点亮（严格防过曝：挂灯与窗灯自发光 <= 1.15）
     const warmNight = 0.35 + dusk * 0.65 + night * 1.15;
@@ -6615,22 +6712,99 @@ function enhanceNear(THREE, ctx, built) {
   const limestoneRaw = (worldTex && typeof worldTex.carvedLimestone === 'function' ? worldTex.carvedLimestone('porcelain') : null) || null;
   const limestoneMap = (limestoneRaw && (limestoneRaw.isTexture ? limestoneRaw : limestoneRaw.map)) || null;
 
+  // 演武场青石踏板/基座专属 256×256 哑光颗粒粗糙度分层贴图（0.68–0.88，杜绝 roughness×roughnessMap 叠乘产生塑料亮光）
+  const createMatteGranularStoneRough = (seed = 31087) => {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const sz = 256;
+    const invSz = 1 / sz;
+    const cv = document.createElement('canvas');
+    cv.width = sz;
+    cv.height = sz;
+    const rCtx = cv.getContext('2d');
+    if (!rCtx || typeof rCtx.createImageData !== 'function') return null;
+    const hash2i = (ix, iy, s) => {
+      let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(s, 1442695041);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    const makePeriodic = (p, s) => {
+      const stride = p + 1;
+      const tbl = new Float32Array(stride * stride);
+      for (let y = 0; y < p; y++) {
+        for (let x = 0; x < p; x++) tbl[y * stride + x] = hash2i(x, y, s);
+        tbl[y * stride + p] = tbl[y * stride];
+      }
+      for (let x = 0; x <= p; x++) tbl[p * stride + x] = tbl[x];
+      const mask = p - 1;
+      return (u, v) => {
+        const fx = u * p;
+        const fy = v * p;
+        const x0 = fx | 0;
+        const y0 = fy | 0;
+        const tx = fx - x0;
+        const ty = fy - y0;
+        const sx = tx * tx * (3 - 2 * tx);
+        const sy = ty * ty * (3 - 2 * ty);
+        const i0 = (y0 & mask) * stride + (x0 & mask);
+        const a = tbl[i0] + (tbl[i0 + 1] - tbl[i0]) * sx;
+        const b = tbl[i0 + stride] + (tbl[i0 + stride + 1] - tbl[i0 + stride]) * sx;
+        return a + (b - a) * sy;
+      };
+    };
+    const nMacro = makePeriodic(8, seed + 11);
+    const nMid = makePeriodic(32, seed + 37);
+    const nFine = makePeriodic(64, seed + 73);
+    const img = rCtx.createImageData(sz, sz);
+    const dst = img.data;
+    for (let y = 0; y < sz; y++) {
+      const v = y * invSz;
+      const rowOff = y * sz;
+      for (let x = 0; x < sz; x++) {
+        const u = x * invSz;
+        const mac = nMacro(u, v);
+        const mid = nMid(u, v);
+        const fin = nFine(u, v);
+        const spk = hash2i(x, y, seed + 131);
+        const pit = spk < 0.08 ? 0.075 : 0.0;
+        let rVal = 0.78 + (mac - 0.5) * 0.095 + (mid - 0.5) * 0.085 + (fin - 0.5) * 0.055 + (spk - 0.5) * 0.04 + pit;
+        rVal = Math.max(0.68, Math.min(0.88, rVal));
+        const rb = (rVal * 255 + 0.5) | 0;
+        const p = (rowOff + x) << 2;
+        dst[p] = rb;
+        dst[p + 1] = rb;
+        dst[p + 2] = rb;
+        dst[p + 3] = 255;
+      }
+    }
+    rCtx.putImageData(img, 0, 0);
+    const tex = tracker.tex(new THREE.CanvasTexture(cv));
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    if ('NoColorSpace' in THREE) tex.colorSpace = THREE.NoColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    return tex;
+  };
+  const bluestoneRoughTex = createMatteGranularStoneRough(31087);
+
   const porcelainMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xe6eef8,
     map: limestoneMap,
     ...(normAshlar ? { normalMap: normAshlar, normalScale: new THREE.Vector2(0.32, 0.32) } : { bumpMap: bumpAshlar, bumpScale: 0.024 }),
     roughnessMap: roughAshlar,
-    roughness: 0.62,
-    metalness: 0.06,
+    roughness: roughAshlar ? 0.96 : 0.78,
+    metalness: 0.02,
+    envMapIntensity: 0.44,
   }));
 
   const bluestoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x9aa6b8,
     map: limestoneMap,
-    ...(normAshlar ? { normalMap: normAshlar, normalScale: new THREE.Vector2(0.40, 0.40) } : { bumpMap: bumpAshlar, bumpScale: 0.028 }),
-    roughnessMap: roughAshlar,
-    roughness: 0.76,
-    metalness: 0.07,
+    ...(normAshlar ? { normalMap: normAshlar, normalScale: new THREE.Vector2(0.42, 0.42) } : { bumpMap: bumpAshlar, bumpScale: 0.028 }),
+    roughnessMap: bluestoneRoughTex || roughAshlar,
+    roughness: bluestoneRoughTex ? 1.0 : (roughAshlar ? 0.98 : 0.82),
+    metalness: 0.02,
+    envMapIntensity: 0.38,
   }));
 
   const walnutMat = tracker.mat(new THREE.MeshStandardMaterial({

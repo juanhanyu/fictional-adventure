@@ -1495,15 +1495,31 @@ export function enhanceProps(THREE, ctx, built) {
   const pedestalMesh = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(pedestalProfile, 16)), whiteIronMat);
   pedestalMesh.castShadow = true;
 
-  // 三爪巴洛克铸铁卷草脚撑
+  // 三爪巴洛克铸铁卷草脚撑 + 车削香槟金贴地脚垫与单足精准接地 AO（严丝合缝贴合石板 PATH_Y，零浮空！）
+  const teaFootPadGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.000),
+    new THREE.Vector2(0.044, 0.000),
+    new THREE.Vector2(0.040, 0.016),
+    new THREE.Vector2(0.026, 0.030),
+  ], 12));
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.35;
+    const fx = Math.cos(a) * 0.38;
+    const fz = Math.sin(a) * 0.38;
     const footCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(Math.cos(a) * 0.08, 0.16, Math.sin(a) * 0.08),
       new THREE.Vector3(Math.cos(a) * 0.26, 0.10, Math.sin(a) * 0.26),
-      new THREE.Vector3(Math.cos(a) * 0.38, 0.025, Math.sin(a) * 0.38),
+      new THREE.Vector3(fx, 0.022, fz),
     ]);
-    teaTable.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(footCurve, 10, 0.024, 6, false)), whiteIronMat));
+    const footPad = new THREE.Mesh(teaFootPadGeo, goldMat);
+    footPad.position.set(fx, 0.0, fz);
+    const footAO = makeSoftShadow(0.24, 0.24, 0.48, 0.0025, 'oval');
+    footAO.position.set(fx, 0.0025, fz);
+    teaTable.add(
+      new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(footCurve, 10, 0.024, 6, false)), whiteIronMat),
+      footPad,
+      footAO
+    );
   }
 
   // 雪瓷大理石圆桌面 + 香槟金雕边
@@ -1544,7 +1560,8 @@ export function enhanceProps(THREE, ctx, built) {
     tableGoldRim,
     clothTop,
     clothSkirt,
-    makeSoftShadow(1.68, 1.68, 0.38, 0.006, 'oval')
+    makeSoftShadow(0.78, 0.78, 0.46, 0.0038, 'oval'),
+    makeSoftShadow(1.74, 1.74, 0.34, 0.0058, 'oval')
   );
   teaAreaGroup.add(teaTable);
 
@@ -1851,10 +1868,15 @@ export function enhanceProps(THREE, ctx, built) {
     cg.rotation.y = ry;
 
     const legGeo = tracker.geo(new THREE.CylinderGeometry(0.015, 0.019, 0.44, 8));
+    const chairFootGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.025, 0.022, 8));
     [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].forEach(([lx, lz]) => {
       const leg = new THREE.Mesh(legGeo, whiteIronMat);
       leg.position.set(lx, 0.22, lz);
-      cg.add(leg);
+      const foot = new THREE.Mesh(chairFootGeo, goldMat);
+      foot.position.set(lx, 0.011, lz);
+      const lAO = makeSoftShadow(0.14, 0.14, 0.46, 0.0025, 'oval');
+      lAO.position.set(lx, 0.0025, lz);
+      cg.add(leg, foot, lAO);
     });
     const seatRing = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.23, 0.038, 18)), whiteIronMat);
     seatRing.position.y = 0.45;
@@ -1943,22 +1965,25 @@ export function enhanceProps(THREE, ctx, built) {
     lowerGoldRim.scale.set(1.18, 0.86, 1);
     lowerGoldRim.position.y = 0.19;
 
-    // 4 条巴洛克 S 形雕花弯腿（Cabriole Legs）+ 鎏金铜脚套与卷涡托架
+    // 4 条巴洛克 S 形雕花弯腿（Cabriole Legs）+ 贴地平底鎏金脚套与单足接触 AO
+    const sideFootGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.026, 0.024, 10));
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
       const legCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(sx * 0.24, 0.52, sz * 0.17),
         new THREE.Vector3(sx * 0.27, 0.39, sz * 0.195),
         new THREE.Vector3(sx * 0.225, 0.22, sz * 0.16),
         new THREE.Vector3(sx * 0.255, 0.08, sz * 0.185),
-        new THREE.Vector3(sx * 0.27, 0.016, sz * 0.20),
+        new THREE.Vector3(sx * 0.27, 0.014, sz * 0.20),
       ]);
       const leg = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(legCurve, 14, 0.018, 8, false)), whiteIronMat);
       leg.castShadow = true;
-      const foot = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.023, 8, 6)), goldMat);
-      foot.position.set(sx * 0.27, 0.019, sz * 0.20);
+      const foot = new THREE.Mesh(sideFootGeo, goldMat);
+      foot.position.set(sx * 0.27, 0.012, sz * 0.20);
+      const fAO = makeSoftShadow(0.15, 0.15, 0.44, 0.0025, 'oval');
+      fAO.position.set(sx * 0.27, 0.0025, sz * 0.20);
       const kneeBoss = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.021, 8, 6)), goldMat);
       kneeBoss.position.set(sx * 0.265, 0.45, sz * 0.185);
-      sideTable.add(leg, foot, kneeBoss);
+      sideTable.add(leg, foot, fAO, kneeBoss);
     });
 
     sideTable.add(
@@ -2008,7 +2033,7 @@ export function enhanceProps(THREE, ctx, built) {
     easelGroup.add(leg);
   });
   const backLeg = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.052, 1.72, 0.048)), walnutMat);
-  backLeg.position.set(0, 0.82, -0.34);
+  backLeg.position.set(0, 0.805, -0.34);
   backLeg.rotation.x = 0.32;
   backLeg.castShadow = true;
 
@@ -2170,9 +2195,11 @@ export function enhanceProps(THREE, ctx, built) {
       const cuff = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.025, 0.005, 6, 12)), goldMat);
       cuff.rotation.x = Math.PI * 0.5;
       cuff.position.set(Math.cos(a) * 0.136, 0.39, Math.sin(a) * 0.136);
-      const foot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.017, 0.021, 0.032, 10)), goldMat);
+      const foot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.017, 0.022, 0.032, 10)), goldMat);
       foot.position.set(Math.cos(a) * 0.156, 0.016, Math.sin(a) * 0.156);
-      paintStool.add(leg, cuff, foot);
+      const sAO = makeSoftShadow(0.14, 0.14, 0.44, 0.0025, 'oval');
+      sAO.position.set(Math.cos(a) * 0.156, 0.0025, Math.sin(a) * 0.156);
+      paintStool.add(leg, cuff, foot, sAO);
     }
 
     // 下部车旋撑环与十字鎏金雕花撑架
@@ -2377,10 +2404,17 @@ export function enhanceProps(THREE, ctx, built) {
     ug.position.set(x, y, z);
     const pRng = makeSeededRng(seed * 251 + 19);
 
-    // 圆润盆口厚度与内收瓷壁
+    // 圆润盆口厚度与内收瓷壁 + 宽稳雪瓷圆形底盘托座（严丝合缝贴地 y=0.000 零浮空）
+    const saucerBase = new THREE.Mesh(
+      tracker.geo(new THREE.CylinderGeometry(0.204, 0.222, 0.026, 22)),
+      whiteStoneMat
+    );
+    saucerBase.position.y = 0.013;
+    saucerBase.receiveShadow = true;
+
     const urnProfile = [
-      new THREE.Vector2(0.002, 0.0),
-      new THREE.Vector2(0.185, 0.0),
+      new THREE.Vector2(0.002, 0.018),
+      new THREE.Vector2(0.188, 0.018),
       new THREE.Vector2(0.145, 0.08),
       new THREE.Vector2(0.112, 0.18),
       new THREE.Vector2(0.245, 0.34),
@@ -2420,8 +2454,8 @@ export function enhanceProps(THREE, ctx, built) {
     shrubCrown.position.y = 0.52;
 
     const planterDarkCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x163923,
-      roughness: 0.96,
+      color: 0x245634,
+      roughness: 0.94,
       metalness: 0.0,
     }));
     const planterCoreGeo = tracker.geo(new THREE.SphereGeometry(0.115, 10, 8));
@@ -2550,13 +2584,15 @@ export function enhanceProps(THREE, ctx, built) {
     }
 
     ug.add(
+      saucerBase,
       urn,
       soilMound,
       mossCap,
       blueBand,
       goldRim,
       shrubCrown,
-      makeSoftShadow(0.82, 0.82, 0.36, 0.006, 'oval')
+      makeSoftShadow(0.56, 0.56, 0.50, 0.0025, 'oval'),
+      makeSoftShadow(0.90, 0.90, 0.34, 0.0055, 'oval')
     );
     if (scale !== 1.0) ug.scale.setScalar(scale);
     foliageItems.push({
@@ -2908,8 +2944,27 @@ export function enhanceProps(THREE, ctx, built) {
   floatPetalInst.position.set(0, 0.678, -4.2);
   group.add(floatPetalInst);
 
-  // D. 4 盏车床雕花深青铁艺花灯（R9 P0：全面拉开与花盆/凉亭/霜玫瑰石座间距 >=0.28m，彻底清零灯座穿模！）
+  // D. 4 盏车床雕花深青铁艺花灯（W2 3A：新增暖金双层体积光晕 + 内外双环地面暖金光池 + 接地核心 AO，零穿模！）
   const glowDiscTex = safeGetTex(() => worldTex && typeof worldTex.glowDisc === 'function' && worldTex.glowDisc());
+  const warmAuraTex = (() => {
+    const sz = 128;
+    const c = makeSafeCanvas(sz, sz);
+    if (!c) return glowDiscTex;
+    const ctx = c.getContext('2d');
+    if (!ctx) return glowDiscTex;
+    const cx = sz * 0.5;
+    const gr = ctx.createRadialGradient(cx, cx, 2, cx, cx, cx);
+    gr.addColorStop(0.0, 'rgba(255, 224, 146, 0.94)');
+    gr.addColorStop(0.24, 'rgba(255, 207, 112, 0.68)');
+    gr.addColorStop(0.58, 'rgba(255, 174, 70, 0.26)');
+    gr.addColorStop(1.0, 'rgba(255, 150, 48, 0.0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, sz, sz);
+    const tex = new THREE.CanvasTexture(c);
+    if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tracker.tex(tex);
+  })();
   const lanternSpecs = [
     { x: 5.62,  z: 2.52,  style: 'curved',   height: 2.68, ry: Math.PI * 0.86, tag: 'tea' },
     { x: -4.32, z: 2.52,  style: 'curved',   height: 2.68, ry: -0.16,          tag: 'easel' },
@@ -2923,7 +2978,9 @@ export function enhanceProps(THREE, ctx, built) {
   lanternPlinthGoldGeo.rotateX(Math.PI * 0.5);
 
   const carvedLanterns = [];
-  const poolGeo = tracker.geo(new THREE.CircleGeometry(1.24, 24));
+  const poolCoreGeo = tracker.geo(new THREE.CircleGeometry(0.98, 24));
+  poolCoreGeo.rotateX(-Math.PI * 0.5);
+  const poolGeo = tracker.geo(new THREE.CircleGeometry(1.88, 28));
   poolGeo.rotateX(-Math.PI * 0.5);
 
   lanternSpecs.forEach((spec, idx) => {
@@ -2931,7 +2988,7 @@ export function enhanceProps(THREE, ctx, built) {
     holder.name = `garden_lantern_${spec.tag}`;
     holder.position.set(spec.x, PATH_Y, spec.z);
 
-    // 完整贴地双层雪瓷八角石基座（稳落于地坪，杜绝灯柱悬空或骑在路沿上！）
+    // 完整贴地双层雪瓷八角石基座 + 双层接地接触 AO（稳落于石径 PATH_Y，杜绝灯柱悬空！）
     const pBot = new THREE.Mesh(lanternPlinthBotGeo, whiteStoneMat);
     pBot.position.y = 0.07;
     pBot.receiveShadow = true;
@@ -2940,13 +2997,19 @@ export function enhanceProps(THREE, ctx, built) {
     pTop.receiveShadow = true;
     const pGold = new THREE.Mesh(lanternPlinthGoldGeo, goldMat);
     pGold.position.y = 0.24;
-    holder.add(pBot, pTop, pGold, makeSoftShadow(1.18, 1.18, 0.36, 0.006, 'oval'));
+    holder.add(
+      pBot,
+      pTop,
+      pGold,
+      makeSoftShadow(0.94, 0.94, 0.48, 0.003, 'oval'),
+      makeSoftShadow(1.36, 1.36, 0.30, 0.0055, 'oval')
+    );
 
     const post = H.createCarvedLanternPost(tracker, {
       height: spec.height,
       style: spec.style,
-      color: 0xffd27d,
-      glassColor: 0xffeec2,
+      color: 0xffcf70,
+      glassColor: 0xffd888,
       ironColor: 0x24344c,
       goldTrim: true,
       withLight: false,
@@ -2956,23 +3019,60 @@ export function enhanceProps(THREE, ctx, built) {
     post.position.y = 0.23;
     post.rotation.y = spec.ry;
     holder.add(post);
-    group.add(holder);
 
-    const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
-      map: glowDiscTex,
-      color: 0xffd58a,
+    const ox = spec.style === 'curved' ? Math.cos(spec.ry) * 0.68 : 0;
+    const oz = spec.style === 'curved' ? -Math.sin(spec.ry) * 0.68 : 0;
+    const headY = spec.style === 'curved' ? (0.23 + spec.height - 0.34) : (0.23 + spec.height + 0.38);
+
+    // 柔和暖琥珀金(#FFCF70)外层体积光晕（晴天柔和清晰，雨天自动提升 1.5×）
+    const auraMat = tracker.mat(new THREE.SpriteMaterial({
+      map: warmAuraTex || null,
+      color: 0xffcf70,
       transparent: true,
-      opacity: 0.10,
+      opacity: 0.30,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
-    const pool = new THREE.Mesh(poolGeo, poolMat);
-    const ox = spec.style === 'curved' ? Math.cos(spec.ry) * 0.58 : 0;
-    const oz = spec.style === 'curved' ? -Math.sin(spec.ry) * 0.58 : 0;
-    pool.position.set(spec.x + ox, PATH_Y + 0.008, spec.z + oz);
-    group.add(pool);
+    const auraSprite = new THREE.Sprite(auraMat);
+    auraSprite.position.set(ox, headY, oz);
+    auraSprite.scale.set(2.05, 2.05, 1);
+    auraSprite.renderOrder = 5;
+    holder.add(auraSprite);
+    group.add(holder);
 
-    carvedLanterns.push({ post, poolMat, phase: idx * 1.55, tag: spec.tag });
+    // 双环暖琥珀金地面光池（稳落 y=0.047 石径顶面，晴天可见不过曝、雨天自动提升 1.5×）
+    const poolCoreMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: warmAuraTex || glowDiscTex,
+      color: 0xffcf70,
+      transparent: true,
+      opacity: 0.19,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+    const poolCore = new THREE.Mesh(poolCoreGeo, poolCoreMat);
+    poolCore.position.set(spec.x + ox, 0.0474, spec.z + oz);
+    poolCore.renderOrder = 3;
+
+    const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: warmAuraTex || glowDiscTex,
+      color: 0xffba48,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.NormalBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+    const pool = new THREE.Mesh(poolGeo, poolMat);
+    pool.position.set(spec.x + ox, 0.0468, spec.z + oz);
+    pool.renderOrder = 2;
+    group.add(pool, poolCore);
+
+    carvedLanterns.push({ post, auraMat, poolCoreMat, poolMat, phase: idx * 1.55, tag: spec.tag });
   });
 
   /* ==========================================================================
@@ -3195,8 +3295,9 @@ export function enhanceProps(THREE, ctx, built) {
       rainWetMats[i].roughness = THREE.MathUtils.lerp(baseRoughness[i], baseRoughness[i] * 0.48, rain);
     }
 
-    // 4. 4 盏车床雕花花灯柔和暖黄玻璃灯罩与地面暖晕呼吸（白天克制温润，黄昏/夜晚亮起）
-    const warmLv = 0.12 + dusk * 0.68 + night * 1.05;
+    // 4. 4 盏车床雕花花灯柔和暖琥珀金(#FFCF70)灯罩、外围暖晕与 y=0.047 地面暖金光池（晴天柔和可见、雨天自动提升 1.5×）
+    const warmLv = 0.18 + dusk * 0.62 + night * 0.96;
+    const rainBoost = 1.0 + Math.min(1.0, rain) * 0.50;
     for (let i = 0; i < carvedLanterns.length; i++) {
       const cl = carvedLanterns[i];
       const tagBoost = cl.tag === 'tea' ? teaBoost
@@ -3205,14 +3306,23 @@ export function enhanceProps(THREE, ctx, built) {
       cl.post.setForcedOn(tagBoost > 0.12);
       cl.post.update(elapsed, safeEnv);
       if (cl.post.glassMat) {
-        const capEmit = tagBoost > 0.12 ? 1.15 : (0.48 + dusk * 0.45 + night * 0.72);
-        cl.post.glassMat.emissiveIntensity = Math.min(cl.post.glassMat.emissiveIntensity, capEmit);
+        if (cl.post.glassMat.emissive && typeof cl.post.glassMat.emissive.setHex === 'function') {
+          cl.post.glassMat.emissive.setHex(0xffcf70);
+        }
+        const targetEmit = Math.min(1.55, (0.86 + dusk * 0.42 + night * 0.65 + tagBoost * 0.45) * rainBoost);
+        cl.post.glassMat.emissiveIntensity = Math.max(cl.post.glassMat.emissiveIntensity, targetEmit);
       }
 
-      const breath = 0.92 + 0.08 * Math.sin(elapsed * 4.0 + cl.phase);
+      const breath = 0.93 + 0.07 * Math.sin(elapsed * 4.0 + cl.phase);
+      if (cl.auraMat) {
+        cl.auraMat.opacity = Math.min(0.68, (0.28 + warmLv * 0.22 + tagBoost * 0.18) * rainBoost * breath);
+      }
+      if (cl.poolCoreMat) {
+        cl.poolCoreMat.opacity = Math.min(0.50, (0.18 + warmLv * 0.18 + tagBoost * 0.16) * rainBoost * breath);
+      }
       cl.poolMat.opacity = Math.min(
-        0.44,
-        (0.04 + warmLv * 0.15 + rain * 0.08 + tagBoost * 0.18) * breath
+        0.30,
+        (0.12 + dusk * 0.06 + night * 0.08 + tagBoost * 0.10) * rainBoost * breath
       );
     }
 

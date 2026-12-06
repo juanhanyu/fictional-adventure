@@ -110,7 +110,7 @@ function createConservatoryPavingTextures(THREE, tracker) {
     tileElev[i] = (rng() - 0.5) * 0.084;
     tileTiltX[i] = (rng() - 0.5) * 0.072;
     tileTiltY[i] = (rng() - 0.5) * 0.072;
-    tileWear[i] = (rng() - 0.5) * 0.088;
+    tileWear[i] = (rng() - 0.5) * 0.064;
   }
 
   // Deep recessed slate-stone mortar base with fine sandy mineral grout grit (zero washed-out bright seams!)
@@ -344,6 +344,7 @@ function createConservatoryPavingTextures(THREE, tracker) {
   const nMacro = makePeriodicNoise(8, 8, 9461);
   const nPitMask = makePeriodicNoise(16, 16, 9587);
   const nPitCell = makePeriodicNoise(128, 128, 9719);
+  const nVein = makePeriodicNoise(16, 16, 9643);
 
   const groutHalf = grout / tile; // 3/128 = 0.0234375 exact match to diffuse mortar seam
   const bevelW = 0.056;
@@ -397,17 +398,28 @@ function createConservatoryPavingTextures(THREE, tracker) {
         - pitDepth * 0.095;
       hGrid[rowOff + x] = clamp01(lerp(mortarH, crownH, bevelProfile));
 
-      // High-contrast granular roughness:
-      //   Deep recessed grout: ~0.94 (0.93..0.96 dead matte)
-      //   Honed stone face: 0.62..0.84 (gentle foot-worn crown ~0.62..0.70, granular stone & pits ~0.74..0.84)
+      // Calibrated honed stone roughness breakup (strictly 0.54..0.68 on tile faces — zero plastic glare!):
+      //   Snow-porcelain tiles: silky honed foot-worn crown ~0.55..0.59, mineral cloud & micro-pits ~0.62..0.67
+      //   Peacock-jade marble tiles: variegated crystal vein bands ~0.54..0.58 vs honed mineral grain & pits ~0.63..0.68
+      //   Deep recessed slate-mortar grout: ~0.89..0.94 dead matte for crisp slab separation
+      const isSnowMarble = ((gx + gy) & 1) === 0;
       const dxC = lu - 0.5;
       const dyC = lv - 0.5;
-      const centerWear = Math.exp(-(dxC * dxC + dyC * dyC) * 5.2);
-      const faceBase = 0.735 + tileWear[tid] - centerWear * 0.058 + (macroWear - 0.5) * 0.05;
-      const faceGranular = faceBase + (medGrain - 0.5) * 0.12 + (fineGrit - 0.5) * 0.048 + pitDepth * 0.11;
-      const clampedFaceR = clamp(faceGranular, 0.62, 0.84);
-      const bevelEdgeR = lerp(0.88, clampedFaceR, slabMask);
-      const mortarR = clamp(0.935 + (medGrain - 0.5) * 0.03 + fineGrit * 0.02, 0.925, 0.965);
+      const centerWear = Math.exp(-(dxC * dxC + dyC * dyC) * 4.8);
+      const veinDiag = nVein((u * 1.5 + v * 0.75) % 1.0, (v * 1.5 - u * 0.5 + 1.0) % 1.0);
+      const veinCrest = 1.0 - Math.abs(veinDiag * 2.0 - 1.0);
+      const faceBase = (isSnowMarble ? 0.604 : 0.616)
+        + tileWear[tid]
+        - centerWear * (isSnowMarble ? 0.042 : 0.036)
+        + (macroWear - 0.5) * 0.042;
+      const faceGranular = faceBase
+        + (medGrain - 0.5) * (isSnowMarble ? 0.074 : 0.088)
+        + (fineGrit - 0.5) * 0.030
+        - (veinCrest - 0.5) * (isSnowMarble ? 0.028 : 0.048)
+        + pitDepth * 0.068;
+      const clampedFaceR = clamp(faceGranular, 0.54, 0.68);
+      const bevelEdgeR = lerp(0.79, clampedFaceR, slabMask);
+      const mortarR = clamp(0.915 + (medGrain - 0.5) * 0.035 + fineGrit * 0.02, 0.89, 0.945);
       const groutFactor = smoothstep(gEdge * 0.65, gEdge + bevelW * 0.52, edgeDist);
       rGrid[rowOff + x] = lerp(mortarR, bevelEdgeR, groutFactor);
     }
@@ -2085,11 +2097,11 @@ function buildScene(THREE, ctx) {
     color: 0xffffff,
     map: pavingTex.map,
     normalMap: pavingTex.normalMap,
-    normalScale: new THREE.Vector2(0.76, 0.76),
+    normalScale: new THREE.Vector2(0.78, 0.78),
     roughnessMap: pavingTex.roughnessMap,
     roughness: 1.0,
     metalness: 0.02,
-    envMapIntensity: 0.72,
+    envMapIntensity: 0.56,
   }));
   const mainFloor = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(58, 24)), floorMat);
   mainFloor.rotation.x = -Math.PI * 0.5;
@@ -2101,9 +2113,11 @@ function buildScene(THREE, ctx) {
   const ivyClusterTex = createIvyClusterCardTexture(THREE, tracker);
   const inlayMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xe6eff8,
-    ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.16, 0.16) } : {}),
-    roughness: 0.36,
-    metalness: 0.08,
+    ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.18, 0.18) } : {}),
+    ...(marbleRough ? { roughnessMap: marbleRough } : {}),
+    roughness: marbleRough ? 0.94 : 0.60,
+    metalness: 0.03,
+    envMapIntensity: 0.58,
   }));
   const inlayGoldRingMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xdcc07a,
@@ -6601,7 +6615,7 @@ global.__WORLD3D_LAYERS__["flowerhouse"] = {
 /**
  * js/world3d/layers/flowerhouse/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 北极铃兰温室花坊（flowerhouse）— R1 / R7 远景精修层
+ * 阿斯拉 · 北极铃兰温室花坊（flowerhouse）— R1 / R7 远景精修层
  *
  * 契约：
  * - 严禁 import 语句；仅导出 export function enhanceFar(THREE, ctx, built)
@@ -7173,7 +7187,7 @@ return { "enhanceFar": enhanceFar };
 /**
  * js/world3d/layers/flowerhouse/near.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 北极铃兰温室花坊（flowerhouse）— R3 近景框景与中景建筑精修层
+ * 阿斯拉 · 北极铃兰温室花坊（flowerhouse）— R3 近景框景与中景建筑精修层
  *
  * 契约：
  * - 严禁 import 语句；仅导出 export function enhanceNear(THREE, ctx, built)
@@ -8240,7 +8254,7 @@ return { "enhanceNear": enhanceNear };
 /**
  * js/world3d/layers/flowerhouse/props.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 北极铃兰温室花坊（flowerhouse）— R5 / R7 / R8 叙事道具精修与氛围交互层
+ * 阿斯拉 · 北极铃兰温室花坊（flowerhouse）— R5 / R7 / R8 叙事道具精修与氛围交互层
  *
  * 契约：
  * - 严禁 import 语句；仅导出 export function enhanceProps(THREE, ctx, built)

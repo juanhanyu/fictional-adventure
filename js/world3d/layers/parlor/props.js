@@ -608,6 +608,15 @@ export function enhanceProps(THREE, ctx, built) {
       const c2 = new THREE.Mesh(legCollarGeo, mats.gold);
       c2.position.set(lx, 0.64 * legScaleY, lz);
       cg.add(leg, c1, c2);
+      const legAo = H.createContactShadowDecal(tracker, {
+        w: 0.24,
+        d: 0.24,
+        opacity: 0.32,
+        y: shadowY + 0.001,
+        shape: 'oval',
+      });
+      legAo.position.set(lx, shadowY + 0.001, lz);
+      cg.add(legAo);
     }
 
     const shelfGeo = buildExtrudedPlanGeo(makeSalonShape(hw - 0.16, depth - 0.16), 0.024, 0.006);
@@ -615,11 +624,11 @@ export function enhanceProps(THREE, ctx, built) {
     shelf.position.y = 0.23;
     cg.add(shelf);
 
-    // 4. 落地接触阴影
+    // 4. 柔和落地环境遮蔽阴影（与四桌腿独立接触 AO 柔滑融合）
     cg.add(H.createContactShadowDecal(tracker, {
-      w: width + 0.34,
-      d: depth + 0.34,
-      opacity: 0.44,
+      w: width + 0.32,
+      d: depth + 0.32,
+      opacity: 0.32,
       y: shadowY,
     }));
 

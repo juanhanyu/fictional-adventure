@@ -394,8 +394,8 @@ function buildSteppedGothicDoorArch(THREE, tracker, H, innerW, springY, rise, de
   return ag;
 }
 
-/** 程序化晶莹通透斜棱铅条淡冰蓝玻璃纹理（纤细轻盈铅条，令窗外手绘哥特钟塔与雪庭喷泉通透清晰！） */
-function buildLeadedGlassTex(THREE, tracker, { tintHex = 'rgba(186, 230, 253, 0.12)', leadHex = 'rgba(120, 155, 205, 0.22)' } = {}) {
+/** 程序化晶莹通透斜棱铅条淡冰蓝玻璃纹理（锐利 #1E2538 哥特菱格铅条，令窗外手绘哥特钟塔与雪庭喷泉通透清晰！） */
+function buildLeadedGlassTex(THREE, tracker, { tintHex = 'rgba(186, 230, 253, 0.12)', leadHex = 'rgba(30, 37, 56, 0.58)' } = {}) {
   const c = createSafeCanvas(256, 512);
   if (!c) return null;
   const ctx = c.getContext('2d');
@@ -429,9 +429,9 @@ function buildLeadedGlassTex(THREE, tracker, { tintHex = 'rgba(186, 230, 253, 0.
   ctx.closePath();
   ctx.fill();
 
-  // 轻盈疏朗哥特斜棱铅条网格（Diamond Quarries：step = 48, lineWidth = 1.1）
+  // 锐利清晰的 #1E2538 哥特斜棱铅条网格（Diamond Quarries：step = 48, lineWidth = 1.6）
   ctx.strokeStyle = leadHex;
-  ctx.lineWidth = 1.1;
+  ctx.lineWidth = 1.6;
   const step = 48;
   for (let i = -512; i <= 768; i += step) {
     ctx.beginPath();
@@ -901,7 +901,7 @@ function buildCloisterFloorTex(THREE, tracker) {
         g: clampVal((alt ? 222 : 204) * lumMul + warm * 0.28, 156, 242),
         b: clampVal((alt ? 236 : 224) * lumMul - warm * 0.52, 170, 248),
         elev: 0.76 + (hElev - 0.5) * 0.065,
-        roughBase: (alt ? 0.65 : 0.70) + (hRough - 0.5) * 0.09,
+        roughBase: (alt ? 0.42 : 0.47) + (hRough - 0.5) * 0.06,
         tiltX: hTiltX * 10.5,
         tiltY: hTiltY * 10.5,
       };
@@ -972,13 +972,13 @@ function buildCloisterFloorTex(THREE, tracker) {
       const sH = td.elev - (1.0 - bevelT) * 0.32 + (mid - 0.5) * 0.06 + (fin - 0.5) * 0.042 + pit * 0.09;
       const sRough = clampVal(
         td.roughBase
-        - footZone * 0.045
-        + (1.0 - bevelT) * 0.14
-        + (mid - 0.5) * 0.085
-        + (fin - 0.5) * 0.10
-        + (pit < 0 ? 0.13 : (pit > 0 ? -0.045 : 0)),
-        0.58,
-        0.86
+        - footZone * 0.035
+        + (1.0 - bevelT) * 0.06
+        + (mid - 0.5) * 0.045
+        + (fin - 0.5) * 0.05
+        + (pit < 0 ? 0.05 : (pit > 0 ? -0.025 : 0)),
+        0.36,
+        0.52
       );
 
       let fr = mr + (sr - mr) * slabMask;
@@ -1654,9 +1654,16 @@ export function buildScene(THREE, ctx) {
     ...(floorTex ? { map: floorTex } : {}),
     ...(floorNormMap ? { normalMap: floorNormMap, normalScale: new THREE.Vector2(0.68, 0.68) } : {}),
     ...(floorRoughMap ? { roughnessMap: floorRoughMap } : {}),
-    roughness: floorRoughMap ? 1.0 : 0.68,
-    metalness: 0.05,
-    envMapIntensity: 0.68,
+    roughness: floorRoughMap ? 1.0 : 0.44,
+    metalness: 0.04,
+    envMapIntensity: 0.44,
+  }));
+
+  // 大教堂彩窗专用锐利深铅条材质（#1E2538）
+  const leadCameMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x1e2538,
+    roughness: 0.56,
+    metalness: 0.68,
   }));
   const floorMesh = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(58, 9.2)), floorMat);
   floorMesh.rotation.x = -Math.PI * 0.5;
@@ -3230,16 +3237,37 @@ export function buildScene(THREE, ctx) {
   frontGoldBand.position.set(0, 8.26, 3.55);
   group.add(frontCornice, frontUnderCornice, frontGoldBand);
 
-  // 2.3 后壁高处彩绘中庭透景哥特花窗（抬升至 y = 6.02、精炼高 1.96m，彻底在课程钟与左右壁画上方留出宽裕雪瓷墙带！）
+  // 2.3 后壁高处大教堂蓝紫彩绘哥特花窗（蓝青紫宝石自发光 0.72–0.90 + 锐利 #1E2538 铅条格栅，零 #FFFFFF 过曝）
   const highWindowXs = [-13.0, 13.0];
   const highWindows = [];
+  const hiCameSaddleGeo = tracker.geo(new THREE.BoxGeometry(1.78, 0.015, 0.012));
+  const hiCameVertGeo = tracker.geo(new THREE.BoxGeometry(0.013, 1.48, 0.012));
   highWindowXs.forEach((wx, idx) => {
     const gw = H.createGothicWindow(tracker, {
       width: 1.84,
       height: 1.96,
-      theme: idx === 0 ? 'frost' : 'cobalt',
+      theme: 'stained_lancet_cathedral_violet',
       shaft: false,
       frameColor: 0xdbe6f4,
+    });
+    if (gw.glassMat) {
+      gw.glassMat.color.setHex(0xc0d4ff);
+      gw.glassMat.emissive.setHex(idx === 0 ? 0x6ea4ff : 0x7c92ff);
+      gw.glassMat.emissiveIntensity = 0.80;
+      gw.glassMat.envMapIntensity = 0.44;
+      gw.glassMat.roughness = 0.20;
+      gw.glassMat.metalness = 0.06;
+      gw.glassMat.needsUpdate = true;
+    }
+    [-0.56, -0.08, 0.40].forEach((cy) => {
+      const bar = new THREE.Mesh(hiCameSaddleGeo, leadCameMat);
+      bar.position.set(0, cy, -0.018);
+      gw.group.add(bar);
+    });
+    [-0.44, 0.44].forEach((cx) => {
+      const vBar = new THREE.Mesh(hiCameVertGeo, leadCameMat);
+      vBar.position.set(cx, -0.18, -0.018);
+      gw.group.add(vBar);
     });
     gw.group.position.set(wx, 6.02, -3.7);
     group.add(gw.group);
@@ -3962,36 +3990,67 @@ export function buildScene(THREE, ctx) {
   // 【阶段 3：高质量化】电影级 PBR 光影、平行丁达尔光柱、昼夜天气联动与微粒系统
   // ==========================================================================
 
-  // 3.1 9 道平行斜切丁达尔体积光束 + 9 块发光平行四边形地面阳光斑（温和控曝，绝不烧白中门牌上方墙面！）
-  const sunPatchGeo = tracker.geo(new THREE.PlaneGeometry(3.85, 5.4));
-  SUN_BAY_XS.forEach((sx, idx) => {
-    const shaft = H.createVolumetricShaft(tracker, {
-      topR: 0.72,
-      botR: 2.15,
-      height: 11.4,
-      color: 0xeaf4ff,
-      opacity: 0.13,
-    });
-    // 从南侧高挑尖拱窗斜切射向走廊地面与后壁下段
-    shaft.mesh.position.set(sx + 0.35, 3.85, 1.35);
-    shaft.mesh.rotation.set(-0.46, 0, 0.24);
+  // 3.1 柔化 35° 彩窗与落地拱窗体积光柱边缘衰减（无硬筒边），严格自后壁 4 扇真实外窗洞（±13.0 蓝紫彩窗 + ±3.95 落地雪庭大窗）朝前下方 35° 斜射入廊
+  function softenCloisterShaftFade(shaft) {
+    const mat = shaft && shaft.mesh && shaft.mesh.material;
+    if (!mat || typeof mat.fragmentShader !== 'string') return shaft;
+    let fs = mat.fragmentShader;
+    const origBot = 'float botRaw = smoothstep(0.0, 0.38, vUv.y);';
+    if (fs.includes(origBot)) {
+      fs = fs.replace(origBot, 'float botRaw = smoothstep(0.04, 0.56, vUv.y);').replace(
+        'float botFade = botRaw * botRaw * (1.32 - 0.32 * botRaw);',
+        'float botFade = pow(botRaw, 1.65);'
+      );
+    }
+    const origEdge = 'smoothstep(0.0, 0.20, ndotv)';
+    if (fs.includes(origEdge)) {
+      fs = fs.replace(origEdge, 'smoothstep(0.0, 0.32, ndotv)');
+    }
+    if (fs !== mat.fragmentShader) {
+      mat.fragmentShader = fs;
+      mat.needsUpdate = true;
+    }
+    return shaft;
+  }
+
+  const sunPatchGeo = tracker.geo(new THREE.PlaneGeometry(3.45, 4.6));
+  const windowShaftSpecs = [
+    { wx: -13.0, cx: -12.32, cy: 3.35, cz: -1.55, topR: 0.72, botR: 1.72, height: 7.6, color: 0xaec4ff, tintWeight: 0.38, stained: true },
+    { wx: -3.95, cx: -3.25,  cy: 3.05, cz: -1.72, topR: 0.84, botR: 1.98, height: 7.8, color: 0xcce6ff, tintWeight: 0.28, stained: false },
+    { wx: 3.95,  cx: 4.65,   cy: 3.05, cz: -1.72, topR: 0.84, botR: 1.98, height: 7.8, color: 0xcce6ff, tintWeight: 0.28, stained: false },
+    { wx: 13.0,  cx: 13.68,  cy: 3.35, cz: -1.55, topR: 0.72, botR: 1.72, height: 7.6, color: 0xaec4ff, tintWeight: 0.38, stained: true },
+  ];
+  windowShaftSpecs.forEach((ws, idx) => {
+    const shaft = softenCloisterShaftFade(H.createVolumetricShaft(tracker, {
+      topR: ws.topR,
+      botR: ws.botR,
+      height: ws.height,
+      color: ws.color,
+      opacity: 0.135,
+      readabilityBoost: 0.68,
+      streakIntensity: 0.72,
+      tintWeight: ws.tintWeight,
+    }));
+    // 严格自后壁窗洞（z ≈ -3.60..-3.82）以 35°（rx=-0.58, rz=+0.18）向前下方斜射至走廊地面（z ≈ +0.38..+0.50）
+    shaft.mesh.position.set(ws.cx, ws.cy, ws.cz);
+    shaft.mesh.rotation.set(-0.58, 0, 0.18);
     group.add(shaft.mesh);
-    sunShafts.push({ shaft, baseX: sx, phase: idx * 0.6 });
+    sunShafts.push({ shaft, baseX: ws.wx, phase: idx * 0.85, stained: ws.stained });
 
     const pMat = tracker.mat(new THREE.MeshBasicMaterial({
       map: sunPatchTex,
-      color: 0xf0f6ff,
+      color: ws.stained ? 0xc2d0ff : 0xeaf4ff,
       transparent: true,
-      opacity: 0.08,
+      opacity: 0.075,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const patch = new THREE.Mesh(sunPatchGeo, pMat);
     patch.rotation.x = -Math.PI * 0.5;
-    patch.rotation.z = -0.14;
-    patch.position.set(sx - 0.25, 0.020, 0.15);
+    patch.rotation.z = -0.18;
+    patch.position.set(ws.wx + 1.25, 0.020, 0.28);
     group.add(patch);
-    sunPatchMats.push({ mat: pMat, mesh: patch, baseX: sx });
+    sunPatchMats.push({ mat: pMat, mesh: patch, baseX: ws.wx + 1.25 });
   });
 
   // 3.2 克制优雅的 6 盏分层动态 PointLight（清澄冷蓝补光平衡 + 压低中门牌正上方过曝点光！）
@@ -4562,7 +4621,12 @@ export function buildScene(THREE, ctx) {
     // 2. 窗外雪松、庭院片叶灌木微风摇曳 & 高处哥特彩窗呼吸联动
     for (let i = 0; i < exteriorTrees.length; i++) exteriorTrees[i].update(elapsed, env);
     for (let i = 0; i < foliageClusters.length; i++) foliageClusters[i].update(elapsed, env);
-    for (let i = 0; i < highWindows.length; i++) highWindows[i].update(elapsed, env);
+    for (let i = 0; i < highWindows.length; i++) {
+      highWindows[i].update(elapsed, env);
+      if (highWindows[i].glassMat) {
+        highWindows[i].glassMat.emissiveIntensity = Math.min(0.90, Math.max(0.72, 0.74 + sunF * 0.11 + duskF * 0.04 + flash * 0.05));
+      }
+    }
     for (let i = 0; i < chandeliers.length; i++) chandeliers[i].update(elapsed);
 
     // 3. 8 面阿斯拉 GPT 织锦分支挂旗随穿堂微风柔和起伏（H.createHeraldicBannerMesh.sway）
@@ -4574,7 +4638,7 @@ export function buildScene(THREE, ctx) {
       }
     }
 
-    // 4. 平行丁达尔阳光光束 + 克制地面斜切光斑（与大教堂蓝紫彩玻光斑和谐共融不洗白）
+    // 4. 4 道物理窗洞 35° 斜射体积柔光柱（0.12–0.16 无硬边）+ 地面斜切光斑
     const weatherAtten = Math.max(0.28, 1.0 - rain * 0.42 - fog * 0.48);
     if (duskF > 0.35) {
       tmpColShaft.copy(colDawnShaft).lerp(colDuskShaft, Math.min(1, duskF));
@@ -4583,15 +4647,20 @@ export function buildScene(THREE, ctx) {
     } else {
       tmpColShaft.copy(colDawnShaft);
     }
-    const shaftOp = (0.08 + sunF * 0.06 + duskF * 0.08 + nightF * 0.045) * weatherAtten + flash * 0.18;
-    const patchOp = (0.045 + sunF * 0.055 + duskF * 0.08 + nightF * 0.03) * weatherAtten + flash * 0.11;
-    const duskShiftX = duskF * 0.95 - sunF * 0.25;
+    const shaftOp = THREE.MathUtils.clamp(
+      (0.124 + sunF * 0.018 + duskF * 0.018 - nightF * 0.008) * Math.max(0.82, weatherAtten) + flash * 0.018,
+      0.12,
+      0.16
+    );
+    const patchOp = (0.045 + sunF * 0.050 + duskF * 0.065 + nightF * 0.028) * weatherAtten + flash * 0.10;
+    const duskShiftX = duskF * 0.32 - sunF * 0.10;
 
     for (let i = 0; i < sunShafts.length; i++) {
       const item = sunShafts[i];
-      const breathe = 0.92 + 0.08 * Math.sin(elapsed * 0.9 + item.phase);
-      item.shaft.setState(tmpColShaft, shaftOp * breathe, elapsed);
-      item.shaft.mesh.rotation.z = 0.22 + duskF * 0.18;
+      const breathe = 0.96 + 0.04 * Math.sin(elapsed * 0.9 + item.phase);
+      const op = THREE.MathUtils.clamp(shaftOp * breathe, 0.12, 0.16);
+      item.shaft.setState(item.stained ? (duskF > 0.45 ? 0xc0b6ff : 0xaec4ff) : tmpColShaft, op, elapsed);
+      item.shaft.mesh.rotation.z = 0.18 + duskF * 0.05;
       const pm = sunPatchMats[i];
       pm.mat.color.copy(tmpColShaft);
       pm.mat.opacity = patchOp * breathe;

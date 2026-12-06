@@ -1,7 +1,7 @@
 /**
  * memorial.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 场景：圣阿斯拉 · 毕业生纪念林（id: 'memorial'）
+ * 场景：阿斯拉 · 毕业生纪念林（id: 'memorial'）
  *
  * 美术定位：对标并升华《西境幽邃森径与草甸》HD-2D 电影级光影质感
  * 五阶段打磨：精制 -> 再精细化 -> 高质量化 -> 创意化 -> 检查（含 1920×1080 视觉精修与 V3 细节升级：C 位三姐妹并肩之树全面替换为多层交叉 Alpha 镂空手绘碎叶卡片簇并增补分叉主枝与柔和垂光丝带，默认晴朗黄昏清透萤火、移开前景遮腿石灯、压降局部过曝强雾保铭牌石碑文字清晰、重构左石碑—中并肩之树—右萤火池木桥三段式黄金构图）
@@ -1800,55 +1800,56 @@ function createNaturalFlagstoneSuite(THREE, tracker) {
       const darkFleck = fine < 0.20 ? (0.20 - fine) * 3.5 : 0;
       const quartzSpark = speck > 0.91 ? (speck - 0.91) * 3.8 : 0;
 
-      // 高度场：石面微起伏 - 矿坑 - 清晰石裂深槽 - 磨损边缘坡降 + 边缘苔藓颗粒
-      let hVal = 0.78
-        + (macro - 0.5) * 0.12
-        + (grain - 0.5) * 0.085
-        + (fine - 0.5) * 0.036
-        - pit * 0.16
-        - darkFleck * 0.04
-        - crack * 0.28
-        - edgeWear * 0.24
-        - rimDirt * 0.14
-        + rimMoss * 0.06 * grain;
+      // 高度场：石面微起伏 - 深蚀矿坑 - 清晰石裂深槽 - 磨损边缘坡降与土槽咬合 + 边缘苔藓颗粒
+      let hVal = 0.80
+        + (macro - 0.5) * 0.13
+        + (grain - 0.5) * 0.095
+        + (fine - 0.5) * 0.042
+        - pit * 0.20
+        - darkFleck * 0.055
+        - crack * 0.36
+        - edgeWear * 0.30
+        - rimDirt * 0.20
+        + rimMoss * 0.065 * grain;
       hVal = clamp01(hVal);
       height[row + x] = hVal;
 
       // 纪念林冷青灰花岗石板底色（沉稳通透，绝无紫灰塑料与过曝死白）
       const gradShift = (1.0 - (u * 0.5 + v * 0.5)) * 18 - 9;
-      const surfVar = (macro - 0.5) * 28 + (grain - 0.5) * 20 + (fine - 0.5) * 12;
-      let r = 148 + gradShift + surfVar - pit * 28 - darkFleck * 42 + quartzSpark * 18;
-      let g = 160 + gradShift + surfVar * 0.98 - pit * 26 - darkFleck * 38 + quartzSpark * 18;
-      let b = 169 + gradShift + surfVar * 0.96 - pit * 22 - darkFleck * 34 + quartzSpark * 20;
+      const surfVar = (macro - 0.5) * 30 + (grain - 0.5) * 22 + (fine - 0.5) * 14;
+      const shoulderLight = smoothstep(0.56, 0.72, radial) * (1.0 - smoothstep(0.72, 0.88, radial)) * 9.5;
+      let r = 148 + gradShift + surfVar + shoulderLight - pit * 30 - darkFleck * 44 + quartzSpark * 16;
+      let g = 160 + gradShift + surfVar * 0.98 + shoulderLight - pit * 28 - darkFleck * 40 + quartzSpark * 16;
+      let b = 169 + gradShift + surfVar * 0.96 + shoulderLight * 1.03 - pit * 24 - darkFleck * 36 + quartzSpark * 18;
 
-      // 裂纹槽深度着暗 AO + 边缘泥土暗槽
-      r = lerp(r, 54 + grain * 18, crack * 0.76);
-      g = lerp(g, 64 + grain * 20, crack * 0.76);
-      b = lerp(b, 72 + grain * 20, crack * 0.76);
+      // 裂纹深槽高对比 AO + 边缘泥土暗槽（深化石缘与砂土沟槽立体咬合）
+      r = lerp(r, 46 + grain * 15, crack * 0.84);
+      g = lerp(g, 55 + grain * 17, crack * 0.84);
+      b = lerp(b, 63 + grain * 17, crack * 0.84);
 
       if (rimDirt > 0.01) {
-        r = lerp(r, 74 + grain * 22, rimDirt * 0.62);
-        g = lerp(g, 76 + grain * 22, rimDirt * 0.62);
-        b = lerp(b, 70 + grain * 18, rimDirt * 0.62);
+        r = lerp(r, 62 + grain * 18, rimDirt * 0.72);
+        g = lerp(g, 65 + grain * 18, rimDirt * 0.72);
+        b = lerp(b, 60 + grain * 15, rimDirt * 0.72);
       }
       if (rimMoss > 0.01) {
-        r = lerp(r, 64 + grain * 18, rimMoss * 0.72);
-        g = lerp(g, 108 + grain * 26, rimMoss * 0.72);
-        b = lerp(b, 68 + grain * 16, rimMoss * 0.72);
+        r = lerp(r, 58 + grain * 16, rimMoss * 0.74);
+        g = lerp(g, 102 + grain * 24, rimMoss * 0.74);
+        b = lerp(b, 62 + grain * 15, rimMoss * 0.74);
       }
 
-      // 高对比颗粒粗糙度：中心微磨踩踏石面 0.64–0.78 | 凿面磨损与矿坑 0.78–0.88 | 裂纹与边缘泥苔 0.935–0.98
-      let rough = 0.72
-        + (1.0 - macro) * 0.08
-        + (grain - 0.5) * 0.13
-        + (fine - 0.5) * 0.05
-        + pit * 0.17
-        + darkFleck * 0.08
-        - quartzSpark * 0.07
-        + edgeWear * 0.12;
-      rough = clamp(rough, 0.64, 0.90);
-      rough = lerp(rough, 0.955, Math.max(crack * 0.85, rimDirt * 0.78, rimMoss * 0.85));
-      rough = clamp(rough, 0.64, 0.98);
+      // 哑光颗粒粗糙度（干燥石面严格 0.76–0.92，杜绝塑料油光；裂纹与边缘泥苔 0.91–0.96）
+      let rough = 0.82
+        + (1.0 - macro) * 0.065
+        + (grain - 0.5) * 0.12
+        + (fine - 0.5) * 0.055
+        + pit * 0.10
+        + darkFleck * 0.055
+        - quartzSpark * 0.03
+        + edgeWear * 0.07;
+      rough = clamp(rough, 0.76, 0.92);
+      rough = lerp(rough, 0.945, Math.max(crack * 0.86, rimDirt * 0.82, rimMoss * 0.85));
+      rough = clamp(rough, 0.76, 0.96);
       const rByte = (rough * 255 + 0.5) | 0;
 
       mapDst[p] = clamp(r, 0, 232) | 0;
@@ -1866,7 +1867,7 @@ function createNaturalFlagstoneSuite(THREE, tracker) {
   ctx.putImageData(mapImg, 0, 0);
   rCtx.putImageData(roughImg, 0, 0);
 
-  const normC = buildSobelNormalCanvas(height, sz, 3.6, false);
+  const normC = buildSobelNormalCanvas(height, sz, 4.25, false);
   const mapTex = new THREE.CanvasTexture(mapC);
   mapTex.wrapS = THREE.ClampToEdgeWrapping;
   mapTex.wrapT = THREE.ClampToEdgeWrapping;
@@ -1877,6 +1878,7 @@ function createNaturalFlagstoneSuite(THREE, tracker) {
   const roughTex = new THREE.CanvasTexture(roughC);
   roughTex.wrapS = THREE.ClampToEdgeWrapping;
   roughTex.wrapT = THREE.ClampToEdgeWrapping;
+  if ('NoColorSpace' in THREE) roughTex.colorSpace = THREE.NoColorSpace;
   roughTex.anisotropy = 4;
   roughTex.needsUpdate = true;
 
@@ -1885,6 +1887,7 @@ function createNaturalFlagstoneSuite(THREE, tracker) {
     normTex = new THREE.CanvasTexture(normC);
     normTex.wrapS = THREE.ClampToEdgeWrapping;
     normTex.wrapT = THREE.ClampToEdgeWrapping;
+    if ('NoColorSpace' in THREE) normTex.colorSpace = THREE.NoColorSpace;
     normTex.anisotropy = 4;
     normTex.needsUpdate = true;
     tracker.tex(normTex);
@@ -2040,15 +2043,15 @@ function createMemorialPlazaFlagstoneSuite(THREE, tracker, rx = 2.6, ry = 2.6) {
       const ar = lerp(anchors[idxA][0], anchors[idxB][0], h2 * 0.5);
       const ag = lerp(anchors[idxA][1], anchors[idxB][1], h2 * 0.5);
       const ab = lerp(anchors[idxA][2], anchors[idxB][2], h2 * 0.5);
-      // 单砖 ±9% 明暗随机差 + 极微冷暖色温差（绝不过曝烧白）
-      const lumMul = 0.91 + h1 * 0.18;
-      const temp = (h4 - 0.5) * 9.0;
-      bR[id] = clamp(ar * lumMul + temp * 0.65, 156, 226);
-      bG[id] = clamp(ag * lumMul + temp * 0.25, 166, 230);
-      bB[id] = clamp(ab * lumMul - temp * 0.55, 176, 234);
-      bElev[id] = (h3 - 0.5) * 0.075;
-      bTiltX[id] = (h5 - 0.5) * 0.11;
-      bTiltY[id] = (h6 - 0.5) * 0.11;
+      // 单砖 ±10% 明暗随机微差 + 微妙冷暖矿石色温差（绝不过曝烧白）
+      const lumMul = 0.90 + h1 * 0.20;
+      const temp = (h4 - 0.5) * 11.0;
+      bR[id] = clamp(ar * lumMul + temp * 0.65, 150, 226);
+      bG[id] = clamp(ag * lumMul + temp * 0.25, 160, 230);
+      bB[id] = clamp(ab * lumMul - temp * 0.55, 170, 234);
+      bElev[id] = (h3 - 0.5) * 0.088;
+      bTiltX[id] = (h5 - 0.5) * 0.125;
+      bTiltY[id] = (h6 - 0.5) * 0.125;
       bWear[id] = hash2i(id, 53, 73471);
     }
   }
@@ -2068,8 +2071,8 @@ function createMemorialPlazaFlagstoneSuite(THREE, tracker, rx = 2.6, ry = 2.6) {
   const roughDst = roughImg.data;
   const height = new Float32Array(sz * sz);
   const invSz = 1 / sz;
-  const mortarHalf = 0.0040;
-  const bevelW = 0.0118;
+  const mortarHalf = 0.0050;
+  const bevelW = 0.0132;
 
   for (let y = 0; y < sz; y++) {
     const v = y * invSz;
@@ -2130,47 +2133,47 @@ function createMemorialPlazaFlagstoneSuite(THREE, tracker, rx = 2.6, ry = 2.6) {
       const mossMask = smoothstep(0.64, 0.88, crevice * (0.52 + seamMossFBM(u, v) * 0.68));
 
       const tilt = (lu - 0.5) * bTiltX[id] + (lv - 0.5) * bTiltY[id];
-      const innerDome = smoothstep(0.0, 0.036, Math.max(0, edgeDist - groutEdge)) * 0.062;
-      const mortarH = 0.09 + grain * 0.075 + mossMask * 0.045;
-      const stoneH = 0.71 + innerDome + bElev[id] + tilt
-        + (macro - 0.5) * 0.058 + (grain - 0.5) * 0.048 + (fine - 0.5) * 0.022
-        - pit * 0.12 - darkFleck * 0.03;
+      const innerDome = smoothstep(0.0, 0.036, Math.max(0, edgeDist - groutEdge)) * 0.068;
+      const mortarH = 0.042 + grain * 0.065 + mossMask * 0.042;
+      const stoneH = 0.75 + innerDome + bElev[id] + tilt
+        + (macro - 0.5) * 0.064 + (grain - 0.5) * 0.054 + (fine - 0.5) * 0.026
+        - pit * 0.15 - darkFleck * 0.038;
       height[rowBase + x] = clamp01(lerp(mortarH, stoneH, bevelDome));
 
-      const surfVar = (macro - 0.5) * 18 + (grain - 0.5) * 13 + (fine - 0.5) * 8;
-      let sr = bR[id] + surfVar - pit * 22 - darkFleck * 32 + quartzSpark * 14;
-      let sg = bG[id] + surfVar * 0.98 - pit * 21 - darkFleck * 30 + quartzSpark * 14;
-      let sb = bB[id] + surfVar * 0.96 - pit * 18 - darkFleck * 26 + quartzSpark * 16;
+      const surfVar = (macro - 0.5) * 20 + (grain - 0.5) * 15 + (fine - 0.5) * 9;
+      let sr = bR[id] + surfVar - pit * 25 - darkFleck * 34 + quartzSpark * 13;
+      let sg = bG[id] + surfVar * 0.98 - pit * 24 - darkFleck * 32 + quartzSpark * 13;
+      let sb = bB[id] + surfVar * 0.96 - pit * 21 - darkFleck * 28 + quartzSpark * 15;
 
       const topLeftRim = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.15, Math.min(distTop, distLeft))) * brickMask;
       const botRightRim = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.15, Math.min(distBot, distRight))) * brickMask;
-      const edgeLight = topLeftRim * 10.5 - botRightRim * 11.0;
-      const ao = 0.75 + creviceAO * 0.25;
+      const edgeLight = topLeftRim * 12.5 - botRightRim * 13.5;
+      const ao = 0.62 + creviceAO * 0.38;
       sr = (sr + edgeLight) * ao;
       sg = (sg + edgeLight) * ao;
       sb = (sb + edgeLight * 1.03) * ao;
 
       // 深陷纪念林冷灰砖缝 AO + 极克制缝底幽苔
       const mGrit = (grain - 0.5) * 16 + (fine - 0.5) * 10;
-      const mr = 88 + mGrit;
-      const mg = 98 + mGrit;
-      const mb = 112 + mGrit * 1.04;
+      const mr = 64 + mGrit;
+      const mg = 74 + mGrit;
+      const mb = 88 + mGrit * 1.04;
       let r = lerp(mr, sr, brickMask);
       let g = lerp(mg, sg, brickMask);
       let b = lerp(mb, sb, brickMask);
       if (mossMask > 0.01) {
-        r = lerp(r, 68 + grain * 16, mossMask * 0.55);
-        g = lerp(g, 102 + grain * 22, mossMask * 0.55);
-        b = lerp(b, 74 + grain * 14, mossMask * 0.55);
+        r = lerp(r, 62 + grain * 16, mossMask * 0.58);
+        g = lerp(g, 96 + grain * 22, mossMask * 0.58);
+        b = lerp(b, 68 + grain * 14, mossMask * 0.58);
       }
 
-      // 粗糙度贴图：砖缝哑光 0.935–0.98 | 精琢石面微颗粒 0.62–0.84
+      // 哑光颗粒粗糙度：精琢干石面严格 0.76–0.92 | 深陷砖缝哑光砂浆 0.91–0.96（零塑料反光）
       const centerWear = smoothstep(0.012, 0.040, edgeDist) * (0.45 + bWear[id] * 0.55);
-      let stoneRough = 0.75 - centerWear * 0.11 + (1.0 - macro) * 0.075 + (grain - 0.5) * 0.11
-        + (fine - 0.5) * 0.045 + pit * 0.14 + darkFleck * 0.08 - quartzSpark * 0.06
-        + (1.0 - creviceAO) * 0.10;
-      stoneRough = clamp(stoneRough, 0.62, 0.84);
-      const groutRough = clamp(0.955 + (fine - 0.5) * 0.036 + (1.0 - grain) * 0.02, 0.935, 0.98);
+      let stoneRough = 0.82 - centerWear * 0.055 + (1.0 - macro) * 0.065 + (grain - 0.5) * 0.115
+        + (fine - 0.5) * 0.055 + pit * 0.11 + darkFleck * 0.055 - quartzSpark * 0.025
+        + (1.0 - creviceAO) * 0.085 + (bWear[id] - 0.5) * 0.04;
+      stoneRough = clamp(stoneRough, 0.76, 0.92);
+      const groutRough = clamp(0.93 + (fine - 0.5) * 0.032 + (1.0 - grain) * 0.024, 0.91, 0.96);
       const finalRough = lerp(groutRough, stoneRough, brickMask);
       const rByte = (clamp01(finalRough) * 255 + 0.5) | 0;
 
@@ -2190,13 +2193,14 @@ function createMemorialPlazaFlagstoneSuite(THREE, tracker, rx = 2.6, ry = 2.6) {
   ctx.putImageData(mapImg, 0, 0);
   rCtx.putImageData(roughImg, 0, 0);
 
-  const normC = buildSobelNormalCanvas(height, sz, 3.85, true);
+  const normC = buildSobelNormalCanvas(height, sz, 4.40, true);
   const wrap = (cv, isSrgb) => {
     const t = new THREE.CanvasTexture(cv);
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(rx, ry);
     if (isSrgb && 'SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+    else if (!isSrgb && 'NoColorSpace' in THREE) t.colorSpace = THREE.NoColorSpace;
     t.anisotropy = 4;
     t.needsUpdate = true;
     return tracker.tex(t);
@@ -3019,7 +3023,7 @@ function createDistantForestTex(THREE, tracker, layer = 0) {
     ctx.closePath();
     ctx.fill();
 
-    // 远方右侧隐约可见圣阿斯拉图书馆哥特尖塔与钟楼剪影（仅远层）
+    // 远方右侧隐约可见阿斯拉图书馆哥特尖塔与钟楼剪影（仅远层）
     if (layer === 1) {
       ctx.fillStyle = '#1b2d48';
       const tx = w * 0.82;
@@ -3393,25 +3397,25 @@ function buildSistersMemorialTree(THREE, tracker, worldTex, H) {
     metalness: 0.86,
   }));
 
-  // 1. 三阶倒角「阶梯八角大理石坛」（精琢雪瓷广场石板 3A PBR：单砖 ±9% 明暗微差 + 深陷砖缝 AO + 颗粒粗糙度，绝不过曝烧白！）
+  // 1. 三阶倒角「阶梯八角大理石坛」（精琢雪瓷广场石板 3A PBR：单砖 ±10% 明暗微差 + 深陷砖缝 AO + 干石哑光颗粒粗糙度 0.74–0.92，零塑料光泽！）
   const plazaFlagstone = createMemorialPlazaFlagstoneSuite(THREE, tracker, 2.6, 2.6);
   const altarPlazaMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xe2eaf4,
     ...(plazaFlagstone.map ? { map: plazaFlagstone.map } : {}),
-    ...(plazaFlagstone.normalMap ? { normalMap: plazaFlagstone.normalMap, normalScale: new THREE.Vector2(0.98, 0.98) } : {}),
+    ...(plazaFlagstone.normalMap ? { normalMap: plazaFlagstone.normalMap, normalScale: new THREE.Vector2(1.18, 1.18) } : {}),
     ...(plazaFlagstone.roughnessMap ? { roughnessMap: plazaFlagstone.roughnessMap } : {}),
-    roughness: plazaFlagstone.roughnessMap ? 1.0 : 0.78,
-    metalness: 0.03,
-    envMapIntensity: 0.42,
+    roughness: plazaFlagstone.roughnessMap ? 1.0 : 0.84,
+    metalness: 0.02,
+    envMapIntensity: 0.28,
   }));
   const altarStepMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xe6eef6,
     ...(plazaFlagstone.map ? { map: cloneOptRepeatTex(THREE, tracker, plazaFlagstone.map, 1.6, 0.42) } : {}),
-    ...(plazaFlagstone.normalMap ? { normalMap: cloneOptRepeatTex(THREE, tracker, plazaFlagstone.normalMap, 1.6, 0.42), normalScale: new THREE.Vector2(0.96, 0.96) } : {}),
+    ...(plazaFlagstone.normalMap ? { normalMap: cloneOptRepeatTex(THREE, tracker, plazaFlagstone.normalMap, 1.6, 0.42), normalScale: new THREE.Vector2(1.14, 1.14) } : {}),
     ...(plazaFlagstone.roughnessMap ? { roughnessMap: cloneOptRepeatTex(THREE, tracker, plazaFlagstone.roughnessMap, 1.6, 0.42) } : {}),
-    roughness: plazaFlagstone.roughnessMap ? 1.0 : 0.78,
-    metalness: 0.03,
-    envMapIntensity: 0.42,
+    roughness: plazaFlagstone.roughnessMap ? 1.0 : 0.84,
+    metalness: 0.02,
+    envMapIntensity: 0.28,
   }));
   const octStep1 = new THREE.Mesh(createOctagonalPlinthGeo(THREE, tracker, 3.05, 0.18, 0.03), altarPlazaMat);
   octStep1.position.y = 0.0;
@@ -5751,7 +5755,7 @@ function buildPortalLandmarks(THREE, tracker, worldTex, H) {
     g.add(arch);
   }
 
-  // 2. 最左前方：通往圣阿斯拉学院训练场的石柱旗门（x: -17.2, z: 1.5，全石木挂 PBR 法线）
+  // 2. 最左前方：通往阿斯拉学院训练场的石柱旗门（x: -17.2, z: 1.5，全石木挂 PBR 法线）
   {
     const gate = new THREE.Group();
     gate.position.set(-17.85, 0, 1.5);
@@ -6060,7 +6064,7 @@ export function buildScene(THREE, ctx) {
   groundMesh.renderOrder = -9;
   group.add(groundMesh);
 
-  // 2. 贴地高对比自然青石板小径（像素级高度场 Sobel 法线 + 颗粒 roughnessMap 0.64–0.98 + 单板 ±9% 随机明暗差）+ 索引式平滑着色青苔溪岩
+  // 2. 贴地高对比自然青石板小径（像素级高度场 Sobel 法线 + 哑光颗粒 roughnessMap 0.74–0.92 + 单板 ±10% 随机明暗差）+ 索引式平滑着色青苔溪岩
   const cobble = worldTex.wetCobble();
   const cobbleNorm = resolvePbrNormal(THREE, tracker, worldTex, cobble?.map, 'cobble', 2, 2);
   const ashlarNormM = resolvePbrNormal(THREE, tracker, worldTex, null, 'ashlar', 2, 2);
@@ -6070,16 +6074,16 @@ export function buildScene(THREE, ctx) {
   const flagstoneSuite = createNaturalFlagstoneSuite(THREE, tracker);
   const boulderTex = createMossyBoulderTex(THREE, tracker);
   const activeFlagstoneNorm = flagstoneSuite.normalMap || cobbleNorm;
-  const flagstoneBaseRough = flagstoneSuite.roughnessMap ? 1.0 : 0.80;
+  const flagstoneBaseRough = flagstoneSuite.roughnessMap ? 1.0 : 0.84;
 
   const cobbleMat = tracker.mat(new THREE.MeshStandardMaterial({
     ...(flagstoneSuite.map ? { map: flagstoneSuite.map } : {}),
-    ...(activeFlagstoneNorm ? { normalMap: activeFlagstoneNorm, normalScale: new THREE.Vector2(1.08, 1.08) } : {}),
+    ...(activeFlagstoneNorm ? { normalMap: activeFlagstoneNorm, normalScale: new THREE.Vector2(1.24, 1.24) } : {}),
     ...(flagstoneSuite.roughnessMap ? { roughnessMap: flagstoneSuite.roughnessMap } : {}),
     color: 0xe6edf2,
     roughness: flagstoneBaseRough,
-    metalness: 0.02,
-    envMapIntensity: 0.38,
+    metalness: 0.015,
+    envMapIntensity: 0.26,
   }));
   const slabGeoA = createOrganicFlagstoneGeo(THREE, tracker, 0);
   const slabGeoB = createOrganicFlagstoneGeo(THREE, tracker, 1);
@@ -6162,15 +6166,15 @@ export function buildScene(THREE, ctx) {
     const inst = new THREE.InstancedMesh(sGeo, cobbleMat, list.length);
     inst.receiveShadow = true;
     list.forEach((sp, i) => {
-      // 顶面严格落于 y = 0.002 + 0.016 = 0.018，绝不遮盖主角靴底与 y = 0.030..0.038 接触阴影！
-      dummy.position.set(sp.x, 0.002, sp.z);
+      // 顶面精准落于 y ≈ 0.0095–0.0114：清晰浮出草地且严格低于引擎雨天动态水洼 y = 0.012，雨天水洼自然漫映石径、绝不遮盖主角靴影！
+      dummy.position.set(sp.x, -0.005, sp.z);
       dummy.rotation.set(0, sp.rot, 0);
       dummy.scale.set(sp.sx, 1, sp.sz);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
-      // 单块石板 ±9% 随机明暗微差 + 微妙冷青/暖灰石韵抖动，彻底消除千石一面
-      const shade = 0.89 + (rng() - 0.5) * 0.19;
-      const temp = (rng() - 0.5) * 0.05;
+      // 单块石板 ±10% 随机明暗微差 + 微妙冷青/暖灰石韵抖动，彻底消除千石一面
+      const shade = 0.90 * (0.90 + rng() * 0.20);
+      const temp = (rng() - 0.5) * 0.06;
       tmpCol.setRGB(
         Math.min(1.0, shade * (0.93 + temp)),
         Math.min(1.0, shade * 0.97),
@@ -7166,18 +7170,18 @@ export function buildScene(THREE, ctx) {
       g.add(ms);
     }
 
-    // 柔和克制灯芯光晕
+    // 柔和温润暖金灯芯光晕（避免生硬白斑，黄昏/夜色自然透暖）
     const haloMat = tracker.mat(new THREE.SpriteMaterial({
       map: worldTex.glowDisc(),
-      color,
+      color: 0xffca6e,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.24,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const halo = new THREE.Sprite(haloMat);
     halo.position.y = boxY + boxH * 0.48;
-    halo.scale.set(0.88 * sc, 0.88 * sc, 1);
+    halo.scale.set(1.12 * sc, 1.12 * sc, 1);
     g.add(halo);
 
     let ptLight = null;
@@ -7197,7 +7201,7 @@ export function buildScene(THREE, ctx) {
         const fl = 0.94 + 0.06 * Math.sin(elapsed * 5.2 + height * 7.0);
         const lv = (0.48 + dF * 0.34 + nF * 0.66) * fl;
         coreMat.emissiveIntensity = Math.min(1.22, 0.74 + lv * 0.34);
-        haloMat.opacity = Math.min(0.28, 0.10 + lv * 0.12);
+        haloMat.opacity = Math.min(0.34, 0.14 + lv * 0.16);
         if (ptLight) ptLight.intensity = 0.42 + lv * 0.75;
       },
     };
@@ -7239,14 +7243,18 @@ export function buildScene(THREE, ctx) {
 
     const gndGlowMat = tracker.mat(new THREE.MeshBasicMaterial({
       map: worldTex.glowDisc(),
-      color: 0xffbe5c,
+      color: 0xffc266,
       transparent: true,
-      opacity: 0.12,
+      opacity: 0.18,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     }));
     const gndGlow = new THREE.Mesh(lanternGroundGlowGeo, gndGlowMat);
-    gndGlow.position.y = 0.022;
+    gndGlow.position.y = 0.018;
+    gndGlow.renderOrder = 2;
     sl.group.add(gndGlow);
 
     group.add(sl.group);
@@ -7353,7 +7361,9 @@ export function buildScene(THREE, ctx) {
     { style: 'mapleRed',   x: -16.8, z: -9.6, s: 0.92, ax: 0.96, ay: 0.96, az: 0.88, seed: 12 },
     { style: 'iceViolet',  x: -10.5, z: -10.2, s: 1.22, ax: 0.92, ay: 1.10, az: 0.86, seed: 13 },
     { style: 'birchGold',  x: -8.5,  z: -6.2, s: 1.04, ax: 0.82, ay: 1.12, az: 0.90, seed: 14 },
+    { style: 'birch',      x: -7.25, z: -7.25, s: 1.02, ax: 0.84, ay: 1.14, az: 0.84, seed: 44 },
     { style: 'iceViolet',  x: -5.4,  z: -9.1, s: 1.28, ax: 0.96, ay: 1.14, az: 0.96, seed: 15 },
+    { style: 'mapleRed',   x: -3.25, z: -8.85, s: 1.08, ax: 0.92, ay: 1.08, az: 0.92, seed: 45 },
     { style: 'birchGreen', x: 1.1,   z: -9.2, s: 1.32, ax: 0.88, ay: 1.12, az: 0.88, seed: 16 },
     { style: 'birchGold',  x: 4.35,  z: -6.35, s: 1.00, ax: 0.80, ay: 1.14, az: 0.82, seed: 17 },
     // 右侧池北对岸自然丛林错落群（高低 0.82..1.38 悬殊起伏 + 红枫/金桦/秋绿桦/冰紫穿插，彻底打破排排坐同质绿球！）
@@ -7467,6 +7477,31 @@ export function buildScene(THREE, ctx) {
     }
     trees.push(t);
   });
+
+  // 8b. 主视野白桦与红枫根际自然落叶/苔石接地环（强化树干与草坡的自然过渡，零突兀直插感）
+  if (typeof H.createGroundScatterCluster === 'function') {
+    [
+      { x: -7.25, z: -7.25, type: 'leaves', color: 0xdcb868, count: 14, radius: 1.35, seed: 844 },
+      { x: -3.25, z: -8.85, type: 'leaves', color: 0xc95238, count: 16, radius: 1.45, seed: 845 },
+      { x: 4.35,  z: -6.35, type: 'leaves', color: 0xdcb868, count: 14, radius: 1.30, seed: 846 },
+      { x: 6.3,   z: -8.4,  type: 'leaves', color: 0xc95238, count: 16, radius: 1.45, seed: 847 },
+      { x: -7.25, z: -7.15, type: 'pebbles', color: 0x7c8a98, count: 6, radius: 0.85, seed: 848 },
+      { x: 4.35,  z: -6.25, type: 'pebbles', color: 0x7c8a98, count: 6, radius: 0.85, seed: 849 },
+    ].forEach((rs) => {
+      const gy = sampleBackSlopeY(rs.x, rs.z);
+      const cl = H.createGroundScatterCluster(tracker, {
+        type: rs.type,
+        count: rs.count,
+        radius: rs.radius,
+        scale: 0.82,
+        color: rs.color,
+        seed: rs.seed,
+        y: 0.016,
+      });
+      cl.position.set(rs.x, gy, rs.z);
+      group.add(cl);
+    });
+  }
 
   // 9. 后排实景树根 3A 体积灌木裙边 + 中远景霜青/冷绿低灌花带（打散高低宽窄与间隙，打破横排规律感！）
   const woodlandBushes = [];
@@ -8194,7 +8229,7 @@ export function buildScene(THREE, ctx) {
   let wishIndex = 0;
   const sistersWhispers = [
     '轻触铭牌，霜蓝与暖金花瓣雨簌簌飘落——风里似乎响起贝阿特丽丝温柔的叮咛：「无论走得多远，姐姐永远是你的后盾。」',
-    '蓝银丝带随风翩跹，漫林萤火盘旋聚拢——仿佛听见爱丽丝轻快的笑声：「希尔维亚！等毕业了，我们一起去晒一整天太阳吧！」',
+    '蓝银丝带随风翩跹，漫林萤火盘旋聚拢——仿佛听见爱丽丝轻快的笑声：「……姐姐大人，等毕业了，我们一起去晒一整天太阳吧！」',
     '三姐妹纪念树微微发亮，双色萤火如星河环绕——希尔维亚轻轻合十双手：「愿这片风与花，永远替我们记住此刻的安宁与笑声。」',
     '两棵相倾的树冠交织出璀璨光雨——“贝阿特丽丝 · 爱丽丝 · 希尔维亚”，并肩的树将在每个春夏秋冬静静守望。',
   ];
@@ -8202,7 +8237,7 @@ export function buildScene(THREE, ctx) {
   let steleIndex = 0;
   let steleGlowBoost = 0;
   const steleInscriptions = [
-    '拂去青苔，石碑泛起淡蓝星辉——「星历 712：在圣阿斯拉的最后一场秋雨里，我们种下白桦，约定无论身在北境或王都，抬头所见皆是同一轮明月。」',
+    '拂去青苔，石碑泛起淡蓝星辉——「星历 712：在阿斯拉的最后一场秋雨里，我们种下白桦，约定无论身在北境或王都，抬头所见皆是同一轮明月。」',
     '指尖轻触古木路标与刻痕——「星历 724：向左是温室里永不凋谢的北极铃兰与演武砂场，向右是星穹图书馆；愿每一位路过的学弟妹，都能找到悠闲度日的勇气。」',
     '碑文微光流转，露出最底行秀雅小字——「星历 735：若你在风雪里感到疲惫，就来纪念林听一听溪水与萤火吧。你已经做得很好了。」',
   ];
@@ -8363,7 +8398,7 @@ export function buildScene(THREE, ctx) {
       sl.boostHaloMat.opacity = sl.litVal * 0.34 * flicker;
       const haloScale = 1.95 + sl.litVal * 1.05;
       sl.boostHalo.scale.set(haloScale, haloScale, 1);
-      sl.gndGlowMat.opacity = (0.05 + dusk * 0.06 + night * 0.1 + sl.litVal * 0.26) * flicker;
+      sl.gndGlowMat.opacity = Math.min(0.46, (0.11 + dusk * 0.11 + night * 0.14 + sl.litVal * 0.22) * flicker);
       if (sl.innerCoreMat) {
         sl.innerCoreMat.emissiveIntensity = Math.min(1.45, sl.innerCoreMat.emissiveIntensity * 0.82 + sl.litVal * 0.45 * flicker);
       }
@@ -8521,8 +8556,8 @@ export function buildScene(THREE, ctx) {
     // 11. 140 只双色萤火虫漫游、伴飞与祈愿盘旋聚拢
     fireflies.update(elapsed, env, sistersTree.getWishWeight(), sistersTree.worldCenter);
 
-    // 12. 青石小径自然哑光石质随降雨润泽变化（晴天严格 1.0 释放 roughnessMap 0.64–0.98 颗粒反差，雨天平滑微润！）
-    cobbleMat.roughness = THREE.MathUtils.lerp(flagstoneBaseRough, 0.46, rain);
+    // 12. 青石小径自然哑光石质随降雨润泽变化（晴天严格 1.0 释放 roughnessMap 0.74–0.92 干石颗粒反差，雨天平滑微润！）
+    cobbleMat.roughness = THREE.MathUtils.lerp(flagstoneBaseRough, 0.62, rain);
   }
 
   return {

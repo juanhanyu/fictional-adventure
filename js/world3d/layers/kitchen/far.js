@@ -402,16 +402,20 @@ export function enhanceFar(THREE, ctx, built) {
     windowGlowSprites.push({ mat: glowMat, baseOp: 0.06, phase: i * 1.45 });
   }
 
-  // 中央新增哥特拱窗克制丁达尔斜射光束（清透柔和，不压死远景）
+  // 中央新增哥特拱窗克制丁达尔斜射光束（清透柔和无硬边，不压死远景）
   const centerShaft = H.createVolumetricShaft(tracker, {
     topR: 1.08,
     botR: 2.35,
     height: 10.2,
     color: 0xcbe8ff,
-    opacity: 0.09,
+    opacity: 0.075,
+    readabilityBoost: 0.64,
+    streakIntensity: 0.52,
   });
   centerShaft.mesh.position.set(1.52, 2.25, -2.15);
   centerShaft.mesh.rotation.set(0.54, 0, -0.1);
+  centerShaft.mesh.userData = centerShaft.mesh.userData || {};
+  centerShaft.mesh.userData.isVolumetricShaft = true;
   group.add(centerShaft.mesh);
 
   // 窗外轻盈飘落晨雪/星尘粒子（z = -7.0 ~ -10.8，零每帧 GC）

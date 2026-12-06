@@ -51,9 +51,10 @@ export function enhanceNear(THREE, ctx, built) {
   const plinthStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xaab9d0,
     bumpMap: bumpAshlar,
-    bumpScale: 0.026,
-    roughness: 0.72,
-    metalness: 0.08,
+    bumpScale: 0.028,
+    roughnessMap: roughAshlar,
+    roughness: 0.88,
+    metalness: 0.03,
   }));
 
   const ironMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -706,7 +707,7 @@ export function enhanceNear(THREE, ctx, built) {
     if (typeof archObj.update === 'function') gothicArchAnimators.push(archObj);
   }
 
-  // 高悬王都皇家纹章与圣阿斯拉星穹织锦挂旗（10 面；东侧仪杆精准移至飞舟高台后方 12.15 / 19.45，距右蓝霜树与东樱树冠均 >= 3.3m！）
+  // 高悬王都皇家纹章与阿斯拉星穹织锦挂旗（10 面；东侧仪杆精准移至飞舟高台后方 12.15 / 19.45，距右冰紫树与东金桦树冠均 >= 3.3m！）
   const bannerConfigs = [
     // 北西礼堂 (x=-4.8, frontZ=-11.30) 与北东礼堂 (x=+5.8, frontZ=-11.10) 外实墙柱位贴墙挂靠
     { x: -7.25, y: 6.42, z: -11.20, ry: 0, w: 0.80, h: 0.82, key: 'crest_royal_capital', fringe: true },
@@ -790,23 +791,39 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 【三】R4 外侧通衢湿石星光倒影浅水镜（4 处，彻底清除星盘与希尔维亚靴下水洼，柔边羽化零硬边）+ 全员接触阴影贴花
+   * 【三】R4 广场雨夜多叶有机水洼倒影 + 白色同心雨滴涟漪（6 处，严格晴夜 clear 零积水！）+ 全员接触阴影贴花
    * ========================================================================== */
 
-  // 生成径向羽化水洼边缘 alphaMap（确保浅水镜四周自然渗入湿石板，绝无生硬玻璃板边框）
+  // 生成有机柔边多叶羽化 alphaMap（保留多叶不规则轮廓同时边缘平滑融入湿石砖，零硬边玻璃框）
   let puddleFeatherAlpha = null;
   if (hasDom) {
     const pc = document.createElement('canvas');
     pc.width = 128; pc.height = 128;
     const pg = pc.getContext('2d');
     if (pg) {
-      const gr = pg.createRadialGradient(64, 64, 14, 64, 64, 62);
-      gr.addColorStop(0.0, '#ffffff');
-      gr.addColorStop(0.55, '#dcdcdc');
-      gr.addColorStop(0.80, '#666666');
-      gr.addColorStop(1.0, '#000000');
-      pg.fillStyle = gr;
+      pg.fillStyle = '#000000';
       pg.fillRect(0, 0, 128, 128);
+      // 叠加 4 团柔边多叶径向羽化晕，构成自然有机水洼边界
+      const lobes = [
+        { cx: 64, cy: 64, r: 52, a: 1.0 },
+        { cx: 44, cy: 56, r: 34, a: 0.88 },
+        { cx: 84, cy: 68, r: 34, a: 0.86 },
+        { cx: 60, cy: 48, r: 30, a: 0.80 },
+      ];
+      pg.globalCompositeOperation = 'lighter';
+      for (let l = 0; l < lobes.length; l++) {
+        const lb = lobes[l];
+        const gr = pg.createRadialGradient(lb.cx, lb.cy, lb.r * 0.18, lb.cx, lb.cy, lb.r);
+        gr.addColorStop(0.0, `rgba(255,255,255,${lb.a})`);
+        gr.addColorStop(0.58, `rgba(232,232,232,${(lb.a * 0.86).toFixed(2)})`);
+        gr.addColorStop(0.84, `rgba(110,110,110,${(lb.a * 0.48).toFixed(2)})`);
+        gr.addColorStop(1.0, 'rgba(0,0,0,0)');
+        pg.fillStyle = gr;
+        pg.beginPath();
+        pg.arc(lb.cx, lb.cy, lb.r, 0, Math.PI * 2);
+        pg.fill();
+      }
+      pg.globalCompositeOperation = 'source-over';
       const tex = new THREE.CanvasTexture(pc);
       tex.wrapS = THREE.ClampToEdgeWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -815,16 +832,89 @@ export function enhanceNear(THREE, ctx, built) {
     }
   }
 
-  // 4 处外侧通衢雨天星光浅水镜（严格避开星盘铜环与希尔维亚立足点，默认晴天 visible = false，仅雨天 rainIntensity >= 0.05 淡入）
+  // 共享雨滴同心圆白纹涟漪 GLSL 着色器工厂（仅雨夜/积水天气显示，晴夜严格 visible = false）
+  function createPuddleRainRippleMat(seedVal) {
+    return tracker.mat(new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+      uniforms: {
+        uTime: { value: 0 },
+        uRain: { value: 0 },
+        uOpacity: { value: 0 },
+        uSeed: { value: seedVal },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uRain;
+        uniform float uOpacity;
+        uniform float uSeed;
+        varying vec2 vUv;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        void main() {
+          if (uOpacity <= 0.004) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float radial = length(p);
+          float edgeMask = smoothstep(0.96, 0.42, radial);
+          if (edgeMask <= 0.004) discard;
+
+          float rings = 0.0;
+          // 5 处错峰扩散的清晰白色同心圆雨滴涟漪
+          for (int i = 0; i < 5; i++) {
+            float fi = float(i);
+            vec2 cOff = vec2(
+              hash21(vec2(uSeed + fi * 3.17, 1.73)) - 0.5,
+              hash21(vec2(uSeed + fi * 5.41, 8.29)) - 0.5
+            ) * 1.08;
+            float spd = 0.62 + 0.28 * hash21(vec2(fi, uSeed));
+            float cyc = fract(uTime * spd + hash21(vec2(uSeed * 1.9, fi * 7.3)));
+            float d = length(p - cOff);
+            float r1 = cyc * 0.48;
+            float r2 = max(0.0, (cyc - 0.14) * 0.48);
+            float band1 = smoothstep(0.024, 0.004, abs(d - r1)) * (1.0 - cyc) * smoothstep(0.02, 0.12, cyc);
+            float band2 = smoothstep(0.018, 0.004, abs(d - r2)) * (1.0 - cyc) * 0.62 * smoothstep(0.14, 0.26, cyc);
+            rings += (band1 + band2);
+          }
+
+          float alpha = clamp(rings * edgeMask * uOpacity * (0.44 + 0.56 * clamp(uRain, 0.0, 1.0)), 0.0, 0.62);
+          if (alpha < 0.008) discard;
+          vec3 col = mix(vec3(0.72, 0.88, 1.0), vec3(1.0, 0.91, 0.70), clamp(rings * 0.38, 0.0, 0.42));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    }));
+  }
+
+  // 6 处广场雨夜深沉蓝靛镜面有机多叶水洼（分布于主 1080p 前中景并避开希尔维亚立足点，y=0.026 位于星盘 0.018 与湿层 0.024 之上；晴夜严格 visible = false！）
   const puddleConfigs = [
-    { x: -7.85,  z: 0.55,  rx: 1.50, rz: 0.80, col: 0x9bc4f6, starCol: 0xffd27a, baseOp: 0.45, seed: 47 },
-    { x: 8.85,   z: 1.35,  rx: 1.46, rz: 0.78, col: 0x94c6f8, starCol: 0xffe29a, baseOp: 0.46, seed: 61 },
-    { x: -12.45, z: -0.45, rx: 1.66, rz: 0.88, col: 0xa4b8f4, starCol: 0xc4b5fd, baseOp: 0.42, seed: 73 },
-    { x: 13.45,  z: 1.15,  rx: 1.58, rz: 0.84, col: 0x86c8fa, starCol: 0x7dd3fc, baseOp: 0.48, seed: 89 },
+    { x: -4.45, z: 1.55,  rx: 1.88, rz: 0.98, col: 0x0b1a40, starCol: 0xffd078, baseOp: 0.60, seed: 47, onZodiac: true  },
+    { x: 4.55,  z: 1.45,  rx: 1.94, rz: 1.00, col: 0x0c1d46, starCol: 0xffd47e, baseOp: 0.62, seed: 61, onZodiac: true  },
+    { x: -2.55, z: -0.35, rx: 1.68, rz: 0.86, col: 0x091638, starCol: 0xffd078, baseOp: 0.56, seed: 53, onZodiac: true  },
+    { x: 3.15,  z: -0.45, rx: 1.74, rz: 0.88, col: 0x0b1b42, starCol: 0x8ed2ff, baseOp: 0.58, seed: 67, onZodiac: true  },
+    { x: -7.85, z: 0.55,  rx: 1.76, rz: 0.92, col: 0x0d1d44, starCol: 0xffd078, baseOp: 0.62, seed: 73, onZodiac: false },
+    { x: 8.65,  z: 0.85,  rx: 1.78, rz: 0.92, col: 0x0c1b42, starCol: 0xffd682, baseOp: 0.62, seed: 89, onZodiac: false },
   ];
 
   const sheenGeo = tracker.geo(new THREE.CircleGeometry(1.0, 24));
   sheenGeo.rotateX(-Math.PI * 0.5);
+  const rippleDiscGeo = tracker.geo(new THREE.PlaneGeometry(2.0, 2.0));
+  rippleDiscGeo.rotateX(-Math.PI * 0.5);
 
   for (let i = 0; i < puddleConfigs.length; i++) {
     const pc = puddleConfigs[i];
@@ -832,21 +922,27 @@ export function enhanceNear(THREE, ctx, built) {
       radiusX: pc.rx,
       radiusZ: pc.rz,
       color: pc.col,
+      lampColor: 0xffd078,
       opacity: pc.baseOp,
       seed: pc.seed,
       ripples: true,
       alwaysRipple: false,
-      y: 0.025,
+      y: 0.026,
     });
     let dampRimMat = null;
     if (puddleFeatherAlpha && puddle.material) {
       puddle.material.alphaMap = puddleFeatherAlpha;
+      puddle.material.roughness = 0.038;
+      puddle.material.metalness = 0.48;
+      puddle.material.clearcoat = 1.0;
+      puddle.material.clearcoatRoughness = 0.025;
       puddle.material.needsUpdate = true;
     }
-    // 定位并柔化外围湿石暗边（默认晴天透明隐藏，雨天同步淡入消除硬边）
+    if (puddle.mesh) puddle.mesh.renderOrder = 3;
+    // 定位并柔化外围湿石暗边（默认晴天透明隐藏，雨天同步淡入呈现浸湿变深石砖缘）
     for (let c = 0; c < puddle.children.length; c++) {
       const ch = puddle.children[c];
-      if (ch && ch.isMesh && ch.material && ch.material !== puddle.material && ch.position && ch.position.y < 0.024) {
+      if (ch && ch.isMesh && ch.material && ch.material !== puddle.material && ch.position && ch.position.y < 0.025) {
         dampRimMat = ch.material;
         if (puddleFeatherAlpha) {
           dampRimMat.alphaMap = puddleFeatherAlpha;
@@ -861,6 +957,15 @@ export function enhanceNear(THREE, ctx, built) {
     if (puddle.material) puddle.material.opacity = 0;
     group.add(puddle);
 
+    // 水洼表面清晰白色同心圆雨滴涟漪覆层（晴夜严格隐藏）
+    const rippleMat = createPuddleRainRippleMat(pc.seed * 0.37 + i * 2.13);
+    const rippleMesh = new THREE.Mesh(rippleDiscGeo, rippleMat);
+    rippleMesh.scale.set(pc.rx * 0.96, 1, pc.rz * 0.96);
+    rippleMesh.position.set(pc.x, 0.0285, pc.z);
+    rippleMesh.renderOrder = 4;
+    rippleMesh.visible = false;
+    group.add(rippleMesh);
+
     // 水镜星灯柔光倒影微晕（随水洼严格联动雨天显隐，晴天绝对零残留光斑）
     const glintMat = tracker.mat(new THREE.MeshBasicMaterial({
       map: glowDiscTex,
@@ -871,14 +976,17 @@ export function enhanceNear(THREE, ctx, built) {
       depthWrite: false,
     }));
     const glint = new THREE.Mesh(sheenGeo, glintMat);
-    glint.scale.set(pc.rx * 0.72, 1, pc.rz * 0.68);
-    glint.position.set(pc.x, 0.028, pc.z);
+    glint.scale.set(pc.rx * 0.78, 1, pc.rz * 0.72);
+    glint.position.set(pc.x, 0.029, pc.z);
+    glint.renderOrder = 4;
     glint.visible = false;
     group.add(glint);
 
     puddleEntries.push({
       puddle,
       dampRimMat,
+      rippleMesh,
+      rippleMat,
       glint,
       glintMat,
       x: pc.x,
@@ -886,6 +994,7 @@ export function enhanceNear(THREE, ctx, built) {
       rx: pc.rx,
       rz: pc.rz,
       baseOp: pc.baseOp,
+      onZodiac: !!pc.onZodiac,
       phase: i * 1.37,
       lastStepRipple: -10,
     });
@@ -920,8 +1029,11 @@ export function enhanceNear(THREE, ctx, built) {
   [[-20.10, -3.05], [-20.10, 3.35], [20.80, -3.05], [20.80, 3.35]].forEach(([gx, gz]) => {
     addShadow(gx, floorY, gz, 0.92, 0.92, 0.36, 'rect');
   });
-  // 4 棵广场高挑枫丹行道树八角雪瓷树池（精确对齐拉离北墙 >= 3.0m 后的树池坐标）
-  [[-26.80, -5.60], [-7.50, -5.42], [7.60, -5.45], [26.80, -5.55]].forEach(([tx, tz]) => {
+  // 6 棵广场高挑行道树八角雪瓷树池（含新增 2 棵主视野银白黑纹白桦树 + 精修红枫/冰紫坐标）
+  [
+    [-26.80, -5.60], [-9.85, -7.25], [-7.20, -5.35],
+    [7.40, -5.45], [10.35, -7.15], [26.80, -5.55],
+  ].forEach(([tx, tz]) => {
     addShadow(tx, floorY, tz, 2.24, 2.14, 0.42, 'oval');
   });
   // 西侧《星夜蜜糖屋》摊体与木桶
@@ -930,8 +1042,8 @@ export function enhanceNear(THREE, ctx, built) {
   // 紫蓝星空占星帐篷与占星圆桌（同步至 -12.85, -6.05）
   addShadow(-12.85, floorY, -6.05, 4.55, 4.55, 0.42, 'oval');
   addShadow(-12.85, floorY, -5.09, 2.15, 2.15, 0.40, 'oval');
-  // 祈愿天灯制作桌（同步至 -5.45, -2.95, ry = 0.28）
-  addShadow(-5.45, floorY, -2.95, 2.65, 1.40, 0.36, 'rect', 0.28);
+  // 祈愿天灯制作桌（同步至 -5.45, -2.95, ry = 0.28，抬至 0.025 高于星盘 0.018 与湿层 0.024）
+  addShadow(-5.45, 0.025, -2.95, 2.68, 1.44, 0.42, 'rect', 0.28);
   // 中央日晷喷泉圆润大基座外圈
   addShadow(0.4, floorY, -4.2, 8.95, 8.95, 0.38, 'oval');
   // 东侧飞舟登舟高台（同步至 16.65, -6.00；控台坐落于 tier2 顶面，已清除多余地面影）
@@ -988,6 +1100,8 @@ export function enhanceNear(THREE, ctx, built) {
    * ========================================================================== */
   let prevPlayerX = null;
   let prevPlayerZ = null;
+  const deepZodiacPuddleCol = new THREE.Color(0x071333);
+  const deepOuterPuddleCol = new THREE.Color(0x0a183b);
 
   function update(dt, elapsed, env) {
     const safeEnv = env || {};
@@ -1045,7 +1159,7 @@ export function enhanceNear(THREE, ctx, built) {
       ba.banner.sway(elapsed + ba.phase, bannerStrength);
     }
 
-    // 5. 4 处湿石星光倒影浅水镜天气门控：晴天（rainIntensity < 0.05）严格隐藏，仅雨天淡入并联动星漪
+    // 5. 6 处深蓝靛镜面水洼天气门控：晴夜 clear 绝对零积水！雨夜压深漫反射发灰、凸显深靛镜面与细锐星漪
     const px = typeof safeEnv.playerX === 'number' ? safeEnv.playerX : null;
     const pz = typeof safeEnv.playerZ === 'number' ? safeEnv.playerZ : null;
     const playerMoved = px !== null && pz !== null && prevPlayerX !== null
@@ -1054,28 +1168,39 @@ export function enhanceNear(THREE, ctx, built) {
     prevPlayerZ = pz;
 
     const weatherStr = String(safeEnv.weather || '').toLowerCase();
-    const isWet = weatherStr !== 'clear' && rain >= 0.05;
-    const wetBlend = isWet ? Math.min(1, (rain - 0.04) / 0.46) : 0;
+    const puddleLvl = Number.isFinite(safeEnv.puddleLevel) ? safeEnv.puddleLevel : 0;
+    // 严格门控：晴夜 clear 绝对零积水！仅 rain_leaves / puddle / drizzle / storm 等雨湿天气显影
+    const isWet = weatherStr !== 'clear' && (rain >= 0.05 || puddleLvl >= 0.05);
+    const wetBlend = isWet ? Math.min(1, Math.max((rain - 0.03) / 0.40, puddleLvl)) : 0;
 
     for (let i = 0; i < puddleEntries.length; i++) {
       const pe = puddleEntries[i];
       pe.puddle.visible = isWet;
+      pe.rippleMesh.visible = isWet;
       pe.glint.visible = isWet;
       if (!isWet) {
         if (pe.puddle.material) pe.puddle.material.opacity = 0;
         if (pe.dampRimMat) pe.dampRimMat.opacity = 0;
+        pe.rippleMat.uniforms.uOpacity.value = 0;
         pe.glintMat.opacity = 0;
         continue;
       }
       pe.puddle.update(elapsed, safeEnv);
       if (pe.puddle.material) {
-        pe.puddle.material.opacity = Math.min(0.56, pe.baseOp * (0.82 + rain * 0.28 + night * 0.08) * wetBlend);
+        pe.puddle.material.color.copy(pe.onZodiac ? deepZodiacPuddleCol : deepOuterPuddleCol);
+        pe.puddle.material.roughness = 0.038;
+        pe.puddle.material.metalness = 0.48;
+        pe.puddle.material.opacity = Math.min(0.66, pe.baseOp * (0.80 + rain * 0.22 + night * 0.08) * wetBlend);
       }
       if (pe.dampRimMat) {
-        pe.dampRimMat.opacity = (0.10 + rain * 0.08) * wetBlend;
+        pe.dampRimMat.opacity = Math.min(0.42, (0.26 + rain * 0.14) * wetBlend);
       }
+      pe.rippleMat.uniforms.uTime.value = elapsed;
+      pe.rippleMat.uniforms.uRain.value = Math.max(rain, puddleLvl * 0.65);
+      pe.rippleMat.uniforms.uOpacity.value = Math.min(0.56, (0.36 + rain * 0.24) * wetBlend);
+
       const shimmer = 0.84 + 0.16 * Math.sin(elapsed * 2.5 + pe.phase);
-      pe.glintMat.opacity = Math.min(0.28, (0.09 + festGlow * 0.10 + rain * 0.08) * shimmer * wetBlend);
+      pe.glintMat.opacity = Math.min(0.22, (0.09 + festGlow * 0.08 + rain * 0.06) * shimmer * wetBlend);
 
       if (playerMoved && (elapsed - pe.lastStepRipple) > 0.40) {
         const lx = px - pe.x;

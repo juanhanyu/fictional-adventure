@@ -389,12 +389,12 @@ export function enhanceFar(THREE, ctx, built) {
     speed: 0.25,
     seed: 107,
   });
-  roseMotes.group.position.set(0.0, 4.15, -2.35);
-  roseMotes.group.rotation.set(0.52, 0, -0.04);
+  roseMotes.group.position.set(0.95, 3.85, -2.90);
+  roseMotes.group.rotation.set(-0.58, 0, 0.20);
   group.add(roseMotes.group);
   moteGroups.push({ handle: roseMotes, baseOp: 0.50, kind: 'interior' });
 
-  // 4b. 三扇维斯特利亚家族礼拜堂尖拱彩窗斜泻入堂的蓝紫/冰银/淡金体积光尘柱（R9 协同微收防泛白）
+  // 4b. 三扇维斯特利亚家族礼拜堂尖拱彩窗 35° 斜泻入堂的蓝紫/冰银/淡金体积光尘柱（R9 协同微收防泛白）
   for (let i = 0; i < LANCET_WINDOWS.length; i++) {
     const lw = LANCET_WINDOWS[i];
     const colors = lw.theme === 'frost'
@@ -411,8 +411,8 @@ export function enhanceFar(THREE, ctx, built) {
       speed: 0.23,
       seed: 211 + i * 37,
     });
-    bm.group.position.set(lw.x + Math.sin(lw.az) * 1.55, 3.65, -2.95);
-    bm.group.rotation.set(0.50, 0, lw.az);
+    bm.group.position.set(lw.x + 1.05, 3.65, -3.05);
+    bm.group.rotation.set(-0.58, 0, 0.18);
     group.add(bm.group);
     moteGroups.push({ handle: bm, baseOp: 0.46, kind: 'interior' });
   }

@@ -1172,6 +1172,10 @@ export function enhanceNear(THREE, ctx, built) {
       y: 0.022,
     });
     puddle.position.set(pc.x, py, pc.z);
+    puddle.visible = false;
+    if (puddle.uniforms && puddle.uniforms.uOpacity) {
+      puddle.uniforms.uOpacity.value = 0;
+    }
     group.add(puddle);
     puddleEntries.push({
       puddle,
@@ -1418,11 +1422,22 @@ export function enhanceNear(THREE, ctx, built) {
     prevPlayerX = px;
     prevPlayerZ = pz;
 
+    const weatherStr = String(safeEnv.weather || '').toLowerCase();
+    const isWet = weatherStr !== 'clear' && rain >= 0.05;
+    const wetBlend = isWet ? Math.min(1, (rain - 0.04) / 0.42) : 0;
+
     for (let i = 0; i < puddleEntries.length; i++) {
       const pe = puddleEntries[i];
+      pe.puddle.visible = isWet;
+      if (!isWet) {
+        if (pe.puddle.uniforms && pe.puddle.uniforms.uOpacity) {
+          pe.puddle.uniforms.uOpacity.value = 0;
+        }
+        continue;
+      }
       pe.puddle.update(elapsed, safeEnv);
       if (pe.puddle.uniforms && pe.puddle.uniforms.uOpacity) {
-        pe.puddle.uniforms.uOpacity.value = Math.min(0.86, pe.baseOp * (0.76 + rain * 0.28 + fog * 0.08));
+        pe.puddle.uniforms.uOpacity.value = Math.min(0.82, pe.baseOp * (0.76 + rain * 0.28 + fog * 0.08) * wetBlend);
       }
       if (playerMoved && (elapsed - pe.lastStepRipple) > 0.42) {
         const lx = px - pe.x;

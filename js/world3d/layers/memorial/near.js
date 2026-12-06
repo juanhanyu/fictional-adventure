@@ -1,7 +1,7 @@
 /**
  * js/world3d/layers/memorial/near.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 毕业生纪念林（memorial）— 近景框景与中景建筑精修层（Near Layer）
+ * 阿斯拉 · 毕业生纪念林（memorial）— 近景框景与中景建筑精修层（Near Layer）
  *
  * 视觉构成（严格零 import，纯 LF，全量 tracker 释放，零新增 PointLight）：
  *   1. 前景电影级框景（严格 z > walkBounds.maxZ + 0.55 = 3.55m，实际布置于 z = 5.20 ~ 5.75）：
@@ -907,9 +907,10 @@ export function enhanceNear(THREE, ctx, built) {
       gothicArches[i].update(safeElapsed, env);
     }
 
-    // 3. 雨天反光镜滩：晴天 (rainIntensity < 0.05) 严格隐藏零泥斑，降雨时渐显并响应主角踏水涟漪
+    // 3. 雨天反光镜滩：晴天 (weather === 'clear' 或 rainIntensity < 0.05) 严格隐藏零泥斑，降雨时渐显并响应主角踏水涟漪
+    const weatherStr = String(env?.weather || '').toLowerCase();
     const rain = typeof env.rainIntensity === 'number' ? env.rainIntensity : 0;
-    const isWet = rain >= 0.05;
+    const isWet = weatherStr !== 'clear' && rain >= 0.05;
     const wetAlpha = isWet ? Math.min(1, (rain - 0.05) / 0.35) : 0;
     const hasPlayer = typeof env.playerX === 'number' && typeof env.playerZ === 'number';
     const playerMoved =

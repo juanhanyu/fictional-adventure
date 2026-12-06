@@ -895,6 +895,35 @@ export function enhanceProps(THREE, ctx, built) {
   const lanternFoot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.095, 0.06, 0.06, 6)), forgedIronMat);
   lanternFoot.position.set(0.42, 2.30, 0.04);
   signpostGroup.add(lanternArm, lanternBrace, lanternCap, lanternCore, lanternFoot);
+  if (glowDiscTex) {
+    const spHaloMat = tracker.mat(new THREE.SpriteMaterial({
+      map: glowDiscTex,
+      color: 0xffc668,
+      transparent: true,
+      opacity: 0.30,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }));
+    const spHalo = new THREE.Sprite(spHaloMat);
+    spHalo.position.set(0.42, 2.43, 0.04);
+    spHalo.scale.set(1.08, 1.08, 1);
+    const spPoolMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: glowDiscTex,
+      color: 0xffca72,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+    const spPool = new THREE.Mesh(poolGeo, spPoolMat);
+    spPool.position.set(0.42, 0.016, 0.04);
+    spPool.scale.setScalar(0.86);
+    spPool.renderOrder = 2;
+    signpostGroup.add(spHalo, spPool);
+  }
 
   // 三条系于立柱铁环的彩布风向飘带（非文字牌，象征南/中/北三路旅途风向）
   [

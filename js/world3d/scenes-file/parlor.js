@@ -576,18 +576,17 @@ function buildScene(THREE, ctx) {
         const g = lerp(31, wg, plankMask);
         const b = lerp(19, wb, plankMask);
 
-        // 3) 丝缎木蜡高对比度粗糙度贴图（木缝深哑光 0.93–0.97，导管与倒角 0.68–0.80，丝缎蜡面 0.46–0.65 错落有致）
-        let woodRough =
-          0.54 +
-          plankGloss +
-          (isHoriz ? -0.018 : 0.018) +
-          (1.0 - ringBand) * 0.075 +
-          darkPore * 0.19 +
-          (sMod - 0.5) * 0.07 +
-          (1.0 - seamAO) * 0.16 +
-          (speck - 0.5) * 0.025;
-        woodRough = Math.max(0.45, Math.min(0.82, woodRough));
-        const grooveRough = Math.max(0.93, Math.min(0.97, 0.95 + (speck - 0.5) * 0.032));
+        // 3) 温润哑光木蜡粗糙度贴图（自然哑光板面 0.58–0.76，导管与倒角 0.70–0.86，木缝深哑光 0.90–0.96，彻底告别塑料反光）
+        let woodFaceRough =
+          0.645 +
+          plankGloss * 0.95 +
+          (isHoriz ? -0.022 : 0.022) +
+          (1.0 - ringBand) * 0.068 +
+          (sMod - 0.5) * 0.056 +
+          (speck - 0.5) * 0.022;
+        woodFaceRough = Math.max(0.58, Math.min(0.76, woodFaceRough));
+        const woodRough = Math.min(0.86, woodFaceRough + darkPore * 0.16 + (1.0 - seamAO) * 0.14);
+        const grooveRough = Math.max(0.90, Math.min(0.96, 0.935 + (speck - 0.5) * 0.032));
         const finalRough = lerp(grooveRough, woodRough, plankMask);
         const rb = (clamp01(finalRough) * 255 + 0.5) | 0;
 
@@ -663,19 +662,19 @@ function buildScene(THREE, ctx) {
     ? tracker.mat(new THREE.MeshStandardMaterial({
       map: oakTex,
       normalMap: parquetSuite.normalMap,
-      normalScale: new THREE.Vector2(0.82, 0.82),
+      normalScale: new THREE.Vector2(0.84, 0.84),
       roughnessMap: parquetSuite.roughnessMap,
       color: 0xffffff,
       roughness: 1.0,
-      metalness: 0.03,
-      envMapIntensity: 0.56,
+      metalness: 0.015,
+      envMapIntensity: 0.30,
     }))
     : applyPbrMaps(tracker.mat(new THREE.MeshStandardMaterial({
       map: oakTex,
       color: 0xf5e5cc,
-      roughness: 0.72,
-      metalness: 0.04,
-      envMapIntensity: 0.56,
+      roughness: 0.68,
+      metalness: 0.015,
+      envMapIntensity: 0.30,
     })), oakTex, 'walnut', { rx: 7.5, ry: 3.2, normalScale: 0.72 });
   const floorMesh = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(ROOM_W, ROOM_D)), floorMat);
   floorMesh.rotation.x = -Math.PI * 0.5;
@@ -683,18 +682,163 @@ function buildScene(THREE, ctx) {
   floorMesh.receiveShadow = true;
   group.add(floorMesh);
 
-  // 落地花窗前雪瓷大理石迎宾石阶镶板（按 7.2×1.35m 等比平铺 + 柔和磨石粗糙度，严防落地窗强阳直射过曝烧白）
-  const marbleMap = carvedMarbleTex ? cloneTex(carvedMarbleTex, 4.8, 0.9) : (texLib?.marble?.map ? cloneTex(texLib.marble.map, 4.8, 0.9) : null);
-  const terraceMarbleNorm = carvedMarbleNorm ? cloneTex(carvedMarbleNorm, 4.8, 0.9) : null;
-  const terraceMarbleRough = carvedMarbleRough ? cloneTex(carvedMarbleRough, 4.8, 0.9) : null;
+  // 落地花窗前雪瓷大理石迎宾石阶镶板（自绘 256×256 无缝磨石三通道 PBR：抛光石面 0.38–0.56 云脉错落 + 哑光细缝 0.90–0.96，严防强阳塑料过曝）
+  function makeParlorTerraceMarbleSuite(rx = 4.8, ry = 0.9) {
+    if (typeof document === 'undefined' || !document.createElement) {
+      return { map: null, normalMap: null, roughnessMap: null };
+    }
+    const sz = 256;
+    const invSz = 1 / sz;
+    const cMap = document.createElement('canvas'); cMap.width = sz; cMap.height = sz;
+    const mCtx = cMap.getContext('2d');
+    const cRough = document.createElement('canvas'); cRough.width = sz; cRough.height = sz;
+    const rCtx = cRough.getContext('2d');
+    const cNorm = document.createElement('canvas'); cNorm.width = sz; cNorm.height = sz;
+    const nCtx = cNorm.getContext('2d');
+    if (!mCtx || !rCtx || !nCtx || typeof mCtx.createImageData !== 'function') {
+      return { map: null, normalMap: null, roughnessMap: null };
+    }
+    const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp01((x - e0) / (e1 - e0));
+      return t * t * (3 - 2 * t);
+    };
+    const hash2i = (ix, iy, s) => {
+      let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(s, 1442695041);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    const makePeriodicN = (px, py, s) => {
+      const st = px + 1;
+      const tbl = new Float32Array(st * (py + 1));
+      for (let y = 0; y < py; y++) {
+        for (let x = 0; x < px; x++) tbl[y * st + x] = hash2i(x, y, s);
+        tbl[y * st + px] = tbl[y * st];
+      }
+      for (let x = 0; x <= px; x++) tbl[py * st + x] = tbl[x];
+      return (u, v) => {
+        const fx = u * px, fy = v * py;
+        const x0 = Math.floor(fx), y0 = Math.floor(fy);
+        const tx = fx - x0, ty = fy - y0;
+        const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+        const ix = ((x0 % px) + px) % px, iy = ((y0 % py) + py) % py;
+        const i0 = iy * st + ix;
+        const a = tbl[i0] + (tbl[i0 + 1] - tbl[i0]) * sx;
+        const b = tbl[i0 + st] + (tbl[i0 + st + 1] - tbl[i0 + st]) * sx;
+        return a + (b - a) * sy;
+      };
+    };
+    const warpN = makePeriodicN(6, 6, 55103);
+    const cloudN = makePeriodicN(12, 12, 55127);
+    const grainN = makePeriodicN(24, 24, 55147);
+    const mImg = mCtx.createImageData(sz, sz);
+    const rImg = rCtx.createImageData(sz, sz);
+    const nImg = nCtx.createImageData(sz, sz);
+    const mDst = mImg.data, rDst = rImg.data, nDst = nImg.data;
+    const height = new Float32Array(sz * sz);
+    const cells = 2;
+    const groutHalf = 0.013;
+    const bevelW = 0.026;
+    for (let y = 0; y < sz; y++) {
+      const v = y * invSz;
+      const rowBase = y * sz;
+      const fy = v * cells;
+      const gy = Math.floor(fy) % cells;
+      const ly = fy - Math.floor(fy);
+      for (let x = 0; x < sz; x++) {
+        const u = x * invSz;
+        const fx = u * cells;
+        const gx = Math.floor(fx) % cells;
+        const lx = fx - Math.floor(fx);
+        const h1 = hash2i(gx, gy, 55201);
+        const h2 = hash2i(gx, gy, 55219);
+        const h3 = hash2i(gx, gy, 55243);
+        const gN = grainN(u, v);
+        const speck = hash2i(x, y, 55259);
+        const edgeDist = Math.min(Math.min(lx, 1 - lx), Math.min(ly, 1 - ly));
+        const tileMask = smoothstep(groutHalf - 0.003, groutHalf + 0.005, edgeDist);
+        const bevelRamp = smoothstep(groutHalf, groutHalf + bevelW, edgeDist);
+        const creviceAO = smoothstep(groutHalf * 0.5, groutHalf + bevelW * 2.1, edgeDist);
+        const tu = (lx * 0.72 + h1 * 0.67) % 1.0;
+        const tv = (ly * 0.72 + h2 * 0.61) % 1.0;
+        const wv = warpN(tu, tv);
+        const cl = cloudN(tu, tv);
+        const phase = (tu * 1.5 + tv * (h3 > 0.5 ? 1.15 : -1.15)) * Math.PI * 2.0 + wv * Math.PI * 2.4;
+        const vein = Math.pow(1.0 - Math.abs(Math.sin(phase)), 10) * 0.54;
+        const slabH = 0.72 + (h3 - 0.5) * 0.03 + bevelRamp * 0.12 + (cl - 0.5) * 0.03 + (gN - 0.5) * 0.022 - vein * 0.045;
+        height[rowBase + x] = clamp01(lerp(0.16 + (speck - 0.5) * 0.025, slabH, tileMask));
+        const tone = 1.0 + (h1 - 0.5) * 0.11;
+        const warm = (h2 - 0.5) * 8.0;
+        let sr = (232 + warm * 0.45) * tone + (cl - 0.5) * 10 + (gN - 0.5) * 7;
+        let sg = (230 + warm * 0.25) * tone + (cl - 0.5) * 10 + (gN - 0.5) * 7;
+        let sb = (232 - warm * 0.35) * tone + (cl - 0.5) * 9 + (gN - 0.5) * 7;
+        sr = lerp(sr, 182, vein * 0.44);
+        sg = lerp(sg, 184, vein * 0.42);
+        sb = lerp(sb, 192, vein * 0.34);
+        const aoMul = 0.80 + creviceAO * 0.20;
+        const r = lerp(136 + (gN - 0.5) * 12, sr * aoMul, tileMask);
+        const g = lerp(134 + (gN - 0.5) * 12, sg * aoMul, tileMask);
+        const b = lerp(136 + (gN - 0.5) * 12, sb * aoMul, tileMask);
+        const wear = smoothstep(0.05, 0.26, edgeDist) * (0.45 + h3 * 0.55);
+        let stoneFaceR = 0.475 - wear * 0.068 + vein * 0.095 + (1.0 - cl) * 0.046 + (gN - 0.5) * 0.052 + (speck - 0.5) * 0.018;
+        stoneFaceR = Math.max(0.38, Math.min(0.56, stoneFaceR));
+        const stoneR = Math.min(0.74, stoneFaceR + (1.0 - creviceAO) * 0.16);
+        const groutR = Math.max(0.90, Math.min(0.96, 0.935 + (speck - 0.5) * 0.03));
+        const rb = (clamp01(lerp(groutR, stoneR, tileMask)) * 255 + 0.5) | 0;
+        const p = (rowBase + x) << 2;
+        mDst[p] = clamp255(r) | 0; mDst[p + 1] = clamp255(g) | 0; mDst[p + 2] = clamp255(b) | 0; mDst[p + 3] = 255;
+        rDst[p] = rb; rDst[p + 1] = rb; rDst[p + 2] = rb; rDst[p + 3] = 255;
+      }
+    }
+    const nStrength = 2.6;
+    for (let y = 0; y < sz; y++) {
+      const ym = (y - 1 + sz) & (sz - 1), yp = (y + 1) & (sz - 1);
+      const rowM = ym * sz, rowC = y * sz, rowP = yp * sz;
+      for (let x = 0; x < sz; x++) {
+        const xm = (x - 1 + sz) & (sz - 1), xp = (x + 1) & (sz - 1);
+        const gx = (height[rowM + xp] + 2 * height[rowC + xp] + height[rowP + xp]) - (height[rowM + xm] + 2 * height[rowC + xm] + height[rowP + xm]);
+        const gy = (height[rowP + xm] + 2 * height[rowP + x] + height[rowP + xp]) - (height[rowM + xm] + 2 * height[rowM + x] + height[rowM + xp]);
+        let nx = -gx * nStrength, ny = -gy * nStrength, nz = 1.0;
+        const invL = 1.0 / Math.hypot(nx, ny, nz);
+        nx *= invL; ny *= invL; nz *= invL;
+        const p = (rowC + x) << 2;
+        nDst[p] = clamp255((nx * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 1] = clamp255((ny * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 2] = clamp255((nz * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 3] = 255;
+      }
+    }
+    mCtx.putImageData(mImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    nCtx.putImageData(nImg, 0, 0);
+    const wrapM = (canvas, isColor) => {
+      const t = tracker.tex(new THREE.CanvasTexture(canvas));
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      if (isColor && 'SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+      else if (!isColor && 'NoColorSpace' in THREE) t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+      return t;
+    };
+    return { map: wrapM(cMap, true), normalMap: wrapM(cNorm, false), roughnessMap: wrapM(cRough, false) };
+  }
+
+  const terraceMarbleSuite = makeParlorTerraceMarbleSuite(4.8, 0.9);
+  const marbleMap = terraceMarbleSuite.map || (carvedMarbleTex ? cloneTex(carvedMarbleTex, 4.8, 0.9) : (texLib?.marble?.map ? cloneTex(texLib.marble.map, 4.8, 0.9) : null));
+  const terraceMarbleNorm = terraceMarbleSuite.normalMap || (carvedMarbleNorm ? cloneTex(carvedMarbleNorm, 4.8, 0.9) : null);
+  const terraceMarbleRough = terraceMarbleSuite.roughnessMap || (carvedMarbleRough ? cloneTex(carvedMarbleRough, 4.8, 0.9) : null);
   const marbleMat = tracker.mat(new THREE.MeshStandardMaterial({
     ...(marbleMap ? { map: marbleMap } : {}),
-    ...(terraceMarbleNorm ? { normalMap: terraceMarbleNorm, normalScale: new THREE.Vector2(0.48, 0.48) } : {}),
+    ...(terraceMarbleNorm ? { normalMap: terraceMarbleNorm, normalScale: new THREE.Vector2(0.56, 0.56) } : {}),
     ...(terraceMarbleRough ? { roughnessMap: terraceMarbleRough } : {}),
-    color: 0xefeef0,
-    roughness: 0.74,
-    metalness: 0.04,
-    envMapIntensity: 0.48,
+    color: terraceMarbleSuite.map ? 0xf7f8fb : 0xefeef0,
+    roughness: terraceMarbleSuite.roughnessMap ? 1.0 : 0.48,
+    metalness: 0.025,
+    envMapIntensity: 0.44,
   }));
   const terraceInlay = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(7.2, 0.011, 1.35)), marbleMat);
   terraceInlay.position.set(0, 0.0055, BACK_Z + 0.68);
@@ -4674,7 +4818,7 @@ function buildScene(THREE, ctx) {
 
   const teaBlends = [
     '倾注【伯爵佛手柑红茶】——琥珀茶汤泛起细密涟漪，柑橘清香与刚出炉的草莓司康暖香交融满室。',
-    '倾注【雪瓷玫瑰蜜桃茶】——暖金热气袅袅升腾，碧翠丝姐姐笑说这正是午后最惬意的甜香。',
+    '倾注【雪瓷玫瑰蜜桃茶】——暖金热气袅袅升腾，贝阿特丽丝姐姐笑说这正是午后最惬意的甜香。',
     '倾注【肉桂苹果暖茶】——绵密热雾漫过骨瓷茶杯，爱丽丝已经悄悄把盘子往自己那边挪了两寸！',
   ];
   const harpPieces = [
@@ -4685,7 +4829,7 @@ function buildScene(THREE, ctx) {
   const aliceDiaryLogs = [
     '翻开爱丽丝涂鸦本 第 1 页《三姐妹喝红茶》：歪歪扭扭画着三个头顶蝴蝶结的小人，旁边用大红蜡笔标着“司康第一名！”',
     '翻开爱丽丝涂鸦本 第 2 页《雪人希尔维亚》：画着一只戴着冰蓝缎带的圆滚滚冷面雪人，批注写着“姐姐认真看书时就像这样！”。',
-    '翻开爱丽丝涂鸦本 第 3 页《偷吃大作战》：一座比人还高的草莓司康山，角落里画着被碧翠丝抓包后冒汗的小爱丽丝“?! ”。',
+    '翻开爱丽丝涂鸦本 第 3 页《偷吃大作战》：一座比人还高的草莓司康山，角落里画着被贝阿特丽丝抓包后冒汗的小爱丽丝“?! ”。',
     '翻开爱丽丝涂鸦本 第 4 页《玫瑰花园与大竖琴》：太阳公公笑得占了半页纸，写着“长大以后要每天和两位姐姐一起喝下午茶！”。',
   ];
 
@@ -4824,7 +4968,7 @@ function buildScene(THREE, ctx) {
   const npcs = [
     {
       spriteId: 'alice',
-      name: '爱丽丝（小妹）',
+      name: '爱丽丝',
       x: 5.4,
       z: -0.2,
       facing: -1,
@@ -6556,7 +6700,7 @@ return { "enhanceFar": enhanceFar };
  *  2. R3 中景沙龙立面解积木化：
  *     - 为中央巨幅法式落地花窗及东西两翼阳光拱窗增补斜角巴洛克-哥特石框与四叶草窗肋；
  *     - 运用 worldTex.normals/bumps/roughness 的 marble / plaster 整石微颗粒（安全 clone() 独立平铺）精修护墙框板、石膏齿饰檐口与凹槽壁柱线脚；
- *     - 在东西侧墙空墙段及前景双联石柱垂挂威斯特利亚皇家蓝香槟金优雅织锦挂毯；
+ *     - 在东西侧墙空墙段及前景双联石柱垂挂维斯特利亚皇家蓝香槟金优雅织锦挂毯；
  *  3. R4 阳光窗下抛光雪瓷大理石微光映带（自定义柔光反光 Shader，拒绝铺满变水坑）+
  *     绯红中央花毯前后鎏金压边与双层细流苏 + 全场景柱脚/沙发/茶几/壁炉/扶手椅/书柜/竖琴/留声机全量接触阴影。
  */
@@ -7146,7 +7290,7 @@ function enhanceNear(THREE, ctx, built) {
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(0xfff1c9) },
-      uIntensity: { value: 0.20 },
+      uIntensity: { value: 0.11 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -7337,8 +7481,8 @@ function enhanceNear(THREE, ctx, built) {
     sunlitFloorSheenMat.uniforms.uTime.value = elapsed;
     sunlitFloorSheenMat.uniforms.uColor.value.copy(tmpSheenCol);
     sunlitFloorSheenMat.uniforms.uIntensity.value = Math.min(
-      0.34,
-      (0.11 + sun * 0.12 + dusk * 0.12 + night * 0.07 + flash * 0.18) * (1.0 - fog * 0.35)
+      0.19,
+      (0.06 + sun * 0.065 + dusk * 0.065 + night * 0.04 + flash * 0.10) * (1.0 - fog * 0.35)
     );
 
     // 4b. 前景皇家蓝丝绒帷幕与织锦挂毯柔和气流摆动
@@ -7981,6 +8125,15 @@ function enhanceProps(THREE, ctx, built) {
       const c2 = new THREE.Mesh(legCollarGeo, mats.gold);
       c2.position.set(lx, 0.64 * legScaleY, lz);
       cg.add(leg, c1, c2);
+      const legAo = H.createContactShadowDecal(tracker, {
+        w: 0.24,
+        d: 0.24,
+        opacity: 0.32,
+        y: shadowY + 0.001,
+        shape: 'oval',
+      });
+      legAo.position.set(lx, shadowY + 0.001, lz);
+      cg.add(legAo);
     }
 
     const shelfGeo = buildExtrudedPlanGeo(makeSalonShape(hw - 0.16, depth - 0.16), 0.024, 0.006);
@@ -7988,11 +8141,11 @@ function enhanceProps(THREE, ctx, built) {
     shelf.position.y = 0.23;
     cg.add(shelf);
 
-    // 4. 落地接触阴影
+    // 4. 柔和落地环境遮蔽阴影（与四桌腿独立接触 AO 柔滑融合）
     cg.add(H.createContactShadowDecal(tracker, {
-      w: width + 0.34,
-      d: depth + 0.34,
-      opacity: 0.44,
+      w: width + 0.32,
+      d: depth + 0.32,
+      opacity: 0.32,
       y: shadowY,
     }));
 

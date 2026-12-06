@@ -418,18 +418,50 @@ const LOW_MIST_OPACITY = Object.freeze({
   fog: Object.freeze([0.405, 0.365]),
 });
 
-// Multi-tier autumn maple palette: sunlit vermilion #EC3B2E, classic crimson #C8222C,
-// backlit burgundy wine #781420, golden-hour tangerine #FF7830
-const MAPLE_LEAF_TIERS = Object.freeze([0xec3b2e, 0xc8222c, 0x781420, 0xff7830]);
+// Crisp, luminous 3-tier autumn maple palette (zero muddy dark burgundy):
+// Scarlet #E52D35 (55%) / Tangerine #F56028 (28%) / Amber Gold #F8B03C (17%)
+const MAPLE_LEAF_TIERS = Object.freeze([0xe52d35, 0xf56028, 0xf8b03c]);
 
 const NEAR_FLYBY_PALETTES = Object.freeze({
-  maple: Object.freeze([0xec3b2e, 0xc8222c, 0xff7830, 0x781420, 0xe54a2c]),
+  // Deterministic 55% scarlet / 28% tangerine / 17% amber-gold sequence across near-lens slots
+  maple: Object.freeze([
+    0xe52d35, 0xf56028, 0xe52d35, 0xf8b03c, 0xe52d35, 0xf56028,
+    0xe52d35, 0xe52d35, 0xf8b03c, 0xf56028, 0xe52d35, 0xf56028,
+  ]),
   petal: Object.freeze([0xfff1f5, 0xfbcfe8, 0xf9a8d4, 0xfda4af, 0xffe4ec]),
   snow: Object.freeze([0xffffff, 0xe0f2fe, 0xdbeafe, 0xf0f9ff, 0xbae6fd]),
   crystal: Object.freeze([0xe0f2fe, 0x7dd3fc, 0x60a5fa, 0xbae6fd, 0x93c5fd]),
   ember: Object.freeze([0xfef08a, 0xfb923c, 0xf97316, 0xfdba74, 0xef4444]),
-  firefly: Object.freeze([0xf6ffdc, 0x9bff5c, 0x66ff8a, 0xffd65a, 0xffae38]),
+  firefly: Object.freeze([0xffcb60, 0xffe488, 0x7affcc, 0xffcb60, 0x78eeff]),
 });
+
+// 4-quadrant near-lens flyby lanes (depth 2.4m..5.2m, 1080p visual size 75..180px, clear of hero center)
+const NEAR_QUADRANT_LANES = Object.freeze([
+  // 0: Top-Left framing lane (close soft bokeh)
+  { uStart: -0.34, uEnd: -1.02, vStart: 0.92, vEnd: 0.24, depth: 2.65, targetPx: 158, swayU: 0.055, swayV: 0.045, initProg: 0.22 },
+  // 1: Top-Right framing lane (close soft bokeh)
+  { uStart: 1.02, uEnd: 0.36, vStart: 0.90, vEnd: 0.26, depth: 2.95, targetPx: 144, swayU: 0.055, swayV: 0.045, initProg: 0.56 },
+  // 2: Bottom-Left framing lane (closest hero bokeh)
+  { uStart: -0.36, uEnd: -1.02, vStart: -0.22, vEnd: -0.90, depth: 2.48, targetPx: 168, swayU: 0.050, swayV: 0.045, initProg: 0.40 },
+  // 3: Bottom-Right framing lane (mid-near bokeh)
+  { uStart: 1.00, uEnd: 0.34, vStart: -0.18, vEnd: -0.88, depth: 3.35, targetPx: 126, swayU: 0.055, swayV: 0.045, initProg: 0.72 },
+  // 4: Right-margin sweeping lane (5th slot for puddle/rain_leaves/storm)
+  { uStart: 0.96, uEnd: 0.44, vStart: 0.70, vEnd: -0.22, depth: 4.10, targetPx: 102, swayU: 0.065, swayV: 0.055, initProg: 0.34 },
+  // 5: Left-margin sweeping lane (6th slot for rain_leaves/storm)
+  { uStart: -0.44, uEnd: -0.98, vStart: 0.62, vEnd: -0.44, depth: 4.55, targetPx: 92, swayU: 0.065, swayV: 0.055, initProg: 0.64 },
+  // 6: Upper canopy sweep lane (7th slot for storm)
+  { uStart: 0.74, uEnd: -0.14, vStart: 0.94, vEnd: 0.46, depth: 4.95, targetPx: 84, swayU: 0.070, swayV: 0.045, initProg: 0.48 },
+  // 7: Lower-left outer sweep
+  { uStart: -0.18, uEnd: -0.86, vStart: -0.44, vEnd: -0.94, depth: 3.85, targetPx: 112, swayU: 0.055, swayV: 0.045, initProg: 0.18 },
+  // 8: Bottom-Right hero close bokeh
+  { uStart: 0.94, uEnd: 0.46, vStart: -0.34, vEnd: -0.92, depth: 2.45, targetPx: 174, swayU: 0.050, swayV: 0.040, initProg: 0.50 },
+  // 9: Top-Left secondary bokeh
+  { uStart: -0.42, uEnd: -0.96, vStart: 0.86, vEnd: 0.34, depth: 3.12, targetPx: 134, swayU: 0.055, swayV: 0.045, initProg: 0.76 },
+  // 10: Far-near right edge
+  { uStart: 0.92, uEnd: 0.54, vStart: 0.48, vEnd: -0.60, depth: 4.42, targetPx: 96, swayU: 0.060, swayV: 0.055, initProg: 0.28 },
+  // 11: Far-near left edge
+  { uStart: -0.54, uEnd: -0.94, vStart: 0.36, vEnd: -0.72, depth: 5.10, targetPx: 79, swayU: 0.065, swayV: 0.055, initProg: 0.68 },
+]);
 
 function normalizeWeatherKey(key) {
   if (!key) return null;
@@ -881,138 +913,144 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   function drawNearBokehPath(ctx, type) {
     if (type === 'petal') {
       ctx.beginPath();
-      ctx.moveTo(0, 74);
-      ctx.bezierCurveTo(-68, 22, -62, -62, -6, -54);
-      ctx.quadraticCurveTo(0, -40, 6, -54);
-      ctx.bezierCurveTo(62, -62, 68, 22, 0, 74);
+      ctx.moveTo(0, 88);
+      ctx.bezierCurveTo(-80, 26, -74, -74, -8, -64);
+      ctx.quadraticCurveTo(0, -48, 8, -64);
+      ctx.bezierCurveTo(74, -74, 80, 26, 0, 88);
       ctx.closePath();
     } else if (type === 'crystal') {
       ctx.beginPath();
-      ctx.moveTo(0, -78);
-      ctx.lineTo(38, -14);
-      ctx.lineTo(24, 54);
-      ctx.lineTo(0, 78);
-      ctx.lineTo(-24, 54);
-      ctx.lineTo(-38, -14);
+      ctx.moveTo(0, -94);
+      ctx.lineTo(44, -18);
+      ctx.lineTo(28, 64);
+      ctx.lineTo(0, 94);
+      ctx.lineTo(-28, 64);
+      ctx.lineTo(-44, -18);
       ctx.closePath();
     } else if (type === 'ember' || type === 'firefly') {
       ctx.beginPath();
-      ctx.moveTo(0, -74);
-      ctx.bezierCurveTo(44, -26, 48, 30, 0, 72);
-      ctx.bezierCurveTo(-48, 30, -44, -26, 0, -74);
+      ctx.moveTo(0, -88);
+      ctx.bezierCurveTo(52, -30, 56, 36, 0, 86);
+      ctx.bezierCurveTo(-56, 36, -52, -30, 0, -88);
       ctx.closePath();
     } else {
-      // High-definition 5-lobed palmate autumn maple silhouette with serrated shoulders & curved petiole
+      // Ultra-crisp 5-lobed palmate Japanese/autumn maple silhouette with deep V-sinuses,
+      // sharp serrated teeth and a slender gracefully curved petiole
       ctx.beginPath();
-      ctx.moveTo(0, -82);
-      // Central lobe right flank -> upper-right deep V-sinus
-      ctx.lineTo(9, -62);
-      ctx.lineTo(15, -65);
-      ctx.lineTo(17, -46);
-      ctx.lineTo(23, -49);
-      ctx.lineTo(17, -26);
-      // Upper-right sweeping lobe -> lower-right V-sinus
-      ctx.lineTo(42, -42);
-      ctx.lineTo(43, -34);
-      ctx.lineTo(58, -40);
-      ctx.lineTo(54, -29);
-      ctx.lineTo(74, -27);
-      ctx.lineTo(56, -15);
-      ctx.lineTo(60, -9);
-      ctx.lineTo(42, -5);
-      ctx.lineTo(31, 2);
-      // Lower-right basal lobe -> base notch
-      ctx.lineTo(52, 8);
-      ctx.lineTo(47, 15);
-      ctx.lineTo(58, 25);
-      ctx.lineTo(38, 25);
-      ctx.lineTo(39, 32);
-      ctx.lineTo(20, 27);
-      ctx.lineTo(7, 22);
-      // Slender gently curved petiole (leaf stem)
-      ctx.quadraticCurveTo(3, 49, 5, 76);
-      ctx.lineTo(0, 78);
-      ctx.quadraticCurveTo(-2, 49, -5, 22);
-      // Lower-left basal lobe -> lower-left V-sinus
-      ctx.lineTo(-20, 27);
-      ctx.lineTo(-39, 32);
-      ctx.lineTo(-38, 25);
-      ctx.lineTo(-58, 25);
-      ctx.lineTo(-47, 15);
-      ctx.lineTo(-52, 8);
-      ctx.lineTo(-31, 2);
-      // Upper-left sweeping lobe -> upper-left deep V-sinus
-      ctx.lineTo(-42, -5);
-      ctx.lineTo(-60, -9);
-      ctx.lineTo(-56, -15);
-      ctx.lineTo(-74, -27);
-      ctx.lineTo(-54, -29);
-      ctx.lineTo(-58, -40);
-      ctx.lineTo(-43, -34);
-      ctx.lineTo(-42, -42);
-      ctx.lineTo(-17, -26);
-      // Central lobe left flank back to apex
-      ctx.lineTo(-23, -49);
-      ctx.lineTo(-17, -46);
-      ctx.lineTo(-15, -65);
-      ctx.lineTo(-9, -62);
+      // Lobe 1 (Central vertical apex)
+      ctx.moveTo(0, -108);
+      ctx.lineTo(10, -80);
+      ctx.lineTo(19, -84);
+      ctx.lineTo(20, -60);
+      ctx.lineTo(29, -63);
+      ctx.lineTo(21, -38);
+      // Deep upper-right V-sinus
+      ctx.lineTo(17, -23);
+      // Lobe 2 (Upper-right sweeping serrated lobe)
+      ctx.lineTo(47, -50);
+      ctx.lineTo(48, -39);
+      ctx.lineTo(68, -50);
+      ctx.lineTo(64, -36);
+      ctx.lineTo(98, -36);
+      ctx.lineTo(72, -19);
+      ctx.lineTo(78, -10);
+      ctx.lineTo(52, -7);
+      // Deep lower-right V-sinus
+      ctx.lineTo(29, 6);
+      // Lobe 3 (Lower-right sharp basal lobe)
+      ctx.lineTo(60, 11);
+      ctx.lineTo(54, 20);
+      ctx.lineTo(74, 34);
+      ctx.lineTo(46, 32);
+      ctx.lineTo(45, 41);
+      ctx.lineTo(22, 33);
+      ctx.lineTo(8, 27);
+      // Slender curved petiole (leaf stem)
+      ctx.quadraticCurveTo(3.5, 62, 6.5, 100);
+      ctx.lineTo(1.0, 102);
+      ctx.quadraticCurveTo(-1.5, 62, -6, 27);
+      // Lobe 4 (Lower-left sharp basal lobe)
+      ctx.lineTo(-22, 33);
+      ctx.lineTo(-45, 41);
+      ctx.lineTo(-46, 32);
+      ctx.lineTo(-74, 34);
+      ctx.lineTo(-54, 20);
+      ctx.lineTo(-60, 11);
+      // Deep lower-left V-sinus
+      ctx.lineTo(-29, 6);
+      // Lobe 5 (Upper-left sweeping serrated lobe)
+      ctx.lineTo(-52, -7);
+      ctx.lineTo(-78, -10);
+      ctx.lineTo(-72, -19);
+      ctx.lineTo(-98, -36);
+      ctx.lineTo(-64, -36);
+      ctx.lineTo(-68, -50);
+      ctx.lineTo(-48, -39);
+      ctx.lineTo(-47, -50);
+      // Deep upper-left V-sinus -> back to central apex
+      ctx.lineTo(-17, -23);
+      ctx.lineTo(-21, -38);
+      ctx.lineTo(-29, -63);
+      ctx.lineTo(-20, -60);
+      ctx.lineTo(-19, -84);
+      ctx.lineTo(-10, -80);
       ctx.closePath();
     }
   }
 
-  function drawMapleVeins(ctx, { strokeColor = 'rgba(255, 232, 186, 0.56)', shadowColor = 'rgba(92, 14, 22, 0.34)', mainWidth = 3.2, subWidth = 1.6 } = {}) {
+  function drawMapleVeins(ctx, { strokeColor = 'rgba(255, 250, 228, 0.78)', shadowColor = 'rgba(176, 56, 36, 0.24)', mainWidth = 3.2, subWidth = 1.65 } = {}) {
     const hubX = 0;
-    const hubY = 18;
+    const hubY = 22;
     const drawNetwork = (col, widthScale) => {
       ctx.strokeStyle = col;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      // 5 primary radiating palmate veins + petiole midrib
+      // 5 primary radiating palmate veins + slender petiole midrib
       ctx.lineWidth = mainWidth * widthScale;
       ctx.beginPath();
       // Petiole rib
-      ctx.moveTo(1.5, 74);
-      ctx.quadraticCurveTo(0.5, 48, hubX, hubY);
+      ctx.moveTo(3.5, 97);
+      ctx.quadraticCurveTo(1.2, 60, hubX, hubY);
       // Central primary vein
       ctx.moveTo(hubX, hubY);
-      ctx.lineTo(0, -70);
+      ctx.lineTo(0, -94);
       // Upper-right & upper-left primary veins
       ctx.moveTo(hubX, hubY);
-      ctx.quadraticCurveTo(28, -4, 64, -23);
+      ctx.quadraticCurveTo(36, -6, 86, -31);
       ctx.moveTo(hubX, hubY);
-      ctx.quadraticCurveTo(-28, -4, -64, -23);
+      ctx.quadraticCurveTo(-36, -6, -86, -31);
       // Lower-right & lower-left basal veins
       ctx.moveTo(hubX, hubY);
-      ctx.quadraticCurveTo(24, 19, 49, 22);
+      ctx.quadraticCurveTo(32, 24, 64, 30);
       ctx.moveTo(hubX, hubY);
-      ctx.quadraticCurveTo(-24, 19, -49, 22);
+      ctx.quadraticCurveTo(-32, 24, -64, 30);
       ctx.stroke();
 
-      // Secondary pinnate lateral veinlets
+      // Secondary pinnate lateral veinlets for sunlit backlit translucency
       ctx.lineWidth = subWidth * widthScale;
       ctx.beginPath();
       // Central lobe branches
-      ctx.moveTo(0, -14); ctx.lineTo(13, -32);
-      ctx.moveTo(0, -14); ctx.lineTo(-13, -32);
-      ctx.moveTo(0, -34); ctx.lineTo(14, -50);
-      ctx.moveTo(0, -34); ctx.lineTo(-14, -50);
-      ctx.moveTo(0, -52); ctx.lineTo(8, -62);
-      ctx.moveTo(0, -52); ctx.lineTo(-8, -62);
+      ctx.moveTo(0, -16); ctx.lineTo(17, -40);
+      ctx.moveTo(0, -16); ctx.lineTo(-17, -40);
+      ctx.moveTo(0, -44); ctx.lineTo(19, -66);
+      ctx.moveTo(0, -44); ctx.lineTo(-19, -66);
+      ctx.moveTo(0, -68); ctx.lineTo(12, -82);
+      ctx.moveTo(0, -68); ctx.lineTo(-12, -82);
       // Upper side lobe branches
-      ctx.moveTo(28, -5); ctx.lineTo(41, -26);
-      ctx.moveTo(28, -5); ctx.lineTo(46, -6);
-      ctx.moveTo(45, -15); ctx.lineTo(56, -32);
-      ctx.moveTo(-28, -5); ctx.lineTo(-41, -26);
-      ctx.moveTo(-28, -5); ctx.lineTo(-46, -6);
-      ctx.moveTo(-45, -15); ctx.lineTo(-56, -32);
+      ctx.moveTo(36, -6); ctx.lineTo(54, -36);
+      ctx.moveTo(36, -6); ctx.lineTo(62, -9);
+      ctx.moveTo(60, -19); ctx.lineTo(74, -40);
+      ctx.moveTo(-36, -6); ctx.lineTo(-54, -36);
+      ctx.moveTo(-36, -6); ctx.lineTo(-62, -9);
+      ctx.moveTo(-60, -19); ctx.lineTo(-74, -40);
       // Basal lobe branches
-      ctx.moveTo(26, 19); ctx.lineTo(41, 12);
-      ctx.moveTo(26, 19); ctx.lineTo(35, 28);
-      ctx.moveTo(-26, 19); ctx.lineTo(-41, 12);
-      ctx.moveTo(-26, 19); ctx.lineTo(-35, 28);
+      ctx.moveTo(34, 24); ctx.lineTo(54, 15);
+      ctx.moveTo(34, 24); ctx.lineTo(44, 36);
+      ctx.moveTo(-34, 24); ctx.lineTo(-54, 15);
+      ctx.moveTo(-34, 24); ctx.lineTo(-44, 36);
       ctx.stroke();
     };
-    drawNetwork(shadowColor, 1.35);
+    drawNetwork(shadowColor, 1.38);
     drawNetwork(strokeColor, 1.0);
   }
 
@@ -1032,30 +1070,30 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
 
       ctx.save();
       ctx.translate(cx, cy);
-      // Bright neutral-warm blade value gradient so per-instance maple hues (#EC3B2E/#C8222C/#781420/#FF7830) stay vibrant
-      const bladeGrad = ctx.createRadialGradient(0, -10, 8, 0, 8, 92);
-      bladeGrad.addColorStop(0, '#fff7f0');
-      bladeGrad.addColorStop(0.58, '#ffe2d8');
-      bladeGrad.addColorStop(0.88, '#efb8b4');
-      bladeGrad.addColorStop(1, '#c9888c');
+      // Luminous bright-neutral warm blade gradient so #E52D35 / #F56028 / #F8B03C instance hues stay vivid & translucent
+      const bladeGrad = ctx.createRadialGradient(0, -8, 6, 0, 6, 114);
+      bladeGrad.addColorStop(0.0, '#ffffff');
+      bladeGrad.addColorStop(0.45, '#fff8f2');
+      bladeGrad.addColorStop(0.82, '#ffece2');
+      bladeGrad.addColorStop(1.0, '#f5d4c8');
       ctx.fillStyle = bladeGrad;
       drawNearBokehPath(ctx, 'maple');
       ctx.fill();
 
-      // Subtle translucent edge depth stroke
-      ctx.strokeStyle = 'rgba(130, 32, 42, 0.35)';
-      ctx.lineWidth = 2.0;
+      // Delicate translucent warm edge definition (keeps 5-lobed teeth razor sharp without darkening)
+      ctx.strokeStyle = 'rgba(214, 96, 72, 0.30)';
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      // Clip venation neatly inside blade & petiole
+      // Clip warm sunlit palmate venation neatly inside blade & petiole
       ctx.save();
       drawNearBokehPath(ctx, 'maple');
       ctx.clip();
       drawMapleVeins(ctx, {
-        strokeColor: 'rgba(255, 240, 206, 0.62)',
-        shadowColor: 'rgba(116, 22, 32, 0.38)',
-        mainWidth: 3.0,
-        subWidth: 1.5,
+        strokeColor: 'rgba(255, 252, 232, 0.80)',
+        shadowColor: 'rgba(178, 62, 40, 0.24)',
+        mainWidth: 3.1,
+        subWidth: 1.6,
       });
       ctx.restore();
       ctx.restore();
@@ -1063,6 +1101,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.ClampToEdgeWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.anisotropy = 4;
       if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
       tex.needsUpdate = true;
       crispMapleTex = tex;
@@ -1080,11 +1119,12 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     return worldTex && typeof worldTex.leafSprite === 'function' ? worldTex.leafSprite(type) : null;
   }
 
-  const leafGeo = track(new THREE.PlaneGeometry(0.46, 0.46));
+  // Enlarged 0.62 x 0.62 airborne leaf plane with 0.75-1.35x scale variety for unmistakable 5-lobed silhouettes at 1080p
+  const leafGeo = track(new THREE.PlaneGeometry(0.62, 0.62));
   const leafMat = track(new THREE.MeshBasicMaterial({
     map: resolveLeafTexture('maple'),
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.88,
     side: THREE.DoubleSide,
     depthWrite: false,
   }));
@@ -1093,27 +1133,28 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   const leafData = [];
   const dummy = new THREE.Object3D();
   for (let i = 0; i < leafCount; i++) {
-    // Weighted 4-tier maple color index: sunlit vermilion, classic crimson, backlit wine, dusk tangerine
-    const r = Math.random();
-    const colorTier = r < 0.32 ? 0 : (r < 0.62 ? 1 : (r < 0.80 ? 2 : 3));
+    // Strictly weighted luminous 3-tier maple distribution:
+    // 55% scarlet #E52D35 (0) / 28% tangerine #F56028 (1) / 17% amber-gold #F8B03C (2)
+    const r = ((i * 0.61803398875) % 1 + 1) % 1;
+    const colorTier = r < 0.55 ? 0 : (r < 0.83 ? 1 : 2);
     leafData.push({
-      x: (Math.random() - 0.5) * 40,
-      y: Math.random() * 14,
-      z: (Math.random() - 0.5) * 14,
-      vx: -0.55 - Math.random() * 1.25,
-      vy: -0.42 - Math.random() * 0.95,
+      x: (Math.random() - 0.5) * 20.0,
+      y: 0.35 + Math.random() * 8.4,
+      z: -6.2 + Math.random() * 14.0,
+      vx: -0.55 - Math.random() * 1.15,
+      vy: -0.42 - Math.random() * 0.85,
       phase: Math.random() * Math.PI * 2,
-      scale: 0.56 + Math.random() * 0.92,
+      scale: 0.72 + Math.random() * 0.54, // natural 0.72..1.26x variety
       swingFreq: 1.15 + Math.random() * 1.15,
       swingAmp: 0.55 + Math.random() * 0.85,
-      tumbleX: (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 1.3),
-      tumbleY: (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.6),
+      tumbleX: (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 1.25),
+      tumbleY: (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.55),
       colorTier,
     });
   }
   const tmpInstLeafColor = new THREE.Color();
   const tmpInstWhite = new THREE.Color(0xffffff);
-  const tmpDuskOrange = new THREE.Color(0xff7830);
+  const tmpDuskAmber = new THREE.Color(0xf8b03c);
   function refreshLeafColors(leafType, duskBoost = 0) {
     if (typeof leafInst.setColorAt !== 'function') return;
     const isMaple = leafType === 'maple';
@@ -1121,8 +1162,8 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       if (isMaple) {
         const tier = leafData[i].colorTier;
         tmpInstLeafColor.setHex(MAPLE_LEAF_TIERS[tier % MAPLE_LEAF_TIERS.length]);
-        if (duskBoost > 0.05 && tier !== 2) {
-          tmpInstLeafColor.lerp(tmpDuskOrange, duskBoost * 0.28);
+        if (duskBoost > 0.05 && tier === 1) {
+          tmpInstLeafColor.lerp(tmpDuskAmber, duskBoost * 0.16);
         }
         leafInst.setColorAt(i, tmpInstLeafColor);
       } else {
@@ -1134,8 +1175,8 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   refreshLeafColors('maple', 0);
   weatherParticlesGroup.add(leafInst);
 
-  // 6b. Near-Lens Out-of-Focus Bokeh Flyby Leaves / Petals / Snowflakes (20 HW / 8 SW)
-  const nearFlybyCount = isSoftware ? 8 : 20;
+  // 6b. Near-Lens Out-of-Focus Bokeh Flyby Leaves / Petals / Snowflakes (4-Quadrant Frustum Anchored)
+  const nearFlybyCount = isSoftware ? 8 : 12;
   const nearLeafTexCache = new Map();
 
   function getNearFlybyTexture(type = 'maple') {
@@ -1185,61 +1226,61 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
         applyBlur(0);
         ctx.restore();
       } else if (key === 'maple') {
-        // Luminous warm-neutral maple body so per-instance tints accurately render
-        // #EC3B2E (vermilion), #C8222C (classic maple), #781420 (wine), #FF7830 (dusk gold)
-        const haloGrad = ctx.createRadialGradient(0, -14, 10, 0, 6, 98);
-        haloGrad.addColorStop(0, '#ffd8c4');
-        haloGrad.addColorStop(0.55, '#f29886');
-        haloGrad.addColorStop(1, '#c86064');
+        // Luminous bright-neutral maple blade so per-instance #E52D35 / #F56028 / #F8B03C render pure & radiant
+        const haloGrad = ctx.createRadialGradient(0, -10, 8, 0, 8, 108);
+        haloGrad.addColorStop(0.0, '#fff7f0');
+        haloGrad.addColorStop(0.60, '#ffdcd0');
+        haloGrad.addColorStop(1.0, '#f5b8a8');
 
-        const bodyGrad = ctx.createLinearGradient(0, -84, 0, 78);
-        bodyGrad.addColorStop(0, '#fff4ea');
-        bodyGrad.addColorStop(0.48, '#ffd4c6');
-        bodyGrad.addColorStop(0.84, '#e5a2a0');
-        bodyGrad.addColorStop(1, '#b8767a');
+        const bodyGrad = ctx.createLinearGradient(0, -102, 0, 96);
+        bodyGrad.addColorStop(0.0, '#ffffff');
+        bodyGrad.addColorStop(0.50, '#fff6ee');
+        bodyGrad.addColorStop(0.86, '#ffe4d8');
+        bodyGrad.addColorStop(1.0, '#f5cfc0');
 
-        // Pass 1: wide translucent shallow-DOF bokeh halo
+        // Pass 1: wide translucent shallow-DOF bokeh halo (scaled to 0.90 to prevent edge clipping)
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(-0.12);
-        ctx.scale(1.12, 1.12);
-        ctx.globalAlpha = 0.34;
-        applyBlur(10.5);
+        ctx.rotate(-0.10);
+        ctx.scale(0.95, 0.95);
+        ctx.globalAlpha = 0.36;
+        applyBlur(9.5);
         ctx.fillStyle = haloGrad;
         drawNearBokehPath(ctx, 'maple');
         ctx.fill();
         ctx.restore();
 
-        // Pass 2: soft-feathered 5-lobed palmate body preserving serrated silhouette & petiole
+        // Pass 2: soft-feathered 5-lobed palmate body preserving unmistakable sharp serrated silhouette & petiole
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(-0.12);
-        ctx.globalAlpha = 0.90;
-        applyBlur(2.8);
+        ctx.rotate(-0.10);
+        ctx.scale(0.86, 0.86);
+        ctx.globalAlpha = 0.95;
+        applyBlur(2.3);
         ctx.fillStyle = bodyGrad;
         drawNearBokehPath(ctx, 'maple');
         ctx.fill();
 
-        // Pass 3: backlit palmate 5-vein venation & slender petiole sheen
-        ctx.globalAlpha = 0.52;
-        applyBlur(1.6);
+        // Pass 3: luminous backlit 5-vein palmate venation & petiole sheen
+        ctx.globalAlpha = 0.68;
+        applyBlur(1.4);
         drawMapleVeins(ctx, {
-          strokeColor: 'rgba(255, 240, 198, 0.78)',
-          shadowColor: 'rgba(112, 22, 32, 0.34)',
+          strokeColor: 'rgba(255, 252, 232, 0.86)',
+          shadowColor: 'rgba(182, 60, 38, 0.24)',
           mainWidth: 3.4,
-          subWidth: 1.7,
+          subWidth: 1.75,
         });
         applyBlur(0);
         ctx.restore();
       } else {
         const fills = {
-          petal: ['#fff5f7', '#fbcfe8', '#f472b6'],
-          crystal: ['#f0f9ff', '#7dd3fc', '#2563eb'],
-          ember: ['#fef08a', '#fb923c', '#dc2626'],
-          firefly: ['#f6ffdc', '#9bff5c', '#66ff8a'],
-        }[key] || ['#fff4ea', '#ffd4c6', '#e5a2a0'];
+          petal: ['#ffffff', '#ffe4f0', '#fbcfe8'],
+          crystal: ['#f0f9ff', '#bae6fd', '#60a5fa'],
+          ember: ['#fef9c3', '#fdba74', '#f97316'],
+          firefly: ['#fff8d6', '#ffcb60', '#7affcc'],
+        }[key] || ['#ffffff', '#fff2e8', '#ffd8c4'];
 
-        const grad = ctx.createLinearGradient(0, -82, 0, 82);
+        const grad = ctx.createLinearGradient(0, -90, 0, 90);
         grad.addColorStop(0, fills[0]);
         grad.addColorStop(0.55, fills[1]);
         grad.addColorStop(1, fills[2]);
@@ -1247,10 +1288,10 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
         // Pass 1: wide translucent shallow-DOF bokeh halo
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(-0.14);
-        ctx.scale(1.13, 1.13);
-        ctx.globalAlpha = 0.34;
-        applyBlur(11);
+        ctx.rotate(-0.12);
+        ctx.scale(0.94, 0.94);
+        ctx.globalAlpha = 0.36;
+        applyBlur(10);
         ctx.fillStyle = grad;
         drawNearBokehPath(ctx, key);
         ctx.fill();
@@ -1259,22 +1300,23 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
         // Pass 2: soft-feathered core body
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(-0.14);
-        ctx.globalAlpha = 0.86;
-        applyBlur(4.5);
+        ctx.rotate(-0.12);
+        ctx.scale(0.86, 0.86);
+        ctx.globalAlpha = 0.92;
+        applyBlur(3.2);
         ctx.fillStyle = grad;
         drawNearBokehPath(ctx, key);
         ctx.fill();
 
         // Pass 3: subtle luminous central rib / bokeh sheen
-        ctx.globalAlpha = 0.32;
-        applyBlur(3.5);
+        ctx.globalAlpha = 0.36;
+        applyBlur(2.8);
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 6;
+        ctx.lineWidth = 5;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(0, -48);
-        ctx.lineTo(0, 42);
+        ctx.moveTo(0, -52);
+        ctx.lineTo(0, 48);
         ctx.stroke();
         applyBlur(0);
         ctx.restore();
@@ -1314,7 +1356,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       uOpacity: { value: 0.0 },
       uAmbientTint: { value: new THREE.Color(0xffffff) },
       uDuskGlow: { value: 0.0 },
-      uBokehScale: { value: isSoftware ? 0.005 : 0.013 },
+      uBokehScale: { value: isSoftware ? 0.006 : 0.014 },
     },
     vertexShader: /* glsl */ `
       attribute float aAlpha;
@@ -1359,8 +1401,8 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
             vec4 b3 = texture2D(uMap, clamp(vUv + vec2(blurOff, -blurOff), 0.0, 1.0));
             vec4 b4 = texture2D(uMap, clamp(vUv + vec2(-blurOff, -blurOff), 0.0, 1.0));
             vec4 halo = (b1 + b2 + b3 + b4) * 0.25;
-            tex = mix(center, halo, clamp(vBokeh * 0.62, 0.0, 0.65));
-            tex.a = max(tex.a, halo.a * (0.45 + 0.35 * vBokeh));
+            tex = mix(center, halo, clamp(vBokeh * 0.56, 0.0, 0.60));
+            tex.a = max(tex.a, halo.a * (0.50 + 0.32 * vBokeh));
           } else {
             tex = center;
           }
@@ -1370,12 +1412,13 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
           float soft = 1.0 - smoothstep(0.25, 0.95, r);
           tex = vec4(vec3(0.95), soft);
         }
-        float alpha = tex.a * vAlpha * uOpacity;
+        float alpha = clamp(tex.a * vAlpha * uOpacity, 0.0, 0.92);
         if (alpha < 0.004) discard;
-        vec3 col = tex.rgb * vTint * uAmbientTint;
-        // Subtle backlit golden-hour rim translucency on hero autumn leaves
-        float edgeGlow = smoothstep(0.22, 0.85, 1.0 - tex.a) * uDuskGlow * 0.35;
-        col += vec3(1.0, 0.36, 0.08) * edgeGlow;
+        // Luminous backlit translucency so near-lens scarlet/tangerine/amber leaves read vividly even at dusk/night
+        vec3 baseCol = tex.rgb * vTint * uAmbientTint;
+        vec3 sssGlow = vTint * (0.20 + uDuskGlow * 0.24) * smoothstep(0.10, 0.90, tex.a);
+        float edgeGlow = smoothstep(0.18, 0.86, 1.0 - tex.a) * (0.14 + uDuskGlow * 0.34);
+        vec3 col = baseCol + sssGlow + mix(vTint, vec3(1.0, 0.54, 0.16), 0.45) * edgeGlow;
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1384,6 +1427,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   }));
 
   const nearFlybyLeaves = new THREE.InstancedMesh(nearLeafGeo, nearLeafMat, nearFlybyCount);
+  const nearLeafInst = nearFlybyLeaves;
   nearFlybyLeaves.name = 'nearFlybyLeaves';
   nearFlybyLeaves.frustumCulled = false;
   nearFlybyLeaves.renderOrder = 12;
@@ -1391,10 +1435,10 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
 
   const nearFlybyData = [];
   const tmpLeafColor = new THREE.Color();
-  const tmpLeafWhite = new THREE.Color(0xf8f4f0);
+  const tmpLeafWhite = new THREE.Color(0xfffaf4);
   function refreshNearLeafTints(leafType) {
     const pal = NEAR_FLYBY_PALETTES[leafType] || NEAR_FLYBY_PALETTES.maple;
-    const whiteBlend = leafType === 'maple' ? 0.14 : 0.42;
+    const whiteBlend = leafType === 'maple' ? 0.05 : 0.28;
     for (let i = 0; i < nearFlybyCount; i++) {
       tmpLeafColor.setHex(pal[i % pal.length]);
       tmpLeafColor.lerp(tmpLeafWhite, whiteBlend);
@@ -1405,53 +1449,24 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     nearLeafTintAttr.needsUpdate = true;
   }
 
-  function spawnNearLeaf(d, initial = false, isWindy = true) {
-    d.depth = 2.05 + Math.random() * 2.55; // 2.05..4.60 units in front of camera lens
-    if (initial) {
-      let u = (Math.random() - 0.5) * 2.45;
-      let v = (Math.random() - 0.5) * 2.15;
-      // Keep hero character framing clear at dead center while gracefully framing edges/diagonals
-      if (Math.abs(u) < 0.34 && Math.abs(v) < 0.36) {
-        u = u < 0 ? -0.48 - Math.random() * 0.62 : 0.48 + Math.random() * 0.62;
-      }
-      d.u = u;
-      d.v = v;
-    } else if (!isWindy) {
-      // Gentle clear/dusk pendulum descent mostly along upper & side margins (never crowding face)
-      if (Math.random() < 0.66) {
-        let u = (Math.random() - 0.5) * 2.35;
-        if (Math.abs(u) < 0.34) u = u < 0 ? -0.42 - Math.random() * 0.55 : 0.42 + Math.random() * 0.55;
-        d.u = u;
-        d.v = 1.18 + Math.random() * 0.28;
-      } else {
-        d.u = 1.22 + Math.random() * 0.34;
-        d.v = 0.05 + Math.random() * 1.15;
-      }
-    } else if (Math.random() < 0.68) {
-      // Windy rain/storm: enter from right edge sweeping obliquely down-left (25°-45°)
-      d.u = 1.28 + Math.random() * 0.42;
-      d.v = -0.30 + Math.random() * 1.62;
-    } else {
-      // Enter from upper-right edge
-      d.u = -0.15 + Math.random() * 1.50;
-      d.v = 1.24 + Math.random() * 0.34;
-    }
-    d.speedFactor = 0.78 + Math.random() * 0.55;
-    d.sizeRatio = 0.088 + Math.random() * 0.082; // expressive out-of-focus foreground silhouette
-    d.rotZ = Math.random() * Math.PI * 2;
-    d.spinZ = (Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 2.4);
-    d.flutterFreq = 1.55 + Math.random() * 1.85;
-    d.pendulumAmp = 0.26 + Math.random() * 0.32;
-    d.phase = Math.random() * Math.PI * 2;
-    // Closer-to-lens bokeh leaves have softer optical blur halo (bokeh = 1.0 near lens -> 0.0 further)
-    const depthNorm = (d.depth - 2.05) / 2.55;
-    d.bokeh = Math.max(0, Math.min(1, 1.0 - depthNorm));
-    d.baseAlpha = 0.44 + depthNorm * 0.36;
-  }
-
   for (let i = 0; i < nearFlybyCount; i++) {
-    const item = {};
-    spawnNearLeaf(item, true, false);
+    const lane = NEAR_QUADRANT_LANES[i % NEAR_QUADRANT_LANES.length];
+    const depthNorm = Math.max(0, Math.min(1, (lane.depth - 2.4) / 2.8));
+    const bokeh = Math.max(0.22, Math.min(1.0, 1.0 - depthNorm * 0.78));
+    const item = {
+      laneIdx: i % NEAR_QUADRANT_LANES.length,
+      depth: lane.depth,
+      targetPx: lane.targetPx,
+      prog: lane.initProg,
+      progRate: 0.072 + ((i * 0.019) % 0.068),
+      rotZ: ((i * 1.17) % (Math.PI * 2)),
+      spinZ: (i % 2 === 0 ? 1 : -1) * (0.65 + (i % 4) * 0.22),
+      flutterFreq: 1.25 + (i % 5) * 0.26,
+      phase: i * 1.43,
+      bokeh,
+      // Closer optical bokeh leaves slightly softer (0.64), mid-near crisper (0.86)
+      baseAlpha: 0.64 + depthNorm * 0.22,
+    };
     nearFlybyData.push(item);
     nearLeafAlphas[i] = item.baseAlpha;
     nearLeafBokeh[i] = item.bokeh;
@@ -1461,52 +1476,80 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   refreshNearLeafTints('maple');
   weatherParticlesGroup.add(nearFlybyLeaves);
 
-  // 6c. Independent Dual-Tone 3-Depth GPU Bokeh Fireflies (Outdoor Dusk/Night/Woodland/Waterfront/Fog)
-  // 10% Near-Camera Soft Bokeh Orbs | 55% Midground Low-Altitude Heroes (Y: 0.25..3.2m) | 35% Far Stardust
-  const fireflyCount = isSoftware ? 56 : 140;
-  const ffNearEnd = Math.max(4, Math.round(fireflyCount * 0.10));
-  const ffMidEnd = ffNearEnd + Math.round(fireflyCount * 0.55);
+  // 6c. Independent Dual-Tone 3-Depth GPU Bokeh Fireflies (Camera-Anchored 3-Tier Depth)
+  // Strict Dual-Tone: 55% Warm Gold (#FFCB60 / #FFE488) + 45% Ice-Cyan Mint (#7AFFCC / #78EEFF)
+  // 20% Near-Camera Soft Bokeh (2.6..6.2m, 30..58px) | 52% Midground Heroes (Y:0.7..5.4, Z:-5.5..4.5, 13..24px) | 28% Far Stardust (Z:-14..-5.5, 5..10px)
+  const fireflyCount = isSoftware ? 80 : 104;
+  const ffNearCount = Math.max(12, Math.round(fireflyCount * 0.20));
+  const ffMidCount = Math.round(fireflyCount * 0.52);
+  const ffNearEnd = ffNearCount;
+  const ffMidEnd = ffNearEnd + ffMidCount;
   const ffPositions = new Float32Array(fireflyCount * 3);
   const ffSeeds = new Float32Array(fireflyCount * 4);
   const ffMeta = new Float32Array(fireflyCount * 3);
 
+  // Deterministic 16:9 perimeter & top/bottom framing anchors for Tier 0 near-camera bokeh orbs
+  const nearFrameAnchors = [
+    [-0.86,  0.66], [ 0.84,  0.62], [-0.88, -0.58], [ 0.86, -0.56],
+    [-0.52,  0.76], [ 0.48,  0.78], [-0.54, -0.74], [ 0.50, -0.72],
+    [-0.92,  0.14], [ 0.90, -0.10], [ 0.04,  0.80], [-0.14, -0.78],
+    [-0.70,  0.42], [ 0.72,  0.34], [-0.72, -0.32], [ 0.70, -0.36],
+    [-0.30,  0.72], [ 0.28, -0.74],
+  ];
+
+  const phiGold = 0.61803398875;
+  const phiSilver = 0.75487766625;
   for (let i = 0; i < fireflyCount; i++) {
-    let layer, x, y, z, sizeScale;
+    let layer, x, y, z, sizeScale, localIdx;
     if (i < ffNearEnd) {
-      // 10%: Near-Camera Soft Bokeh Orbs with strong lateral parallax
+      // Tier 0 (~16%): Near-Camera Soft Bokeh Orbs anchored to camera frustum (depth 2.6m..6.2m)
+      // Stored in position as (u0, v0, depth0)
       layer = 0.0;
-      x = (Math.random() - 0.5) * 38.0;
-      y = 0.55 + Math.random() * 3.85;
-      z = 5.6 + Math.random() * 4.2;
-      sizeScale = 0.85 + Math.random() * 0.55;
+      localIdx = i;
+      const anchor = nearFrameAnchors[localIdx % nearFrameAnchors.length];
+      const jitterU = (((localIdx * 0.371) % 1) - 0.5) * 0.14;
+      const jitterV = (((localIdx * 0.529) % 1) - 0.5) * 0.12;
+      x = Math.max(-1.02, Math.min(1.02, anchor[0] + jitterU));
+      y = Math.max(-0.90, Math.min(0.90, anchor[1] + jitterV));
+      z = 2.6 + ((localIdx * phiGold) % 1) * 3.6; // strictly 2.6m..6.2m in front of camera
+      sizeScale = 0.86 + ((localIdx * phiSilver) % 1) * 0.42;
     } else if (i < ffMidEnd) {
-      // 55%: Midground Hero Fireflies inhabiting Y = 0.25m ~ 3.2m ecological zone
+      // Tier 1 (~54%): Midground Hero Fireflies (street/canal/canopy/lanterns: Y in [0.7, 5.4], Z in [-5.5, +4.5])
+      // Stored in position as (normX in [-1, 1], y0, z0)
       layer = 1.0;
-      x = (Math.random() - 0.5) * 48.0;
-      y = 0.25 + Math.random() * 2.95;
-      z = -4.6 + Math.random() * 9.2;
-      sizeScale = 0.78 + Math.random() * 0.54;
+      localIdx = i - ffNearEnd;
+      const uNorm = ((localIdx + 0.5) / Math.max(1, ffMidCount)) * 2.0 - 1.0;
+      const jitter = (((localIdx * phiGold) % 1) - 0.5) * (1.4 / Math.max(1, ffMidCount));
+      x = Math.max(-1.0, Math.min(1.0, uNorm + jitter));
+      y = 0.7 + ((localIdx * phiGold) % 1) * 4.7;     // strictly [0.7, 5.4]
+      z = -5.5 + ((localIdx * phiSilver) % 1) * 10.0; // strictly [-5.5, +4.5]
+      sizeScale = 0.82 + (((localIdx * 0.413) % 1)) * 0.44;
     } else {
-      // 35%: Far Background Stardust Micro-Glow
+      // Tier 2 (~30%): Far Background Stardust above distant eaves/canopies (Z in [-14.0, -5.5])
       layer = 2.0;
-      x = (Math.random() - 0.5) * 60.0;
-      y = 0.45 + Math.random() * 5.55;
-      z = -15.5 + Math.random() * 10.2;
-      sizeScale = 0.72 + Math.random() * 0.52;
+      localIdx = i - ffMidEnd;
+      const farTotal = Math.max(1, fireflyCount - ffMidEnd);
+      const uNorm = ((localIdx + 0.5) / farTotal) * 2.0 - 1.0;
+      x = Math.max(-1.0, Math.min(1.0, uNorm + (((localIdx * phiGold) % 1) - 0.5) * 0.08));
+      y = 1.8 + ((localIdx * phiGold) % 1) * 5.8;     // [1.8, 7.6] above rooftops & canopies
+      z = -14.0 + ((localIdx * phiSilver) % 1) * 8.5; // strictly [-14.0, -5.5]
+      sizeScale = 0.78 + (((localIdx * 0.389) % 1)) * 0.44;
     }
     ffPositions[i * 3] = x;
     ffPositions[i * 3 + 1] = y;
     ffPositions[i * 3 + 2] = z;
 
-    // Independent random phase, breathing freq, organic drift speed (0.15..0.45 m/s), size multiplier
-    ffSeeds[i * 4] = Math.random() * Math.PI * 2;
-    ffSeeds[i * 4 + 1] = 0.75 + Math.random() * 1.35;
-    ffSeeds[i * 4 + 2] = 0.15 + Math.random() * 0.30;
+    // Independent phase, slow breathing freq (0.22..0.40 Hz -> rad/s), gentle drift speed, size multiplier
+    const breathHz = 0.22 + ((i * phiSilver) % 1) * 0.18;
+    ffSeeds[i * 4] = ((i * 2.39996323) % (Math.PI * 2));
+    ffSeeds[i * 4 + 1] = breathHz * Math.PI * 2.0;
+    ffSeeds[i * 4 + 2] = 0.16 + ((i * 0.293) % 1) * 0.24;
     ffSeeds[i * 4 + 3] = sizeScale;
 
+    // Quasi-random dual-tone assignment guaranteeing exact 60% Warm Gold + 40% Ice-Cyan Mint in EVERY depth tier
     ffMeta[i * 3] = layer;
-    ffMeta[i * 3 + 1] = Math.random(); // Dual-tone selector vs uWarmRatio
-    ffMeta[i * 3 + 2] = Math.random(); // Per-particle hue variation inside mint / amber bands
+    ffMeta[i * 3 + 1] = ((localIdx * phiGold + layer * 0.19) % 1.0);
+    ffMeta[i * 3 + 2] = ((localIdx * phiSilver + layer * 0.31) % 1.0);
   }
 
   const fireflyGeo = track(new THREE.BufferGeometry());
@@ -1514,38 +1557,82 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   fireflyGeo.setAttribute('aSeed', new THREE.BufferAttribute(ffSeeds, 4));
   fireflyGeo.setAttribute('aMeta', new THREE.BufferAttribute(ffMeta, 3));
 
-  function readViewportPixelHeight() {
+  const tmpRendererSize = new THREE.Vector2(1920, 1080);
+  let cachedCssHeight = 1080;
+  let gpuMaxPointSize = isSoftware ? 96.0 : 144.0;
+  try {
+    const glCtx = renderer && typeof renderer.getContext === 'function' ? renderer.getContext() : null;
+    if (glCtx && typeof glCtx.getParameter === 'function' && glCtx.ALIASED_POINT_SIZE_RANGE) {
+      const ptRange = glCtx.getParameter(glCtx.ALIASED_POINT_SIZE_RANGE);
+      if (ptRange && ptRange.length >= 2 && Number.isFinite(ptRange[1]) && ptRange[1] >= 32) {
+        gpuMaxPointSize = Math.min(isSoftware ? 96.0 : 160.0, ptRange[1]);
+      }
+    }
+  } catch (_) {}
+
+  function readViewportMetrics() {
+    let cssH = cachedCssHeight;
+    let dpr = 1.0;
     if (renderer && typeof renderer.getSize === 'function') {
       try {
-        const sz = renderer.getSize(new THREE.Vector2());
-        const dpr = typeof renderer.getPixelRatio === 'function' ? renderer.getPixelRatio() : 1;
-        const h = sz.y * Math.min(2, Math.max(0.5, dpr || 1));
-        if (Number.isFinite(h) && h > 64) return h;
+        renderer.getSize(tmpRendererSize);
+        if (Number.isFinite(tmpRendererSize.y) && tmpRendererSize.y >= 180) {
+          cssH = tmpRendererSize.y;
+          cachedCssHeight = cssH;
+        }
       } catch (_) {}
     }
-    return 720;
+    if (renderer && typeof renderer.getPixelRatio === 'function') {
+      try {
+        const pr = renderer.getPixelRatio();
+        if (Number.isFinite(pr) && pr > 0) dpr = Math.min(2.0, Math.max(0.5, pr));
+      } catch (_) {}
+    }
+    const viewportScale = Math.min(1.6, Math.max(0.55, cssH / 1080.0));
+    return { cssH, dpr, viewportScale };
   }
 
+  const initVp = readViewportMetrics();
   const fireflyMat = track(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     uniforms: {
       uTime: { value: 0 },
-      uCamX: { value: 0 },
+      uCamPos: { value: new THREE.Vector3(0, 4.9, 12.0) },
+      uCamRight: { value: new THREE.Vector3(1, 0, 0) },
+      uCamUp: { value: new THREE.Vector3(0, 1, 0) },
+      uCamFwd: { value: new THREE.Vector3(0, 0, -1) },
+      uTanHalfFov: { value: Math.tan(18 * (Math.PI / 180)) },
+      uAspect: { value: 16 / 9 },
+      uCamDistMid: { value: 12.5 },
+      uCamDistFar: { value: 21.5 },
+      uHalfWAtMid: { value: 10.5 },
+      uHalfWAtFar: { value: 16.5 },
       uWindDrift: { value: 0 },
-      uPixelHeight: { value: readViewportPixelHeight() },
-      uMaxPointSize: { value: isSoftware ? 54.0 : 94.0 },
-      uWarmRatio: { value: 0.34 },
+      uViewportScale: { value: initVp.viewportScale },
+      uDpr: { value: initVp.dpr },
+      uMaxPointSize: { value: gpuMaxPointSize },
+      uWarmRatio: { value: 0.55 },
       uIntensity: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
       attribute vec4 aSeed;
       attribute vec3 aMeta;
       uniform float uTime;
-      uniform float uCamX;
+      uniform vec3 uCamPos;
+      uniform vec3 uCamRight;
+      uniform vec3 uCamUp;
+      uniform vec3 uCamFwd;
+      uniform float uTanHalfFov;
+      uniform float uAspect;
+      uniform float uCamDistMid;
+      uniform float uCamDistFar;
+      uniform float uHalfWAtMid;
+      uniform float uHalfWAtFar;
       uniform float uWindDrift;
-      uniform float uPixelHeight;
+      uniform float uViewportScale;
+      uniform float uDpr;
       uniform float uMaxPointSize;
       uniform float uWarmRatio;
       varying float vLayer;
@@ -1563,50 +1650,97 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
         float tone = aMeta.y;
         float hueVar = aMeta.z;
 
-        // Dual-sine organic wandering calibrated to 0.15..0.45 m/s
-        float w1 = 0.28 + spd * 0.44;
-        float w2 = 0.53 + spd * 0.62;
-        float windScale = layer < 0.5 ? 1.15 : (layer < 1.5 ? 0.72 : 0.40);
-        float driftX = sin(uTime * w1 + phase) * (0.52 + spd * 0.65)
-                     + cos(uTime * w2 + phase * 1.73) * (0.18 + spd * 0.20)
-                     + uWindDrift * windScale;
-        float driftY = sin(uTime * (0.42 + spd * 0.52) + phase * 1.37) * 0.26
-                     + cos(uTime * (0.21 + spd * 0.34) + phase * 2.13) * 0.13;
-        float driftZ = cos(uTime * (0.31 + spd * 0.46) + phase * 0.89) * 0.28;
+        // Smooth slow-rhythm breathing pulse (0.22-0.40 Hz) keeping rich frame-to-frame visibility
+        float s = clamp(0.5 + 0.5 * sin(uTime * freq + phase), 0.0, 1.0);
+        float breath = 0.28 + 0.72 * pow(max(s, 0.0001), 1.45);
 
-        // Seamless wrapping around active camera X
-        float halfSpan = layer > 1.5 ? 30.0 : (layer > 0.5 ? 24.0 : 19.0);
-        float span = halfSpan * 2.0;
-        float relX = mod(position.x + driftX - uCamX + halfSpan, span) - halfSpan;
+        vec3 pos;
+        float cssDia;
+        float edgeFade = 1.0;
 
-        vec3 pos = vec3(uCamX + relX, position.y + driftY, position.z + driftZ);
-        if (layer > 0.5 && layer < 1.5) {
-          pos.y = clamp(pos.y, 0.24, 3.35);
+        if (layer < 0.5) {
+          // Tier 0 (~20%): Near-Camera Soft Bokeh Orbs anchored in camera frustum (2.6m..6.2m)
+          float depth0 = clamp(position.z, 2.6, 6.2);
+          float depth = clamp(depth0 + sin(uTime * 0.24 + phase * 0.91) * 0.32, 2.6, 6.2);
+          float parallaxU = -uCamPos.x * (0.042 / max(depth, 2.2)) - uWindDrift * 0.014;
+          float driftU = sin(uTime * (0.22 + spd * 0.35) + phase) * 0.075
+                       + cos(uTime * (0.37 + spd * 0.28) + phase * 1.63) * 0.035;
+          float u = mod(position.x + driftU + parallaxU + 1.12, 2.24) - 1.12;
+          float driftV = sin(uTime * (0.28 + spd * 0.32) + phase * 1.37) * 0.075
+                       + cos(uTime * (0.18 + spd * 0.22) + phase * 2.07) * 0.035;
+          float v = clamp(position.y + driftV, -0.94, 0.94);
+
+          float halfH = depth * uTanHalfFov;
+          float halfW = halfH * uAspect;
+          pos = uCamPos + uCamFwd * depth + uCamRight * (u * halfW) + uCamUp * (v * halfH);
+
+          // 1080p visual diameter strictly 30-58px scaled smoothly by proximity
+          cssDia = clamp(42.0 * sizeScale * (4.20 / max(depth, 2.2)) * (0.90 + 0.14 * breath), 30.0, 58.0);
+
+          float centerDist = length(vec2(u / 0.34, v / 0.34));
+          float centerMask = mix(0.26, 1.0, smoothstep(0.55, 1.25, centerDist));
+          float uvFade = (1.0 - smoothstep(0.92, 1.12, abs(u))) * (1.0 - smoothstep(0.84, 1.00, abs(v)));
+          edgeFade = uvFade * centerMask;
+        } else if (layer < 1.5) {
+          // Tier 1 (~52%): Midground Hero Fireflies (Y in [0.7, 5.4], Z in [-5.5, +4.5])
+          float w1 = 0.26 + spd * 0.42;
+          float w2 = 0.49 + spd * 0.54;
+          float driftX = sin(uTime * w1 + phase) * 0.54
+                       + cos(uTime * w2 + phase * 1.73) * 0.22
+                       + uWindDrift * 0.56;
+          float driftY = sin(uTime * (0.34 + spd * 0.40) + phase * 1.37) * 0.28
+                       + cos(uTime * (0.19 + spd * 0.26) + phase * 2.13) * 0.14;
+          float driftZ = cos(uTime * (0.28 + spd * 0.38) + phase * 0.89) * 0.32;
+
+          float halfSpan = uHalfWAtMid;
+          float span = max(halfSpan * 2.0, 1.0);
+          float baseX = position.x * halfSpan;
+          float relX = mod(baseX + driftX - uCamPos.x + halfSpan, span) - halfSpan;
+          float safeZ = min(position.z + driftZ, uCamPos.z - 2.4);
+          pos = vec3(uCamPos.x + relX, clamp(position.y + driftY, 0.70, 5.40), safeZ);
+
+          edgeFade = 1.0 - smoothstep(max(0.5, halfSpan - 3.2), halfSpan, abs(relX));
+          cssDia = 18.2 * sizeScale * (0.88 + 0.16 * breath);
         } else {
-          pos.y = max(pos.y, 0.32);
+          // Tier 2 (~28%): Far Background Stardust above distant eaves/canopies (Z in [-14.0, -5.5])
+          float w1 = 0.22 + spd * 0.32;
+          float driftX = sin(uTime * w1 + phase) * 0.48 + uWindDrift * 0.30;
+          float driftY = sin(uTime * (0.28 + spd * 0.30) + phase * 1.41) * 0.24;
+          float driftZ = cos(uTime * (0.22 + spd * 0.28) + phase * 0.93) * 0.26;
+
+          float halfSpan = uHalfWAtFar;
+          float span = max(halfSpan * 2.0, 1.0);
+          float baseX = position.x * halfSpan;
+          float relX = mod(baseX + driftX - uCamPos.x + halfSpan, span) - halfSpan;
+          float safeZ = min(position.z + driftZ, uCamPos.z - 4.0);
+          pos = vec3(uCamPos.x + relX, clamp(position.y + driftY, 1.60, 7.80), safeZ);
+
+          edgeFade = 1.0 - smoothstep(max(0.5, halfSpan - 3.6), halfSpan, abs(relX));
+          cssDia = 8.4 * sizeScale * (0.88 + 0.16 * breath);
         }
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-        float dist = max(-mvPosition.z, 0.75);
+        float dist = max(-mvPosition.z, 1.0);
 
-        // Smooth power breathing pulse: 0.08 + 0.92 * pow(0.5 + 0.5 * sin(t * freq + phase), 2.2)
-        float s = clamp(0.5 + 0.5 * sin(uTime * freq + phase), 0.0, 1.0);
-        float breath = 0.08 + 0.92 * pow(s, 2.2);
+        if (layer >= 0.5 && layer < 1.5) {
+          float perspRatio = clamp(uCamDistMid / dist, 0.75, 1.42);
+          cssDia = clamp(cssDia * perspRatio, 13.0, 25.0);
+          edgeFade *= smoothstep(1.2, 2.8, -mvPosition.z);
+        } else if (layer >= 1.5) {
+          float perspRatio = clamp(uCamDistFar / dist, 0.75, 1.32);
+          cssDia = clamp(cssDia * perspRatio, 5.5, 11.0);
+          edgeFade *= smoothstep(2.0, 4.5, -mvPosition.z);
+        }
 
-        float worldDia = layer < 0.5
-          ? (0.94 * sizeScale)
-          : (layer < 1.5 ? (0.33 * sizeScale) : (0.22 * sizeScale));
-        worldDia *= (0.85 + 0.24 * breath);
-        float ptSize = (worldDia * uPixelHeight) / dist;
-        float minPx = layer > 1.5 ? 1.8 : 2.8;
-        float maxPx = layer < 0.5 ? uMaxPointSize : (layer < 1.5 ? uMaxPointSize * 0.48 : uMaxPointSize * 0.28);
-        gl_PointSize = clamp(ptSize, minPx, maxPx);
+        float minPx = layer < 0.5 ? 14.0 : (layer < 1.5 ? 7.0 : 3.5);
+        gl_PointSize = clamp(cssDia * uViewportScale * uDpr, minPx, uMaxPointSize);
 
         vLayer = layer;
         vBreath = breath;
-        vWarm = 1.0 - smoothstep(uWarmRatio - 0.08, uWarmRatio + 0.08, tone);
+        // Crisp 55% Warm Gold vs 45% Ice-Cyan Mint split (zero muddy intermediate band)
+        vWarm = 1.0 - smoothstep(max(0.01, uWarmRatio - 0.008), min(0.99, uWarmRatio + 0.008), tone);
         vHueVar = hueVar;
-        vEdgeFade = smoothstep(halfSpan, halfSpan - 4.5, abs(relX)) * smoothstep(0.75, 1.95, -mvPosition.z);
+        vEdgeFade = clamp(edgeFade, 0.0, 1.0);
 
         gl_Position = projectionMatrix * mvPosition;
       }
@@ -1625,45 +1759,47 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
         if (r2 > 1.0) discard;
         float r = sqrt(r2);
 
-        // Dual-tone ecological palette:
-        // Woodland / waterfront mint yellow-green: core #F6FFDC, halo #9BFF5C ~ #66FF8A
-        vec3 mintCore = pow(vec3(0.965, 1.000, 0.863), vec3(2.2));
-        vec3 mintHalo = pow(mix(vec3(0.608, 1.000, 0.361), vec3(0.400, 1.000, 0.541), vHueVar), vec3(2.2));
-        // Town / lantern warm amber gold: core #FFFCE0, halo #FFD65A ~ #FFAE38
-        vec3 warmCore = pow(vec3(1.000, 0.988, 0.878), vec3(2.2));
-        vec3 warmHalo = pow(mix(vec3(1.000, 0.839, 0.353), vec3(1.000, 0.682, 0.220), vHueVar), vec3(2.2));
+        // High-chroma linear dual-tone fantasy palette (zero desaturated white blowout under ACES + Bloom):
+        // 55% Saturated Warm Gold (#FFCB60 / #FFA834) with golden-amber core (#FFE488)
+        vec3 warmHalo = mix(vec3(1.000, 0.480, 0.035), vec3(1.000, 0.650, 0.095), vHueVar);
+        vec3 warmCore = vec3(1.000, 0.805, 0.240);
+        // 45% Saturated Ice-Cyan Mint (#7AFFCC / #48E8FF) with crisp aqua core (#A6FFE4)
+        vec3 cyanHalo = mix(vec3(0.035, 0.960, 0.560), vec3(0.045, 0.780, 1.000), vHueVar);
+        vec3 cyanCore = vec3(0.360, 1.000, 0.820);
 
-        vec3 coreCol = mix(mintCore, warmCore, vWarm);
-        vec3 haloCol = mix(mintHalo, warmHalo, vWarm);
-        float edgeClip = smoothstep(1.0, 0.72, r);
+        vec3 haloCol = mix(cyanHalo, warmHalo, vWarm);
+        vec3 coreCol = mix(cyanCore, warmCore, vWarm);
 
         vec3 col;
         float alpha;
         if (vLayer < 0.5) {
-          // Tier 0 (10%): Near-Camera Soft Bokeh Orbs (zero hard edges, velvety translucent disc)
-          float disc = smoothstep(1.0, 0.16, r);
-          float softGauss = exp(-r2 * 2.7);
-          float apertureSheen = smoothstep(0.18, 0.66, r) * smoothstep(0.98, 0.64, r) * 0.20;
-          float shape = (softGauss * 0.50 + disc * 0.34 + apertureSheen) * edgeClip;
-          col = mix(haloCol * 0.92, coreCol * 1.05, softGauss * 0.42);
-          alpha = shape * (0.16 + 0.22 * vBreath);
+          // Tier 0 (20%): Pure saturated creamy radial-Gaussian near-camera bokeh orbs (no white core!)
+          float gauss = exp(-r2 * 2.6);
+          float velvet = exp(-r2 * 1.25) * (1.0 - smoothstep(0.45, 1.0, r));
+          float edgeSoft = 1.0 - smoothstep(0.68, 1.0, r);
+          float shape = mix(velvet, gauss, 0.52) * edgeSoft;
+          col = haloCol * mix(0.88, 1.04, gauss);
+          alpha = shape * mix(0.32, 0.48, vBreath);
         } else if (vLayer < 1.5) {
-          // Tier 1 (55%): Midground Hero Fireflies (incandescent core + exponential outer halo)
-          float core = exp(-r2 * 24.0);
-          float halo = exp(-r * 3.6) * 0.70 + exp(-r2 * 6.2) * 0.32;
-          float shape = (core * 0.96 + halo * 0.66) * edgeClip;
-          col = mix(haloCol * 1.08, coreCol * 1.32, clamp(core * 1.35, 0.0, 1.0));
-          alpha = clamp(shape * (0.24 + 0.74 * vBreath), 0.0, 0.95);
+          // Tier 1 (52%): Midground Hero Fireflies (compact color-tinted core + vibrant dual-tone outer halo)
+          float core = exp(-r2 * 28.0);
+          float satRing = exp(-r2 * 4.0);
+          float outerHalo = exp(-r * 2.3) * (1.0 - smoothstep(0.60, 1.0, r));
+          float edgeSoft = 1.0 - smoothstep(0.76, 1.0, r);
+          float shape = clamp(core * 0.72 + satRing * 0.78 + outerHalo * 0.52, 0.0, 1.0) * edgeSoft;
+          col = mix(haloCol * 1.02, coreCol * 1.08, clamp(core * 0.82, 0.0, 0.82));
+          alpha = shape * mix(0.74, 0.96, vBreath);
         } else {
-          // Tier 2 (35%): Far Background Stardust Micro-Glow
-          float core = exp(-r2 * 18.0);
-          float halo = exp(-r * 3.3) * 0.50;
-          float shape = (core * 0.80 + halo * 0.52) * edgeClip;
-          col = mix(haloCol * 0.92, coreCol * 1.14, core);
-          alpha = clamp(shape * (0.18 + 0.62 * vBreath), 0.0, 0.82);
+          // Tier 2 (28%): Far Background Saturated Warm-Gold / Ice-Cyan Stardust
+          float core = exp(-r2 * 20.0);
+          float halo = exp(-r2 * 3.4) * (1.0 - smoothstep(0.66, 1.0, r));
+          float edgeSoft = 1.0 - smoothstep(0.78, 1.0, r);
+          float shape = clamp(core * 0.72 + halo * 0.68, 0.0, 1.0) * edgeSoft;
+          col = mix(haloCol * 0.96, coreCol * 1.02, core * 0.58);
+          alpha = shape * mix(0.56, 0.86, vBreath);
         }
 
-        float finalAlpha = alpha * uIntensity * vEdgeFade;
+        float finalAlpha = clamp(alpha * uIntensity * vEdgeFade, 0.0, 1.0);
         if (finalAlpha < 0.003) discard;
 
         gl_FragColor = vec4(col, finalAlpha);
@@ -2025,12 +2161,12 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   const tmpRainFlash = new THREE.Color(0xf2f8ff);
   const tmpRainTint = new THREE.Color();
   const tmpNearBase = new THREE.Color(0xffffff);
-  const tmpNearDusk = new THREE.Color(0xffe0c4);
-  const tmpNearNight = new THREE.Color(0x9cbcf2);
+  const tmpNearDusk = new THREE.Color(0xfff0dc);
+  const tmpNearNight = new THREE.Color(0xd2dff7);
   const tmpNearTint = new THREE.Color();
   const tmpLeafDayCol = new THREE.Color(0xffffff);
-  const tmpLeafDuskCol = new THREE.Color(0xffe6cf);
-  const tmpLeafNightCol = new THREE.Color(0x90b0e4);
+  const tmpLeafDuskCol = new THREE.Color(0xfff1de);
+  const tmpLeafNightCol = new THREE.Color(0xcbd9f4);
   const tmpLeafAmbient = new THREE.Color(0xffffff);
   const tmpRayDawnTop = new THREE.Color(0xfff4e0);
   const tmpRayDawnBot = new THREE.Color(0xe6efff);
@@ -2046,7 +2182,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   const curSunPos = new THREE.Vector3(-18, 20, 14);
   const curSunDir = new THREE.Vector3(-18, 20, 14).normalize();
   const tmpSunPos = new THREE.Vector3();
-  const camPos = new THREE.Vector3();
+  const camPos = new THREE.Vector3(0, 4.9, 12.0);
   const camRight = new THREE.Vector3(1, 0, 0);
   const camUp = new THREE.Vector3(0, 1, 0);
   const camFwd = new THREE.Vector3(0, 0, -1);
@@ -2054,7 +2190,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   const tmpSpinQuat = new THREE.Quaternion();
   const tmpEuler = new THREE.Euler();
   const fallbackLookMat = new THREE.Matrix4().lookAt(
-    new THREE.Vector3(0, 4.9, 14.4),
+    new THREE.Vector3(0, 4.9, 12.0),
     new THREE.Vector3(0, 2.1, 0),
     new THREE.Vector3(0, 1, 0)
   );
@@ -2063,6 +2199,48 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   function clamp01(v) {
     if (!Number.isFinite(v)) return 0;
     return v < 0 ? 0 : (v > 1 ? 1 : v);
+  }
+
+  function resolveCameraFrame(safeCamX, cameraPosArg = null) {
+    // Support explicit cameraPos ({x,y,z} / Vector3) or scalar camZ, live Three.js camera, or fallback camZ = 12
+    if (typeof cameraPosArg === 'number' && Number.isFinite(cameraPosArg)) {
+      camPos.set(safeCamX, 4.9, cameraPosArg);
+    } else if (cameraPosArg && typeof cameraPosArg === 'object') {
+      const px = Number.isFinite(cameraPosArg.x) ? cameraPosArg.x : safeCamX;
+      const py = Number.isFinite(cameraPosArg.y) ? cameraPosArg.y : 4.9;
+      const pz = Number.isFinite(cameraPosArg.z) ? cameraPosArg.z : 12.0;
+      camPos.set(px, py, pz);
+    } else if (
+      camera && camera.position
+      && Number.isFinite(camera.position.x)
+      && Number.isFinite(camera.position.y)
+      && Number.isFinite(camera.position.z)
+    ) {
+      camPos.copy(camera.position);
+    } else {
+      camPos.set(safeCamX, 4.9, 12.0);
+    }
+
+    if (
+      camera && camera.quaternion
+      && Number.isFinite(camera.quaternion.x)
+      && Number.isFinite(camera.quaternion.y)
+      && Number.isFinite(camera.quaternion.z)
+      && Number.isFinite(camera.quaternion.w)
+      && camera.quaternion.lengthSq() > 1e-6
+    ) {
+      camQuat.copy(camera.quaternion).normalize();
+    } else {
+      camQuat.copy(fallbackCamQuat);
+    }
+    camRight.set(1, 0, 0).applyQuaternion(camQuat).normalize();
+    camUp.set(0, 1, 0).applyQuaternion(camQuat).normalize();
+    camFwd.set(0, 0, -1).applyQuaternion(camQuat).normalize();
+
+    const fovDeg = (camera && Number.isFinite(camera.fov) && camera.fov > 5 && camera.fov < 140) ? camera.fov : 36;
+    const aspect = (camera && Number.isFinite(camera.aspect) && camera.aspect > 0.2 && camera.aspect < 6) ? camera.aspect : (16 / 9);
+    const tanHalfFov = Math.tan(fovDeg * 0.5 * (Math.PI / 180));
+    return { fovDeg, aspect, tanHalfFov };
   }
 
   function resolveEnvKey(timeKey = state.timeKey, isInterior = state.isInterior) {
@@ -2092,37 +2270,31 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   function computeTargetFireflyIntensity(wm) {
     if (state.isInterior) return 0.0;
     const lt = state.leafType || 'maple';
-    // Time-of-day activation: rich at dusk & night; also softly active in misty/woodland/garden dawn
-    let timeWeight = Math.max(state.nightFactor * 1.0, state.duskFactor * 0.82);
-    if (lt === 'firefly') timeWeight = Math.max(timeWeight, 0.52);
-    else if (lt === 'petal') timeWeight = Math.max(timeWeight, 0.30);
-    if (state.fogDensity > 0.25) {
-      timeWeight = Math.max(timeWeight, state.fogDensity * 0.56);
-    }
+    // Calibrated outdoor firefly intensity:
+    // night = 0.98, dusk/sunset = 0.82, dawn = 0.38 (gentle morning fairy motes), day = 0.20
+    const sunBase = state.timeKey === 'day' ? 0.20 : 0.38;
+    const timeWeight = Math.max(
+      state.nightFactor * 0.98,
+      state.duskFactor * 0.82,
+      state.sunFactor * sunBase
+    );
     if (timeWeight <= 0.01) return 0.0;
 
-    // Ecological biome weighting
-    let biomeMult = 0.92;
-    if (lt === 'firefly') biomeMult = 1.20;
-    else if (lt === 'petal') biomeMult = 1.05;
-    else if (lt === 'maple') biomeMult = 0.96;
-    else if (lt === 'ember') biomeMult = 0.78;
-    else if (lt === 'crystal') biomeMult = 0.58;
-    else if (lt === 'snow') biomeMult = 0.26;
+    // Preserve clear dual-tone visibility across all outdoor scenes (gentle convergence on snow)
+    let biomeMult = 1.0;
+    if (lt === 'firefly') biomeMult = 1.04;
+    else if (lt === 'snow') biomeMult = 0.58;
+    else if (lt === 'crystal') biomeMult = 0.92;
 
-    const stormAtten = 1.0 - (wm.storm || 0) * (lt === 'snow' ? 0.85 : 0.42);
-    const rainAtten = 1.0 - state.rainIntensity * 0.22;
-    const fogHaloLift = state.fogDensity * 0.22;
-    return clamp01(timeWeight * biomeMult * Math.max(0.15, stormAtten * rainAtten) + fogHaloLift * (lt === 'snow' ? 0.15 : 0.65));
+    const stormAtten = 1.0 - (wm.storm || 0) * (lt === 'snow' ? 0.45 : 0.18);
+    const rainAtten = 1.0 - state.rainIntensity * 0.08;
+    const fogHaloLift = state.fogDensity * (lt === 'snow' ? 0.04 : 0.08);
+    return clamp01(timeWeight * biomeMult * Math.max(0.50, stormAtten * rainAtten) + fogHaloLift);
   }
 
   function computeTargetFireflyWarmRatio() {
-    const lt = state.leafType || 'maple';
-    let base = 0.30; // Woodland/waterfront mint yellow-green dominant
-    if (lt === 'maple' || lt === 'ember') base = 0.42; // Gothic town & lantern lanes richer warm amber-gold
-    else if (lt === 'firefly') base = 0.24; // Deep forest/meadow vibrant mint-green dominant
-    else if (lt === 'petal') base = 0.32;
-    return clamp01(base + state.duskFactor * 0.12 - state.nightFactor * 0.04);
+    // Strict 60% Warm Gold (#FFCB60/#FFE488) + 40% Ice-Cyan Mint (#7AFFCC/#78EEFF)
+    return 0.60;
   }
 
   function computeTargetGodRayIntensity(wm) {
@@ -2185,13 +2357,13 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     if (state.isInterior) return 0.0;
     const lt = state.leafType || 'maple';
     if (state.weatherKey === 'storm') return 1.0;
-    if (state.weatherKey === 'rain_leaves') return 0.84;
-    if (state.weatherKey === 'puddle') return (lt === 'maple' || lt === 'petal') ? 0.34 : 0.16;
-    if (state.weatherKey === 'drizzle') return (lt === 'maple' || lt === 'petal') ? 0.28 : 0.12;
-    if (state.weatherKey === 'fog') return (lt === 'maple' || lt === 'petal') ? 0.22 : 0.08;
-    // Clear breezy dawn/dusk: restrained poetic peripheral hero leaves (never obscuring character center)
+    if (state.weatherKey === 'rain_leaves') return 0.92;
+    if (state.weatherKey === 'puddle') return 0.84;
+    if (state.weatherKey === 'drizzle') return (lt === 'maple' || lt === 'petal') ? 0.56 : 0.32;
+    if (state.weatherKey === 'fog') return (lt === 'maple' || lt === 'petal') ? 0.44 : 0.22;
+    // Clear breezy dawn/dusk: poetic peripheral hero leaves (never obscuring character center)
     if (lt === 'maple' || lt === 'petal') {
-      return 0.24 + state.duskFactor * 0.14;
+      return 0.42 + state.duskFactor * 0.18;
     }
     return 0.0;
   }
@@ -2340,18 +2512,129 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     godRayMetaAttr.needsUpdate = true;
   }
 
-  function syncFireflyVisuals(clampDt, elapsed, camX) {
+  function syncFireflyVisuals(clampDt, elapsed, camX, camFrame = null) {
     const activeFF = state.isInterior ? 0.0 : state.fireflyIntensity;
     ambientFireflies.visible = activeFF > 0.015;
     if (!ambientFireflies.visible) return;
 
-    state.fireflyWindDrift += clampDt * (0.08 + state.windStrength * 0.24);
+    const frame = camFrame || resolveCameraFrame(camX, null);
+    const vp = readViewportMetrics();
+    const camDistMid = Math.max(5.5, Math.abs(camPos.z - (-0.5)));
+    const camDistFar = Math.max(9.0, Math.abs(camPos.z - (-9.5)));
+    const halfWAtMid = Math.min(22.0, Math.max(7.5, camDistMid * frame.tanHalfFov * frame.aspect * 1.15));
+    const halfWAtFar = Math.min(28.0, Math.max(11.0, camDistFar * frame.tanHalfFov * frame.aspect * 1.10));
+
+    state.fireflyWindDrift += clampDt * (0.08 + state.windStrength * 0.22);
     const u = fireflyMat.uniforms;
     u.uTime.value = elapsed;
-    u.uCamX.value = camX;
+    u.uCamPos.value.copy(camPos);
+    u.uCamRight.value.copy(camRight);
+    u.uCamUp.value.copy(camUp);
+    u.uCamFwd.value.copy(camFwd);
+    u.uTanHalfFov.value = frame.tanHalfFov;
+    u.uAspect.value = frame.aspect;
+    u.uCamDistMid.value = camDistMid;
+    u.uCamDistFar.value = camDistFar;
+    u.uHalfWAtMid.value = halfWAtMid;
+    u.uHalfWAtFar.value = halfWAtFar;
     u.uWindDrift.value = state.fireflyWindDrift;
+    u.uViewportScale.value = vp.viewportScale;
+    u.uDpr.value = vp.dpr;
+    u.uMaxPointSize.value = gpuMaxPointSize;
     u.uWarmRatio.value = computeTargetFireflyWarmRatio();
     u.uIntensity.value = activeFF;
+  }
+
+  function syncNearFlybyVisuals(clampDt, elapsed, wm, camFrame) {
+    const activeFlyby = state.isInterior ? 0 : state.flybyWeight;
+    nearLeafInst.visible = activeFlyby > 0.015;
+    if (!nearLeafInst.visible) return;
+
+    const isSnowScene = state.leafType === 'snow';
+    const isStormFlyby = state.weatherKey === 'storm';
+    const isRainLeavesFlyby = state.weatherKey === 'rain_leaves';
+    const isPuddleFlyby = state.weatherKey === 'puddle';
+    const isWindyFlyby = state.rainIntensity > 0.22 || (wm && wm.storm > 0.5);
+
+    // Guarantee stable 4-7 visible near-lens bokeh leaves in rain_leaves / storm / puddle
+    let targetSlots;
+    if (isStormFlyby) targetSlots = 7;
+    else if (isRainLeavesFlyby) targetSlots = 6;
+    else if (isPuddleFlyby) targetSlots = 5;
+    else if (state.weatherKey === 'drizzle' || state.weatherKey === 'fog') targetSlots = 4;
+    else targetSlots = 3;
+    const activeNearCount = Math.max(1, Math.min(nearFlybyCount, targetSlots));
+    nearLeafInst.count = activeNearCount;
+
+    const speedMult = (isStormFlyby ? 1.55 : (isRainLeavesFlyby ? 1.15 : (isPuddleFlyby ? 0.85 : 0.65))) * (isSnowScene ? 0.72 : 1.0);
+    const opacityFloor = (isStormFlyby || isRainLeavesFlyby) ? 0.90 : (isPuddleFlyby ? 0.84 : 0.66);
+    nearLeafMat.uniforms.uOpacity.value = Math.min(0.94, Math.max(opacityFloor * clamp01(activeFlyby * 1.35), activeFlyby * 0.92));
+    nearLeafMat.uniforms.uDuskGlow.value = state.leafType === 'maple' ? clamp01(state.duskFactor) : 0.0;
+
+    tmpNearTint.copy(tmpNearBase);
+    if (state.duskFactor > 0.02) tmpNearTint.lerp(tmpNearDusk, clamp01(state.duskFactor) * 0.55);
+    if (state.nightFactor > 0.02) tmpNearTint.lerp(tmpNearNight, clamp01(state.nightFactor) * 0.34);
+    if (state.lightningFlash > 0.01) tmpNearTint.lerp(tmpRainFlash, Math.min(1, state.lightningFlash * 0.42));
+    nearLeafMat.uniforms.uAmbientTint.value.copy(tmpNearTint);
+
+    // Effective blade fill ratio inside 256x256 canvas is ~0.78 -> exact 75..180px visual leaf diameter at 1080p
+    const leafCanvasFill = state.leafType === 'maple' ? 0.78 : 0.74;
+    const smooth01 = (e0, e1, x) => {
+      const t = clamp01((x - e0) / Math.max(1e-4, e1 - e0));
+      return t * t * (3 - 2 * t);
+    };
+
+    for (let i = 0; i < activeNearCount; i++) {
+      const d = nearFlybyData[i];
+      const lane = NEAR_QUADRANT_LANES[d.laneIdx];
+      d.prog += d.progRate * speedMult * clampDt;
+      if (d.prog >= 1.0) {
+        d.prog -= Math.floor(d.prog);
+        d.phase += 1.6180339;
+        d.rotZ += 1.05;
+      }
+
+      const p = d.prog;
+      const swayArg = elapsed * d.flutterFreq + d.phase;
+      const camParallaxU = Math.sin(camPos.x * 0.11 + d.phase) * 0.035;
+      const u = lane.uStart + (lane.uEnd - lane.uStart) * p + Math.sin(swayArg) * lane.swayU + camParallaxU;
+      const v = lane.vStart + (lane.vEnd - lane.vStart) * p + Math.cos(swayArg * 0.85) * lane.swayV;
+      const depth = Math.max(2.4, Math.min(5.2, d.depth + Math.sin(swayArg * 0.45) * 0.14));
+
+      const halfH = depth * camFrame.tanHalfFov;
+      const halfW = halfH * camFrame.aspect;
+      dummy.position
+        .copy(camPos)
+        .addScaledVector(camFwd, depth)
+        .addScaledVector(camRight, u * halfW)
+        .addScaledVector(camUp, v * halfH);
+
+      // Expressive face-on shallow-DOF 3D flutter (bounded tilt so 5-lobed silhouette never collapses edge-on)
+      const tiltScale = isWindyFlyby ? 1.0 : 0.85;
+      const pitch = Math.sin(swayArg) * 0.34 * tiltScale;
+      const yaw = Math.cos(swayArg * 0.82) * 0.38 * tiltScale;
+      const roll = d.rotZ + elapsed * d.spinZ * (isWindyFlyby ? 1.15 : 0.72);
+      tmpEuler.set(pitch, yaw, roll);
+      tmpSpinQuat.setFromEuler(tmpEuler);
+      dummy.quaternion.copy(camQuat).multiply(tmpSpinQuat);
+
+      // Exact FOV-invariant 1080p visual size (75..168px for maple; capped <= 86px for delicate petals)
+      const viewHeightAtDepth = 2.0 * halfH;
+      const effTargetPx = state.leafType === 'petal' ? Math.min(d.targetPx, 86) : d.targetPx;
+      const worldSize = (effTargetPx / (1080.0 * leafCanvasFill)) * viewHeightAtDepth;
+      dummy.scale.set(worldSize, worldSize, 1);
+      dummy.updateMatrix();
+      nearLeafInst.setMatrixAt(i, dummy.matrix);
+
+      // Smooth lane entry/exit fade + respectful hero-portrait center protection
+      const fadeIn = smooth01(0.0, 0.12, p);
+      const fadeOut = 1.0 - smooth01(0.88, 1.0, p);
+      const centerDist = Math.hypot(u / 0.30, (v + 0.04) / 0.34);
+      const centerClear = 0.18 + 0.82 * smooth01(0.62, 1.24, centerDist);
+      nearLeafAlphas[i] = d.baseAlpha * fadeIn * fadeOut * centerClear;
+    }
+    nearLeafInst.instanceMatrix.needsUpdate = true;
+    nearLeafAlphaAttr.needsUpdate = true;
   }
 
   function setTime(key) {
@@ -2443,10 +2726,13 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       state.fireflyIntensity = computeTargetFireflyIntensity(wm);
       state.godRayIntensity = computeTargetGodRayIntensity(wm);
       state.godRayTiltSign = (tp.sunPos && tp.sunPos[0] > 0) ? -1.0 : 1.0;
-      applySkyFogLights(tp, wm, 1.0, 0);
-      syncLowMistVisuals(0, 0, 1.0, 0);
-      syncGodRayVisuals(tp, 0, 1.0, 0);
-      syncFireflyVisuals(0, 0, 0);
+      const initCamX = (camera && camera.position && Number.isFinite(camera.position.x)) ? camera.position.x : 0;
+      const initCamFrame = resolveCameraFrame(initCamX, null);
+      applySkyFogLights(tp, wm, 1.0, initCamX);
+      syncLowMistVisuals(0, 0, 1.0, initCamX);
+      syncGodRayVisuals(tp, 0, 1.0, initCamX);
+      syncFireflyVisuals(0, 0, initCamX, initCamFrame);
+      syncNearFlybyVisuals(0, 0, wm, initCamFrame);
     }
   }
   function triggerPulse({ color = 0x7dd3fc, intensity = 5.5, x = 0, y = 4, z = 1 } = {}) {
@@ -2455,10 +2741,11 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     state.pulseIntensity = intensity;
   }
 
-  function update(dt, elapsed, camX = 0) {
+  function update(dt, elapsed, camX = 0, cameraPos = null) {
     const clampDt = (Number.isFinite(dt) && dt > 0) ? Math.min(dt, 0.08) : 0;
     const safeElapsed = Number.isFinite(elapsed) ? elapsed : 0;
     const safeCamX = Number.isFinite(camX) ? camX : 0;
+    const camFrame = resolveCameraFrame(safeCamX, cameraPos);
 
     if (state.autoCycle) {
       state.autoPhase = (state.autoPhase + clampDt * 0.045) % 3;
@@ -2574,11 +2861,14 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     const isFirefly = state.leafType === 'firefly' || state.leafType === 'ember' || state.leafType === 'crystal';
     const isOutdoorFall = state.leafType === 'snow' || state.leafType === 'maple' || state.leafType === 'petal';
     const duskLeafLift = (!state.isInterior && (state.leafType === 'maple' || state.leafType === 'petal') && state.weatherKey === 'clear')
-      ? state.duskFactor * 0.10
+      ? state.duskFactor * 0.12
+      : 0.0;
+    const puddleLeafLift = (!state.isInterior && state.weatherKey === 'puddle' && (state.leafType === 'maple' || state.leafType === 'petal'))
+      ? 0.18
       : 0.0;
     const leafRatio = isFirefly
       ? (state.isInterior ? 0.75 : (state.leafType === 'firefly' ? 0.28 : (state.nightFactor > 0.3 ? 0.72 : 0.35)))
-      : (state.isInterior ? (isOutdoorFall ? 0 : 0.12) : Math.min(1.0, wm.leaves + duskLeafLift));
+      : (state.isInterior ? (isOutdoorFall ? 0 : 0.12) : Math.min(1.0, wm.leaves + duskLeafLift + puddleLeafLift));
     const activeCount = Math.floor(leafCount * leafRatio);
     leafInst.count = activeCount;
     leafInst.visible = activeCount > 0;
@@ -2587,8 +2877,10 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
         leafMat.color.setHex(0xffffff);
       } else {
         tmpLeafAmbient.copy(tmpLeafDayCol);
-        if (state.duskFactor > 0.02) tmpLeafAmbient.lerp(tmpLeafDuskCol, clamp01(state.duskFactor) * 0.75);
-        if (state.nightFactor > 0.02) tmpLeafAmbient.lerp(tmpLeafNightCol, clamp01(state.nightFactor) * 0.78);
+        if (state.duskFactor > 0.02) tmpLeafAmbient.lerp(tmpLeafDuskCol, clamp01(state.duskFactor) * 0.56);
+        // Natural moonlight atmospheric integration so night leaves never read like flat bright 2D cutouts
+        if (state.nightFactor > 0.02) tmpLeafAmbient.lerp(tmpLeafNightCol, clamp01(state.nightFactor) * 0.52);
+        if (state.nightFactor > 0.35) tmpLeafAmbient.multiplyScalar(1.0 - clamp01(state.nightFactor) * 0.16);
         leafMat.color.copy(tmpLeafAmbient);
       }
 
@@ -2597,6 +2889,9 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       const leafSlantRad = (25 + windT * 20) * (Math.PI / 180); // 25°-45° oblique wind flight
       const sinLeafSlant = Math.sin(leafSlantRad);
       const cosLeafSlant = Math.cos(leafSlantRad);
+      const maxLeafZ = Math.min(8.4, camPos.z - 3.6);
+      const minLeafZ = Math.min(-6.4, maxLeafZ - 9.8);
+      const leafZSpan = Math.max(6.0, maxLeafZ - minLeafZ);
 
       for (let i = 0; i < activeCount; i++) {
         const d = leafData[i];
@@ -2606,13 +2901,13 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
           if (d.y < 0.4) d.y = 0.6;
           if (d.y > 7.5) d.y = 7.0;
         } else if (isWindyLeaves) {
-          const speed = (1.85 + state.windStrength * 3.4) * (0.76 + (d.scale - 0.56) * 0.38);
+          const speed = (1.85 + state.windStrength * 3.2) * (0.78 + (d.scale - 0.72) * 0.34);
           d.x += (-speed * sinLeafSlant + Math.sin(safeElapsed * 2.2 + d.phase) * 0.72) * clampDt;
           d.y += (-speed * cosLeafSlant + Math.cos(safeElapsed * 1.9 + d.phase) * 0.32) * clampDt;
-          if (d.y < -0.3 || Math.abs(d.x - safeCamX) > 25) {
-            d.x = safeCamX + (Math.random() - 0.25) * 44;
-            d.y = 11 + Math.random() * 5.5;
-            d.z = (Math.random() - 0.5) * 14;
+          if (d.y < -0.2 || Math.abs(d.x - safeCamX) > 13.5) {
+            d.x = safeCamX + (Math.random() - 0.28) * 22.0;
+            d.y = 7.4 + Math.random() * 3.6;
+            d.z = minLeafZ + Math.random() * leafZSpan;
           }
         } else {
           // Graceful falling-leaf pendulum glide in calm clear/dusk breeze
@@ -2620,10 +2915,10 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
           const glideStall = 0.42 + 0.52 * Math.abs(Math.sin(pendArg));
           d.x += (d.vx * (0.26 + state.windStrength * 0.85) + Math.cos(pendArg) * d.swingAmp * 1.12) * clampDt;
           d.y += d.vy * (glideStall + state.windStrength * 0.30) * clampDt;
-          if (d.y < -0.3 || Math.abs(d.x - safeCamX) > 24) {
-            d.x = safeCamX + (Math.random() - 0.35) * 40;
-            d.y = 11 + Math.random() * 5;
-            d.z = (Math.random() - 0.5) * 14;
+          if (d.y < -0.2 || Math.abs(d.x - safeCamX) > 13.0) {
+            d.x = safeCamX + (Math.random() - 0.35) * 21.0;
+            d.y = 7.4 + Math.random() * 3.4;
+            d.z = minLeafZ + Math.random() * leafZSpan;
           }
         }
         dummy.position.set(d.x, d.y, d.z);
@@ -2653,111 +2948,11 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       leafInst.instanceMatrix.needsUpdate = true;
     }
 
-    // Near-Lens Out-of-Focus Bokeh Hero Leaves (Windy 25°-45° diagonal sweep vs Calm Pendulum 3D tumble)
-    const activeFlyby = state.isInterior ? 0 : state.flybyWeight;
-    nearFlybyLeaves.visible = activeFlyby > 0.015;
-    if (nearFlybyLeaves.visible) {
-      if (camera && camera.position && camera.quaternion) {
-        camPos.copy(camera.position);
-        camQuat.copy(camera.quaternion);
-      } else {
-        camPos.set(safeCamX, 4.9, 14.4);
-        camQuat.copy(fallbackCamQuat);
-      }
-      camRight.set(1, 0, 0).applyQuaternion(camQuat);
-      camUp.set(0, 1, 0).applyQuaternion(camQuat);
-      camFwd.set(0, 0, -1).applyQuaternion(camQuat);
+    // Near-Lens Out-of-Focus Bokeh Hero Leaves (4-Quadrant Camera-Frustum Anchored)
+    syncNearFlybyVisuals(clampDt, safeElapsed, wm, camFrame);
 
-      const fovDeg = (camera && Number.isFinite(camera.fov) && camera.fov > 5) ? camera.fov : 36;
-      const aspect = (camera && Number.isFinite(camera.aspect) && camera.aspect > 0.2) ? camera.aspect : (16 / 9);
-      const tanHalfFov = Math.tan(fovDeg * 0.5 * (Math.PI / 180));
-
-      const isStormFlyby = state.weatherKey === 'storm';
-      const isWindyFlyby = state.rainIntensity > 0.22 || wm.storm > 0.5;
-      const activeNearCount = Math.max(1, Math.min(nearFlybyCount, Math.round(nearFlybyCount * (0.24 + activeFlyby * 0.76))));
-      nearFlybyLeaves.count = activeNearCount;
-
-      const windT = clamp01((state.windStrength - 0.30) / 0.70);
-      const slantRad = (25 + windT * 20) * (Math.PI / 180); // 25°-45° oblique trajectory under wind/rain/storm
-      const cosSlant = Math.cos(slantRad);
-      const sinSlant = Math.sin(slantRad);
-      const aspectNorm = Math.max(1.0, aspect * 0.68);
-      const flySpeed = (isStormFlyby ? 1.52 : (isWindyFlyby ? 1.06 : 0.42)) * (isSnowScene ? 0.72 : 1.0);
-      const opacityGain = isStormFlyby ? 0.76 : (isWindyFlyby ? 0.66 : 0.58);
-      nearLeafMat.uniforms.uOpacity.value = Math.min(0.82, activeFlyby * opacityGain + (!isWindyFlyby ? 0.22 : 0.0));
-      nearLeafMat.uniforms.uDuskGlow.value = state.leafType === 'maple' ? clamp01(state.duskFactor) : 0.0;
-
-      tmpNearTint.copy(tmpNearBase);
-      if (state.duskFactor > 0.02) tmpNearTint.lerp(tmpNearDusk, Math.min(1, state.duskFactor) * 0.62);
-      if (state.nightFactor > 0.02) tmpNearTint.lerp(tmpNearNight, Math.min(1, state.nightFactor) * 0.72);
-      if (state.lightningFlash > 0.01) tmpNearTint.lerp(tmpRainFlash, Math.min(1, state.lightningFlash * 0.45));
-      nearLeafMat.uniforms.uAmbientTint.value.copy(tmpNearTint);
-
-      let bokehDirty = false;
-      for (let i = 0; i < activeNearCount; i++) {
-        const d = nearFlybyData[i];
-        if (isWindyFlyby) {
-          const spd = 2.05 * d.speedFactor * flySpeed;
-          d.u += (-spd * (cosSlant / aspectNorm)) * clampDt;
-          d.v += (-spd * sinSlant + Math.sin(safeElapsed * d.flutterFreq + d.phase) * 0.30) * clampDt;
-        } else {
-          // Slow poetic falling-leaf pendulum drift in clear / dusk breeze
-          const pendArg = safeElapsed * d.flutterFreq * 0.72 + d.phase;
-          const stall = 0.45 + 0.55 * Math.abs(Math.sin(pendArg));
-          d.u += (-0.28 * d.speedFactor * flySpeed + Math.cos(pendArg) * d.pendulumAmp) * clampDt;
-          d.v += (-0.64 * d.speedFactor * flySpeed * stall) * clampDt;
-        }
-
-        if (d.u < -1.52 || d.u > 1.75 || d.v < -1.42) {
-          spawnNearLeaf(d, false, isWindyFlyby);
-          nearLeafBokeh[i] = d.bokeh;
-          bokehDirty = true;
-        }
-
-        const halfH = d.depth * tanHalfFov;
-        const halfW = halfH * aspect;
-        dummy.position
-          .copy(camPos)
-          .addScaledVector(camFwd, d.depth)
-          .addScaledVector(camRight, d.u * halfW)
-          .addScaledVector(camUp, d.v * halfH);
-
-        if (isWindyFlyby) {
-          const pitch = Math.sin(safeElapsed * d.flutterFreq + d.phase) * 0.62;
-          const yaw = Math.cos(safeElapsed * d.flutterFreq * 0.85 + d.phase) * 0.68;
-          const roll = d.rotZ + safeElapsed * d.spinZ;
-          tmpEuler.set(pitch, yaw, roll);
-        } else {
-          const pendArg = safeElapsed * d.flutterFreq * 0.72 + d.phase;
-          const pitch = Math.sin(pendArg) * 0.72;
-          const yaw = Math.cos(pendArg * 0.82) * 0.76;
-          const roll = Math.sin(pendArg) * 0.58 + d.rotZ * 0.25;
-          tmpEuler.set(pitch, yaw, roll);
-        }
-        tmpSpinQuat.setFromEuler(tmpEuler);
-        dummy.quaternion.copy(camQuat).multiply(tmpSpinQuat);
-
-        const worldSize = d.depth * d.sizeRatio;
-        dummy.scale.set(worldSize, worldSize, 1);
-        dummy.updateMatrix();
-        nearFlybyLeaves.setMatrixAt(i, dummy.matrix);
-
-        // Soft edge fade near frustum bounds + respectful center-portrait clear mask
-        const edgeU = Math.min(1, Math.max(0, (1.48 - Math.abs(d.u)) / 0.32));
-        const edgeV = Math.min(1, Math.max(0, (1.38 - Math.abs(d.v)) / 0.32));
-        const centerDist = Math.hypot(d.u / 0.42, (d.v + 0.05) / 0.48);
-        const centerClear = isWindyFlyby
-          ? (0.52 + 0.48 * clamp01((centerDist - 0.52) / 0.62))
-          : clamp01((centerDist - 0.68) / 0.58);
-        nearLeafAlphas[i] = d.baseAlpha * Math.min(edgeU, edgeV) * centerClear;
-      }
-      nearFlybyLeaves.instanceMatrix.needsUpdate = true;
-      nearLeafAlphaAttr.needsUpdate = true;
-      if (bokehDirty) nearLeafBokehAttr.needsUpdate = true;
-    }
-
-    // Independent GPU Dual-Tone 3-Depth Bokeh Fireflies (exterior dusk/night/woodland/waterfront/fog)
-    syncFireflyVisuals(clampDt, safeElapsed, safeCamX);
+    // Independent GPU Dual-Tone 3-Depth Bokeh Fireflies (60% Warm Gold + 40% Ice-Cyan Mint)
+    syncFireflyVisuals(clampDt, safeElapsed, safeCamX, camFrame);
 
     // Ground Mist Ribbons (Harmonized with FogExp2 Horizon Tint)
     const mistOp = (state.isInterior ? state.fogDensity * 0.12 : state.fogDensity * 0.24);
@@ -2809,10 +3004,13 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   function resize(w, h) {
     if (composer) composer.setSize(w, h);
     if (bloomPass) bloomPass.setSize(w, h);
-    if (fireflyMat && fireflyMat.uniforms && fireflyMat.uniforms.uPixelHeight) {
-      const dpr = renderer && typeof renderer.getPixelRatio === 'function' ? renderer.getPixelRatio() : 1;
-      const safeH = (Number.isFinite(h) && h > 0) ? h * Math.min(2, Math.max(0.5, dpr || 1)) : readViewportPixelHeight();
-      fireflyMat.uniforms.uPixelHeight.value = Math.max(64, safeH);
+    if (Number.isFinite(h) && h >= 180) {
+      cachedCssHeight = h;
+    }
+    if (fireflyMat && fireflyMat.uniforms) {
+      const vp = readViewportMetrics();
+      if (fireflyMat.uniforms.uViewportScale) fireflyMat.uniforms.uViewportScale.value = vp.viewportScale;
+      if (fireflyMat.uniforms.uDpr) fireflyMat.uniforms.uDpr.value = vp.dpr;
     }
   }
 

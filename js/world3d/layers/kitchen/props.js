@@ -393,11 +393,11 @@ export function enhanceProps(THREE, ctx, built) {
   copperRackGroup.rotation.y = -0.10;
   group.add(copperRackGroup);
 
-  // 落地接触阴影
+  // 柔和落地环境遮蔽阴影（配合四柱脚独立接触 AO）
   copperRackGroup.add(H.createContactShadowDecal(tracker, {
-    w: 1.72,
-    d: 1.06,
-    opacity: 0.46,
+    w: 1.70,
+    d: 1.04,
+    opacity: 0.32,
     y: 0.009,
     shape: 'rect',
     color: 0x1a1410,
@@ -420,7 +420,16 @@ export function enhanceProps(THREE, ctx, built) {
     post.castShadow = true;
     const foot = new THREE.Mesh(footGeo, mats.brass);
     foot.position.set(px, 0.04, pz);
-    copperRackGroup.add(post, foot);
+    const footAo = H.createContactShadowDecal(tracker, {
+      w: 0.26,
+      d: 0.26,
+      opacity: 0.34,
+      y: 0.010,
+      shape: 'oval',
+      color: 0x1a1410,
+    });
+    footAo.position.set(px, 0.010, pz);
+    copperRackGroup.add(post, foot, footAo);
   });
 
   // 顶部拱形锻铁卷草冠饰 + 双横挂杆
@@ -666,9 +675,9 @@ export function enhanceProps(THREE, ctx, built) {
   group.add(teaTableGroup);
 
   teaTableGroup.add(H.createContactShadowDecal(tracker, {
-    w: 1.66,
-    d: 1.66,
-    opacity: 0.46,
+    w: 1.62,
+    d: 1.62,
+    opacity: 0.32,
     y: 0.009,
     shape: 'oval',
     color: 0x1a1410,
@@ -687,7 +696,7 @@ export function enhanceProps(THREE, ctx, built) {
   ];
   const teaPedestal = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(pedestalProfile, 22)), mats.walnut);
   teaPedestal.castShadow = true;
-  // 4 支法式雕花外展 S 卷腿 + 黄铜狮爪脚套（严密贴地 y=0）
+  // 4 支法式雕花外展 S 卷腿 + 黄铜狮爪脚套（严密贴地 y=0，并配独立柔和脚底接触 AO）
   for (let f = 0; f < 4; f++) {
     const a = (f / 4) * Math.PI * 2 + Math.PI * 0.25;
     const ca = Math.cos(a), sa = Math.sin(a);
@@ -701,7 +710,16 @@ export function enhanceProps(THREE, ctx, built) {
     legTube.castShadow = true;
     const claw = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.026, 0.034, 0.036, 10)), mats.brass);
     claw.position.set(ca * 0.375, 0.018, sa * 0.375);
-    teaTableGroup.add(legTube, claw);
+    const clawAo = H.createContactShadowDecal(tracker, {
+      w: 0.22,
+      d: 0.22,
+      opacity: 0.34,
+      y: 0.010,
+      shape: 'oval',
+      color: 0x1a1410,
+    });
+    clawAo.position.set(ca * 0.375, 0.010, sa * 0.375);
+    teaTableGroup.add(legTube, claw, clawAo);
   }
   const teaRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.114, 0.011, 8, 22)), mats.brass);
   teaRing.rotation.x = Math.PI * 0.5;
@@ -979,9 +997,9 @@ export function enhanceProps(THREE, ctx, built) {
   group.add(bakingTableGroup);
 
   bakingTableGroup.add(H.createContactShadowDecal(tracker, {
-    w: 2.02,
-    d: 1.08,
-    opacity: 0.46,
+    w: 2.00,
+    d: 1.06,
+    opacity: 0.32,
     y: 0.009,
     shape: 'rect',
     color: 0x1a1410,
@@ -1073,6 +1091,16 @@ export function enhanceProps(THREE, ctx, built) {
     leg.castShadow = true;
     const shoe = new THREE.Mesh(btLegShoeGeo, mats.brass);
     shoe.position.set(lx, 0.024, lz);
+    const legAo = H.createContactShadowDecal(tracker, {
+      w: 0.26,
+      d: 0.26,
+      opacity: 0.34,
+      y: 0.010,
+      shape: 'oval',
+      color: 0x1a1410,
+    });
+    legAo.position.set(lx, 0.010, lz);
+    bakingTableGroup.add(legAo);
     const ring = new THREE.Mesh(btLegRingGeo, mats.brass);
     ring.rotation.x = Math.PI * 0.5;
     ring.position.set(lx, 0.22, lz);
@@ -1431,7 +1459,15 @@ export function enhanceProps(THREE, ctx, built) {
     soil.position.y = 0.205;
     const herb = buildFineHerbSprigs(cp.kind, cp.seed);
     herb.position.y = 0.205;
-    pg.add(pot, potRim, soil, herb);
+    const potAo = H.createContactShadowDecal(tracker, {
+      w: 0.32,
+      d: 0.32,
+      opacity: 0.32,
+      y: 0.004,
+      shape: 'oval',
+      color: 0x1a1410,
+    });
+    pg.add(pot, potRim, soil, herb, potAo);
     group.add(pg);
     updaters.push((dt, elapsed) => {
       herb.rotation.z = Math.sin(elapsed * 1.15 + idx * 1.7) * 0.022;

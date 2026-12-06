@@ -1534,52 +1534,256 @@ export function buildScene(THREE, ctx) {
   // 阶段 1（精制）：封闭完整建筑空间、地板、星云圆毯、锦缎墙体、藻井天花板
   // ==========================================================================
 
-  // 1.1 丝缎木蜡淡橡木地板（1:1 真比例木板 + 强化木缝槽深与温润哑光木蜡粗糙度层次，彻底消除塑料反光）
-  const floorTex = worldTex.woodPlanks('pale').map.clone();
-  floorTex.wrapS = THREE.RepeatWrapping;
-  floorTex.wrapT = THREE.RepeatWrapping;
-  floorTex.repeat.set(10.0, 4.0);
-  floorTex.anisotropy = 8;
-  floorTex.needsUpdate = true;
-  tracker.tex(floorTex);
+  // 1.1 自绘 512×512 丝缎抛光淡橡木宽板拼花地板三通道 PBR（温润板面 0.38–0.56 错落光泽，木孔/倒角 0.58–0.74，深 V 木缝 0.90–0.96 哑光，零塑料反光）
+  function makeNurseryPaleParquetSuite(rx = 8.4, ry = 3.4) {
+    if (typeof document === 'undefined' || !document.createElement) {
+      return { map: null, normalMap: null, roughnessMap: null };
+    }
+    const sz = 512;
+    const invSz = 1 / sz;
+    const cMap = document.createElement('canvas'); cMap.width = sz; cMap.height = sz;
+    const mCtx = cMap.getContext('2d');
+    const cRough = document.createElement('canvas'); cRough.width = sz; cRough.height = sz;
+    const rCtx = cRough.getContext('2d');
+    const cNorm = document.createElement('canvas'); cNorm.width = sz; cNorm.height = sz;
+    const nCtx = cNorm.getContext('2d');
+    if (!mCtx || !rCtx || !nCtx || typeof mCtx.createImageData !== 'function') {
+      return { map: null, normalMap: null, roughnessMap: null };
+    }
+    const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp01((x - e0) / (e1 - e0));
+      return t * t * (3 - 2 * t);
+    };
+    const hash2i = (ix, iy, s) => {
+      let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(s, 1442695041);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    const makePeriodicN = (px, py, s) => {
+      const st = px + 1;
+      const tbl = new Float32Array(st * (py + 1));
+      for (let y = 0; y < py; y++) {
+        for (let x = 0; x < px; x++) tbl[y * st + x] = hash2i(x, y, s);
+        tbl[y * st + px] = tbl[y * st];
+      }
+      for (let x = 0; x <= px; x++) tbl[py * st + x] = tbl[x];
+      return (u, v) => {
+        const fx = u * px, fy = v * py;
+        const x0 = Math.floor(fx), y0 = Math.floor(fy);
+        const tx = fx - x0, ty = fy - y0;
+        const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+        const ix = ((x0 % px) + px) % px, iy = ((y0 % py) + py) % py;
+        const i0 = iy * st + ix;
+        const a = tbl[i0] + (tbl[i0 + 1] - tbl[i0]) * sx;
+        const b = tbl[i0 + st] + (tbl[i0 + st + 1] - tbl[i0 + st]) * sx;
+        return a + (b - a) * sy;
+      };
+    };
+    const fiberN = makePeriodicN(8, 48, 72103);
+    const poreN = makePeriodicN(16, 96, 72137);
+    const waxN = makePeriodicN(8, 8, 72169);
+    const mImg = mCtx.createImageData(sz, sz);
+    const rImg = rCtx.createImageData(sz, sz);
+    const nImg = nCtx.createImageData(sz, sz);
+    const mDst = mImg.data, rDst = rImg.data, nDst = nImg.data;
+    const height = new Float32Array(sz * sz);
 
-  const floorMat = applyPbrMaps(tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xfaf2e6,
-    map: floorTex,
-    roughness: 0.98,
-    metalness: 0.01,
-    envMapIntensity: 0.60,
-  })), floorTex, 'walnut', { rx: 10.0, ry: 4.0, normalScale: 0.78 });
-  if (floorMat.normalMap) floorMat.normalMap.anisotropy = 8;
-  if (floorMat.roughnessMap) floorMat.roughnessMap.anisotropy = 8;
-  floorMat.customProgramCacheKey = () => 'nursery_satin_oak_floor_v1';
-  floorMat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-        #ifdef USE_MAP
-          float plankMacro = sin(vMapUv.x * 1.29 + sin(vMapUv.y * 2.07) * 1.35) * 0.5
-            + cos(vMapUv.y * 1.83 - vMapUv.x * 0.69) * 0.5;
-          float plankLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          float seamAO = mix(0.86, 1.0, smoothstep(0.015, 0.068, plankLuma));
-          vec3 toneShift = vec3(1.0 + plankMacro * 0.068, 1.0 + plankMacro * 0.054, 1.0 + plankMacro * 0.034);
-          diffuseColor.rgb *= toneShift * seamAO;
-        #endif`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `float roughnessFactor = roughness;
-        #ifdef USE_ROUGHNESSMAP
-          vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );
-          float waxWave = sin(vRoughnessMapUv.x * 1.67 + cos(vRoughnessMapUv.y * 2.33) * 1.25) * 0.038;
-          float satinWoodR = clamp(0.67 + (texelRoughness.g - 0.43) * 1.95 + waxWave, 0.60, 0.94);
-          roughnessFactor = clamp(roughness * satinWoodR, 0.59, 0.95);
-        #else
-          roughnessFactor = clamp(roughness * 0.75, 0.60, 0.94);
-        #endif`
-      );
-  };
+    const rows = 8;
+    const cols = 2;
+    const grooveCross = 0.034;
+    const bevelCross = 0.078;
+    const grooveEnd = 0.0082;
+    const bevelEnd = 0.019;
+
+    for (let y = 0; y < sz; y++) {
+      const v = y * invSz;
+      const rowBase = y * sz;
+      const fy = v * rows;
+      const ryIdx = Math.floor(fy) % rows;
+      const ly = fy - Math.floor(fy);
+      const rowShift = ((ryIdx * 0.415) % 1.0);
+
+      for (let x = 0; x < sz; x++) {
+        const u = x * invSz;
+        const fx = ((u + rowShift) % 1.0) * cols;
+        const cxIdx = Math.floor(fx) % cols;
+        const lx = fx - Math.floor(fx);
+
+        const h1 = hash2i(cxIdx, ryIdx, 72211);
+        const h2 = hash2i(cxIdx, ryIdx, 72229);
+        const h3 = hash2i(cxIdx, ryIdx, 72253);
+        const h4 = hash2i(cxIdx, ryIdx, 72277);
+        const plankTone = 1.0 + (h1 - 0.5) * 0.145;
+        const plankWarm = (h2 - 0.5) * 12.0;
+        const plankGloss = (h3 - 0.5) * 0.088;
+        const plankH = (h4 - 0.5) * 0.032;
+
+        const dCross = Math.min(ly, 1.0 - ly);
+        const dEnd = Math.min(lx, 1.0 - lx);
+        const maskCross = smoothstep(grooveCross * 0.5, grooveCross * 1.15, dCross);
+        const maskEnd = smoothstep(grooveEnd * 0.5, grooveEnd * 1.15, dEnd);
+        const plankMask = maskCross * maskEnd;
+        const bevelRamp = Math.min(
+          smoothstep(grooveCross, grooveCross + bevelCross, dCross),
+          smoothstep(grooveEnd, grooveEnd + bevelEnd, dEnd)
+        );
+        const seamAO = Math.min(
+          smoothstep(grooveCross * 0.35, grooveCross + bevelCross * 2.1, dCross),
+          smoothstep(grooveEnd * 0.35, grooveEnd + bevelEnd * 2.1, dEnd)
+        );
+
+        const lu = (lx + h1 * 0.73) % 1.0;
+        const lv = (ly + h2 * 0.59) % 1.0;
+        const fNoise = fiberN(lu, lv);
+        const pNoise = poreN(lu, lv);
+        const wMod = waxN(u, v);
+        const speck = hash2i(x, y, 72307);
+
+        const cathedral = Math.sin(lv * 9.8 + Math.sin(lu * Math.PI * 2.0 + h3 * 6.28) * 1.35 + (fNoise - 0.5) * 2.9);
+        const ringBand = smoothstep(-0.34, 0.72, cathedral);
+        const darkPore = pNoise < 0.16 ? (0.16 - pNoise) / 0.16 : 0.0;
+        const fineStreak = (fNoise - 0.5) * 1.0;
+
+        const grainH = (ringBand - 0.5) * 0.044 + fineStreak * 0.024 - darkPore * 0.058 + (speck - 0.5) * 0.010;
+        const boardH = 0.72 + plankH + bevelRamp * 0.13 + grainH;
+        const grooveH = 0.14 + (speck - 0.5) * 0.02;
+        height[rowBase + x] = clamp01(lerp(grooveH, boardH, plankMask));
+
+        // 温润晨阳浅橡木色阶（浅奶油白橡 + 柔蜂蜜木纹 + 浅核桃木缝 AO）
+        const grainCol = (ringBand - 0.5) * 15 + fineStreak * 9 - darkPore * 19;
+        let wr = (218 + plankWarm * 0.52) * plankTone + grainCol * 0.95;
+        let wg = (194 + plankWarm * 0.28) * plankTone + grainCol * 0.82;
+        let wb = (158 - plankWarm * 0.32) * plankTone + grainCol * 0.64;
+        const hiRim = (1.0 - smoothstep(grooveCross, grooveCross + bevelCross * 1.1, ly)) * plankMask;
+        const loRim = (1.0 - smoothstep(grooveCross, grooveCross + bevelCross * 1.1, 1.0 - ly)) * plankMask;
+        const rimDelta = hiRim * 8.5 - loRim * 10.5;
+        const aoMul = 0.80 + seamAO * 0.20;
+        wr = (wr + rimDelta) * aoMul;
+        wg = (wg + rimDelta * 0.88) * aoMul;
+        wb = (wb + rimDelta * 0.72) * aoMul;
+
+        const r = lerp(96, wr, plankMask);
+        const g = lerp(78, wg, plankMask);
+        const b = lerp(58, wb, plankMask);
+
+        // 温润哑光浅橡木板面 0.60–0.78，导管/倒角 0.72–0.86，深 V 木缝 0.90–0.96
+        let woodFaceRough =
+          0.660 +
+          plankGloss +
+          (1.0 - ringBand) * 0.062 +
+          (wMod - 0.5) * 0.052 +
+          (speck - 0.5) * 0.020;
+        woodFaceRough = Math.max(0.60, Math.min(0.78, woodFaceRough));
+        const woodRough = Math.min(0.86, woodFaceRough + darkPore * 0.14 + (1.0 - seamAO) * 0.14);
+        const grooveRough = Math.max(0.90, Math.min(0.96, 0.935 + (speck - 0.5) * 0.032));
+        const rb = (clamp01(lerp(grooveRough, woodRough, plankMask)) * 255 + 0.5) | 0;
+
+        const p = (rowBase + x) << 2;
+        mDst[p] = clamp255(r) | 0; mDst[p + 1] = clamp255(g) | 0; mDst[p + 2] = clamp255(b) | 0; mDst[p + 3] = 255;
+        rDst[p] = rb; rDst[p + 1] = rb; rDst[p + 2] = rb; rDst[p + 3] = 255;
+      }
+    }
+
+    const nStrength = 2.85;
+    for (let y = 0; y < sz; y++) {
+      const ym = (y - 1 + sz) & (sz - 1), yp = (y + 1) & (sz - 1);
+      const rowM = ym * sz, rowC = y * sz, rowP = yp * sz;
+      for (let x = 0; x < sz; x++) {
+        const xm = (x - 1 + sz) & (sz - 1), xp = (x + 1) & (sz - 1);
+        const gx = (height[rowM + xp] + 2 * height[rowC + xp] + height[rowP + xp]) - (height[rowM + xm] + 2 * height[rowC + xm] + height[rowP + xm]);
+        const gy = (height[rowP + xm] + 2 * height[rowP + x] + height[rowP + xp]) - (height[rowM + xm] + 2 * height[rowM + x] + height[rowM + xp]);
+        let nx = -gx * nStrength, ny = -gy * nStrength, nz = 1.0;
+        const invL = 1.0 / Math.hypot(nx, ny, nz);
+        nx *= invL; ny *= invL; nz *= invL;
+        const p = (rowC + x) << 2;
+        nDst[p] = clamp255((nx * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 1] = clamp255((ny * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 2] = clamp255((nz * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 3] = 255;
+      }
+    }
+
+    mCtx.putImageData(mImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    nCtx.putImageData(nImg, 0, 0);
+    const wrapP = (canvas, isColor) => {
+      const t = tracker.tex(new THREE.CanvasTexture(canvas));
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      if (isColor && 'SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+      else if (!isColor && 'NoColorSpace' in THREE) t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+      return t;
+    };
+    return { map: wrapP(cMap, true), normalMap: wrapP(cNorm, false), roughnessMap: wrapP(cRough, false) };
+  }
+
+  const nurseryParquetSuite = makeNurseryPaleParquetSuite(8.4, 3.4);
+  const floorTex = nurseryParquetSuite.map || (() => {
+    const t = worldTex.woodPlanks('pale').map.clone();
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(10.0, 4.0);
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    return tracker.tex(t);
+  })();
+
+  const floorMat = nurseryParquetSuite.normalMap
+    ? tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: floorTex,
+      normalMap: nurseryParquetSuite.normalMap,
+      normalScale: new THREE.Vector2(0.80, 0.80),
+      roughnessMap: nurseryParquetSuite.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.015,
+      envMapIntensity: 0.28,
+    }))
+    : applyPbrMaps(tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xfaf2e6,
+      map: floorTex,
+      roughness: 1.0,
+      metalness: 0.015,
+      envMapIntensity: 0.28,
+    })), floorTex, 'walnut', { rx: 10.0, ry: 4.0, normalScale: 0.78 });
+  if (!nurseryParquetSuite.normalMap) {
+    if (floorMat.normalMap) floorMat.normalMap.anisotropy = 8;
+    if (floorMat.roughnessMap) floorMat.roughnessMap.anisotropy = 8;
+    floorMat.customProgramCacheKey = () => 'nursery_satin_oak_floor_v3';
+    floorMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          #ifdef USE_MAP
+            float plankMacro = sin(vMapUv.x * 1.29 + sin(vMapUv.y * 2.07) * 1.35) * 0.5
+              + cos(vMapUv.y * 1.83 - vMapUv.x * 0.69) * 0.5;
+            float plankLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+            float seamAO = mix(0.86, 1.0, smoothstep(0.015, 0.068, plankLuma));
+            vec3 toneShift = vec3(1.0 + plankMacro * 0.068, 1.0 + plankMacro * 0.054, 1.0 + plankMacro * 0.034);
+            diffuseColor.rgb *= toneShift * seamAO;
+          #endif`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `float roughnessFactor = roughness;
+          #ifdef USE_ROUGHNESSMAP
+            vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );
+            float waxWave = sin(vRoughnessMapUv.x * 1.67 + cos(vRoughnessMapUv.y * 2.33) * 1.25) * 0.034;
+            float satinWoodR = clamp(0.66 + (texelRoughness.g - 0.50) * 0.30 + waxWave, 0.60, 0.78);
+            roughnessFactor = clamp(roughness * satinWoodR, 0.60, 0.78);
+          #else
+            roughnessFactor = clamp(roughness * 0.68, 0.60, 0.78);
+          #endif`
+        );
+    };
+  }
   const floor = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(31.6, 12.6)), floorMat);
   floor.rotation.x = -Math.PI * 0.5;
   floor.position.set(0, 0, 0.8);
@@ -2398,16 +2602,20 @@ export function buildScene(THREE, ctx) {
     sillBouquet.position.set(wx < 0 ? 1.15 : -1.15, -2.02, 0.10);
     wg.add(sillBouquet);
 
-    // 柔和克制的丁达尔暖阳斜光束（opacity 下调至 0.09，柔和透出窗外蓝天粉樱，彻底告别白曝）
+    // 柔和克制的丁达尔暖阳斜光束（柔化边缘与条纹强度，柔和透出窗外蓝天粉樱，彻底告别硬边白曝）
     const shaft = H.createVolumetricShaft(tracker, {
       topR: 1.12,
       botR: 2.55,
       height: 10.8,
       color: 0xfff0cc,
-      opacity: 0.09,
+      opacity: 0.085,
+      readabilityBoost: 0.68,
+      streakIntensity: 0.56,
     });
     shaft.mesh.position.set(wx < 0 ? 0.85 : -0.65, -1.35, 3.35);
     shaft.mesh.rotation.set(0.56, 0, wx < 0 ? -0.18 : 0.14);
+    shaft.mesh.userData = shaft.mesh.userData || {};
+    shaft.mesh.userData.isVolumetricShaft = true;
     wg.add(shaft.mesh);
     shafts.push(shaft);
 
@@ -4871,55 +5079,174 @@ export function buildScene(THREE, ctx) {
   mbCore.position.y = 0.185;
   musicBoxRoot.add(mbCore);
 
-  // 音乐盒顶层 3D 星月微型天体仪（固定中轴立柱锚固于底座永不脱节 + 3 层倾斜黄铜星轨均配细铜径向支臂 + 太阳金核 + 弯月 + 星体）
-  const orreryCollar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.056, 0.072, 0.042, 14)), matGold);
+  // 音乐盒顶层 3D 星月微型天体仪（古铜亮金 #D6B468 × 冷钴蓝钢 #4876BC 双金属高光，室内光下通透锐亮绝不发黑！）
+  const matOrreryBrass = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xd6b468,
+    roughness: 0.25,
+    metalness: 0.78,
+    envMapIntensity: 1.48,
+    emissive: 0x3b2a0e,
+    emissiveIntensity: 0.14,
+  }));
+  const matOrreryBluedSteel = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x4876bc,
+    roughness: 0.22,
+    metalness: 0.74,
+    envMapIntensity: 1.55,
+    emissive: 0x163872,
+    emissiveIntensity: 0.20,
+  }));
+
+  const orreryCollar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.056, 0.074, 0.044, 16)), matOrreryBrass);
   orreryCollar.position.y = 0.20;
-  const orreryStem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.018, 0.030, 0.34, 10)), matBrass);
+  const orrerySteelBushing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.064, 0.0085, 8, 22)), matOrreryBluedSteel);
+  orrerySteelBushing.rotation.x = Math.PI * 0.5;
+  orrerySteelBushing.position.y = 0.214;
+  const orreryStem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.018, 0.030, 0.34, 12)), matOrreryBluedSteel);
   orreryStem.position.y = 0.34;
-  musicBoxRoot.add(orreryCollar, orreryStem);
+  // 琴盒顶面外沿烤蓝钢分度盘 + 12 枚黄铜精密时刻锯齿
+  const dialSteelRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.268, 0.008, 8, 36)), matOrreryBluedSteel);
+  dialSteelRing.rotation.x = Math.PI * 0.5;
+  dialSteelRing.position.y = 0.186;
+  const oMat4 = new THREE.Matrix4();
+  const oQuat = new THREE.Quaternion();
+  const oPos = new THREE.Vector3();
+  const oScale = new THREE.Vector3(1, 1, 1);
+  const oAxisY = new THREE.Vector3(0, 1, 0);
+  const dialNotchGeo = tracker.geo(new THREE.BoxGeometry(0.020, 0.009, 0.009));
+  const dialNotchInst = new THREE.InstancedMesh(dialNotchGeo, matOrreryBrass, 12);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const isCard = (i % 3) === 0;
+    oPos.set(Math.cos(a) * 0.268, 0.192, Math.sin(a) * 0.268);
+    oQuat.setFromAxisAngle(oAxisY, -a);
+    oScale.set(isCard ? 1.32 : 0.85, isCard ? 1.25 : 0.9, isCard ? 1.2 : 0.85);
+    oMat4.compose(oPos, oQuat, oScale);
+    dialNotchInst.setMatrixAt(i, oMat4);
+  }
+  dialNotchInst.instanceMatrix.needsUpdate = true;
+  musicBoxRoot.add(orreryCollar, orrerySteelBushing, orreryStem, dialSteelRing, dialNotchInst);
+
+  // 同轴双色钟表发条传动齿轮组：16 齿黄铜大轮 (#C2A054) + 12 齿烤蓝钢锥小轮 (#232D3F)
+  const orreryDriveGear = new THREE.Group();
+  orreryDriveGear.position.y = 0.238;
+  const driveWeb = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.098, 0.100, 0.011, 24)), matOrreryBrass);
+  const driveSteelRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.068, 0.0055, 6, 24)), matOrreryBluedSteel);
+  driveSteelRim.rotation.x = Math.PI * 0.5;
+  driveSteelRim.position.y = 0.006;
+  const driveToothGeo = tracker.geo(new THREE.BoxGeometry(0.018, 0.011, 0.011));
+  const driveTeethInst = new THREE.InstancedMesh(driveToothGeo, matOrreryBrass, 16);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    oPos.set(Math.cos(a) * 0.106, 0, Math.sin(a) * 0.106);
+    oQuat.setFromAxisAngle(oAxisY, -a);
+    oScale.set(1, 1, 1);
+    oMat4.compose(oPos, oQuat, oScale);
+    driveTeethInst.setMatrixAt(i, oMat4);
+  }
+  driveTeethInst.instanceMatrix.needsUpdate = true;
+  orreryDriveGear.add(driveWeb, driveSteelRim, driveTeethInst);
+
+  const orreryBluedPinion = new THREE.Group();
+  orreryBluedPinion.position.y = 0.286;
+  const pinionWeb = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.056, 0.060, 0.012, 18)), matOrreryBluedSteel);
+  const pinionBrassCollar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.034, 0.018, 14)), matOrreryBrass);
+  const pinionToothGeo = tracker.geo(new THREE.BoxGeometry(0.014, 0.011, 0.0095));
+  const pinionTeethInst = new THREE.InstancedMesh(pinionToothGeo, matOrreryBluedSteel, 12);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    oPos.set(Math.cos(a) * 0.063, 0, Math.sin(a) * 0.063);
+    oQuat.setFromAxisAngle(oAxisY, -a);
+    oScale.set(1, 1, 1);
+    oMat4.compose(oPos, oQuat, oScale);
+    pinionTeethInst.setMatrixAt(i, oMat4);
+  }
+  pinionTeethInst.instanceMatrix.needsUpdate = true;
+  orreryBluedPinion.add(pinionWeb, pinionBrassCollar, pinionTeethInst);
+  musicBoxRoot.add(orreryDriveGear, orreryBluedPinion);
 
   const orreryRoot = new THREE.Group();
   orreryRoot.position.set(0, 0.48, 0);
   musicBoxRoot.add(orreryRoot);
 
   const sunCore = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.075, 14, 14)), mbCoreMat);
-  const orreryHubRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.082, 0.008, 6, 18)), matBrass);
+  const orreryHubRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.084, 0.0085, 8, 22)), matOrreryBrass);
   orreryHubRing.rotation.x = Math.PI * 0.5;
-  orreryRoot.add(sunCore, orreryHubRing);
+  const orreryHubSteelClamp = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.085, 0.0052, 6, 20)), matOrreryBluedSteel);
+  orreryRoot.add(sunCore, orreryHubRing, orreryHubSteelClamp);
 
+  // 通用双色天体仪星轨刻度齿助手
+  const orbitTickGeo = tracker.geo(new THREE.BoxGeometry(0.014, 0.0075, 0.0068));
+  function createOrbitNotchInst(radius, count, mat, majorMod = 4) {
+    const inst = new THREE.InstancedMesh(orbitTickGeo, mat, count);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      const isMajor = (i % majorMod) === 0;
+      oPos.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
+      oQuat.setFromAxisAngle(oAxisY, -a);
+      oScale.set(isMajor ? 1.32 : 0.78, isMajor ? 1.2 : 0.85, isMajor ? 1.15 : 0.85);
+      oMat4.compose(oPos, oQuat, oScale);
+      inst.setMatrixAt(i, oMat4);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    return inst;
+  }
+
+  // 内星轨 1：拉丝黄铜主轨 (#C2A054) + 内衬烤蓝钢细圈 (#232D3F) + 16 枚烤蓝钢分度刻齿
   const orbitRing1 = new THREE.Group();
-  const r1Mesh = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.18, 0.012, 8, 28)), matBrass);
+  const r1Mesh = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.18, 0.0115, 8, 30)), matOrreryBrass);
   r1Mesh.rotation.x = Math.PI * 0.5;
-  const r1Spoke = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.005, 0.005, 0.36, 6)), matBrass);
+  const r1Liner = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.170, 0.0046, 6, 28)), matOrreryBluedSteel);
+  r1Liner.rotation.x = Math.PI * 0.5;
+  const r1Notches = createOrbitNotchInst(0.191, 16, matOrreryBluedSteel, 4);
+  const r1Spoke = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.005, 0.005, 0.36, 6)), matOrreryBluedSteel);
   r1Spoke.rotation.z = Math.PI * 0.5;
   const planet1 = new THREE.Mesh(
     tracker.geo(new THREE.SphereGeometry(0.034, 10, 10)),
     tracker.mat(new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 0.7, roughness: 0.2 }))
   );
   planet1.position.set(0.18, 0, 0);
-  orbitRing1.add(r1Mesh, r1Spoke, planet1);
+  const planet1Bezel = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.042, 0.0045, 6, 16)), matOrreryBrass);
+  planet1Bezel.rotation.x = Math.PI * 0.42;
+  planet1Bezel.position.set(0.18, 0, 0);
+  const r1CounterWt = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.016, 8, 8)), matOrreryBluedSteel);
+  r1CounterWt.position.set(-0.18, 0, 0);
+  orbitRing1.add(r1Mesh, r1Liner, r1Notches, r1Spoke, planet1, planet1Bezel, r1CounterWt);
   orbitRing1.rotation.z = 0.28;
 
+  // 中星轨 2：烤蓝精钢主轨 (#232D3F) + 外偏黄铜黄道细环 (#C2A054) + 24 枚黄铜精切刻齿
   const orbitRing2 = new THREE.Group();
-  const r2Mesh = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.27, 0.011, 8, 30)), matGold);
+  const r2Mesh = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.27, 0.011, 8, 34)), matOrreryBluedSteel);
   r2Mesh.rotation.x = Math.PI * 0.5;
-  const r2Spoke = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.0048, 0.0048, 0.54, 6)), matGold);
+  const r2Trim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.280, 0.0045, 6, 32)), matOrreryBrass);
+  r2Trim.rotation.x = Math.PI * 0.5;
+  const r2Notches = createOrbitNotchInst(0.286, 24, matOrreryBrass, 6);
+  const r2Spoke = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.0048, 0.0048, 0.54, 6)), matOrreryBrass);
   r2Spoke.rotation.z = Math.PI * 0.5;
-  const miniMoon = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.044, 0.013, 8, 16, Math.PI * 1.35)), matGold);
+  const miniMoon = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.044, 0.013, 8, 16, Math.PI * 1.35)), matOrreryBrass);
   miniMoon.position.set(-0.27, 0.02, 0);
+  const miniMoonCradle = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.014, 0.018, 0.016, 10)), matOrreryBluedSteel);
+  miniMoonCradle.position.set(-0.27, 0.0, 0);
   const miniStar = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.035, 0)), mbCoreMat);
   miniStar.position.set(0.27, 0.01, 0);
-  orbitRing2.add(r2Mesh, r2Spoke, miniMoon, miniStar);
+  orbitRing2.add(r2Mesh, r2Trim, r2Notches, r2Spoke, miniMoon, miniMoonCradle, miniStar);
   orbitRing2.rotation.z = -0.35;
 
+  // 外星轨 3：拉丝黄铜主轨 (#C2A054) + 内嵌烤蓝钢游标环 (#232D3F) + 24 枚烤蓝钢校准刻齿
   const orbitRing3 = new THREE.Group();
-  const r3Mesh = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.35, 0.01, 8, 32)), matSoftGold);
+  const r3Mesh = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.35, 0.0105, 8, 36)), matOrreryBrass);
   r3Mesh.rotation.x = Math.PI * 0.5;
-  const r3Spoke = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.0045, 0.0045, 0.70, 6)), matSoftGold);
+  const r3Vernier = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.340, 0.0045, 6, 34)), matOrreryBluedSteel);
+  r3Vernier.rotation.x = Math.PI * 0.5;
+  const r3Notches = createOrbitNotchInst(0.361, 24, matOrreryBluedSteel, 6);
+  const r3Spoke = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.0045, 0.0045, 0.70, 6)), matOrreryBluedSteel);
   r3Spoke.rotation.x = Math.PI * 0.5;
   const pearlStar = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.028, 8, 8)), matBlushPink);
   pearlStar.position.set(0, 0, 0.35);
-  orbitRing3.add(r3Mesh, r3Spoke, pearlStar);
+  const pearlStarCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.034, 0.0042, 6, 14)), matOrreryBrass);
+  pearlStarCollar.rotation.y = Math.PI * 0.5;
+  pearlStarCollar.position.set(0, 0, 0.35);
+  orbitRing3.add(r3Mesh, r3Vernier, r3Notches, r3Spoke, pearlStar, pearlStarCollar);
   orbitRing3.rotation.x = 0.42;
 
   orreryRoot.add(orbitRing1, orbitRing2, orbitRing3);
@@ -6885,6 +7212,8 @@ export function buildScene(THREE, ctx) {
     const targetMusic = state.musicPlaying ? 1.0 : 0.0;
     state.musicEnergy += (targetMusic - state.musicEnergy) * (1 - Math.exp(-clampDt * 2.8));
     if (state.musicEnergy > 0.005) {
+      orreryDriveGear.rotation.y += clampDt * 0.85 * state.musicEnergy;
+      orreryBluedPinion.rotation.y -= clampDt * 1.35 * state.musicEnergy;
       orbitRing1.rotation.y += clampDt * 1.45 * state.musicEnergy;
       orbitRing2.rotation.y -= clampDt * 0.92 * state.musicEnergy;
       orbitRing3.rotation.y += clampDt * 0.58 * state.musicEnergy;

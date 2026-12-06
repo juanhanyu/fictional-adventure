@@ -1,10 +1,10 @@
 /**
  * js/world3d/layers/academy_gate/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 学院正门雪庭广场 — 远景精修层（Far Layer）
+ * 阿斯拉 · 学院正门雪庭广场 — 远景精修层（Far Layer）
  *
  * 视觉构成（严格零 import，自包含供 ESM 与 file:// 双轨加载）：
- *   1. 圣阿斯拉学院全景远景（createPaintedBackdropPlane · 100×37 弧形环幕）
+ *   1. 阿斯拉学院全景远景（createPaintedBackdropPlane · 100×37 弧形环幕）
  *      精准对齐地平线与雪原底盘，呈现蓝白圣晶主塔群、大钟楼与覆雪远山；
  *      同步可逆隐藏基底 alpineRange 纯色/顶点色远山墙与旧锥形占位（绝不触碰 3D 礼堂/钟塔/东翼/雪原），彻底杜绝遮挡。
  *   2. 学院魔导结界双层星环（冰青 × 淡金）：
@@ -67,7 +67,7 @@ function createArcaneRuneBandTexture(THREE, tracker) {
     ctx.stroke();
   }
 
-  // 12 组圣阿斯拉几何星徽与魔法阵符纹节点
+  // 12 组阿斯拉几何星徽与魔法阵符纹节点
   const segCount = 12;
   const segW = w / segCount;
   const cy = h * 0.5;
@@ -645,10 +645,10 @@ export function enhanceFar(THREE, ctx, built) {
   const group = new THREE.Group();
   group.name = 'academy_gate_far_layer';
 
-  // 1. 隐藏基底纯色远山墙（alpineRange）及低模圆锥占位，完整释放手绘圣阿斯拉远景天际线
+  // 1. 隐藏基底纯色远山墙（alpineRange）及低模圆锥占位，完整释放手绘阿斯拉远景天际线
   const hiddenCones = hidePlaceholderMountainCones(THREE, built);
 
-  // 2. 挂载圣阿斯拉学院全景远景（100×37 弧形环幕，y = 14.5 → y ∈ [-4.0, +33.0]）
+  // 2. 挂载阿斯拉学院全景远景（100×37 弧形环幕，y = 14.5 → y ∈ [-4.0, +33.0]）
   //    雪原后沿落于 v ≈ 0.10 隐去画底前景灯柱，hero 顶缘（y ≈ 26.4）恰齐 v ≈ 0.82，
   //    使圣晶主塔、两侧雪山群峰与苍穹星环在 3D 门楼/钟塔/大礼堂背后清晰壮阔呈现
   const backdrop = H.createPaintedBackdropPlane(tracker, {

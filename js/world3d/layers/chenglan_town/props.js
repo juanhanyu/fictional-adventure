@@ -156,7 +156,7 @@ function createChenglanChronicleTex(THREE, tracker, H) {
   ctx.arc(224, 292, 5, 0, Math.PI * 2);
   ctx.fill();
 
-  // 右下角斜贴一张带红蜡钉、草叶简图与提瓦特花体手记的羊皮纸便笺（零汉字/字母）
+  // 右下角斜贴一张带红蜡钉的纯手绘草叶小船折法图解便笺（零汉字/字母、零横线伪文字块！）
   ctx.save();
   ctx.translate(196, 408);
   ctx.rotate(-0.045);
@@ -169,27 +169,37 @@ function createChenglanChronicleTex(THREE, tracker, H) {
   ctx.beginPath();
   ctx.arc(0, -44, 7, 0, Math.PI * 2);
   ctx.fill();
+  // 三步草叶船手绘插图：宽叶 -> 对折叶舟 -> 点灯漂舟（纯自然图形）
   ctx.strokeStyle = '#3b7a52';
   ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.moveTo(-116, 10);
-  ctx.quadraticCurveTo(-86, -16, -54, 8);
-  ctx.quadraticCurveTo(-86, 22, -116, 10);
+  ctx.moveTo(-116, 12);
+  ctx.quadraticCurveTo(-86, -16, -54, 10);
+  ctx.quadraticCurveTo(-86, 24, -116, 12);
   ctx.stroke();
-  if (H && typeof H.drawFantasyGlyphBlock === 'function') {
-    H.drawFantasyGlyphBlock(ctx, -38, -32, 158, 76, {
-      size: 11,
-      lineHeight: 19,
-      lines: 3,
-      color: '#364552',
-      titleColor: '#7c3214',
-      accentColor: '#c89e4b',
-      seed: 5102,
-      withHeader: true,
-      withDivider: false,
-      withWaxSeal: false,
-    });
-  }
+  ctx.beginPath();
+  ctx.moveTo(-26, 8);
+  ctx.quadraticCurveTo(4, -12, 34, 8);
+  ctx.quadraticCurveTo(4, 24, -26, 8);
+  ctx.stroke();
+  ctx.strokeStyle = '#c89e4b';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-42, 8);
+  ctx.lineTo(-34, 8);
+  ctx.moveTo(46, 8);
+  ctx.lineTo(54, 8);
+  ctx.stroke();
+  ctx.fillStyle = '#2d7a46';
+  ctx.beginPath();
+  ctx.moveTo(62, 12);
+  ctx.quadraticCurveTo(92, 28, 122, 10);
+  ctx.quadraticCurveTo(92, -4, 62, 12);
+  ctx.fill();
+  ctx.fillStyle = '#f5b841';
+  ctx.beginPath();
+  ctx.arc(108, -2, 8, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
@@ -355,15 +365,17 @@ function createChenglanBountyMapTex(THREE, tracker, H) {
   ctx.fill();
   [-1, 1].forEach((side) => {
     ctx.strokeStyle = '#e5bd66';
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(side * 28, 0);
-    ctx.lineTo(side * 290, 0);
-    ctx.moveTo(side * 44, -8);
-    ctx.lineTo(side * 220, -8);
-    ctx.moveTo(side * 44, 8);
-    ctx.lineTo(side * 220, 8);
+    ctx.quadraticCurveTo(side * 128, -10, side * 268, 0);
     ctx.stroke();
+    [76, 152, 228].forEach((dx) => {
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(side * dx, -4, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
   });
   ctx.restore();
 
@@ -417,16 +429,11 @@ function createChenglanBountyMapTex(THREE, tracker, H) {
     ctx.strokeStyle = '#fff9eb';
     ctx.lineWidth = 2.4;
     ctx.stroke();
-    if (H && typeof H.drawFantasyScript === 'function') {
-      H.drawFantasyScript(ctx, m.x, m.y - 20, 76, {
-        size: 11,
-        color: '#2d1c10',
-        accentColor: m.col,
-        align: 'center',
-        seed: m.seed,
-        density: 0.76,
-      });
-    }
+    ctx.strokeStyle = m.col;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 16, 0, Math.PI * 2);
+    ctx.stroke();
   });
 
   // 东北角红圈标注魔兽警戒区
@@ -510,20 +517,27 @@ function createChenglanBountyMapTex(THREE, tracker, H) {
       ctx.arc(-22, -8, 10, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (H && typeof H.drawFantasyGlyphBlock === 'function') {
-      H.drawFantasyGlyphBlock(ctx, 2, -46, 114, 78, {
-        size: 11,
-        lineHeight: 18,
-        lines: 3,
-        color: '#3e3024',
-        titleColor: '#6e1d15',
-        accentColor: '#c89e4b',
-        seed: ps.icon === 'wolf' ? 701 : 709,
-        withHeader: true,
-        withDivider: false,
-        withWaxSeal: false,
-      });
-    }
+    // 纯纹章插画图卡：右侧补绘对称星月徽章与海港罗盘纹（零文字、零横线伪文字块！）
+    ctx.save();
+    ctx.translate(52, -8);
+    ctx.strokeStyle = ps.icon === 'wolf' ? '#8c3224' : '#24588a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#d99b38';
+    ctx.beginPath();
+    ctx.moveTo(0, -18);
+    ctx.lineTo(6, -5);
+    ctx.lineTo(18, 0);
+    ctx.lineTo(6, 5);
+    ctx.lineTo(0, 18);
+    ctx.lineTo(-6, 5);
+    ctx.lineTo(-18, 0);
+    ctx.lineTo(-6, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
     // 底部赏金金币图标三枚
     ctx.strokeStyle = 'rgba(156,120,72,0.5)';
     ctx.lineWidth = 1.5;
@@ -582,6 +596,11 @@ export function enhanceProps(THREE, ctx, built) {
   const ironBump = (worldTex && worldTex.bumps && worldTex.bumps.iron) || null;
   const ironRough = (worldTex && worldTex.roughness && worldTex.roughness.iron) || null;
   const ashlarBump = (worldTex && worldTex.bumps && worldTex.bumps.ashlar) || null;
+  const ashlarNorm = cloneTex(worldTex && worldTex.normals && worldTex.normals.ashlar, 1, 1);
+  const ashlarRough = cloneTex(worldTex && worldTex.roughness && worldTex.roughness.ashlar, 1, 1);
+  const porcelainStoneMap = worldTex && typeof worldTex.stoneWall === 'function'
+    ? cloneTex(worldTex.stoneWall('porcelain'), 1, 1)
+    : null;
 
   const darkPlankMap = worldTex && typeof worldTex.woodPlanks === 'function'
     ? cloneTex(worldTex.woodPlanks('dark').map, 1.5, 1.5)
@@ -626,11 +645,13 @@ export function enhanceProps(THREE, ctx, built) {
   }));
 
   const bluestoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xb2bac2,
-    bumpMap: ashlarBump,
-    bumpScale: 0.022,
-    roughness: 0.72,
-    metalness: 0.06,
+    color: 0xc0c8d0,
+    ...(porcelainStoneMap ? { map: porcelainStoneMap } : {}),
+    ...(ashlarNorm ? { normalMap: ashlarNorm, normalScale: new THREE.Vector2(0.94, 0.94) } : { bumpMap: ashlarBump, bumpScale: 0.028 }),
+    ...(ashlarRough ? { roughnessMap: ashlarRough } : {}),
+    roughness: 0.95,
+    metalness: 0.02,
+    envMapIntensity: 0.24,
   }));
 
   const slateEaveMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -1442,17 +1463,35 @@ export function enhanceProps(THREE, ctx, built) {
     sh.position.set(spec.x, streetShadowY, spec.z);
     group.add(sh);
 
-    // 湿石暖黄倒影光池（Additive 柔晕，零光源负担）
-    const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
+    // 外层宽幅暖金体积光晕 + 下垂柔光锥 + 双核石板暖金光池（零新增 PointLight！）
+    const outerHaloMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowDiscTex,
-      color: 0xffcb72,
+      color: 0xffbc5e,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.14,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
+    const outerHalo = new THREE.Sprite(outerHaloMat);
+    outerHalo.position.set(spec.x, streetY + spec.height * 0.88, spec.z);
+    outerHalo.scale.set(2.25, 2.25, 1);
+    group.add(outerHalo);
+
+    const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: glowDiscTex,
+      color: 0xffc668,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
     const pool = new THREE.Mesh(poolGeo, poolMat);
-    pool.position.set(spec.x, 0.023, spec.z);
+    pool.scale.set(1.52, 1, 1.52);
+    pool.position.set(spec.x, 0.022, spec.z);
+    pool.renderOrder = 4;
     group.add(pool);
 
     // 收集雕花提灯的发光玻璃与光晕材质，严格控曝 <= 0.84 绝不烧白
@@ -1471,7 +1510,7 @@ export function enhanceProps(THREE, ctx, built) {
       }
     });
 
-    carvedLanterns.push({ post, poolMat, postEmissiveMats, postHaloMats, phase: idx * 1.4, tag: spec.tag });
+    carvedLanterns.push({ post, poolMat, outerHaloMat, postEmissiveMats, postHaloMats, phase: idx * 1.4, tag: spec.tag });
   });
 
   /* ==========================================================================
@@ -2044,7 +2083,7 @@ export function enhanceProps(THREE, ctx, built) {
    * ========================================================================== */
   const galleryGroup = new THREE.Group();
   galleryGroup.name = 'chenglan_scenic_gallery';
-  galleryGroup.position.set(-16.85, streetY, -3.05);
+  galleryGroup.position.set(-16.85, streetY, -2.84);
   galleryGroup.rotation.y = 0;
   group.add(galleryGroup);
 
@@ -2143,10 +2182,10 @@ export function enhanceProps(THREE, ctx, built) {
    * 【R6】次级微细节：岸边立体雕木花箱 + 湿石岸缘自然散落物
    * ========================================================================== */
 
-  // 1. 溪岸 3 组立体雕木花箱（东岸花箱同步微调至 x = 11.45 与迁位东提灯 12.92, 2.15 保持充裕净空）
+  // 1. 溪岸 3 组立体雕木花箱（西花箱微调至 -5.82, w=1.10 为左码头白桦树池 (-7.35, 2.34) 留足 >= 0.46m 净空，零穿模！）
   [
-    { x: -5.95, z: 2.32, w: 1.24, hexes: [0x76aed8, 0xd4ae62, 0xd0c6b2], seed: 951 },
-    { x: 6.22,  z: 2.38, w: 1.16, hexes: [0x82b6dc, 0xcfa458, 0xd2c8b6], seed: 952 },
+    { x: -5.82, z: 2.32, w: 1.10, hexes: [0x76aed8, 0xd4ae62, 0xd0c6b2], seed: 951 },
+    { x:  6.22, z: 2.38, w: 1.16, hexes: [0x82b6dc, 0xcfa458, 0xd2c8b6], seed: 952 },
     { x: 11.45, z: 2.34, w: 1.24, hexes: [0x6a9cd0, 0xd4b064, 0xcdc4b2], seed: 953 },
   ].forEach((pb) => {
     const pg = buildSculptedFlowerPlanter({
@@ -2163,10 +2202,10 @@ export function enhanceProps(THREE, ctx, built) {
     group.add(pg);
   });
 
-  // 2. 为保留的 2 组街边净空花箱补缀清爽绿藤（同步迁位至公会正门右侧 [0.75, -3.03] 与霁馆入口前 [14.25, -3.08]！）
+  // 2. 为保留的 2 组街边净空花箱补缀清爽绿藤（同步南移至 [0.75, -2.62] 与 [14.25, -2.62] 严密贴合脱离北路缘石的花箱前沿！）
   [
-    { x: 0.75,  z: -3.03, style: 'ivy', seed: 961 },
-    { x: 14.25, z: -3.08, style: 'ivy', seed: 964 },
+    { x: 0.75,  z: -2.62, style: 'ivy', seed: 961 },
+    { x: 14.25, z: -2.62, style: 'ivy', seed: 964 },
   ].forEach((eb) => {
     const fl = H.createLayeredFoliageCluster(tracker, {
       variant: 'vine',
@@ -2358,9 +2397,12 @@ export function enhanceProps(THREE, ctx, built) {
         hm.opacity = Math.min(0.15, hm.opacity);
       }
       const breath = 0.88 + 0.12 * Math.sin(elapsed * 4.4 + cl.phase);
+      if (cl.outerHaloMat) {
+        cl.outerHaloMat.opacity = Math.min(0.20, (0.05 + warmLv * 0.09 + tagBoost * 0.06) * breath);
+      }
       cl.poolMat.opacity = Math.min(
-        0.24,
-        (0.08 + warmLv * 0.08 + rain * 0.08 + tagBoost * 0.10) * breath
+        0.38,
+        (0.08 + warmLv * 0.16 + rain * 0.10 + tagBoost * 0.10) * breath
       );
     }
 

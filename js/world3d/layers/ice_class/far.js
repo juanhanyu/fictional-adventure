@@ -1,6 +1,6 @@
 /**
  * js/world3d/layers/ice_class/far.js
- * Squad S6 远景层专精增强 — 圣阿斯拉 · 冰系八座静室（ice_class）
+ * Squad S6 远景层专精增强 — 阿斯拉 · 冰系八座静室（ice_class）
  *
  * 零 import 规范：完全通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次：
@@ -382,7 +382,7 @@ export function enhanceFar(THREE, ctx, built) {
     mat.alphaMap = lancetAlphaTex;
     mat.opacity = lancetAlphaTex ? 0.92 : 0.22;
     mat.depthWrite = false;
-    mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 0.24, 0.26);
+    mat.emissiveIntensity = Math.min(0.90, Math.max(0.72, prev.emissiveIntensity || 0.80));
     mat.needsUpdate = true;
     translucentGlassMats.push(mat);
     restorers.push(() => {
@@ -407,7 +407,7 @@ export function enhanceFar(THREE, ctx, built) {
     mat.transparent = true;
     mat.opacity = 0.58;
     mat.depthWrite = false;
-    mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 0.28, 0.34);
+    mat.emissiveIntensity = Math.min(0.92, Math.max(0.72, prev.emissiveIntensity || 0.82));
     mat.needsUpdate = true;
     roseGlassMat = mat;
     restorers.push(() => {

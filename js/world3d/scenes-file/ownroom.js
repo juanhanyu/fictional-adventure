@@ -428,7 +428,7 @@ function buildScene(THREE, ctx) {
     c.fillRect(0, 0, w, h);
   });
 
-  // 典雅皇家蓝 + 雪白淡金威斯特利亚缠枝织毯贴图（明亮通透贵族闺房风格，衬托主角靴底阴影）
+  // 典雅皇家蓝 + 雪白淡金维斯特利亚缠枝织毯贴图（明亮通透贵族闺房风格，衬托主角靴底阴影）
   function makeWisteriaCarpetTex() {
     return makeCanvasTex(1024, 512, (c, w, h) => {
       // 1. 最外圈皇家蓝绒面框带
@@ -441,7 +441,7 @@ function buildScene(THREE, ctx) {
         c.fillRect(0, y, w, 1);
       }
 
-      // 2. 淡香槟金外框线与雪瓷白威斯特利亚缠枝画框带
+      // 2. 淡香槟金外框线与雪瓷白维斯特利亚缠枝画框带
       c.strokeStyle = '#ead190';
       c.lineWidth = 6;
       c.strokeRect(18, 18, w - 36, h - 36);
@@ -455,7 +455,7 @@ function buildScene(THREE, ctx) {
         c.fillRect(x, 34, 1, h - 68);
       }
 
-      // 缠枝雪莲与威斯特利亚卷草纹沿雪白花边连续铺陈
+      // 缠枝雪莲与维斯特利亚卷草纹沿雪白花边连续铺陈
       c.strokeStyle = 'rgba(22,88,235,0.48)';
       c.lineWidth = 2.6;
       for (let x = 76; x <= w - 76; x += 48) {
@@ -548,7 +548,7 @@ function buildScene(THREE, ctx) {
         c.restore();
       });
 
-      // 5. 中央雪白淡金威斯特利亚椭圆星霜花徽
+      // 5. 中央雪白淡金维斯特利亚椭圆星霜花徽
       c.save();
       c.translate(w * 0.5, h * 0.5);
       c.fillStyle = 'rgba(242,248,255,0.92)';
@@ -640,46 +640,389 @@ function buildScene(THREE, ctx) {
   const CENTER_Z = (BACK_Z + FRONT_Z) * 0.5; // +2.2
   const WALL_H = 7.0;
 
-  // 1.1 丝缎木蜡暖橡木地板 + 雪瓷大理石镶边带 + 华丽冰蓝鎏金地毯（1:1 比例复刻真实木缝槽深与丝缎蜡面粗糙层次）
-  const floorWoodMap = cloneTex(worldTex.woodPlanks('warm').map, 9.6, 4.75);
+  // 1.1 自绘 512×512 丝缎抛光暖橡木交错拼花地板 + 256×256 磨光雪瓷大理石镶边带三通道 PBR（抛光面 0.38–0.56，深木缝/石缝 0.90–0.96，零塑料反光）
+  function makeOwnroomOakParquetSuite(rx = 8.6, ry = 4.2) {
+    if (typeof document === 'undefined' || !document.createElement) {
+      return { map: null, normalMap: null, roughnessMap: null };
+    }
+    const sz = 512;
+    const invSz = 1 / sz;
+    const cMap = document.createElement('canvas'); cMap.width = sz; cMap.height = sz;
+    const mCtx = cMap.getContext('2d');
+    const cRough = document.createElement('canvas'); cRough.width = sz; cRough.height = sz;
+    const rCtx = cRough.getContext('2d');
+    const cNorm = document.createElement('canvas'); cNorm.width = sz; cNorm.height = sz;
+    const nCtx = cNorm.getContext('2d');
+    if (!mCtx || !rCtx || !nCtx || typeof mCtx.createImageData !== 'function') {
+      return { map: null, normalMap: null, roughnessMap: null };
+    }
+    const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp01((x - e0) / (e1 - e0));
+      return t * t * (3 - 2 * t);
+    };
+    const hash2i = (ix, iy, s) => {
+      let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(s, 1442695041);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    const makePeriodicN = (px, py, s) => {
+      const st = px + 1;
+      const tbl = new Float32Array(st * (py + 1));
+      for (let y = 0; y < py; y++) {
+        for (let x = 0; x < px; x++) tbl[y * st + x] = hash2i(x, y, s);
+        tbl[y * st + px] = tbl[y * st];
+      }
+      for (let x = 0; x <= px; x++) tbl[py * st + x] = tbl[x];
+      return (u, v) => {
+        const fx = u * px, fy = v * py;
+        const x0 = Math.floor(fx), y0 = Math.floor(fy);
+        const tx = fx - x0, ty = fy - y0;
+        const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+        const ix = ((x0 % px) + px) % px, iy = ((y0 % py) + py) % py;
+        const i0 = iy * st + ix;
+        const a = tbl[i0] + (tbl[i0 + 1] - tbl[i0]) * sx;
+        const b = tbl[i0 + st] + (tbl[i0 + st + 1] - tbl[i0 + st]) * sx;
+        return a + (b - a) * sy;
+      };
+    };
+    const fiberN = makePeriodicN(8, 48, 43103);
+    const poreN = makePeriodicN(16, 96, 43133);
+    const waxN = makePeriodicN(8, 8, 43159);
+    const mImg = mCtx.createImageData(sz, sz);
+    const rImg = rCtx.createImageData(sz, sz);
+    const nImg = nCtx.createImageData(sz, sz);
+    const mDst = mImg.data, rDst = rImg.data, nDst = nImg.data;
+    const height = new Float32Array(sz * sz);
+
+    const rows = 8; // 8 条横向贵族宽橡木板带（带法式交错端缝，100% 周期无缝）
+    const cols = 2;
+    const grooveCross = 0.036;
+    const bevelCross = 0.082;
+    const grooveEnd = 0.0085;
+    const bevelEnd = 0.020;
+
+    for (let y = 0; y < sz; y++) {
+      const v = y * invSz;
+      const rowBase = y * sz;
+      const fy = v * rows;
+      const ryIdx = Math.floor(fy) % rows;
+      const ly = fy - Math.floor(fy);
+      const rowShift = ((ryIdx * 0.375) % 1.0);
+
+      for (let x = 0; x < sz; x++) {
+        const u = x * invSz;
+        const fx = ((u + rowShift) % 1.0) * cols;
+        const cxIdx = Math.floor(fx) % cols;
+        const lx = fx - Math.floor(fx);
+
+        const h1 = hash2i(cxIdx, ryIdx, 43201);
+        const h2 = hash2i(cxIdx, ryIdx, 43223);
+        const h3 = hash2i(cxIdx, ryIdx, 43261);
+        const h4 = hash2i(cxIdx, ryIdx, 43291);
+        const plankTone = 1.0 + (h1 - 0.5) * 0.165;
+        const plankWarm = (h2 - 0.5) * 15.0;
+        const plankGloss = (h3 - 0.5) * 0.092;
+        const plankH = (h4 - 0.5) * 0.034;
+
+        const dCross = Math.min(ly, 1.0 - ly);
+        const dEnd = Math.min(lx, 1.0 - lx);
+        const maskCross = smoothstep(grooveCross * 0.5, grooveCross * 1.15, dCross);
+        const maskEnd = smoothstep(grooveEnd * 0.5, grooveEnd * 1.15, dEnd);
+        const plankMask = maskCross * maskEnd;
+        const bevelCrossR = smoothstep(grooveCross, grooveCross + bevelCross, dCross);
+        const bevelEndR = smoothstep(grooveEnd, grooveEnd + bevelEnd, dEnd);
+        const bevelRamp = Math.min(bevelCrossR, bevelEndR);
+        const seamAO = Math.min(
+          smoothstep(grooveCross * 0.35, grooveCross + bevelCross * 2.1, dCross),
+          smoothstep(grooveEnd * 0.35, grooveEnd + bevelEnd * 2.1, dEnd)
+        );
+
+        const lu = (lx + h1 * 0.71) % 1.0;
+        const lv = (ly + h2 * 0.63) % 1.0;
+        const fNoise = fiberN(lu, lv);
+        const pNoise = poreN(lu, lv);
+        const wMod = waxN(u, v);
+        const speck = hash2i(x, y, 43319);
+
+        const cathedral = Math.sin(lv * 10.2 + Math.sin(lu * Math.PI * 2.0 + h3 * 6.28) * 1.4 + (fNoise - 0.5) * 3.1);
+        const ringBand = smoothstep(-0.34, 0.72, cathedral);
+        const darkPore = pNoise < 0.17 ? (0.17 - pNoise) / 0.17 : 0.0;
+        const fineStreak = (fNoise - 0.5) * 1.0;
+
+        const grainH = (ringBand - 0.5) * 0.046 + fineStreak * 0.026 - darkPore * 0.064 + (speck - 0.5) * 0.010;
+        const boardH = 0.72 + plankH + bevelRamp * 0.13 + grainH;
+        const grooveH = 0.12 + (speck - 0.5) * 0.02;
+        height[rowBase + x] = clamp01(lerp(grooveH, boardH, plankMask));
+
+        const grainCol = (ringBand - 0.5) * 18 + fineStreak * 10 - darkPore * 23;
+        let wr = (182 + plankWarm * 0.60) * plankTone + grainCol * 1.0;
+        let wg = (144 + plankWarm * 0.32) * plankTone + grainCol * 0.80;
+        let wb = (103 - plankWarm * 0.34) * plankTone + grainCol * 0.58;
+        const hiRim = (1.0 - smoothstep(grooveCross, grooveCross + bevelCross * 1.1, ly)) * plankMask;
+        const loRim = (1.0 - smoothstep(grooveCross, grooveCross + bevelCross * 1.1, 1.0 - ly)) * plankMask;
+        const rimDelta = hiRim * 9.5 - loRim * 11.5;
+        const aoMul = 0.78 + seamAO * 0.22;
+        wr = (wr + rimDelta) * aoMul;
+        wg = (wg + rimDelta * 0.85) * aoMul;
+        wb = (wb + rimDelta * 0.66) * aoMul;
+
+        const r = lerp(52, wr, plankMask);
+        const g = lerp(38, wg, plankMask);
+        const b = lerp(26, wb, plankMask);
+
+        // 温润哑光暖橡木板面 0.58–0.76，导管/倒角 0.70–0.86，深 V 木缝 0.90–0.96
+        let woodFaceRough =
+          0.642 +
+          plankGloss +
+          (1.0 - ringBand) * 0.066 +
+          (wMod - 0.5) * 0.056 +
+          (speck - 0.5) * 0.022;
+        woodFaceRough = Math.max(0.58, Math.min(0.76, woodFaceRough));
+        const woodRough = Math.min(0.86, woodFaceRough + darkPore * 0.16 + (1.0 - seamAO) * 0.14);
+        const grooveRough = Math.max(0.90, Math.min(0.96, 0.935 + (speck - 0.5) * 0.032));
+        const rb = (clamp01(lerp(grooveRough, woodRough, plankMask)) * 255 + 0.5) | 0;
+
+        const p = (rowBase + x) << 2;
+        mDst[p] = clamp255(r) | 0; mDst[p + 1] = clamp255(g) | 0; mDst[p + 2] = clamp255(b) | 0; mDst[p + 3] = 255;
+        rDst[p] = rb; rDst[p + 1] = rb; rDst[p + 2] = rb; rDst[p + 3] = 255;
+      }
+    }
+
+    const nStrength = 3.0;
+    for (let y = 0; y < sz; y++) {
+      const ym = (y - 1 + sz) & (sz - 1), yp = (y + 1) & (sz - 1);
+      const rowM = ym * sz, rowC = y * sz, rowP = yp * sz;
+      for (let x = 0; x < sz; x++) {
+        const xm = (x - 1 + sz) & (sz - 1), xp = (x + 1) & (sz - 1);
+        const gx = (height[rowM + xp] + 2 * height[rowC + xp] + height[rowP + xp]) - (height[rowM + xm] + 2 * height[rowC + xm] + height[rowP + xm]);
+        const gy = (height[rowP + xm] + 2 * height[rowP + x] + height[rowP + xp]) - (height[rowM + xm] + 2 * height[rowM + x] + height[rowM + xp]);
+        let nx = -gx * nStrength, ny = -gy * nStrength, nz = 1.0;
+        const invL = 1.0 / Math.hypot(nx, ny, nz);
+        nx *= invL; ny *= invL; nz *= invL;
+        const p = (rowC + x) << 2;
+        nDst[p] = clamp255((nx * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 1] = clamp255((ny * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 2] = clamp255((nz * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 3] = 255;
+      }
+    }
+
+    mCtx.putImageData(mImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    nCtx.putImageData(nImg, 0, 0);
+    const wrapP = (canvas, isColor) => {
+      const t = tracker.tex(new THREE.CanvasTexture(canvas));
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      if (isColor && 'SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+      else if (!isColor && 'NoColorSpace' in THREE) t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+      return t;
+    };
+    return { map: wrapP(cMap, true), normalMap: wrapP(cNorm, false), roughnessMap: wrapP(cRough, false) };
+  }
+
+  function makeOwnroomMarbleBorderSuite() {
+    if (typeof document === 'undefined' || !document.createElement) {
+      return { map: null, normalMap: null, roughnessMap: null };
+    }
+    const sz = 256;
+    const invSz = 1 / sz;
+    const cMap = document.createElement('canvas'); cMap.width = sz; cMap.height = sz;
+    const mCtx = cMap.getContext('2d');
+    const cRough = document.createElement('canvas'); cRough.width = sz; cRough.height = sz;
+    const rCtx = cRough.getContext('2d');
+    const cNorm = document.createElement('canvas'); cNorm.width = sz; cNorm.height = sz;
+    const nCtx = cNorm.getContext('2d');
+    if (!mCtx || !rCtx || !nCtx || typeof mCtx.createImageData !== 'function') {
+      return { map: null, normalMap: null, roughnessMap: null };
+    }
+    const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp01((x - e0) / (e1 - e0));
+      return t * t * (3 - 2 * t);
+    };
+    const hash2i = (ix, iy, s) => {
+      let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(s, 1442695041);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    const makePeriodicN = (px, py, s) => {
+      const st = px + 1;
+      const tbl = new Float32Array(st * (py + 1));
+      for (let y = 0; y < py; y++) {
+        for (let x = 0; x < px; x++) tbl[y * st + x] = hash2i(x, y, s);
+        tbl[y * st + px] = tbl[y * st];
+      }
+      for (let x = 0; x <= px; x++) tbl[py * st + x] = tbl[x];
+      return (u, v) => {
+        const fx = u * px, fy = v * py;
+        const x0 = Math.floor(fx), y0 = Math.floor(fy);
+        const tx = fx - x0, ty = fy - y0;
+        const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+        const ix = ((x0 % px) + px) % px, iy = ((y0 % py) + py) % py;
+        const i0 = iy * st + ix;
+        const a = tbl[i0] + (tbl[i0 + 1] - tbl[i0]) * sx;
+        const b = tbl[i0 + st] + (tbl[i0 + st + 1] - tbl[i0 + st]) * sx;
+        return a + (b - a) * sy;
+      };
+    };
+    const warpN = makePeriodicN(6, 6, 44111);
+    const cloudN = makePeriodicN(12, 12, 44137);
+    const grainN = makePeriodicN(24, 24, 44171);
+    const mImg = mCtx.createImageData(sz, sz);
+    const rImg = rCtx.createImageData(sz, sz);
+    const nImg = nCtx.createImageData(sz, sz);
+    const mDst = mImg.data, rDst = rImg.data, nDst = nImg.data;
+    const height = new Float32Array(sz * sz);
+    const cells = 2;
+    const groutHalf = 0.013;
+    const bevelW = 0.026;
+    for (let y = 0; y < sz; y++) {
+      const v = y * invSz;
+      const rowBase = y * sz;
+      const fy = v * cells;
+      const gy = Math.floor(fy) % cells;
+      const ly = fy - Math.floor(fy);
+      for (let x = 0; x < sz; x++) {
+        const u = x * invSz;
+        const fx = u * cells;
+        const gx = Math.floor(fx) % cells;
+        const lx = fx - Math.floor(fx);
+        const h1 = hash2i(gx, gy, 44201);
+        const h2 = hash2i(gx, gy, 44221);
+        const h3 = hash2i(gx, gy, 44249);
+        const gN = grainN(u, v);
+        const speck = hash2i(x, y, 44267);
+        const edgeDist = Math.min(Math.min(lx, 1 - lx), Math.min(ly, 1 - ly));
+        const tileMask = smoothstep(groutHalf - 0.003, groutHalf + 0.005, edgeDist);
+        const bevelRamp = smoothstep(groutHalf, groutHalf + bevelW, edgeDist);
+        const creviceAO = smoothstep(groutHalf * 0.5, groutHalf + bevelW * 2.1, edgeDist);
+        const tu = (lx * 0.7 + h1 * 0.69) % 1.0;
+        const tv = (ly * 0.7 + h2 * 0.61) % 1.0;
+        const wv = warpN(tu, tv);
+        const cl = cloudN(tu, tv);
+        const phase = (tu * 1.55 + tv * (h3 > 0.5 ? 1.1 : -1.1)) * Math.PI * 2.0 + wv * Math.PI * 2.4;
+        const vein = Math.pow(1.0 - Math.abs(Math.sin(phase)), 10) * 0.55;
+        const slabH = 0.72 + (h3 - 0.5) * 0.03 + bevelRamp * 0.12 + (cl - 0.5) * 0.03 + (gN - 0.5) * 0.022 - vein * 0.045;
+        height[rowBase + x] = clamp01(lerp(0.16 + (speck - 0.5) * 0.025, slabH, tileMask));
+        const tone = 1.0 + (h1 - 0.5) * 0.11;
+        const cool = (h2 - 0.5) * 7.0;
+        let sr = (232 + cool * 0.25) * tone + (cl - 0.5) * 10 + (gN - 0.5) * 7;
+        let sg = (237 + cool * 0.35) * tone + (cl - 0.5) * 10 + (gN - 0.5) * 7;
+        let sb = (246 - cool * 0.30) * tone + (cl - 0.5) * 9 + (gN - 0.5) * 7;
+        sr = lerp(sr, 178, vein * 0.44);
+        sg = lerp(sg, 188, vein * 0.40);
+        sb = lerp(sb, 208, vein * 0.34);
+        const aoMul = 0.80 + creviceAO * 0.20;
+        const r = lerp(132 + (gN - 0.5) * 12, sr * aoMul, tileMask);
+        const g = lerp(138 + (gN - 0.5) * 12, sg * aoMul, tileMask);
+        const b = lerp(148 + (gN - 0.5) * 12, sb * aoMul, tileMask);
+        const wear = smoothstep(0.05, 0.25, edgeDist) * (0.45 + h3 * 0.55);
+        let stoneFaceR = 0.595 - wear * 0.062 + vein * 0.088 + (1.0 - cl) * 0.046 + (gN - 0.5) * 0.052 + (speck - 0.5) * 0.018;
+        stoneFaceR = Math.max(0.52, Math.min(0.70, stoneFaceR));
+        const stoneR = Math.min(0.83, stoneFaceR + (1.0 - creviceAO) * 0.14);
+        const groutR = Math.max(0.90, Math.min(0.96, 0.935 + (speck - 0.5) * 0.03));
+        const rb = (clamp01(lerp(groutR, stoneR, tileMask)) * 255 + 0.5) | 0;
+        const p = (rowBase + x) << 2;
+        mDst[p] = clamp255(r) | 0; mDst[p + 1] = clamp255(g) | 0; mDst[p + 2] = clamp255(b) | 0; mDst[p + 3] = 255;
+        rDst[p] = rb; rDst[p + 1] = rb; rDst[p + 2] = rb; rDst[p + 3] = 255;
+      }
+    }
+    const nStrength = 2.6;
+    for (let y = 0; y < sz; y++) {
+      const ym = (y - 1 + sz) & (sz - 1), yp = (y + 1) & (sz - 1);
+      const rowM = ym * sz, rowC = y * sz, rowP = yp * sz;
+      for (let x = 0; x < sz; x++) {
+        const xm = (x - 1 + sz) & (sz - 1), xp = (x + 1) & (sz - 1);
+        const gx = (height[rowM + xp] + 2 * height[rowC + xp] + height[rowP + xp]) - (height[rowM + xm] + 2 * height[rowC + xm] + height[rowP + xm]);
+        const gy = (height[rowP + xm] + 2 * height[rowP + x] + height[rowP + xp]) - (height[rowM + xm] + 2 * height[rowM + x] + height[rowM + xp]);
+        let nx = -gx * nStrength, ny = -gy * nStrength, nz = 1.0;
+        const invL = 1.0 / Math.hypot(nx, ny, nz);
+        nx *= invL; ny *= invL; nz *= invL;
+        const p = (rowC + x) << 2;
+        nDst[p] = clamp255((nx * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 1] = clamp255((ny * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 2] = clamp255((nz * 0.5 + 0.5) * 255 + 0.5) | 0;
+        nDst[p + 3] = 255;
+      }
+    }
+    mCtx.putImageData(mImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    nCtx.putImageData(nImg, 0, 0);
+    const mk = (canvas, isColor) => {
+      const t = tracker.tex(new THREE.CanvasTexture(canvas));
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      if (isColor && 'SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+      else if (!isColor && 'NoColorSpace' in THREE) t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+      return t;
+    };
+    return { map: mk(cMap, true), normalMap: mk(cNorm, false), roughnessMap: mk(cRough, false) };
+  }
+
+  const ownroomParquetSuite = makeOwnroomOakParquetSuite(8.6, 4.2);
+  const floorWoodMap = ownroomParquetSuite.map || cloneTex(worldTex.woodPlanks('warm').map, 9.6, 4.75);
   floorWoodMap.anisotropy = 8;
-  const floorMat = applyPbrMaps(tracker.mat(new THREE.MeshStandardMaterial({
-    map: floorWoodMap,
-    color: 0xf0dfca,
-    roughness: 0.96,
-    metalness: 0.01,
-    envMapIntensity: 0.64,
-  })), floorWoodMap, 'walnut', { rx: 9.6, ry: 4.75, normalScale: 0.84 });
-  if (floorMat.normalMap) floorMat.normalMap.anisotropy = 8;
-  if (floorMat.roughnessMap) floorMat.roughnessMap.anisotropy = 8;
-  floorMat.customProgramCacheKey = () => 'ownroom_satin_oak_floor_v1';
-  floorMat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-        #ifdef USE_MAP
-          float plankMacro = sin(vMapUv.x * 1.37 + sin(vMapUv.y * 2.13) * 1.4) * 0.5
-            + cos(vMapUv.y * 1.91 - vMapUv.x * 0.73) * 0.5;
-          float plankLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          float seamAO = mix(0.84, 1.0, smoothstep(0.015, 0.068, plankLuma));
-          vec3 toneShift = vec3(1.0 + plankMacro * 0.075, 1.0 + plankMacro * 0.058, 1.0 + plankMacro * 0.036);
-          diffuseColor.rgb *= toneShift * seamAO;
-        #endif`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `float roughnessFactor = roughness;
-        #ifdef USE_ROUGHNESSMAP
-          vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );
-          float waxWave = sin(vRoughnessMapUv.x * 1.73 + cos(vRoughnessMapUv.y * 2.41) * 1.3) * 0.042;
-          float satinWoodR = clamp(0.64 + (texelRoughness.g - 0.43) * 2.05 + waxWave, 0.56, 0.94);
-          roughnessFactor = clamp(roughness * satinWoodR, 0.54, 0.95);
-        #else
-          roughnessFactor = clamp(roughness * 0.72, 0.56, 0.94);
-        #endif`
-      );
-  };
+  const floorMat = ownroomParquetSuite.normalMap
+    ? tracker.mat(new THREE.MeshStandardMaterial({
+      map: floorWoodMap,
+      normalMap: ownroomParquetSuite.normalMap,
+      normalScale: new THREE.Vector2(0.84, 0.84),
+      roughnessMap: ownroomParquetSuite.roughnessMap,
+      color: 0xffffff,
+      roughness: 1.0,
+      metalness: 0.015,
+      envMapIntensity: 0.30,
+    }))
+    : applyPbrMaps(tracker.mat(new THREE.MeshStandardMaterial({
+      map: floorWoodMap,
+      color: 0xf0dfca,
+      roughness: 1.0,
+      metalness: 0.015,
+      envMapIntensity: 0.30,
+    })), floorWoodMap, 'walnut', { rx: 9.6, ry: 4.75, normalScale: 0.84 });
+  if (!ownroomParquetSuite.normalMap) {
+    if (floorMat.normalMap) floorMat.normalMap.anisotropy = 8;
+    if (floorMat.roughnessMap) floorMat.roughnessMap.anisotropy = 8;
+    floorMat.customProgramCacheKey = () => 'ownroom_satin_oak_floor_v3';
+    floorMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          #ifdef USE_MAP
+            float plankMacro = sin(vMapUv.x * 1.37 + sin(vMapUv.y * 2.13) * 1.4) * 0.5
+              + cos(vMapUv.y * 1.91 - vMapUv.x * 0.73) * 0.5;
+            float plankLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+            float seamAO = mix(0.84, 1.0, smoothstep(0.015, 0.068, plankLuma));
+            vec3 toneShift = vec3(1.0 + plankMacro * 0.075, 1.0 + plankMacro * 0.058, 1.0 + plankMacro * 0.036);
+            diffuseColor.rgb *= toneShift * seamAO;
+          #endif`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `float roughnessFactor = roughness;
+          #ifdef USE_ROUGHNESSMAP
+            vec4 texelRoughness = texture2D( roughnessMap, vRoughnessMapUv );
+            float waxWave = sin(vRoughnessMapUv.x * 1.73 + cos(vRoughnessMapUv.y * 2.41) * 1.3) * 0.036;
+            float satinWoodR = clamp(0.65 + (texelRoughness.g - 0.50) * 0.32 + waxWave, 0.58, 0.76);
+            roughnessFactor = clamp(roughness * satinWoodR, 0.58, 0.76);
+          #else
+            roughnessFactor = clamp(roughness * 0.66, 0.58, 0.76);
+          #endif`
+        );
+    };
+  }
   const floor = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(ROOM_W + 0.8, ROOM_D + 0.8)), floorMat);
   floor.rotation.x = -Math.PI * 0.5;
   floor.position.set(0, 0, CENTER_Z);
@@ -695,24 +1038,53 @@ function buildScene(THREE, ctx) {
     ...(marbleMap ? { map: marbleMap } : {}),
     ...(marbleRough ? { roughnessMap: marbleRough } : {}),
     color: 0xeef5ff,
-    roughness: 0.40,
-    metalness: 0.08,
+    roughness: marbleRough ? 0.82 : 0.46,
+    metalness: 0.04,
+    envMapIntensity: 0.50,
   })), marbleMap, 'marble', { rx: 7, ry: 1, normalScale: 0.34, useRoughness: !marbleRough });
   const matCarvedMarble = applyPbrMaps(tracker.mat(new THREE.MeshStandardMaterial({
     ...(carvedMarbleSuite.map ? { map: carvedMarbleSuite.map } : {}),
     ...(carvedMarbleSuite.roughnessMap ? { roughnessMap: carvedMarbleSuite.roughnessMap } : {}),
     color: 0xf1f6fd,
-    roughness: 0.44,
-    metalness: 0.07,
+    roughness: carvedMarbleSuite.roughnessMap ? 0.84 : 0.48,
+    metalness: 0.04,
+    envMapIntensity: 0.48,
   })), carvedMarbleSuite.map, 'marble', { rx: 1, ry: 1, normalScale: 0.30, useRoughness: !carvedMarbleSuite.roughnessMap });
-  const borderBack = box(ROOM_W, 0.03, 1.45, matMarbleTrim, group, 0, 0.012, BACK_Z + 0.72);
+
+  const ownroomMarbleBorderSuite = makeOwnroomMarbleBorderSuite();
+  const marbleFloorMapX = ownroomMarbleBorderSuite.map ? cloneTex(ownroomMarbleBorderSuite.map, 15.4, 0.72) : marbleMap;
+  const marbleFloorNormX = ownroomMarbleBorderSuite.normalMap ? cloneTex(ownroomMarbleBorderSuite.normalMap, 15.4, 0.72) : null;
+  const marbleFloorRoughX = ownroomMarbleBorderSuite.roughnessMap ? cloneTex(ownroomMarbleBorderSuite.roughnessMap, 15.4, 0.72) : marbleRough;
+  const marbleFloorMapZ = ownroomMarbleBorderSuite.map ? cloneTex(ownroomMarbleBorderSuite.map, 0.68, 7.4) : marbleMap;
+  const marbleFloorNormZ = ownroomMarbleBorderSuite.normalMap ? cloneTex(ownroomMarbleBorderSuite.normalMap, 0.68, 7.4) : null;
+  const marbleFloorRoughZ = ownroomMarbleBorderSuite.roughnessMap ? cloneTex(ownroomMarbleBorderSuite.roughnessMap, 0.68, 7.4) : marbleRough;
+  const matMarbleFloorX = tracker.mat(new THREE.MeshStandardMaterial({
+    ...(marbleFloorMapX ? { map: marbleFloorMapX } : {}),
+    ...(marbleFloorNormX ? { normalMap: marbleFloorNormX, normalScale: new THREE.Vector2(0.58, 0.58) } : {}),
+    ...(marbleFloorRoughX ? { roughnessMap: marbleFloorRoughX } : {}),
+    color: ownroomMarbleBorderSuite.map ? 0xf6f9fe : 0xeef5ff,
+    roughness: ownroomMarbleBorderSuite.roughnessMap ? 1.0 : 0.62,
+    metalness: 0.015,
+    envMapIntensity: 0.32,
+  }));
+  const matMarbleFloorZ = tracker.mat(new THREE.MeshStandardMaterial({
+    ...(marbleFloorMapZ ? { map: marbleFloorMapZ } : {}),
+    ...(marbleFloorNormZ ? { normalMap: marbleFloorNormZ, normalScale: new THREE.Vector2(0.58, 0.58) } : {}),
+    ...(marbleFloorRoughZ ? { roughnessMap: marbleFloorRoughZ } : {}),
+    color: ownroomMarbleBorderSuite.map ? 0xf6f9fe : 0xeef5ff,
+    roughness: ownroomMarbleBorderSuite.roughnessMap ? 1.0 : 0.62,
+    metalness: 0.015,
+    envMapIntensity: 0.32,
+  }));
+
+  const borderBack = box(ROOM_W, 0.03, 1.45, matMarbleFloorX, group, 0, 0.012, BACK_Z + 0.72);
   borderBack.receiveShadow = true;
-  const borderLeft = box(1.35, 0.03, ROOM_D, matMarbleTrim, group, -ROOM_HALF_W + 0.68, 0.012, CENTER_Z);
-  const borderRight = box(1.35, 0.03, ROOM_D, matMarbleTrim, group, ROOM_HALF_W - 0.68, 0.012, CENTER_Z);
+  const borderLeft = box(1.35, 0.03, ROOM_D, matMarbleFloorZ, group, -ROOM_HALF_W + 0.68, 0.012, CENTER_Z);
+  const borderRight = box(1.35, 0.03, ROOM_D, matMarbleFloorZ, group, ROOM_HALF_W - 0.68, 0.012, CENTER_Z);
   borderLeft.receiveShadow = true;
   borderRight.receiveShadow = true;
 
-  // 中央典雅皇家蓝 + 雪白淡金威斯特利亚缠枝立体织毯（真 3D 绒毯厚度 + 丝绒柔光 + 织边流苏，顶面 y=0.022 确保不吞主角阴影）
+  // 中央典雅皇家蓝 + 雪白淡金维斯特利亚缠枝立体织毯（真 3D 绒毯厚度 + 丝绒柔光 + 织边流苏，顶面 y=0.022 确保不吞主角阴影）
   const CARPET_TOP_Y = 0.022;
   const carpetTex = makeWisteriaCarpetTex();
   const carpetMat = applyPbrMaps(tracker.mat(new THREE.MeshPhysicalMaterial({
@@ -5649,7 +6021,7 @@ return { "enhanceFar": enhanceFar };
  *   皇家蓝金边天鹅绒垂坠床幔/窗帷（H.createDrapedFabricBanner）与鎏金束带流苏；
  * - R3 中景闺房解积木化：
  *   左右观景窗斜角哥特窗套与四叶草窗肋、克隆独立平铺 PBR 微浮雕（ashlar / marble）护墙板框线、
- *   连续石雕齿饰顶檐（InstancedMesh）、8 根壁柱精雕线脚与威斯特利亚银莲刺绣挂毯；
+ *   连续石雕齿饰顶檐（InstancedMesh）、8 根壁柱精雕线脚与维斯特利亚银莲刺绣挂毯；
  * - R4 地坪修边、窗下柔光抛光反射面与全场景家具/柱脚/镜台/床脚/书桌全覆盖接触阴影（H.createContactShadowDecal）。
  */
 
@@ -6054,7 +6426,7 @@ function enhanceNear(THREE, ctx, built) {
     // 后墙最西/最东端对称窄旗（介于端墙 ±15.4 与壁柱 ±13.8 之间）
     { x: -14.6, y: 4.15, z: BACK_Z + 0.15, rotY: 0, textureKey: 'banner_vesteria_hallway', w: 0.80, h: 2.20, pleats: 3, fold: 0.055, phase: 0.4 },
     { x: 14.6, y: 4.15, z: BACK_Z + 0.15, rotY: 0, textureKey: 'banner_vesteria_hallway', w: 0.80, h: 2.20, pleats: 3, fold: 0.055, phase: 1.5 },
-    // 西、东侧墙前翼大幅威斯特利亚银莲纹章挂毯（避开门侧壁灯 z ∈ [-1.45, +2.25] 与后翼油画）
+    // 西、东侧墙前翼大幅维斯特利亚银莲纹章挂毯（避开门侧壁灯 z ∈ [-1.45, +2.25] 与后翼油画）
     { x: -ROOM_HALF_W + 0.16, y: 3.85, z: 3.18, rotY: Math.PI * 0.5, textureKey: 'banner_vesteria_hallway', w: 1.32, h: 2.75, pleats: 4, fold: 0.072, phase: 2.2 },
     { x: ROOM_HALF_W - 0.16, y: 3.85, z: 3.18, rotY: -Math.PI * 0.5, textureKey: 'banner_vesteria_hallway', w: 1.32, h: 2.75, pleats: 4, fold: 0.072, phase: 3.1 },
     // 前景双联石柱高位银莲垂旗（rotY: Math.PI 令托架朝 +Z 深插拱肩实墙背，零悬空反指！）
@@ -6135,7 +6507,7 @@ function enhanceNear(THREE, ctx, built) {
       map: worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null,
       color: 0xdbeafe,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.08,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
@@ -6237,7 +6609,7 @@ function enhanceNear(THREE, ctx, built) {
     tmpSheenCol.copy(colSheenDawn);
     if (dusk > 0.01) tmpSheenCol.lerp(colSheenDusk, dusk * 0.72);
     if (night > 0.01) tmpSheenCol.lerp(colSheenNight, night * 0.85);
-    const sheenOp = Math.min(0.42, 0.1 + sun * 0.12 + dusk * 0.13 + night * 0.09 + flash * 0.18);
+    const sheenOp = Math.min(0.18, 0.05 + sun * 0.055 + dusk * 0.06 + night * 0.04 + flash * 0.09);
     for (let i = 0; i < floorSheenMats.length; i++) {
       floorSheenMats[i].color.copy(tmpSheenCol);
       floorSheenMats[i].opacity = sheenOp;
@@ -7160,13 +7532,22 @@ function enhanceProps(THREE, ctx, built) {
     const cTop = new THREE.Mesh(collarRingGeo, mats.champagneGold);
     cTop.position.set(lx, 0.64 * legScaleY, lz);
     teaSalonGroup.add(leg, sabot, cBot, cTop);
+    const legAo = H.createContactShadowDecal(tracker, {
+      w: 0.26,
+      d: 0.26,
+      opacity: 0.34,
+      y: 0.030,
+      shape: 'oval',
+    });
+    legAo.position.set(lx, 0.030, lz);
+    teaSalonGroup.add(legAo);
   });
 
-  // 茶几落地接触阴影（落于地毯前缘之上 y = 0.029）
+  // 茶几落地柔和环境遮蔽阴影（配合四脚独立接触 AO 清晰咬合地毯前缘 y = 0.029，无硬黑圈）
   teaSalonGroup.add(H.createContactShadowDecal(tracker, {
-    w: tW + 0.36,
-    d: tD + 0.36,
-    opacity: 0.46,
+    w: tW + 0.34,
+    d: tD + 0.34,
+    opacity: 0.34,
     y: 0.029,
   }));
 
@@ -7198,10 +7579,28 @@ function enhanceProps(THREE, ctx, built) {
   teaBookstack.position.set(0.14, tSurfaceY, 0.08);
   teaSalonGroup.add(teaBookstack);
 
-  // 1d. 桌面右侧：定制英雄级「悬浮冰晶魔导棱镜仪」（LatheGeometry + TubeGeometry + 双星环 + 自转晶核）
+  // 1d. 桌面右侧：定制英雄级「悬浮冰晶魔导棱镜仪」（LatheGeometry + TubeGeometry + 双色黄铜 #C2A054 / 烤蓝精钢 #232D3F 刻度齿环 + 自转晶核）
   const prismGroup = new THREE.Group();
   prismGroup.position.set(0.68, tSurfaceY, -0.02);
   teaSalonGroup.add(prismGroup);
+
+  // 古铜亮金 #D6B468 × 冷钴蓝钢 #4876BC 双金属高光材质（室内光下金属反射通透不发黑）
+  const prismBrassMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xd6b468,
+    roughness: 0.24,
+    metalness: 0.78,
+    envMapIntensity: 1.48,
+    emissive: 0x3b2a0e,
+    emissiveIntensity: 0.14,
+  }));
+  const prismBluedSteelMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x4876bc,
+    roughness: 0.22,
+    metalness: 0.74,
+    envMapIntensity: 1.55,
+    emissive: 0x163872,
+    emissiveIntensity: 0.20,
+  }));
 
   const prismBaseProfile = [
     new THREE.Vector2(0.002, 0.0),
@@ -7219,21 +7618,87 @@ function enhanceProps(THREE, ctx, built) {
     mats.snowPorcelain
   );
   const prismBaseRing = new THREE.Mesh(
-    tracker.geo(new THREE.TorusGeometry(0.14, 0.007, 8, 24)),
-    mats.champagneGold
+    tracker.geo(new THREE.TorusGeometry(0.14, 0.0075, 8, 28)),
+    prismBrassMat
   );
   prismBaseRing.rotation.x = Math.PI * 0.5;
   prismBaseRing.position.y = 0.018;
+  // 底座内嵌烤蓝钢方位刻度圈 + 12 枚黄铜精密锯齿刻度钉
+  const prismAzimuthRing = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.124, 0.0055, 8, 28)),
+    prismBluedSteelMat
+  );
+  prismAzimuthRing.rotation.x = Math.PI * 0.5;
+  prismAzimuthRing.position.y = 0.026;
+  const prismWaistCollar = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.066, 0.005, 8, 22)),
+    prismBluedSteelMat
+  );
+  prismWaistCollar.rotation.x = Math.PI * 0.5;
+  prismWaistCollar.position.y = 0.094;
   const prismBowlRing = new THREE.Mesh(
-    tracker.geo(new THREE.TorusGeometry(0.106, 0.006, 8, 22)),
-    mats.silverFiligree
+    tracker.geo(new THREE.TorusGeometry(0.106, 0.0062, 8, 26)),
+    prismBrassMat
   );
   prismBowlRing.rotation.x = Math.PI * 0.5;
   prismBowlRing.position.y = 0.124;
-  prismGroup.add(prismPedestal, prismBaseRing, prismBowlRing);
+  const prismBowlSteelLip = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.097, 0.0042, 8, 24)),
+    prismBluedSteelMat
+  );
+  prismBowlSteelLip.rotation.x = Math.PI * 0.5;
+  prismBowlSteelLip.position.y = 0.128;
+  prismGroup.add(prismPedestal, prismBaseRing, prismAzimuthRing, prismWaistCollar, prismBowlRing, prismBowlSteelLip);
+
+  // 底座外圈 12 枚精切黄铜方位刻度齿（InstancedMesh，零额外 draw call 负担）
+  const notchMat4 = new THREE.Matrix4();
+  const notchQuat = new THREE.Quaternion();
+  const notchPos = new THREE.Vector3();
+  const notchScale = new THREE.Vector3(1, 1, 1);
+  const notchAxisY = new THREE.Vector3(0, 1, 0);
+  const notchAxisZ = new THREE.Vector3(0, 0, 1);
+  const baseNotchGeo = tracker.geo(new THREE.BoxGeometry(0.012, 0.0065, 0.0055));
+  const baseNotchInst = new THREE.InstancedMesh(baseNotchGeo, prismBrassMat, 12);
+  for (let n = 0; n < 12; n++) {
+    const a = (n / 12) * Math.PI * 2;
+    const isMajor = (n % 3) === 0;
+    notchPos.set(Math.cos(a) * 0.132, 0.029, Math.sin(a) * 0.132);
+    notchQuat.setFromAxisAngle(notchAxisY, -a);
+    notchScale.set(isMajor ? 1.35 : 0.88, isMajor ? 1.25 : 0.9, isMajor ? 1.2 : 0.85);
+    notchMat4.compose(notchPos, notchQuat, notchScale);
+    baseNotchInst.setMatrixAt(n, notchMat4);
+  }
+  baseNotchInst.instanceMatrix.needsUpdate = true;
+  prismGroup.add(baseNotchInst);
+
+  // 承托碗内水平旋转 16 齿黄铜擒纵齿轮 + 烤蓝精钢中轴小齿轮
+  const prismBaseGearGroup = new THREE.Group();
+  prismBaseGearGroup.position.set(0, 0.122, 0);
+  const gearWeb = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.068, 0.070, 0.006, 20)), prismBrassMat);
+  const gearSteelHub = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.026, 0.030, 0.014, 14)), prismBluedSteelMat);
+  gearSteelHub.position.y = 0.004;
+  const gearPinionCap = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.044, 0.0038, 6, 20)), prismBluedSteelMat);
+  gearPinionCap.rotation.x = Math.PI * 0.5;
+  gearPinionCap.position.y = 0.004;
+  const gearToothGeo = tracker.geo(new THREE.BoxGeometry(0.012, 0.0065, 0.0075));
+  const gearTeethInst = new THREE.InstancedMesh(gearToothGeo, prismBrassMat, 16);
+  for (let t = 0; t < 16; t++) {
+    const a = (t / 16) * Math.PI * 2;
+    notchPos.set(Math.cos(a) * 0.074, 0.0, Math.sin(a) * 0.074);
+    notchQuat.setFromAxisAngle(notchAxisY, -a);
+    notchScale.set(1, 1, 1);
+    notchMat4.compose(notchPos, notchQuat, notchScale);
+    gearTeethInst.setMatrixAt(t, notchMat4);
+  }
+  gearTeethInst.instanceMatrix.needsUpdate = true;
+  prismBaseGearGroup.add(gearWeb, gearSteelHub, gearPinionCap, gearTeethInst);
+  prismGroup.add(prismBaseGearGroup);
+
   prismGroup.add(H.createContactShadowDecal(tracker, { w: 0.34, d: 0.34, opacity: 0.36, y: 0.004 }));
 
-  // 三爪雕花银丝托臂（TubeGeometry）
+  // 三爪雕花银丝托臂（TubeGeometry + 烤蓝钢底座套环 + 黄铜宝石爪托）
+  const clawCollarGeo = tracker.geo(new THREE.CylinderGeometry(0.013, 0.015, 0.016, 10));
+  const clawColletGeo = tracker.geo(new THREE.CylinderGeometry(0.015, 0.010, 0.014, 10));
   for (let c = 0; c < 3; c++) {
     const a = (c / 3) * Math.PI * 2 + 0.3;
     const ca = Math.cos(a);
@@ -7248,15 +7713,19 @@ function enhanceProps(THREE, ctx, built) {
       tracker.geo(new THREE.TubeGeometry(clawCurve, 14, 0.0075, 7, false)),
       mats.silverFiligree
     );
+    const baseSocket = new THREE.Mesh(clawCollarGeo, prismBluedSteelMat);
+    baseSocket.position.set(ca * 0.096, 0.126, sa * 0.096);
+    const tipCollet = new THREE.Mesh(clawColletGeo, prismBrassMat);
+    tipCollet.position.set(ca * 0.138, 0.378, sa * 0.138);
     const tipGem = new THREE.Mesh(
       tracker.geo(new THREE.OctahedronGeometry(0.014, 0)),
-      mats.champagneGold
+      prismBrassMat
     );
-    tipGem.position.set(ca * 0.135, 0.39, sa * 0.135);
-    prismGroup.add(claw, tipGem);
+    tipGem.position.set(ca * 0.135, 0.394, sa * 0.135);
+    prismGroup.add(claw, baseSocket, tipCollet, tipGem);
   }
 
-  // 悬浮旋转核心组（八面冰晶棱镜 + 双正交子午星环 + 柔蓝光晕）
+  // 悬浮旋转核心组（八面冰晶棱镜 + 双色黄铜/烤蓝钢刻度子午星环 + 柔蓝光晕）
   const prismFloatPivot = new THREE.Group();
   prismFloatPivot.position.set(0, 0.32, 0);
   prismGroup.add(prismFloatPivot);
@@ -7281,25 +7750,87 @@ function enhanceProps(THREE, ctx, built) {
   const prismCore = new THREE.Mesh(prismCoreGeo, prismCrystalMat);
   prismFloatPivot.add(prismCore);
 
+  // 外子午环：拉丝黄铜主环 (#C2A054) + 内嵌烤蓝钢微棱圈 (#232D3F) + 24 枚精切分度刻齿 + 轴承耳套
   const gimbalOuter = new THREE.Mesh(
-    tracker.geo(new THREE.TorusGeometry(0.148, 0.0065, 8, 30)),
-    mats.champagneGold
+    tracker.geo(new THREE.TorusGeometry(0.148, 0.0068, 8, 32)),
+    prismBrassMat
   );
   gimbalOuter.rotation.set(0.55, 0.25, 0.1);
-  const gimbalInner = new THREE.Mesh(
-    tracker.geo(new THREE.TorusGeometry(0.118, 0.005, 8, 26)),
-    mats.silverFiligree
+  const gimbalOuterLiner = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.140, 0.0036, 8, 30)),
+    prismBluedSteelMat
   );
-  gimbalInner.rotation.set(-0.68, 0.4, 0.22);
+  gimbalOuter.add(gimbalOuterLiner);
 
-  // 子午环上的 4 枚微星钉
-  const starPinGeo = tracker.geo(new THREE.OctahedronGeometry(0.013, 0));
+  const outerNotchGeo = tracker.geo(new THREE.BoxGeometry(0.011, 0.0042, 0.0062));
+  const outerMajorTicks = new THREE.InstancedMesh(outerNotchGeo, prismBrassMat, 8);
+  const outerMinorTicks = new THREE.InstancedMesh(outerNotchGeo, prismBluedSteelMat, 16);
+  let omIdx = 0;
+  let onIdx = 0;
+  for (let t = 0; t < 24; t++) {
+    const a = (t / 24) * Math.PI * 2;
+    const isMajor = (t % 3) === 0;
+    const rad = isMajor ? 0.155 : 0.1525;
+    notchPos.set(Math.cos(a) * rad, Math.sin(a) * rad, 0);
+    notchQuat.setFromAxisAngle(notchAxisZ, a);
+    notchScale.set(isMajor ? 1.25 : 0.78, isMajor ? 1.15 : 0.85, isMajor ? 1.2 : 0.9);
+    notchMat4.compose(notchPos, notchQuat, notchScale);
+    if (isMajor) outerMajorTicks.setMatrixAt(omIdx++, notchMat4);
+    else outerMinorTicks.setMatrixAt(onIdx++, notchMat4);
+  }
+  outerMajorTicks.instanceMatrix.needsUpdate = true;
+  outerMinorTicks.instanceMatrix.needsUpdate = true;
+  gimbalOuter.add(outerMajorTicks, outerMinorTicks);
+
+  // 外环烤蓝精钢耳轴轴承套 + 4 枚黄铜四方位微星铆钉
+  const trunnionGeo = tracker.geo(new THREE.CylinderGeometry(0.010, 0.010, 0.022, 10));
+  for (const sgn of [-1, 1]) {
+    const tr = new THREE.Mesh(trunnionGeo, prismBluedSteelMat);
+    tr.rotation.z = Math.PI * 0.5;
+    tr.position.set(sgn * 0.148, 0, 0);
+    gimbalOuter.add(tr);
+  }
+  const starPinGeo = tracker.geo(new THREE.OctahedronGeometry(0.0125, 0));
   for (let s = 0; s < 4; s++) {
     const sa = (s / 4) * Math.PI * 2;
-    const pin = new THREE.Mesh(starPinGeo, mats.champagneGold);
-    pin.position.set(Math.cos(sa) * 0.148, Math.sin(sa) * 0.148, 0);
+    const pin = new THREE.Mesh(starPinGeo, prismBrassMat);
+    pin.position.set(Math.cos(sa) * 0.150, Math.sin(sa) * 0.150, 0);
     gimbalOuter.add(pin);
   }
+
+  // 内赤道环：烤蓝精钢主环 (#232D3F) + 外偏黄铜游标细轨 (#C2A054) + 16 枚黄铜精切分度刻齿 + 极轴铜针
+  const gimbalInner = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.118, 0.0056, 8, 28)),
+    prismBluedSteelMat
+  );
+  gimbalInner.rotation.set(-0.68, 0.4, 0.22);
+  const gimbalInnerBrassRail = new THREE.Mesh(
+    tracker.geo(new THREE.TorusGeometry(0.1235, 0.0028, 6, 28)),
+    prismBrassMat
+  );
+  gimbalInner.add(gimbalInnerBrassRail);
+
+  const innerNotchGeo = tracker.geo(new THREE.BoxGeometry(0.0095, 0.0038, 0.0052));
+  const innerNotchInst = new THREE.InstancedMesh(innerNotchGeo, prismBrassMat, 16);
+  for (let t = 0; t < 16; t++) {
+    const a = (t / 16) * Math.PI * 2;
+    const isCard = (t % 4) === 0;
+    notchPos.set(Math.cos(a) * 0.126, Math.sin(a) * 0.126, 0);
+    notchQuat.setFromAxisAngle(notchAxisZ, a);
+    notchScale.set(isCard ? 1.25 : 0.82, isCard ? 1.15 : 0.85, 1.0);
+    notchMat4.compose(notchPos, notchQuat, notchScale);
+    innerNotchInst.setMatrixAt(t, notchMat4);
+  }
+  innerNotchInst.instanceMatrix.needsUpdate = true;
+  gimbalInner.add(innerNotchInst);
+
+  const polarPinGeo = tracker.geo(new THREE.CylinderGeometry(0.0032, 0.0048, 0.026, 8));
+  for (const sgn of [-1, 1]) {
+    const pPin = new THREE.Mesh(polarPinGeo, prismBrassMat);
+    pPin.position.set(0, sgn * 0.108, 0);
+    gimbalInner.add(pPin);
+  }
+
   prismFloatPivot.add(gimbalOuter, gimbalInner);
 
   const prismHaloMat = tracker.mat(new THREE.SpriteMaterial({
@@ -7418,13 +7949,22 @@ function enhanceProps(THREE, ctx, built) {
     topRing.position.set(lx, 0.62 * vLegScale, lz);
     topRing.scale.setScalar(0.92);
     vanityGroup.add(leg, sabot, ring, topRing);
+    const vLegAo = H.createContactShadowDecal(tracker, {
+      w: 0.22,
+      d: 0.22,
+      opacity: 0.32,
+      y: 0.032 / VANITY_SCALE,
+      shape: 'oval',
+    });
+    vLegAo.position.set(lx, 0.032 / VANITY_SCALE, lz);
+    vanityGroup.add(vLegAo);
   });
 
-  // 梳妆台接地阴影（按 1.38× 缩放反向折算高度，稳贴大理石边带之上世界 y = 0.031）
+  // 梳妆台柔和落地阴影（配合四脚独立接触 AO 稳贴大理石边带之上世界 y = 0.031）
   vanityGroup.add(H.createContactShadowDecal(tracker, {
-    w: vW + 0.32,
-    d: vD + 0.32,
-    opacity: 0.44,
+    w: vW + 0.30,
+    d: vD + 0.30,
+    opacity: 0.34,
     y: 0.031 / VANITY_SCALE,
   }));
 
@@ -8205,6 +8745,7 @@ function enhanceProps(THREE, ctx, built) {
     }
     const pp = state.prismPulse;
     const pWave = Math.sin(pp * Math.PI);
+    prismBaseGearGroup.rotation.y = -elapsed * (0.55 + pp * 2.4);
     prismFloatPivot.position.y = 0.32 + Math.sin(elapsed * 1.9) * 0.028 + pWave * 0.065;
     prismCore.rotation.y = elapsed * (0.95 + pp * 4.2);
     prismCore.rotation.z = Math.sin(elapsed * 1.1) * 0.12;

@@ -1151,14 +1151,14 @@ export function enhanceFar(THREE, ctx, built) {
   const cSpireDusk = new THREE.Color(0x494f82);
   const cSpireNight = new THREE.Color(0x1b2b54);
 
-  const cWaterDeepDay = new THREE.Color(0x173c74);
-  const cWaterDeepDawn = new THREE.Color(0x1b3668);
-  const cWaterDeepDusk = new THREE.Color(0x13274e);
-  const cWaterDeepNight = new THREE.Color(0x091630);
-  const cSkyReflDay = new THREE.Color(0x7eb6f0);
-  const cSkyReflDawn = new THREE.Color(0xdbaeb6);
-  const cSkyReflDusk = new THREE.Color(0x889ec9);
-  const cSkyReflNight = new THREE.Color(0x2a467c);
+  const cWaterDeepDay = new THREE.Color(0x113262);
+  const cWaterDeepDawn = new THREE.Color(0x132b56);
+  const cWaterDeepDusk = new THREE.Color(0x091a36);
+  const cWaterDeepNight = new THREE.Color(0x061024);
+  const cSkyReflDay = new THREE.Color(0x6ba2dc);
+  const cSkyReflDawn = new THREE.Color(0xb896a8);
+  const cSkyReflDusk = new THREE.Color(0x526b98);
+  const cSkyReflNight = new THREE.Color(0x1e3664);
 
   const cHazeBaseDay = new THREE.Color(0xcde2fa);
   const cHazeBaseDawn = new THREE.Color(0xe6dae8);

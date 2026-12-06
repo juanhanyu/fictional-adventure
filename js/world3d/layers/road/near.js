@@ -799,8 +799,9 @@ export function enhanceNear(THREE, ctx, built) {
       ba.banner.sway(elapsed + ba.phase, bannerStrength);
     }
 
-    // 4. 冻霜薄雪车辙压痕斑块昼夜微调（严禁雨滴肥皂泡涟漪与黑湿反光）
-    frostPatchMat.opacity = Math.max(0.20, 0.40 - night * 0.14 - dusk * 0.06);
+    // 4. 冻霜薄雪车辙压痕斑块昼夜与雨天联动（晴天哑光霜雪，降雨时渐隐以让位于雨天动态水洼）
+    const rainFade = rain >= 0.05 ? Math.max(0.28, 1.0 - rain * 0.72) : 1.0;
+    frostPatchMat.opacity = Math.max(0.12, (0.40 - night * 0.14 - dusk * 0.06) * rainFade);
 
     // 5. 林隙斜射风雪体积微尘粒子与飘叶冰晶微光动态更新
     for (let i = 0; i < dustAnimators.length; i++) {

@@ -1,7 +1,7 @@
 /**
  * js/world3d/layers/dorm/near.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 东区宿舍 312号 (dorm) — 前景框景、中景解积木化与地坪阴影精修层（Near Layer · R2, R3, R4, R7）
+ * 阿斯拉 · 东区宿舍 312号 (dorm) — 前景框景、中景解积木化与地坪阴影精修层（Near Layer · R2, R3, R4, R7）
  *
  * 严格遵循零 import、纯 LF、只增不减、零新增 PointLight 与统一雪瓷冰白×皇家蓝金×暖琥珀配色军规：
  *   1. R2 前景电影级框景（严格位于 z > walkBounds.maxZ = 2.5，中轴视野 100% 通透）：
@@ -169,12 +169,13 @@ export function enhanceNear(THREE, ctx, built) {
     })),
     woodFloorGlaze: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0xfff3de,
-      roughness: 0.16,
-      metalness: 0.05,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.14,
+      roughnessMap: walnutRough,
+      roughness: 0.56,
+      metalness: 0.03,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.44,
       transparent: true,
-      opacity: 0.12,
+      opacity: 0.075,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -1135,7 +1136,7 @@ export function enhanceNear(THREE, ctx, built) {
     if (duskF > 0.01) tmpGlaze.lerp(cGlazeDusk, duskF * 0.72);
     if (nightF > 0.01) tmpGlaze.lerp(cGlazeNight, nightF * 0.65);
     mats.woodFloorGlaze.color.copy(tmpGlaze);
-    mats.woodFloorGlaze.opacity = 0.07 + sunF * 0.05 + duskF * 0.04 + nightF * 0.03;
+    mats.woodFloorGlaze.opacity = 0.045 + sunF * 0.035 + duskF * 0.03 + nightF * 0.02;
 
     // 3. 接触阴影强度与希尔维亚双靴贴地柔影同步更新
     const aoScale = 0.86 + sunF * 0.14 + duskF * 0.06;

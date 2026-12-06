@@ -10,7 +10,7 @@
  * 2. R3 中景建筑解积木化：
  *    双扇大拱窗斜角石雕窗套 + 皇家蓝星月拱顶徽饰、三跨浅浮雕盲拱线脚、
  *    基于安全 clone() PBR 贴图（ashlar/marble/wood）的齿饰檐口、护墙大理石浮雕板、
- *    壁柱凹槽细肋与威斯特利亚星月/银晶挂毯；
+ *    壁柱凹槽细肋与维斯特利亚星月/银晶挂毯；
  * 3. R4 地坪修边与全接地接触阴影：
  *    拼花橡木描金地坪镶边、双门铜门槛、三块绒毯滚边修整与窗前柔和木地板采光映泽，
  *    以及全屋所有既有家具、壁柱、拱柱、墙根与绒毯的精准分层接触阴影（H.createContactShadowDecal）。
@@ -199,8 +199,9 @@ export function enhanceNear(THREE, ctx, built) {
       bumpMap: cloneRepeatMap(woodBump, 10, 1),
       bumpScale: 0.018,
       roughnessMap: cloneRepeatMap(woodRough, 10, 1),
-      roughness: 0.48,
-      metalness: 0.05,
+      roughness: woodRough ? 0.86 : 0.48,
+      metalness: 0.03,
+      envMapIntensity: 0.46,
     })),
     royalCelestial: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x2455c4,
@@ -766,7 +767,7 @@ export function enhanceNear(THREE, ctx, built) {
   // 裸橡木地板家具与 NPC 贴地阴影（y = 0.008）
   addContactShadow(10.6, -4.45, 3.60, 1.16, 0.42, { shape: 'rect', y: 0.009 });              // 绘本童话矮柜
   addContactShadow(-10.8, -4.45, 2.94, 1.14, 0.42, { shape: 'rect', y: 0.009 });             // 左侧梳妆五斗柜
-  addContactShadow(9.6, 0.85, 1.05, 0.48, 0.30, { shape: 'oval', y: 0.008, color: 0x2a201b }); // 幼年爱丽丝贴地暖影
+  addContactShadow(9.6, 0.85, 1.05, 0.48, 0.30, { shape: 'oval', y: 0.008, color: 0x2a201b }); // 幼年贝阿特丽丝贴地暖影
 
   // 3e. 希尔维亚双靴温润贴地接触阴影（实时跟随 playerX/playerZ 并自动匹配星云圆毯/辅毯/橡木地板表层高度）
   function resolveWalkSurfaceY(px, pz) {

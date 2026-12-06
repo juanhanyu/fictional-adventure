@@ -1106,7 +1106,7 @@ export function enhanceProps(THREE, ctx, built) {
 
   obsGroup.add(H.createContactShadowDecal(tracker, { w: 2.35, d: 1.32, opacity: 0.40, shape: 'oval' }));
 
-  // 2.1 胡桃木复古画架观星讲台（按 1.65m 西尔维娅精准校准至 ~0.88m 案台高度，lecternCapital 顶缘止于 0.72m，零穿板！）
+  // 2.1 胡桃木复古画架观星讲台（按 1.65m 希尔维亚精准校准至 ~0.88m 案台高度，lecternCapital 顶缘止于 0.72m，零穿板！）
   const lecternGroup = new THREE.Group();
   obsGroup.add(lecternGroup);
 

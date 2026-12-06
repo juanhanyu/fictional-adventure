@@ -367,11 +367,11 @@ function createOrganicTrailTextures(THREE, tracker) {
       ctx.save();
       ctx.translate(sx + ox, sy);
       ctx.rotate(ang);
-      ctx.fillStyle = `rgba(${base - 24}, ${base - 18}, ${base - 10}, 0.52)`;
+      ctx.fillStyle = `rgba(${base - 34}, ${base - 26}, ${base - 18}, 0.72)`;
       ctx.beginPath();
-      ctx.ellipse(0, 1.5, rx + 1.8, ry + 1.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 1.8, rx + 2.2, ry + 1.8, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = `rgba(${base}, ${base + 9}, ${base + 18}, 0.64)`;
+      ctx.fillStyle = `rgba(${base}, ${base + 9}, ${base + 18}, 0.68)`;
       ctx.beginPath();
       ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -450,6 +450,26 @@ function createOrganicTrailTextures(THREE, tracker) {
   }
   tNormCtx.putImageData(tNormImg, 0, 0);
 
+  // 生成与林径高度场对齐的干地哑光粗糙度图（踏石石面 0.78–0.88，石缝/冻泥/松针 0.90–0.96）
+  const tRoughCv = document.createElement('canvas');
+  tRoughCv.width = w;
+  tRoughCv.height = h;
+  const tRoughCtx = tRoughCv.getContext('2d');
+  const tRoughImg = tRoughCtx.createImageData(w, h);
+  const trd = tRoughImg.data;
+  for (let i = 0; i < w * h; i++) {
+    const hv = tHeight[i];
+    const stoneMask = Math.max(0, Math.min(1, (hv - 0.66) * 2.8));
+    const rVal = 0.92 - stoneMask * 0.11 + ((i % 7) - 3) * 0.004;
+    const rb = Math.max(198, Math.min(244, Math.round(rVal * 255)));
+    const p = i * 4;
+    trd[p] = rb;
+    trd[p + 1] = rb;
+    trd[p + 2] = rb;
+    trd[p + 3] = 255;
+  }
+  tRoughCtx.putImageData(tRoughImg, 0, 0);
+
   const map = tracker.tex(new THREE.CanvasTexture(cv));
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.ClampToEdgeWrapping;
@@ -460,7 +480,12 @@ function createOrganicTrailTextures(THREE, tracker) {
   normalMap.wrapS = THREE.RepeatWrapping;
   normalMap.wrapT = THREE.ClampToEdgeWrapping;
 
-  return { map, normalMap };
+  const roughnessMap = tracker.tex(new THREE.CanvasTexture(tRoughCv));
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+  if ('NoColorSpace' in THREE) roughnessMap.colorSpace = THREE.NoColorSpace;
+
+  return { map, normalMap, roughnessMap };
 }
 
 /** 保留树桩顶面：温暖风化雪松年轮断面 + 放射干裂 + 边沿柔霜贴图 */
@@ -4076,9 +4101,10 @@ export function buildScene(THREE, ctx) {
   const trailMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: trailTex.map,
     normalMap: trailTex.normalMap,
-    normalScale: new THREE.Vector2(0.78, 0.78),
+    normalScale: new THREE.Vector2(0.86, 0.86),
+    roughnessMap: trailTex.roughnessMap || null,
     color: 0x9eb4c8,
-    roughness: 0.92,
+    roughness: trailTex.roughnessMap ? 1.0 : 0.90,
     metalness: 0.02,
     transparent: true,
     vertexColors: true,
@@ -4474,12 +4500,15 @@ export function buildScene(THREE, ctx) {
   silPineTrunks.instanceMatrix.needsUpdate = true;
   root.add(silPines, silPineTrunks);
 
-  // 1.4 参天多树种北境密林（高耸覆雪冷杉 + 银皮白桦 + 幽林苍松 + 零星高寒红枫/秋枫点缀，5.5m-10.5m 自然林尺度，严守 V 豁口净空与遗迹避让！）
+  // 1.4 参天多树种北境密林（默认出生视域与主镜头 x∈[-8.5,+8.5] 均可见银皮黑纹白桦 + 红枫 + 冰紫 + 雪松错落呼应，严守 V 豁口净空、溪道与遗迹避让！）
   const swayTrees = [];
   const pineSpecs = [
     // 左翼与左后深林（x <= -17.4，避开 ruinPlacements[0](-19.0,-10.6) 并撤出月缘左上角）
     [-25.5, -6.8, 1.36, 'snowPine'], [-24.2, -11.6, 1.42, 'cedar'], [-22.6, -6.8, 1.18, 'birch'], [-19.8, -6.8, 1.22, 'snowPine'],
     [-17.4, -7.8, 1.18, 'mapleRed'], [-18.4, -14.6, 1.26, 'snowPine'],
+    // 默认出生与主视野中景银白白桦 + 丹红枫 + 冰紫（严避溪道 x∈[-0.5,4.9]、V豁口轴心、界碑(-6.8,-4.2)、古根树与遗迹(8.4,-5.2)！）
+    [-14.25, -7.15, 1.08, 'birch'], [-5.45, -9.85, 1.06, 'mapleRed'], [-4.25, -7.55, 1.12, 'birch'],
+    [6.15, -8.35, 1.10, 'birchGold'], [7.55, -10.05, 1.04, 'iceViolet'],
     // 远景谷肩多树种轮廓（移出 x ∈ [-15.5, -9.5] 豁口正轴，绝不遮挡冷月与雪峰）
     [-16.4, -18.2, 0.82, 'snowPine'], [-7.4, -17.2, 0.86, 'birch'], [-3.6, -15.8, 0.90, 'cedar'], [3.6, -15.6, 0.92, 'snowPine'],
     // 界碑右后与东翼多树种林海门廊（严格避让 ruinPlacements[1](8.4,-5.2) 与 ancientSpecs[2](12.8,-6.2)）
@@ -4492,10 +4521,47 @@ export function buildScene(THREE, ctx) {
   ];
   pineSpecs.forEach(([tx, tz, sc, style], idx) => {
     const t = H.createStylizedTree(tracker, { style: style || 'snowPine', scale: sc, seed: 31 + idx * 7 });
-    t.group.position.set(tx, sampleForestGroundY(tx, tz) - 0.06, tz);
+    const ty = sampleForestGroundY(tx, tz);
+    t.group.position.set(tx, ty - 0.06, tz);
     root.add(t.group);
     swayTrees.push(t);
+    if (Math.abs(tx) <= 15 && tz >= -11 && typeof H.createContactShadowDecal === 'function') {
+      const sh = H.createContactShadowDecal(tracker, {
+        w: 2.35 * sc,
+        d: 2.05 * sc,
+        opacity: 0.42,
+        y: ty + 0.014,
+        color: 0x0a1424,
+        shape: 'oval',
+      });
+      sh.position.set(tx, ty + 0.014, tz);
+      root.add(sh);
+    }
   });
+  if (typeof H.createGroundScatterCluster === 'function') {
+    [
+      { x: -14.25, z: -7.15,  type: 'leaves', color: 0xcab06a, count: 14, radius: 1.35, seed: 861 },
+      { x: -4.25,  z: -7.55,  type: 'leaves', color: 0xcab06a, count: 14, radius: 1.35, seed: 862 },
+      { x: -5.45,  z: -9.85,  type: 'leaves', color: 0xb84632, count: 16, radius: 1.40, seed: 863 },
+      { x: 6.15,   z: -8.35,  type: 'leaves', color: 0xd8b860, count: 14, radius: 1.35, seed: 864 },
+      { x: 7.55,   z: -10.05, type: 'petals', color: 0xc4b5fd, count: 12, radius: 1.30, seed: 865 },
+      { x: -4.25,  z: -7.45,  type: 'pebbles', color: 0x627284, count: 6, radius: 0.85, seed: 866 },
+      { x: 6.15,   z: -8.25,  type: 'pebbles', color: 0x627284, count: 6, radius: 0.85, seed: 867 },
+    ].forEach((rs) => {
+      const gy = sampleForestGroundY(rs.x, rs.z);
+      const cl = H.createGroundScatterCluster(tracker, {
+        type: rs.type,
+        count: rs.count,
+        radius: rs.radius,
+        scale: 0.82,
+        color: rs.color,
+        seed: rs.seed,
+        y: 0.018,
+      });
+      cl.position.set(rs.x, gy, rs.z);
+      root.add(cl);
+    });
+  }
 
   // 4 棵巨型盘根苍老古树（一体板根张口 + 贴地半埋巨根 + 暖雪松树皮 + 3A 体积核心与松针叶壳）
   // ancientSpecs[0] 后移并西收至 (-10.95,-7.15, maxWorldX:-9.85) 彻底避让拓宽后退的界碑护拱及左侧挂旗；ancientSpecs[2] 东移至 (12.8,-6.2) 避让遗迹！

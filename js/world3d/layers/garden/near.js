@@ -488,6 +488,8 @@ export function enhanceNear(THREE, ctx, built) {
   const puddleEntries = [];
   const dustAnimators = [];
   const gothicArchAnimators = [];
+  const sconceHaloMats = [];
+  const nearGlowTex = safeGetTex(() => worldTex && typeof worldTex.glowDisc === 'function' && worldTex.glowDisc());
 
   /* ==========================================================================
    * 【零】可逆检查并掩隐任何遗留粗糙圆锥占位物（严禁碰交互/出口/NPC，dispose 100% 还原）
@@ -1230,7 +1232,19 @@ export function enhanceNear(THREE, ctx, built) {
       const baseCup = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.085, 0.08, 6)), ironMat);
       baseCup.rotation.x = Math.PI;
       baseCup.position.set(lx, 2.68, lz);
-      wing.add(arm, hood, crystal, goldTrim, baseCup);
+      const sconceHaloMat = tracker.mat(new THREE.SpriteMaterial({
+        map: nearGlowTex || null,
+        color: 0xffd584,
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }));
+      const sconceHalo = new THREE.Sprite(sconceHaloMat);
+      sconceHalo.position.set(lx, 2.82, lz);
+      sconceHalo.scale.set(1.08, 1.08, 1);
+      sconceHaloMats.push(sconceHaloMat);
+      wing.add(arm, hood, crystal, goldTrim, baseCup, sconceHalo);
     }
 
     fgGroup.add(wing);
@@ -1465,10 +1479,19 @@ export function enhanceNear(THREE, ctx, built) {
 
   // R8 P0-2：前景拱门外侧高密 3D 弯叶花灌木（深绿缩容暗核心 + 92 枚立体弯叶簇 + 20 朵卷瓣白/粉玫瑰，彻底告别塑料球与棱球内核！）
   const shrubDarkCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x173a24,
-    roughness: 0.96,
+    color: 0x245634,
+    roughness: 0.94,
     metalness: 0.0,
   }));
+  if (typeof H.injectGrazingFadeFoliageShader === 'function') {
+    H.injectGrazingFadeFoliageShader(shrubDarkCoreMat, {
+      grazingFade: false,
+      doubleSideSphericalNormal: false,
+      sssColor: 0x9fd87a,
+      sssStrength: 0.22,
+      cacheTag: 'near_shrub_core_sss',
+    });
+  }
   const shrubCorePartGeo = tracker.geo(new THREE.SphereGeometry(0.18, 12, 8));
   function buildNearLushRoseShrub(bx, bz, palette, seed) {
     const sg = new THREE.Group();
@@ -1646,7 +1669,7 @@ export function enhanceNear(THREE, ctx, built) {
     midGroup.add(m);
   }
 
-  // 3. 皇家蓝与淡金威斯特利亚庭院垂旗（礼拜堂双旗升级接入新版 banner_vesteria_chapel + 铁艺挂臂入墙零浮空；练武场双旗对齐外移石墩零穿帽！）
+  // 3. 皇家蓝与淡金维斯特利亚庭院垂旗（礼拜堂双旗升级接入新版 banner_vesteria_chapel + 铁艺挂臂入墙零浮空；练武场双旗对齐外移石墩零穿帽！）
   const bannerSpecs = [
     { x: -8.85, y: 6.45, z: -3.57, ry: 0, w: 0.78, h: 2.28, p: '#1658eb', a: '#f0d998', emblem: 'crystal', wallMount: true, wallZ: -3.66, textureKey: 'banner_vesteria_chapel' },
     { x: -4.75, y: 6.45, z: -3.57, ry: 0, w: 0.78, h: 2.28, p: '#1658eb', a: '#f0d998', emblem: 'crystal', wallMount: true, wallZ: -3.66, textureKey: 'banner_vesteria_chapel' },
@@ -1727,13 +1750,37 @@ export function enhanceNear(THREE, ctx, built) {
    * 【三】地坪修边、雨天专属露珠镜滩与全场冷灰蓝羽化接触阴影
    * ========================================================================== */
 
-  // 1. 4 处有机轮廓露珠镜滩（仅雨天渐显，晴朗天气 100% 隐藏，告别违和油光大水洼！）
+  // 1. 5 处有机轮廓露珠镜滩 + 毛细潮湿石边带（全量严贴主石径 y=0.0465 绝不跨台悬空；晴天 100% 隐藏 0 积水，雨天自然显现湿润边带与涟漪！）
   const puddleConfigs = [
-    { x: 2.85,  z: -0.65, rx: 1.32, rz: 0.68, y: 0.058, col: 0x99caf7, baseOp: 0.62, seed: 17 },
-    { x: -1.65, z: 1.15,  rx: 1.24, rz: 0.64, y: 0.048, col: 0x9ecdf8, baseOp: 0.64, seed: 31 },
-    { x: 6.35,  z: 0.95,  rx: 1.36, rz: 0.70, y: 0.048, col: 0xa2cef7, baseOp: 0.60, seed: 47 },
-    { x: -9.45, z: 0.45,  rx: 1.30, rz: 0.66, y: 0.048, col: 0xb0c6f4, baseOp: 0.58, seed: 61 },
+    { x: 3.35,  z: 0.35, rx: 1.24, rz: 0.62, y: 0.0465, col: 0x99caf7, baseOp: 0.64, seed: 17 },
+    { x: -1.35, z: 0.72, rx: 1.28, rz: 0.66, y: 0.0465, col: 0x9ecdf8, baseOp: 0.66, seed: 31 },
+    { x: 5.55,  z: 1.15, rx: 1.18, rz: 0.60, y: 0.0465, col: 0xa2cef7, baseOp: 0.62, seed: 47 },
+    { x: -5.25, z: 0.95, rx: 1.22, rz: 0.62, y: 0.0465, col: 0xa5cbf6, baseOp: 0.62, seed: 53 },
+    { x: -9.65, z: 0.45, rx: 1.28, rz: 0.64, y: 0.0465, col: 0xb0c6f4, baseOp: 0.60, seed: 61 },
   ];
+
+  const capillaryHaloTex = (() => {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const sz = 128;
+    const c = document.createElement('canvas');
+    c.width = sz; c.height = sz;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const cx = sz * 0.5;
+    const gr = g.createRadialGradient(cx, cx, sz * 0.14, cx, cx, cx);
+    gr.addColorStop(0.0, 'rgba(18, 30, 48, 0.78)');
+    gr.addColorStop(0.56, 'rgba(22, 36, 56, 0.48)');
+    gr.addColorStop(0.82, 'rgba(28, 44, 68, 0.16)');
+    gr.addColorStop(1.0, 'rgba(28, 44, 68, 0.0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, sz, sz);
+    const tex = new THREE.CanvasTexture(c);
+    if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tracker.tex(tex);
+  })();
+  const capillaryGeo = tracker.geo(new THREE.CircleGeometry(1.0, 32));
+  capillaryGeo.rotateX(-Math.PI * 0.5);
 
   for (let i = 0; i < puddleConfigs.length; i++) {
     const pc = puddleConfigs[i];
@@ -1746,12 +1793,32 @@ export function enhanceNear(THREE, ctx, built) {
       ripples: true,
       alwaysRipple: false,
       y: pc.y,
+      lampColor: 0xffc86e,
     });
     puddle.position.set(pc.x, 0, pc.z);
     puddle.visible = false;
     midGroup.add(puddle);
+
+    const capMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: capillaryHaloTex || null,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }));
+    const capRim = new THREE.Mesh(capillaryGeo, capMat);
+    capRim.position.set(pc.x, pc.y - 0.0022, pc.z);
+    capRim.scale.set(pc.rx * 1.38, 1.0, pc.rz * 1.38);
+    capRim.visible = false;
+    midGroup.add(capRim);
+
     puddleEntries.push({
       puddle,
+      capRim,
+      capMat,
       x: pc.x,
       z: pc.z,
       rx: pc.rx,
@@ -1858,36 +1925,33 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(0, 0.062, -4.2, 8.85, 8.85, 0.36, 'oval');
   // 月季圆顶凉亭双层石阶基座
   addShadow(8.6, 0.014, -4.4, 6.25, 6.25, 0.36, 'oval');
-  // 紫藤架四铁柱与旧痕刻石基座
-  [[-12.55, -5.55], [-9.05, -5.55], [-12.55, -3.25], [-9.05, -3.25]].forEach(([px, pz]) => {
-    addShadow(px, 0.014, pz, 0.78, 0.78, 0.32, 'oval');
+  // 紫藤架四铁柱与旧痕刻石基座（精确对齐 R9 坐标 x=-10.35, z=-6.05，彻底清除旧坐标孤立残影！）
+  [[-11.80, -7.13], [-8.90, -7.13], [-11.80, -4.97], [-8.90, -4.97]].forEach(([px, pz]) => {
+    addShadow(px, 0.014, pz, 0.74, 0.74, 0.34, 'oval');
   });
-  addShadow(-10.8, 0.016, -4.55, 1.74, 1.24, 0.38, 'oval');
-  // 2 张雪瓷欧式长椅（同步 garden.js 喷泉圆台外缘斜置坐标）
+  addShadow(-10.35, 0.016, -6.20, 1.66, 1.18, 0.38, 'oval');
+  // 2 张雪瓷欧式长椅外围柔和笔晕（与 garden.js 内置四足及椅底接地核心 AO 叠加无硬边）
   [
     { x: -4.98, z: -1.18, ry: -0.52 },
     { x: 4.98,  z: -1.18, ry: 0.52 },
   ].forEach((bc) => {
     const bsh = H.createContactShadowDecal(tracker, {
-      width: 2.46,
-      depth: 1.22,
-      opacity: 0.36,
-      y: 0.046,
+      width: 2.52,
+      depth: 1.28,
+      opacity: 0.24,
+      y: 0.0462,
       shape: 'oval',
       color: 0x243859,
     });
-    bsh.position.set(bc.x, 0.046, bc.z);
+    bsh.position.set(bc.x, 0.0462, bc.z);
     bsh.rotation.y = bc.ry;
     midGroup.add(bsh);
   });
-  // 5 盏主路铁艺路灯基座（同步 R7 P1-4 疏解后坐标与路缘/草地高度）
-  [[-16.2, 3.78], [-13.2, -2.92], [-8.35, 2.58], [14.6, 3.78], [18.4, -2.42]].forEach(([lx, lz]) => {
-    addShadow(lx, lz === 2.58 ? 0.046 : 0.016, lz, 1.32, 1.32, 0.36, 'oval');
+  // 5 盏主路铁艺路灯基座（同步 R9 坐标：(-11.2, 3.78) 替代旧 (-13.2,-2.92)，彻底零残影！）
+  [[-16.2, 3.78], [-11.2, 3.78], [-8.35, 2.58], [14.6, 3.78], [18.4, -2.42]].forEach(([lx, lz]) => {
+    addShadow(lx, lz === 2.58 ? 0.046 : 0.016, lz, 1.32, 1.32, 0.38, 'oval');
   });
-  // 2 盏欧式雪瓷雕花柱灯（同步 R7 P1-4 疏解后精简柱灯布局）
-  [[-12.6, -3.5], [11.4, -3.6]].forEach(([lx, lz]) => {
-    addShadow(lx, 0.016, lz, 1.22, 1.22, 0.36, 'oval');
-  });
+  // 4 盏欧式雪瓷庭院石灯双层接地 AO 已由 garden.js 内置精确锚定，此处零重复叠影
   // 左下半月雪瓷白石台面基缘柔影（R8 P0-2：同步后移收敛后的 frontBellBed r=1.56）
   addShadow(-3.65, 0.012, 4.08, 3.45, 1.65, 0.28, 'oval');
   // 6 座建筑门廊台阶与柱脚
@@ -1943,9 +2007,13 @@ export function enhanceNear(THREE, ctx, built) {
     const lightning = safeEnv.lightningFlash || 0;
     const safeDt = Math.min(Math.max(dt || 0, 0), 0.1);
 
-    // 1. 前景挂灯暖光随昼夜柔和呼吸（白天保持温润暖黄，不炸白）
+    // 1. 前景挂灯暖光与体积光晕随昼夜柔和呼吸（白天保持温润暖黄，不炸白）
     sconceGlowMat.emissiveIntensity = 0.42 + dusk * 0.58 + night * 0.96 + lightning * 0.50
       + Math.sin(elapsed * 2.4) * 0.06;
+    const scHaloOp = Math.min(0.46, (0.14 + dusk * 0.16 + night * 0.24) * (0.94 + 0.06 * Math.sin(elapsed * 3.8)));
+    for (let i = 0; i < sconceHaloMats.length; i++) {
+      sconceHaloMats[i].opacity = scHaloOp;
+    }
 
     // 2. 前景体积化霜梅探枝与立体灌木微风轻拂
     const boughAmp = 0.011 + wind * 0.022;
@@ -1967,8 +2035,8 @@ export function enhanceNear(THREE, ctx, built) {
       ba.banner.sway(elapsed + ba.phase, bannerStrength);
     }
 
-    // 4. 4 处露珠镜滩：晴天完全隐藏，仅雨天显现并联动主角踏水微涟漪
-    const isRainy = rain > 0.04;
+    // 4. 5 处有机露珠镜滩 + 毛细潮湿石边带：晴天 100% 隐藏 0 积水，雨天自然显现湿润边带与涟漪
+    const isRainy = rain > 0.03;
     const px = typeof safeEnv.playerX === 'number' ? safeEnv.playerX : null;
     const pz = typeof safeEnv.playerZ === 'number' ? safeEnv.playerZ : null;
     const playerMoved = isRainy && px !== null && pz !== null && prevPlayerX !== null
@@ -1979,11 +2047,15 @@ export function enhanceNear(THREE, ctx, built) {
     for (let i = 0; i < puddleEntries.length; i++) {
       const pe = puddleEntries[i];
       pe.puddle.visible = isRainy;
+      if (pe.capRim) pe.capRim.visible = isRainy;
       if (!isRainy) continue;
       pe.puddle.update(elapsed, safeEnv);
+      const rainFade = Math.min(1.0, (rain - 0.03) / 0.30);
       if (pe.puddle.material) {
-        const rainFade = Math.min(1.0, (rain - 0.04) / 0.32);
-        pe.puddle.material.opacity = Math.min(0.84, pe.baseOp * rainFade * (0.75 + rain * 0.35));
+        pe.puddle.material.opacity = Math.min(0.86, pe.baseOp * rainFade * (0.76 + rain * 0.36));
+      }
+      if (pe.capMat) {
+        pe.capMat.opacity = Math.min(0.42, 0.24 * rainFade * (0.82 + rain * 0.28));
       }
       if (playerMoved && (elapsed - pe.lastStepRipple) > 0.42) {
         const lx = px - pe.x;
@@ -2017,6 +2089,7 @@ export function enhanceNear(THREE, ctx, built) {
     puddleEntries.length = 0;
     dustAnimators.length = 0;
     gothicArchAnimators.length = 0;
+    sconceHaloMats.length = 0;
     if (group.parent) {
       group.parent.remove(group);
     }

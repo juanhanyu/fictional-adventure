@@ -1,7 +1,7 @@
 /**
  * js/world3d/layers/flowerhouse/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 北极铃兰温室花坊（flowerhouse）— R1 / R7 远景精修层
+ * 阿斯拉 · 北极铃兰温室花坊（flowerhouse）— R1 / R7 远景精修层
  *
  * 契约：
  * - 严禁 import 语句；仅导出 export function enhanceFar(THREE, ctx, built)

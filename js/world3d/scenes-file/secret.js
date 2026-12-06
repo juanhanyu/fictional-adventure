@@ -1209,23 +1209,24 @@ function createDampFlagstonePbrTextures(THREE, tracker, { seed = 9719 } = {}) {
         b = lerp(b, 58 + grain * 14, creviceMoss * 0.65);
       }
 
-      // 3) 高对比度微潮粗糙度贴图（砖缝深哑光 0.93–0.98；干石与蚀坑 0.72–0.85；微潮磨润石面 0.48–0.64）
+      // 3) 哑光颗粒凿石粗糙度贴图（严格锁定石面 0.68–0.88 零塑料反光，砖缝深哑光 0.92–0.98、暗河微潮区仍保持哑光石质感）
       const centerWear = smoothstep(groutUvHalf + 0.004, groutUvHalf + 0.028, edgeDist) * blkWear[bid];
       let stoneRough =
-        0.79 -
-        centerWear * 0.11 -
-        dampField * 0.19 +
-        (1.0 - sMacro) * 0.07 +
-        (grain - 0.5) * 0.11 +
-        (fine - 0.5) * 0.05 +
-        pitDepth * 0.20 +
-        darkFleck * 0.08 -
-        micaSpark * 0.08 +
-        (1.0 - creviceAO) * 0.14;
-      stoneRough = Math.max(0.47, Math.min(0.88, stoneRough));
-      const groutRough = Math.max(0.93, Math.min(0.98, 0.955 + (speck - 0.5) * 0.036 + (1.0 - grain) * 0.02));
+        0.805 -
+        centerWear * 0.055 -
+        dampField * 0.065 +
+        (1.0 - sMacro) * 0.065 +
+        (grain - 0.5) * 0.105 +
+        (fine - 0.5) * 0.060 +
+        (speck - 0.5) * 0.042 +
+        pitDepth * 0.14 +
+        darkFleck * 0.06 -
+        micaSpark * 0.04 +
+        (1.0 - creviceAO) * 0.095;
+      stoneRough = Math.max(0.68, Math.min(0.88, stoneRough));
+      const groutRough = Math.max(0.92, Math.min(0.98, 0.955 + (speck - 0.5) * 0.036 + (1.0 - grain) * 0.02));
       let finalRough = lerp(groutRough, stoneRough, stoneMask);
-      finalRough = lerp(finalRough, 0.96, creviceMoss * 0.85);
+      finalRough = lerp(finalRough, 0.95, creviceMoss * 0.85);
       const rb = (clamp01(finalRough) * 255 + 0.5) | 0;
 
       const p = (rowBase + x) << 2;
@@ -1909,7 +1910,8 @@ function buildScene(THREE, ctx) {
       emissive: new THREE.Color(0x091527),
       emissiveIntensity: 0.12,
       roughness,
-      metalness: 0.05,
+      metalness: 0.02,
+      envMapIntensity: 0.44,
     }));
     if (wetTag && typeof H.applyWetShoreShader === 'function') {
       H.applyWetShoreShader(mat, { ...wetShoreBase, cacheTag: wetTag });
@@ -1940,15 +1942,15 @@ function buildScene(THREE, ctx) {
   const woodChestMap = cloneTexRepeat(darkWoodSrc.map, 1.5, 1.2);
   const woodNorm = cloneTexRepeat(walnutPbr?.normalMap, 1.5, 1.2);
 
-  // 秘道潮湿青石板地面：roughnessMap 直驱真实粗糙度层次（砖缝 0.93–0.98 深哑光，微潮石心 0.48–0.64 掠射微光，干石 0.72–0.85），零塑料噪点
+  // 秘道凿石青石板地面：roughnessMap 直驱哑光颗粒石面粗糙度分层（石面 0.68–0.88、深陷砖缝 0.92–0.98），彻底零塑料反光
   const floorMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: dampFlagstoneBase.map ? 0xc8daf0 : 0x3b4e6b,
     map: floorWalkMap,
     ...(floorWalkNorm ? { normalMap: floorWalkNorm, normalScale: new THREE.Vector2(1.05, 1.05) } : {}),
     ...(floorWalkRough ? { roughnessMap: floorWalkRough } : {}),
-    roughness: floorWalkRough ? 1.0 : 0.78,
-    metalness: 0.05,
-    envMapIntensity: 0.70,
+    roughness: floorWalkRough ? 1.0 : 0.80,
+    metalness: 0.02,
+    envMapIntensity: 0.42,
   }));
   const rockWallMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x7e92ad,
@@ -2004,8 +2006,9 @@ function buildScene(THREE, ctx) {
     ...(archStoneNorm ? { normalMap: archStoneNorm, normalScale: new THREE.Vector2(0.48, 0.48) } : {}),
     emissive: new THREE.Color(0x0c192e),
     emissiveIntensity: 0.12,
-    roughness: 0.82,
-    metalness: 0.06,
+    roughness: 0.84,
+    metalness: 0.02,
+    envMapIntensity: 0.44,
   }));
   // 近水线暗青灰粗面哥特石材（高对比度错缝大条石 + Sobel 法线 + 物理水线潮湿暗带）
   const wetQuayStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -3125,7 +3128,7 @@ function buildScene(THREE, ctx) {
       return;
     }
     if (idx === 0) {
-      // 桥面潮湿暗青灰凿石板（与秘道步道统一三通道 PBR：深砖缝哑光 + 石心微潮磨润层次）
+      // 桥面哑光颗粒暗青灰凿石板（与秘道步道统一三通道 PBR：石面 0.68–0.88 + 深砖缝 0.92–0.98，零塑料反光）
       ch.material.color.setHex(bridgeDeckMap ? 0xc4d6ec : 0x6c7f99);
       if (bridgeDeckMap) ch.material.map = bridgeDeckMap;
       if (bridgeDeckNorm) {
@@ -3143,8 +3146,8 @@ function buildScene(THREE, ctx) {
         ch.material.roughnessMap = null;
         ch.material.roughness = 0.82;
       }
-      ch.material.metalness = 0.05;
-      ch.material.envMapIntensity = 0.68;
+      ch.material.metalness = 0.02;
+      ch.material.envMapIntensity = 0.42;
     } else if (idx === 1) {
       // 桥腹与侧壁高细节暗青灰哥特石砌
       ch.material.color.setHex(0x7c90ab);

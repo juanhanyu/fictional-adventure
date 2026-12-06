@@ -95,8 +95,8 @@ export function enhanceNear(THREE, ctx, built) {
       sm.bumpScale = 0.022;
     }
     sm.roughnessMap = rMap || null;
-    sm.roughness = isMarble ? 0.72 : 0.80;
-    sm.metalness = 0.03;
+    sm.roughness = isMarble ? 0.42 : 0.72;
+    sm.metalness = isMarble ? 0.04 : 0.03;
     sm.needsUpdate = true;
     return arch;
   }
@@ -174,49 +174,49 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 共享 PBR 哑光暖石（roughness 0.76–0.82 + 柔和 vertexColors AO）与古董拉丝锻金材质库
+  // 共享 PBR 哑光颗粒石材（roughness 0.68–0.78 + 柔和 vertexColors AO）、哑缎大理石（0.38–0.44）与古董拉丝锻金材质库
   // =========================================================================
   const mats = {
     carvedStoneRelief: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xecf2fa,
       ...makeStoneSurface('plaster', 1, 1, 0.48, 0.020),
-      roughness: 0.78,
+      roughness: 0.72,
       metalness: 0.03,
       vertexColors: true,
     })),
     carvedStoneTrim: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xe2eaf6,
       ...makeStoneSurface('plaster', 1, 1, 0.48, 0.020),
-      roughness: 0.76,
+      roughness: 0.68,
       metalness: 0.03,
       vertexColors: true,
     })),
     carvedStoneGroove: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xd8e3f2,
       ...makeStoneSurface('plaster', 1, 1, 0.48, 0.020),
-      roughness: 0.82,
+      roughness: 0.78,
       metalness: 0.03,
       vertexColors: true,
     })),
     carvedStoneFrieze: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xe5edf8,
       ...makeStoneSurface('plaster', 14, 1, 0.46, 0.020),
-      roughness: 0.80,
+      roughness: 0.74,
       metalness: 0.03,
       vertexColors: true,
     })),
     marbleRelief: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xf1f6fd,
       ...makeStoneSurface('marble', 1, 1, 0.46, 0.018),
-      roughness: 0.32,
-      metalness: 0.06,
+      roughness: 0.38,
+      metalness: 0.04,
       vertexColors: true,
     })),
     marblePlinth: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xdde7f5,
       ...makeStoneSurface('marble', 1, 1, 0.48, 0.020),
-      roughness: 0.38,
-      metalness: 0.06,
+      roughness: 0.44,
+      metalness: 0.04,
       vertexColors: true,
     })),
     gildedBrass: tracker.mat(new THREE.MeshStandardMaterial({
@@ -1092,10 +1092,10 @@ export function enhanceNear(THREE, ctx, built) {
   // 4b. 中央花园大拱门科林斯双石柱、雕槽冰霜百合花钵（精确同步 ux=±2.35, z=0.75 -> 世界 x=-0.95/+3.75, z=-2.57）与石门阶定向接触阴影
   addContactShadow(-0.16, -3.08, 1.12, 1.12, 0.28, { shape: 'oval', y: 0.010, renderOrder: 3 });
   addContactShadow(2.96, -3.08, 1.12, 1.12, 0.28, { shape: 'oval', y: 0.010, renderOrder: 3 });
-  addContactShadow(-0.95, -2.50, 0.96, 1.02, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
-  addContactShadow(-0.95, -2.57, 0.72, 0.72, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
-  addContactShadow(3.75, -2.50, 0.96, 1.02, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
-  addContactShadow(3.75, -2.57, 0.72, 0.72, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
+  addContactShadow(-0.95, -2.50, 1.00, 1.06, 0.26, { shape: 'oval', y: 0.009, renderOrder: 3 });
+  addContactShadow(-0.95, -2.57, 0.70, 0.70, 0.42, { shape: 'rect', y: 0.012, renderOrder: 4, maxOpacity: 0.44 });
+  addContactShadow(3.75, -2.50, 1.00, 1.06, 0.26, { shape: 'oval', y: 0.009, renderOrder: 3 });
+  addContactShadow(3.75, -2.57, 0.70, 0.70, 0.42, { shape: 'rect', y: 0.012, renderOrder: 4, maxOpacity: 0.44 });
   addContactShadow(1.4, -2.88, 3.96, 1.04, 0.22, { shape: 'rect', y: 0.008, renderOrder: 2 });
 
   // 4c. 4 尊雕塑骑士底座双层柔和定向 Contact AO 阴影（与 hallway.js 精确同步：西前景骑士 (-5.20,2.24)，东翼 heroKnight (8.05,-2.15)！）
@@ -1110,9 +1110,12 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(kn.x, kn.z, 1.00, 1.00, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
   });
 
-  // 4d. 5 张巴洛克雕花肖像玄关桌、5 尊圣火盆、2 张路易十五长凳与 3 处机关立柱柔和定向接地阴影
+  // 4d. 5 张巴洛克雕花肖像玄关桌（含每张桌 4 只路易十六铜包脚精准贴地 Contact AO）、5 尊圣火盆、2 张路易十五长凳与 3 处机关立柱柔和定向接地阴影
   [-21.4, -11.1, -6.1, 8.9, 13.7].forEach((tx) => {
-    addContactShadow(tx, -2.84, 1.56, 0.84, 0.24, { shape: 'oval', y: 0.010, renderOrder: 3 });
+    addContactShadow(tx, -2.84, 1.60, 0.88, 0.28, { shape: 'oval', y: 0.010, renderOrder: 3 });
+    [[-0.50, -0.165], [0.50, -0.165], [-0.50, 0.165], [0.50, 0.165]].forEach(([lx, lz]) => {
+      addContactShadow(tx + lx, -2.88 + lz, 0.24, 0.24, 0.40, { shape: 'oval', y: 0.012, renderOrder: 4, maxOpacity: 0.42 });
+    });
   });
 
   [

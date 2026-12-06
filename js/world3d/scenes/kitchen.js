@@ -340,22 +340,20 @@ export function buildScene(THREE, ctx) {
         const g = lerp(mg, sg, tileMask);
         const b = lerp(mb, sb, tileMask);
 
-        // 3) 高对比度真实物理粗糙度贴图（砖缝 0.93–0.98 深哑光，砖面 0.56–0.84 磨润+微坑起伏）
+        // 3) 高对比度真实厨房石板粗糙度贴图（石板面 0.62–0.78 温润磨石零塑料反光，微坑/嵌缝 0.76–0.86，砖缝砂浆 0.92–0.98 深哑光）
         const centerWear = smoothstep(0.05, 0.26, edgeDist) * tileWear[tid];
-        const baseRough = useApricotColor ? 0.74 : 0.67;
-        let tileRough =
+        const baseRough = useApricotColor ? 0.735 : 0.685;
+        let stoneBody =
           baseRough -
-          centerWear * 0.11 +
-          (1.0 - mNoise) * 0.08 +
-          (dNoise - 0.5) * 0.11 +
-          (fNoise - 0.5) * 0.06 +
-          pitDepth * 0.18 +
-          darkFleck * 0.08 -
-          quartzSpark * 0.07 +
-          (1.0 - creviceAO) * 0.13 +
-          cabGroove * 0.18;
-        tileRough = Math.max(0.55, Math.min(0.86, tileRough));
-        const groutRough = Math.max(0.93, Math.min(0.98, 0.955 + (speck - 0.5) * 0.036 + (1.0 - dNoise) * 0.02));
+          centerWear * 0.055 +
+          (1.0 - mNoise) * 0.048 +
+          (dNoise - 0.5) * 0.068 +
+          (fNoise - 0.5) * 0.042 +
+          darkFleck * 0.045 -
+          quartzSpark * 0.035;
+        stoneBody = Math.max(0.62, Math.min(0.78, stoneBody));
+        const tileRough = Math.min(0.86, stoneBody + pitDepth * 0.11 + (1.0 - creviceAO) * 0.09 + cabGroove * 0.13);
+        const groutRough = Math.max(0.92, Math.min(0.98, 0.955 + (speck - 0.5) * 0.036 + (1.0 - dNoise) * 0.02));
         const finalRough = lerp(groutRough, tileRough, tileMask);
         const rb = (clamp01(finalRough) * 255 + 0.5) | 0;
 
@@ -1386,9 +1384,9 @@ export function buildScene(THREE, ctx) {
     ...(floorMap ? { map: floorMap } : { color: 0xe6dac7 }),
     ...(floorNormalMap ? { normalMap: floorNormalMap, normalScale: new THREE.Vector2(0.88, 0.88) } : {}),
     ...(floorRoughMap ? { roughnessMap: floorRoughMap } : {}),
-    roughness: floorRoughMap ? 1.0 : 0.78,
-    metalness: 0.03,
-    envMapIntensity: 0.58,
+    roughness: floorRoughMap ? 1.0 : 0.74,
+    metalness: 0.015,
+    envMapIntensity: 0.28,
   }));
   const floorMesh = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(36, 18)), floorMat);
   floorMesh.rotation.x = -Math.PI * 0.5;
@@ -1780,16 +1778,20 @@ export function buildScene(THREE, ctx) {
       wg.add(herbPot);
     });
 
-    // 克制柔和的体积丁达尔斜射光束
+    // 克制柔和的体积丁达尔斜射光束（柔边低条纹，绝无生硬光柱边界）
     const shaft = H.createVolumetricShaft(tracker, {
       topR: 1.05,
       botR: 2.45,
       height: 11.0,
       color: 0xf4e8ce,
-      opacity: 0.11,
+      opacity: 0.085,
+      readabilityBoost: 0.66,
+      streakIntensity: 0.54,
     });
     shaft.mesh.position.set(Math.sin(shaftZRot) * 2.2, -3.1, 4.1);
     shaft.mesh.rotation.set(0.58, 0, shaftZRot);
+    shaft.mesh.userData = shaft.mesh.userData || {};
+    shaft.mesh.userData.isVolumetricShaft = true;
     wg.add(shaft.mesh);
 
     root.add(wg);
@@ -5413,7 +5415,7 @@ export function buildScene(THREE, ctx) {
           triggerAtmospherePulse({ color: 0xffa94d, intensity: 6.5, x: -4.5, y: 2.2, z: -2.0 });
           const lines = [
             '「咔哒——」铸铁炉门豁然洞开，炙热炉火映亮烤盘！三盅琥珀镜面焦糖布丁滑出炉膛，浓郁的焦糖奶香瞬间席卷了整间厨房！',
-            '金黄脆壳在暖光下泛着诱人微光，希尔维亚悄悄咽了口唾沫：「就趁热试一口温度……这也是为了确保妹妹们的下午茶万无一失嘛。」',
+            '金黄脆壳在暖光下泛着诱人微光，希尔维亚悄悄咽了口唾沫：「就趁热试一口温度……这也是为了确保姐妹们的下午茶万无一失嘛。」',
             '又一炉完美火候的焦糖布丁出炉！甜暖的焦糖香气如金色丝带般盘旋升空，连冷冽的晨风都被烘得软绵绵的。',
           ];
           notify(lines[(ovenBakeCount - 1) % lines.length], 4600);
@@ -5504,7 +5506,7 @@ export function buildScene(THREE, ctx) {
         triggerAtmospherePulse({ color: 0xfde047, intensity: 4.2, x: 1.4, y: 1.6, z: -2.4 });
         if (pieBitten) {
           const lines = [
-            '趁厨娘玛莎去酒窖取黄油的空档，希尔维亚飞快用银叉挖走一小角热乎乎的苹果派！冰糖脆皮咔嚓作响，酸甜果肉暖到心坎里。',
+            '趁厨娘去酒窖取黄油的空档，希尔维亚飞快用银叉挖走一小角热乎乎的苹果派！冰糖脆皮咔嚓作响，酸甜果肉暖到心坎里。',
             '「唔——肉桂与苹果的焦香太犯规了！」希尔维亚满足地眯起冰蓝色眼睛，顺手把银叉擦得亮晶晶销毁证据。',
           ];
           notify(lines[pieTasteCount % lines.length], 4400);

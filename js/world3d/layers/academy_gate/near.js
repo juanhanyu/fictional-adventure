@@ -1,7 +1,7 @@
 /**
  * layers/academy_gate/near.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 学院正门雪庭广场 — 近景框景与中景建筑精修插件层（Step B）
+ * 阿斯拉 · 学院正门雪庭广场 — 近景框景与中景建筑精修插件层（Step B）
  *
  * 设计铁律：
  *   1. 严禁任何 import 语句，全部能力由 (THREE, ctx, built) 注入
@@ -47,15 +47,17 @@ export function enhanceNear(THREE, ctx, built) {
     })),
     porcelain: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xd4e1f0,
-      roughness: 0.56,
-      metalness: 0.03,
+      roughness: 0.64,
+      metalness: 0.01,
+      envMapIntensity: 0.32,
       emissive: new THREE.Color(0x93c5fd),
       emissiveIntensity: 0.0,
     })),
     stoneShadow: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x7b93b5,
-      roughness: 0.78,
-      metalness: 0.04,
+      roughness: 0.86,
+      metalness: 0.0,
+      envMapIntensity: 0.22,
     })),
     royalBlue: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x1652d6,
@@ -439,7 +441,7 @@ export function enhanceNear(THREE, ctx, built) {
       seed: ps.seed,
       ripples: true,
       alwaysRipple: false,
-      y: 0.017,
+      y: 0.016,
     });
     puddle.position.set(ps.x, 0, ps.z);
     puddle.rotation.y = ps.ry;
@@ -570,8 +572,9 @@ export function enhanceNear(THREE, ctx, built) {
       gothicArches[i].update(elapsed, env);
     }
 
-    // 4. 仅在雨天显现融雪镜滩（晴天 100% 隐藏杜绝肥皂水斑块！）
-    const showPuddles = rain >= 0.08;
+    // 4. 雨天或手动积水预览时显现局域踩水涟漪镜滩，与引擎 y=0.012 全局有机水洼无缝兼容（晴天 100% 隐藏杜绝肥皂水斑块！）
+    const puddleLvl = typeof env.puddleLevel === 'number' ? env.puddleLevel : 0;
+    const showPuddles = rain >= 0.08 || puddleLvl >= 0.14;
     const hasPlayer = typeof env.playerX === 'number' && typeof env.playerZ === 'number';
     const playerMoved =
       hasPlayer &&

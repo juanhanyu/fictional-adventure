@@ -82,11 +82,11 @@ export function enhanceNear(THREE, ctx, built) {
   const mossStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x6f7f94,
     bumpMap: bumpAshlar,
-    bumpScale: 0.028,
+    bumpScale: 0.036,
     roughnessMap: roughAshlar,
-    roughness: 0.80,
-    metalness: 0.04,
-    envMapIntensity: 0.36,
+    roughness: roughAshlar ? 0.96 : 0.86,
+    metalness: 0.02,
+    envMapIntensity: 0.24,
   }));
 
   const paleTombStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -799,9 +799,11 @@ export function enhanceNear(THREE, ctx, built) {
       puddle.material.clearcoatRoughness = 0.48;
       puddle.material.reflectivity = 0.22;
       puddle.material.envMapIntensity = 0.24;
+      puddle.material.opacity = 0;
       puddle.material.needsUpdate = true;
     }
     puddle.position.set(pc.x, 0, pc.z);
+    puddle.visible = false;
     group.add(puddle);
     puddleEntries.push({
       puddle,
@@ -848,11 +850,37 @@ export function enhanceNear(THREE, ctx, built) {
   // 南缘条石：严格绕开西门南柱 [0.95,2.25] 与桥东柱 [-4.95,-3.85]
   addCurbRun(-3.85, 18.6, 2.58, [[0.95, 2.25]]);
 
-  buildInstanced(new THREE.BoxGeometry(1, 1, 1), mossStoneMat, curbBlocks, (o, it) => {
+  const curbStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x8091a8,
+    bumpMap: bumpAshlar,
+    bumpScale: 0.038,
+    roughnessMap: roughAshlar,
+    roughness: roughAshlar ? 0.96 : 0.86,
+    metalness: 0.02,
+    envMapIntensity: 0.22,
+  }));
+  const curbInst = buildInstanced(new THREE.BoxGeometry(1, 1, 1), curbStoneMat, curbBlocks, (o, it) => {
     o.position.set(it.x, it.sy * 0.5, it.z);
     o.rotation.y = it.ry;
     o.scale.set(it.sx, it.sy, it.sz);
   });
+  if (curbInst) {
+    const curbCol = new THREE.Color();
+    for (let i = 0; i < curbBlocks.length; i++) {
+      const h1 = Math.abs(Math.sin(i * 12.9898 + 4.1414) * 43758.5453) % 1;
+      const h2 = Math.abs(Math.sin(i * 78.233 + 1.618) * 19341.271) % 1;
+      // 单块路缘条石 ±10% 确定性明暗微差 + 微妙冷青/风化灰暖温抖动
+      const shade = 0.87 * (0.90 + h1 * 0.20);
+      const temp = (h2 - 0.5) * 0.055;
+      curbCol.setRGB(
+        Math.min(1.0, shade * (0.96 + temp)),
+        Math.min(1.0, shade * 0.98),
+        Math.min(1.0, shade * (1.02 - temp))
+      );
+      curbInst.setColorAt(i, curbCol);
+    }
+    if (curbInst.instanceColor) curbInst.instanceColor.needsUpdate = true;
+  }
 
   // 3. 全场关键石柱/墓碑/石灯/门墩/枯柳/苔石接触阴影贴花（彻底去悬浮）
   function addShadow(x, z, w, d, opacity = 0.44, shape = 'oval', y = 0.011) {
@@ -887,6 +915,11 @@ export function enhanceNear(THREE, ctx, built) {
   [[-16.2, 4.38], [-12.1, 4.48], [-3.8, 4.42], [0.8, 4.42], [8.8, 4.38], [16.6, 4.25]].forEach(([rx, rz]) => {
     addShadow(rx, rz, 1.35, 1.05, 0.36, 'oval');
   });
+  // 西岸旧矮石墙与东侧锻铁石基围栏条状接地 AO
+  addShadow(-17.1, -6.5, 3.3, 0.92, 0.42, 'rect');
+  addShadow(-13.15, -6.5, 2.6, 0.90, 0.40, 'rect');
+  addShadow(3.9, -3.35, 4.4, 0.84, 0.38, 'rect');
+  addShadow(16.0, -3.35, 5.2, 0.84, 0.38, 'rect');
 
   /* ==========================================================================
    * 【四】R7 苍蓝幽雾微尘、银月光斑与低空缓行墓园地面幽雾带
@@ -995,16 +1028,25 @@ export function enhanceNear(THREE, ctx, built) {
     prevPlayerX = px;
     prevPlayerZ = pz;
 
+    const weatherStr = String(safeEnv.weather || '').toLowerCase();
+    const isWet = weatherStr !== 'clear' && rain >= 0.05;
+    const wetBlend = isWet ? Math.min(1, (rain - 0.04) / 0.42) : 0;
+
     puddleEnvScratch.nightFactor = night * 0.10;
     puddleEnvScratch.duskFactor = dusk * 0.12;
     puddleEnvScratch.sunFactor = safeEnv.sunFactor || 0;
-    puddleEnvScratch.rainIntensity = rain;
+    puddleEnvScratch.rainIntensity = isWet ? rain : 0;
 
     for (let i = 0; i < puddleEntries.length; i++) {
       const pe = puddleEntries[i];
+      pe.puddle.visible = isWet;
+      if (!isWet) {
+        if (pe.puddle.material) pe.puddle.material.opacity = 0;
+        continue;
+      }
       pe.puddle.update(elapsed, puddleEnvScratch);
       if (pe.puddle.material) {
-        pe.puddle.material.opacity = Math.min(0.36, pe.baseOp * (0.76 + rain * 0.32 + night * 0.06));
+        pe.puddle.material.opacity = Math.min(0.36, pe.baseOp * (0.76 + rain * 0.32 + night * 0.06) * wetBlend);
       }
       if (playerMoved && (elapsed - pe.lastStepRipple) > 0.42) {
         const lx = px - pe.x;

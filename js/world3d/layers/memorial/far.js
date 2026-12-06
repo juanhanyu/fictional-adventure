@@ -1,13 +1,13 @@
 /**
  * js/world3d/layers/memorial/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 毕业生纪念林（memorial）— 远景精修层（Far Layer）
+ * 阿斯拉 · 毕业生纪念林（memorial）— 远景精修层（Far Layer）
  *
  * 视觉构成（严格零 import，纯 LF，全量 tracker 释放，零新增 PointLight）：
  *   1. 可逆隐藏基底遗留的远景纯平剪影挡板（farForest1 / farForest2 等），
  *      绝不触碰 C 位三姐妹并肩之树、中景白桦/红枫、木桥、萤火池或任何出口与交互；
  *      dispose() 时 100% 还原原 visible 状态。
- *   2. 挂载圣阿斯拉毕业生纪念林全景弧幕（H.createPaintedBackdropPlane，
+ *   2. 挂载阿斯拉毕业生纪念林全景弧幕（H.createPaintedBackdropPlane，
  *      url: 'assets/world3d/backdrops/memorial_far.webp', fallbackType: 'forest'），
  *      以 112×34、曲率半径 72 精准贴合地平线（y = 7.8, z = -46，fog: false）：
  *      粉林雪谷透林而出，暮光雪山群峰在树冠上方璀璨完整展开，彻底告别折纸山与直尺截断。

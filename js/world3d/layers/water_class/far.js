@@ -1,6 +1,6 @@
 /**
  * js/world3d/layers/water_class/far.js
- * Squad S6 远景层精修 — 圣阿斯拉 · 水系魔导教室（water_class）
+ * Squad S6 远景层精修 — 阿斯拉 · 水系魔导教室（water_class）
  *
  * 严格零 import 约束：完全通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次（R1 + R7）：
@@ -353,11 +353,11 @@ export function enhanceFar(THREE, ctx, built) {
     mat.transparent = true;
     mat.opacity = 0.80;
     mat.depthWrite = false;
-    if (mat.color) mat.color.setHex(0xb8d0ff);
-    if (mat.emissive) mat.emissive.setHex(0x4b82f6);
-    mat.emissiveIntensity = Math.min(0.62, prev.emissiveIntensity || 0.56);
+    if (mat.color) mat.color.setHex(0xc0d6ff);
+    if (mat.emissive) mat.emissive.setHex(0x6f98ff);
+    mat.emissiveIntensity = Math.min(0.92, Math.max(0.72, prev.emissiveIntensity || 0.82));
     mat.needsUpdate = true;
-    translucentGlassMats.push({ mat, baseOp: 0.80, maxEmissive: 0.64 });
+    translucentGlassMats.push({ mat, baseOp: 0.80, minEmissive: 0.72, maxEmissive: 0.92 });
     restorers.push(() => {
       mat.transparent = prev.transparent;
       mat.opacity = prev.opacity;
@@ -381,11 +381,11 @@ export function enhanceFar(THREE, ctx, built) {
     rMat.transparent = true;
     rMat.opacity = 0.84;
     rMat.depthWrite = false;
-    if (rMat.color) rMat.color.setHex(0xc0d2ff);
-    if (rMat.emissive) rMat.emissive.setHex(0x6280ff);
-    rMat.emissiveIntensity = Math.min(0.60, prev.emissiveIntensity || 0.54);
+    if (rMat.color) rMat.color.setHex(0xc2d4ff);
+    if (rMat.emissive) rMat.emissive.setHex(0x7694ff);
+    rMat.emissiveIntensity = Math.min(0.90, Math.max(0.72, prev.emissiveIntensity || 0.80));
     rMat.needsUpdate = true;
-    translucentGlassMats.push({ mat: rMat, baseOp: 0.84, maxEmissive: 0.62 });
+    translucentGlassMats.push({ mat: rMat, baseOp: 0.84, minEmissive: 0.72, maxEmissive: 0.90 });
     restorers.push(() => {
       rMat.transparent = prev.transparent;
       rMat.opacity = prev.opacity;
@@ -897,12 +897,12 @@ export function enhanceFar(THREE, ctx, built) {
     if (night > 0.01) tmpCol.lerp(colZenithNight, night * 0.88);
     skyZenithMat.color.copy(tmpCol);
 
-    // 6c. 保持高窗与玫瑰窗高饱和大教堂深铅条质感，严控自发光上限 <= 0.64 杜绝白爆
+    // 6c. 保持高窗与玫瑰窗高饱和大教堂宝石质感与深铅条对比，锁定自发光区间 0.72–0.92 杜绝白爆
     for (let i = 0; i < translucentGlassMats.length; i++) {
       const gm = translucentGlassMats[i];
       gm.mat.opacity = Math.min(0.90, gm.baseOp + night * 0.05 + dusk * 0.03);
-      if (typeof gm.mat.emissiveIntensity === 'number' && gm.mat.emissiveIntensity > gm.maxEmissive) {
-        gm.mat.emissiveIntensity = gm.maxEmissive;
+      if (typeof gm.mat.emissiveIntensity === 'number') {
+        gm.mat.emissiveIntensity = Math.min(gm.maxEmissive, Math.max(gm.minEmissive, gm.mat.emissiveIntensity));
       }
     }
     lunetteGlassMat.emissiveIntensity = Math.min(

@@ -1,12 +1,12 @@
 /**
  * js/world3d/layers/cafeteria/near.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 学院长厅食堂（cafeteria）— 前景电影框景、中景橡木梁柱解积木化与地坪阴影层（Near Layer）
+ * 阿斯拉 · 学院长厅食堂（cafeteria）— 前景电影框景、中景橡木梁柱解积木化与地坪阴影层（Near Layer）
  *
  * 设计契约（严格零 import，纯 LF，只增不减，全资源 tracker 托管）：
  *   1. R2 前景电影级框景（z = 5.95 > walkBounds.maxZ = 2.8，避让 z<=5.37 前景长凳，严守中央通道 100% 通透）：
  *      - 三跨温暖雕花橡木哥特拱架（H.createExtrudedGothicArch 暖橡木 + 香槟金饰线）与上沿连贯橡木檐梁；
- *      - 对称悬挂圣阿斯拉 GPT 纹章分支院旗（H.createHeraldicBannerMesh），零复制粘贴，仅勾勒画面左右上缘。
+ *      - 对称悬挂阿斯拉 GPT 纹章分支院旗（H.createHeraldicBannerMesh），零复制粘贴，仅勾勒画面左右上缘。
  *   2. R3 中景橡木梁柱与高窗解积木化：
  *      - 后壁 6 根雪瓷簇柱挂载不重样 GPT 纹章挂旗（banner_asra_grand / banner_asra_water / banner_asra_ice 等）并可逆隐藏旧版 Canvas2D 蓝旗；
  *      - 三盏主吊灯顶部增设雕花黄铜天棚锚饰花盘与吊链套环，彻底消除大平面墙/方柱积木感。
@@ -295,7 +295,7 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 一、R2 前景电影级框景（z = 5.95，温暖雕花橡木哥特拱架 + 圣阿斯拉皇家蓝金院旗）
+  // 一、R2 前景电影级框景（z = 5.95，温暖雕花橡木哥特拱架 + 阿斯拉皇家蓝金院旗）
   //     中央拱跨净宽扩至 13.00m（内缘 ±6.50m >> 5.98m），彻底保证 1080p 左右边缘零切边黑柱！
   // =========================================================================
   const fgGroup = new THREE.Group();
@@ -346,7 +346,7 @@ export function enhanceNear(THREE, ctx, built) {
   fgCornice.position.set(0, 9.56, frontArchZ);
   fgGroup.add(fgBeam, fgGoldLine, fgCornice);
 
-  // 前景实心拱柱正面圣阿斯拉 GPT 纹章分支院旗（精准居中挂载于 4 根实心拱柱直柱段正面 x=±18.02/±6.95, y=5.26 <= springY 5.536，100% 零悬空于空拱洞！）
+  // 前景实心拱柱正面阿斯拉 GPT 纹章分支院旗（精准居中挂载于 4 根实心拱柱直柱段正面 x=±18.02/±6.95, y=5.26 <= springY 5.536，100% 零悬空于空拱洞！）
   const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
   const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.068, 0.068, 0.34));
   const bracketBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.32, 6));

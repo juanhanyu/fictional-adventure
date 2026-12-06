@@ -1,7 +1,7 @@
 /**
  * js/world3d/layers/academy_cloister/near.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 哥特教学回廊 (academy_cloister) — 前景框景、中景解积木化与地坪水镜阴影精修层（Near Layer）
+ * 阿斯拉 · 哥特教学回廊 (academy_cloister) — 前景框景、中景解积木化与地坪水镜阴影精修层（Near Layer）
  *
  * 严格零 import 铁律：全部依赖由 enhanceNear(THREE, ctx, built) 注入，支持 ESM 与 file:// 双轨加载。
  * 核心层次（R2 + R3 + R4 + R7）：
@@ -10,7 +10,7 @@
  *        柱墩严格对齐基底前柱 -22.75 / -9.75 / +3.25 / +16.25，确保 hero/near/props/far 四机位零遮挡）；
  *      - 严守冬日雪瓷蓝金配色：拱角垂挂覆霜冷银常春藤（ivy）与霜花冰藤（frostBloom），外柱脚点缀雪松丛（snowPine），
  *        严禁任何亮粉 cherry 叶簇；
- *      - 前景石柱内侧挂载圣阿斯拉统一校徽分支 GPT 织锦挂旗（H.createHeraldicBannerMesh），随寒风舒缓微摆，并铺设大教堂蓝紫彩玻投地光斑（H.createStainedGlassCaustics）。
+ *      - 前景石柱内侧挂载阿斯拉统一校徽分支 GPT 织锦挂旗（H.createHeraldicBannerMesh），随寒风舒缓微摆，并铺设大教堂蓝紫彩玻投地光斑（H.createStainedGlassCaustics）。
  *   2. R3 中景主建筑立面解积木化：
  *      - 后壁 2 扇落地中庭拱窗（x=±3.95）、2 扇高处哥特花窗（x=±13.0）、5 扇雕花拱门（-18.2/-7.5/0/+7.5/+18.2）、
  *        4 处高墙盲拱间及东西端大拱门全部增补斜角哥特石拱券（H.createExtrudedGothicArch）；
@@ -347,7 +347,7 @@ export function enhanceNear(THREE, ctx, built) {
     foliageClusters.push(bush);
   }
 
-  // 1.3 前景外缘柱内侧 4 面绝不雷同的 GPT 圣阿斯拉学院分支挂旗（前出至 z = frontArchZ - 0.56，彻底脱离前景柱附柱零擦挂！）
+  // 1.3 前景外缘柱内侧 4 面绝不雷同的 GPT 阿斯拉学院分支挂旗（前出至 z = frontArchZ - 0.56，彻底脱离前景柱附柱零擦挂！）
   const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.064, 0.064, 0.50));
   const bracketBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.42, 6));
   const fgBannerSpecs = [
@@ -594,8 +594,8 @@ export function enhanceNear(THREE, ctx, built) {
   }));
   const inlayMarbleFlushMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xcbd8ea,
-    roughness: 0.54,
-    metalness: 0.05,
+    roughness: 0.46,
+    metalness: 0.04,
     transparent: true,
     opacity: 0.62,
     depthWrite: false,
@@ -700,14 +700,16 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(basePlanters[i][0], basePlanters[i][1], 2.02, 0.96, 0.36, { shape: 'rect', y: 0.009 });
   }
 
-  // 4 张后壁古典木长凳阴影（与 academy_cloister.js ±14.55 / -4.72 / 4.82 坐标 100% 同步！）
+  // 4 张后壁古典木长凳主体落影 + 左右铸铁凳脚独立贴地 Contact AO（与 academy_cloister.js ±14.55 / -4.72 / 4.82 坐标 100% 同步！）
   [
-    { x: -14.55, z: -2.72, w: 2.24 },
-    { x: -4.72,  z: -2.74, w: 1.74 },
-    { x: 4.82,   z: -2.74, w: 1.74 },
-    { x: 14.55,  z: -2.72, w: 2.24 },
+    { x: -14.55, z: -2.72, w: 2.24, footOff: 0.71 },
+    { x: -4.72,  z: -2.74, w: 1.74, footOff: 0.57 },
+    { x: 4.82,   z: -2.74, w: 1.74, footOff: 0.57 },
+    { x: 14.55,  z: -2.72, w: 2.24, footOff: 0.71 },
   ].forEach((b) => {
-    addContactShadow(b.x, b.z, b.w, 1.02, 0.38, { shape: 'rect', y: 0.009 });
+    addContactShadow(b.x, b.z, b.w, 1.02, 0.34, { shape: 'rect', y: 0.009 });
+    addContactShadow(b.x - b.footOff, b.z + 0.02, 0.34, 0.66, 0.34, { shape: 'oval', y: 0.010, color: 0x0d162a });
+    addContactShadow(b.x + b.footOff, b.z + 0.02, 0.34, 0.66, 0.34, { shape: 'oval', y: 0.010, color: 0x0d162a });
   });
 
   // 风琴柱廊魔导音叉共鸣台底座阴影（已彻底清除原右门角 3 灰锥的 2 块幽灵阴影）

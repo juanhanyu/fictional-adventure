@@ -1,6 +1,6 @@
 /**
  * js/world3d/layers/library/near.js
- * 圣阿斯拉 · 星穹藏书图书馆（library）近景框景、中景立面解积木化与地坪扎根层
+ * 阿斯拉 · 星穹藏书图书馆（library）近景框景、中景立面解积木化与地坪扎根层
  *
  * 严格零外部模块引入：完全通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次（R2 + R3 + R4 + R6 垂旗 + 实机纠偏）：
@@ -10,7 +10,7 @@
  *    - 4 组精雕凹槽胡桃木壁柱 + 护墙线脚面板 + 无缝大理石阶梯台座 + 深蓝/酒红金边帷幕与贴合丝绸流苏束带。
  * 2. R3 中景书塔立面解积木化：
  *    - 4 扇三层哥特高窗增补斜角尖拱石框与四叶草窗肋，玫瑰窗增补 12 瓣辐射石肋与星芒铜钉；
- *    - 垂挂 8 面圣阿斯拉学院四系学派长垂挂旗（H.createDrapedFabricBanner），均由锻铁壁托/拱肋抱箍与双黄铜吊链实体悬挂；
+ *    - 垂挂 8 面阿斯拉学院四系学派长垂挂旗（H.createDrapedFabricBanner），均由锻铁壁托/拱肋抱箍与双黄铜吊链实体悬挂；
  *    - 可逆替换纪念林花木小门上 8 颗粗糙二十面体绿球为高精垂挂常春藤（H.createLayeredFoliageCluster, ivy）。
  * 3. R4 全员接触阴影扎根：
  *    - 为全部书架、螺旋铁梯、阅读长桌与阅览椅、双人据点桌、目录仪、展柜、借阅台、天球仪、巨柱、食堂门廊与前景壁柱精铺接触阴影。
@@ -561,12 +561,13 @@ export function enhanceNear(THREE, ctx, built) {
           emissiveMap: rUd.emissiveMap || roseTex,
           ...(rUd.normalMap ? { normalMap: rUd.normalMap, normalScale: new THREE.Vector2(0.55, 0.55) } : {}),
           ...(rUd.roughnessMap ? { roughnessMap: rUd.roughnessMap } : {}),
-          emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.9,
+          color: 0xc2d4ff,
+          emissive: new THREE.Color(0x7e94ff),
+          emissiveIntensity: 0.84,
           transparent: true,
           opacity: 0.4,
           depthWrite: false,
-          roughness: 0.16,
+          roughness: 0.20,
           metalness: 0.06,
           side: THREE.DoubleSide,
         }));
@@ -583,7 +584,7 @@ export function enhanceNear(THREE, ctx, built) {
   const pillarXs = [-21.8, -14.8, -7.8, 0, 7.8, 14.8, 21.8];
 
   // =========================================================================
-  // 3. R6 馆藏圣阿斯拉 GPT 纹章长垂挂旗（8 面绝不重样，严格遵循 2:3 / 1:2 比例零拉伸 + 实体锻铁壁托双铜链）
+  // 3. R6 馆藏阿斯拉 GPT 纹章长垂挂旗（8 面绝不重样，严格遵循 2:3 / 1:2 比例零拉伸 + 实体锻铁壁托双铜链）
   // =========================================================================
   const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
   const bannerSpecs = [
@@ -792,7 +793,7 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(16.8, -4.2, 4.95, 4.95, 0.32, { shape: 'oval', y: 0.011 });
   addContactShadow(16.8, -1.95, 2.32, 1.48, 0.42, { shape: 'rect', y: 0.009 });
 
-  // 3 张既有阅读长桌 + 全部阅览椅接触阴影
+  // 3 张既有阅读长桌（主体落影 + 4 根黄铜足套桌腿独立贴地 Contact AO）+ 全部阅览椅接触阴影
   const readingTables = [
     { x: -12.6, z: -6.8, w: 3.9, d: 1.22, chairs: [-1.25, 0, 1.25], bothSides: true },
     { x: 4.2, z: -6.6, w: 4.3, d: 1.25, chairs: [-1.25, 0, 1.25], bothSides: true },
@@ -800,7 +801,12 @@ export function enhanceNear(THREE, ctx, built) {
   ];
   for (let i = 0; i < readingTables.length; i++) {
     const rt = readingTables[i];
-    addContactShadow(rt.x, rt.z, rt.w + 0.56, rt.d + 0.56, 0.48, { shape: 'rect', y: 0.009 });
+    addContactShadow(rt.x, rt.z, rt.w + 0.56, rt.d + 0.56, 0.44, { shape: 'rect', y: 0.009 });
+    const legOffX = rt.w * 0.43;
+    const legOffZ = rt.d * 0.37;
+    [[-legOffX, -legOffZ], [legOffX, -legOffZ], [-legOffX, legOffZ], [legOffX, legOffZ]].forEach(([ox, oz]) => {
+      addContactShadow(rt.x + ox, rt.z + oz, 0.28, 0.28, 0.38, { shape: 'oval', y: 0.010, color: 0x0b0f1c });
+    });
     const zSides = rt.bothSides ? [-rt.d * 0.68, rt.d * 0.68] : [-rt.d * 0.68];
     for (let c = 0; c < rt.chairs.length; c++) {
       for (let s = 0; s < zSides.length; s++) {
@@ -809,8 +815,11 @@ export function enhanceNear(THREE, ctx, built) {
     }
   }
 
-  // 双人据点桌（-11.5, -2.6）+ 背后转角书架 + 室内黄铜落地阅读灯 + 2 把双人椅
-  addContactShadow(-11.5, -2.6, 2.68, 1.62, 0.48, { shape: 'rect', y: 0.009 });
+  // 双人据点桌（-11.5, -2.6，主体落影 + 4 根桌腿独立贴地 Contact AO）+ 背后转角书架 + 室内黄铜落地阅读灯 + 2 把双人椅
+  addContactShadow(-11.5, -2.6, 2.68, 1.62, 0.44, { shape: 'rect', y: 0.009 });
+  [[-0.92, -0.44], [0.92, -0.44], [-0.92, 0.44], [0.92, 0.44]].forEach(([ox, oz]) => {
+    addContactShadow(-11.5 + ox, -2.6 + oz, 0.26, 0.26, 0.38, { shape: 'oval', y: 0.010, color: 0x0b0f1c });
+  });
   addContactShadow(-11.5, -3.88, 2.98, 1.12, 0.44, { shape: 'rect', y: 0.009 });
   addContactShadow(-12.92, -3.22, 0.58, 0.58, 0.36, { shape: 'oval', y: 0.009 });
   addContactShadow(-12.08, -1.94, 0.76, 0.74, 0.38, { shape: 'oval', y: 0.009 });

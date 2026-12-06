@@ -549,18 +549,17 @@ export function buildScene(THREE, ctx) {
         const g = lerp(14, wg, plankMask);
         const b = lerp(10, wb, plankMask);
 
-        // 3) 丝缎木蜡高对比度粗糙度贴图（木缝 0.93–0.98 深哑光，板面 0.46–0.64 错落有致，严防烛光镜面过曝）
-        let woodRough =
-          0.53 +
-          boardGloss +
-          (dirSign > 0 ? -0.02 : 0.02) +
-          (1.0 - ringBand) * 0.075 +
-          darkPore * 0.20 +
-          (waxMod - 0.5) * 0.07 +
-          (1.0 - seamAO) * 0.17 +
-          (speck - 0.5) * 0.025;
-        woodRough = Math.max(0.45, Math.min(0.83, woodRough));
-        const grooveRough = Math.max(0.93, Math.min(0.98, 0.955 + (speck - 0.5) * 0.032));
+        // 3) 温润哑光木蜡粗糙度贴图（哑光板面 0.56–0.74 错落有致，导管与倒角 0.68–0.86，深 V 木缝 0.91–0.97，彻底告别烛光塑料反光）
+        let woodFaceRough =
+          0.625 +
+          boardGloss * 0.92 +
+          (dirSign > 0 ? -0.022 : 0.022) +
+          (1.0 - ringBand) * 0.068 +
+          (waxMod - 0.5) * 0.054 +
+          (speck - 0.5) * 0.022;
+        woodFaceRough = Math.max(0.56, Math.min(0.74, woodFaceRough));
+        const woodRough = Math.min(0.86, woodFaceRough + darkPore * 0.15 + (1.0 - seamAO) * 0.14);
+        const grooveRough = Math.max(0.91, Math.min(0.97, 0.945 + (speck - 0.5) * 0.032));
         const finalRough = lerp(grooveRough, woodRough, plankMask);
         const rb = (clamp01(finalRough) * 255 + 0.5) | 0;
 
@@ -771,9 +770,10 @@ export function buildScene(THREE, ctx) {
         const b = lerp(110 + gg, sb, tileMask);
 
         const wear = smoothstep(0.05, 0.25, edgeDist) * (0.45 + h3 * 0.55);
-        let stoneRough = 0.68 - wear * 0.09 + vein * 0.13 + (1.0 - cloud) * 0.06 + (gNoise - 0.5) * 0.09 + pitDepth * 0.17 + (1.0 - creviceAO) * 0.14;
-        stoneRough = Math.max(0.56, Math.min(0.84, stoneRough));
-        const groutRough = Math.max(0.93, Math.min(0.98, 0.955 + (speck - 0.5) * 0.032));
+        let stoneFaceRough = 0.600 - wear * 0.062 + vein * 0.090 + (1.0 - cloud) * 0.045 + (gNoise - 0.5) * 0.052 + (speck - 0.5) * 0.018;
+        stoneFaceRough = Math.max(0.52, Math.min(0.70, stoneFaceRough));
+        const stoneRough = Math.min(0.84, stoneFaceRough + pitDepth * 0.12 + (1.0 - creviceAO) * 0.14);
+        const groutRough = Math.max(0.91, Math.min(0.97, 0.945 + (speck - 0.5) * 0.032));
         const rb = (clamp01(lerp(groutRough, stoneRough, tileMask)) * 255 + 0.5) | 0;
 
         const p = (rowBase + x) << 2;
@@ -865,28 +865,28 @@ export function buildScene(THREE, ctx) {
       : safePbr('walnut', 10.4, 3.23, 0.78)),
     ...(parquetSuite.roughnessMap ? { roughnessMap: parquetSuite.roughnessMap } : {}),
     color: parquetSuite.map ? 0xf6ece6 : 0x704133,
-    roughness: parquetSuite.roughnessMap ? 1.0 : 0.68,
-    metalness: 0.03,
-    envMapIntensity: 0.54,
+    roughness: parquetSuite.roughnessMap ? 1.0 : 0.66,
+    metalness: 0.015,
+    envMapIntensity: 0.30,
   }));
-  // 宴会厅四周雪瓷石砖镶边（横/纵条各自严格 1:1 世界米制平铺 + 高对比磨石粗糙度，彻底消除前景反光白带与 UV 拉伸）
+  // 宴会厅四周雪瓷石砖镶边（横/纵条各自严格 1:1 世界米制平铺 + 哑光磨石 0.52–0.70 粗糙度，零塑料反光带与 UV 拉伸）
   const matMarbleFloor = tracker.mat(new THREE.MeshStandardMaterial({
     ...(marbleFloorMapX ? { map: marbleFloorMapX } : {}),
     ...(marbleFloorNormX ? { normalMap: marbleFloorNormX, normalScale: new THREE.Vector2(0.76, 0.76) } : {}),
     ...(marbleFloorRoughX ? { roughnessMap: marbleFloorRoughX } : {}),
     color: marbleBorderSuite.map ? 0xf5f2ec : 0xe6e2da,
-    roughness: marbleBorderSuite.roughnessMap ? 1.0 : 0.68,
-    metalness: 0.03,
-    envMapIntensity: 0.46,
+    roughness: marbleBorderSuite.roughnessMap ? 1.0 : 0.62,
+    metalness: 0.015,
+    envMapIntensity: 0.32,
   }));
   const matMarbleFloorZ = tracker.mat(new THREE.MeshStandardMaterial({
     ...(marbleFloorMapZ ? { map: marbleFloorMapZ } : {}),
     ...(marbleFloorNormZ ? { normalMap: marbleFloorNormZ, normalScale: new THREE.Vector2(0.76, 0.76) } : {}),
     ...(marbleFloorRoughZ ? { roughnessMap: marbleFloorRoughZ } : {}),
     color: marbleBorderSuite.map ? 0xf5f2ec : 0xe6e2da,
-    roughness: marbleBorderSuite.roughnessMap ? 1.0 : 0.68,
-    metalness: 0.03,
-    envMapIntensity: 0.46,
+    roughness: marbleBorderSuite.roughnessMap ? 1.0 : 0.62,
+    metalness: 0.015,
+    envMapIntensity: 0.32,
   }));
   const matMarbleTrim = tracker.mat(new THREE.MeshStandardMaterial({
     ...(marblePillarMap ? { map: marblePillarMap } : {}),
@@ -4212,7 +4212,7 @@ export function buildScene(THREE, ctx) {
   // 默认出生点置于正中红毯前廊净空处（避开 garden 传送门半径与长餐桌）
   spawns.default = [0.0, 2.02];
 
-  // 主角希尔维娅双靴专属双层贴地阴影（外扩柔边投影 + 紧贴左右靴底的深核心 Contact AO，严格置于日光焦散 0.019m 之上、引擎柔影 0.030m 之下）
+  // 主角希尔维亚双靴专属双层贴地阴影（外扩柔边投影 + 紧贴左右靴底的深核心 Contact AO，严格置于日光焦散 0.019m 之上、引擎柔影 0.030m 之下）
   const BOOT_SHADOW_CARPET_Y = 0.021;
   const BOOT_SHADOW_FLOOR_Y = 0.012;
   const bootOuterTex = makeBootShadowTex(false);

@@ -1,7 +1,7 @@
 /**
  * js/world3d/layers/training_field/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 结界演武训练场 — 远景精修层（Far Layer）
+ * 阿斯拉 · 结界演武训练场 — 远景精修层（Far Layer）
  *
  * 视觉构成（严格零模块导入语句、零新增点光源、全 Canvas 兜底与全 tracker 回收）：
  *   1. 雪峰结界全景环幕（H.createPaintedBackdropPlane · 96×33 弧形环幕）
@@ -65,7 +65,7 @@ function createBarrierRuneBandTexture(THREE, tracker) {
     ctx.stroke();
   }
 
-  // 12 组圣阿斯拉演武结界六角菱星徽记
+  // 12 组阿斯拉演武结界六角菱星徽记
   const segCount = 12;
   const segW = w / segCount;
   const cy = h * 0.5;

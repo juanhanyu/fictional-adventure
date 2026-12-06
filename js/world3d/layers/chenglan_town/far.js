@@ -485,10 +485,10 @@ function createFarCreekReflections(THREE, tracker) {
         float jadeGlint = smoothstep(0.64, 0.95, 0.5 + 0.5 * sin(px * 1.28 - uTime * 1.5 + pz * 2.15 + warpX * 0.4)) * horizonBand;
 
         vec3 col = mix(uWaterDeep, uSkyReflect, 0.28 + 0.38 * (1.0 - vUv.y));
-        col += uWarmGlow * (shimmerLine * 0.92 + horizonBand * colRefl * 0.24) * uWarmStrength;
-        col += uJadeGlow * jadeGlint * (0.24 + (1.0 - uWarmStrength) * 0.22);
+        col += uWarmGlow * (shimmerLine * 0.72 + horizonBand * colRefl * 0.20) * uWarmStrength;
+        col += uJadeGlow * jadeGlint * (0.22 + (1.0 - uWarmStrength) * 0.20);
 
-        float alpha = distFade * sideFade * clamp(uOpacity * (0.52 + shimmerLine * 0.36 + horizonBand * 0.16), 0.0, 0.90);
+        float alpha = distFade * sideFade * clamp(uOpacity * (0.50 + shimmerLine * 0.32 + horizonBand * 0.15), 0.0, 0.88);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -916,7 +916,7 @@ export function enhanceFar(THREE, ctx, built) {
     const uCreek = farCreek.material.uniforms;
     uCreek.uTime.value = elapsed;
     uCreek.uWind.value = wind;
-    uCreek.uWarmStrength.value = THREE.MathUtils.clamp(0.28 + dusk * 0.66 + night * 0.88, 0.20, 1.18);
+    uCreek.uWarmStrength.value = THREE.MathUtils.clamp(0.24 + dusk * 0.56 + night * 0.72, 0.18, 0.96);
 
     tmpColA.copy(cWaterDeepDay);
     if (dusk > 0.01) tmpColA.lerp(cWaterDeepDusk, dusk * 0.84);

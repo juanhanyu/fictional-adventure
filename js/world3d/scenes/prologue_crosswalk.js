@@ -667,50 +667,90 @@ export function buildScene(THREE, ctx) {
   const pedStopTex = makePedIconTex(false);
   const pedWalkTex = makePedIconTex(true);
 
-  // 12. 东京写实人行道透水方砖混凝土纹理 + Sobel PBR 法线贴图
+  // 12. 东京写实人行道透水方砖混凝土纹理 + Sobel PBR 法线贴图 + 0.78..0.92 粗砺哑光粗糙度贴图
   const sidewalkTileTex = makeCanvasTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#3a4250';
+    c.fillStyle = '#252c38';
     c.fillRect(0, 0, w, h);
     const rng = mulberry32(64011);
     const rows = 4, cols = 4;
     const cw = w / cols, rh = h / rows;
     for (let r = 0; r < rows; r++) {
       for (let k = 0; k < cols; k++) {
-        const v = 96 + Math.floor((rng() - 0.5) * 18);
-        c.fillStyle = `rgb(${v - 4}, ${v}, ${v + 8})`;
-        c.fillRect(k * cw + 3, r * rh + 3, cw - 6, rh - 6);
-        // 砖面细微倒角高光与雨润深边
-        c.strokeStyle = 'rgba(215, 228, 245, 0.14)';
+        const v = 94 + Math.floor((rng() - 0.5) * 26);
+        const warm = Math.floor((rng() - 0.5) * 8);
+        c.fillStyle = `rgb(${v - 4 + warm}, ${v}, ${v + 8 - Math.round(warm * 0.4)})`;
+        c.fillRect(k * cw + 3.5, r * rh + 3.5, cw - 7, rh - 7);
+        // 砖面细微倒角高光与背光深缝压暗
+        c.strokeStyle = 'rgba(215, 228, 245, 0.16)';
         c.lineWidth = 2;
         c.strokeRect(k * cw + 5, r * rh + 5, cw - 10, rh - 10);
+        c.fillStyle = 'rgba(14, 20, 32, 0.34)';
+        c.fillRect(k * cw + 4, (r + 1) * rh - 5.5, cw - 8, 2.5);
       }
     }
     // 细腻水泥骨料与微湿雨斑
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 2800; i++) {
       const px = rng() * w, py = rng() * h;
-      c.fillStyle = rng() > 0.5 ? 'rgba(235,244,255,0.06)' : 'rgba(15,23,42,0.09)';
-      c.fillRect(px, py, 2 + rng() * 2, 2 + rng() * 2);
+      c.fillStyle = rng() > 0.5 ? 'rgba(235,244,255,0.07)' : 'rgba(12,18,34,0.12)';
+      c.fillRect(px, py, 1.8 + rng() * 2.2, 1.8 + rng() * 2.2);
     }
   }, { repeat: true, rx: 14, ry: 2.2 });
 
   const sidewalkTileNorm = makeProceduralNormal(512, 512, (c, w, h) => {
-    c.fillStyle = '#1a1a1a';
+    c.fillStyle = '#121212';
     c.fillRect(0, 0, w, h);
     const rng = mulberry32(64012);
     const rows = 4, cols = 4;
     const cw = w / cols, rh = h / rows;
     for (let r = 0; r < rows; r++) {
       for (let k = 0; k < cols; k++) {
-        const v = 186 + Math.floor((rng() - 0.5) * 20);
+        const v = 186 + Math.floor((rng() - 0.5) * 26);
+        const bevel = Math.max(96, v - 42);
+        c.fillStyle = `rgb(${bevel},${bevel},${bevel})`;
+        c.fillRect(k * cw + 3.5, r * rh + 3.5, cw - 7, rh - 7);
         c.fillStyle = `rgb(${v},${v},${v})`;
+        c.fillRect(k * cw + 6, r * rh + 6, cw - 12, rh - 12);
+      }
+    }
+    for (let i = 0; i < 2600; i++) {
+      c.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.14)';
+      c.fillRect(rng() * w, rng() * h, 2, 2);
+    }
+  }, { strength: 3.1, repeat: true, rx: 14, ry: 2.2, fallbackKey: 'ashlar' });
+
+  const sidewalkTileRough = makeCanvasTex(512, 512, (c, w, h) => {
+    // 透水砖缝哑光 0.95 | 干态多孔混凝土砖面 0.78..0.92 | 临缘微潮浅斑 0.48..0.60（彻底消灭塑料反光）
+    c.fillStyle = 'rgb(242,242,242)';
+    c.fillRect(0, 0, w, h);
+    const rng = mulberry32(64013);
+    const rows = 4, cols = 4;
+    const cw = w / cols, rh = h / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let k = 0; k < cols; k++) {
+        const rv = Math.round(199 + rng() * 36); // 0.78..0.92
+        c.fillStyle = `rgb(${rv},${rv},${rv})`;
         c.fillRect(k * cw + 4, r * rh + 4, cw - 8, rh - 8);
       }
     }
+    for (let i = 0; i < 24; i++) {
+      const px = rng() * w;
+      const py = rng() * h;
+      const rad = 18 + rng() * 44;
+      const g = c.createRadialGradient(px, py, 2, px, py, rad);
+      g.addColorStop(0, 'rgba(134,134,134,0.48)');
+      g.addColorStop(1, 'rgba(216,216,216,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(px, py, rad, 0, Math.PI * 2);
+      c.fill();
+    }
     for (let i = 0; i < 2200; i++) {
-      c.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)';
+      const rv = rng() > 0.5 ? 236 : 188;
+      c.fillStyle = `rgba(${rv},${rv},${rv},0.34)`;
       c.fillRect(rng() * w, rng() * h, 2, 2);
     }
-  }, { strength: 2.6, repeat: true, rx: 14, ry: 2.2, fallbackKey: 'ashlar' });
+  }, { repeat: true, rx: 14, ry: 2.2, srgb: false });
+  if (sidewalkTileRough && 'NoColorSpace' in THREE) sidewalkTileRough.colorSpace = THREE.NoColorSpace;
 
   // 13. 东京规范黄色盲道砖（导盲条纹砖 + 路口圆点警示砖）含立体压花 Sobel 法线
   const tactileStripTex = makeCanvasTex(256, 256, (c, w, h) => {
@@ -1375,11 +1415,12 @@ export function buildScene(THREE, ctx) {
   const classroomFloorMat = tracker.mat(new THREE.MeshStandardMaterial(pbrParams({
     map: floorWoodTex,
     color: 0xf4dec0,
-    roughness: 0.52,
-    metalness: 0.04,
+    roughness: 0.72,
+    metalness: 0.02,
+    envMapIntensity: 0.45,
   }, {
     normalMap: resolvePbrNormal('walnut', 6.8, 6.8),
-    normalScale: 0.45,
+    normalScale: 0.56,
     roughnessMap: resolvePbrRough('walnut', 6.8, 6.8),
   })));
   const classroomFloor = new THREE.Mesh(
@@ -4339,26 +4380,48 @@ export function buildScene(THREE, ctx) {
         if (wp.x < tearEdgeX - 0.015) discard;
         float tearAlpha = smoothstep(tearEdgeX - 0.015, tearEdgeX + 0.020, wp.x);
 
-        // 深炭蓝灰细颗粒湿柏油（彻底压降高频扭曲灰白虫纹噪点与法线过强干扰！）
-        float fineA = noise(wp * 32.0);
-        float fineB = noise(wp * 74.0);
+        // 深炭蓝灰多尺度细颗粒沥青骨料（干态粗砺颗粒粗糙度 0.78..0.92 vs 路缘排水沟/浅水洼微润湿边 0.22..0.38，彻底杜绝塑料感！）
+        float fineA = noise(wp * 34.0);
+        float fineB = noise(wp * 78.0);
+        float fineC = noise(wp * 156.0);
         float macroVar = noise(wp * 1.35 + vec2(4.1, 2.7));
-        float grain = fineA * 0.52 + fineB * 0.48;
+        float grain = fineA * 0.44 + fineB * 0.34 + fineC * 0.22;
 
-        float gx = noise((wp + vec2(0.025, 0.0)) * 46.0) - noise((wp - vec2(0.025, 0.0)) * 46.0);
-        float gz = noise((wp + vec2(0.0, 0.025)) * 46.0) - noise((wp - vec2(0.0, 0.025)) * 46.0);
-        vec3 asphaltN = normalize(vec3(-gx * 0.36, 1.0, -gz * 0.36));
-        float microGlint = pow(max(0.0, dot(asphaltN, normalize(vec3(0.28, 0.92, -0.28)))), 26.0);
+        float gx = noise((wp + vec2(0.022, 0.0)) * 54.0) - noise((wp - vec2(0.022, 0.0)) * 54.0);
+        float gz = noise((wp + vec2(0.0, 0.022)) * 54.0) - noise((wp - vec2(0.0, 0.022)) * 54.0);
+        vec3 asphaltN = normalize(vec3(-gx * 0.42, 1.0, -gz * 0.42));
+        vec3 viewDirA = normalize(cameraPosition - vWorldPos);
+        vec3 lightDirA = normalize(vec3(0.28, 0.90, -0.32));
+        float microGlint = pow(max(0.0, dot(asphaltN, normalize(viewDirA + lightDirA))), 22.0);
+        float grazingA = pow(1.0 - clamp(dot(asphaltN, viewDirA), 0.0, 1.0), 3.6);
 
-        float puddle = smoothstep(0.36, 0.74, noise(wp * 0.46 + vec2(2.3, 1.7)));
-        float wetness = clamp(0.38 + uRain * 0.56, 0.25, 0.96) * (0.62 + 0.38 * puddle);
+        // 雨棚干燥区排除 + 路缘潮湿排水带 + 有机浅水洼边缘
+        float underStoreCanopy = (step(6.85, wp.x) * step(wp.x, 15.95)) * step(wp.y, -4.48);
+        float puddle = smoothstep(0.42, 0.78, noise(wp * 0.46 + vec2(2.3, 1.7)));
+        float gutterDamp = smoothstep(-2.25, -3.38, wp.y);
+        float dampEdge = clamp(
+          puddle * (0.36 + 0.64 * uRain) + gutterDamp * (0.56 + 0.36 * uRain),
+          0.0, 1.0
+        ) * (1.0 - underStoreCanopy * 0.88);
+        float dryAsphaltRough = clamp(0.78 + (1.0 - grain) * 0.14 + (macroVar - 0.5) * 0.04, 0.78, 0.92);
+        float dampRough = mix(0.36, 0.22, clamp(puddle * 0.65 + gutterDamp * 0.35, 0.0, 1.0));
+        float surfaceRough = mix(dryAsphaltRough, dampRough, dampEdge);
+        float wetness = clamp((1.0 - surfaceRough) * 1.15, 0.06, 0.92);
 
-        // 深炭蓝灰基色（雨润厚重，细腻颗粒，零灰白虫纹）
-        vec3 dayBase = vec3(0.145, 0.165, 0.205);
-        vec3 nightBase = vec3(0.028, 0.037, 0.058);
-        float gutterAo = 1.0 - 0.32 * smoothstep(-2.75, -3.45, wp.y);
-        vec3 col = mix(dayBase, nightBase, uNight) * (0.88 + 0.16 * grain) * (0.90 + 0.18 * macroVar) * gutterAo;
-        col += vec3(0.22, 0.34, 0.52) * microGlint * wetness * (0.055 + 0.045 * uNight);
+        // 深炭蓝灰基色（干态粗砺颗粒微微泛灰、湿缘深沉压暗，零灰白虫纹与均质塑料反光）
+        vec3 dayBase = vec3(0.142, 0.162, 0.200);
+        vec3 nightBase = vec3(0.027, 0.036, 0.056);
+        float gutterAo = 1.0 - 0.34 * smoothstep(-2.72, -3.45, wp.y);
+        float wetDarken = 1.0 - 0.22 * dampEdge;
+        vec3 col = mix(dayBase, nightBase, uNight)
+                 * (0.85 + 0.22 * grain)
+                 * (0.89 + 0.20 * macroVar)
+                 * gutterAo
+                 * wetDarken;
+        // 仅在骨料微晶与潮湿边缘泛出克制冷高光，干态 0.78..0.92 沥青保持纯哑光质感
+        float drySpecSuppress = clamp(1.0 - surfaceRough, 0.06, 0.82);
+        col += vec3(0.22, 0.34, 0.52) * microGlint * drySpecSuppress * (0.048 + 0.042 * uNight);
+        col += vec3(0.14, 0.24, 0.38) * grazingA * dampEdge * (0.08 + 0.06 * uNight);
 
         // 紧贴裂隙断缘的破损沥青压暗碎边 + 极克制皇家蓝/冰晶青边缘微反光（绝不泛白）
         float distToTear = wp.x - tearEdgeX;
@@ -4366,12 +4429,12 @@ export function buildScene(THREE, ctx) {
         col *= (1.0 - 0.24 * crumbleBand);
         col += vec3(0.086, 0.36, 0.88) * exp(-pow(distToTear / 0.065, 2.0)) * 0.16;
 
-        // 醒目白色斑马线（x: 4.4 ~ 9.6，融入微磨损沥青骨料质感）
+        // 醒目白色斑马线（x: 4.4 ~ 9.6，融入粗砺沥青骨料透底磨损与 0.78..0.90 哑光涂料质感）
         float inZebraX = smoothstep(4.2, 4.5, wp.x) * (1.0 - smoothstep(9.5, 9.8, wp.x));
         float inZebraZ = smoothstep(-3.15, -2.9, wp.y) * (1.0 - smoothstep(3.2, 3.45, wp.y));
         float stripeWave = fract((wp.y + 3.2) * 0.92);
         float stripeMask = smoothstep(0.14, 0.20, stripeWave) * (1.0 - smoothstep(0.64, 0.70, stripeWave));
-        float paintWear = (0.80 + 0.20 * fineA) * (0.88 + 0.12 * noise(wp * 5.8));
+        float paintWear = (0.76 + 0.24 * grain) * (0.86 + 0.14 * noise(wp * 5.8));
         float zebra = inZebraX * inZebraZ * stripeMask * paintWear;
 
         // 路口粗白停止线（x ≈ 10.2）与微磨损双黄车道分隔线（左侧自然延展并在裂缝断口处真实断裂收尾！）
@@ -4381,19 +4444,22 @@ export function buildScene(THREE, ctx) {
         float yellowXLeft = yellowTearCut * (1.0 - smoothstep(4.05, 4.28, wp.x));
         float yellowXRight = smoothstep(10.75, 11.0, wp.x) * (1.0 - smoothstep(22.0, 23.0, wp.x));
         float yellowStripes = smoothstep(0.092, 0.024, abs(wp.y + 0.16)) + smoothstep(0.092, 0.024, abs(wp.y - 0.16));
-        float yellowWear = (0.72 + 0.28 * fineA) * (0.84 + 0.16 * noise(wp * 7.2 + vec2(3.1, 1.4)));
+        float yellowWear = (0.70 + 0.30 * grain) * (0.84 + 0.16 * noise(wp * 7.2 + vec2(3.1, 1.4)));
         // 临近裂缝边缘增加细碎剥落磨损感
         float edgeChip = smoothstep(0.02, 0.28, distToTear + (noise(wp * 16.0) - 0.5) * 0.10);
         float yellowLane = clamp(yellowXLeft * edgeChip + yellowXRight, 0.0, 1.0) * yellowStripes * yellowWear;
 
-        vec3 paintWhite = mix(vec3(0.86, 0.89, 0.94), vec3(0.66, 0.71, 0.78), uNight * 0.52);
-        vec3 paintYellow = mix(vec3(0.86, 0.65, 0.15), vec3(0.68, 0.50, 0.12), uNight * 0.45);
-        col = mix(col, paintWhite, clamp(zebra + stopLine, 0.0, 1.0) * 0.86);
+        float paintMask = clamp(zebra + stopLine + yellowLane, 0.0, 1.0);
+        // 涂料区叠加微骨料凹凸明暗并轻度拉升粗糙度层次（无光滑贴纸感）
+        float paintMicro = 0.90 + 0.16 * grain - 0.10 * dampEdge;
+        vec3 paintWhite = mix(vec3(0.84, 0.87, 0.92), vec3(0.64, 0.69, 0.76), uNight * 0.52) * paintMicro;
+        vec3 paintYellow = mix(vec3(0.84, 0.63, 0.15), vec3(0.66, 0.48, 0.12), uNight * 0.45) * paintMicro;
+        col = mix(col, paintWhite, clamp(zebra + stopLine, 0.0, 1.0) * 0.85);
         col = mix(col, paintYellow, clamp(yellowLane, 0.0, 1.0) * 0.78);
+        surfaceRough = mix(surfaceRough, mix(0.82, 0.38, dampEdge), paintMask * 0.55);
 
         // 稀疏克制细雨滴涟漪（单层旋转抖动 Voronoi，稀疏优雅零杂乱灰圈，排除 24H 雨棚干燥区）
         float rightRainArea = smoothstep(tearEdgeX + 0.25, tearEdgeX + 1.35, wp.x);
-        float underStoreCanopy = (step(6.85, wp.x) * step(wp.x, 15.95)) * step(wp.y, -4.48);
         float exposedRain = rightRainArea * (1.0 - underStoreCanopy);
         if (uRain > 0.04 && exposedRain > 0.01) {
           float rippleAcc = 0.0;
@@ -4413,20 +4479,21 @@ export function buildScene(THREE, ctx) {
               rippleAcc += r1 * step(0.66, rnd);
             }
           }
-          col += vec3(0.42, 0.64, 0.88) * min(rippleAcc, 0.75) * uRain * wetness * exposedRain * 0.14;
+          col += vec3(0.42, 0.64, 0.88) * min(rippleAcc, 0.75) * uRain * (0.32 + 0.68 * dampEdge) * exposedRain * 0.14;
         }
 
-        // 便利店柔焦青蓝 + 品红霓虹微倒影（平滑湿柏油纵光，零虫纹抖动）
+        // 便利店柔焦青蓝 + 品红霓虹微倒影（受潮湿边与 surfaceRough 物理调制，干沥青克制哑光、湿路缘清晰拉丝）
         float wobble = sin(wp.y * 3.6 + uRainTime * 1.8) * 0.07 + (fineA - 0.5) * 0.08;
         float cyanRef = exp(-pow((wp.x - 9.8 + wobble) / 2.8, 2.0)) * exp(-pow((wp.y + 2.2) / 3.9, 2.0));
         float pinkRef = exp(-pow((wp.x - 13.0 - wobble) / 2.3, 2.0)) * exp(-pow((wp.y + 2.0) / 3.6, 2.0));
-        float neonGain = (0.20 + 0.42 * uNight + uNeonPulse * 0.28) * wetness;
+        float reflResponse = clamp((1.0 - surfaceRough) * 1.25, 0.10, 0.92);
+        float neonGain = (0.20 + 0.42 * uNight + uNeonPulse * 0.28) * reflResponse;
         col += vec3(0.08, 0.62, 0.84) * cyanRef * neonGain * 0.34;
         col += vec3(0.84, 0.22, 0.52) * pinkRef * neonGain * 0.28;
 
         // 交通信号灯柔焦湿润倒影
         float sigRef = exp(-pow((wp.x - 8.2 + wobble * 0.8) / 3.2, 2.0)) * exp(-pow((wp.y + 0.8) / 3.8, 2.0));
-        col += uSignalColor * sigRef * uSignalPower * wetness * (0.22 + 0.28 * uNight) * 0.34;
+        col += uSignalColor * sigRef * uSignalPower * reflResponse * (0.22 + 0.28 * uNight) * 0.34;
 
         // P0-1 外科精修：车灯路面高光亮度压降 >55%，采用柔和暖白/淡金渐变衰减并在 x = 4.2 之前温和收束，
         // 彻底保全斑马线后半段黑白对比与路边书包暗影清晰度！
@@ -4500,33 +4567,33 @@ export function buildScene(THREE, ctx) {
   };
   group.add(wetGroundDisabledSentinel);
 
-  // 路沿石、倒角人行道缘石、透水混凝土铺装与黄色盲道砖（全挂混凝土/石材 PBR 法线）
+  // 路沿石、倒角人行道缘石、透水混凝土铺装与黄色盲道砖（全挂混凝土/石材 PBR 法线 + 0.78..0.92 粗砺哑光粗糙度）
   const concreteMat = tracker.mat(new THREE.MeshStandardMaterial(pbrParams({
     map: sidewalkTileTex,
     color: 0x9aa5b4,
-    roughness: 0.68,
-    metalness: 0.06,
+    roughness: 0.96,
+    metalness: 0.03,
   }, {
     normalMap: sidewalkTileNorm,
-    normalScale: 0.85,
-    roughnessMap: resolvePbrRough('ashlar', 14, 2.2),
+    normalScale: 0.98,
+    roughnessMap: sidewalkTileRough || resolvePbrRough('ashlar', 14, 2.2),
   })));
   const curbMat = tracker.mat(new THREE.MeshStandardMaterial(pbrParams({
     color: 0x7c8899,
-    roughness: 0.56,
-    metalness: 0.08,
+    roughness: 0.84,
+    metalness: 0.04,
   }, {
     normalMap: resolvePbrNormal('ashlar', 2.0, 0.6),
-    normalScale: 0.95,
+    normalScale: 1.05,
     roughnessMap: resolvePbrRough('ashlar', 2.0, 0.6),
   })));
   const concreteGutterMat = tracker.mat(new THREE.MeshStandardMaterial(pbrParams({
     color: 0x475569,
-    roughness: 0.52,
-    metalness: 0.12,
+    roughness: 0.70,
+    metalness: 0.06,
   }, {
     normalMap: resolvePbrNormal('cobble', 10, 1.0),
-    normalScale: 0.75,
+    normalScale: 0.85,
     roughnessMap: resolvePbrRough('cobble', 10, 1.0),
   })));
 

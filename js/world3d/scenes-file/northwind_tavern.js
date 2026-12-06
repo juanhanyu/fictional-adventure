@@ -2373,8 +2373,12 @@ function buildScene(THREE, ctx) {
         const rBase = Math.max(48, Math.min(148, lum + warm));
         const gBase = Math.max(34, Math.min(112, Math.round(lum * 0.72) + 6));
         const bBase = Math.max(22, Math.min(82, Math.round(lum * 0.48) + 2));
-        const roughCenter = Math.round(146 + rand() * 34); // 板心老木蜡包浆 0.57..0.71
-        const roughEdge = Math.min(234, roughCenter + 48); // 板边/未磨粗木 0.76..0.92
+        // 精准老橡木板面粗糙度区间：板面主体严格破平在 0.52~0.68 (133..174)，板边倒角 0.72~0.81，零塑料反光！
+        const roughMid = Math.round(142 + rand() * 20);
+        const roughWorn = Math.max(133, roughMid - Math.round(6 + rand() * 7));
+        const roughDry = Math.min(174, roughMid + Math.round(9 + rand() * 9));
+        const roughEdge = Math.min(206, roughDry + 26);
+        const wearRelX = 0.25 + rand() * 0.50;
         const hPlank = Math.round(176 + (rand() - 0.5) * 26); // 单板轻微翘曲高度差
         const waveFreq = 0.009 + rand() * 0.008;
         const wavePhase = rand() * Math.PI * 2;
@@ -2424,11 +2428,12 @@ function buildScene(THREE, ctx) {
           dg.fillStyle = endR;
           dg.fillRect(bx + bw - 26, by, 26, h);
 
-          // 3) 木蜡粗糙度渐变基底（板心磨润木蜡高光 -> 靠缝哑光粗木）
+          // 3) 木蜡粗糙度横纵破平基底（板面 0.52~0.68 自然磨润与干燥木纤交替 -> 靠缝倒角哑光 0.72~0.81）
           const rgGrad = rg.createLinearGradient(bx, by, bx, by + h);
           rgGrad.addColorStop(0.0, `rgb(${roughEdge},${roughEdge},${roughEdge})`);
-          rgGrad.addColorStop(0.18, `rgb(${roughCenter},${roughCenter},${roughCenter})`);
-          rgGrad.addColorStop(0.82, `rgb(${roughCenter + 6},${roughCenter + 6},${roughCenter + 6})`);
+          rgGrad.addColorStop(0.14, `rgb(${roughDry},${roughDry},${roughDry})`);
+          rgGrad.addColorStop(0.48, `rgb(${roughMid},${roughMid},${roughMid})`);
+          rgGrad.addColorStop(0.86, `rgb(${roughDry},${roughDry},${roughDry})`);
           rgGrad.addColorStop(1.0, `rgb(${roughEdge},${roughEdge},${roughEdge})`);
           rg.fillStyle = rgGrad;
           rg.fillRect(bx, by, bw, h);
@@ -2439,13 +2444,36 @@ function buildScene(THREE, ctx) {
           rg.beginPath(); rg.rect(bx, by, bw, h); rg.clip();
           hg.beginPath(); hg.rect(bx, by, bw, h); hg.clip();
 
+          // 沿板长有机靴履磨润区与端头风干哑光过渡（彻底打破 1D 条带反光）
+          const wearX = bx + bw * wearRelX;
+          const wearY = by + h * 0.5;
+          const wearPatch = rg.createRadialGradient(wearX, wearY, h * 0.14, wearX, wearY, bw * 0.45);
+          wearPatch.addColorStop(0.0, `rgba(${roughWorn},${roughWorn},${roughWorn},0.72)`);
+          wearPatch.addColorStop(0.58, `rgba(${roughMid},${roughMid},${roughMid},0.34)`);
+          wearPatch.addColorStop(1.0, `rgba(${roughDry},${roughDry},${roughDry},0.0)`);
+          rg.fillStyle = wearPatch;
+          rg.fillRect(bx, by, bw, h);
+
+          const roughEndL = rg.createLinearGradient(bx, by, bx + 42, by);
+          roughEndL.addColorStop(0.0, `rgba(${roughEdge},${roughEdge},${roughEdge},0.68)`);
+          roughEndL.addColorStop(1.0, `rgba(${roughDry},${roughDry},${roughDry},0.0)`);
+          rg.fillStyle = roughEndL;
+          rg.fillRect(bx, by, 42, h);
+          const roughEndR = rg.createLinearGradient(bx + bw - 42, by, bx + bw, by);
+          roughEndR.addColorStop(0.0, `rgba(${roughDry},${roughDry},${roughDry},0.0)`);
+          roughEndR.addColorStop(1.0, `rgba(${roughEdge},${roughEdge},${roughEdge},0.68)`);
+          rg.fillStyle = roughEndR;
+          rg.fillRect(bx + bw - 42, by, 42, h);
+
           for (let g = 0; g < 22; g++) {
             const gy = by + 4 + (g / 22) * (h - 8);
             const isDeep = g % 3 === 0;
             dg.strokeStyle = isDeep ? 'rgba(24, 13, 6, 0.24)' : 'rgba(218, 174, 120, 0.08)';
             dg.lineWidth = isDeep ? 1.8 : 1.3;
-            rg.strokeStyle = isDeep ? 'rgba(238, 238, 238, 0.36)' : 'rgba(136, 136, 136, 0.22)';
-            rg.lineWidth = 2.2;
+            rg.strokeStyle = isDeep
+              ? `rgba(${Math.min(198, roughDry + 18)},${Math.min(198, roughDry + 18)},${Math.min(198, roughDry + 18)},0.46)`
+              : `rgba(${Math.max(134, roughWorn)},${Math.max(134, roughWorn)},${Math.max(134, roughWorn)},0.30)`;
+            rg.lineWidth = isDeep ? 2.2 : 1.7;
             hg.strokeStyle = isDeep ? 'rgba(68, 68, 68, 0.42)' : 'rgba(216, 216, 216, 0.26)';
             hg.lineWidth = 1.8;
 
@@ -2461,17 +2489,21 @@ function buildScene(THREE, ctx) {
             dg.stroke(); rg.stroke(); hg.stroke();
           }
 
-          // 轻微横斜手工刨痕与酒馆靴跟划痕（增强粗糙真实触感）
-          for (let s = 0; s < 14; s++) {
+          // 轻微横斜手工刨痕与酒馆靴跟划痕（同步写入粗糙度与高度，彻底消除塑料面反光）
+          for (let s = 0; s < 16; s++) {
             const sx = bx + 12 + ((pSeed * 73 + s * 47) % Math.max(12, bw - 24));
             const sy = by + 8 + ((pSeed * 41 + s * 29) % Math.max(8, h - 16));
             const sl = 18 + (s % 4) * 10;
+            const sdy = ((s % 3) - 1) * 3;
             dg.strokeStyle = s % 2 === 0 ? 'rgba(22, 12, 6, 0.14)' : 'rgba(196, 152, 102, 0.08)';
             dg.lineWidth = 1.1;
-            dg.beginPath(); dg.moveTo(sx, sy); dg.lineTo(sx + sl, sy + ((s % 3) - 1) * 3); dg.stroke();
+            dg.beginPath(); dg.moveTo(sx, sy); dg.lineTo(sx + sl, sy + sdy); dg.stroke();
+            rg.strokeStyle = s % 2 === 0 ? 'rgba(182, 182, 182, 0.50)' : 'rgba(146, 146, 146, 0.34)';
+            rg.lineWidth = 1.8;
+            rg.beginPath(); rg.moveTo(sx, sy); rg.lineTo(sx + sl, sy + sdy); rg.stroke();
             hg.strokeStyle = 'rgba(54, 54, 54, 0.24)';
             hg.lineWidth = 1.2;
-            hg.beginPath(); hg.moveTo(sx, sy); hg.lineTo(sx + sl, sy + ((s % 3) - 1) * 3); hg.stroke();
+            hg.beginPath(); hg.moveTo(sx, sy); hg.lineTo(sx + sl, sy + sdy); hg.stroke();
           }
 
           // 柔和天然木节（带粗糙度压暗哑光与凹环高度）
@@ -2484,13 +2516,13 @@ function buildScene(THREE, ctx) {
             kg.addColorStop(1.0, 'rgba(48, 28, 14, 0)');
             dg.fillStyle = kg;
             dg.beginPath(); dg.ellipse(kx, ky, 18, 9, 0.08, 0, Math.PI * 2); dg.fill();
-            rg.fillStyle = 'rgba(232, 232, 232, 0.55)';
+            rg.fillStyle = 'rgba(206, 206, 206, 0.60)';
             rg.beginPath(); rg.ellipse(kx, ky, 16, 8, 0.08, 0, Math.PI * 2); rg.fill();
             hg.fillStyle = 'rgba(62, 62, 62, 0.50)';
             hg.beginPath(); hg.ellipse(kx, ky, 14, 7, 0.08, 0, Math.PI * 2); hg.fill();
           }
 
-          // 端头两枚沉头锻铁木钉（细微凹孔与微金属低粗糙点）
+          // 端头两枚沉头氧化锻铁木钉（哑光氧化铁 0.58，告别过亮塑料反光点）
           const nails = [
             [bx + 12, by + 16], [bx + 12, by + h - 16],
             [bx + bw - 12, by + 16], [bx + bw - 12, by + h - 16],
@@ -2499,7 +2531,7 @@ function buildScene(THREE, ctx) {
             const [nx, ny] = nails[n];
             dg.fillStyle = 'rgba(20, 13, 9, 0.72)';
             dg.beginPath(); dg.arc(nx, ny, 3.2, 0, Math.PI * 2); dg.fill();
-            rg.fillStyle = 'rgb(96,96,96)';
+            rg.fillStyle = 'rgb(148,148,148)';
             rg.beginPath(); rg.arc(nx, ny, 2.8, 0, Math.PI * 2); rg.fill();
             hg.fillStyle = 'rgb(44,44,44)';
             hg.beginPath(); hg.arc(nx, ny, 3.8, 0, Math.PI * 2); hg.fill();
@@ -2530,7 +2562,7 @@ function buildScene(THREE, ctx) {
     };
     const normTex = typeof worldTex?.createNormalFromCanvas === 'function'
       ? (() => {
-          const n = worldTex.createNormalFromCanvas(heightC, 2.85, { repeat: true, rx: 10.5, ry: 3.1 });
+          const n = worldTex.createNormalFromCanvas(heightC, 3.15, { repeat: true, rx: 10.5, ry: 3.1 });
           return n ? tracker.tex(n) : null;
         })()
       : null;
@@ -2550,17 +2582,19 @@ function buildScene(THREE, ctx) {
           map: tavernFloorSuite.map,
           roughnessMap: tavernFloorSuite.roughnessMap,
           ...(tavernFloorSuite.normalMap
-            ? { normalMap: tavernFloorSuite.normalMap, normalScale: new THREE.Vector2(1.08, 1.08) }
-            : { bumpMap: tavernFloorSuite.bumpMap, bumpScale: 0.024 }),
-          roughness: 0.96,
-          metalness: 0.04,
+            ? { normalMap: tavernFloorSuite.normalMap, normalScale: new THREE.Vector2(1.16, 1.16) }
+            : { bumpMap: tavernFloorSuite.bumpMap, bumpScale: 0.026 }),
+          roughness: tavernFloorSuite.roughnessMap ? 1.0 : 0.60,
+          metalness: 0.0,
+          envMapIntensity: 0.34,
         }
       : attachPbr(THREE, tracker, worldTex, {
           color: 0xa47c5b,
           ...(woodFloorTex ? { map: woodFloorTex } : {}),
-          roughness: 0.92,
-          metalness: 0.04,
-        }, 'walnut', { rx: 10.5, ry: 3.1, normalScale: 1.05 })
+          roughness: 0.64,
+          metalness: 0.0,
+          envMapIntensity: 0.34,
+        }, 'walnut', { rx: 10.5, ry: 3.1, normalScale: 1.08 })
   ));
 
   const stoneTex = cloneTexSafe(tracker, THREE, worldTex?.stoneWall?.('dark'), 4, 2);
@@ -2705,7 +2739,7 @@ function buildScene(THREE, ctx) {
     group.add(fringe);
   });
 
-  // 主角西尔维娅近景双靴精准独立接触 AO（左靴 + 右靴两枚小羽化深色小椭圆精准对齐 sylvia_silver 像素鞋底 + 一层极柔和外围环境落地软影，彻底告别单一居中大黑圆！）
+  // 主角希尔维亚近景双靴精准独立接触 AO（左靴 + 右靴两枚小羽化深色小椭圆精准对齐 sylvia_silver 像素鞋底 + 一层极柔和外围环境落地软影，彻底告别单一居中大黑圆！）
   const sylviaBootAoTex = createSoftRadialShadowTex(THREE, tracker, [
     [0.0, 1.0],
     [0.60, 0.97],
@@ -6630,7 +6664,7 @@ function buildScene(THREE, ctx) {
     kettleSteamMat.uniforms.uSpeed.value = 0.92 + state.hearthHeat * 0.35;
     barLight.intensity = 2.2 + state.wineBoost * 0.85 + state.hearthHeat * 0.32;
 
-    // 3b. 主角西尔维娅双靴独立接触 AO + 极柔和外围环境落地软影实时追踪
+    // 3b. 主角希尔维亚双靴独立接触 AO + 极柔和外围环境落地软影实时追踪
     const playerX = (typeof env?.playerX === 'number' && Number.isFinite(env.playerX)) ? env.playerX : spawns.default[0];
     const playerZ = (typeof env?.playerZ === 'number' && Number.isFinite(env.playerZ)) ? env.playerZ : spawns.default[1];
     const onCarpet = playerX >= -4.02 && playerX <= 2.82 && playerZ >= -1.42 && playerZ <= 2.12;

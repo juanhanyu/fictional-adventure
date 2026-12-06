@@ -150,59 +150,78 @@ function createFrozenRoadTextures(THREE, tracker) {
   hCtx.fillStyle = '#808080';
   hCtx.fillRect(0, 0, sz, sz);
 
-  // 风雪半掩的古老不规则边关寒岩石块（单块随机明暗 + 深缝凹槽 + 粗砺高粗糙度，绝非规则现代砖格）
-  for (let i = 0; i < 68; i++) {
+  // 风雪半掩的古老不规则边关寒岩石板（深嵌砂浆缝 + 单砖冷暖明暗微差 + 倒角高度台阶 + 0.68..0.90 哑光石面）
+  for (let i = 0; i < 76; i++) {
     const cx = rng() * sz;
     const cy = rng() * sz;
-    const rw = 16 + rng() * 34;
-    const rh = 11 + rng() * 22;
-    const rot = (rng() - 0.5) * 0.45;
-    const tone = Math.round(92 + (rng() - 0.45) * 46); // 68..138 严控上限防过曝
-    const cool = Math.round(12 + rng() * 18);
-    const blkRough = Math.round(192 + rng() * 40); // 0.75..0.91 粗砺石面
+    const rw = 18 + rng() * 38;
+    const rh = 12 + rng() * 24;
+    const rot = (rng() - 0.5) * 0.42;
+    const tone = Math.round(88 + (rng() - 0.46) * 56); // 62..144 单板强明暗微差且严防过曝
+    const warmShift = Math.round((rng() - 0.5) * 16);
+    const cool = Math.round(12 + rng() * 22);
+    const blkRough = Math.round(174 + rng() * 56); // 0.68..0.90 哑光寒岩主面
+    const rimRough = Math.min(238, blkRough + 18);
+    const hVal = Math.round(142 + (rng() - 0.45) * 48); // 每块石板独立高差
+    const hBevel = Math.max(76, hVal - 36);
 
     for (const ox of [-sz, 0, sz]) {
       for (const oy of [-sz, 0, sz]) {
         const wx = cx + ox;
         const wy = cy + oy;
-        if (wx < -60 || wx > sz + 60 || wy < -60 || wy > sz + 60) continue;
-        // 环绕深暗石缝阴影与高度凹沟
+        if (wx < -64 || wx > sz + 64 || wy < -64 || wy > sz + 64) continue;
+        // 环绕深暗砂浆凹槽阴影与双阶倒角板面
         dCtx.save();
         dCtx.translate(wx, wy);
         dCtx.rotate(rot);
-        dCtx.fillStyle = 'rgba(22,34,52,0.52)';
-        dCtx.fillRect(-rw * 0.5 - 2.5, -rh * 0.5 - 2.5, rw + 5, rh + 5);
-        dCtx.fillStyle = `rgb(${tone}, ${Math.min(186, tone + 8)}, ${Math.min(204, tone + cool)})`;
+        dCtx.fillStyle = 'rgba(13,22,36,0.72)';
+        dCtx.fillRect(-rw * 0.5 - 3.4, -rh * 0.5 - 3.4, rw + 6.8, rh + 6.8);
+        const rCol = Math.max(52, Math.min(182, tone + warmShift));
+        const gCol = Math.max(58, Math.min(188, tone + Math.round(cool * 0.42)));
+        const bCol = Math.max(68, Math.min(204, tone + cool));
+        dCtx.fillStyle = `rgb(${rCol}, ${gCol}, ${bCol})`;
         dCtx.fillRect(-rw * 0.5, -rh * 0.5, rw, rh);
-        dCtx.fillStyle = 'rgba(222,238,252,0.18)';
-        dCtx.fillRect(-rw * 0.5, -rh * 0.5, rw, 2.2);
-        dCtx.fillStyle = 'rgba(14,24,40,0.34)';
-        dCtx.fillRect(-rw * 0.5, rh * 0.5 - 2.5, rw, 2.5);
+        // 内部风蚀颗粒微斑（每块石板表面微变化）
+        dCtx.fillStyle = (i & 1) ? 'rgba(216,236,252,0.13)' : 'rgba(16,28,46,0.16)';
+        dCtx.fillRect(-rw * 0.34, -rh * 0.28, rw * 0.52, rh * 0.42);
+        // 迎光上棱倒角高光 + 背光下棱压缝深影
+        dCtx.fillStyle = 'rgba(222,240,255,0.24)';
+        dCtx.fillRect(-rw * 0.5, -rh * 0.5, rw, 2.4);
+        dCtx.fillStyle = 'rgba(10,18,32,0.48)';
+        dCtx.fillRect(-rw * 0.5, rh * 0.5 - 2.8, rw, 2.8);
         dCtx.restore();
 
         hCtx.save();
         hCtx.translate(wx, wy);
         hCtx.rotate(rot);
-        hCtx.fillStyle = '#323232';
-        hCtx.fillRect(-rw * 0.5 - 2.5, -rh * 0.5 - 2.5, rw + 5, rh + 5);
-        const hVal = Math.round(138 + rng() * 38);
-        hCtx.fillStyle = `rgb(${hVal},${hVal},${hVal})`;
+        hCtx.fillStyle = '#181818';
+        hCtx.fillRect(-rw * 0.5 - 3.4, -rh * 0.5 - 3.4, rw + 6.8, rh + 6.8);
+        hCtx.fillStyle = `rgb(${hBevel},${hBevel},${hBevel})`;
         hCtx.fillRect(-rw * 0.5, -rh * 0.5, rw, rh);
+        hCtx.fillStyle = `rgb(${hVal},${hVal},${hVal})`;
+        hCtx.fillRect(-rw * 0.5 + 2.5, -rh * 0.5 + 2.5, Math.max(3, rw - 5), Math.max(3, rh - 5));
         hCtx.restore();
 
         rCtx.save();
         rCtx.translate(wx, wy);
         rCtx.rotate(rot);
         rCtx.fillStyle = 'rgb(246,246,246)';
-        rCtx.fillRect(-rw * 0.5 - 2.5, -rh * 0.5 - 2.5, rw + 5, rh + 5);
-        rCtx.fillStyle = `rgb(${blkRough},${blkRough},${blkRough})`;
+        rCtx.fillRect(-rw * 0.5 - 3.4, -rh * 0.5 - 3.4, rw + 6.8, rh + 6.8);
+        rCtx.fillStyle = `rgb(${rimRough},${rimRough},${rimRough})`;
         rCtx.fillRect(-rw * 0.5, -rh * 0.5, rw, rh);
+        rCtx.fillStyle = `rgb(${blkRough},${blkRough},${blkRough})`;
+        rCtx.fillRect(-rw * 0.5 + 3, -rh * 0.5 + 3, Math.max(3, rw - 6), Math.max(3, rh - 6));
+        // 偶发贴边冰霜镜面微脉（0.18..0.26 锐利高光冰霜 vs 0.68..0.90 哑光石面）
+        if (i % 3 === 0) {
+          rCtx.fillStyle = 'rgb(52,52,52)';
+          rCtx.fillRect(-rw * 0.5, -rh * 0.5, rw * 0.68, 2.6);
+        }
         rCtx.restore();
       }
     }
   }
 
-  // 风积雪斑块与裸露暗蓝黑冰斑（拉大光滑黑冰 vs 哑光积雪的粗糙度对比）
+  // 风积雪斑块与裸露暗蓝黑冰斑（拉大锐利反光黑冰霜脉 vs 0.68..0.90 哑光岩面与松雪的粗糙度对比）
   for (let i = 0; i < 230; i++) {
     const x = rng() * sz;
     const y = rng() * sz;
@@ -211,25 +230,25 @@ function createFrozenRoadTextures(THREE, tracker) {
     const ang = (rng() - 0.5) * 0.4;
     const isSnow = rng() > 0.38;
     dCtx.fillStyle = isSnow
-      ? `rgba(218,234,248,${0.22 + rng() * 0.36})`
-      : `rgba(44,68,98,${0.24 + rng() * 0.34})`;
+      ? `rgba(218,234,248,${0.22 + rng() * 0.34})`
+      : `rgba(38,64,96,${0.26 + rng() * 0.34})`;
     dCtx.beginPath();
     dCtx.ellipse(x, y, rx, ry, ang, 0, Math.PI * 2);
     dCtx.fill();
 
-    hCtx.fillStyle = isSnow ? 'rgba(182,182,182,0.34)' : 'rgba(72,72,72,0.36)';
+    hCtx.fillStyle = isSnow ? 'rgba(186,186,186,0.34)' : 'rgba(66,66,66,0.40)';
     hCtx.beginPath();
     hCtx.ellipse(x, y, rx * 0.92, ry * 0.92, ang, 0, Math.PI * 2);
     hCtx.fill();
 
-    // 暗蓝黑冰区域光滑反光 (~0.24..0.34)，积雪区域高哑光 (~0.88..0.95)
-    rCtx.fillStyle = isSnow ? 'rgba(238,238,238,0.68)' : 'rgba(64,64,64,0.74)';
+    // 暗蓝黑冰区域光滑冰镜 (~0.20..0.28)，积雪区域高哑光 (~0.88..0.95)
+    rCtx.fillStyle = isSnow ? 'rgba(236,236,236,0.68)' : 'rgba(54,54,54,0.78)';
     rCtx.beginPath();
     rCtx.ellipse(x, y, rx * 0.9, ry * 0.9, ang, 0, Math.PI * 2);
     rCtx.fill();
   }
 
-  // 补给车辙与行军踏雪压痕（沿 X 方向延展，同步压低高度槽形成清晰法线立体沟）
+  // 补给车辙与行军踏雪压痕（沿 X 方向延展，同步压低高度槽并拉低碾压冰轨粗糙度）
   const ruts = [sz * 0.28, sz * 0.42, sz * 0.62, sz * 0.74];
   for (const ry of ruts) {
     const traceRut = (c2d) => {
@@ -241,23 +260,23 @@ function createFrozenRoadTextures(THREE, tracker) {
       }
       c2d.stroke();
     };
-    dCtx.strokeStyle = 'rgba(38,56,80,0.40)';
+    dCtx.strokeStyle = 'rgba(34,52,78,0.44)';
     dCtx.lineWidth = 10;
     traceRut(dCtx);
-    dCtx.strokeStyle = 'rgba(224,238,250,0.24)';
+    dCtx.strokeStyle = 'rgba(224,240,252,0.26)';
     dCtx.lineWidth = 2.6;
     traceRut(dCtx);
 
-    hCtx.strokeStyle = 'rgba(34,34,34,0.62)';
+    hCtx.strokeStyle = 'rgba(28,28,28,0.68)';
     hCtx.lineWidth = 11;
     traceRut(hCtx);
-    rCtx.strokeStyle = 'rgba(98,98,98,0.48)';
-    rCtx.lineWidth = 8;
+    rCtx.strokeStyle = 'rgba(72,72,72,0.58)';
+    rCtx.lineWidth = 7.5;
     traceRut(rCtx);
   }
 
-  // 锐利蓝冰裂隙网络（同步压深高度沟，强化斜光微凹凸）
-  for (let i = 0; i < 46; i++) {
+  // 锐利蓝冰裂隙与镜面霜脉网络（同步压深高度沟 + 写入低粗糙度 0.16..0.26 锐利冰霜反光脉！）
+  for (let i = 0; i < 54; i++) {
     let cx = rng() * sz;
     let cy = rng() * sz;
     const pts = [[cx, cy]];
@@ -267,35 +286,45 @@ function createFrozenRoadTextures(THREE, tracker) {
       cy += (rng() - 0.5) * 48;
       pts.push([cx, cy]);
     }
-    const drawCrack = (c2d) => {
+    const drawCrack = (c2d, dx = 0, dy = 0) => {
       c2d.beginPath();
       for (let k = 0; k < pts.length; k++) {
-        if (k === 0) c2d.moveTo(pts[k][0], pts[k][1]);
-        else c2d.lineTo(pts[k][0], pts[k][1]);
+        if (k === 0) c2d.moveTo(pts[k][0] + dx, pts[k][1] + dy);
+        else c2d.lineTo(pts[k][0] + dx, pts[k][1] + dy);
       }
       c2d.stroke();
     };
-    const lw = 1.3 + rng() * 1.9;
-    dCtx.strokeStyle = rng() > 0.42 ? 'rgba(176,220,248,0.48)' : 'rgba(20,46,78,0.62)';
-    dCtx.lineWidth = lw;
+    const lw = 1.4 + rng() * 2.0;
+    dCtx.strokeStyle = 'rgba(18,40,70,0.68)';
+    dCtx.lineWidth = lw + 1.0;
     drawCrack(dCtx);
-    hCtx.strokeStyle = 'rgba(22,22,22,0.72)';
-    hCtx.lineWidth = lw + 1.0;
+    dCtx.strokeStyle = 'rgba(186,232,255,0.62)';
+    dCtx.lineWidth = Math.max(0.9, lw * 0.62);
+    drawCrack(dCtx, 0.9, -0.7);
+    hCtx.strokeStyle = 'rgba(18,18,18,0.82)';
+    hCtx.lineWidth = lw + 1.2;
     drawCrack(hCtx);
+    hCtx.strokeStyle = 'rgba(218,218,218,0.42)';
+    hCtx.lineWidth = 1.1;
+    drawCrack(hCtx, 1.3, -1.0);
+    // 锐利冰霜脉低粗糙度（0.16..0.26），与 0.68..0.90 哑光岩石形成鲜明高光反差
+    rCtx.strokeStyle = i % 2 === 0 ? 'rgba(42,42,42,0.90)' : 'rgba(64,64,64,0.85)';
+    rCtx.lineWidth = lw + 2.2;
+    drawCrack(rCtx);
   }
 
-  // 细碎碎冰砾、粗砂岩屑与雪粒噪点（同步写入高度场增强微颗粒触感）
-  for (let i = 0; i < 1200; i++) {
+  // 细碎碎冰砾、粗砂岩屑与雪粒噪点（同步写入高度场与粗糙度增强微颗粒触感）
+  for (let i = 0; i < 1350; i++) {
     const gx = rng() * sz;
     const gy = rng() * sz;
-    const gw = 1.6 + rng() * 2.8;
-    const gh = 1.6 + rng() * 2.8;
+    const gw = 1.5 + rng() * 2.7;
+    const gh = 1.5 + rng() * 2.7;
     const isLight = rng() > 0.5;
-    dCtx.fillStyle = isLight ? 'rgba(232,244,254,0.30)' : 'rgba(28,44,66,0.28)';
+    dCtx.fillStyle = isLight ? 'rgba(230,244,254,0.30)' : 'rgba(24,40,62,0.32)';
     dCtx.fillRect(gx, gy, gw, gh);
-    hCtx.fillStyle = isLight ? 'rgba(218,218,218,0.42)' : 'rgba(54,54,54,0.46)';
+    hCtx.fillStyle = isLight ? 'rgba(222,222,222,0.46)' : 'rgba(46,46,46,0.50)';
     hCtx.fillRect(gx, gy, gw, gh);
-    rCtx.fillStyle = isLight ? 'rgba(232,232,232,0.34)' : 'rgba(130,130,130,0.32)';
+    rCtx.fillStyle = isLight ? 'rgba(228,228,228,0.34)' : 'rgba(176,176,176,0.32)';
     rCtx.fillRect(gx, gy, gw, gh);
   }
 
@@ -306,7 +335,7 @@ function createFrozenRoadTextures(THREE, tracker) {
   if ('SRGBColorSpace' in THREE) map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
 
-  const normalMap = createSobelNormalTex(THREE, tracker, heightC, 3.4, 9, 2.4);
+  const normalMap = createSobelNormalTex(THREE, tracker, heightC, 3.95, 9, 2.4);
 
   const roughnessMap = tracker.tex(new THREE.CanvasTexture(roughC));
   roughnessMap.wrapS = THREE.RepeatWrapping;
@@ -331,9 +360,9 @@ function createFrostAshlarStoneTextures(THREE, tracker, rx = 1.6, ry = 1.8) {
   const rng = makeRng(78241);
 
   // 深邃冰影砂浆深缝底色 + 深凹高度底槽 + 石缝高哑光粗糙度 (0.97)
-  dCtx.fillStyle = '#222c3a';
+  dCtx.fillStyle = '#141d2b';
   dCtx.fillRect(0, 0, sz, sz);
-  hCtx.fillStyle = '#1e1e1e';
+  hCtx.fillStyle = '#121212';
   hCtx.fillRect(0, 0, sz, sz);
   rCtx.fillStyle = 'rgb(248,248,248)';
   rCtx.fillRect(0, 0, sz, sz);
@@ -346,37 +375,37 @@ function createFrostAshlarStoneTextures(THREE, tracker, rx = 1.6, ry = 1.8) {
     let x = -(r % 2) * 52 - Math.floor(rng() * 14);
     while (x < sz) {
       const bw = 82 + Math.floor(rng() * 58);
-      const gap = 4;
+      const gap = 5;
       const bx = x + gap;
       const by = y0 + gap;
       const w = bw - gap * 2;
       const h = bhFull - gap * 2;
 
-      // 强烈而克制的单砖随机明暗与极北冷暖岩色微差（最高像素钳制 <= 208 严防烧白）
-      const baseLum = 132 + Math.round((rng() - 0.5) * 54); // 105..159
-      const blueShift = Math.round(8 + (rng() - 0.3) * 20);
-      const warmTint = Math.round((rng() - 0.5) * 14);
-      const rC = Math.max(72, Math.min(198, baseLum + warmTint));
-      const gC = Math.max(78, Math.min(204, baseLum + Math.round(blueShift * 0.45)));
-      const bC = Math.max(88, Math.min(212, baseLum + blueShift + 8));
+      // 强烈而克制的单砖随机明暗与极北冷暖岩色微差（最高像素钳制 <= 206 严防烧白）
+      const baseLum = 128 + Math.round((rng() - 0.5) * 60); // 98..158
+      const blueShift = Math.round(8 + (rng() - 0.3) * 24);
+      const warmTint = Math.round((rng() - 0.5) * 18);
+      const rC = Math.max(66, Math.min(196, baseLum + warmTint));
+      const gC = Math.max(72, Math.min(202, baseLum + Math.round(blueShift * 0.45)));
+      const bC = Math.max(84, Math.min(210, baseLum + blueShift + 8));
 
       const grad = dCtx.createLinearGradient(bx, by, bx + w * 0.2, by + h);
-      grad.addColorStop(0.0, `rgb(${Math.min(208, rC + 12)}, ${Math.min(212, gC + 12)}, ${Math.min(218, bC + 12)})`);
+      grad.addColorStop(0.0, `rgb(${Math.min(206, rC + 14)}, ${Math.min(210, gC + 14)}, ${Math.min(216, bC + 14)})`);
       grad.addColorStop(0.55, `rgb(${rC}, ${gC}, ${bC})`);
-      grad.addColorStop(1.0, `rgb(${Math.max(48, rC - 20)}, ${Math.max(54, gC - 18)}, ${Math.max(64, bC - 14)})`);
+      grad.addColorStop(1.0, `rgb(${Math.max(42, rC - 24)}, ${Math.max(48, gC - 22)}, ${Math.max(58, bC - 18)})`);
       dCtx.fillStyle = grad;
       dCtx.fillRect(bx, by, w, h);
 
-      // 单砖高度差异（每块石砖微凹凸层次 + 边缘倒角斜坡）
-      const blockH = Math.round(154 + (rng() - 0.5) * 44);
-      hCtx.fillStyle = `rgb(${Math.max(88, blockH - 36)}, ${Math.max(88, blockH - 36)}, ${Math.max(88, blockH - 36)})`;
+      // 单砖高度差异（每块石砖微凹凸层次 + 双阶边缘倒角斜坡）
+      const blockH = Math.round(156 + (rng() - 0.5) * 52);
+      hCtx.fillStyle = `rgb(${Math.max(72, blockH - 46)}, ${Math.max(72, blockH - 46)}, ${Math.max(72, blockH - 46)})`;
       hCtx.fillRect(bx, by, w, h);
       hCtx.fillStyle = `rgb(${blockH}, ${blockH}, ${blockH})`;
       hCtx.fillRect(bx + 3, by + 3, Math.max(4, w - 6), Math.max(4, h - 6));
 
-      // 单砖表面粗糙度微差（磨润风雪心部 0.64..0.80 vs 粗凿边缘 0.85..0.94）
-      const blockRough = Math.round(164 + rng() * 44);
-      const rimRough = Math.min(242, blockRough + 26);
+      // 单砖表面粗糙度微差（哑光寒岩 0.68..0.90，粗凿边缘 0.86..0.94）
+      const blockRough = Math.round(174 + rng() * 54);
+      const rimRough = Math.min(244, blockRough + 20);
       rCtx.fillStyle = `rgb(${rimRough},${rimRough},${rimRough})`;
       rCtx.fillRect(bx, by, w, h);
       rCtx.fillStyle = `rgb(${blockRough},${blockRough},${blockRough})`;
@@ -389,12 +418,12 @@ function createFrostAshlarStoneTextures(THREE, tracker, rx = 1.6, ry = 1.8) {
         const sw = 4 + rng() * 16;
         const sh = 2 + rng() * 5;
         const isRaise = k % 3 === 0;
-        dCtx.fillStyle = isRaise ? 'rgba(222,236,248,0.16)' : 'rgba(16,24,36,0.24)';
+        dCtx.fillStyle = isRaise ? 'rgba(222,236,248,0.16)' : 'rgba(14,22,34,0.28)';
         dCtx.fillRect(sx, sy, sw, sh);
-        const hPatch = isRaise ? Math.min(238, blockH + 28) : Math.max(58, blockH - 42);
+        const hPatch = isRaise ? Math.min(240, blockH + 30) : Math.max(52, blockH - 46);
         hCtx.fillStyle = `rgb(${hPatch},${hPatch},${hPatch})`;
         hCtx.fillRect(sx, sy, sw, sh);
-        const rPatch = isRaise ? Math.max(122, blockRough - 30) : Math.min(246, blockRough + 24);
+        const rPatch = isRaise ? Math.max(158, blockRough - 18) : Math.min(244, blockRough + 20);
         rCtx.fillStyle = `rgb(${rPatch},${rPatch},${rPatch})`;
         rCtx.fillRect(sx, sy, sw, sh);
       }
@@ -405,50 +434,60 @@ function createFrostAshlarStoneTextures(THREE, tracker, rx = 1.6, ry = 1.8) {
         const gy = by + 2 + rng() * Math.max(2, h - 4);
         const gs = 1.3 + rng() * 2.4;
         const hi = g % 2 === 0;
-        dCtx.fillStyle = hi ? 'rgba(218,234,248,0.15)' : 'rgba(14,22,34,0.24)';
+        dCtx.fillStyle = hi ? 'rgba(218,234,248,0.15)' : 'rgba(12,20,32,0.26)';
         dCtx.fillRect(gx, gy, gs, gs);
-        const hg = hi ? Math.min(240, blockH + 24) : Math.max(52, blockH - 36);
+        const hg = hi ? Math.min(242, blockH + 26) : Math.max(48, blockH - 38);
         hCtx.fillStyle = `rgb(${hg},${hg},${hg})`;
         hCtx.fillRect(gx, gy, gs, gs);
       }
 
-      // 砖面细微冻裂纹 + 上沿受光倒角 / 底沿压缝深影
-      if (rng() < 0.45) {
+      // 砖面细微冻裂纹 + 锐利凝霜反光脉 + 上沿受光倒角 / 底沿压缝深影
+      if (rng() < 0.52) {
         let fx = bx + 8 + rng() * Math.max(2, w - 16);
         let fy = by + 4 + rng() * Math.max(2, h * 0.4);
-        dCtx.strokeStyle = 'rgba(14,22,36,0.44)';
-        dCtx.lineWidth = 1.2;
-        hCtx.strokeStyle = 'rgba(28,28,28,0.75)';
-        hCtx.lineWidth = 1.6;
-        dCtx.beginPath();
-        hCtx.beginPath();
-        dCtx.moveTo(fx, fy);
-        hCtx.moveTo(fx, fy);
+        const pts = [[fx, fy]];
         for (let seg = 0; seg < 3; seg++) {
           fx += (rng() - 0.5) * 18;
           fy += 5 + rng() * 12;
-          dCtx.lineTo(fx, fy);
-          hCtx.lineTo(fx, fy);
+          pts.push([fx, fy]);
         }
-        dCtx.stroke();
-        hCtx.stroke();
+        const drawVein = (c2d) => {
+          c2d.beginPath();
+          for (let s = 0; s < pts.length; s++) {
+            if (s === 0) c2d.moveTo(pts[s][0], pts[s][1]);
+            else c2d.lineTo(pts[s][0], pts[s][1]);
+          }
+          c2d.stroke();
+        };
+        dCtx.strokeStyle = 'rgba(12,20,34,0.52)';
+        dCtx.lineWidth = 1.4;
+        drawVein(dCtx);
+        dCtx.strokeStyle = 'rgba(192,232,255,0.46)';
+        dCtx.lineWidth = 0.8;
+        drawVein(dCtx);
+        hCtx.strokeStyle = 'rgba(20,20,20,0.82)';
+        hCtx.lineWidth = 1.8;
+        drawVein(hCtx);
+        rCtx.strokeStyle = 'rgba(54,54,54,0.82)';
+        rCtx.lineWidth = 2.0;
+        drawVein(rCtx);
       }
-      dCtx.fillStyle = 'rgba(226,238,250,0.22)';
+      dCtx.fillStyle = 'rgba(226,238,250,0.24)';
       dCtx.fillRect(bx + 1, by + 1, w - 2, 3);
       dCtx.fillRect(bx + 1, by + 1, 2, h - 2);
-      dCtx.fillStyle = 'rgba(10,16,26,0.52)';
+      dCtx.fillStyle = 'rgba(8,14,24,0.62)';
       dCtx.fillRect(bx + 1, by + h - 4, w - 2, 4);
       dCtx.fillRect(bx + w - 3, by + 1, 3, h - 2);
 
-      // 偶发石缝边缘凝霜微晕（低粗糙度薄霜微光，绝不过曝）
-      if (rng() < 0.24) {
-        const fg = dCtx.createRadialGradient(bx + 4, by + 3, 1, bx + 4, by + 3, 14);
-        fg.addColorStop(0, 'rgba(206,228,246,0.28)');
-        fg.addColorStop(1, 'rgba(206,228,246,0)');
+      // 偶发石缝边缘锐利凝霜反光脉（0.20..0.28 低粗糙度薄霜微光，与 0.68..0.90 岩面形成强对比）
+      if (rng() < 0.34) {
+        const fg = dCtx.createRadialGradient(bx + 4, by + 3, 1, bx + 4, by + 3, 15);
+        fg.addColorStop(0, 'rgba(206,232,252,0.34)');
+        fg.addColorStop(1, 'rgba(206,232,252,0)');
         dCtx.fillStyle = fg;
-        dCtx.fillRect(bx - 10, by - 10, 28, 24);
-        rCtx.fillStyle = 'rgba(128,128,128,0.45)';
-        rCtx.fillRect(bx, by, 12, 8);
+        dCtx.fillRect(bx - 10, by - 10, 30, 26);
+        rCtx.fillStyle = 'rgba(56,56,56,0.72)';
+        rCtx.fillRect(bx, by, 16, 6);
       }
       x += bw;
     }
@@ -462,7 +501,7 @@ function createFrostAshlarStoneTextures(THREE, tracker, rx = 1.6, ry = 1.8) {
   map.anisotropy = 4;
   map.needsUpdate = true;
 
-  const normalMap = createSobelNormalTex(THREE, tracker, heightC, 4.0, rx, ry);
+  const normalMap = createSobelNormalTex(THREE, tracker, heightC, 4.4, rx, ry);
 
   const roughnessMap = tracker.tex(new THREE.CanvasTexture(roughC));
   roughnessMap.wrapS = THREE.RepeatWrapping;
@@ -1683,11 +1722,11 @@ function buildScene(THREE, ctx) {
   const roadMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: roadTex.map,
     normalMap: roadNorm,
-    normalScale: new THREE.Vector2(1.12, 1.12),
+    normalScale: new THREE.Vector2(1.24, 1.24),
     roughnessMap: roadTex.roughnessMap,
     color: 0xcfe0f4,
-    roughness: 0.92,
-    metalness: 0.06,
+    roughness: 0.96,
+    metalness: 0.05,
   }));
   const cliffIceMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     map: cliffTex,
@@ -1699,6 +1738,7 @@ function buildScene(THREE, ctx) {
     emissiveIntensity: 0.24,
     roughness: 0.28,
     metalness: 0.10,
+    transmission: 0,
     clearcoat: 0.82,
     clearcoatRoughness: 0.16,
     flatShading: true,
@@ -1772,18 +1812,18 @@ function buildScene(THREE, ctx) {
   const stoneFrostMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: stonePbrMap,
     normalMap: stonePbrNorm,
-    normalScale: new THREE.Vector2(1.38, 1.38),
+    normalScale: new THREE.Vector2(1.44, 1.44),
     roughnessMap: stonePbrRough,
     color: 0xc4d4e6,
     emissive: new THREE.Color(0x10223b),
     emissiveIntensity: 0.13,
-    roughness: 0.95,
-    metalness: 0.06,
+    roughness: 0.96,
+    metalness: 0.05,
   }));
   const stairStepStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: stairStepMap,
     normalMap: stairStepNorm,
-    normalScale: new THREE.Vector2(1.36, 1.36),
+    normalScale: new THREE.Vector2(1.42, 1.42),
     roughnessMap: stairStepRough,
     color: 0xc2d2e4,
     emissive: new THREE.Color(0x10223b),
@@ -1794,12 +1834,12 @@ function buildScene(THREE, ctx) {
   const stoneQuoinMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: quoinPbrMap,
     normalMap: quoinPbrNorm,
-    normalScale: new THREE.Vector2(1.22, 1.22),
+    normalScale: new THREE.Vector2(1.26, 1.26),
     roughnessMap: quoinPbrRough,
     color: 0xcfdff0,
     emissive: new THREE.Color(0x142a48),
     emissiveIntensity: 0.14,
-    roughness: 0.88,
+    roughness: 0.92,
     metalness: 0.05,
   }));
   // 晶莹切面冰拱桥与冰柱群高对比 PBR 冰晶材质（零 transmission + clearcoat + texLib?.iceCrystal 法线/粗糙度）
@@ -1814,6 +1854,7 @@ function buildScene(THREE, ctx) {
     emissiveIntensity: 0.36,
     roughness: 0.08,
     metalness: 0.14,
+    transmission: 0,
     ior: 1.31,
     reflectivity: 0.96,
     clearcoat: 1.0,
@@ -1833,6 +1874,7 @@ function buildScene(THREE, ctx) {
     emissiveIntensity: 0.40,
     roughness: 0.09,
     metalness: 0.06,
+    transmission: 0,
     ior: 1.31,
     clearcoat: 1.0,
     clearcoatRoughness: 0.08,
@@ -4398,6 +4440,7 @@ function buildScene(THREE, ctx) {
     emissiveIntensity: 0.62,
     roughness: 0.08,
     metalness: 0.10,
+    transmission: 0,
     ior: 1.31,
     clearcoat: 1.0,
     clearcoatRoughness: 0.06,
@@ -4456,6 +4499,7 @@ function buildScene(THREE, ctx) {
     emissiveIntensity: 0.52,
     roughness: 0.07,
     metalness: 0.12,
+    transmission: 0,
     ior: 1.31,
     reflectivity: 0.96,
     clearcoat: 1.0,

@@ -835,14 +835,14 @@ function createArenaMarbleSlabPbrSet(THREE, tracker, {
         + (microGrain - 0.5) * 0.028
         - primaryVein * 0.065
         - secVein * 0.042;
-      const groutH = 0.14 + microGrain * 0.075;
+      const groutH = 0.10 + microGrain * 0.065;
       heightBuf[y * w + x] = clamp01(groutH + (slabH - groutH) * bevelCurve);
 
       // 漫反射：神圣雪瓷冰白（或皇家蓝）+ 单砖微明暗 + 倒角微亮边 + 深邃砖缝 AO
       const topLeftRim = (1.0 - smoothstep(groutHalf, groutHalf + bevelW * 1.15, Math.min(fy, fx))) * slabMask;
       const botRightRim = (1.0 - smoothstep(groutHalf, groutHalf + bevelW * 1.15, Math.min(1.0 - fy, 1.0 - fx))) * slabMask;
-      const edgeCatch = topLeftRim * 9.0 - botRightRim * 8.0;
-      const aoMul = 0.80 + creviceAO * 0.20;
+      const edgeCatch = topLeftRim * 9.5 - botRightRim * 9.0;
+      const aoMul = 0.74 + creviceAO * 0.26;
 
       let sr = baseRgb[0] * tileLum[bi] - tileCool[bi] * 0.55 + (cloud - 0.5) * 14 + (microGrain - 0.5) * 6;
       let sg = baseRgb[1] * tileLum[bi] - tileCool[bi] * 0.15 + (cloud - 0.5) * 12 + (microGrain - 0.5) * 6;
@@ -867,19 +867,19 @@ function createArenaMarbleSlabPbrSet(THREE, tracker, {
       diffData[idx + 2] = Math.max(0, Math.min(255, Math.round(mb + (sb - mb) * slabMask)));
       diffData[idx + 3] = 255;
 
-      // 精准磨砂/抛光粗糙度对比（配合 material.roughness = 1.0）：
-      //   砖缝严格哑光 0.90~0.95 | 倒角/天然石脉微磨砂 0.54~0.72 | 大理石砖心丝缎微润 0.26~0.39
+      // 精准哑光/丝缎粗糙度对比（配合 material.roughness = 1.0，彻底杜绝塑料感）：
+      //   砖缝严格哑光 0.91~0.96 | 倒角/天然石脉微磨砂 0.62~0.82 | 哑光丝缎大理石砖心 0.38~0.58
       const bevelMatte = (1.0 - creviceAO) * 0.24;
-      let stoneRgh = 0.28
-        + (1.0 - tilePolish[bi]) * 0.065
-        + (1.0 - cloud) * 0.065
-        + (microGrain - 0.5) * 0.045
-        + primaryVein * 0.22
-        + secVein * 0.16
+      let stoneRgh = 0.40
+        + (1.0 - tilePolish[bi]) * 0.11
+        + (1.0 - cloud) * 0.085
+        + (microGrain - 0.5) * 0.075
+        + primaryVein * 0.20
+        + secVein * 0.14
         + bevelMatte;
-      stoneRgh = Math.max(0.25, Math.min(0.76, stoneRgh));
-      const groutRgh = Math.max(0.90, Math.min(0.95, 0.925 + (1.0 - microGrain) * 0.025));
-      const rByte = Math.max(62, Math.min(246, Math.round((groutRgh + (stoneRgh - groutRgh) * slabMask) * 255)));
+      stoneRgh = Math.max(0.36, Math.min(0.84, stoneRgh));
+      const groutRgh = Math.max(0.91, Math.min(0.96, 0.935 + (1.0 - microGrain) * 0.025));
+      const rByte = Math.max(88, Math.min(248, Math.round((groutRgh + (stoneRgh - groutRgh) * slabMask) * 255)));
       roughData[idx] = rByte;
       roughData[idx + 1] = rByte;
       roughData[idx + 2] = rByte;
@@ -1160,36 +1160,47 @@ function createArenaMirrorMaterial(THREE, tracker, runeTex) {
         float slabMask = smoothstep(groutHalfM, groutHalfM + bevelW, rawEdgeM);
         float creviceAO = smoothstep(groutHalfM * 0.35, groutHalfM + bevelW * 2.25, rawEdgeM);
 
-        // 天然卡拉拉冰蓝云纹 FBM + 细微结晶石粒起伏
+        // 天然卡拉拉冰蓝云纹 FBM + 双频细微结晶石粒起伏 + 决斗步法微磨砂环
         vec2 warp = vec2(fbm3(localXZ * 0.42 + vec2(1.7, 3.2)), fbm3(localXZ * 0.42 + vec2(8.4, 2.1)));
         float veinPhase = (localXZ.x * 0.72 + localXZ.y * 0.48 + (warp.x * 2.2 + warp.y * 1.6));
         float veinSin = 1.0 - abs(sin(veinPhase));
         float vein = pow(veinSin, 7.0);
         float cloud = fbm3(localXZ * 0.75 + warp * 0.9);
         float microGrain = vnoise(localXZ * 11.5);
+        float microGrain2 = vnoise(localXZ * 29.0);
         float microGrainX = vnoise(localXZ * 11.5 + vec2(0.14, 0.0));
         float microGrainZ = vnoise(localXZ * 11.5 + vec2(0.0, 0.14));
+        float duelWear = smoothstep(1.6, 4.2, distR) * (1.0 - smoothstep(6.2, 9.8, distR))
+                       * fbm3(localXZ * 1.45 + vec2(3.4, 9.1));
 
         // 构造真实三维解析法线 N（砖缝凹槽斜坡 + 单砖微倾角 + 卡拉拉云纹与石粒起伏）
         vec2 radialDir = distR > 0.001 ? (localXZ / distR) : vec2(1.0, 0.0);
         vec2 tangentDir = vec2(-radialDir.y, radialDir.x);
         float radSlope = (smoothstep(groutHalfM, groutHalfM + bevelW, (1.0 - rLocal) * ringStep)
-                        - smoothstep(groutHalfM, groutHalfM + bevelW, rLocal * ringStep)) * 0.34;
+                        - smoothstep(groutHalfM, groutHalfM + bevelW, rLocal * ringStep)) * 0.36;
         float angSlope = (smoothstep(groutHalfM, groutHalfM + bevelW, (1.0 - secF) * arcSpanM)
-                        - smoothstep(groutHalfM, groutHalfM + bevelW, secF * arcSpanM)) * 0.32;
+                        - smoothstep(groutHalfM, groutHalfM + bevelW, secF * arcSpanM)) * 0.34;
         if (distR < 0.88) { radSlope = 0.0; angSlope = 0.0; }
         vec2 bevelGradXZ = radialDir * (radSlope + hTiltR) + tangentDir * (angSlope + hTiltA);
-        vec2 stoneGradXZ = vec2(microGrainX - microGrain, microGrainZ - microGrain) * 0.24
-                         + (warp - 0.5) * (0.08 + vein * 0.14);
+        vec2 stoneGradXZ = vec2(microGrainX - microGrain, microGrainZ - microGrain) * 0.28
+                         + (warp - 0.5) * (0.09 + vein * 0.15);
         vec3 N = normalize(vec3(bevelGradXZ.x + stoneGradXZ.x * slabMask, 1.0, bevelGradXZ.y + stoneGradXZ.y * slabMask));
 
-        // 精准磨砂/抛光物理粗糙度：
-        //   砖缝严格哑光 0.90~0.95 | 倒角与天然冰脉微磨砂 0.56~0.72 | 砖心丝缎微润 0.24~0.38
-        float groutRough = mix(0.90, 0.95, hash21(tileId + vec2(41.2, 17.8)));
+        // 细腻霜花几何微晶冰脉（受砖面掩膜调制，在砖缝处自然中断）
+        float f1 = sin(localXZ.x * 1.55 + localXZ.y * 0.88);
+        float f2 = sin(-localXZ.x * 0.88 + localXZ.y * 1.55);
+        float f3 = sin((localXZ.x - localXZ.y) * 1.18 + 0.7);
+        float frostLines = smoothstep(0.955, 0.996, abs(f1 * f2 * f3) + 0.14 * sin(distR * 2.0 - uFlowTime * 0.35));
+
+        // 精准哑光/丝缎物理粗糙度（彻底杜绝塑料反光片）：
+        //   砖缝严格哑光 0.91~0.96 | 步法磨砂区/倒角 0.54~0.80 | 哑光丝缎石心 0.38~0.58 | 霜花冰脉局部锐利微闪 0.26~0.36
+        float groutRough = mix(0.91, 0.96, hash21(tileId + vec2(41.2, 17.8)));
         float stoneRough = clamp(
-          0.25 + (1.0 - cloud) * 0.10 + (1.0 - hPol) * 0.06 + vein * 0.22
-          + (1.0 - creviceAO) * 0.24 + (microGrain - 0.5) * 0.045 - uRain * 0.05,
-          0.23, 0.78
+          0.38 + (1.0 - cloud) * 0.12 + (1.0 - hPol) * 0.09 + vein * 0.18
+          + duelWear * 0.16 + (1.0 - creviceAO) * 0.24
+          + (microGrain * 0.6 + microGrain2 * 0.4 - 0.5) * 0.08
+          - frostLines * 0.14 - uRain * 0.05,
+          0.26, 0.82
         );
         float roughness = mix(groutRough, stoneRough, slabMask);
 
@@ -1197,14 +1208,14 @@ function createArenaMirrorMaterial(THREE, tracker, runeTex) {
         vec3 col = mix(cCore, cMid, smoothstep(0.08, 0.58, normR));
         col = mix(col, cEdge, smoothstep(0.52, 0.96, normR));
 
-        float tileShade = 0.945 + hLum * 0.11 + (cloud - 0.5) * 0.08 + (microGrain - 0.5) * 0.035;
+        float tileShade = 0.935 + hLum * 0.13 + (cloud - 0.5) * 0.09 + (microGrain * 0.6 + microGrain2 * 0.4 - 0.5) * 0.045;
         vec3 tileTint = mix(vec3(0.96, 0.99, 1.04), vec3(1.03, 1.00, 0.96), hPol * 0.45);
         col = col * tileShade * tileTint;
         col = mix(col, col * vec3(1.16, 1.24, 1.32) + vec3(0.03, 0.055, 0.09), vein * 0.34 * slabMask);
 
         // 砖缝深凹 AO 与冷靛石缝填色（深沉利落，保留雪瓷高贵感绝不发黑脏污）
-        vec3 groutCol = col * 0.42 + vec3(0.015, 0.030, 0.065);
-        col *= mix(0.76, 1.0, creviceAO);
+        vec3 groutCol = col * 0.38 + vec3(0.012, 0.026, 0.058);
+        col *= mix(0.72, 1.0, creviceAO);
         col = mix(groutCol, col, slabMask);
 
         // 基于解析法线 N 与局部 roughness 的昼夜主光漫反射斜面 + GGX 丝缎微润高光 + 掠射菲涅尔
@@ -1216,26 +1227,22 @@ function createArenaMirrorMaterial(THREE, tracker, runeTex) {
         float NdotV = clamp(dot(N, V), 0.001, 1.0);
 
         // 倒角斜面微迎光/背光明暗起伏（凸显真实砖沿雕刻深度）
-        col *= (0.86 + NdotL * 0.22);
+        col *= (0.85 + NdotL * 0.24);
 
-        // 丝缎微润主高光（砖缝 0.90~0.95 粗糙度高光自动归零，砖心呈现细腻天然起伏光泽）
-        float specExp = mix(42.0, 3.5, clamp((roughness - 0.22) / 0.73, 0.0, 1.0));
-        float satinSpec = pow(NdotH, specExp) * (1.0 - roughness * 0.88) * slabMask;
+        // 粗糙度调制丝缎高光（砖缝与磨砂区自动哑光归零，砖心与霜脉呈现克制细腻石面光泽，零塑料炫光）
+        float smoothGate = pow(clamp(1.0 - roughness, 0.0, 1.0), 1.55);
+        float specExp = mix(28.0, 4.0, clamp((roughness - 0.26) / 0.70, 0.0, 1.0));
+        float satinSpec = pow(NdotH, specExp) * smoothGate * slabMask;
         vec3 specCol = mix(vec3(0.42, 0.72, 0.96), vec3(0.96, 0.88, 0.74), uSunFactor * 0.45 + uDuskFactor * 0.65);
-        col += specCol * satinSpec * (0.20 + 0.10 * uSunFactor + 0.08 * uRain);
+        col += specCol * satinSpec * (0.15 + 0.08 * uSunFactor + 0.07 * uRain);
 
-        // 粗糙度调制掠射菲涅尔与斜向天光反射（在砖缝处自然切断，杜绝纯平塑料镜面！）
-        float fresnel = pow(1.0 - NdotV, 3.4) * (1.0 - roughness) * slabMask;
-        float mirrorSheen = exp(-pow(centered.y * 1.1 + 0.16, 2.0) * 3.8) * (0.45 + 0.55 * (1.0 - normR * 0.65));
+        // 粗糙度调制掠射菲涅尔与斜向天光反射（在砖缝与磨砂步法带自然打散，杜绝纯平塑料镜面！）
+        float fresnel = pow(1.0 - NdotV, 3.8) * smoothGate * slabMask;
+        float mirrorSheen = exp(-pow(centered.y * 1.1 + 0.16, 2.0) * 3.8) * (0.42 + 0.58 * (1.0 - normR * 0.65));
         vec3 skyReflCol = mix(vec3(0.14, 0.28, 0.50), vec3(0.32, 0.40, 0.56), uSunFactor * 0.6 + uDuskFactor * 0.4);
-        col += skyReflCol * (mirrorSheen * (1.0 - roughness * 0.75) * 0.24 + fresnel * 0.22) * (0.12 + 0.88 * slabMask);
+        col += skyReflCol * (mirrorSheen * smoothGate * 0.20 + fresnel * 0.18) * (0.10 + 0.90 * slabMask);
 
-        // 细腻霜花几何微晶冰脉（受砖面掩膜调制，在砖缝处自然中断）
-        float f1 = sin(localXZ.x * 1.55 + localXZ.y * 0.88);
-        float f2 = sin(-localXZ.x * 0.88 + localXZ.y * 1.55);
-        float f3 = sin((localXZ.x - localXZ.y) * 1.18 + 0.7);
-        float frostLines = smoothstep(0.955, 0.996, abs(f1 * f2 * f3) + 0.14 * sin(distR * 2.0 - uFlowTime * 0.35));
-        col += vec3(0.46, 0.74, 0.94) * frostLines * 0.09 * slabMask;
+        col += vec3(0.46, 0.74, 0.94) * frostLines * 0.095 * slabMask;
 
         // 镜面银河星屑微倒影（随流逝时间柔和闪烁，仅映在丝缎砖心，中心人物脚下克制减弱）
         vec2 starGrid = localXZ * 1.45 + vec2(uFlowTime * 0.06, -uFlowTime * 0.04);

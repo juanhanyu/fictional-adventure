@@ -866,14 +866,16 @@ function buildPorcelainCandelabraColumn(THREE, tracker, H, worldTex, mats, flame
 function buildFoundingCodexPedestal(THREE, tracker, H, worldTex, mats) {
   const root = new THREE.Group();
 
-  root.add(H.createContactShadowDecal(tracker, {
+  const codexShadow = H.createContactShadowDecal(tracker, {
     w: 1.82,
     d: 1.48,
-    opacity: 0.38,
+    opacity: 0.40,
     y: 0.011,
     shape: 'oval',
-    color: 0x1b3052,
-  }));
+    color: 0x15223e,
+  });
+  codexShadow.renderOrder = 4;
+  root.add(codexShadow);
 
   // 车制雪瓷石台底座与立柱（高细分 LatheGeometry，校准至 1.12m 书台高度以匹配 1.65m 主角人体工学）
   const standGeo = tracker.geo(new THREE.LatheGeometry([
@@ -1057,14 +1059,16 @@ function buildCeremonialArtEasel(THREE, tracker, H, worldTex, mats, {
 } = {}) {
   const root = new THREE.Group();
 
-  root.add(H.createContactShadowDecal(tracker, {
+  const easelShadow = H.createContactShadowDecal(tracker, {
     w: width + 0.52,
     d: 1.02,
-    opacity: 0.38,
+    opacity: 0.40,
     y: 0.011,
     shape: 'rect',
-    color: 0x1b3052,
-  }));
+    color: 0x15223e,
+  });
+  easelShadow.renderOrder = 4;
+  root.add(easelShadow);
 
   // 博物馆级双层斜边雪瓷大理石阶梯展座 + 车花巴洛克雪瓷廊柱 + 卷草黄铜托臂 + 拱顶鎏金山花冠饰（彻底告别双杆广告牌！）
   const plinthW = width + 0.34;
@@ -1216,14 +1220,16 @@ function buildCeremonialArtEasel(THREE, tracker, H, worldTex, mats, {
 function buildCeremonialFloralColumn(THREE, tracker, H, mats, sharedFloral, { seed = 1, scale = 1.0 } = {}) {
   const root = new THREE.Group();
 
-  root.add(H.createContactShadowDecal(tracker, {
+  const floralShadow = H.createContactShadowDecal(tracker, {
     w: 1.38 * scale,
     d: 1.38 * scale,
-    opacity: 0.36,
+    opacity: 0.38,
     y: 0.011,
     shape: 'oval',
-    color: 0x1b3052,
-  }));
+    color: 0x15223e,
+  });
+  floralShadow.renderOrder = 4;
+  root.add(floralShadow);
 
   // 28 段高细分雪瓷釉面鎏金回纹高脚花柱（回纹与蓝釉直接烧绘在瓷釉表面，0 浮空铁丝 / 0 蓝橡皮筋！）
   const urn = new THREE.Mesh(sharedFloral.columnGeo, sharedFloral.urnMat);
@@ -1358,34 +1364,34 @@ export function enhanceProps(THREE, ctx, built) {
       ...(marbleTex ? { map: marbleTex } : {}),
       ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.26, 0.26) } : {}),
       ...(marbleRough ? { roughnessMap: marbleRough } : {}),
-      color: 0xf3f7ff,
-      roughness: 0.30,
-      metalness: 0.06,
+      color: 0xf0f5fd,
+      roughness: 0.44,
+      metalness: 0.05,
     })),
     porcelainAo: tracker.mat(new THREE.MeshStandardMaterial({
       ...(marbleTex ? { map: marbleTex } : {}),
       ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.30, 0.30) } : {}),
       ...(marbleRough ? { roughnessMap: marbleRough } : {}),
-      color: 0xf3f7ff,
-      roughness: 0.32,
-      metalness: 0.06,
+      color: 0xf0f5fd,
+      roughness: 0.46,
+      metalness: 0.05,
       vertexColors: hasCavityAO,
     })),
     royalBlue: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x1644a8,
       ...(marbleNorm ? { normalMap: marbleNorm, normalScale: new THREE.Vector2(0.18, 0.18) } : {}),
-      roughness: 0.36,
-      metalness: 0.20,
+      roughness: 0.38,
+      metalness: 0.18,
     })),
     gold: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xe2bc62,
+      color: 0xe4c068,
       ...(ironNorm ? { normalMap: ironNorm, normalScale: new THREE.Vector2(0.28, 0.28) } : {}),
       ...(ironRough ? { roughnessMap: ironRough } : {}),
-      roughness: 0.32,
-      metalness: 0.88,
-      envMapIntensity: 1.32,
-      emissive: new THREE.Color(0x9a7020),
-      emissiveIntensity: 0.05,
+      roughness: 0.30,
+      metalness: 0.84,
+      envMapIntensity: 1.40,
+      emissive: new THREE.Color(0x5c4215),
+      emissiveIntensity: 0.20,
     })),
     walnut: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x5c3c29,

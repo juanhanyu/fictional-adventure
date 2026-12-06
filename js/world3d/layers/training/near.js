@@ -243,22 +243,99 @@ export function enhanceNear(THREE, ctx, built) {
   const limestoneRaw = (worldTex && typeof worldTex.carvedLimestone === 'function' ? worldTex.carvedLimestone('porcelain') : null) || null;
   const limestoneMap = (limestoneRaw && (limestoneRaw.isTexture ? limestoneRaw : limestoneRaw.map)) || null;
 
+  // 演武场青石踏板/基座专属 256×256 哑光颗粒粗糙度分层贴图（0.68–0.88，杜绝 roughness×roughnessMap 叠乘产生塑料亮光）
+  const createMatteGranularStoneRough = (seed = 31087) => {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const sz = 256;
+    const invSz = 1 / sz;
+    const cv = document.createElement('canvas');
+    cv.width = sz;
+    cv.height = sz;
+    const rCtx = cv.getContext('2d');
+    if (!rCtx || typeof rCtx.createImageData !== 'function') return null;
+    const hash2i = (ix, iy, s) => {
+      let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(s, 1442695041);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    const makePeriodic = (p, s) => {
+      const stride = p + 1;
+      const tbl = new Float32Array(stride * stride);
+      for (let y = 0; y < p; y++) {
+        for (let x = 0; x < p; x++) tbl[y * stride + x] = hash2i(x, y, s);
+        tbl[y * stride + p] = tbl[y * stride];
+      }
+      for (let x = 0; x <= p; x++) tbl[p * stride + x] = tbl[x];
+      const mask = p - 1;
+      return (u, v) => {
+        const fx = u * p;
+        const fy = v * p;
+        const x0 = fx | 0;
+        const y0 = fy | 0;
+        const tx = fx - x0;
+        const ty = fy - y0;
+        const sx = tx * tx * (3 - 2 * tx);
+        const sy = ty * ty * (3 - 2 * ty);
+        const i0 = (y0 & mask) * stride + (x0 & mask);
+        const a = tbl[i0] + (tbl[i0 + 1] - tbl[i0]) * sx;
+        const b = tbl[i0 + stride] + (tbl[i0 + stride + 1] - tbl[i0 + stride]) * sx;
+        return a + (b - a) * sy;
+      };
+    };
+    const nMacro = makePeriodic(8, seed + 11);
+    const nMid = makePeriodic(32, seed + 37);
+    const nFine = makePeriodic(64, seed + 73);
+    const img = rCtx.createImageData(sz, sz);
+    const dst = img.data;
+    for (let y = 0; y < sz; y++) {
+      const v = y * invSz;
+      const rowOff = y * sz;
+      for (let x = 0; x < sz; x++) {
+        const u = x * invSz;
+        const mac = nMacro(u, v);
+        const mid = nMid(u, v);
+        const fin = nFine(u, v);
+        const spk = hash2i(x, y, seed + 131);
+        const pit = spk < 0.08 ? 0.075 : 0.0;
+        let rVal = 0.78 + (mac - 0.5) * 0.095 + (mid - 0.5) * 0.085 + (fin - 0.5) * 0.055 + (spk - 0.5) * 0.04 + pit;
+        rVal = Math.max(0.68, Math.min(0.88, rVal));
+        const rb = (rVal * 255 + 0.5) | 0;
+        const p = (rowOff + x) << 2;
+        dst[p] = rb;
+        dst[p + 1] = rb;
+        dst[p + 2] = rb;
+        dst[p + 3] = 255;
+      }
+    }
+    rCtx.putImageData(img, 0, 0);
+    const tex = tracker.tex(new THREE.CanvasTexture(cv));
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    if ('NoColorSpace' in THREE) tex.colorSpace = THREE.NoColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    return tex;
+  };
+  const bluestoneRoughTex = createMatteGranularStoneRough(31087);
+
   const porcelainMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xe6eef8,
     map: limestoneMap,
     ...(normAshlar ? { normalMap: normAshlar, normalScale: new THREE.Vector2(0.32, 0.32) } : { bumpMap: bumpAshlar, bumpScale: 0.024 }),
     roughnessMap: roughAshlar,
-    roughness: 0.62,
-    metalness: 0.06,
+    roughness: roughAshlar ? 0.96 : 0.78,
+    metalness: 0.02,
+    envMapIntensity: 0.44,
   }));
 
   const bluestoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x9aa6b8,
     map: limestoneMap,
-    ...(normAshlar ? { normalMap: normAshlar, normalScale: new THREE.Vector2(0.40, 0.40) } : { bumpMap: bumpAshlar, bumpScale: 0.028 }),
-    roughnessMap: roughAshlar,
-    roughness: 0.76,
-    metalness: 0.07,
+    ...(normAshlar ? { normalMap: normAshlar, normalScale: new THREE.Vector2(0.42, 0.42) } : { bumpMap: bumpAshlar, bumpScale: 0.028 }),
+    roughnessMap: bluestoneRoughTex || roughAshlar,
+    roughness: bluestoneRoughTex ? 1.0 : (roughAshlar ? 0.98 : 0.82),
+    metalness: 0.02,
+    envMapIntensity: 0.38,
   }));
 
   const walnutMat = tracker.mat(new THREE.MeshStandardMaterial({

@@ -2320,7 +2320,413 @@ function createBridgeMasonrySuite(THREE, tracker) {
   };
 }
 
-/** 生成粗糙度严格钳制在 [0.48, 0.88] 的湿露青石板粗糙度贴图（杜绝低粗糙度死白镜面点与黑机油感） */
+/** 像素级辅助：从周期浮点高度场生成 3x3 Sobel 切线空间法线 Canvas */
+function buildGraveyardSobelNormalCanvas(height, sz, strength = 4.4) {
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  const nc = document.createElement('canvas');
+  nc.width = sz;
+  nc.height = sz;
+  const nCtx = nc.getContext('2d');
+  if (!nCtx || typeof nCtx.createImageData !== 'function') return null;
+  const nImg = nCtx.createImageData(sz, sz);
+  const dst = nImg.data;
+  const sampleH = (x, y) => height[((y + sz) % sz) * sz + ((x + sz) % sz)];
+  for (let y = 0; y < sz; y++) {
+    const row = y * sz;
+    for (let x = 0; x < sz; x++) {
+      const tl = sampleH(x - 1, y - 1);
+      const tc = sampleH(x, y - 1);
+      const tr = sampleH(x + 1, y - 1);
+      const ml = sampleH(x - 1, y);
+      const mr = sampleH(x + 1, y);
+      const bl = sampleH(x - 1, y + 1);
+      const bc = sampleH(x, y + 1);
+      const br = sampleH(x + 1, y + 1);
+      const dx = ((tr + 2.0 * mr + br) - (tl + 2.0 * ml + bl)) * strength;
+      const dy = ((bl + 2.0 * bc + br) - (tl + 2.0 * tc + tr)) * strength;
+      let nx = -dx;
+      let ny = -dy;
+      let nz = 1.0;
+      const inv = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+      nx *= inv;
+      ny *= inv;
+      nz *= inv;
+      const p = (row + x) << 2;
+      dst[p] = Math.max(0, Math.min(255, Math.round((nx * 0.5 + 0.5) * 255)));
+      dst[p + 1] = Math.max(0, Math.min(255, Math.round((ny * 0.5 + 0.5) * 255)));
+      dst[p + 2] = Math.max(0, Math.min(255, Math.round((nz * 0.5 + 0.5) * 255)));
+      dst[p + 3] = 255;
+    }
+  }
+  nCtx.putImageData(nImg, 0, 0);
+  return nc;
+}
+
+/**
+ * 512×512 墓园风化青石步道 / 庭院石板 3A PBR 套件
+ * - 深陷冷灰/苔土砖缝高度场 + 3x3 Sobel 法线（4.4–4.5 立体浮雕咬合）
+ * - 单砖 ±10% 确定性明暗微差 + 微妙冷暖矿石色温与倾斜微差（彻底防平铺）
+ * - 干燥石面哑光颗粒粗糙度严格校准于 [0.74, 0.92]（砖缝 0.90–0.96，零塑料油光！）
+ */
+function createGraveyardFlagstoneSuite(THREE, tracker, { variant = 'path', rx = 9.5, ry = 1.8 } = {}) {
+  if (typeof document === 'undefined' || !document.createElement) {
+    return { map: null, normalMap: null, roughnessMap: null };
+  }
+  const sz = 512;
+  const mapC = document.createElement('canvas');
+  mapC.width = sz;
+  mapC.height = sz;
+  const roughC = document.createElement('canvas');
+  roughC.width = sz;
+  roughC.height = sz;
+  const ctx = mapC.getContext('2d');
+  const rCtx = roughC.getContext('2d');
+  if (!ctx || !rCtx || typeof ctx.createImageData !== 'function') {
+    return { map: null, normalMap: null, roughnessMap: null };
+  }
+
+  const isCourtyard = variant === 'courtyard';
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const fract = (x) => x - Math.floor(x);
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * (3 - 2 * t);
+  };
+  const hash2i = (ix, iy, seed) => {
+    let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  };
+  const makePeriodicGrid = (gx, gy, seed) => {
+    const arr = new Float32Array(gx * gy);
+    for (let j = 0; j < gy; j++) {
+      for (let i = 0; i < gx; i++) arr[j * gx + i] = hash2i(i, j, seed);
+    }
+    return (u, v) => {
+      const fx = fract(u) * gx;
+      const fy = fract(v) * gy;
+      const x0 = Math.floor(fx) % gx;
+      const y0 = Math.floor(fy) % gy;
+      const x1 = (x0 + 1) % gx;
+      const y1 = (y0 + 1) % gy;
+      const tx = fx - Math.floor(fx);
+      const ty = fy - Math.floor(fy);
+      const sx = tx * tx * (3 - 2 * tx);
+      const sy = ty * ty * (3 - 2 * ty);
+      return lerp(
+        lerp(arr[y0 * gx + x0], arr[y0 * gx + x1], sx),
+        lerp(arr[y1 * gx + x0], arr[y1 * gx + x1], sx),
+        sy
+      );
+    };
+  };
+  const makePeriodicFBM = (gx, gy, octaves, gain, seed) => {
+    const layers = [];
+    let amp = 1.0;
+    let total = 0;
+    for (let o = 0; o < octaves; o++) {
+      layers.push({ fn: makePeriodicGrid(gx << o, gy << o, seed + o * 97), amp });
+      total += amp;
+      amp *= gain;
+    }
+    const inv = 1 / total;
+    return (u, v) => {
+      let s = 0;
+      for (let o = 0; o < layers.length; o++) s += layers[o].fn(u, v) * layers[o].amp;
+      return s * inv;
+    };
+  };
+  const makePeriodicWorley = (cx, cy, seed) => {
+    const px = new Float32Array(cx * cy);
+    const py = new Float32Array(cx * cy);
+    for (let j = 0; j < cy; j++) {
+      for (let i = 0; i < cx; i++) {
+        const idx = j * cx + i;
+        px[idx] = 0.10 + hash2i(i, j, seed) * 0.80;
+        py[idx] = 0.10 + hash2i(i, j, seed + 53) * 0.80;
+      }
+    }
+    return (u, v) => {
+      const fu = fract(u) * cx;
+      const fv = fract(v) * cy;
+      const ix = Math.floor(fu);
+      const iy = Math.floor(fv);
+      const rx = fu - ix;
+      const ry = fv - iy;
+      let dMin = 9.0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = ((iy + dy) % cy + cy) % cy;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = ((ix + dx) % cx + cx) % cx;
+          const idx = ny * cx + nx;
+          const ddx = dx + px[idx] - rx;
+          const ddy = dy + py[idx] - ry;
+          const d2 = ddx * ddx + ddy * ddy;
+          if (d2 < dMin) dMin = d2;
+        }
+      }
+      return Math.sqrt(dMin);
+    };
+  };
+
+  const rows = isCourtyard ? 6 : 8;
+  const cols = isCourtyard ? 4 : 5;
+  const rowSplits = isCourtyard
+    ? [
+        [0.03, 0.28, 0.55, 0.79],
+        [0.14, 0.41, 0.66, 0.91],
+        [0.06, 0.33, 0.59, 0.84],
+        [0.18, 0.45, 0.71, 0.94],
+        [0.02, 0.27, 0.52, 0.77],
+        [0.13, 0.39, 0.64, 0.89],
+      ]
+    : [
+        [0.02, 0.22, 0.41, 0.63, 0.82],
+        [0.11, 0.32, 0.51, 0.72, 0.91],
+        [0.05, 0.25, 0.46, 0.66, 0.86],
+        [0.14, 0.35, 0.54, 0.75, 0.94],
+        [0.01, 0.20, 0.42, 0.61, 0.81],
+        [0.09, 0.29, 0.49, 0.70, 0.89],
+        [0.04, 0.24, 0.44, 0.65, 0.85],
+        [0.13, 0.33, 0.53, 0.74, 0.93],
+      ];
+
+  const anchors = isCourtyard
+    ? [
+        [164, 173, 184],
+        [152, 162, 175],
+        [176, 181, 188],
+        [148, 155, 164],
+      ]
+    : [
+        [192, 198, 208],
+        [178, 186, 200],
+        [204, 206, 212],
+        [174, 178, 186],
+      ];
+
+  const seedOff = isCourtyard ? 91200 : 81400;
+  const total = rows * cols;
+  const bR = new Float32Array(total);
+  const bG = new Float32Array(total);
+  const bB = new Float32Array(total);
+  const bElev = new Float32Array(total);
+  const bTiltX = new Float32Array(total);
+  const bTiltY = new Float32Array(total);
+  const bWear = new Float32Array(total);
+  const bCornerR = new Float32Array(total);
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const id = r * cols + c;
+      const h1 = hash2i(c * 7 + 3, r * 11 + 5, seedOff + 109);
+      const h2 = hash2i(c * 13 + 7, r * 17 + 11, seedOff + 181);
+      const h3 = hash2i(c * 19 + 13, r * 23 + 17, seedOff + 243);
+      const h4 = hash2i(c * 29 + 19, r * 31 + 23, seedOff + 309);
+      const h5 = hash2i(c * 37 + 29, r * 41 + 31, seedOff + 363);
+      const h6 = hash2i(c * 43 + 37, r * 47 + 41, seedOff + 417);
+      const idxA = (r * 3 + c * 5 + Math.floor(h1 * 4)) & 3;
+      const idxB = (idxA + 1 + Math.floor(h2 * 3)) & 3;
+      const ar = lerp(anchors[idxA][0], anchors[idxB][0], h2 * 0.54);
+      const ag = lerp(anchors[idxA][1], anchors[idxB][1], h2 * 0.54);
+      const ab = lerp(anchors[idxA][2], anchors[idxB][2], h2 * 0.54);
+      // 确定性单砖 ±10% 明暗随机微差 + 微妙风化冷暖色温差
+      const lumMul = 0.90 + h1 * 0.20;
+      const temp = (h4 - 0.5) * 12.0;
+      bR[id] = clamp(ar * lumMul + temp * 0.78, 118, 224);
+      bG[id] = clamp(ag * lumMul + temp * 0.24, 124, 228);
+      bB[id] = clamp(ab * lumMul - temp * 0.72, 132, 234);
+      bElev[id] = (h3 - 0.5) * 0.105;
+      bTiltX[id] = (h5 - 0.5) * 0.16;
+      bTiltY[id] = (h6 - 0.5) * 0.16;
+      bWear[id] = hash2i(id, 53, seedOff + 471);
+      bCornerR[id] = (isCourtyard ? 0.0095 : 0.0080) + hash2i(id, 67, seedOff + 523) * 0.0046;
+    }
+  }
+
+  const warpX = makePeriodicGrid(12, 12, seedOff + 1003);
+  const warpY = makePeriodicGrid(12, 12, seedOff + 1077);
+  const chipN = makePeriodicGrid(56, 56, seedOff + 1159);
+  const edgeWearN = makePeriodicGrid(32, 32, seedOff + 1187);
+  const macroFBM = makePeriodicFBM(4, 4, 3, 0.55, seedOff + 1209);
+  const grainFBM = makePeriodicFBM(16, 16, 3, 0.54, seedOff + 1311);
+  const fineSpeckN = makePeriodicGrid(128, 128, seedOff + 1413);
+  const pitWorley = makePeriodicWorley(26, 26, seedOff + 1509);
+  const seamMossFBM = makePeriodicFBM(7, 7, 3, 0.56, seedOff + 1603);
+
+  const mapImg = ctx.createImageData(sz, sz);
+  const mapDst = mapImg.data;
+  const roughImg = rCtx.createImageData(sz, sz);
+  const roughDst = roughImg.data;
+  const height = new Float32Array(sz * sz);
+  const invSz = 1 / sz;
+  const mortarHalf = isCourtyard ? 0.0068 : 0.0054;
+  const baseBevelW = isCourtyard ? 0.0155 : 0.0138;
+
+  for (let y = 0; y < sz; y++) {
+    const v = y * invSz;
+    const rowBase = y * sz;
+    for (let x = 0; x < sz; x++) {
+      const u = x * invSz;
+      const uw = fract(u + (warpX(u, v) - 0.5) * 0.0056);
+      const vw = fract(v + (warpY(u, v) - 0.5) * 0.0056);
+
+      const vScaled = vw * rows;
+      const rIdx = Math.floor(vScaled) % rows;
+      const lv = vScaled - Math.floor(vScaled);
+      const distTop = lv / rows;
+      const distBot = (1.0 - lv) / rows;
+      const distY = distTop < distBot ? distTop : distBot;
+
+      const sp = rowSplits[rIdx];
+      let cIdx = cols - 1;
+      let left = sp[cols - 1] - 1.0;
+      let right = sp[0];
+      if (uw >= sp[0]) {
+        let matched = false;
+        for (let k = 1; k < cols; k++) {
+          if (uw < sp[k]) {
+            cIdx = k - 1;
+            left = sp[k - 1];
+            right = sp[k];
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) {
+          cIdx = cols - 1;
+          left = sp[cols - 1];
+          right = sp[0] + 1.0;
+        }
+      }
+
+      const spanW = Math.max(0.05, right - left);
+      const lu = clamp01((uw - left) / spanW);
+      const distLeft = uw - left;
+      const distRight = right - uw;
+      const distX = distLeft < distRight ? distLeft : distRight;
+      const id = rIdx * cols + cIdx;
+
+      const cr = bCornerR[id];
+      const cx = cr - distX;
+      const cy = cr - distY;
+      const edgeDist = (cx > 0 && cy > 0)
+        ? cr - Math.sqrt(cx * cx + cy * cy)
+        : (distX < distY ? distX : distY);
+
+      const chip = (chipN(u, v) - 0.5) * 0.0030 + (edgeWearN(u, v) - 0.5) * 0.0014;
+      const groutEdge = mortarHalf + chip;
+      const bevelW = baseBevelW + (edgeWearN(u, v) - 0.5) * 0.0030;
+      const brickMask = smoothstep(groutEdge, groutEdge + bevelW, edgeDist);
+      const bevelDome = Math.sqrt(clamp01(brickMask));
+      const creviceAO = smoothstep(groutEdge * 0.42, groutEdge + bevelW * 2.25, edgeDist);
+
+      const macro = macroFBM(u, v);
+      const grain = grainFBM(u, v);
+      const fine = fineSpeckN(u, v);
+      const speck = hash2i(x, y, seedOff + 1709);
+      const pitZone = smoothstep(0.34, 0.74, macro + (1.0 - bWear[id]) * 0.18);
+      const pit = (pitZone > 0.04 && brickMask > 0.05)
+        ? (1.0 - smoothstep(0.06, 0.28, pitWorley(u, v))) * pitZone
+        : 0;
+      const darkFleck = fine < 0.21 ? (0.21 - fine) * 3.5 : 0;
+      const quartzSpark = speck > 0.92 ? (speck - 0.92) * 3.0 : 0;
+      const crevice = 1.0 - brickMask;
+      const mossThreshold = isCourtyard ? 0.48 : 0.60;
+      const mossMask = smoothstep(mossThreshold, mossThreshold + 0.26, crevice * (0.56 + seamMossFBM(u, v) * 0.72));
+
+      const tilt = (lu - 0.5) * bTiltX[id] + (lv - 0.5) * bTiltY[id];
+      const innerDome = smoothstep(0.0, 0.036, Math.max(0, edgeDist - groutEdge)) * 0.075;
+      const mortarH = (isCourtyard ? 0.030 : 0.035) + grain * 0.062 + mossMask * 0.042;
+      const stoneH = (isCourtyard ? 0.75 : 0.76) + innerDome + bElev[id] + tilt
+        + (macro - 0.5) * 0.070 + (grain - 0.5) * 0.060 + (fine - 0.5) * 0.028
+        - pit * 0.165 - darkFleck * 0.042;
+      height[rowBase + x] = clamp01(lerp(mortarH, stoneH, bevelDome));
+
+      const surfVar = (macro - 0.5) * 22 + (grain - 0.5) * 16 + (fine - 0.5) * 10;
+      let sr = bR[id] + surfVar - pit * 27 - darkFleck * 38 + quartzSpark * 12;
+      let sg = bG[id] + surfVar * 0.98 - pit * 26 - darkFleck * 35 + quartzSpark * 12;
+      let sb = bB[id] + surfVar * 0.96 - pit * 23 - darkFleck * 31 + quartzSpark * 14;
+
+      const topLeftRim = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.15, Math.min(distTop, distLeft))) * brickMask;
+      const botRightRim = (1.0 - smoothstep(groutEdge, groutEdge + bevelW * 1.15, Math.min(distBot, distRight))) * brickMask;
+      const edgeLight = topLeftRim * 13.0 - botRightRim * 14.5;
+      const ao = (isCourtyard ? 0.58 : 0.62) + creviceAO * (isCourtyard ? 0.42 : 0.38);
+      sr = (sr + edgeLight) * ao;
+      sg = (sg + edgeLight) * ao;
+      sb = (sb + edgeLight * 1.03) * ao;
+
+      // 深陷风化砂浆暗缝 AO（48%–55% 深于石面）+ 缝底微苔
+      const mGrit = (grain - 0.5) * 16 + (fine - 0.5) * 10;
+      const mr = (isCourtyard ? 42 : 48) + mGrit;
+      const mg = (isCourtyard ? 50 : 56) + mGrit;
+      const mb = (isCourtyard ? 58 : 68) + mGrit * 1.04;
+      let r = lerp(mr, sr, brickMask);
+      let g = lerp(mg, sg, brickMask);
+      let b = lerp(mb, sb, brickMask);
+      if (mossMask > 0.01) {
+        const mStr = isCourtyard ? 0.72 : 0.60;
+        r = lerp(r, 44 + grain * 16, mossMask * mStr);
+        g = lerp(g, 76 + grain * 22, mossMask * mStr);
+        b = lerp(b, 52 + grain * 14, mossMask * mStr);
+      }
+
+      // 干燥石面哑光颗粒粗糙度严格校准于 [0.76, 0.92]，砖缝砂浆/苔藓 [0.91, 0.96]，彻底零塑料反光！
+      const centerWear = smoothstep(0.010, 0.038, edgeDist) * (0.45 + bWear[id] * 0.55);
+      let stoneRough = (isCourtyard ? 0.84 : 0.825)
+        - centerWear * 0.05
+        + (1.0 - macro) * 0.065
+        + (grain - 0.5) * 0.115
+        + (fine - 0.5) * 0.055
+        + pit * 0.115
+        + darkFleck * 0.06
+        - quartzSpark * 0.025
+        + (1.0 - creviceAO) * 0.085
+        + (bWear[id] - 0.5) * 0.04;
+      stoneRough = clamp(stoneRough, 0.76, 0.92);
+      const groutRough = clamp(0.93 + (fine - 0.5) * 0.032 + (1.0 - grain) * 0.024, 0.91, 0.96);
+      let finalRough = lerp(groutRough, stoneRough, brickMask);
+      if (mossMask > 0.01) finalRough = lerp(finalRough, 0.95, mossMask * 0.80);
+      const rByte = (clamp01(finalRough) * 255 + 0.5) | 0;
+
+      const p = (rowBase + x) << 2;
+      mapDst[p] = clamp(r, 0, 232) | 0;
+      mapDst[p + 1] = clamp(g, 0, 236) | 0;
+      mapDst[p + 2] = clamp(b, 0, 240) | 0;
+      mapDst[p + 3] = 255;
+
+      roughDst[p] = rByte;
+      roughDst[p + 1] = rByte;
+      roughDst[p + 2] = rByte;
+      roughDst[p + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(mapImg, 0, 0);
+  rCtx.putImageData(roughImg, 0, 0);
+
+  const normC = buildGraveyardSobelNormalCanvas(height, sz, isCourtyard ? 4.4 : 4.5);
+  const wrap = (cv, isSrgb) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    if (isSrgb && 'SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+    else if (!isSrgb && 'NoColorSpace' in THREE) t.colorSpace = THREE.NoColorSpace;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return tracker.tex(t);
+  };
+  return {
+    map: wrap(mapC, true),
+    normalMap: normC ? wrap(normC, false) : null,
+    roughnessMap: wrap(roughC, false),
+  };
+}
+
+/** 生成粗糙度严格钳制在 [0.74, 0.92] 的哑光颗粒青石板兜底粗糙度贴图（零塑料反光） */
 function createCalibratedStoneRoughnessTex(THREE, tracker, rx = 10, ry = 4) {
   if (typeof document === 'undefined' || !document.createElement) return null;
   const sz = 256;
@@ -2330,19 +2736,20 @@ function createCalibratedStoneRoughnessTex(THREE, tracker, rx = 10, ry = 4) {
   const g = c.getContext('2d');
   if (!g) return null;
 
-  // 基准粗糙度 0.72 (~184)，砖缝 0.86 (~220)，微湿露区最低钳制 0.50 (~128)，永不跌破 0.46！
-  g.fillStyle = 'rgb(184,184,184)';
+  // 基准干燥哑光粗糙度 0.83 (~212)，颗粒起伏严格钳制于 [0.74..0.92] (~[189..235])
+  g.fillStyle = 'rgb(212,212,212)';
   g.fillRect(0, 0, sz, sz);
   for (let i = 0; i < 650; i++) {
     const px = Math.abs((Math.sin(i * 19.3) * 7919) % 1) * sz;
     const py = Math.abs((Math.cos(i * 31.7) * 4391) % 1) * sz;
-    const v = 132 + Math.floor(Math.abs((Math.sin(i * 7.1) * 997) % 1) * 92); // [132..224] => [0.52..0.88]
-    g.fillStyle = `rgba(${v},${v},${v},0.42)`;
+    const v = 189 + Math.floor(Math.abs((Math.sin(i * 7.1) * 997) % 1) * 46); // [189..235] => [0.74..0.92]
+    g.fillStyle = `rgba(${v},${v},${v},0.46)`;
     g.fillRect(px, py, 8 + (i % 14), 6 + (i % 12));
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  if ('NoColorSpace' in THREE) tex.colorSpace = THREE.NoColorSpace;
   tex.repeat.set(rx, ry);
   tex.needsUpdate = true;
   return tracker.tex(tex);
@@ -2480,14 +2887,15 @@ function buildGentleDewOverlay(THREE, tracker) {
         float dewPatch = vnoise(wp * 0.42 + vec2(1.7, 3.1)) * 0.65 + vnoise(wp * 1.15 - vec2(4.2, 1.9)) * 0.35;
         float sheenZone = smoothstep(0.46, 0.82, dewPatch);
 
-        // 克制清冷月光湿露微光（绝不出现 HDR 死白烧穿与黑机油柏油感）
+        // 仅雨天显现湿露微芒，晴天严格零湿面油光！
         vec3 V = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - clamp(V.y, 0.0, 1.0), 2.4);
+        float fresnel = pow(1.0 - clamp(V.y, 0.0, 1.0), 2.6);
         vec3 moonDewCol = mix(vec3(0.44, 0.56, 0.74), vec3(0.54, 0.68, 0.86), clamp(uNight, 0.0, 1.0));
-        float strength = (0.06 + 0.07 * uRain + 0.04 * uFog) * (0.55 + 0.45 * fresnel) * sheenZone;
-        float alpha = clamp(strength * mask, 0.0, 0.16);
+        float rainGate = smoothstep(0.02, 0.25, uRain);
+        float strength = (0.085 * uRain + 0.025 * uFog * rainGate) * (0.50 + 0.50 * fresnel) * sheenZone;
+        float alpha = clamp(strength * mask * rainGate, 0.0, 0.12);
         if (alpha < 0.003) discard;
-        gl_FragColor = vec4(moonDewCol * 0.62, alpha);
+        gl_FragColor = vec4(moonDewCol * 0.58, alpha);
       }
     `,
   }));
@@ -2495,15 +2903,20 @@ function buildGentleDewOverlay(THREE, tracker) {
   const geo = tracker.geo(new THREE.PlaneGeometry(42, 6.2, 1, 1));
   geo.rotateX(-Math.PI * 0.5);
   const mesh = new THREE.Mesh(geo, dewMat);
-  mesh.position.set(0, 0.019, 0.4);
+  mesh.position.set(0, 0.017, 0.4);
   mesh.renderOrder = 1;
+  g.visible = false;
   g.add(mesh);
 
   g.userData.update = (elapsed, env) => {
     const e = env || {};
+    const weatherStr = String(e.weather || '').toLowerCase();
+    const rainVal = typeof e.rainIntensity === 'number' ? e.rainIntensity : 0;
+    const isWet = weatherStr !== 'clear' && rainVal >= 0.05;
+    g.visible = isWet;
     dewUniforms.uTime.value = typeof elapsed === 'number' ? elapsed : 0;
     dewUniforms.uNight.value = typeof e.nightFactor === 'number' ? e.nightFactor : 0.9;
-    dewUniforms.uRain.value = typeof e.rainIntensity === 'number' ? e.rainIntensity : 0;
+    dewUniforms.uRain.value = isWet ? rainVal : 0;
     dewUniforms.uFog.value = typeof e.fogDensity === 'number' ? e.fogDensity : 0.6;
   };
   return g;
@@ -2534,17 +2947,29 @@ function buildWeatheredStoneArchBridge(THREE, tracker, H, worldTex, pbr, sharedU
   const masonrySuite = createBridgeMasonrySuite(THREE, tracker);
   const cobblePair = worldTex?.wetCobble?.() || null;
   const ashlarPbr = worldTex?.pbrMaps?.('ashlar') || null;
-  const calDeckRough = createCalibratedStoneRoughnessTex(THREE, tracker, 4, 2);
+  const cloneBridgeTex = (tex, rx, ry) => {
+    if (!tex) return null;
+    const c = tex.clone();
+    c.wrapS = THREE.RepeatWrapping;
+    c.wrapT = THREE.RepeatWrapping;
+    c.repeat.set(rx, ry);
+    c.needsUpdate = true;
+    return tracker.tex(c);
+  };
+  const sharedDeckSuite = pbr?.roadCobbleSuite || null;
+  const deckMap = cloneBridgeTex(sharedDeckSuite?.map, 2.8, 1.4) || cobblePair?.map || masonrySuite.map || null;
+  const deckNorm = cloneBridgeTex(sharedDeckSuite?.normalMap, 2.8, 1.4) || cobblePair?.normalMap || ashlarPbr?.normalMap || null;
+  const deckRough = cloneBridgeTex(sharedDeckSuite?.roughnessMap, 2.8, 1.4) || createCalibratedStoneRoughnessTex(THREE, tracker, 2.8, 1.4);
 
   const deckMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xaab7c8,
-    map: cobblePair?.map || masonrySuite.map || null,
-    normalMap: cobblePair?.normalMap || ashlarPbr?.normalMap || null,
-    normalScale: new THREE.Vector2(0.65, 0.65),
-    roughnessMap: calDeckRough || null,
-    roughness: 0.78,
-    metalness: 0.03,
-    envMapIntensity: 0.32,
+    map: deckMap,
+    normalMap: deckNorm,
+    normalScale: new THREE.Vector2(1.24, 1.24),
+    roughnessMap: deckRough || null,
+    roughness: deckRough ? 1.0 : 0.84,
+    metalness: 0.02,
+    envMapIntensity: 0.22,
   }));
   const bridgeWallMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xadb9ca,
@@ -4898,19 +5323,41 @@ function buildGothicChurchyardLantern(THREE, tracker, worldTex, pbr, glassTex, {
   finial.position.y = hoodBaseY + 0.54 * s;
   g.add(eaves, eavesTrim, hood, finial);
 
-  // 柔和发光光晕精灵与可选点光
+  // 柔和发光光晕精灵、贴地暖金/冷月地面光池与可选点光
+  const glowTex = worldTex?.glowDisc?.() || null;
   const haloMat = tracker.mat(new THREE.SpriteMaterial({
-    map: worldTex?.glowDisc?.() || null,
+    map: glowTex,
     color: colObj.clone(),
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.38,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
   const halo = new THREE.Sprite(haloMat);
   halo.position.set(0, chamberBaseY + chamberH * 0.5, 0);
-  halo.scale.set(1.45 * s, 1.45 * s, 1);
+  halo.scale.set(1.56 * s, 1.56 * s, 1);
   g.add(halo);
+
+  let poolMat = null;
+  if (glowTex) {
+    const poolGeo = tracker.geo(new THREE.CircleGeometry(1.38 * s, 22));
+    poolGeo.rotateX(-Math.PI * 0.5);
+    poolMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: colObj.clone(),
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+    const poolMesh = new THREE.Mesh(poolGeo, poolMat);
+    poolMesh.position.set(0, 0.017, 0);
+    poolMesh.renderOrder = 2;
+    g.add(poolMesh);
+  }
 
   let light = null;
   if (withLight) {
@@ -4929,7 +5376,8 @@ function buildGothicChurchyardLantern(THREE, tracker, worldTex, pbr, glassTex, {
       const lvl = 0.40 + night * 0.72 + dusk * 0.48 + fog * 0.20;
       const flick = 0.93 + 0.07 * Math.sin(elapsed * 5.6 + phase);
       glassMat.emissiveIntensity = Math.min(1.16, lvl * 0.84 * flick);
-      haloMat.opacity = Math.min(0.42, lvl * 0.28 * flick);
+      haloMat.opacity = Math.min(0.44, lvl * 0.30 * flick);
+      if (poolMat) poolMat.opacity = Math.min(0.34, (0.12 + dusk * 0.10 + night * 0.14) * flick);
       if (light) light.intensity = Math.min(1.05, lvl * 0.86 * flick);
     },
   };
@@ -5065,29 +5513,57 @@ function buildScene(THREE, ctx) {
   const carvedMarbleSuite = resolveCarvedStoneSuite(worldTex?.carvedMarble?.(), marblePbr, 1.5, 1.5);
   const carvedLimestoneSuite = resolveCarvedStoneSuite(worldTex?.carvedLimestone?.(), plasterPbr || marblePbr, 1.5, 1.5);
 
-  // 校准石板粗糙度贴图（下限严格 >= 0.48，杜绝 wetCobble 0.09 低粗糙度造成死白镜面点与黑机油柏油感）
-  const calibratedRoadRough = createCalibratedStoneRoughnessTex(THREE, tracker, 10, 4);
-  const calibratedGroundRough = createCalibratedStoneRoughnessTex(THREE, tracker, 14, 14);
+  // 3A 像素级墓园石板地坪与主步道青石砖 PBR 套件（深陷砖缝 AO + 单砖 ±10% 随机明暗 + 干石哑光颗粒 roughnessMap 0.74–0.92，100% UV 锁步对齐，零塑料反光！）
+  const courtyardFlagSuite = createGraveyardFlagstoneSuite(THREE, tracker, { variant: 'courtyard', rx: 11.0, ry: 10.5 });
+  const roadCobbleSuite = createGraveyardFlagstoneSuite(THREE, tracker, { variant: 'path', rx: 9.5, ry: 1.8 });
+  const calibratedRoadRough = roadCobbleSuite.roughnessMap || createCalibratedStoneRoughnessTex(THREE, tracker, 9.5, 1.8);
+  const calibratedGroundRough = courtyardFlagSuite.roughnessMap || createCalibratedStoneRoughnessTex(THREE, tracker, 11.0, 10.5);
+  const leftGroundMap = cloneTex(courtyardFlagSuite.map, 6.2, 10.5) || courtyardMap || cobbleMap || null;
+  const leftGroundNorm = cloneTex(courtyardFlagSuite.normalMap, 6.2, 10.5) || courtyardNorm || cobblePbr?.normalMap || null;
+  const leftGroundRough = cloneTex(courtyardFlagSuite.roughnessMap, 6.2, 10.5) || calibratedGroundRough || null;
+  const leftRoadMap = cloneTex(roadCobbleSuite.map, 4.0, 1.8) || cobbleMap || null;
+  const leftRoadNorm = cloneTex(roadCobbleSuite.normalMap, 4.0, 1.8) || cobblePbr?.normalMap || null;
+  const leftRoadRough = cloneTex(roadCobbleSuite.roughnessMap, 4.0, 1.8) || calibratedRoadRough || null;
 
   const wetGroundMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x354352,
-    map: courtyardMap || cobbleMap || null,
-    normalMap: courtyardNorm || cobblePbr?.normalMap || null,
-    normalScale: new THREE.Vector2(0.55, 0.55),
+    color: 0x445466,
+    map: courtyardFlagSuite.map || courtyardMap || cobbleMap || null,
+    normalMap: courtyardFlagSuite.normalMap || courtyardNorm || cobblePbr?.normalMap || null,
+    normalScale: new THREE.Vector2(1.18, 1.18),
     roughnessMap: calibratedGroundRough || null,
-    roughness: 0.88,
-    metalness: 0.02,
-    envMapIntensity: 0.24,
+    roughness: calibratedGroundRough ? 1.0 : 0.86,
+    metalness: 0.015,
+    envMapIntensity: 0.18,
+  }));
+  const leftWetGroundMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x445466,
+    map: leftGroundMap,
+    normalMap: leftGroundNorm,
+    normalScale: new THREE.Vector2(1.18, 1.18),
+    roughnessMap: leftGroundRough,
+    roughness: leftGroundRough ? 1.0 : 0.86,
+    metalness: 0.015,
+    envMapIntensity: 0.18,
   }));
   const pathStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x768599,
-    map: cobbleMap || null,
-    normalMap: cobblePbr?.normalMap || null,
-    normalScale: new THREE.Vector2(0.62, 0.62),
+    color: 0x7c8ca1,
+    map: roadCobbleSuite.map || cobbleMap || null,
+    normalMap: roadCobbleSuite.normalMap || cobblePbr?.normalMap || null,
+    normalScale: new THREE.Vector2(1.28, 1.28),
     roughnessMap: calibratedRoadRough || null,
-    roughness: 0.78,
+    roughness: calibratedRoadRough ? 1.0 : 0.84,
     metalness: 0.02,
-    envMapIntensity: 0.28,
+    envMapIntensity: 0.22,
+  }));
+  const leftPathStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x7c8ca1,
+    map: leftRoadMap,
+    normalMap: leftRoadNorm,
+    normalScale: new THREE.Vector2(1.28, 1.28),
+    roughnessMap: leftRoadRough,
+    roughness: leftRoadRough ? 1.0 : 0.84,
+    metalness: 0.02,
+    envMapIntensity: 0.22,
   }));
   const canalWallMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x4b586d,
@@ -5251,6 +5727,7 @@ function buildScene(THREE, ctx) {
     barkPbr: willowBarkPbr,
     brambleVineMat,
     cryptVoidMat,
+    roadCobbleSuite,
   };
 
   // 共用精雕石瓮、鸢尾花矛头、S 卷草花饰几何与提灯铅格柔光贴图
@@ -5261,7 +5738,7 @@ function buildScene(THREE, ctx) {
   const coolGlassTex = createLanternGlassTexture(THREE, tracker, { warm: false });
 
   // 左岸（x: -30..-11.2）与右岸墓园区（x: -4.8..30）分离地面，中间留出真实下沉引水渠槽
-  const leftGround = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(20, 1.4, 34)), wetGroundMat);
+  const leftGround = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(20, 1.4, 34)), leftWetGroundMat);
   leftGround.position.set(-21.2, -0.7, -4.0);
   leftGround.receiveShadow = true;
   const rightGround = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(36, 1.4, 34)), wetGroundMat);
@@ -5274,7 +5751,7 @@ function buildScene(THREE, ctx) {
   // 北缘起伏青苔土坡护堤（z: -11.6..-20.8，彻底消灭 z=-21 刀切平直地平线！）
   const embankmentMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x203036,
-    map: courtyardMap || null,
+    map: courtyardFlagSuite.map || courtyardMap || null,
     roughness: 0.96,
     metalness: 0.02,
   }));
@@ -5301,18 +5778,18 @@ function buildScene(THREE, ctx) {
   buildRollingEmbankment(-21.2, 19.6, 1.3);
   buildRollingEmbankment(13.2, 35.4, 3.7);
 
-  // 贯穿左右的主步道青石板（左段与右段，中间与拱桥衔接）
-  const leftRoad = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(10.5, 4.4)), pathStoneMat);
+  // 贯穿左右的主步道青石板（y = 0.006 稳低于引擎雨天动态水洼 y = 0.012，雨天水洼自然漫映石板，晴天完全哑光干石！）
+  const leftRoad = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(10.5, 4.4)), leftPathStoneMat);
   leftRoad.rotation.x = -Math.PI * 0.5;
-  leftRoad.position.set(-16.2, 0.015, 0.4);
+  leftRoad.position.set(-16.2, 0.006, 0.4);
   leftRoad.receiveShadow = true;
   const rightRoad = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(24.8, 4.4)), pathStoneMat);
   rightRoad.rotation.x = -Math.PI * 0.5;
-  rightRoad.position.set(7.4, 0.015, 0.4);
+  rightRoad.position.set(7.4, 0.006, 0.4);
   rightRoad.receiveShadow = true;
   group.add(leftRoad, rightRoad);
 
-  // 案发现场潮湿泥径贴花（哑光湿土质感 roughness = 0.74，杜绝黑机油柏油反光）
+  // 案发现场潮湿泥径贴花（干态哑光泥土 roughness = 0.82，杜绝油腻柏油反光）
   const mudTex = createMudTrailTexture(THREE, tracker);
   const mudPatch = new THREE.Mesh(
     tracker.geo(new THREE.PlaneGeometry(5.8, 3.2)),
@@ -5320,15 +5797,18 @@ function buildScene(THREE, ctx) {
       map: mudTex,
       color: 0x7d848e,
       transparent: true,
-      opacity: 0.76,
-      roughness: 0.74,
+      opacity: 0.74,
+      roughness: 0.82,
       metalness: 0.0,
-      envMapIntensity: 0.20,
+      envMapIntensity: 0.16,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }))
   );
   mudPatch.rotation.x = -Math.PI * 0.5;
-  mudPatch.position.set(-12.6, 0.025, 0.55);
+  mudPatch.position.set(-12.6, 0.009, 0.55);
   group.add(mudPatch);
 
   // 清冷温润湿露石板叠加层（拦截引擎默认油腻死白湿面叠加层，分段避开引水渠槽）
@@ -5934,6 +6414,25 @@ function buildScene(THREE, ctx) {
   droppedLanternShCore.position.set(-12.95, 0.013, -0.34);
   droppedLanternShCore.rotation.y = 0.72;
   group.add(droppedLanternShOuter, droppedLanternShCore, droppedLantern);
+  if (typeof worldTex?.glowDisc === 'function') {
+    const dropPoolGeo = tracker.geo(new THREE.CircleGeometry(0.95, 20));
+    dropPoolGeo.rotateX(-Math.PI * 0.5);
+    const dropPoolMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: worldTex.glowDisc(),
+      color: 0xffc66e,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+    const dropPool = new THREE.Mesh(dropPoolGeo, dropPoolMat);
+    dropPool.position.set(-12.82, 0.016, -0.42);
+    dropPool.renderOrder = 2;
+    group.add(dropPool);
+  }
 
   // 右半区 · 公爵墓园倒角压顶石墙 + 精致鸢尾花矛头卷草锻铁围栏（全石铁挂 PBR）
   const spearBarGeo = tracker.geo(new THREE.CylinderGeometry(0.024, 0.027, 1.88, 6));
@@ -6261,22 +6760,28 @@ function buildScene(THREE, ctx) {
     trees.push(wil);
   });
 
-  // 西岸林地、中景冷杉夹道与北缘远林多树种肃穆秋林（银白秋桦 birch/birchGold + 绯红枫 mapleRed + 覆雪冷杉 snowPine/spruce/cedar + 尖柏 cypress，严守墓园/灵堂/围栏零穿模！）
+  // 西岸林地、中景银白白桦/红枫/冰紫夹道与北缘远林多树种肃穆秋林（严守渠壁/墓碑/灵堂/围栏零穿模！）
   const treeSpecs = [
-    { style: 'mapleRed',  x: -18.6, z: -5.9,   scale: 1.10, seed: 1 },
-    { style: 'birchGold', x: -13.2, z: -7.8,   scale: 1.04, seed: 11 },
-    { style: 'snowPine',  x: -2.5,  z: -6.4,   scale: 1.14, seed: 3 },
-    { style: 'snowPine',  x: 1.15,  z: -8.25,  scale: 1.16, seed: 4 },
-    { style: 'spruce',    x: -1.6,  z: -9.5,   scale: 1.28, seed: 5 },
-    { style: 'snowPine',  x: 1.45,  z: -11.35, scale: 1.22, seed: 6 },
-    { style: 'mapleRed',  x: 21.6,  z: -6.8,   scale: 1.10, seed: 7 },
-    { style: 'birchGold', x: 11.8,  z: -13.95, scale: 1.22, seed: 9 },
-    { style: 'cedar',     x: -18.5, z: -9.6,   scale: 1.14, seed: 14 },
+    { style: 'mapleRed',  x: -18.6,  z: -5.9,   scale: 1.10, seed: 1 },
+    { style: 'birch',     x: -15.0,  z: -9.4,   scale: 1.08, seed: 31 },
+    { style: 'birchGold', x: -13.2,  z: -7.8,   scale: 1.04, seed: 11 },
+    { style: 'iceViolet', x: -12.85, z: -10.85, scale: 1.02, seed: 32 },
+    { style: 'birch',     x: -3.45,  z: -8.15,  scale: 1.06, seed: 33 },
+    { style: 'iceViolet', x: -3.35,  z: -10.85, scale: 1.02, seed: 36 },
+    { style: 'snowPine',  x: -2.5,   z: -6.4,   scale: 1.14, seed: 3 },
+    { style: 'birch',     x: 1.15,   z: -8.25,  scale: 1.12, seed: 4 },
+    { style: 'spruce',    x: -1.6,   z: -9.5,   scale: 1.28, seed: 5 },
+    { style: 'snowPine',  x: 1.45,   z: -11.35, scale: 1.22, seed: 6 },
+    { style: 'mapleRed',  x: 2.95,   z: -7.85,  scale: 1.04, seed: 35 },
+    { style: 'birchGold', x: 7.85,   z: -11.05, scale: 1.08, seed: 34 },
+    { style: 'mapleRed',  x: 21.6,   z: -6.8,   scale: 1.10, seed: 7 },
+    { style: 'birchGold', x: 11.8,   z: -13.95, scale: 1.22, seed: 9 },
+    { style: 'cedar',     x: -18.5,  z: -9.6,   scale: 1.14, seed: 14 },
     // 北缘远端尖柏与银白秋桦交错剪影（破除水平线，单干与外弯双干均严格远离北墙 z=-12.6！）
-    { style: 'cypress',   x: -21.8, z: -14.8,  scale: 1.12, seed: 21 },
-    { style: 'birch',     x: -15.2, z: -15.4,  scale: 1.06, seed: 22 },
-    { style: 'birch',     x: 5.4,   z: -15.2,  scale: 1.16, seed: 23 },
-    { style: 'cypress',   x: 14.8,  z: -15.0,  scale: 1.18, seed: 24 },
+    { style: 'cypress',   x: -21.8,  z: -14.8,  scale: 1.12, seed: 21 },
+    { style: 'birch',     x: -15.2,  z: -15.4,  scale: 1.06, seed: 22 },
+    { style: 'birch',     x: 5.4,    z: -15.2,  scale: 1.16, seed: 23 },
+    { style: 'cypress',   x: 14.8,   z: -15.0,  scale: 1.18, seed: 24 },
   ];
   treeSpecs.forEach((ts) => {
     const tr = H.createStylizedTree(tracker, { style: ts.style, scale: ts.scale, seed: ts.seed });
@@ -6284,7 +6789,44 @@ function buildScene(THREE, ctx) {
     tr.group.position.set(ts.x, 0, ts.z);
     group.add(tr.group);
     trees.push(tr);
+    // 中近景白桦/红枫/冰紫根际接触阴影 AO + 落叶苔石接地
+    if (ts.z >= -12.0 && typeof H.createContactShadowDecal === 'function') {
+      const sh = H.createContactShadowDecal(tracker, {
+        w: 2.15 * ts.scale,
+        d: 1.85 * ts.scale,
+        opacity: 0.42,
+        y: 0.011,
+        color: 0x0b1220,
+        shape: 'oval',
+      });
+      sh.position.set(ts.x, 0.011, ts.z);
+      group.add(sh);
+    }
   });
+  if (typeof H.createGroundScatterCluster === 'function') {
+    [
+      { x: -15.0, z: -9.4,   type: 'leaves', color: 0xcab06a, count: 14, radius: 1.35, seed: 631 },
+      { x: -13.2, z: -7.8,   type: 'leaves', color: 0xd4b25c, count: 14, radius: 1.35, seed: 632 },
+      { x: -3.45, z: -8.15,  type: 'leaves', color: 0xcab06a, count: 14, radius: 1.25, seed: 633 },
+      { x: 1.15,  z: -8.25,  type: 'leaves', color: 0xcab06a, count: 14, radius: 1.30, seed: 634 },
+      { x: 2.95,  z: -7.85,  type: 'leaves', color: 0xb84632, count: 16, radius: 1.35, seed: 635 },
+      { x: 7.85,  z: -11.05, type: 'leaves', color: 0xd4b25c, count: 14, radius: 1.35, seed: 636 },
+      { x: -3.45, z: -8.05,  type: 'pebbles', color: 0x627082, count: 6, radius: 0.85, seed: 637 },
+      { x: 1.15,  z: -8.15,  type: 'pebbles', color: 0x627082, count: 6, radius: 0.85, seed: 638 },
+    ].forEach((rs) => {
+      const cl = H.createGroundScatterCluster(tracker, {
+        type: rs.type,
+        count: rs.count,
+        radius: rs.radius,
+        scale: 0.80,
+        color: rs.color,
+        seed: rs.seed,
+        y: 0.012,
+      });
+      cl.position.set(rs.x, 0, rs.z);
+      group.add(cl);
+    });
+  }
 
   // 为左侧雪松(-18.5,-9.6)增补中下层衔接叶簇（柔和冷银月光提亮；西岸(-13.2,-7.8)已升级为银白金叶秋桦，完整展现银白树皮与原生金叶树冠！）
   if (H && typeof H.createLayeredFoliageCluster === 'function') {
@@ -6305,12 +6847,12 @@ function buildScene(THREE, ctx) {
     foliageSwayers.push(cedarSkirt);
   }
 
-  // 欧式哥特石灰岩墓园灯柱（共 4 盏 + 后径 1 盏；彻底移除日式石灯笼及 (-3.9,-1.8) 碰撞灯！）
+  // 欧式哥特石灰岩墓园灯柱（共 4 盏 + 后径 1 盏；门侧与神龛道采用暖金烛火形成冷月暖灯电影级对比！）
   const stoneLanterns = [escapeLamp];
   [
-    { x: 2.4, z: -2.6, color: 0xaad8ff, withLight: true, warm: false },
+    { x: 2.4, z: -2.6, color: 0xffd288, withLight: true, warm: true },
     { x: 7.4, z: -3.1, color: 0xbae6fd, withLight: true, warm: false },
-    { x: 12.2, z: -3.1, color: 0xbae6fd, withLight: false, warm: false },
+    { x: 12.2, z: -3.1, color: 0xffd288, withLight: false, warm: true },
     { x: 16.2, z: -2.5, color: 0xaad8ff, withLight: true, warm: false },
   ].forEach((lc, idx) => {
     const sl = buildGothicChurchyardLantern(THREE, tracker, worldTex, pbr, lc.warm ? warmGlassTex : coolGlassTex, {
@@ -6865,7 +7407,7 @@ function buildScene(THREE, ctx) {
   );
   group.add(playerBootContactShadow);
 
-  // 罗文侍卫 NPC 双靴接触阴影（驻守东岸 (-3.2, 0.7)）
+  // 罗文 NPC 双靴接触阴影（驻守东岸 (-3.2, 0.7)）
   const rowanBootShadow = createDualBootContactShadow(THREE, tracker, { opacity: 0.62, scale: 1.02 });
   rowanBootShadow.name = 'rowan_dual_boot_contact_shadow';
   rowanBootShadow.position.set(-3.2, resolveRoadGroundY(-3.2, 0.7) + 0.008, 0.7);
@@ -7011,11 +7553,11 @@ function buildScene(THREE, ctx) {
     },
   ];
 
-  // NPC 彩蛋：罗文侍卫（驻守引水渠东岸，神色安静克制）
+  // NPC 彩蛋：罗文（驻守引水渠东岸，神色安静克制）
   const npcs = [
     {
       spriteId: 'rowan',
-      name: '罗文侍卫',
+      name: '罗文',
       x: -3.2,
       z: 0.7,
       facing: -1,
@@ -8567,11 +9109,11 @@ function enhanceNear(THREE, ctx, built) {
   const mossStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x6f7f94,
     bumpMap: bumpAshlar,
-    bumpScale: 0.028,
+    bumpScale: 0.036,
     roughnessMap: roughAshlar,
-    roughness: 0.80,
-    metalness: 0.04,
-    envMapIntensity: 0.36,
+    roughness: roughAshlar ? 0.96 : 0.86,
+    metalness: 0.02,
+    envMapIntensity: 0.24,
   }));
 
   const paleTombStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -9284,9 +9826,11 @@ function enhanceNear(THREE, ctx, built) {
       puddle.material.clearcoatRoughness = 0.48;
       puddle.material.reflectivity = 0.22;
       puddle.material.envMapIntensity = 0.24;
+      puddle.material.opacity = 0;
       puddle.material.needsUpdate = true;
     }
     puddle.position.set(pc.x, 0, pc.z);
+    puddle.visible = false;
     group.add(puddle);
     puddleEntries.push({
       puddle,
@@ -9333,11 +9877,37 @@ function enhanceNear(THREE, ctx, built) {
   // 南缘条石：严格绕开西门南柱 [0.95,2.25] 与桥东柱 [-4.95,-3.85]
   addCurbRun(-3.85, 18.6, 2.58, [[0.95, 2.25]]);
 
-  buildInstanced(new THREE.BoxGeometry(1, 1, 1), mossStoneMat, curbBlocks, (o, it) => {
+  const curbStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x8091a8,
+    bumpMap: bumpAshlar,
+    bumpScale: 0.038,
+    roughnessMap: roughAshlar,
+    roughness: roughAshlar ? 0.96 : 0.86,
+    metalness: 0.02,
+    envMapIntensity: 0.22,
+  }));
+  const curbInst = buildInstanced(new THREE.BoxGeometry(1, 1, 1), curbStoneMat, curbBlocks, (o, it) => {
     o.position.set(it.x, it.sy * 0.5, it.z);
     o.rotation.y = it.ry;
     o.scale.set(it.sx, it.sy, it.sz);
   });
+  if (curbInst) {
+    const curbCol = new THREE.Color();
+    for (let i = 0; i < curbBlocks.length; i++) {
+      const h1 = Math.abs(Math.sin(i * 12.9898 + 4.1414) * 43758.5453) % 1;
+      const h2 = Math.abs(Math.sin(i * 78.233 + 1.618) * 19341.271) % 1;
+      // 单块路缘条石 ±10% 确定性明暗微差 + 微妙冷青/风化灰暖温抖动
+      const shade = 0.87 * (0.90 + h1 * 0.20);
+      const temp = (h2 - 0.5) * 0.055;
+      curbCol.setRGB(
+        Math.min(1.0, shade * (0.96 + temp)),
+        Math.min(1.0, shade * 0.98),
+        Math.min(1.0, shade * (1.02 - temp))
+      );
+      curbInst.setColorAt(i, curbCol);
+    }
+    if (curbInst.instanceColor) curbInst.instanceColor.needsUpdate = true;
+  }
 
   // 3. 全场关键石柱/墓碑/石灯/门墩/枯柳/苔石接触阴影贴花（彻底去悬浮）
   function addShadow(x, z, w, d, opacity = 0.44, shape = 'oval', y = 0.011) {
@@ -9372,6 +9942,11 @@ function enhanceNear(THREE, ctx, built) {
   [[-16.2, 4.38], [-12.1, 4.48], [-3.8, 4.42], [0.8, 4.42], [8.8, 4.38], [16.6, 4.25]].forEach(([rx, rz]) => {
     addShadow(rx, rz, 1.35, 1.05, 0.36, 'oval');
   });
+  // 西岸旧矮石墙与东侧锻铁石基围栏条状接地 AO
+  addShadow(-17.1, -6.5, 3.3, 0.92, 0.42, 'rect');
+  addShadow(-13.15, -6.5, 2.6, 0.90, 0.40, 'rect');
+  addShadow(3.9, -3.35, 4.4, 0.84, 0.38, 'rect');
+  addShadow(16.0, -3.35, 5.2, 0.84, 0.38, 'rect');
 
   /* ==========================================================================
    * 【四】R7 苍蓝幽雾微尘、银月光斑与低空缓行墓园地面幽雾带
@@ -9480,16 +10055,25 @@ function enhanceNear(THREE, ctx, built) {
     prevPlayerX = px;
     prevPlayerZ = pz;
 
+    const weatherStr = String(safeEnv.weather || '').toLowerCase();
+    const isWet = weatherStr !== 'clear' && rain >= 0.05;
+    const wetBlend = isWet ? Math.min(1, (rain - 0.04) / 0.42) : 0;
+
     puddleEnvScratch.nightFactor = night * 0.10;
     puddleEnvScratch.duskFactor = dusk * 0.12;
     puddleEnvScratch.sunFactor = safeEnv.sunFactor || 0;
-    puddleEnvScratch.rainIntensity = rain;
+    puddleEnvScratch.rainIntensity = isWet ? rain : 0;
 
     for (let i = 0; i < puddleEntries.length; i++) {
       const pe = puddleEntries[i];
+      pe.puddle.visible = isWet;
+      if (!isWet) {
+        if (pe.puddle.material) pe.puddle.material.opacity = 0;
+        continue;
+      }
       pe.puddle.update(elapsed, puddleEnvScratch);
       if (pe.puddle.material) {
-        pe.puddle.material.opacity = Math.min(0.36, pe.baseOp * (0.76 + rain * 0.32 + night * 0.06));
+        pe.puddle.material.opacity = Math.min(0.36, pe.baseOp * (0.76 + rain * 0.32 + night * 0.06) * wetBlend);
       }
       if (playerMoved && (elapsed - pe.lastStepRipple) > 0.42) {
         const lx = px - pe.x;

@@ -829,7 +829,7 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(-14.32, 0.45, 0.48, 3.16, 0.26, { shape: 'rect', y: 0.007 });
   addContactShadow(14.32, 0.45, 0.48, 3.16, 0.26, { shape: 'rect', y: 0.007 });
 
-  // 4i. 主角西尔维亚双靴在红地毯上紧贴核心接触影（y = carpetTopY + 0.004, depthWrite: false, 中心不透明度 0.52-0.56 柔和外衰，彻底消除近景漂浮贴纸感！）
+  // 4i. 主角希尔维亚双靴在红地毯上紧贴核心接触影（y = carpetTopY + 0.004, depthWrite: false, 中心不透明度 0.52-0.56 柔和外衰，彻底消除近景漂浮贴纸感！）
   const CARPET_TOP_Y = 0.012;
   const playerShadowGroup = new THREE.Group();
   playerShadowGroup.name = 'sylvia_dual_layer_ground_shadow';

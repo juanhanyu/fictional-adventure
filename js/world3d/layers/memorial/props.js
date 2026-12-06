@@ -1,7 +1,7 @@
 /**
  * js/world3d/layers/memorial/props.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 毕业生纪念林（memorial）— 细致物品景与学院回忆微交互层（Props Layer）
+ * 阿斯拉 · 毕业生纪念林（memorial）— 细致物品景与学院回忆微交互层（Props Layer）
  *
  * 严格遵循零 import、纯 LF、零新增 PointLight、无 DOM 安全兜底与全量 tracker 释放规范：
  *   1. 英雄物品景 ①「雕花铁艺白石祈愿丝带拱架」（x: -5.35, z: -3.55）：
@@ -266,7 +266,7 @@ function createSilkRibbonTex(THREE, tracker, baseHex, trimHex) {
 }
 
 /**
- * 程序化绘制：「圣阿斯拉历届毕业生刻名白石铭文」高清纹理
+ * 程序化绘制：「阿斯拉历届毕业生刻名白石铭文」高清纹理
  * 清透雪白石底 + 深蓝石刻阴文 + 香槟金细框与八芒冰晶校徽（低自发光绝不过曝）
  */
 function createAlumniRollTabletTexture(THREE, tracker, H) {
@@ -1402,6 +1402,29 @@ function buildMemorialLanternPost(THREE, tracker, H, worldTex, mats, { height = 
     post.glassMat.emissiveIntensity = 0.76;
   }
 
+  // 柔和暖金地面光池（零额外 PointLight，随黄昏/夜色轻柔晕染石径与草缘）
+  const glowDiscTex = typeof worldTex?.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  let groundPoolMat = null;
+  if (glowDiscTex) {
+    const poolGeo = tracker.geo(new THREE.CircleGeometry(1.26, 22));
+    poolGeo.rotateX(-Math.PI * 0.5);
+    groundPoolMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: glowDiscTex,
+      color: 0xffc86e,
+      transparent: true,
+      opacity: 0.18,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+    const groundPool = new THREE.Mesh(poolGeo, groundPoolMat);
+    groundPool.position.set(style === 'curved' ? 0.42 : 0, 0.016, 0);
+    groundPool.renderOrder = 2;
+    root.add(groundPool);
+  }
+
   return {
     group: root,
     update(elapsed, env) {
@@ -1422,6 +1445,9 @@ function buildMemorialLanternPost(THREE, tracker, H, worldTex, mats, { height = 
           ? (0.14 + dF * 0.05 + pureNight * 0.05) * breath
           : (0.15 + dF * 0.06 + pureNight * 0.04) * breath;
         ps.mat.opacity = Math.min(0.24, targetOp);
+      }
+      if (groundPoolMat) {
+        groundPoolMat.opacity = Math.min(0.30, (0.10 + dF * 0.10 + pureNight * 0.12) * breath);
       }
     },
   };
@@ -1852,7 +1878,7 @@ export function enhanceProps(THREE, ctx, built) {
 
   const monumentLore = [
     '白石刻名碑打磨得温润素净，借着暮色还能辨认出排在前列的熟悉名字——安娜导师、霍尔老师，以及姐姐贝阿特丽丝与艾诺学姐留下的那两行刻字。',
-    '最末一行刻痕犹新，旁边留出了一小片尚待填满的空白石面：「星历 735 届 · 愿每一位从圣阿斯拉走出去的人，都能从容行路，也能悠闲度日。」',
+    '最末一行刻痕犹新，旁边留出了一小片尚待填满的空白石面：「星历 735 届 · 愿每一位从阿斯拉走出去的人，都能从容行路，也能悠闲度日。」',
     '石座两侧的白石花钵里插着清晨新采的白百合，花瓣上仍凝着一点融雪水珠，把刻在石面上的旧年星历映得清清亮亮。',
   ];
 

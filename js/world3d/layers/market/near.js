@@ -567,6 +567,76 @@ export function enhanceNear(THREE, ctx, built) {
     hasLantern: false,
   });
 
+  // 画面最左上极边缘轻盈不遮挡的冰紫/红枫前景框景枝叶（精准框住 35.5° 新近景画幅左上 7%–10% 边角，0 穿模、0 遮主景！）
+  {
+    const fgFrameBough = new THREE.Group();
+    fgFrameBough.name = 'market_fg_topleft_framing_bough';
+    fgFrameBough.position.set(-4.45, 4.92, 5.65);
+    const boughCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-2.35, 0.68, 0.55),
+      new THREE.Vector3(-0.48, 0.14, 0.12),
+      new THREE.Vector3(0.45, -0.08, -0.06),
+      new THREE.Vector3(1.18, -0.22, -0.18),
+    ]);
+    const boughBranch = new THREE.Mesh(
+      tracker.geo(new THREE.TubeGeometry(boughCurve, 12, 0.045, 7, false)),
+      tracker.mat(new THREE.MeshStandardMaterial({ color: 0x4b3324, roughness: 0.88, metalness: 0.02 }))
+    );
+    fgFrameBough.add(boughBranch);
+
+    // 轻盈垂坠紫藤冰紫叶串（variant='vine' 保持纯净冰紫花叶色相）+ 极少量立体手琢绯红枫叶簇点缀
+    if (typeof H.createLayeredFoliageCluster === 'function') {
+      const violetSpray = H.createLayeredFoliageCluster(tracker, {
+        variant: 'vine',
+        style: 'wisteria',
+        width: 1.55,
+        height: 1.18,
+        depth: 0.42,
+        layers: 5,
+        swayAmp: 0.036,
+        seed: 781,
+        withShadow: false,
+      });
+      violetSpray.position.set(0.32, 0.06, -0.04);
+      fgFrameBough.add(violetSpray);
+      foliageAnimators.push(violetSpray);
+    }
+
+    // 精致立体绯红/金琥珀五裂感小枫叶簇（纯顶点色标准材质，绝无灰白/青偏色！）
+    const fgMapleLeafGeo = tracker.geo(new THREE.PlaneGeometry(0.24, 0.22, 2, 2));
+    const fgLp = fgMapleLeafGeo.attributes.position;
+    for (let vi = 0; vi < fgLp.count; vi++) {
+      fgLp.setZ(vi, Math.abs(fgLp.getX(vi)) * 0.28 + Math.abs(fgLp.getY(vi)) * 0.18);
+    }
+    fgMapleLeafGeo.computeVertexNormals();
+    const fgMapleCols = [0xc9352a, 0xe25832, 0xf2903e, 0xd8442c];
+    const fgMapleMats = fgMapleCols.map((hex) => tracker.mat(new THREE.MeshStandardMaterial({
+      color: hex,
+      roughness: 0.72,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    })));
+    const mapleSprigGroup = new THREE.Group();
+    mapleSprigGroup.position.set(0.86, -0.14, -0.12);
+    for (let k = 0; k < 14; k++) {
+      const a = k * 2.39996;
+      const r = 0.10 + Math.sqrt((k + 0.5) / 14) * 0.48;
+      const lf = new THREE.Mesh(fgMapleLeafGeo, fgMapleMats[k % fgMapleMats.length]);
+      lf.position.set(Math.cos(a) * r * 1.15, Math.sin(a) * r * 0.62 - 0.10, (k % 3 - 1) * 0.14);
+      lf.rotation.set(-0.35 + (k % 3 - 1) * 0.26, a * 0.6, (k % 4 - 1.5) * 0.35);
+      lf.scale.setScalar(0.82 + (k % 4) * 0.14);
+      mapleSprigGroup.add(lf);
+    }
+    fgFrameBough.add(mapleSprigGroup);
+    group.add(fgFrameBough);
+    foliageAnimators.push({
+      update(elapsed = 0, env = null) {
+        const w = env && typeof env.windStrength === 'number' ? env.windStrength : 0.32;
+        fgFrameBough.rotation.z = Math.sin(elapsed * 1.25 + 0.8) * (0.012 + w * 0.022);
+      },
+    });
+  }
+
   /* ==========================================================================
    * 【二】南侧道牙外缘分段 S 形锻铁卷草护栏 + 立体石柱头立墩（严避罗马花钵与拱架零穿插！）
    * ========================================================================== */
@@ -849,14 +919,21 @@ export function enhanceNear(THREE, ctx, built) {
   const platY = 0.132;
 
   // 新星辉贝壳喷泉大圆池底座（同步新坐标 -4.35, -2.85）
-  addShadow(-4.35, plazaY, -2.85, 4.25, 4.25, 0.46, 'oval');
-  // 凯旋双拱门左右巨型墩柱
-  addShadow(-3.25, plazaY, -6.65, 3.10, 3.45, 0.46, 'rect');
-  addShadow(3.25, plazaY, -6.65, 3.10, 3.45, 0.46, 'rect');
+  addShadow(-4.35, plazaY, -2.85, 4.25, 4.25, 0.48, 'oval');
+  // 凯旋双拱门左右巨型墩柱 + 前置 4 根科林斯白柱脚紧贴接触 AO 环（受光右侧柱础加深约 +10%，强化清晨体积立体感！）
+  addShadow(-3.25, plazaY, -6.65, 3.25, 3.60, 0.55, 'rect');
+  addShadow(3.25, plazaY, -6.65, 3.25, 3.60, 0.58, 'rect');
+  [-3.93, -2.57, 2.57, 3.93].forEach((cx) => {
+    const sunlit = cx > 0;
+    addShadow(cx, 0.792, -5.31, 0.82, 0.82, sunlit ? 0.56 : 0.54, 'oval');
+    addShadow(cx, plazaY + 0.002, -5.31, 0.96, 0.96, sunlit ? 0.50 : 0.48, 'oval');
+  });
 
-  // 左右翼哥特拱廊 10 根前廊凹槽石柱柱础（同步新柱位 ±5.26..±23.66）
+  // 左右翼哥特拱廊 10 根前廊凹槽石柱柱础双层接触 AO 环（外层柔散 + 内圈紧贴柱础深 AO，迎向左侧朝阳的受光侧加深约 +10% 扎实咬地！）
   [-23.66, -19.06, -14.46, -9.86, -5.26, 5.26, 9.86, 14.46, 19.06, 23.66].forEach((px) => {
-    addShadow(px, platY, -6.82, 1.38, 1.38, 0.40, 'rect');
+    const sunlit = px > 0;
+    addShadow(px, platY, -6.82, 1.54, 1.54, sunlit ? 0.44 : 0.42, 'rect');
+    addShadow(px, platY + 0.003, -6.82, 0.96, 0.96, sunlit ? 0.58 : 0.55, 'oval');
   });
 
   // 西外跨肉馅饼橱窗陈列台接触阴影（同步 -11.45, -6.48）
@@ -871,14 +948,17 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(18.85, platY, -3.95, 4.15, 2.15, 0.42, 'rect');
   addShadow(15.25, platY, -3.75, 2.45, 0.95, 0.40, 'rect');
 
-  // 东侧自然舒展主红枫树池（同步校准新位 7.15, -3.62）+ 稳坐平整大理石台面的东西复古木长椅 + 东西外围门廊多树种树池接触阴影
-  addShadow(7.15, platY, -3.62, 2.26, 2.26, 0.46, 'oval');
+  // 东侧主红枫八角树池（同步前移略左新位 6.50, -2.96）+ 视野内 4 株多树种乔木 + 6 株外围树池 + 东西复古木长椅接触阴影
+  addShadow(6.50, platY, -2.96, 2.18, 2.18, 0.48, 'oval');
+  addShadow(6.50, plazaY, -2.32, 1.72, 0.68, 0.36, 'oval');
+  addShadow(-7.35, platY, -4.02, 1.92, 1.92, 0.44, 'oval');
   [
-    [-27.2, -6.8], [-25.6, -3.2], [-26.8, 1.2],
-    [ 27.2, -6.8], [ 25.6, -3.2], [ 26.8, 1.2],
-  ].forEach(([tx, tz]) => addShadow(tx, plazaY, tz, 2.24, 2.24, 0.42, 'oval'));
-  addShadow(5.05, platY, -3.55, 2.28, 1.18, 0.46, 'rect');
-  addShadow(-8.05, platY, -3.52, 2.28, 1.18, 0.46, 'rect');
+    [-3.25, -10.72], [ 3.28, -10.72], [ 5.45, -11.45],
+    [-26.8, -9.4], [-27.0, 3.5], [-33.0, -6.4],
+    [ 26.8, -9.4], [ 27.6, -2.8], [ 33.0, -6.4],
+  ].forEach(([tx, tz]) => addShadow(tx, plazaY, tz, 2.04, 2.04, 0.42, 'oval'));
+  addShadow(4.70, platY, -3.82, 2.28, 1.18, 0.46, 'rect');
+  addShadow(-8.45, platY, -3.22, 2.28, 1.18, 0.46, 'rect');
 
   // 前景铁栏石柱立墩底脚柔和接触阴影（稳固扎根雪瓷石板）
   for (let i = 0; i < stonePierXs.length; i++) {
@@ -892,17 +972,22 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(-22.6, plazaY, -1.72, 1.55, 1.55, 0.42, 'rect');
   addShadow(22.6, plazaY, -1.72, 1.55, 1.55, 0.42, 'rect');
 
-  // 前景货箱堆、双轮手推车与 4 只 36 段雪瓷罗马大花钵底座
+  // 前景货箱堆、双轮手推车与 4 只 36 段雪瓷罗马大花钵底座（同步归位平整石面的左玫瑰大花盆 -4.38, 2.50 柔和底影！）
   addShadow(-13.40, plazaY, 4.20, 2.15, 1.38, 0.42, 'rect');
   addShadow(12.60, plazaY, 4.25, 2.55, 1.65, 0.42, 'rect');
-  [-18.8, -3.85, 6.95, 18.6].forEach((fx) => addShadow(fx, plazaY, 4.05, 1.36, 1.36, 0.42, 'oval'));
+  [
+    [-18.8, 4.48, 1.38, 0.42],
+    [-4.38, 2.50, 1.52, 0.48],
+    [ 6.95, 4.48, 1.38, 0.42],
+    [ 18.6, 4.48, 1.38, 0.42],
+  ].forEach(([fx, fz, sz, op]) => addShadow(fx, plazaY, fz, sz, sz, op, 'oval'));
 
   /* ==========================================================================
    * 【五】R7 柔和晨光穿透拱廊的丁达尔微尘粒子（克制柔和不增曝光）
    * ========================================================================== */
   const dustConfigs = [
     {
-      x: 0.0, y: 3.45, z: -2.35, rz: -0.18,
+      x: 0.0, y: 3.45, z: -2.35, rz: 0.18,
       opts: {
         count: 72, width: 8.8, height: 5.6, depth: 5.0,
         colors: [0xffe7a3, 0xfff8e6, 0x7dd3fc, 0xbae6fd],
@@ -910,7 +995,7 @@ export function enhanceNear(THREE, ctx, built) {
       },
     },
     {
-      x: -4.65, y: 2.35, z: -2.45, rz: -0.12,
+      x: -4.65, y: 2.35, z: -2.45, rz: 0.12,
       opts: {
         count: 52, width: 4.2, height: 4.0, depth: 3.6,
         colors: [0x7dd3fc, 0xe0f2fe, 0xffe9a8, 0x93c5fd],
@@ -918,7 +1003,7 @@ export function enhanceNear(THREE, ctx, built) {
       },
     },
     {
-      x: -11.4, y: 3.05, z: -2.15, rz: -0.24,
+      x: -11.4, y: 3.05, z: -2.15, rz: 0.24,
       opts: {
         count: 58, width: 7.0, height: 4.8, depth: 4.0,
         colors: [0x7dd3fc, 0xc4b5fd, 0xffe9a8, 0xe0f2fe],
@@ -926,7 +1011,7 @@ export function enhanceNear(THREE, ctx, built) {
       },
     },
     {
-      x: 11.2, y: 3.05, z: -2.15, rz: -0.22,
+      x: 11.2, y: 3.05, z: -2.15, rz: 0.22,
       opts: {
         count: 58, width: 7.0, height: 4.8, depth: 4.0,
         colors: [0xffe4a8, 0xd8b4fe, 0x7dd3fc, 0xfde68a],
@@ -934,7 +1019,7 @@ export function enhanceNear(THREE, ctx, built) {
       },
     },
     {
-      x: 6.25, y: 3.25, z: -2.25, rz: -0.20,
+      x: 6.25, y: 3.25, z: -2.25, rz: 0.20,
       opts: {
         count: 46, width: 5.0, height: 4.6, depth: 3.6,
         colors: [0xffe7a8, 0xffd6a5, 0xfff8e6, 0xbae6fd],

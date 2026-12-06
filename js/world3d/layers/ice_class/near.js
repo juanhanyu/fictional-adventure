@@ -1,6 +1,6 @@
 /**
  * js/world3d/layers/ice_class/near.js
- * Squad S6 近景框景、中景建筑精修与接触阴影层 — 圣阿斯拉 · 冰系八座静室（ice_class）
+ * Squad S6 近景框景、中景建筑精修与接触阴影层 — 阿斯拉 · 冰系八座静室（ice_class）
  *
  * 零 import 规范：完全通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次：
@@ -8,8 +8,8 @@
  * 2. R2 电影级前景雪瓷哥特石拱框景（z = 4.10 > walkBounds.maxZ + 0.5）：
  *    五跨连续斜角雪瓷哥特石拱（中央主跨净宽 10.4m，完整留空 hero/near/props/far 四机位视野）。
  * 3. R3 中景静室立面精修：4 扇高窗银霜窗台嵌条、顶檐哥特石雕齿饰、魔导黑板雕花顶冠、
- *    侧廊屏风线脚与圣阿斯拉纹章挂旗（与 scenes/ice_class.js 护墙/壁柱/讲台/吊灯/玫瑰花窗零冲突）。
- * 4. R4 全员静谧接触阴影扎根（八座研习台与座椅、艾诺讲台、寒晶棱镜、西翼共鸣门龛、测温柱、壁柱与霜晶底座全覆盖）。
+ *    侧廊屏风线脚与阿斯拉纹章挂旗（与 scenes/ice_class.js 护墙/壁柱/讲台/吊灯/玫瑰花窗零冲突）。
+ * 4. R4 全员静谧接触阴影扎根（八座研习台与座椅、霍尔讲台、寒晶棱镜、西翼共鸣门龛、测温柱、壁柱与霜晶底座全覆盖）。
  */
 
 const WIN_XS = [-15.5, -9.5, 9.5, 15.5];
@@ -497,7 +497,7 @@ export function enhanceNear(THREE, ctx, built) {
   });
 
   // =========================================================================
-  // 3. R6 圣阿斯拉冰系与总院 GPT 纹章挂旗（H.createHeraldicBannerMesh · banner_asra_ice + banner_asra_grand）
+  // 3. R6 阿斯拉冰系与总院 GPT 纹章挂旗（H.createHeraldicBannerMesh · banner_asra_ice + banner_asra_grand）
   //    后墙 4 幅已由 scenes/ice_class.js 原位生成，此处补充侧廊实墙与前景外跨高处仪仗旗（严格 1:2 / 2:3 零拉伸！）
   // =========================================================================
   const tapestryGroup = new THREE.Group();
@@ -566,7 +566,7 @@ export function enhanceNear(THREE, ctx, built) {
     );
   });
 
-  // ② 艾诺导师哥特胡桃木×雪瓷讲台（与 scenes 同步北移至黑板前左侧讲学区 -4.60, -9.85）
+  // ② 霍尔老师哥特胡桃木×雪瓷讲台（与 scenes 同步北移至黑板前左侧讲学区 -4.60, -9.85）
   addContactShadow(-4.60, -9.85, 2.04, 1.56, 0.46, { shape: 'rect', y: 0.008 });
   addContactShadow(-4.60, -9.85, 1.44, 0.98, 0.30, { shape: 'rect', y: 0.01 });
 
@@ -638,7 +638,7 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 4c. 主角希尔维亚与 NPC 艾诺双靴双层接地阴影系统（消除 2D 纸片飘浮感）
+  // 4c. 主角希尔维亚与 NPC 艾诺学姐双靴双层接地阴影系统（消除 2D 纸片飘浮感）
   //     ① 紧贴双靴底面的高浓度椭圆接触暗影（#0E1A3A, alpha 0.62–0.70, y = surfaceY + 0.004, depthWrite: false）
   //     ② 与课桌腿/棱镜基座阴影方向严格一致的柔和人物定向投射影（动态跟随 sunPos 与玩家行走位置）
   // =========================================================================
@@ -844,7 +844,7 @@ export function enhanceNear(THREE, ctx, built) {
     followPlayer: true,
   });
 
-  // NPC 艾诺导师（自动同步 built.npcs 坐标 [-6.00, -9.70]，稳钉黑板前左侧讲学区雪瓷地砖）
+  // NPC 艾诺学姐（自动同步 built.npcs 坐标 [-6.00, -9.70]，稳钉黑板前左侧讲学区雪瓷地砖）
   const sceneNpcs = (built && Array.isArray(built.npcs) && built.npcs.length > 0)
     ? built.npcs
     : [{ name: '艾诺', x: -6.00, z: -9.70, height: 2.42 }];
@@ -892,7 +892,7 @@ export function enhanceNear(THREE, ctx, built) {
       stainedCaustics[i].update(elapsed, e);
     }
 
-    // 5c. 同步主角希尔维亚与 NPC 艾诺双靴接触影 + 定向投射影（与主光阴影方向严格一致，零 GC）
+    // 5c. 同步主角希尔维亚与 NPC 艾诺学姐双靴接触影 + 定向投射影（与主光阴影方向严格一致，零 GC）
     if (charShadowRigs.length > 0) {
       let sx = -18;
       let sy = 20;

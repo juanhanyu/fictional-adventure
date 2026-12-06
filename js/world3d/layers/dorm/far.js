@@ -1,12 +1,12 @@
 /**
  * js/world3d/layers/dorm/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 东区宿舍 312号 (dorm) — 远景精修层（Far Layer · R1 & R7）
+ * 阿斯拉 · 东区宿舍 312号 (dorm) — 远景精修层（Far Layer · R1 & R7）
  *
  * 严格遵循零 import、纯 LF、只增不减、零新增 PointLight 与可逆隐藏/复原军规：
  *   1. 可逆隐藏 dorm.js 窗外低模远景盒占位（粗糙方块钟塔/低模平面天空与雪地/远排松树），
  *      保留近窗 3D 飘雪与近排覆雪松林立体视差，并于 dispose() 完整恢复原始可见性。
- *   2. 挂载高精手绘圣阿斯拉东翼暮雪全景弧幕（assets/world3d/backdrops/dorm_far.webp，
+ *   2. 挂载高精手绘阿斯拉东翼暮雪全景弧幕（assets/world3d/backdrops/dorm_far.webp，
  *      fallbackType: 'academy'），16:9 无拉伸精确覆盖飘窗全部视域（含四机位与左右漫游）。
  *   3. 完整联动四档昼夜色温（晨雪 / 晴午 / 暮霞 / 月夜星霜）与雾气/雷电瞬闪，
  *      在弧幕前方叠加东翼钟楼与主殿暖窗柔光晕、天穹星霜月晕及远景缓流霜雾飘带。
@@ -189,7 +189,7 @@ export function enhanceFar(THREE, ctx, built) {
   // 1. 可逆隐藏基底窗外低模远景占位（dispose 时 100% 恢复）
   const hiddenPlaceholders = hideBaseOutdoorPlaceholders(THREE, built);
 
-  // 2. 挂载高精手绘圣阿斯拉东翼暮雪全景弧幕（dorm_far.webp · 16:9 无拉伸）
+  // 2. 挂载高精手绘阿斯拉东翼暮雪全景弧幕（dorm_far.webp · 16:9 无拉伸）
   //    几何校核：width=22.4, height=12.6, curveRadius=36 => thetaMax=0.311 rad,
   //    弧端前凸 deltaZ = (1 - cos(0.311))*36 = 1.73m；中心置于 (3.6, 3.35, -15.6) =>
   //    全弧严格位于 z ∈ [-15.6, -13.87]，比后墙 (z=-3.7) 远 10m+，
@@ -232,7 +232,7 @@ export function enhanceFar(THREE, ctx, built) {
   const windowGlows = [];
 
   if (starHaloTex) {
-    // 坐标精准对齐 dorm_far.webp 画面中的东翼钟塔拱灯、长廊暖窗与远景圣阿斯拉主殿玫瑰窗
+    // 坐标精准对齐 dorm_far.webp 画面中的东翼钟塔拱灯、长廊暖窗与远景阿斯拉主殿玫瑰窗
     const warmWindowSpecs = [
       // 左侧东翼哥特钟塔塔楼暖灯（u≈0.17, v≈0.71）
       { x: -3.55, y: 5.95, z: -13.9, size: 2.35, color: 0xffd27a, baseOp: 0.42, phase: 0.4, speed: 1.65 },
@@ -240,7 +240,7 @@ export function enhanceFar(THREE, ctx, built) {
       { x: -1.45, y: 2.65, z: -14.1, size: 1.85, color: 0xffc86e, baseOp: 0.34, phase: 1.3, speed: 1.9 },
       { x: 0.45,  y: 2.35, z: -14.2, size: 1.75, color: 0xffcf78, baseOp: 0.32, phase: 2.1, speed: 1.75 },
       { x: 1.65,  y: 1.85, z: -14.3, size: 1.55, color: 0xffc468, baseOp: 0.28, phase: 3.0, speed: 2.1 },
-      // 中央圣阿斯拉主礼堂金色高拱花窗（u≈0.53, v≈0.55）
+      // 中央阿斯拉主礼堂金色高拱花窗（u≈0.53, v≈0.55）
       { x: 4.25,  y: 3.95, z: -14.35, size: 2.55, color: 0xffe098, baseOp: 0.46, phase: 0.9, speed: 1.35 },
       { x: 4.25,  y: 4.85, z: -14.32, size: 1.65, color: 0xfff0c2, baseOp: 0.30, phase: 2.6, speed: 2.0 },
       // 中右远景副钟塔与拱廊暖灯（u≈0.68~0.80）

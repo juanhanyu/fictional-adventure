@@ -163,7 +163,7 @@ export function buildScene(THREE, ctx) {
   // 澄岚·霁馆温润雅致木构剑道庭院 + 雪瓷清霜东方奇幻美学（零欧式都铎斜叉/塑料感）
   // ===========================================================================
 
-  // 1.1 自绘高清无钉孔旧桧木地板三通道（漫反射 + 木蜡粗糙度微差 + 精准对齐 Sobel 法线/凹凸，彻底根除黑方点钉孔与油腻反光！）
+  // 1.1 自绘高清无钉孔旧桧木地板三通道（错缝宽板 + 0.52~0.68 温润木蜡粗糙度微差破平 + 精准对齐 Sobel 法线，零黑点钉孔、零塑料反光！）
   const hinokiFloorSuite = (() => {
     const sz = 1024;
     let fs = 90127;
@@ -183,106 +183,184 @@ export function buildScene(THREE, ctx) {
 
     const planks = 8;
     const ph = sz / planks;
+    const rowOffsets = [0, 328, 164, 512, 240, 616, 112, 424];
+    const rowWidths = [
+      [352, 344, 328],
+      [384, 316, 324],
+      [320, 380, 324],
+      [360, 336, 328],
+      [312, 392, 320],
+      [372, 324, 328],
+      [340, 348, 336],
+      [396, 308, 320],
+    ];
 
-    // 柔和基底
-    dg.fillStyle = '#c8a172';
+    // 深嵌缝与微尘基底（缝隙哑光 ~0.92，深 V 槽谷底）
+    dg.fillStyle = '#3a2515';
     dg.fillRect(0, 0, sz, sz);
-    rg.fillStyle = '#d8d8d8';
+    rg.fillStyle = 'rgb(236,236,236)';
     rg.fillRect(0, 0, sz, sz);
-    bg.fillStyle = '#888888';
+    bg.fillStyle = 'rgb(28,28,28)';
     bg.fillRect(0, 0, sz, sz);
 
     for (let p = 0; p < planks; p++) {
-      const y0 = p * ph;
-      // 每条旧桧木板细微自然色差（温润浅蜂蜜木色，零刺眼灰白/红漆）
-      const toneShift = (frand() - 0.5) * 20;
-      const rBase = Math.round(202 + toneShift);
-      const gBase = Math.round(164 + toneShift * 0.85);
-      const bBase = Math.round(120 + toneShift * 0.68);
-      const pg = dg.createLinearGradient(0, y0, 0, y0 + ph);
-      pg.addColorStop(0.0, `rgb(${rBase - 10},${gBase - 9},${bBase - 8})`);
-      pg.addColorStop(0.14, `rgb(${rBase + 5},${gBase + 4},${bBase + 3})`);
-      pg.addColorStop(0.84, `rgb(${rBase},${gBase},${bBase})`);
-      pg.addColorStop(1.0, `rgb(${rBase - 12},${gBase - 10},${bBase - 9})`);
-      dg.fillStyle = pg;
-      dg.fillRect(0, y0, sz, ph);
+      const y0 = Math.round(p * ph);
+      const bh = Math.round((p + 1) * ph) - y0;
+      const widths = rowWidths[p];
+      let curX = -rowOffsets[p];
 
-      // 每板温和细腻的木蜡/赤足磨润粗糙度渐变（板心微润 ~0.68..0.78，靠近板缝哑光 ~0.86..0.94）
-      const rCenter = Math.round(176 + (frand() - 0.5) * 22);
-      const rEdge = Math.min(238, rCenter + 36);
-      const rGrad = rg.createLinearGradient(0, y0, 0, y0 + ph);
-      rGrad.addColorStop(0.0, `rgb(${rEdge},${rEdge},${rEdge})`);
-      rGrad.addColorStop(0.18, `rgb(${rCenter},${rCenter},${rCenter})`);
-      rGrad.addColorStop(0.82, `rgb(${rCenter + 4},${rCenter + 4},${rCenter + 4})`);
-      rGrad.addColorStop(1.0, `rgb(${rEdge},${rEdge},${rEdge})`);
-      rg.fillStyle = rGrad;
-      rg.fillRect(0, y0, sz, ph);
+      for (let c = 0; c < widths.length; c++) {
+        const pw = widths[c];
+        // 每块旧桧木板细微自然色差（温润浅蜂蜜木色，零刺眼灰白/塑料漆感）
+        const toneShift = (frand() - 0.5) * 24;
+        const warmShift = (frand() - 0.5) * 10;
+        const rBase = Math.max(150, Math.min(228, Math.round(198 + toneShift + warmShift * 0.5)));
+        const gBase = Math.max(118, Math.min(194, Math.round(160 + toneShift * 0.85)));
+        const bBase = Math.max(82, Math.min(148, Math.round(116 + toneShift * 0.68 - warmShift * 0.4)));
 
-      // 每板微拱倒角高度坡（增强斜光下的实木拼板浮雕感）
-      const hBase = Math.round(162 + (frand() - 0.5) * 14);
-      const bGrad = bg.createLinearGradient(0, y0, 0, y0 + ph);
-      bGrad.addColorStop(0.0, 'rgb(64,64,64)');
-      bGrad.addColorStop(0.055, `rgb(${hBase - 8},${hBase - 8},${hBase - 8})`);
-      bGrad.addColorStop(0.5, `rgb(${hBase + 6},${hBase + 6},${hBase + 6})`);
-      bGrad.addColorStop(0.945, `rgb(${hBase - 10},${hBase - 10},${hBase - 10})`);
-      bGrad.addColorStop(1.0, 'rgb(58,58,58)');
-      bg.fillStyle = bGrad;
-      bg.fillRect(0, y0, sz, ph);
+        // 精准物理粗糙度区间：板面主体严格落在 0.52~0.68 (133..174)，板边微粗 0.72~0.79，零塑料高光！
+        const rMid = Math.round(142 + frand() * 20);      // 0.557..0.635 单板基线
+        const rWorn = Math.max(133, rMid - Math.round(6 + frand() * 7));  // 0.522..0.588 磨润木心
+        const rDry = Math.min(174, rMid + Math.round(10 + frand() * 9));  // 0.616..0.682 风化粗纤维区
+        const rBevel = Math.min(202, rDry + 22);          // 0.72..0.79 倒角边沿
+        const hBase = Math.round(166 + (frand() - 0.5) * 20);
+        const waveFreq = 0.008 + frand() * 0.006;
+        const wavePhase = frand() * Math.PI * 2;
+        const waveAmp = 2.4 + frand() * 4.4;
+        const wearCenterRel = 0.28 + frand() * 0.44;
+        const pSeed = p * 53 + c * 29 + 11;
 
-      // 细腻顺直桧木纤维纹理与柔缓山纹（绝对不画任何黑点钉头！）
-      const waveFreq = 0.008 + frand() * 0.006;
-      const wavePhase = frand() * Math.PI * 2;
-      const waveAmp = 2.5 + frand() * 4.5;
-      for (let k = 0; k < 24; k++) {
-        const ly = y0 + 5 + (k / 24) * (ph - 10);
-        const dark = k % 3 === 0;
-        dg.strokeStyle = dark
-          ? `rgba(108, 72, 40, ${0.08 + frand() * 0.06})`
-          : `rgba(244, 220, 184, ${0.06 + frand() * 0.05})`;
-        dg.lineWidth = 1.1 + frand() * 1.8;
-        dg.beginPath();
-        for (let x = 0; x <= sz; x += 32) {
-          const wy = ly + Math.sin(x * waveFreq + wavePhase + k * 0.35) * waveAmp;
-          if (x === 0) dg.moveTo(x, wy); else dg.lineTo(x, wy);
-        }
-        dg.stroke();
+        const drawSeg = (ox) => {
+          const bx = ox + 2;
+          const by = y0 + 2;
+          const bw = pw - 4;
+          const h = bh - 4;
+          if (bw <= 8 || h <= 8) return;
 
-        // 对应轻柔木纹粗糙度微差（平滑过渡，彻底杜绝刺眼拉丝竖光带）
-        rg.strokeStyle = dark ? 'rgba(238,238,238,0.28)' : 'rgba(168,168,168,0.20)';
-        rg.lineWidth = 2.0;
-        rg.beginPath();
-        for (let x = 0; x <= sz; x += 48) {
-          const wy = ly + Math.sin(x * waveFreq + wavePhase + k * 0.35) * waveAmp;
-          if (x === 0) rg.moveTo(x, wy); else rg.lineTo(x, wy);
-        }
-        rg.stroke();
+          // 1) 高度场：清晰倒角坡面 + 单板微拱
+          bg.fillStyle = `rgb(${Math.round(hBase * 0.56)},${Math.round(hBase * 0.56)},${Math.round(hBase * 0.56)})`;
+          bg.fillRect(bx - 1, by - 1, bw + 2, h + 2);
+          const bGrad = bg.createLinearGradient(bx, by, bx, by + h);
+          bGrad.addColorStop(0.0, `rgb(${Math.max(44, hBase - 42)},${Math.max(44, hBase - 42)},${Math.max(44, hBase - 42)})`);
+          bGrad.addColorStop(0.07, `rgb(${hBase - 8},${hBase - 8},${hBase - 8})`);
+          bGrad.addColorStop(0.50, `rgb(${Math.min(234, hBase + 8)},${Math.min(234, hBase + 8)},${Math.min(234, hBase + 8)})`);
+          bGrad.addColorStop(0.93, `rgb(${hBase - 10},${hBase - 10},${hBase - 10})`);
+          bGrad.addColorStop(1.0, `rgb(${Math.max(40, hBase - 46)},${Math.max(40, hBase - 46)},${Math.max(40, hBase - 46)})`);
+          bg.fillStyle = bGrad;
+          bg.fillRect(bx, by, bw, h);
 
-        bg.strokeStyle = dark ? 'rgba(98,98,98,0.34)' : 'rgba(192,192,192,0.24)';
-        bg.lineWidth = 1.6;
-        bg.beginPath();
-        for (let x = 0; x <= sz; x += 48) {
-          const wy = ly + Math.sin(x * waveFreq + wavePhase + k * 0.35) * waveAmp;
-          if (x === 0) bg.moveTo(x, wy); else bg.lineTo(x, wy);
-        }
-        bg.stroke();
+          // 2) 漫反射旧桧木基底 + 端头错缝微暗自然磨损
+          const pg = dg.createLinearGradient(bx, by, bx, by + h);
+          pg.addColorStop(0.0, `rgb(${rBase - 12},${gBase - 10},${bBase - 8})`);
+          pg.addColorStop(0.12, `rgb(${Math.min(242, rBase + 6)},${Math.min(212, gBase + 5)},${Math.min(168, bBase + 4)})`);
+          pg.addColorStop(0.84, `rgb(${rBase},${gBase},${bBase})`);
+          pg.addColorStop(1.0, `rgb(${rBase - 14},${gBase - 12},${bBase - 10})`);
+          dg.fillStyle = pg;
+          dg.fillRect(bx, by, bw, h);
+
+          const endL = dg.createLinearGradient(bx, by, bx + 22, by);
+          endL.addColorStop(0, 'rgba(68, 42, 22, 0.24)');
+          endL.addColorStop(1, 'rgba(68, 42, 22, 0)');
+          dg.fillStyle = endL;
+          dg.fillRect(bx, by, 22, h);
+          const endR = dg.createLinearGradient(bx + bw - 22, by, bx + bw, by);
+          endR.addColorStop(0, 'rgba(68, 42, 22, 0)');
+          endR.addColorStop(1, 'rgba(68, 42, 22, 0.24)');
+          dg.fillStyle = endR;
+          dg.fillRect(bx + bw - 22, by, 22, h);
+
+          // 3) 横纵双轴粗糙度破平（Y 向板边磨砂 0.68..0.78 + X 向踏磨柔光 0.52..0.64 叠层，绝无死板拉丝！）
+          const rGradY = rg.createLinearGradient(bx, by, bx, by + h);
+          rGradY.addColorStop(0.0, `rgb(${rBevel},${rBevel},${rBevel})`);
+          rGradY.addColorStop(0.12, `rgb(${rDry},${rDry},${rDry})`);
+          rGradY.addColorStop(0.45, `rgb(${rMid},${rMid},${rMid})`);
+          rGradY.addColorStop(0.88, `rgb(${rDry},${rDry},${rDry})`);
+          rGradY.addColorStop(1.0, `rgb(${rBevel},${rBevel},${rBevel})`);
+          rg.fillStyle = rGradY;
+          rg.fillRect(bx, by, bw, h);
+
+          dg.save(); rg.save(); bg.save();
+          dg.beginPath(); dg.rect(bx, by, bw, h); dg.clip();
+          rg.beginPath(); rg.rect(bx, by, bw, h); rg.clip();
+          bg.beginPath(); bg.rect(bx, by, bw, h); bg.clip();
+
+          // 沿板长有机踩踏柔光斑与端头微哑光区（确保板面粗糙度丰富破平在 0.52~0.68）
+          const wx = bx + bw * wearCenterRel;
+          const wy = by + h * 0.5;
+          const wearGrad = rg.createRadialGradient(wx, wy, h * 0.12, wx, wy, bw * 0.44);
+          wearGrad.addColorStop(0.0, `rgba(${rWorn},${rWorn},${rWorn},0.72)`);
+          wearGrad.addColorStop(0.55, `rgba(${rMid},${rMid},${rMid},0.35)`);
+          wearGrad.addColorStop(1.0, `rgba(${rDry},${rDry},${rDry},0.0)`);
+          rg.fillStyle = wearGrad;
+          rg.fillRect(bx, by, bw, h);
+
+          const dryEndL = rg.createLinearGradient(bx, by, bx + 44, by);
+          dryEndL.addColorStop(0.0, `rgba(${rBevel},${rBevel},${rBevel},0.65)`);
+          dryEndL.addColorStop(1.0, `rgba(${rDry},${rDry},${rDry},0.0)`);
+          rg.fillStyle = dryEndL;
+          rg.fillRect(bx, by, 44, h);
+          const dryEndR = rg.createLinearGradient(bx + bw - 44, by, bx + bw, by);
+          dryEndR.addColorStop(0.0, `rgba(${rDry},${rDry},${rDry},0.0)`);
+          dryEndR.addColorStop(1.0, `rgba(${rBevel},${rBevel},${rBevel},0.65)`);
+          rg.fillStyle = dryEndR;
+          rg.fillRect(bx + bw - 44, by, 44, h);
+
+          // 4) 细腻顺直桧木纤维纹理与柔缓山纹（三通道同步对齐，绝对不画任何黑点钉头！）
+          for (let k = 0; k < 24; k++) {
+            const ly = by + 4 + (k / 24) * (h - 8);
+            const dark = k % 3 === 0;
+            const grainVar = ((pSeed * 19 + k * 37) % 17) / 17;
+            dg.strokeStyle = dark
+              ? `rgba(104, 68, 36, ${0.10 + grainVar * 0.08})`
+              : `rgba(244, 220, 184, ${0.06 + grainVar * 0.05})`;
+            dg.lineWidth = 1.1 + grainVar * 1.6;
+
+            // 早晚材粗糙度对比：深导管纤维略粗 (170..186 ≈ 0.67..0.73)，浅木脊温润 (136..148 ≈ 0.53..0.58)
+            rg.strokeStyle = dark
+              ? `rgba(${Math.min(194, rDry + 14)},${Math.min(194, rDry + 14)},${Math.min(194, rDry + 14)},0.42)`
+              : `rgba(${Math.max(134, rWorn)},${Math.max(134, rWorn)},${Math.max(134, rWorn)},0.30)`;
+            rg.lineWidth = dark ? 2.1 : 1.7;
+
+            bg.strokeStyle = dark ? 'rgba(92,92,92,0.38)' : 'rgba(196,196,196,0.26)';
+            bg.lineWidth = 1.6;
+
+            dg.beginPath(); rg.beginPath(); bg.beginPath();
+            for (let sx = 0; sx <= bw; sx += 24) {
+              const wyCurve = ly + Math.sin((bx + sx) * waveFreq + wavePhase + k * 0.35) * waveAmp;
+              if (sx === 0) {
+                dg.moveTo(bx + sx, wyCurve); rg.moveTo(bx + sx, wyCurve); bg.moveTo(bx + sx, wyCurve);
+              } else {
+                dg.lineTo(bx + sx, wyCurve); rg.lineTo(bx + sx, wyCurve); bg.lineTo(bx + sx, wyCurve);
+              }
+            }
+            dg.stroke(); rg.stroke(); bg.stroke();
+          }
+
+          // 5) 细微道场剑履擦痕与手工推刨肌理（进一步打散连续镜面反射，杜绝塑料感）
+          for (let s = 0; s < 14; s++) {
+            const sx = bx + 10 + ((pSeed * 67 + s * 43) % Math.max(12, bw - 20));
+            const sy = by + 7 + ((pSeed * 31 + s * 23) % Math.max(8, h - 14));
+            const sl = 14 + (s % 4) * 9;
+            const dy = ((s % 3) - 1) * 2.2;
+            dg.strokeStyle = s % 2 === 0 ? 'rgba(92, 60, 32, 0.12)' : 'rgba(232, 206, 170, 0.08)';
+            dg.lineWidth = 1.0;
+            dg.beginPath(); dg.moveTo(sx, sy); dg.lineTo(sx + sl, sy + dy); dg.stroke();
+            rg.strokeStyle = s % 2 === 0 ? 'rgba(176,176,176,0.44)' : 'rgba(144,144,144,0.30)';
+            rg.lineWidth = 1.6;
+            rg.beginPath(); rg.moveTo(sx, sy); rg.lineTo(sx + sl, sy + dy); rg.stroke();
+            bg.strokeStyle = 'rgba(74,74,74,0.22)';
+            bg.lineWidth = 1.1;
+            bg.beginPath(); bg.moveTo(sx, sy); bg.lineTo(sx + sl, sy + dy); bg.stroke();
+          }
+
+          dg.restore(); rg.restore(); bg.restore();
+        };
+
+        drawSeg(curX);
+        if (curX < 0) drawSeg(curX + sz);
+        if (curX + pw > sz) drawSeg(curX - sz);
+        curX += pw;
       }
-
-      // 柔和细板缝（细浅褐沟缝 + 极轻微边缘倒角暗线）
-      dg.fillStyle = 'rgba(62, 40, 22, 0.64)';
-      dg.fillRect(0, y0, sz, 2.5);
-      bg.fillStyle = '#262626';
-      bg.fillRect(0, y0, sz, 3.0);
-      rg.fillStyle = '#f8f8f8';
-      rg.fillRect(0, y0, sz, 3.5);
-
-      // 错缝短拼接口（极淡，绝不画钉孔！）
-      const jointX = Math.floor(((p * 0.37 + 0.19) % 1.0) * sz);
-      dg.fillStyle = 'rgba(68, 44, 24, 0.48)';
-      dg.fillRect(jointX, y0, 2.2, ph);
-      bg.fillStyle = '#363636';
-      bg.fillRect(jointX, y0, 2.6, ph);
-      rg.fillStyle = '#f2f2f2';
-      rg.fillRect(jointX, y0, 3.0, ph);
     }
 
     const wrap = (cv, rx, ry, srgb) => {
@@ -298,7 +376,7 @@ export function buildScene(THREE, ctx) {
     };
     const makeNorm = (rx, ry) => {
       if (typeof worldTex?.createNormalFromCanvas !== 'function') return null;
-      const n = worldTex.createNormalFromCanvas(bumpC, 1.65, { repeat: true, rx, ry });
+      const n = worldTex.createNormalFromCanvas(bumpC, 2.15, { repeat: true, rx, ry });
       return n ? tracker.tex(n) : null;
     };
     return {
@@ -865,34 +943,37 @@ export function buildScene(THREE, ctx) {
     ? cloneTexRepeat(customSlateNormRaw, 11, 2.8)
     : cloneTexRepeat(pbrAshlar?.normalMap, 11, 2.8);
 
-  // 半哑光打蜡旧桧木剑道地板（柔化与前廊木板色差，绝对零黑点钉孔与刺眼发白拉丝反光！）
+  // 半哑光打蜡旧桧木剑道地板（0.52~0.68 温润木蜡粗糙度微差 + 零金属度低 envMapIntensity，绝对零黑点钉孔与塑料高光！）
   const paleWoodFloorMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: hinokiFloorSuite.map,
     roughnessMap: hinokiFloorSuite.roughnessMap,
     ...(hinokiFloorSuite.normalMap
-      ? { normalMap: hinokiFloorSuite.normalMap, normalScale: new THREE.Vector2(0.54, 0.54) }
-      : { bumpMap: hinokiFloorSuite.bumpMap, bumpScale: 0.012 }),
+      ? { normalMap: hinokiFloorSuite.normalMap, normalScale: new THREE.Vector2(0.76, 0.76) }
+      : { bumpMap: hinokiFloorSuite.bumpMap, bumpScale: 0.015 }),
     color: 0xe8d4b6,
-    roughness: 0.78,
-    metalness: 0.02,
+    roughness: hinokiFloorSuite.roughnessMap ? 1.0 : 0.60,
+    metalness: 0.0,
+    envMapIntensity: 0.34,
   }));
-  // 前廊缘侧旧桧木专属地板材质（独立法线与木蜡粗糙度，不动小物件共用 warmWoodMat）
+  // 前廊缘侧旧桧木专属地板材质（独立法线与 0.52~0.68 木蜡粗糙度，不动小物件共用 warmWoodMat）
   const verandaWoodFloorMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: hinokiFloorSuite.verandaMap,
     roughnessMap: hinokiFloorSuite.verandaRough,
     ...(hinokiFloorSuite.verandaNormal
-      ? { normalMap: hinokiFloorSuite.verandaNormal, normalScale: new THREE.Vector2(0.58, 0.58) }
-      : { bumpMap: hinokiFloorSuite.bumpMap, bumpScale: 0.012 }),
+      ? { normalMap: hinokiFloorSuite.verandaNormal, normalScale: new THREE.Vector2(0.82, 0.82) }
+      : { bumpMap: hinokiFloorSuite.bumpMap, bumpScale: 0.016 }),
     color: 0xdab990,
-    roughness: 0.80,
-    metalness: 0.02,
+    roughness: hinokiFloorSuite.verandaRough ? 1.0 : 0.62,
+    metalness: 0.0,
+    envMapIntensity: 0.32,
   }));
   const warmWoodMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: hinokiFloorSuite.verandaMap,
     roughnessMap: hinokiFloorSuite.verandaRough,
     color: 0xdab990,
-    roughness: 0.58,
-    metalness: 0.02,
+    roughness: hinokiFloorSuite.verandaRough ? 0.96 : 0.60,
+    metalness: 0.0,
+    envMapIntensity: 0.34,
   }));
   const carvedOakMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: cloneTexRepeat(timberGrainTex, 2, 1),
@@ -7299,7 +7380,7 @@ export function buildScene(THREE, ctx) {
         z: -1.4,
         height: 2.4,
         facing: -1,
-        greeting: '炉上的麦饼快烤好啦，小渔先把竹剑放下，趁热喝口茶暖暖手吧。',
+        greeting: '炉上的麦饼快烤好啦，渔先把竹剑放下，趁热喝口茶暖暖手吧。',
       },
     ],
     update,

@@ -365,18 +365,34 @@ export function enhanceProps(THREE, ctx, built) {
       map: darkWoodTex,
       bumpMap: walnutBump,
       bumpScale: 0.02,
-      roughness: 0.45,
-      metalness: 0.08,
+      roughness: 0.54,
+      metalness: 0.06,
     })),
     walnutTrim: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x382012,
-      roughness: 0.4,
-      metalness: 0.1,
+      roughness: 0.52,
+      metalness: 0.08,
     })),
     brass: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xe2bc62,
       roughness: 0.24,
       metalness: 0.9,
+    })),
+    antiqueBrass: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xc8a458,
+      emissive: new THREE.Color(0x5c4218),
+      emissiveIntensity: 0.18,
+      roughness: 0.27,
+      metalness: 0.86,
+      envMapIntensity: 1.38,
+    })),
+    bluedSteel: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x28426b,
+      emissive: new THREE.Color(0x132644),
+      emissiveIntensity: 0.22,
+      roughness: 0.28,
+      metalness: 0.84,
+      envMapIntensity: 1.48,
     })),
     bronze: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x7d5c2d,
@@ -412,9 +428,11 @@ export function enhanceProps(THREE, ctx, built) {
     starCrystal: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0xdbeafe,
       emissive: new THREE.Color(0x60a5fa),
-      emissiveIntensity: 1.15,
-      roughness: 0.08,
+      emissiveIntensity: 0.68,
+      roughness: 0.10,
       clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.90,
     })),
     celadonPot: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
@@ -575,35 +593,169 @@ export function enhanceProps(THREE, ctx, built) {
   }));
   cradleGeo.translate(0, 0, -0.011);
 
+  function makeNotchedRingGeo({ outerR = 0.245, innerR = 0.218, depth = 0.015, notches = 24, notchLen = 0.011, bevel = 0.003 } = {}) {
+    const sh = new THREE.Shape();
+    const step = (Math.PI * 2) / notches;
+    const majorEvery = Math.max(1, Math.round(notches / 4));
+    for (let i = 0; i < notches; i++) {
+      const a0 = i * step;
+      const a1 = a0 + step * 0.28;
+      const a2 = a0 + step * 0.36;
+      const a3 = a0 + step * 0.64;
+      const a4 = a0 + step * 0.72;
+      const tipR = outerR + (i % majorEvery === 0 ? notchLen * 1.4 : notchLen);
+      const pts = [
+        [Math.cos(a0) * outerR, Math.sin(a0) * outerR],
+        [Math.cos(a1) * outerR, Math.sin(a1) * outerR],
+        [Math.cos(a2) * tipR, Math.sin(a2) * tipR],
+        [Math.cos(a3) * tipR, Math.sin(a3) * tipR],
+        [Math.cos(a4) * outerR, Math.sin(a4) * outerR],
+      ];
+      for (let k = 0; k < pts.length; k++) {
+        if (i === 0 && k === 0) sh.moveTo(pts[k][0], pts[k][1]);
+        else sh.lineTo(pts[k][0], pts[k][1]);
+      }
+    }
+    sh.closePath();
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, Math.max(0.02, innerR), 0, Math.PI * 2, true);
+    sh.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(sh, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: bevel,
+      bevelSize: bevel * 0.85,
+      bevelSegments: 2,
+      curveSegments: 26,
+    });
+    geo.translate(0, 0, -depth * 0.5);
+    return tracker.geo(geo);
+  }
+
+  function makeBeveledGearGeo({ pitchR = 0.145, teeth = 18, toothDepth = 0.017, thickness = 0.015, boreR = 0.024, cutouts = 5, bevel = 0.003 } = {}) {
+    const sh = new THREE.Shape();
+    const step = (Math.PI * 2) / teeth;
+    const rRoot = Math.max(boreR + 0.014, pitchR - toothDepth * 0.55);
+    const rTip = pitchR + toothDepth * 0.45;
+    for (let i = 0; i < teeth; i++) {
+      const a0 = i * step;
+      const a1 = a0 + step * 0.22;
+      const a2 = a0 + step * 0.34;
+      const a3 = a0 + step * 0.66;
+      const a4 = a0 + step * 0.78;
+      const pts = [
+        [Math.cos(a0) * rRoot, Math.sin(a0) * rRoot],
+        [Math.cos(a1) * rRoot, Math.sin(a1) * rRoot],
+        [Math.cos(a2) * rTip, Math.sin(a2) * rTip],
+        [Math.cos(a3) * rTip, Math.sin(a3) * rTip],
+        [Math.cos(a4) * rRoot, Math.sin(a4) * rRoot],
+      ];
+      for (let k = 0; k < pts.length; k++) {
+        if (i === 0 && k === 0) sh.moveTo(pts[k][0], pts[k][1]);
+        else sh.lineTo(pts[k][0], pts[k][1]);
+      }
+    }
+    sh.closePath();
+    if (boreR > 0.005) {
+      const bore = new THREE.Path();
+      bore.absarc(0, 0, boreR, 0, Math.PI * 2, true);
+      sh.holes.push(bore);
+    }
+    if (cutouts >= 3) {
+      const midR = (boreR + rRoot) * 0.52;
+      const maxHoleR = Math.min((rRoot - boreR) * 0.26, midR * Math.sin(Math.PI / cutouts) * 0.62);
+      if (maxHoleR >= 0.010) {
+        for (let c = 0; c < cutouts; c++) {
+          const ca = (c / cutouts) * Math.PI * 2;
+          const ch = new THREE.Path();
+          ch.absarc(Math.cos(ca) * midR, Math.sin(ca) * midR, maxHoleR, 0, Math.PI * 2, true);
+          sh.holes.push(ch);
+        }
+      }
+    }
+    const geo = new THREE.ExtrudeGeometry(sh, {
+      depth: thickness,
+      bevelEnabled: true,
+      bevelThickness: bevel,
+      bevelSize: bevel * 0.85,
+      bevelSegments: 2,
+      curveSegments: 16,
+    });
+    geo.rotateX(-Math.PI * 0.5);
+    geo.translate(0, -thickness * 0.5, 0);
+    return tracker.geo(geo);
+  }
+
+  const orreryOuterNotchedGeo = makeNotchedRingGeo({ outerR: 0.258, innerR: 0.232, depth: 0.016, notches: 28, notchLen: 0.012, bevel: 0.0032 });
+  const orreryMidNotchedGeo = makeNotchedRingGeo({ outerR: 0.222, innerR: 0.198, depth: 0.014, notches: 24, notchLen: 0.010, bevel: 0.0028 });
+  const orreryInnerNotchedGeo = makeNotchedRingGeo({ outerR: 0.192, innerR: 0.174, depth: 0.011, notches: 20, notchLen: 0.0085, bevel: 0.0024 });
+  const orreryMasterGearGeo = makeBeveledGearGeo({ pitchR: 0.145, teeth: 20, toothDepth: 0.016, thickness: 0.016, boreR: 0.026, cutouts: 5, bevel: 0.003 });
+  const orreryPinionGearGeo = makeBeveledGearGeo({ pitchR: 0.064, teeth: 10, toothDepth: 0.014, thickness: 0.017, boreR: 0.014, cutouts: 0, bevel: 0.0026 });
+  const orreryBoltGeo = tracker.geo(new THREE.CylinderGeometry(0.009, 0.009, 0.011, 6));
+  const orreryCageMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x28426b,
+    emissive: new THREE.Color(0x132644),
+    emissiveIntensity: 0.20,
+    roughness: 0.29,
+    metalness: 0.84,
+    envMapIntensity: 1.42,
+    wireframe: true,
+  }));
+
   function createHoveringCelestialGlobe({ scale = 1.0 } = {}) {
     const gg = new THREE.Group();
 
-    const ped = new THREE.Mesh(globeBaseGeo, mats.brass);
+    const ped = new THREE.Mesh(globeBaseGeo, mats.antiqueBrass);
     ped.castShadow = true;
-    const cradle = new THREE.Mesh(cradleGeo, mats.brass);
+    const cradle = new THREE.Mesh(cradleGeo, mats.bluedSteel);
     cradle.position.set(0, 0.48, 0);
     cradle.rotation.z = 0.24;
 
-    // 悬停球体与三重独立差速黄金星轨环
+    // 底座精工倒角啮合齿轮组（拉丝古铜 #B8964E 镂空主齿盘 + 3 枚深蓝精钢 #232D3F 啮合小齿轮 + 蓝钢中轴 + 六角铜螺栓）
+    const masterGear = new THREE.Mesh(orreryMasterGearGeo, mats.antiqueBrass);
+    masterGear.position.y = 0.072;
+    const gearCollar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.038, 0.09, 14)), mats.bluedSteel);
+    gearCollar.position.y = 0.095;
+    const pinions = [];
+    for (let p = 0; p < 3; p++) {
+      const pa = (p / 3) * Math.PI * 2 + 0.4;
+      const pin = new THREE.Mesh(orreryPinionGearGeo, p % 2 === 0 ? mats.bluedSteel : mats.antiqueBrass);
+      pin.position.set(Math.cos(pa) * 0.165, 0.084, Math.sin(pa) * 0.165);
+      const pinHub = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.011, 0.012, 0.032, 8)), mats.bluedSteel);
+      pinHub.position.copy(pin.position);
+      gg.add(pin, pinHub);
+      pinions.push(pin);
+    }
+    for (let b = 0; b < 6; b++) {
+      const ba = (b / 6) * Math.PI * 2;
+      const bolt = new THREE.Mesh(orreryBoltGeo, mats.antiqueBrass);
+      bolt.position.set(Math.cos(ba) * 0.145, 0.032, Math.sin(ba) * 0.145);
+      gg.add(bolt);
+    }
+    gg.add(masterGear, gearCollar);
+
+    // 悬停球体与三重双色拉丝古铜 (#B8964E) × 深蓝淬火精钢 (#232D3F) 倒角刻度齿环 + 蓝钢晶笼
     const hoverPivot = new THREE.Group();
     hoverPivot.position.set(0, 0.48, 0);
 
-    const sphere = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.165, 24, 18)), mats.globeSphere);
-    const rOuter = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.245, 0.01, 8, 36)), mats.brass);
-    const rMid = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.212, 0.0085, 8, 32)), mats.brass);
-    const rInner = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.186, 0.007, 6, 28)), mats.brass);
+    const sphere = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.155, 24, 18)), mats.globeSphere);
+    const geoCage = new THREE.Mesh(tracker.geo(new THREE.IcosahedronGeometry(0.168, 0)), orreryCageMat);
+    const spindleRod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.006, 0.006, 0.56, 8)), mats.antiqueBrass);
+    const rOuter = new THREE.Mesh(orreryOuterNotchedGeo, mats.antiqueBrass);
+    const rMid = new THREE.Mesh(orreryMidNotchedGeo, mats.bluedSteel);
+    const rInner = new THREE.Mesh(orreryInnerNotchedGeo, mats.antiqueBrass);
     rOuter.rotation.x = 0.65;
     rMid.rotation.set(1.2, 0.4, 0.2);
     rInner.rotation.set(0.3, 1.1, -0.5);
 
-    const sat1 = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.024, 0)), mats.starCrystal);
+    const sat1 = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.020, 10, 8)), mats.antiqueBrass);
     sat1.position.set(0.245, 0, 0);
     rOuter.add(sat1);
     const sat2 = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.018, 0)), mats.starCrystal);
     sat2.position.set(0, 0.212, 0);
     rMid.add(sat2);
 
-    hoverPivot.add(sphere, rOuter, rMid, rInner);
+    hoverPivot.add(sphere, geoCage, spindleRod, rOuter, rMid, rInner);
 
     // 悬停魔导蓝晶柔光晕
     const auraMat = tracker.mat(new THREE.SpriteMaterial({
@@ -622,7 +774,7 @@ export function enhanceProps(THREE, ctx, built) {
     gg.add(ped, cradle, hoverPivot, aura, sh);
     if (scale !== 1.0) gg.scale.setScalar(scale);
 
-    return { group: gg, hoverPivot, sphere, rOuter, rMid, rInner, auraMat };
+    return { group: gg, hoverPivot, sphere, rOuter, rMid, rInner, masterGear, pinions, auraMat };
   }
 
   // =========================================================================
@@ -724,7 +876,16 @@ export function enhanceProps(THREE, ctx, built) {
       const ring = new THREE.Mesh(legRingGeo, mats.brass);
       ring.position.set(x, 0.34 * scaleY, z);
       ring.scale.setScalar(1.12);
-      dg.add(leg, sabot, ring);
+      const legAo = H.createContactShadowDecal(tracker, {
+        w: 0.24,
+        d: 0.24,
+        opacity: 0.38,
+        shape: 'oval',
+        y: 0.010,
+        color: 0x0b0f1c,
+      });
+      legAo.position.set(x, 0.010, z);
+      dg.add(leg, sabot, ring, legAo);
     });
 
     const lowShelf = new THREE.Mesh(
@@ -1844,13 +2005,19 @@ export function enhanceProps(THREE, ctx, built) {
       }
     }
 
-    // 9c. 悬停星轨地球仪差速旋转与悬浮呼吸
+    // 9c. 悬停双色刻度齿环浑天仪差速旋转、底座齿轮啮合与悬浮呼吸
     const gBoost = 1.0 + state.stellarPulse * 2.2;
     heroGlobe.hoverPivot.position.y = 0.48 + Math.sin(elapsed * 1.9) * 0.028 + state.stellarPulse * 0.055;
     heroGlobe.sphere.rotation.y += safeDt * 0.35 * gBoost;
     heroGlobe.rOuter.rotation.z += safeDt * 0.42 * gBoost;
     heroGlobe.rMid.rotation.y -= safeDt * 0.58 * gBoost;
     heroGlobe.rInner.rotation.x += safeDt * 0.72 * gBoost;
+    if (heroGlobe.masterGear) {
+      heroGlobe.masterGear.rotation.y += safeDt * 0.32 * gBoost;
+      for (let i = 0; i < heroGlobe.pinions.length; i++) {
+        heroGlobe.pinions[i].rotation.y -= safeDt * 0.32 * (20 / 10) * gBoost;
+      }
+    }
     heroGlobe.auraMat.opacity = Math.min(0.82, 0.28 + night * 0.22 + state.stellarPulse * 0.38 + 0.06 * Math.sin(elapsed * 2.4));
 
     // 9d. 16 张轻盈漂浮羊皮纸缓慢旋升律动

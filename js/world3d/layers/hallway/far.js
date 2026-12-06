@@ -125,16 +125,18 @@ export function enhanceFar(THREE, ctx, built) {
     });
   }
 
-  // 共享深石窗框内壁与冷调建筑石材材质（哑光暖石 roughness=0.80，彻底消除塑料反光）
+  // 共享深石窗框内壁与冷调建筑石材材质（哑光颗粒石面 roughness=0.74，彻底消除塑料反光）
   const farPlasterNorm = worldTex && worldTex.normals ? worldTex.normals.plaster : null;
   const farPlasterRough = worldTex && worldTex.roughness ? worldTex.roughness.plaster : null;
+  const farMarbleNorm = worldTex && worldTex.normals ? worldTex.normals.marble : null;
+  const farMarbleRough = worldTex && worldTex.roughness ? worldTex.roughness.marble : null;
   const farIronNorm = worldTex && worldTex.normals ? worldTex.normals.iron : null;
   const farIronRough = worldTex && worldTex.roughness ? worldTex.roughness.iron : null;
   const revealStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xdbe5f2,
     ...(farPlasterNorm ? { normalMap: farPlasterNorm, normalScale: new THREE.Vector2(0.46, 0.46) } : {}),
     ...(farPlasterRough ? { roughnessMap: farPlasterRough } : {}),
-    roughness: 0.80,
+    roughness: 0.74,
     metalness: 0.03,
     side: THREE.DoubleSide,
   }));
@@ -496,10 +498,12 @@ export function enhanceFar(THREE, ctx, built) {
 
   const extMarbleMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xe6eef9,
+    ...(farMarbleNorm ? { normalMap: farMarbleNorm, normalScale: new THREE.Vector2(0.36, 0.36) } : {}),
+    ...(farMarbleRough ? { roughnessMap: farMarbleRough } : {}),
     roughness: 0.44,
-    metalness: 0.06,
+    metalness: 0.04,
   }));
-  // 哑光雪青石板瓦程序化纹理（roughness >= 0.78，彻底告别亮蓝塑料碗反光！）
+  // 哑光雪青石板瓦程序化纹理（roughness=0.76，彻底告别亮蓝塑料碗反光！）
   function makeSlateShingleTex() {
     if (typeof document === 'undefined' || !document.createElement) return null;
     const c = document.createElement('canvas');
@@ -552,8 +556,8 @@ export function enhanceFar(THREE, ctx, built) {
   const extSlateDomeMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xdbe6f3,
     map: makeSlateShingleTex(),
-    roughness: 0.80,
-    metalness: 0.08,
+    roughness: 0.76,
+    metalness: 0.06,
   }));
   const extDomeRibMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x9c8256,

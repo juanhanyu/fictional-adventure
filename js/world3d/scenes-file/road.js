@@ -210,10 +210,13 @@ function buildScene(THREE, ctx) {
             c.fillStyle = `rgba(${tone - 26},${tone - 20},${tone - 12},0.28)`;
             c.fillRect(rx + 6 + rng() * 16, ry + 5 + rng() * 12, 14 + rng() * 24, 5 + rng() * 10);
           }
-          // 深凹冻泥与碎砾石缝
-          c.strokeStyle = 'rgba(54,62,74,0.62)';
-          c.lineWidth = 3;
+          // 深凹冻泥与碎砾石缝双层 AO（外深沟 + 内暗沿）
+          c.strokeStyle = 'rgba(34,42,54,0.78)';
+          c.lineWidth = 4.0;
           c.strokeRect(rx + 1.5, ry + 1.5, bw + 1.5, bh + 1.5);
+          c.strokeStyle = 'rgba(24,30,40,0.42)';
+          c.lineWidth = 1.6;
+          c.strokeRect(rx + 3.2, ry + 3.2, bw - 1.5, bh - 1.5);
           // 受光上沿石棱微霜高光
           if (rng() > 0.32) {
             c.fillStyle = 'rgba(226,238,250,0.34)';
@@ -268,22 +271,31 @@ function buildScene(THREE, ctx) {
       }
     }, { repeat: true, rx: 6, ry: 1, srgb: true });
 
-    // 哑光霜冻粗糙度贴图：全图亮度严格 >= 192（配合 roadMat.roughness=0.88 保证实效粗糙度 >= 0.72，零油亮黑湿面）
+    // 哑光霜冻粗糙度贴图：全图亮度严格 198..240（配合 roadMat.roughness=0.98 保证干地实效粗糙度严格落于 0.76–0.92，零油亮反光！）
     const roughPack = makeCanvasTex(512, 256, (c, w, h) => {
-      c.fillStyle = '#e0e0e0';
+      c.fillStyle = '#dcdcdc';
       c.fillRect(0, 0, w, h);
+      // 砖缝深槽粗糙度拉高至 0.92 (#eaeaea)
+      for (let ry = 44, rIdx = 0; ry < 212; ry += 19, rIdx++) {
+        const off = (rIdx % 2) * 19;
+        for (let rx = -off; rx < 530; rx += 38) {
+          c.strokeStyle = '#eaeaea';
+          c.lineWidth = 2.6;
+          c.strokeRect(rx + 1, ry + 1, 36, 17);
+        }
+      }
       [h * 0.38, h * 0.62].forEach((ry) => {
         const g = c.createLinearGradient(0, ry - 14, 0, ry + 14);
-        g.addColorStop(0, '#e6e6e6');
-        g.addColorStop(0.5, '#c4c4c4');
-        g.addColorStop(1, '#e6e6e6');
+        g.addColorStop(0, '#e4e4e4');
+        g.addColorStop(0.5, '#c8c8c8');
+        g.addColorStop(1, '#e4e4e4');
         c.fillStyle = g;
         c.fillRect(0, ry - 14, w, 28);
       });
-      for (let i = 0; i < 650; i++) {
-        const shade = 196 + Math.floor(rng() * 52);
+      for (let i = 0; i < 850; i++) {
+        const shade = 198 + Math.floor(rng() * 42);
         c.fillStyle = `rgb(${shade},${shade},${shade})`;
-        c.fillRect(rng() * w, rng() * h, 4 + rng() * 10, 3 + rng() * 6);
+        c.fillRect(rng() * w, rng() * h, 3 + rng() * 9, 2 + rng() * 6);
       }
     }, { repeat: true, rx: 6, ry: 1, srgb: false });
 
@@ -629,9 +641,9 @@ function buildScene(THREE, ctx) {
   const roadMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: roadTexSet.map,
     roughnessMap: roadTexSet.rough,
-    ...(roadTexSet.normal ? { normalMap: roadTexSet.normal, normalScale: new THREE.Vector2(1.30, 1.30) } : {}),
-    roughness: 0.90,
-    metalness: 0.02,
+    ...(roadTexSet.normal ? { normalMap: roadTexSet.normal, normalScale: new THREE.Vector2(1.36, 1.36) } : {}),
+    roughness: 0.98,
+    metalness: 0.015,
   }));
 
   const snowGroundMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -2483,6 +2495,25 @@ function buildScene(THREE, ctx) {
     lg.add(lHook, lRing, lHood, lHoodTop, lTopCollar, lBotCollar, lDrop, lMesh, lHalo);
     chenglanArch.add(lg);
     archLanternMats.push(lMat);
+    if (typeof worldTex?.glowDisc === 'function') {
+      const archPoolGeo = tracker.geo(new THREE.CircleGeometry(1.35, 20));
+      archPoolGeo.rotateX(-Math.PI * 0.5);
+      const archPoolMat = tracker.mat(new THREE.MeshBasicMaterial({
+        map: worldTex.glowDisc(),
+        color: 0xffc46a,
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }));
+      const archPool = new THREE.Mesh(archPoolGeo, archPoolMat);
+      archPool.position.set(lx, 0.016, 0.26);
+      archPool.renderOrder = 2;
+      chenglanArch.add(archPool);
+    }
   });
 
   // 1.9 右侧北境阿尔卑斯边防石堡哨卡（x: 24.8, z: 0.1，呼应 northwind_tavern 出口！）
@@ -2848,6 +2879,17 @@ function buildScene(THREE, ctx) {
   // 南侧仅保留左右远翼矮石墙段（中央前景 x ∈ [-5.8, +5.8] 彻底清空，绝不遮挡主角双靴与火坑！）
   addDwarfStoneWall(-22.5, -13.2, 3.82, 4.4);
   addDwarfStoneWall(12.6, 21.8, 3.82, 6.3);
+  if (typeof H.createContactShadowDecal === 'function') {
+    [
+      [-20.0, -3.48, 6.8], [-5.2, -4.35, 2.2], [19.3, -3.65, 5.4],
+      [-17.85, 3.82, 9.6], [17.2, 3.82, 9.6],
+    ].forEach(([wx, wz, wl]) => {
+      const wy = Math.max(0, sampleSnowGroundY(wx, wz)) + 0.012;
+      const wSh = H.createContactShadowDecal(tracker, { w: wl, d: 1.05, opacity: 0.34, y: wy, shape: 'rect', color: 0x0f1a2d });
+      wSh.position.set(wx, wy, wz);
+      wallGroup.add(wSh);
+    });
+  }
 
   // 1.12 沿线带立柱帽与锻铁箍的阿尔卑斯双横栏木栅栏
   const fenceGroup = new THREE.Group();
@@ -2907,7 +2949,7 @@ function buildScene(THREE, ctx) {
 
   // （南侧护栏已由 near.js 统一布置于外翼 |x| > 5.8，北侧矮石墙已完整界定路缘，严杜绝平行双层穿模）
 
-  // 1.13 3A 多树种北境高山混交林（银皮黑孔白桦 + 高山霜红秋枫 + 覆雪冷杉 + 苍翠雪松，4.8m–9.8m 错落尺度，严避建筑/巨岩穿模）
+  // 1.13 3A 多树种北境高山混交林（主视野 x∈[-8.5,+8.5] 至少 3 棵银皮黑纹白桦 + 红枫 + 冰紫错落呼应，严避建筑/谷道/巨岩穿模）
   const trees = [];
   const treeSpecs = [
     [-28.5, -5.8, 'snowPine', 1.26, 11],
@@ -2916,9 +2958,13 @@ function buildScene(THREE, ctx) {
     [-16.6, -6.1, 'mapleRed', 1.04, 14],
     [-12.6, -8.3, 'birchFrost', 1.12, 15],
     [-10.2, -10.4, 'snowPine', 1.30, 16],
-    [-5.8, -8.4, 'birchGold', 1.05, 17],
+    [-7.65, -9.85, 'mapleRed', 1.12, 32],
+    [-6.25, -11.85, 'iceViolet', 1.08, 34],
+    [-5.8, -8.4, 'birch', 1.06, 17],
+    [1.85, -8.15, 'birch', 1.08, 31],
     [1.9, -11.2, 'autumn', 1.04, 18],
     [3.0, -13.6, 'snowPine', 1.16, 19],
+    [7.45, -9.65, 'birchGold', 1.16, 33],
     [12.8, -8.9, 'cedar', 1.18, 20],
     [15.4, -7.5, 'birchFrost', 1.08, 21],
     [18.8, -8.3, 'snowPine', 1.26, 22],
@@ -2931,13 +2977,13 @@ function buildScene(THREE, ctx) {
   ];
   const birchBarkMap = worldTex?.bark?.('birch') || null;
   treeSpecs.forEach(([tx, tz, style, scale, seed]) => {
-    const isBirchVariant = style === 'birchFrost' || style === 'birchGold';
-    const baseStyle = isBirchVariant ? 'birch' : style;
+    const isBirchFrost = style === 'birchFrost';
+    const baseStyle = isBirchFrost ? 'birch' : style;
     const t = H.createStylizedTree(tracker, { style: baseStyle, scale, seed });
-    if (isBirchVariant) {
-      // 保留真实银白剥落白桦树皮与横向黑褐皮孔，同时赋予细密霜白/浅金冬桦叶簇色阶
-      const leafTint = style === 'birchGold' ? 0xfcf1d4 : 0xeff6ff;
-      const coreTint = style === 'birchGold' ? 0xf2e4c4 : 0xe4f0fa;
+    if (isBirchFrost) {
+      // 保留真实银白剥落白桦树皮与横向黑褐皮孔，同时赋予细密霜白冬桦叶簇色阶
+      const leafTint = 0xeff6ff;
+      const coreTint = 0xe4f0fa;
       t.group.traverse((obj) => {
         if (!obj || !obj.isMesh || !obj.material) return;
         const mat = obj.material;
@@ -2968,10 +3014,45 @@ function buildScene(THREE, ctx) {
       });
     }
     const treeGroundY = Math.max(0, sampleSnowGroundY(tx, tz));
-    t.group.position.set(tx, treeGroundY - 0.04, tz);
+    t.group.position.set(tx, treeGroundY - 0.06, tz);
     root.add(t.group);
     trees.push(t);
+    if (Math.abs(tx) <= 13 && tz >= -12.5 && typeof H.createContactShadowDecal === 'function') {
+      const sh = H.createContactShadowDecal(tracker, {
+        w: 2.25 * scale,
+        d: 1.95 * scale,
+        opacity: 0.36,
+        y: treeGroundY + 0.014,
+        color: 0x0f1a2d,
+        shape: 'oval',
+      });
+      sh.position.set(tx, treeGroundY + 0.014, tz);
+      root.add(sh);
+    }
   });
+  if (typeof H.createGroundScatterCluster === 'function') {
+    [
+      { x: -5.8,  z: -8.4,  type: 'leaves', color: 0xdcb868, count: 14, radius: 1.35, seed: 931 },
+      { x: 1.85,  z: -8.15, type: 'leaves', color: 0xdcb868, count: 14, radius: 1.35, seed: 932 },
+      { x: -7.65, z: -9.85, type: 'leaves', color: 0xc84c36, count: 16, radius: 1.40, seed: 933 },
+      { x: 7.45,  z: -9.65, type: 'leaves', color: 0xe6be58, count: 14, radius: 1.40, seed: 934 },
+      { x: 1.85,  z: -8.05, type: 'pebbles', color: 0x7b8998, count: 6, radius: 0.85, seed: 935 },
+      { x: -5.8,  z: -8.3,  type: 'pebbles', color: 0x7b8998, count: 6, radius: 0.85, seed: 936 },
+    ].forEach((rs) => {
+      const gy = Math.max(0, sampleSnowGroundY(rs.x, rs.z));
+      const cl = H.createGroundScatterCluster(tracker, {
+        type: rs.type,
+        count: rs.count,
+        radius: rs.radius,
+        scale: 0.82,
+        color: rs.color,
+        seed: rs.seed,
+        y: 0.018,
+      });
+      cl.position.set(rs.x, gy, rs.z);
+      root.add(cl);
+    });
+  }
 
   // P0-1 修复：冬日冰霜枯苇与冻雪芒草丛保留 3D 弯草原生顶点色阶，并逐实例精准贴合 sampleSnowGroundY 地形高程！
   const frostMeadow = H.createWildflowerMeadow(tracker, {
@@ -3644,6 +3725,27 @@ function buildScene(THREE, ctx) {
       }
     });
   }
+  const roadGlowTex = typeof worldTex?.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  const roadLampPoolGeo = roadGlowTex ? tracker.geo(new THREE.CircleGeometry(1.42, 22)) : null;
+  if (roadLampPoolGeo) roadLampPoolGeo.rotateX(-Math.PI * 0.5);
+  function addRoadLampGroundPool(px, pz, colHex, op = 0.22) {
+    if (!roadGlowTex || !roadLampPoolGeo) return;
+    const pMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: roadGlowTex,
+      color: colHex,
+      transparent: true,
+      opacity: op,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+    const pMesh = new THREE.Mesh(roadLampPoolGeo, pMat);
+    pMesh.position.set(px, 0.016, pz);
+    pMesh.renderOrder = 2;
+    root.add(pMesh);
+  }
   [
     { x: 13.55, z: -2.75, h: 3.9, doubleHead: false, color: 0xffcf7d, withLight: true },
     { x: -11.25, z: -2.95, h: 3.85, doubleHead: false, color: 0xffd28a, withLight: true },
@@ -3659,6 +3761,7 @@ function buildScene(THREE, ctx) {
     collectAndClampLampEmissive(lamp.group);
     root.add(lamp.group);
     ironLamps.push(lamp);
+    addRoadLampGroundPool(cfg.x, cfg.z, cfg.color, 0.22);
   });
 
   const stoneLanterns = [];
@@ -3679,6 +3782,7 @@ function buildScene(THREE, ctx) {
     collectAndClampLampEmissive(sl.group);
     root.add(sl.group);
     stoneLanterns.push(sl);
+    addRoadLampGroundPool(cfg.x, cfg.z, cfg.color, 0.20);
   });
 
   // P1-3 柔化后推体积晨光柱（后退至林隙 z = -10.5..-12.5，降低生硬白框感）
@@ -6293,8 +6397,9 @@ function enhanceNear(THREE, ctx, built) {
       ba.banner.sway(elapsed + ba.phase, bannerStrength);
     }
 
-    // 4. 冻霜薄雪车辙压痕斑块昼夜微调（严禁雨滴肥皂泡涟漪与黑湿反光）
-    frostPatchMat.opacity = Math.max(0.20, 0.40 - night * 0.14 - dusk * 0.06);
+    // 4. 冻霜薄雪车辙压痕斑块昼夜与雨天联动（晴天哑光霜雪，降雨时渐隐以让位于雨天动态水洼）
+    const rainFade = rain >= 0.05 ? Math.max(0.28, 1.0 - rain * 0.72) : 1.0;
+    frostPatchMat.opacity = Math.max(0.12, (0.40 - night * 0.14 - dusk * 0.06) * rainFade);
 
     // 5. 林隙斜射风雪体积微尘粒子与飘叶冰晶微光动态更新
     for (let i = 0; i < dustAnimators.length; i++) {
@@ -7219,6 +7324,35 @@ function enhanceProps(THREE, ctx, built) {
   const lanternFoot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.095, 0.06, 0.06, 6)), forgedIronMat);
   lanternFoot.position.set(0.42, 2.30, 0.04);
   signpostGroup.add(lanternArm, lanternBrace, lanternCap, lanternCore, lanternFoot);
+  if (glowDiscTex) {
+    const spHaloMat = tracker.mat(new THREE.SpriteMaterial({
+      map: glowDiscTex,
+      color: 0xffc668,
+      transparent: true,
+      opacity: 0.30,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }));
+    const spHalo = new THREE.Sprite(spHaloMat);
+    spHalo.position.set(0.42, 2.43, 0.04);
+    spHalo.scale.set(1.08, 1.08, 1);
+    const spPoolMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: glowDiscTex,
+      color: 0xffca72,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }));
+    const spPool = new THREE.Mesh(poolGeo, spPoolMat);
+    spPool.position.set(0.42, 0.016, 0.04);
+    spPool.scale.setScalar(0.86);
+    spPool.renderOrder = 2;
+    signpostGroup.add(spHalo, spPool);
+  }
 
   // 三条系于立柱铁环的彩布风向飘带（非文字牌，象征南/中/北三路旅途风向）
   [

@@ -535,20 +535,20 @@ export function enhanceProps(THREE, ctx, built) {
   const glowDiscTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   const carvedLanternSpecs = [
     { x: 7.75,   z: 2.66, style: 'standing', height: 2.72, ry: 0.0, tag: 'tea' },
-    { x: -10.15, z: 2.66, style: 'standing', height: 2.72, ry: 0.0, tag: 'gallery' },
+    { x: -11.35, z: 2.66, style: 'standing', height: 2.72, ry: 0.0, tag: 'gallery' },
     { x: 21.55,  z: 2.66, style: 'standing', height: 2.82, ry: 0.0, tag: 'east' },
-    { x: -12.10, z: 2.68, style: 'standing', height: 2.82, ry: 0.0, tag: 'west' },
+    { x: -12.65, z: 2.68, style: 'standing', height: 2.82, ry: 0.0, tag: 'west' },
   ];
 
   const carvedLanterns = [];
-  const poolGeo = tracker.geo(new THREE.CircleGeometry(1.38, 24));
+  const poolGeo = tracker.geo(new THREE.CircleGeometry(1.62, 24));
   poolGeo.rotateX(-Math.PI * 0.5);
 
   carvedLanternSpecs.forEach((spec, idx) => {
     const post = H.createCarvedLanternPost(tracker, {
       height: spec.height,
       style: spec.style,
-      color: 0xf2c068,
+      color: 0xf6c46a,
       ironColor: 0x1c2330,
       goldTrim: true,
       withLight: false,
@@ -566,22 +566,37 @@ export function enhanceProps(THREE, ctx, built) {
     });
     group.add(post);
 
-    // 地面湿石砖暖琥珀倒影池（随烛芯微光与雨势呼吸，零额外光源开销）
+    // 柔和 #FFD078 雾气 Halo 精灵消除雕花灯罩硬边
+    const mistHaloMat = tracker.mat(new THREE.SpriteMaterial({
+      map: glowDiscTex,
+      color: 0xffd078,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }));
+    const mistHalo = new THREE.Sprite(mistHaloMat);
+    mistHalo.position.set(0, spec.height + 0.06, 0);
+    mistHalo.scale.set(2.45, 2.45, 1);
+    post.add(mistHalo);
+
+    // 地面湿石砖暖金倒影池（随烛芯微光与雨势呼吸，零额外光源开销）
     const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
       map: glowDiscTex,
-      color: 0xffcf7a,
+      color: 0xffd078,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.36,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const pool = new THREE.Mesh(poolGeo, poolMat);
     const ox = spec.style === 'curved' ? Math.cos(spec.ry) * 0.58 : 0;
-    const oz = spec.style === 'curved' ? -Math.sin(spec.ry) * 0.58 : 0;
-    pool.position.set(spec.x + ox, 0.014, spec.z + oz);
+    const oz = spec.style === 'curved' ? -Math.sin(spec.ry) * 0.58 : -0.28;
+    pool.position.set(spec.x + ox, 0.015, spec.z + oz);
+    pool.renderOrder = 3;
     group.add(pool);
 
-    carvedLanterns.push({ post, poolMat, phase: idx * 1.45, tag: spec.tag });
+    carvedLanterns.push({ post, poolMat, mistHaloMat, phase: idx * 1.45, tag: spec.tag });
   });
 
   /* ==========================================================================
@@ -1645,8 +1660,7 @@ export function enhanceProps(THREE, ctx, built) {
   spPlinthMid.position.y = 0.25;
   spPlinthMid.rotation.y = Math.PI / 8;
   const spPlinthGold = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.22, 0.015, 6, 8)), brassMat);
-  spPlinthGold.rotation.x = Math.PI * 0.5;
-  spPlinthGold.rotation.y = Math.PI / 8;
+  spPlinthGold.rotation.set(Math.PI * 0.5, 0, Math.PI / 8);
   spPlinthGold.position.y = 0.36;
 
   const spPoleProfile = [
@@ -1931,10 +1945,16 @@ export function enhanceProps(THREE, ctx, built) {
       cl.post.setForcedOn(tagBoost > 0.12);
       cl.post.update(elapsed, safeEnv);
 
-      const breath = 0.88 + 0.12 * Math.sin(elapsed * 4.6 + cl.phase);
+      const breath = 0.90 + 0.10 * Math.sin(elapsed * 4.6 + cl.phase);
+      if (cl.mistHaloMat) {
+        cl.mistHaloMat.opacity = Math.min(
+          0.44,
+          (0.18 + nightWarm * 0.14 + rain * 0.05 + tagBoost * 0.14) * breath
+        );
+      }
       cl.poolMat.opacity = Math.min(
         0.58,
-        (0.10 + nightWarm * 0.16 + rain * 0.12 + tagBoost * 0.20) * breath
+        (0.22 + nightWarm * 0.18 + rain * 0.14 + tagBoost * 0.20) * breath
       );
     }
     clocheHaloMat.opacity = Math.min(0.46, (0.12 + nightWarm * 0.12 + teaBoost * 0.22) * (0.92 + 0.08 * Math.sin(elapsed * 3.2)));

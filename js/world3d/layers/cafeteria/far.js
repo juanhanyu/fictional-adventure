@@ -1,16 +1,16 @@
 /**
  * js/world3d/layers/cafeteria/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 学院长厅食堂（cafeteria）— 远景暖晴高窗全景层（Far Layer）
+ * 阿斯拉 · 学院长厅食堂（cafeteria）— 远景暖晴高窗全景层（Far Layer）
  *
  * 设计契约（严格零 import，纯 LF，全资源 tracker 托管与可逆复原）：
  *   1. 可逆开窗改造：无损探测并暂隐基底实心后墙（backWall），以精确开孔的哥特五窗石墙替换
  *      （复用原墙材质并保持 1:1 UV 平铺），配厚石窗洞内衬与外层哥特细棂；同步将 5 扇哥特彩窗
  *      玻璃可逆调为通透半透琉璃，dispose() 100% 复原。
- *   2. 圣阿斯拉暖晴庭院全景弧幕（H.createPaintedBackdropPlane）：
+ *   2. 阿斯拉暖晴庭院全景弧幕（H.createPaintedBackdropPlane）：
  *      挂载 assets/world3d/backdrops/cafeteria_far.webp（合法 fallbackType: 'academy'），
  *      严格布置于后墙外侧（前缘 z < -9.5，零穿墙零漏边），随昼夜晨晴/暮霞/星夜与雾气平滑调色。
- *   3. 窗外学院雪庭视差层次：外侧石栏廊台、覆雪青松树冠与圣阿斯拉尖塔轮廓，在玩家横移漫游时
+ *   3. 窗外学院雪庭视差层次：外侧石栏廊台、覆雪青松树冠与阿斯拉尖塔轮廓，在玩家横移漫游时
  *      透过 5 扇高窗产生清晰的 HD-2D 多层立体视差。
  *   4. 窗外晴空柔雾飘带 + 窗外微光尘 + 5 道沿高窗斜倾入厅的暖金午后尘光（H.createSunbeamDustMotes），
  *      全帧零 GC。
@@ -340,7 +340,7 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 二、圣阿斯拉暖晴高窗全景弧幕（H.createPaintedBackdropPlane）
+  // 二、阿斯拉暖晴高窗全景弧幕（H.createPaintedBackdropPlane）
   //     几何校核：width=78, curveRadius=118 => thetaMax=0.3305 rad =>
   //     前凸 deltaZ = (1 - cos(0.3305)) * 118 = 6.38m；中心 z = -16.4 =>
   //     前缘最前处 z = -10.02 < -6.15 - 1.2 (-7.35)，全幅零穿墙、零漏边。
@@ -368,7 +368,7 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(backdrop.group);
 
   // =========================================================================
-  // 三、窗外圣阿斯拉晴空雪庭视差层次（z ∈ [-8.2, -11.4]，高精度雪松叶簇，零低模锥树）
+  // 三、窗外阿斯拉晴空雪庭视差层次（z ∈ [-8.2, -11.4]，高精度雪松叶簇，零低模锥树）
   // =========================================================================
   const exteriorGroup = new THREE.Group();
   exteriorGroup.name = 'cafeteria_exterior_courtyard_parallax';

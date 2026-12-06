@@ -39,6 +39,18 @@ export const INSPECT_CAMERA_PRESETS = Object.freeze(['hero', 'near', 'props', 'f
 
 const WINDOWLESS_INTERIOR_SCENES = Object.freeze(new Set(['cellar', 'secret']));
 
+const GRAND_EXPLORER_CAMERA_SCENES = Object.freeze(new Set([
+  'auditorium',
+  'chapel',
+  'clocktower',
+  'study',
+  'library',
+  'academy_gate',
+  'wind_god_altar',
+  'ice_palace_mind',
+  'dream_duel_arena',
+]));
+
 const CAM_MIN_PITCH = (6 * Math.PI) / 180;
 const CAM_MAX_PITCH = (62 * Math.PI) / 180;
 const CAM_MAX_YAW = Math.PI;
@@ -1293,8 +1305,11 @@ class WorldStage3DController {
     this.camCfg = { height: 4.9, dist: 14.4, fov: 36, lookY: 2.1, minX: -12, maxX: 12 };
     this.inspectPreset = 'hero';
     this.camX = 0;
+    this.camZ = 0;
     this._activeCamX = 0;
+    this._activeCamZ = 0;
     this._activeLookX = 0;
+    this._activeLookZ = 0;
     this.stepTimer = 0;
 
     // Interactive cinema camera controller (orbit / pan / zoom / free-cam with smooth exponential damping)
@@ -1643,13 +1658,14 @@ class WorldStage3DController {
     const wb = this.walkBounds || { minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 };
     const cfg = this.camCfg || { lookY: 2.1 };
     const anchorX = c.mode === 'free' ? c.freeAnchorX : this.camX;
+    const anchorZ = c.mode === 'free' ? c.freeAnchorZ : this.camZ;
     const minWorldX = Math.min(wb.minX - 18, -34);
     const maxWorldX = Math.max(wb.maxX + 18, 34);
     const minWorldZ = Math.min(wb.minZ - 26, -34);
     const maxWorldZ = Math.max(wb.maxZ + 14, 18);
 
     c.targetPanX = THREE.MathUtils.clamp(c.targetPanX, minWorldX - anchorX, maxWorldX - anchorX);
-    c.targetPanZ = THREE.MathUtils.clamp(c.targetPanZ, minWorldZ, maxWorldZ);
+    c.targetPanZ = THREE.MathUtils.clamp(c.targetPanZ, minWorldZ - anchorZ, maxWorldZ - anchorZ);
     const minPanY = -(Math.max(0.25, cfg.lookY) - 0.25);
     const maxPanY = 12.0;
     c.targetPanY = THREE.MathUtils.clamp(c.targetPanY, minPanY, maxPanY);
@@ -1705,7 +1721,7 @@ class WorldStage3DController {
     }
     if (next === 'free') {
       c.freeAnchorX = this.camX;
-      c.freeAnchorZ = this.playerPos ? this.playerPos.z : 0;
+      c.freeAnchorZ = this.camZ;
       c.mode = 'free';
       if (!silent && this.mode === 'explorer') {
         this.notify('自由实景漫游：WASD 飞行平移 · Space/Ctrl 升降 · 左键旋转 · 滚轮缩放 · C 切回跟随', 3200);
@@ -1713,7 +1729,9 @@ class WorldStage3DController {
     } else {
       // Smoothly return focal point from free-cam world offset back to Sylvia
       const deltaX = c.freeAnchorX - this.camX;
+      const deltaZ = (this.inspectPreset || 'hero') === 'hero' ? (c.freeAnchorZ - this.camZ) : 0;
       c.panX += deltaX;
+      c.panZ += deltaZ;
       c.targetPanX = 0;
       c.targetPanY = 0;
       c.targetPanZ = 0;
@@ -1896,7 +1914,14 @@ class WorldStage3DController {
       for (let i = 0; i < g.children.length; i++) {
         const ch = g.children[i];
         // Only rotate upright sprite body & reflection planes (never ground shadows or footstep particles)
-        if (ch && ch.isMesh && !ch.isInstancedMesh && ch.geometry && ch.geometry.type === 'PlaneGeometry' && Math.abs(ch.position.y) > 0.12) {
+        if (
+          ch &&
+          ch.isMesh &&
+          !ch.isInstancedMesh &&
+          ch.geometry &&
+          ch.geometry.type === 'PlaneGeometry' &&
+          (ch.userData?.isSpriteBillboard || Math.abs(ch.position.y) > 0.12)
+        ) {
           ch.rotation.y = targetRotY;
         }
       }
@@ -2003,7 +2028,7 @@ class WorldStage3DController {
         <!-- Collapsible Real-Time Cinema Camera Capsule -->
         <div class="w3d-cam-capsule" data-w3d="cam-capsule">
           <div class="w3d-cam-capsule-bar">
-            <button type="button" class="w3d-cam-toggle" data-w3d-cam="collapse" title="展开或折叠实景相机操控胶囊" aria-expanded="true">
+            <button type="button" class="w3d-cam-toggle" data-w3d-cam="collapse" data-indie-tip="展开或折叠实景相机操控胶囊" aria-expanded="true">
               <span class="w3d-cam-icon" aria-hidden="true">◈</span>
               <span class="w3d-cam-title">实景相机</span>
               <span class="w3d-cam-zoom-badge" data-w3d="zoom-badge">1.0x</span>
@@ -2011,25 +2036,25 @@ class WorldStage3DController {
             </button>
             <div class="w3d-cam-actions" data-w3d="cam-actions">
               <span class="w3d-sep"></span>
-              <button type="button" class="w3d-cam-btn" data-w3d-cam="mode" title="切换跟随希尔维亚漫步 / 自由实景漫游 (快捷键 C)">跟随希尔维亚 (C)</button>
+              <button type="button" class="w3d-cam-btn" data-w3d-cam="mode" data-indie-tip="切换跟随希尔维亚漫步 / 自由实景漫游 (快捷键 C)">跟随希尔维亚 (C)</button>
               <span class="w3d-sep"></span>
-              <button type="button" class="w3d-cam-btn" data-w3d-cam="closeup" title="拉近特写检视材质细节 (0.42x)">拉近特写</button>
-              <button type="button" class="w3d-cam-btn is-active" data-w3d-cam="default" title="默认电影视距 (1.0x)">默认视距</button>
-              <button type="button" class="w3d-cam-btn" data-w3d-cam="overview" title="广角全景鸟瞰总览 (1.85x)">全景鸟瞰</button>
+              <button type="button" class="w3d-cam-btn" data-w3d-cam="closeup" data-indie-tip="拉近特写检视材质细节 (0.42x)">拉近特写</button>
+              <button type="button" class="w3d-cam-btn is-active" data-w3d-cam="default" data-indie-tip="默认电影视距 (1.0x)">默认视距</button>
+              <button type="button" class="w3d-cam-btn" data-w3d-cam="overview" data-indie-tip="广角全景鸟瞰总览 (1.85x)">全景鸟瞰</button>
               <span class="w3d-sep"></span>
-              <button type="button" class="w3d-cam-btn w3d-cam-btn-reset" data-w3d-cam="reset" title="丝滑复位默认跟随视角 (快捷键 R / 双击画布)">复位 (R)</button>
+              <button type="button" class="w3d-cam-btn w3d-cam-btn-reset" data-w3d-cam="reset" data-indie-tip="丝滑复位默认跟随视角 (快捷键 R / 双击画布)">复位 (R)</button>
             </div>
           </div>
           <div class="w3d-cam-fx-row" data-w3d="cam-fx-row">
-            <button type="button" class="w3d-fx-btn w3d-fx-puddle" data-w3d-cam="puddle" title="切换地面有机积水倒影与雨滴涟漪 (自动 / 强制开启 / 关闭)">地面积水: 自动</button>
+            <button type="button" class="w3d-fx-btn w3d-fx-puddle" data-w3d-cam="puddle" data-indie-tip="切换地面有机积水倒影与雨滴涟漪 (自动 / 强制开启 / 关闭)">地面积水: 自动</button>
             <span class="w3d-sep"></span>
-            <button type="button" class="w3d-fx-btn" data-w3d-qweather="clear" title="晴朗澄澈天气">晴</button>
-            <button type="button" class="w3d-fx-btn" data-w3d-qweather="rain_leaves" title="细雨落叶 + 地面积水倒影">细雨+水洼</button>
-            <button type="button" class="w3d-fx-btn" data-w3d-qweather="storm" title="暴风雨 + 落叶 + 强涟漪闪电">雷暴+落叶</button>
+            <button type="button" class="w3d-fx-btn" data-w3d-qweather="clear" data-indie-tip="晴朗澄澈天气">晴</button>
+            <button type="button" class="w3d-fx-btn" data-w3d-qweather="rain_leaves" data-indie-tip="细雨落叶 + 地面积水倒影">细雨+水洼</button>
+            <button type="button" class="w3d-fx-btn" data-w3d-qweather="storm" data-indie-tip="暴风雨 + 落叶 + 强涟漪闪电">雷暴+落叶</button>
             <span class="w3d-sep"></span>
-            <button type="button" class="w3d-fx-btn" data-w3d-qtime="dawn" title="切换至清晨">清晨</button>
-            <button type="button" class="w3d-fx-btn" data-w3d-qtime="dusk" title="切换至黄昏晚霞">黄昏</button>
-            <button type="button" class="w3d-fx-btn" data-w3d-qtime="night" title="切换至星月夜色">夜晚</button>
+            <button type="button" class="w3d-fx-btn" data-w3d-qtime="dawn" data-indie-tip="切换至清晨">清晨</button>
+            <button type="button" class="w3d-fx-btn" data-w3d-qtime="dusk" data-indie-tip="切换至黄昏晚霞">黄昏</button>
+            <button type="button" class="w3d-fx-btn" data-w3d-qtime="night" data-indie-tip="切换至星月夜色">夜晚</button>
           </div>
           <div class="w3d-cam-tips" data-w3d="cam-tips">
             左键拖拽 旋转 <span class="w3d-tip-div">|</span> 右键/Shift拖拽 移动视角 <span class="w3d-tip-div">|</span> 滚轮 放大缩小 <span class="w3d-tip-div">|</span> <span data-w3d="move-tip">WASD 行走</span> <span class="w3d-tip-div">|</span> R 复位
@@ -2058,7 +2083,7 @@ class WorldStage3DController {
             <span>N 音乐</span>
             <span>H 隐藏UI</span>
           </div>
-          <button type="button" class="w3d-dock-toggle" data-w3d-act="toggledock" aria-expanded="true" title="展开或折叠 45 场景快速传送栏">
+          <button type="button" class="w3d-dock-toggle" data-w3d-act="toggledock" aria-expanded="true" data-indie-tip="展开或折叠 45 场景快速传送栏">
             <span class="w3d-dock-toggle-star" aria-hidden="true">✦</span>
             <span data-w3d="dock-toggle-label">45 场景快速传送</span>
             <span class="w3d-dock-chevron" aria-hidden="true">▾</span>
@@ -2329,7 +2354,7 @@ class WorldStage3DController {
       b.className = 'w3d-scene-pill' + (sc.id === this.currentSceneId ? ' is-current' : '');
       b.dataset.sceneId = sc.id;
       const shortName = sc.name.includes('·') ? sc.name.split('·')[1].trim() : sc.name;
-      b.title = `${sc.name} — ${sc.subtitle || ''}`;
+      b.setAttribute('data-indie-tip', `${sc.name} — ${sc.subtitle || ''}`);
       b.innerHTML = `<span class="w3d-pill-dot"></span>${shortName}`;
       b.addEventListener('click', () => {
         this.transitionToScene(sc.id, 'default');
@@ -2508,8 +2533,16 @@ class WorldStage3DController {
     if (this.player) {
       this.player.group.visible = this.mode === 'explorer';
     }
-    if (this.mode === 'explorer' && prevMode !== 'explorer' && this.currentMeta && this.currentMeta.bgm && !this.loadingScene) {
-      this._playSceneBgm(this.currentSceneId, this.currentMeta.bgm);
+    if (this.mode === 'explorer' && prevMode !== 'explorer') {
+      const wb = this.walkBounds || { minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 };
+      this.camX = THREE.MathUtils.clamp(this.playerPos.x, this.camCfg.minX, this.camCfg.maxX);
+      this.camZ = THREE.MathUtils.clamp(this.playerPos.z, wb.minZ - 0.5, wb.maxZ + 0.5);
+      if (this.camera && this.currentSceneId) {
+        this._applyCameraPose(0, true);
+      }
+      if (this.currentMeta && this.currentMeta.bgm && !this.loadingScene) {
+        this._playSceneBgm(this.currentSceneId, this.currentMeta.bgm);
+      }
     }
     this._syncBgmUI();
     this._handleResize();
@@ -3398,8 +3431,15 @@ class WorldStage3DController {
       );
       this.player.group.position.copy(this.playerPos);
       this.camX = THREE.MathUtils.clamp(this.playerPos.x, this.camCfg.minX, this.camCfg.maxX);
+      this.camZ = THREE.MathUtils.clamp(
+        this.playerPos.z,
+        this.walkBounds.minZ - 0.5,
+        this.walkBounds.maxZ + 0.5
+      );
       this._activeCamX = this.camX;
+      this._activeCamZ = this.camZ;
       this._activeLookX = this.camX;
+      this._activeLookZ = this.camZ;
       this.resetCamera({ snap: true, keepMode: false, silent: true });
       this._syncTiltShiftPreset();
       this._applyCameraPose(0, true);
@@ -3581,22 +3621,33 @@ class WorldStage3DController {
     let lookY = cfg.lookY;
     let lookZ = 0;
 
+    const wb = this.walkBounds || { minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 };
+    const camZMin = wb.minZ - 0.5;
+    const camZMax = wb.maxZ + 0.5;
+
     if (this.mode === 'explorer') {
       if (c && c.mode === 'free') {
         this.camX = c.freeAnchorX;
+        this.camZ = c.freeAnchorZ;
       } else {
         const targetCamX = THREE.MathUtils.clamp(this.playerPos.x, cfg.minX, cfg.maxX);
+        const targetCamZ = THREE.MathUtils.clamp(this.playerPos.z, camZMin, camZMax);
         if (snap) {
           this.camX = targetCamX;
+          this.camZ = targetCamZ;
         } else {
-          this.camX += (targetCamX - this.camX) * (1 - Math.exp(-dt * 5.2));
+          const safeDt = Math.max(dt, 0);
+          this.camX += (targetCamX - this.camX) * (1 - Math.exp(-safeDt * 5.2));
+          this.camZ += (targetCamZ - this.camZ) * (1 - Math.exp(-safeDt * 4.2));
         }
       }
     } else if (preset === 'hero') {
       const swayX = Math.sin(this.elapsed * 0.22) * 1.4;
       this.camX = THREE.MathUtils.clamp(swayX, cfg.minX, cfg.maxX);
+      this.camZ = 0;
     } else {
       this.camX = THREE.MathUtils.clamp(0, cfg.minX, cfg.maxX);
+      this.camZ = 0;
     }
 
     const zBias = this.mode === 'explorer'
@@ -3643,13 +3694,49 @@ class WorldStage3DController {
       lookY = cfg.lookY + 4.4;
       lookZ = -18.0;
       targetFov = Math.min(54, cfg.fov + 12);
+    } else if (this.mode === 'explorer') {
+      // Explorer close-follow hero framing (reference-calibrated protagonist scale & pitch)
+      const isInterior = Boolean(this.currentMeta && this.currentMeta.isInterior);
+      const sceneId = this.currentSceneId || '';
+      const isGrandScene =
+        (isInterior && (cfg.lookY >= 3.0 || cfg.fov >= 42)) ||
+        GRAND_EXPLORER_CAMERA_SCENES.has(sceneId);
+
+      let followDist;
+      let pitchRad;
+      if (isGrandScene) {
+        // Tier A: Grand tall interiors / sacred shrines (high stained glass + protagonist balance)
+        targetFov = Math.max(35, Math.min(cfg.fov, 38));
+        followDist = THREE.MathUtils.clamp(cfg.dist * 0.78, 12.2, 13.6);
+        pitchRad = THREE.MathUtils.degToRad(8.2);
+        lookY = THREE.MathUtils.clamp(cfg.lookY * 0.72, 2.25, 2.85);
+      } else if (isInterior) {
+        // Tier B: Cozy / regular interiors
+        targetFov = 35.5;
+        followDist = THREE.MathUtils.clamp(cfg.dist * 0.76, 10.4, 11.8);
+        pitchRad = THREE.MathUtils.degToRad(10.5);
+        lookY = THREE.MathUtils.clamp(cfg.lookY * 0.90, 1.95, 2.28);
+      } else {
+        // Tier C: Outdoor streets / plazas / nature exploration
+        targetFov = 35.5;
+        followDist = THREE.MathUtils.clamp(cfg.dist * 0.74, 11.4, 12.4);
+        pitchRad = THREE.MathUtils.degToRad(11.0);
+        lookY = 2.22;
+      }
+
+      const followZ = (c && c.mode === 'free') ? c.freeAnchorZ : this.camZ;
+      lookX = this.camX;
+      lookZ = followZ;
+      posX = this.camX;
+      posY = lookY + Math.sin(pitchRad) * followDist;
+      posZ = followZ + Math.cos(pitchRad) * followDist;
     } else {
-      // Standard hero HD-2D framing
-      const swayY = this.mode === 'explorer' ? 0 : Math.cos(this.elapsed * 0.18) * 0.14;
+      // Standard hero HD-2D framing (story backdrop mode)
+      const swayY = Math.cos(this.elapsed * 0.18) * 0.14;
       posX = this.camX;
       posY = cfg.height + swayY;
-      posZ = cfg.dist + zBias * 0.25;
-      lookX = this.mode === 'explorer' ? this.camX : this.camX * 0.65;
+      posZ = cfg.dist;
+      lookX = this.camX * 0.65;
       lookY = cfg.lookY;
       lookZ = 0;
       targetFov = cfg.fov;
@@ -3752,7 +3839,9 @@ class WorldStage3DController {
     this.camera.position.set(finalPosX, finalPosY, finalPosZ);
     this.camera.lookAt(finalLookX, finalLookY, finalLookZ);
     this._activeCamX = finalPosX;
+    this._activeCamZ = finalPosZ;
     this._activeLookX = finalLookX;
+    this._activeLookZ = finalLookZ;
     this._syncSpriteBillboards();
   }
 
@@ -3916,14 +4005,28 @@ class WorldStage3DController {
     this.lastTs = ts;
     this.elapsed += dt;
 
-    const env = this.atmosphere.update(dt, this.elapsed, this._activeCamX);
+    const camPos = this.camera ? this.camera.position : null;
+    const env = this.atmosphere.update(dt, this.elapsed, this._activeCamX, camPos);
     env.playerX = this.playerPos.x;
     env.playerZ = this.playerPos.z;
+    if (camPos) {
+      env.camPos = camPos;
+      env.camX = camPos.x;
+      env.camY = camPos.y;
+      env.camZ = camPos.z;
+    }
 
     this._updatePlayerAndProximity(dt, env);
     this._updateCameraKeyboard(dt);
     this._applyCameraPose(dt, false);
     this._updateShadowFollow(dt, false);
+
+    if (this.camera) {
+      env.camPos = this.camera.position;
+      env.camX = this.camera.position.x;
+      env.camY = this.camera.position.y;
+      env.camZ = this.camera.position.z;
+    }
 
     for (const n of this.npcActors) {
       n.actor.update(dt, this.elapsed, { moving: false, sprinting: false, env });

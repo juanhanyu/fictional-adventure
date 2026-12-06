@@ -34,6 +34,83 @@ function hideChunkyUrnBlobs(THREE, built) {
   return hidden;
 }
 
+/** 轻量无缝颗粒石材粗糙度贴图（严格零外部引入；宝瓶石栏 0.65–0.80、精磨地坪饰圈 0.42–0.58，零塑料反光） */
+function createNearStoneRoughnessMap(THREE, tracker, minR, maxR, seed, repeatX = 2, repeatY = 2) {
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  const sz = 256;
+  const c = document.createElement('canvas');
+  c.width = sz;
+  c.height = sz;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  let s = (seed >>> 0) || 1;
+  const rng = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const lo = Math.max(0, Math.min(255, Math.round(minR * 255)));
+  const hi = Math.max(lo + 1, Math.min(255, Math.round(maxR * 255)));
+  const mid = Math.round((lo + hi) * 0.5);
+  ctx.fillStyle = `rgb(${mid},${mid},${mid})`;
+  ctx.fillRect(0, 0, sz, sz);
+
+  for (let i = 0; i < 38; i++) {
+    const px = rng() * sz;
+    const py = rng() * sz;
+    const pr = 14 + rng() * 36;
+    const v = Math.round(lo + rng() * (hi - lo));
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        const cx = px + ox * sz;
+        const cy = py + oy * sz;
+        if (cx + pr < 0 || cx - pr > sz || cy + pr < 0 || cy - pr > sz) continue;
+        const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, pr);
+        g.addColorStop(0, `rgba(${v},${v},${v},0.48)`);
+        g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, pr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  for (let v = 0; v < 42; v++) {
+    let vx = rng() * sz;
+    let vy = rng() * sz;
+    const rv = Math.round(lo + (0.45 + rng() * 0.55) * (hi - lo));
+    ctx.strokeStyle = `rgba(${rv},${rv},${rv},0.32)`;
+    ctx.lineWidth = 0.8 + rng() * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(vx, vy);
+    for (let k = 0; k < 4; k++) {
+      vx += (rng() - 0.5) * 44;
+      vy += (rng() - 0.5) * 44;
+      ctx.lineTo(vx, vy);
+    }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 3800; i++) {
+    const gx = rng() * sz;
+    const gy = rng() * sz;
+    const gw = 1 + rng() * 2.2;
+    const gv = Math.round(lo + rng() * (hi - lo));
+    ctx.fillStyle = `rgba(${gv},${gv},${gv},0.45)`;
+    ctx.fillRect(gx, gy, gw, gw);
+  }
+
+  const tex = tracker.tex(new THREE.CanvasTexture(c));
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  if ('NoColorSpace' in THREE) tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function enhanceNear(THREE, ctx, built) {
   const { H, worldTex, sceneMeta, isSoftware } = ctx || {};
   if (!THREE || !H || typeof H.createTracker !== 'function') {
@@ -71,41 +148,53 @@ export function enhanceNear(THREE, ctx, built) {
   const ironBump = worldTex && worldTex.bumps ? worldTex.bumps.iron : null;
   const ironRough = worldTex && worldTex.roughness ? worldTex.roughness.iron : null;
 
+  const balustRoughMain = createNearStoneRoughnessMap(THREE, tracker, 0.65, 0.78, 88511, 2, 2);
+  const balustRoughPlinth = createNearStoneRoughnessMap(THREE, tracker, 0.68, 0.80, 88523, 2, 2);
+  const floorTrimRough = createNearStoneRoughnessMap(THREE, tracker, 0.42, 0.58, 88537, 2, 2);
+
   // =========================================================================
-  // 共享 PBR 微浮雕材质库（全数归 tracker 托管释放）
+  // 共享 PBR 微浮雕材质库（全数归 tracker 托管释放；宝瓶石栏 0.65–0.80、地坪石圈 0.42–0.58）
   // =========================================================================
   const mats = {
     marbleRelief: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xf0f6ff,
       bumpMap: marbleBump,
-      bumpScale: 0.024,
-      roughnessMap: marbleRough,
-      roughness: 0.28,
-      metalness: 0.08,
+      bumpScale: 0.028,
+      roughnessMap: balustRoughMain || marbleRough,
+      roughness: balustRoughMain ? 1.0 : 0.72,
+      metalness: 0.03,
     })),
     marblePlinth: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xdbe7f6,
       bumpMap: cloneRepeatMap(marbleBump, 2, 2),
-      bumpScale: 0.028,
-      roughnessMap: cloneRepeatMap(marbleRough, 2, 2),
-      roughness: 0.36,
-      metalness: 0.08,
+      bumpScale: 0.032,
+      roughnessMap: balustRoughPlinth || cloneRepeatMap(marbleRough, 2, 2),
+      roughness: balustRoughPlinth ? 1.0 : 0.75,
+      metalness: 0.03,
+    })),
+    floorMarbleTrim: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xe6effa,
+      bumpMap: marbleBump,
+      bumpScale: 0.016,
+      roughnessMap: floorTrimRough || marbleRough,
+      roughness: floorTrimRough ? 1.0 : 0.50,
+      metalness: 0.04,
     })),
     ashlarTrim: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xd6e3f4,
       bumpMap: ashlarBump,
-      bumpScale: 0.036,
-      roughnessMap: ashlarRough,
-      roughness: 0.56,
-      metalness: 0.08,
+      bumpScale: 0.038,
+      roughnessMap: balustRoughPlinth || ashlarRough,
+      roughness: balustRoughPlinth ? 1.0 : 0.76,
+      metalness: 0.03,
     })),
     ashlarDentil: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xe3edf9,
       bumpMap: cloneRepeatMap(ashlarBump, 2, 1),
-      bumpScale: 0.032,
-      roughnessMap: cloneRepeatMap(ashlarRough, 2, 1),
-      roughness: 0.54,
-      metalness: 0.08,
+      bumpScale: 0.034,
+      roughnessMap: balustRoughMain || cloneRepeatMap(ashlarRough, 2, 1),
+      roughness: balustRoughMain ? 1.0 : 0.74,
+      metalness: 0.03,
     })),
     wroughtIron: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x4a6288,
@@ -675,7 +764,7 @@ export function enhanceNear(THREE, ctx, built) {
       pillarBases: false,
       withShadow: false,
     });
-    // 关闭前景拱门阴影图投射彻底消灭锯齿大弯刀黑影，并提亮香槟金嵌饰防夜色发黑
+    // 关闭前景拱门阴影图投射彻底消灭锯齿大弯刀黑影，石面同步 0.65–0.80 颗粒粗糙度，并提亮香槟金嵌饰防夜色发黑
     arch.traverse((obj) => {
       if (!obj.isMesh) return;
       obj.castShadow = false;
@@ -685,6 +774,14 @@ export function enhanceNear(THREE, ctx, built) {
         obj.material.emissiveIntensity = 0.34;
         obj.material.metalness = 0.54;
         obj.material.roughness = 0.28;
+      } else if (obj.material && (obj.material.metalness || 0) <= 0.22) {
+        if (balustRoughMain) {
+          obj.material.roughnessMap = balustRoughMain;
+          obj.material.roughness = 1.0;
+        } else {
+          obj.material.roughness = 0.72;
+        }
+        obj.material.metalness = 0.03;
       }
     });
     arch.position.set(sp.x, 0, sp.z);
@@ -1364,7 +1461,7 @@ export function enhanceNear(THREE, ctx, built) {
 
   const compassInnerTrim = new THREE.Mesh(
     tracker.geo(new THREE.RingGeometry(2.11, 2.14, 64)),
-    mats.marbleRelief
+    mats.floorMarbleTrim
   );
   compassInnerTrim.rotation.x = -Math.PI * 0.5;
   compassInnerTrim.position.set(0, 0.013, compassZ);
@@ -1373,7 +1470,7 @@ export function enhanceNear(THREE, ctx, built) {
 
   const compassOuterStone = new THREE.Mesh(
     tracker.geo(new THREE.RingGeometry(2.30, 2.48, 64)),
-    mats.marblePlinth
+    mats.floorMarbleTrim
   );
   compassOuterStone.rotation.x = -Math.PI * 0.5;
   compassOuterStone.position.set(0, 0.012, compassZ);
@@ -1527,10 +1624,10 @@ export function enhanceNear(THREE, ctx, built) {
   // 左右双出口石阶与门柱
   addContactShadow(-14.95, 0.6, 1.45, 3.45, 0.42, { shape: 'rect' });
   addContactShadow(14.95, 0.6, 1.45, 3.45, 0.42, { shape: 'rect' });
-  // 主香槟古铜金天文望远镜红木三脚架
-  addContactShadow(-3.8, -1.95, 1.65, 1.65, 0.44, { shape: 'oval' });
-  // 左右前景铁艺双头宫灯与月季石盆
-  [-12.2, 12.2].forEach((lx) => addContactShadow(lx, 2.9, 1.15, 1.15, 0.42, { shape: 'oval' }));
+  // 主香槟古铜金天文望远镜红木三脚架（同步 balcony.js R9 坐标 (-4.42, -1.50) scale 0.76）
+  addContactShadow(-4.42, -1.50, 1.36, 1.36, 0.40, { shape: 'oval' });
+  // 左右前景铁艺双头宫灯（同步 balcony.js R9 坐标 ±13.28, z=2.20）与月季石盆
+  [-13.28, 13.28].forEach((lx) => addContactShadow(lx, 2.20, 1.15, 1.15, 0.42, { shape: 'oval' }));
   [-14.4, 14.4].forEach((fx) => addContactShadow(fx, 3.25, 1.25, 1.25, 0.44, { shape: 'oval' }));
 
   // =========================================================================

@@ -623,6 +623,309 @@ function createWindSigilStoneTexture(THREE, tracker) {
   return tex;
 }
 
+/** 轻量 2D 确定性周期噪声与 Sobel 法线（供青石板步径与星盘石台深缝粗糙度 PBR 使用，纯 TypedArray 零 DOM 依赖） */
+function slateHash2i(ix, iy, seed) {
+  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+function slateTileNoise(u, v, px, py, seed) {
+  const x = (((u % 1) + 1) % 1) * px;
+  const y = (((v % 1) + 1) % 1) * py;
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const x1 = (x0 + 1) % px;
+  const y1 = (y0 + 1) % py;
+  const fx = x - x0;
+  const fy = y - y0;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = slateHash2i(x0, y0, seed);
+  const b = slateHash2i(x1, y0, seed);
+  const c = slateHash2i(x0, y1, seed);
+  const d = slateHash2i(x1, y1, seed);
+  return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+}
+function slateTileFbm(u, v, px, py, seed) {
+  let sum = 0;
+  let amp = 0.52;
+  let norm = 0;
+  for (let o = 0; o < 3; o++) {
+    sum += slateTileNoise(u, v, px << o, py << o, seed + o * 73) * amp;
+    norm += amp;
+    amp *= 0.48;
+  }
+  return sum / norm;
+}
+function buildSlateNormalDataTex(THREE, tracker, heightBuf, w, h, strength = 4.6, repeat = true) {
+  const data = new Uint8Array(w * h * 4);
+  const wrap = (val, max) => (repeat ? ((val % max) + max) % max : Math.max(0, Math.min(max - 1, val)));
+  for (let y = 0; y < h; y++) {
+    const ym = wrap(y - 1, h);
+    const yp = wrap(y + 1, h);
+    for (let x = 0; x < w; x++) {
+      const xm = wrap(x - 1, w);
+      const xp = wrap(x + 1, w);
+      const tl = heightBuf[ym * w + xm];
+      const t = heightBuf[ym * w + x];
+      const tr = heightBuf[ym * w + xp];
+      const l = heightBuf[y * w + xm];
+      const r = heightBuf[y * w + xp];
+      const bl = heightBuf[yp * w + xm];
+      const b = heightBuf[yp * w + x];
+      const br = heightBuf[yp * w + xp];
+      const gx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+      const gy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+      let nx = -gx * strength;
+      let ny = -gy * strength;
+      let nz = 1.0;
+      const inv = 1.0 / Math.max(1e-5, Math.hypot(nx, ny, nz));
+      nx *= inv;
+      ny *= inv;
+      nz *= inv;
+      const idx = (y * w + x) * 4;
+      data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = tracker.tex(new THREE.DataTexture(data, w, h, THREE.RGBAFormat));
+  tex.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  tex.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** 高浮雕深砂浆缝月夜青石板步径 PBR 套件（roughness 严格校准 0.72~0.92，深陷石缝 AO + 劈裂页岩肌理 + 高对比 Sobel 法线） */
+function createSlatePathPbrSet(THREE, tracker, {
+  size = 512,
+  cols = 3,
+  rows = 3,
+  seed = 5413,
+  normalStrength = 4.6,
+} = {}) {
+  const w = size;
+  const h = size;
+  const diffData = new Uint8Array(w * h * 4);
+  const roughData = new Uint8Array(w * h * 4);
+  const heightBuf = new Float32Array(w * h);
+
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp01((x - e0) / Math.max(1e-6, e1 - e0));
+    return t * t * (3 - 2 * t);
+  };
+
+  const rowSplits = [];
+  for (let r = 0; r < rows; r++) {
+    const splits = [];
+    const baseShift = ((r * 0.41 + slateHash2i(r, 17, seed + 7) * 0.26) % 1.0);
+    for (let c = 0; c < cols; c++) {
+      const jitter = (slateHash2i(c, r, seed + 31) - 0.5) * (0.28 / cols);
+      splits.push((baseShift + c / cols + jitter + 1.0) % 1.0);
+    }
+    splits.sort((a, b) => a - b);
+    rowSplits.push(splits);
+  }
+
+  const totalSlabs = rows * cols;
+  const slabLum = new Float32Array(totalSlabs);
+  const slabCool = new Float32Array(totalSlabs);
+  const slabElev = new Float32Array(totalSlabs);
+  const slabTiltX = new Float32Array(totalSlabs);
+  const slabTiltY = new Float32Array(totalSlabs);
+  const slabWear = new Float32Array(totalSlabs);
+  for (let i = 0; i < totalSlabs; i++) {
+    slabLum[i] = 0.88 + slateHash2i(i, 11, seed + 101) * 0.25;
+    slabCool[i] = (slateHash2i(i, 23, seed + 211) - 0.5) * 16.0;
+    slabElev[i] = (slateHash2i(i, 37, seed + 307) - 0.5) * 0.12;
+    slabTiltX[i] = (slateHash2i(i, 43, seed + 409) - 0.5) * 0.14;
+    slabTiltY[i] = (slateHash2i(i, 59, seed + 521) - 0.5) * 0.14;
+    slabWear[i] = slateHash2i(i, 71, seed + 613);
+  }
+
+  const baseHex = [132, 152, 174];
+  const mortarHex = [32, 46, 56];
+
+  for (let y = 0; y < h; y++) {
+    const v = y / h;
+    for (let x = 0; x < w; x++) {
+      const u = x / w;
+      const warpU = (slateTileNoise(u, v, 6, 6, seed + 701) - 0.5) * 0.016;
+      const warpV = (slateTileNoise(u, v, 6, 6, seed + 769) - 0.5) * 0.016;
+      const uw = ((u + warpU) % 1 + 1) % 1;
+      const vw = ((v + warpV) % 1 + 1) % 1;
+
+      const rowF = vw * rows;
+      const rowIdx = Math.floor(rowF) % rows;
+      const fy = rowF - Math.floor(rowF);
+      const splits = rowSplits[rowIdx];
+
+      let segIdx = cols - 1;
+      let left = splits[cols - 1];
+      let right = splits[0] + 1.0;
+      const uwCheck = uw < splits[0] ? uw + 1.0 : uw;
+      for (let c = 0; c < cols; c++) {
+        const s0 = splits[c];
+        const s1 = c + 1 < cols ? splits[c + 1] : splits[0] + 1.0;
+        if (uwCheck >= s0 && uwCheck < s1) {
+          segIdx = c;
+          left = s0;
+          right = s1;
+          break;
+        }
+      }
+      const spanW = Math.max(0.08, right - left);
+      const fx = clamp01((uwCheck - left) / spanW);
+      const bi = rowIdx * cols + segIdx;
+
+      const distX = Math.min(fx, 1.0 - fx) * spanW * cols;
+      const distY = Math.min(fy, 1.0 - fy);
+      const cR = 0.075;
+      const cxC = cR - distX;
+      const cyC = cR - distY;
+      const rawEdge = (cxC > 0 && cyC > 0) ? (cR - Math.hypot(cxC, cyC)) : Math.min(distX, distY);
+
+      const chipN = slateTileNoise(u, v, 40, 40, seed + 823);
+      const strataN = slateTileFbm(u * 1.4, v * 0.7, 10, 6, seed + 887);
+      const medGrain = slateTileFbm(u, v, 18, 18, seed + 941);
+      const microGrit = slateTileNoise(u, v, 64, 64, seed + 997);
+
+      // 深凹石缝（groutHalf 0.044 + 崩缺扰动）与厚实倒角石面
+      const groutHalf = 0.044 + (chipN - 0.5) * 0.022;
+      const bevelW = 0.082;
+      const slabMask = smoothstep(groutHalf, groutHalf + bevelW, rawEdge);
+      const bevelCurve = Math.sqrt(slabMask);
+      const creviceAO = smoothstep(groutHalf * 0.35, groutHalf + bevelW * 2.3, rawEdge);
+
+      // 天然页岩层理台阶 + 风化麻点 + 微裂纹
+      const ledge = Math.sin(strataN * Math.PI * 5.0) * 0.042;
+      const pitRaw = slateTileNoise(u, v, 48, 48, seed + 1061);
+      const pitDepth = pitRaw < 0.22 ? ((0.22 - pitRaw) / 0.22) : 0.0;
+      const crackRaw = Math.abs(slateTileFbm(u + (strataN - 0.5) * 0.1, v + (medGrain - 0.5) * 0.08, 6, 6, seed + 1103) - 0.50);
+      const crackDepth = crackRaw < 0.020 ? Math.pow(1.0 - crackRaw / 0.020, 1.35) * slabMask : 0.0;
+
+      const tiltOff = (fx - 0.5) * slabTiltX[bi] + (fy - 0.5) * slabTiltY[bi];
+      const slabH = 0.78 + slabElev[bi] + tiltOff + ledge + (medGrain - 0.5) * 0.09 + (microGrit - 0.5) * 0.045 - pitDepth * 0.16 - crackDepth * 0.30;
+      const mortarH = 0.05 + medGrain * 0.06 + microGrit * 0.03;
+      heightBuf[y * w + x] = clamp01(mortarH + (slabH - mortarH) * bevelCurve);
+
+      // 漫反射：月夜冷青石色 + 倒角受光棱边 + 深嵌暗土/微苔石缝 AO
+      const topRim = (1.0 - smoothstep(groutHalf, groutHalf + bevelW * 1.15, Math.min(fy, fx * spanW * cols))) * slabMask;
+      const botRim = (1.0 - smoothstep(groutHalf, groutHalf + bevelW * 1.15, Math.min(1.0 - fy, (1.0 - fx) * spanW * cols))) * slabMask;
+      const rimShift = topRim * 14.0 - botRim * 12.0;
+      const weatherVar = (strataN - 0.5) * 20 + (medGrain - 0.5) * 16 + (microGrit - 0.5) * 10;
+      const aoMul = (0.58 + creviceAO * 0.42) * (1.0 - crackDepth * 0.44);
+
+      const sr = ((baseHex[0] * slabLum[bi] - slabCool[bi] * 0.45) + weatherVar - pitDepth * 24 + rimShift) * aoMul;
+      const sg = ((baseHex[1] * slabLum[bi] + slabCool[bi] * 0.25) + weatherVar * 0.96 - pitDepth * 22 + rimShift) * aoMul;
+      const sb = ((baseHex[2] * slabLum[bi] + slabCool[bi] * 0.70) + weatherVar * 0.92 - pitDepth * 18 + rimShift * 1.05) * aoMul;
+
+      const mossHint = smoothstep(0.55, 0.85, strataN) * (1.0 - slabMask);
+      const mr = mortarHex[0] + (medGrain - 0.5) * 14 - mossHint * 4;
+      const mg = mortarHex[1] + (medGrain - 0.5) * 14 + mossHint * 14;
+      const mb = mortarHex[2] + (medGrain - 0.5) * 14 + mossHint * 4;
+
+      // 严格物理石板与深缝粗糙度 0.76~0.92：踏磨石心 0.76~0.82 | 劈裂页岩肌理 0.82~0.88 | 深嵌砂浆缝 0.90~0.92
+      const centerWear = smoothstep(0.08, 0.26, rawEdge) * (0.45 + slabWear[bi] * 0.55);
+      let stoneRough = 0.83
+        - centerWear * 0.06
+        + (1.0 - strataN) * 0.045
+        + (medGrain - 0.5) * 0.07
+        + (microGrit - 0.5) * 0.03
+        + pitDepth * 0.085
+        + crackDepth * 0.10
+        + (1.0 - creviceAO) * 0.07;
+      stoneRough = Math.max(0.76, Math.min(0.91, stoneRough));
+      const mortarRough = Math.max(0.90, Math.min(0.92, 0.908 + (1.0 - medGrain) * 0.012));
+      const finalRough = Math.max(0.76, Math.min(0.92, mortarRough + (stoneRough - mortarRough) * slabMask));
+      const rByte = Math.round(finalRough * 255);
+
+      const idx = (y * w + x) * 4;
+      diffData[idx] = Math.max(0, Math.min(255, Math.round(mr + (sr - mr) * slabMask)));
+      diffData[idx + 1] = Math.max(0, Math.min(255, Math.round(mg + (sg - mg) * slabMask)));
+      diffData[idx + 2] = Math.max(0, Math.min(255, Math.round(mb + (sb - mb) * slabMask)));
+      diffData[idx + 3] = 255;
+      roughData[idx] = rByte;
+      roughData[idx + 1] = rByte;
+      roughData[idx + 2] = rByte;
+      roughData[idx + 3] = 255;
+    }
+  }
+
+  const map = tracker.tex(new THREE.DataTexture(diffData, w, h, THREE.RGBAFormat));
+  const roughnessMap = tracker.tex(new THREE.DataTexture(roughData, w, h, THREE.RGBAFormat));
+  const normalMap = buildSlateNormalDataTex(THREE, tracker, heightBuf, w, h, normalStrength, true);
+  if ('SRGBColorSpace' in THREE) map.colorSpace = THREE.SRGBColorSpace;
+  [map, roughnessMap, normalMap].forEach((t) => {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+  });
+  return { map, normalMap, roughnessMap };
+}
+
+/** 观星圆石台放射青石扇板深缝法线与 0.72~0.92 粗糙度图（消除原 roughness:0.42 光滑塑料圆盘感） */
+function createWindDaisSlatePbr(THREE, tracker) {
+  const sz = 256;
+  const half = sz * 0.5;
+  const heightBuf = new Float32Array(sz * sz);
+  const roughData = new Uint8Array(sz * sz * 4);
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp01((x - e0) / Math.max(1e-6, e1 - e0));
+    return t * t * (3 - 2 * t);
+  };
+  const ringJoints = [0.36, 0.66, 0.87];
+  for (let y = 0; y < sz; y++) {
+    for (let x = 0; x < sz; x++) {
+      const dx = (x + 0.5 - half) / half;
+      const dy = (y + 0.5 - half) / half;
+      const r = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx) + Math.PI;
+      const u = x / sz;
+      const v = y / sz;
+      const grain = slateTileFbm(u, v, 14, 14, 6217);
+      const micro = slateTileNoise(u, v, 56, 56, 6271);
+
+      let distRing = 1.0;
+      for (let i = 0; i < ringJoints.length; i++) {
+        distRing = Math.min(distRing, Math.abs(r - ringJoints[i]));
+      }
+      const segs = r < 0.36 ? 8 : (r < 0.66 ? 12 : 16);
+      const secF = (ang / (Math.PI * 2)) * segs;
+      const secLocal = secF - Math.floor(secF);
+      const distRad = Math.min(secLocal, 1.0 - secLocal) * (2.0 * Math.PI * Math.max(0.14, r) / segs);
+      const rawEdge = Math.min(distRing, distRad);
+      const slabMask = smoothstep(0.008, 0.022, rawEdge);
+      const slabH = 0.78 + (grain - 0.5) * 0.11 + (micro - 0.5) * 0.05;
+      const mortarH = 0.07 + grain * 0.06;
+      heightBuf[y * sz + x] = clamp01(mortarH + (slabH - mortarH) * Math.sqrt(slabMask));
+
+      const stoneR = Math.max(0.76, Math.min(0.90, 0.80 + (1.0 - grain) * 0.075 + (micro - 0.5) * 0.04));
+      const mortarR = 0.915;
+      const finalR = Math.max(0.76, Math.min(0.92, mortarR + (stoneR - mortarR) * slabMask));
+      const rb = Math.round(finalR * 255);
+      const idx = (y * sz + x) * 4;
+      roughData[idx] = rb;
+      roughData[idx + 1] = rb;
+      roughData[idx + 2] = rb;
+      roughData[idx + 3] = 255;
+    }
+  }
+  const normalMap = buildSlateNormalDataTex(THREE, tracker, heightBuf, sz, sz, 4.2, false);
+  const roughnessMap = tracker.tex(new THREE.DataTexture(roughData, sz, sz, THREE.RGBAFormat));
+  roughnessMap.wrapS = THREE.ClampToEdgeWrapping;
+  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+  roughnessMap.anisotropy = 8;
+  roughnessMap.needsUpdate = true;
+  return { normalMap, roughnessMap };
+}
+
 /** V3 精修·自定义 Canvas 纹理 5：柔边暗色接地接触阴影盘（锁定风车与石坡台落地实感） */
 function createContactShadowTexture(THREE, tracker) {
   const sz = 256;
@@ -1680,14 +1983,17 @@ export function buildScene(THREE, ctx) {
   streamBed.position.set(0, -0.54, -5.1);
   group.add(streamBed);
 
-  // 1.2 蜿蜒青白石板碎步径（沉嵌入草皮顶面 y=0.016 不吞靴影，挂鹅卵石 PBR 法线，沉稳月夜石色不泛白）
+  // 1.2 蜿蜒青白石板碎步径（沉嵌入草皮顶面 y=0.016 不吞靴影，专属高浮雕深砂浆缝青石板 PBR：roughness 严格 0.72~0.92 + 深陷石缝 Sobel 法线）
+  const slatePathPbr = createSlatePathPbrSet(THREE, tracker, { size: 512, cols: 3, rows: 3, seed: 5413, normalStrength: 4.6 });
   const cobbleStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    map: worldTex?.wetCobble?.()?.map || null,
-    color: 0x8ea2ba,
-    roughness: 0.86,
-    metalness: 0.04,
+    map: slatePathPbr.map,
+    normalMap: slatePathPbr.normalMap,
+    normalScale: new THREE.Vector2(1.28, 1.28),
+    roughnessMap: slatePathPbr.roughnessMap,
+    color: 0xdce6f2,
+    roughness: 1.0,
+    metalness: 0.02,
     envMapIntensity: 0.22,
-    ...pbrChannels(pbrCobble, 1, 1, 0.85, 0.85, libStone?.normalMap, libStone?.roughnessMap),
   }));
   const stepStoneGeo = tracker.geo(new THREE.CylinderGeometry(0.48, 0.54, 0.048, 9));
   const pathPoints = [];
@@ -1709,7 +2015,7 @@ export function buildScene(THREE, ctx) {
     const st = new THREE.Mesh(stepStoneGeo, cobbleStoneMat);
     const scX = 0.78 + ((idx * 17) % 7) * 0.08;
     const scZ = 0.62 + ((idx * 13) % 5) * 0.08;
-    st.position.set(sx, -0.008, sz);
+    st.position.set(sx, -0.013, sz);
     st.scale.set(scX, 1, scZ);
     st.rotation.y = (idx * 1.17) % (Math.PI * 2);
     st.receiveShadow = true;
@@ -2281,18 +2587,41 @@ export function buildScene(THREE, ctx) {
     const bottomRim = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.105, 0.04, 0.07, 6)), pastoralIronMat);
     bottomRim.position.y = -0.18;
     const wick = new THREE.Mesh(pastoralWickGeo, tracker.mat(new THREE.MeshBasicMaterial({ color: 0xfff2c2 })));
+    const glowDiscTex = worldTex?.glowDisc?.() || null;
     const haloMat = tracker.mat(new THREE.SpriteMaterial({
-      map: worldTex?.glowDisc?.() || null,
-      color: 0xffb85c,
+      map: glowDiscTex,
+      color: 0xffc468,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.24,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const halo = new THREE.Sprite(haloMat);
-    halo.scale.set(1.06, 1.06, 1);
+    halo.scale.set(1.32, 1.32, 1);
     head.add(glass, hood, finial, hangRing, bottomRim, wick, halo);
     lg.add(head);
+
+    // 柔和暖金地面光池（零额外 PointLight，投影于悬灯正下方草坡/石径）
+    let poolMat = null;
+    if (glowDiscTex) {
+      const poolGeo = tracker.geo(new THREE.CircleGeometry(1.36, 22));
+      poolGeo.rotateX(-Math.PI * 0.5);
+      poolMat = tracker.mat(new THREE.MeshBasicMaterial({
+        map: glowDiscTex,
+        color: 0xffc668,
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }));
+      const poolMesh = new THREE.Mesh(poolGeo, poolMat);
+      poolMesh.position.set(0.32, 0.018, 0);
+      poolMesh.renderOrder = 2;
+      lg.add(poolMesh);
+    }
 
     let light = null;
     if (withLight) {
@@ -2310,7 +2639,8 @@ export function buildScene(THREE, ctx) {
         const flicker = 0.94 + 0.06 * Math.sin(elapsed * 6.4 + lg.position.x * 1.3);
         const level = Math.min(1.12, 0.28 + (e.duskFactor || 0) * 0.44 + (e.nightFactor ?? 1.0) * 0.72);
         glassMat.emissiveIntensity = Math.min(0.68, level * 0.58 * flicker);
-        haloMat.opacity = Math.min(0.22, level * 0.17 * flicker);
+        haloMat.opacity = Math.min(0.30, level * 0.24 * flicker);
+        if (poolMat) poolMat.opacity = Math.min(0.30, (0.10 + (e.duskFactor || 0) * 0.09 + (e.nightFactor ?? 1.0) * 0.14) * flicker);
         if (light) light.intensity = Math.min(1.52, level * 1.32 * flicker);
       },
     };
@@ -2811,17 +3141,21 @@ export function buildScene(THREE, ctx) {
 
   const terraceStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
     ...(carvedLimestoneSuite.map ? { map: carvedLimestoneSuite.map } : {}),
-    ...(carvedLimestoneSuite.normalMap ? { normalMap: carvedLimestoneSuite.normalMap, normalScale: new THREE.Vector2(0.62, 0.62) } : {}),
+    ...(carvedLimestoneSuite.normalMap ? { normalMap: carvedLimestoneSuite.normalMap, normalScale: new THREE.Vector2(0.94, 0.94) } : {}),
     ...(carvedLimestoneSuite.roughnessMap ? { roughnessMap: carvedLimestoneSuite.roughnessMap } : {}),
     color: 0x8ea4bc,
-    roughness: 0.84,
-    metalness: 0.04,
+    roughness: 0.88,
+    metalness: 0.02,
+    envMapIntensity: 0.22,
   }));
   const terraceCopingMat = tracker.mat(new THREE.MeshStandardMaterial({
     ...(carvedLimestoneSuite.map ? { map: carvedLimestoneSuite.map } : {}),
+    ...(carvedLimestoneSuite.normalMap ? { normalMap: carvedLimestoneSuite.normalMap, normalScale: new THREE.Vector2(0.86, 0.86) } : {}),
+    ...(carvedLimestoneSuite.roughnessMap ? { roughnessMap: carvedLimestoneSuite.roughnessMap } : {}),
     color: 0xb6c8dc,
-    roughness: 0.76,
-    metalness: 0.04,
+    roughness: 0.82,
+    metalness: 0.02,
+    envMapIntensity: 0.22,
   }));
 
   // 砌石挡土护坡圆台 + 向下深延 2.45m 实心圆形石砌挡土基台裙边（360° 全周稳稳扎入山坡土体，彻底消除左右陡坡悬空黑缝！）
@@ -3068,15 +3402,19 @@ export function buildScene(THREE, ctx) {
     starFlowers.push({ group: fg, bulbMat, phase: rng() * Math.PI * 2, baseX: fx });
   }
 
-  // 2.4 P0-3：全场 10 株树木全面原生接入 Option A v3 雕塑板根树（H.createStylizedTree）
-  // 升级多树种自然生态：成组银白金桦/秋浅绿白桦（birchGold/birchGreen）搭配苍劲古橡（oak）与夜坡冷杉（spruce），零穿模沿用精确防碰撞坐标！
+  // 2.4 P0-3：全场 14 株树木全面原生接入 Option A v3 雕塑板根树（H.createStylizedTree）
+  // 主视野 x∈[-8.5,+8.5] 增补银白黑纹白桦 + 星夜冰紫 + 秋红枫，与金桦/古橡/冷杉错落呼应，严格避让溪流/栅栏/羊群/风车！
   const treeSpecs = [
     ['oak', -16.8, -8.8, 1.04, 11],
     ['birchGold', -13.6, -9.4, 1.14, 12],
     ['birchGreen', -10.4, -8.8, 1.06, 13],
     ['spruce', -15.5, -11.4, 0.96, 21],
+    ['birch', -8.25, -9.25, 1.04, 41],
+    ['mapleRed', -7.95, -12.35, 1.02, 44],
     ['oak', -4.8, -10.4, 0.94, 22],
+    ['birch', -1.45, -9.55, 1.06, 42],
     ['birchGold', 4.1, -11.2, 0.98, 31],
+    ['iceViolet', 6.95, -11.55, 1.04, 43],
     ['birchGold', 15.8, -9.4, 1.04, 24],
     ['spruce', 18.6, -8.6, 0.94, 33],
     ['birchGreen', -19.2, -2.2, 0.90, 25],
@@ -3103,6 +3441,30 @@ export function buildScene(THREE, ctx) {
     // 树脚顺坡柔和接触阴影 AO（紧贴草坡，锁定板根扎根重量感）
     createHillConformAO(tx, tz, 2.75 * sc, 2.35 * sc, 0.44, 0.032, `glow_sheep_tree_ao_${tIdx}`);
   });
+  // 北坡主视野白桦/红枫/冰紫根际落叶与溪石自然接地簇
+  if (typeof H.createGroundScatterCluster === 'function') {
+    [
+      { x: -8.25, z: -9.25, type: 'leaves', color: 0xd8c274, count: 14, radius: 1.35, seed: 741 },
+      { x: -1.45, z: -9.55, type: 'leaves', color: 0xd8c274, count: 14, radius: 1.35, seed: 742 },
+      { x: 4.1,   z: -11.2, type: 'leaves', color: 0xe6bf58, count: 14, radius: 1.35, seed: 743 },
+      { x: 6.95,  z: -11.55, type: 'petals', color: 0xc4b5fd, count: 14, radius: 1.35, seed: 744 },
+      { x: -7.95, z: -12.35, type: 'leaves', color: 0xc84c36, count: 14, radius: 1.35, seed: 745 },
+      { x: -1.45, z: -9.45, type: 'pebbles', color: 0x6c7c8e, count: 6, radius: 0.85, seed: 746 },
+    ].forEach((rs) => {
+      const gy = getHillHeight(rs.x, rs.z);
+      const cl = H.createGroundScatterCluster(tracker, {
+        type: rs.type,
+        count: rs.count,
+        radius: rs.radius,
+        scale: 0.80,
+        color: rs.color,
+        seed: rs.seed,
+        y: 0.022,
+      });
+      cl.position.set(rs.x, gy, rs.z);
+      group.add(cl);
+    });
+  }
 
   // 2.5 精雕牧坡风物群：山顶雕刻石长椅（前坡观星石椅 + 北坡山顶弧形观景石椅）、自然凿面苔藓砌石护岸、风化牧场木栅栏
   const carvedLimestoneMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -3521,7 +3883,7 @@ export function buildScene(THREE, ctx) {
       mortarCap.receiveShadow = true;
       pGrp.add(footing, mortarCap);
 
-      // 立柱主体（可见顶高 ~1.05m，柱帽 ~1.10m，与 1.65m 西尔维娅腰胸比例精准协调！）
+      // 立柱主体（可见顶高 ~1.05m，柱帽 ~1.10m，与 1.65m 希尔维亚腰胸比例精准协调！）
       const shaftGrp = new THREE.Group();
       shaftGrp.rotation.set(leanX, rng() * 0.25, leanZ);
       const post = new THREE.Mesh(postProfileGeo, fenceWoodMat);
@@ -3970,7 +4332,7 @@ export function buildScene(THREE, ctx) {
   /* --------------------------------------------------------------------------
    * 阶段 4 · 创意化：8 只 3D 萤尾羊 + 银河轨迹池 + 双震撼创意亮点 + 5 处微交互
    * -------------------------------------------------------------------------- */
-  // 4.1 创建 8 只形态各异、灵动可爱的 3D 萤尾羊（按 1.65m 西尔维娅精细校准肩高 ~0.75-0.85m，杜绝过曝与穿台！）
+  // 4.1 创建 8 只形态各异、灵动可爱的 3D 萤尾羊（按 1.65m 希尔维亚精细校准肩高 ~0.75-0.85m，杜绝过曝与穿台！）
   const sheepConfigs = [
     // #0 领头萤尾羊（发光天蓝飘带 + 柔美羊耳 + 小铜铃，肩高 ~0.83m，位于主舞台中央前景侧亲近玩家）
     { x: 0.65, z: 1.15, scale: 0.88, isLeader: true, tailHue: 0x86efac, coreHue: 0xfde68a, woolTint: 0xfbf9f3, orbitRing: 0, phase: 0.0 },
@@ -4281,15 +4643,19 @@ export function buildScene(THREE, ctx) {
     ridgePlatform.add(curb);
   }
 
-  // 台面雕刻风神星盘石面（同步挂载漫反射 + 自发光 + 刻痕 Sobel 法线）
+  // 台面雕刻风神星盘石面（深嵌放射石缝法线 + 0.72~0.92 物理哑光石材粗糙度图，彻底告别光滑塑料圆盘！）
+  const windDaisSlatePbr = createWindDaisSlatePbr(THREE, tracker);
   const daisTopMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: windStoneTex,
     emissiveMap: windStoneTex,
     emissive: new THREE.Color(0x38bdf8),
     emissiveIntensity: 0.28,
-    roughness: 0.42,
-    metalness: 0.08,
-    ...(windStoneNorm ? { normalMap: windStoneNorm, normalScale: new THREE.Vector2(0.85, 0.85) } : {}),
+    roughness: 1.0,
+    roughnessMap: windDaisSlatePbr.roughnessMap,
+    metalness: 0.03,
+    envMapIntensity: 0.24,
+    normalMap: windDaisSlatePbr.normalMap || windStoneNorm || null,
+    normalScale: new THREE.Vector2(1.18, 1.18),
   }));
   const daisTop = new THREE.Mesh(
     tracker.geo(new THREE.CircleGeometry(1.56, 32)),

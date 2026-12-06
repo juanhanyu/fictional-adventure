@@ -953,9 +953,9 @@ export function enhanceFar(THREE, ctx, built) {
     uRib.uRimColor.value.copy(tmpColB);
 
     uRib.uStrength.value = THREE.MathUtils.clamp(
-      (0.09 + sun * 0.05 + dusk * 0.14 - night * 0.06) * (1.0 - rain * 0.40) + lightning * 0.18,
-      0.04,
-      0.32
+      (0.12 + sun * 0.06 + dusk * 0.14 - night * 0.06) * (1.0 - rain * 0.40) + lightning * 0.18,
+      0.05,
+      0.34
     );
     dawnRibbon.mesh.position.x = smoothCamX * 0.18;
   }

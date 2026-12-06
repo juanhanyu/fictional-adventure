@@ -296,17 +296,17 @@ function buildScene(THREE, ctx) {
         const grooveH = 0.18 + (pore - 0.5) * 0.03;
         height[rowOff + x] = clamp01(lerp(grooveH, faceH, bevelCurve));
 
-        // 丝缎木蜡粗糙度：板面 0.52–0.70 层次丰富，木缝细槽哑光 0.90–0.94
+        // 陈年橡木/胡桃木粗糙度对比：板面 0.48–0.62 温润哑缎零塑料高光，木缝细槽哑光 0.86–0.92
         let rough =
-          0.61 +
-          seg.roughBias -
-          wearY * 0.05 +
-          (1.0 - ringBand) * 0.09 +
-          darkPore * 0.15 +
-          (wax - 0.5) * 0.09 +
-          (1.0 - aoY) * 0.09;
-        rough = clampVal(rough, 0.51, 0.78);
-        const grooveRough = clampVal(0.92 + (pore - 0.5) * 0.035, 0.90, 0.945);
+          0.55 +
+          seg.roughBias * 0.72 -
+          wearY * 0.04 +
+          (1.0 - ringBand) * 0.06 +
+          darkPore * 0.09 +
+          (wax - 0.5) * 0.06 +
+          (1.0 - aoY) * 0.06;
+        rough = clampVal(rough, 0.48, 0.62);
+        const grooveRough = clampVal(0.89 + (pore - 0.5) * 0.04, 0.86, 0.92);
         rough = lerp(grooveRough, rough, plankMask);
         const rb = (clamp01(rough) * 255 + 0.5) | 0;
         const p = (rowOff + x) << 2;
@@ -498,22 +498,21 @@ function buildScene(THREE, ctx) {
         height[rowOff + x] = clamp01(lerp(mortarH, faceH, bevelCurve));
 
         // 颗粒粗糙度对比：
-        //   石砖缝砂浆：0.92–0.96（彻底哑光）
-        //   砖心踩磨微润：0.56–0.68（温润丝缎承光，告别塑料光！）
-        //   砖缘/微孔/凿痕：0.74–0.88（真实粗糙颗粒感）
+        //   石砖缝砂浆：0.88–0.94（深缝哑光）
+        //   砖心微哑精磨石面：0.38–0.52（matte-honed 石材对比木地板，零塑料高光！）
         const centerWear = smoothstep(0.06, 0.30, edgeDist);
         let rough =
-          0.70 +
-          sm.roughBias -
-          centerWear * 0.095 +
-          (1.0 - macro) * 0.08 +
-          (grit - 0.5) * 0.12 +
-          microPit * 0.17 +
-          crackMask * 0.14 +
-          (1.0 - aoEdge) * 0.12 +
-          (speck - 0.5) * 0.036;
-        rough = clampVal(rough, 0.55, 0.89);
-        const groutRough = clampVal(0.94 + (speck - 0.5) * 0.04, 0.92, 0.96);
+          0.46 +
+          sm.roughBias * 0.65 -
+          centerWear * 0.055 +
+          (1.0 - macro) * 0.045 +
+          (grit - 0.5) * 0.06 +
+          microPit * 0.08 +
+          crackMask * 0.06 +
+          (1.0 - aoEdge) * 0.05 +
+          (speck - 0.5) * 0.024;
+        rough = clampVal(rough, 0.38, 0.52);
+        const groutRough = clampVal(0.91 + (speck - 0.5) * 0.04, 0.88, 0.94);
         rough = lerp(groutRough, rough, slabMask);
         const rb = (clamp01(rough) * 255 + 0.5) | 0;
         const p = (rowOff + x) << 2;
@@ -654,17 +653,17 @@ function buildScene(THREE, ctx) {
         color: 0xf0e0c9,
         roughness: 1.0,
         metalness: 0.03,
-        envMapIntensity: 0.78,
+        envMapIntensity: 0.44,
       }
     : {
         ...(warmWoodTex ? { map: warmWoodTex } : {}),
         ...buildPbrChannels('walnut', 13, 4.5, { normalScale: 0.52 }),
         color: 0xf0e0c9,
-        roughness: 0.72,
+        roughness: 0.56,
         metalness: 0.03,
-        envMapIntensity: 0.78,
+        envMapIntensity: 0.44,
       }));
-  // 中央石灰岩石板砖过道（等比 14×1.07 铺装，单砖 ±9.5% 随机明暗 + 深色砖缝 AO/法线凹槽 + 0.92–0.96 哑光砖缝对比微磨润石面，使三道蓝紫彩玻光斑晶莹浮现）
+  // 中央石灰岩石板砖过道（等比 14×1.07 铺装，matte-honed 0.38–0.52 精磨石面对比深缝哑光与温润木地板）
   const stoneWalkMat = tracker.mat(new THREE.MeshStandardMaterial(cafeteriaFlagstonePbr
     ? {
         map: cafeteriaFlagstonePbr.map,
@@ -674,15 +673,15 @@ function buildScene(THREE, ctx) {
         color: 0xe6ddd0,
         roughness: 1.0,
         metalness: 0.03,
-        envMapIntensity: 0.74,
+        envMapIntensity: 0.44,
       }
     : {
         ...(warmStoneWalkTex ? { map: warmStoneWalkTex } : {}),
         ...buildPbrChannels('ashlar', 14, 1.07, { normalScale: 0.74 }),
         color: 0xdcd0be,
-        roughness: 0.96,
+        roughness: 0.46,
         metalness: 0.03,
-        envMapIntensity: 0.74,
+        envMapIntensity: 0.44,
       }));
   // 门前石阶专用石灰岩材质（保持小尺度台阶比例协调且无塑料高光）
   const stoneStepTex = cloneTexRepeat(worldTex?.stoneWall?.('warm'), 2.6, 0.6);
@@ -771,17 +770,24 @@ function buildScene(THREE, ctx) {
     roughness: 0.60,
     metalness: 0.03,
   }));
-  // 抛光卡拉拉大理石台面专用 PBR 材质（高光泽清漆包浆 + 真实石脉法线/粗糙度，零 transmission）
+  // 微哑精磨卡拉拉大理石台面专用 PBR 材质（matte-honed 0.44 零塑料油光 + 真实石脉法线/粗糙度，零 transmission）
   const marbleCounterTopMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     ...(carraraWarmTex ? { map: carraraWarmTex } : {}),
     ...(carraraNormTex ? { normalMap: carraraNormTex, normalScale: new THREE.Vector2(0.46, 0.46) } : {}),
     ...(carraraRoughTex ? { roughnessMap: carraraRoughTex } : {}),
     color: 0xf8f4ec,
-    roughness: 0.42,
+    roughness: 0.44,
     metalness: 0.03,
-    clearcoat: 0.46,
-    clearcoatRoughness: 0.16,
-    envMapIntensity: 1.15,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.42,
+    envMapIntensity: 0.52,
+  }));
+
+  // 大教堂彩窗专用锐利深铅条材质（#1E2538）
+  const leadCameMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x1e2538,
+    roughness: 0.56,
+    metalness: 0.68,
   }));
 
   // =========================================================================
@@ -1357,6 +1363,8 @@ function buildScene(THREE, ctx) {
     { x: 7.6, angleZ: 0.16, warmTint: false },
     { x: 15.2, angleZ: 0.12, warmTint: false },
   ];
+  const cafeCameSaddleGeo = tracker.geo(new THREE.BoxGeometry(2.30, 0.015, 0.012));
+  const cafeCameSideVertGeo = tracker.geo(new THREE.BoxGeometry(0.014, 3.82, 0.012));
   windowSpecs.forEach((ws) => {
     const win = H.createGothicWindow(tracker, {
       width: 2.36,
@@ -1379,15 +1387,26 @@ function buildScene(THREE, ctx) {
       if (ud.roughnessMap) {
         win.glassMat.roughnessMap = ud.roughnessMap;
       }
-      // 冷宝石蓝紫精准锁色：压低暖漫反与自发光，让深蓝/冰青/紫罗兰宝石调绝对主导（B > R 且 <2% 过曝）
-      win.glassMat.color = new THREE.Color(0xc2d4ff);
-      win.glassMat.emissive = new THREE.Color(0x9bb8ff);
-      win.glassMat.emissiveIntensity = ws.isCenter ? 0.44 : 0.50;
-      win.glassMat.envMapIntensity = 0.45;
-      win.glassMat.roughness = 0.24;
+      // 校准大教堂蓝青紫宝石彩玻自发光区间（0.72–0.92，零 #FFFFFF 过曝与粉漂）
+      win.glassMat.color = new THREE.Color(0xbcd2ff);
+      win.glassMat.emissive = new THREE.Color(ws.isCenter ? 0x7096ff : 0x7c9eff);
+      win.glassMat.emissiveIntensity = ws.isCenter ? 0.78 : 0.84;
+      win.glassMat.envMapIntensity = 0.42;
+      win.glassMat.roughness = 0.22;
       win.glassMat.metalness = 0.04;
       win.glassMat.needsUpdate = true;
     }
+    // 锐利 #1E2538 横向铅条压筋与双侧细竖铅条（避开 x=0 中心四角星徽）
+    [-1.62, -0.82, -0.02, 0.78, 1.48].forEach((cy) => {
+      const bar = new THREE.Mesh(cafeCameSaddleGeo, leadCameMat);
+      bar.position.set(0, cy, -0.018);
+      win.group.add(bar);
+    });
+    [-0.56, 0.56].forEach((cx) => {
+      const vBar = new THREE.Mesh(cafeCameSideVertGeo, leadCameMat);
+      vBar.position.set(cx, -0.34, -0.018);
+      win.group.add(vBar);
+    });
     win.group.position.set(ws.x, 5.90, -5.36);
     group.add(win.group);
     gothicWindows.push({ win, isCenter: !!ws.isCenter });
@@ -4394,14 +4413,14 @@ function buildScene(THREE, ctx) {
       playerZ,
     };
 
-    // 1. 蓝紫大教堂彩窗（精准锁控冷宝石自发光：中窗 0.42~0.48、侧窗 0.48~0.54，杜绝过曝与粉漂）与柔和前移体积光束联动
+    // 1. 蓝紫大教堂彩窗（校准至 Obs-RefBenchmarks-1 蓝青紫宝石区间 0.72–0.92，零白爆与粉漂）与柔和前移体积光束联动
     for (let i = 0; i < gothicWindows.length; i++) {
       const gw = gothicWindows[i];
       gw.win.update(elapsed, safeEnv);
       if (gw.win.glassMat) {
         const targetEmis = gw.isCenter
-          ? Math.min(0.48, Math.max(0.42, 0.42 + sunFactor * 0.03 + duskFactor * 0.03 + lightningFlash * 0.04))
-          : Math.min(0.54, Math.max(0.48, 0.48 + sunFactor * 0.03 + duskFactor * 0.03 + lightningFlash * 0.04));
+          ? Math.min(0.84, Math.max(0.72, 0.74 + sunFactor * 0.06 + duskFactor * 0.03 + lightningFlash * 0.04))
+          : Math.min(0.92, Math.max(0.76, 0.78 + sunFactor * 0.08 + duskFactor * 0.04 + lightningFlash * 0.04));
         gw.win.glassMat.emissiveIntensity = targetEmis;
       }
     }
@@ -4696,16 +4715,16 @@ global.__WORLD3D_LAYERS__["cafeteria"] = {
 /**
  * js/world3d/layers/cafeteria/far.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 学院长厅食堂（cafeteria）— 远景暖晴高窗全景层（Far Layer）
+ * 阿斯拉 · 学院长厅食堂（cafeteria）— 远景暖晴高窗全景层（Far Layer）
  *
  * 设计契约（严格零 import，纯 LF，全资源 tracker 托管与可逆复原）：
  *   1. 可逆开窗改造：无损探测并暂隐基底实心后墙（backWall），以精确开孔的哥特五窗石墙替换
  *      （复用原墙材质并保持 1:1 UV 平铺），配厚石窗洞内衬与外层哥特细棂；同步将 5 扇哥特彩窗
  *      玻璃可逆调为通透半透琉璃，dispose() 100% 复原。
- *   2. 圣阿斯拉暖晴庭院全景弧幕（H.createPaintedBackdropPlane）：
+ *   2. 阿斯拉暖晴庭院全景弧幕（H.createPaintedBackdropPlane）：
  *      挂载 assets/world3d/backdrops/cafeteria_far.webp（合法 fallbackType: 'academy'），
  *      严格布置于后墙外侧（前缘 z < -9.5，零穿墙零漏边），随昼夜晨晴/暮霞/星夜与雾气平滑调色。
- *   3. 窗外学院雪庭视差层次：外侧石栏廊台、覆雪青松树冠与圣阿斯拉尖塔轮廓，在玩家横移漫游时
+ *   3. 窗外学院雪庭视差层次：外侧石栏廊台、覆雪青松树冠与阿斯拉尖塔轮廓，在玩家横移漫游时
  *      透过 5 扇高窗产生清晰的 HD-2D 多层立体视差。
  *   4. 窗外晴空柔雾飘带 + 窗外微光尘 + 5 道沿高窗斜倾入厅的暖金午后尘光（H.createSunbeamDustMotes），
  *      全帧零 GC。
@@ -5035,7 +5054,7 @@ function enhanceFar(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 二、圣阿斯拉暖晴高窗全景弧幕（H.createPaintedBackdropPlane）
+  // 二、阿斯拉暖晴高窗全景弧幕（H.createPaintedBackdropPlane）
   //     几何校核：width=78, curveRadius=118 => thetaMax=0.3305 rad =>
   //     前凸 deltaZ = (1 - cos(0.3305)) * 118 = 6.38m；中心 z = -16.4 =>
   //     前缘最前处 z = -10.02 < -6.15 - 1.2 (-7.35)，全幅零穿墙、零漏边。
@@ -5063,7 +5082,7 @@ function enhanceFar(THREE, ctx, built) {
   group.add(backdrop.group);
 
   // =========================================================================
-  // 三、窗外圣阿斯拉晴空雪庭视差层次（z ∈ [-8.2, -11.4]，高精度雪松叶簇，零低模锥树）
+  // 三、窗外阿斯拉晴空雪庭视差层次（z ∈ [-8.2, -11.4]，高精度雪松叶簇，零低模锥树）
   // =========================================================================
   const exteriorGroup = new THREE.Group();
   exteriorGroup.name = 'cafeteria_exterior_courtyard_parallax';
@@ -5353,12 +5372,12 @@ return { "enhanceFar": enhanceFar };
 /**
  * js/world3d/layers/cafeteria/near.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 学院长厅食堂（cafeteria）— 前景电影框景、中景橡木梁柱解积木化与地坪阴影层（Near Layer）
+ * 阿斯拉 · 学院长厅食堂（cafeteria）— 前景电影框景、中景橡木梁柱解积木化与地坪阴影层（Near Layer）
  *
  * 设计契约（严格零 import，纯 LF，只增不减，全资源 tracker 托管）：
  *   1. R2 前景电影级框景（z = 5.95 > walkBounds.maxZ = 2.8，避让 z<=5.37 前景长凳，严守中央通道 100% 通透）：
  *      - 三跨温暖雕花橡木哥特拱架（H.createExtrudedGothicArch 暖橡木 + 香槟金饰线）与上沿连贯橡木檐梁；
- *      - 对称悬挂圣阿斯拉 GPT 纹章分支院旗（H.createHeraldicBannerMesh），零复制粘贴，仅勾勒画面左右上缘。
+ *      - 对称悬挂阿斯拉 GPT 纹章分支院旗（H.createHeraldicBannerMesh），零复制粘贴，仅勾勒画面左右上缘。
  *   2. R3 中景橡木梁柱与高窗解积木化：
  *      - 后壁 6 根雪瓷簇柱挂载不重样 GPT 纹章挂旗（banner_asra_grand / banner_asra_water / banner_asra_ice 等）并可逆隐藏旧版 Canvas2D 蓝旗；
  *      - 三盏主吊灯顶部增设雕花黄铜天棚锚饰花盘与吊链套环，彻底消除大平面墙/方柱积木感。
@@ -5647,7 +5666,7 @@ function enhanceNear(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 一、R2 前景电影级框景（z = 5.95，温暖雕花橡木哥特拱架 + 圣阿斯拉皇家蓝金院旗）
+  // 一、R2 前景电影级框景（z = 5.95，温暖雕花橡木哥特拱架 + 阿斯拉皇家蓝金院旗）
   //     中央拱跨净宽扩至 13.00m（内缘 ±6.50m >> 5.98m），彻底保证 1080p 左右边缘零切边黑柱！
   // =========================================================================
   const fgGroup = new THREE.Group();
@@ -5698,7 +5717,7 @@ function enhanceNear(THREE, ctx, built) {
   fgCornice.position.set(0, 9.56, frontArchZ);
   fgGroup.add(fgBeam, fgGoldLine, fgCornice);
 
-  // 前景实心拱柱正面圣阿斯拉 GPT 纹章分支院旗（精准居中挂载于 4 根实心拱柱直柱段正面 x=±18.02/±6.95, y=5.26 <= springY 5.536，100% 零悬空于空拱洞！）
+  // 前景实心拱柱正面阿斯拉 GPT 纹章分支院旗（精准居中挂载于 4 根实心拱柱直柱段正面 x=±18.02/±6.95, y=5.26 <= springY 5.536，100% 零悬空于空拱洞！）
   const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
   const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.068, 0.068, 0.34));
   const bracketBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.32, 6));

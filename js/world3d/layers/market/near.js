@@ -7,7 +7,7 @@
  *      彻底清除右侧悬空深棕木梁与绿红垂丝恶性穿模，左上花藤严格贴合外柱零穿棚檐；
  *   2. 南侧道牙外缘分段 S 形锻铁卷草护栏 + 立体雪瓷石柱头立墩（InstancedMesh 合批，零穿插）；
  *   3. 清理与 scenes/market.js 拱券本体打架重影的叠层拱框（根治浮空棱锥与细金丝环），精简商廊垂旗显露凹槽柱；
- *   4. 4 处有机湿石水洼倒影 + 全员接触阴影贴花 + 主角希尔维亚与诺艾尔双靴柔和贴地强接触阴影；
+ *   4. 4 处有机湿石水洼倒影 + 全员接触阴影贴花 + 主角希尔维亚与诺艾儿双靴柔和贴地强接触阴影；
  *   5. 5 组柔和克制的晨光丁达尔微尘粒子。
  */
 
@@ -144,7 +144,7 @@ function createBootsContactShadowTex(THREE, tracker) {
 }
 
 /**
- * 绘制东侧魔法少女 NPC 诺艾尔专属高对比双靴贴地接触阴影贴图（匹配亮白雪瓷石板上的稳固接地质感）
+ * 绘制东侧魔法少女 NPC 诺艾儿专属高对比双靴贴地接触阴影贴图（匹配亮白雪瓷石板上的稳固接地质感）
  */
 function createNpcBootsContactShadowTex(THREE, tracker) {
   const w = 128;
@@ -171,7 +171,7 @@ function createNpcBootsContactShadowTex(THREE, tracker) {
   ctx.fill();
   ctx.restore();
 
-  // 左右双靴底核心紧贴暗影（精准匹配诺艾尔双靴站距并稳压脚底）
+  // 左右双靴底核心紧贴暗影（精准匹配诺艾儿双靴站距并稳压脚底）
   [-21, 21].forEach((ox) => {
     ctx.save();
     ctx.translate(64 + ox, 66);
@@ -398,12 +398,35 @@ export function enhanceNear(THREE, ctx, built) {
       wing.add(ring);
     }
 
-    // 3. 斜坡彩色条纹市集帆布顶篷 + 波浪流苏前垂帘（精致收束，绝不侵占中景视野）
-    const awningSlope = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(spanW + 0.62, 0.065, 1.56)), canopyMat);
-    awningSlope.position.set(-sideSign * 0.12, postH + 0.10, -0.26);
+    // 3. 优雅拱弧斜坡彩色条纹市集帆布顶篷 + 锻铁支撑肋 + 波浪流苏前垂帘（告别僵硬平板方块！）
+    const awningW = spanW + 0.62;
+    const awningD = 1.56;
+    const awningGeo = tracker.geo(new THREE.PlaneGeometry(awningW, awningD, 16, 12));
+    awningGeo.rotateX(-Math.PI * 0.5);
+    const awPos = awningGeo.attributes.position;
+    for (let vi = 0; vi < awPos.count; vi++) {
+      const vx = awPos.getX(vi);
+      const vz = awPos.getZ(vi);
+      const u = vx / (awningW * 0.5);
+      const v = (vz + awningD * 0.5) / awningD; // 0 (front -Z) .. 1 (back +Z)
+      // 前后柔和下弯拱弧 + 轻微横肋绷布起伏
+      const archCurve = Math.sin(v * Math.PI) * 0.14;
+      const ribRipple = Math.cos(u * Math.PI * 3.0) * 0.012;
+      awPos.setY(vi, archCurve + ribRipple);
+    }
+    awPos.needsUpdate = true;
+    awningGeo.computeVertexNormals();
+    const awningSlope = new THREE.Mesh(awningGeo, canopyMat);
+    awningSlope.position.set(-sideSign * 0.12, postH + 0.08, -0.26);
     awningSlope.rotation.x = 0.24;
     awningSlope.castShadow = true;
     wing.add(awningSlope);
+
+    // 前后双黄铜张布圆杆 + 左右锻铁支撑斜杆
+    const frontRod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, awningW + 0.08, 10)), brassGoldMat);
+    frontRod.rotation.z = Math.PI * 0.5;
+    frontRod.position.set(-sideSign * 0.12, postH - 0.09, -0.98);
+    wing.add(frontRod);
 
     [-spanW * 0.46, spanW * 0.46].forEach((rx) => {
       const strut = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.018, 0.018, 1.18, 6)), brassGoldMat);
@@ -647,32 +670,44 @@ export function enhanceNear(THREE, ctx, built) {
     o.scale.set(it.flip, 1, 1);
   });
 
-  // 每一段栏杆两端的精雕雪瓷立体石柱头立墩（多级基座 + 柱身 + 立体雕花柱头 + 淡金顶珠，InstancedMesh 合批！）
-  addInstancedBatch(new THREE.BoxGeometry(0.32, 0.12, 0.32), trimMarbleMat, stonePierXs, (o, px) => {
-    o.position.set(px, 0.06, railZ);
+  // 每一段栏杆两端的车削八角雪瓷古典石柱头立墩（阶梯倒角底座 + 收腰石柱 + 香槟金颈环 + 外扩雕花压顶 + 托座金球，告别叠方块！）
+  const railPierProfile = [
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.185, 0.0),
+    new THREE.Vector2(0.185, 0.085),
+    new THREE.Vector2(0.150, 0.135),
+    new THREE.Vector2(0.132, 0.18),
+    new THREE.Vector2(0.124, 0.78),
+    new THREE.Vector2(0.155, 0.835),
+    new THREE.Vector2(0.178, 0.89),
+    new THREE.Vector2(0.178, 0.94),
+    new THREE.Vector2(0.115, 0.975),
+    new THREE.Vector2(0.002, 0.985),
+  ];
+  const railPierGeo = new THREE.LatheGeometry(railPierProfile, 8);
+  addInstancedBatch(railPierGeo, porcelainMat, stonePierXs, (o, px) => {
+    o.position.set(px, 0, railZ);
+    o.rotation.y = Math.PI / 8;
   });
-  addInstancedBatch(new THREE.BoxGeometry(0.24, 0.72, 0.24), porcelainMat, stonePierXs, (o, px) => {
-    o.position.set(px, 0.48, railZ);
+  addInstancedBatch(new THREE.TorusGeometry(0.136, 0.013, 6, 8), brassGoldMat, stonePierXs, (o, px) => {
+    o.position.set(px, 0.815, railZ);
+    o.rotation.set(Math.PI * 0.5, Math.PI / 8, 0);
   });
-  addInstancedBatch(new THREE.BoxGeometry(0.30, 0.08, 0.30), trimMarbleMat, stonePierXs, (o, px) => {
-    o.position.set(px, 0.87, railZ);
+  addInstancedBatch(new THREE.CylinderGeometry(0.032, 0.052, 0.045, 8), trimMarbleMat, stonePierXs, (o, px) => {
+    o.position.set(px, 1.00, railZ);
   });
-  addInstancedBatch(new THREE.BoxGeometry(0.34, 0.06, 0.34), porcelainMat, stonePierXs, (o, px) => {
-    o.position.set(px, 0.94, railZ);
-  });
-  addInstancedBatch(new THREE.SphereGeometry(0.068, 12, 10), brassGoldMat, stonePierXs, (o, px) => {
-    o.position.set(px, 1.03, railZ);
+  addInstancedBatch(new THREE.SphereGeometry(0.064, 12, 10), brassGoldMat, stonePierXs, (o, px) => {
+    o.position.set(px, 1.07, railZ);
   });
 
   /* ==========================================================================
-   * 【三】R3 精简优雅的王都二楼纹章垂旗（静态审计 P0 修复：退贴二层立柱/实墙面 z=-6.71，补实心锻铁墙锚托直锚二层实墙 z=-6.94，接入 banner_royal_capital！）
+   * 【三】R3 精简优雅的王都二楼纹章垂旗（同步商廊柱位 ±9.86 / ±14.46，退贴实墙补双铁臂零浮空！）
    * ========================================================================== */
   const arcadeBannerSpecs = [
-    // 左右对称二楼皇家纹章长旗：挂杆在二层立柱前表面 (-6.75) 外侧 0.04m 处 (z=-6.71)，杜绝 27-44cm 离墙浮空！
-    { x: -9.40, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#1658eb', a: '#e6c166', emblem: 'crystal' },
-    { x: -14.00, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#0f766e', a: '#f0cf7b', emblem: 'fleur' },
-    { x: 9.40, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#1658eb', a: '#e6c166', emblem: 'crystal' },
-    { x: 14.00, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#841b39', a: '#f0cf7b', emblem: 'fleur' },
+    { x: -9.86, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#1658eb', a: '#e6c166', emblem: 'crystal' },
+    { x: -14.46, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#0f766e', a: '#f0cf7b', emblem: 'fleur' },
+    { x: 9.86, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#1658eb', a: '#e6c166', emblem: 'crystal' },
+    { x: 14.46, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#841b39', a: '#f0cf7b', emblem: 'fleur' },
   ];
 
   const bannerMountArmGeo = tracker.geo(new THREE.BoxGeometry(0.042, 0.042, 0.28));
@@ -721,7 +756,7 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 【四】R4 湿石镜面水洼 + 全员扎根接触阴影 + 主角希尔维亚与诺艾尔双靴强接地阴影
+   * 【四】R4 湿石镜面水洼 + 全员扎根接触阴影 + 主角希尔维亚与诺艾儿双靴强接地阴影
    * ========================================================================== */
 
   // 1. 4 处严格雨天驱动的有机水洼倒影（晴天 visible=false 绝不硬贴灰补丁；水洼 1 南移撤出喷泉底盘 minZ >= -1.00 且严避星盘 r=3.46！）
@@ -777,7 +812,7 @@ export function enhanceNear(THREE, ctx, built) {
   playerShadowMesh.renderOrder = 4;
   group.add(playerShadowMesh);
 
-  // NPC 诺艾尔（新坐标 x: 4.90, z: 1.05）专属高对比双靴贴地接触阴影（y=0.015 紧贴石板零视差浮空，严格匹配希尔维亚扎根质感！）
+  // NPC 诺艾儿（新坐标 x: 4.90, z: 1.05）专属高对比双靴贴地接触阴影（y=0.015 紧贴石板零视差浮空，严格匹配希尔维亚扎根质感！）
   const npcBootsShadowTex = createNpcBootsContactShadowTex(THREE, tracker);
   const npcShadowGeo = tracker.geo(new THREE.PlaneGeometry(1.38, 0.90));
   npcShadowGeo.rotateX(-Math.PI * 0.5);
@@ -813,45 +848,49 @@ export function enhanceNear(THREE, ctx, built) {
   const plazaY = 0.011;
   const platY = 0.132;
 
-  // 新星辉贝壳喷泉大圆池底座
-  addShadow(-4.6, plazaY, -3.15, 4.25, 4.25, 0.46, 'oval');
+  // 新星辉贝壳喷泉大圆池底座（同步新坐标 -4.35, -2.85）
+  addShadow(-4.35, plazaY, -2.85, 4.25, 4.25, 0.46, 'oval');
   // 凯旋双拱门左右巨型墩柱
   addShadow(-3.25, plazaY, -6.65, 3.10, 3.45, 0.46, 'rect');
   addShadow(3.25, plazaY, -6.65, 3.10, 3.45, 0.46, 'rect');
 
-  // 左右翼哥特拱廊 10 根前廊凹槽石柱柱础
-  [-23.2, -18.6, -14.0, -9.4, -4.8, 4.8, 9.4, 14.0, 18.6, 23.2].forEach((px) => {
+  // 左右翼哥特拱廊 10 根前廊凹槽石柱柱础（同步新柱位 ±5.26..±23.66）
+  [-23.66, -19.06, -14.46, -9.86, -5.26, 5.26, 9.86, 14.46, 19.06, 23.66].forEach((px) => {
     addShadow(px, platY, -6.82, 1.38, 1.38, 0.40, 'rect');
   });
 
-  // 西外跨肉馅饼橱窗陈列台接触阴影
-  addShadow(-10.62, platY, -5.45, 1.88, 0.92, 0.42, 'rect');
+  // 西外跨肉馅饼橱窗陈列台接触阴影（同步 -11.45, -6.48）
+  addShadow(-11.45, platY, -6.48, 1.88, 0.88, 0.42, 'rect');
 
-  // 4 座既有主商摊柜台与碎晶木桶/织梭箱
-  addShadow(-12.75, platY, -3.22, 4.85, 2.25, 0.44, 'rect');
-  addShadow(-10.41, platY, -2.79, 1.05, 1.05, 0.40, 'oval');
-  addShadow(11.75, platY, -3.22, 4.85, 2.25, 0.44, 'rect');
-  addShadow(-17.55, platY, -3.32, 4.45, 2.15, 0.42, 'rect');
-  addShadow(-19.80, platY, -3.10, 1.15, 0.92, 0.38, 'rect');
-  addShadow(18.2, platY, -3.32, 4.45, 2.15, 0.42, 'rect');
-  addShadow(15.1, platY, -2.95, 2.45, 0.95, 0.40, 'rect');
+  // 4 座既有主商摊柜台与碎晶木桶/丝线筐（全员与精校净距坐标 100% 同步）
+  addShadow(-12.25, platY, -3.22, 3.70, 1.10, 0.42, 'rect');
+  addShadow(-10.09, platY, -3.22, 1.02, 1.02, 0.40, 'oval');
+  addShadow(11.45, platY, -3.22, 3.65, 1.10, 0.42, 'rect');
+  addShadow(-19.25, platY, -4.10, 4.25, 2.25, 0.42, 'rect');
+  addShadow(-16.05, platY, -4.15, 1.75, 1.35, 0.38, 'rect');
+  addShadow(18.85, platY, -3.95, 4.15, 2.15, 0.42, 'rect');
+  addShadow(15.25, platY, -3.75, 2.45, 0.95, 0.40, 'rect');
 
-  // 东侧零片片体积红枫树池（同步新坐标 7.35, -4.18 与精巧半径 r=0.88m）+ 稳坐平整大理石台面的东西复古木长椅
-  addShadow(7.35, platY, -4.18, 2.18, 2.18, 0.46, 'oval');
+  // 东侧自然舒展主红枫树池（同步校准新位 7.15, -3.62）+ 稳坐平整大理石台面的东西复古木长椅 + 东西外围门廊多树种树池接触阴影
+  addShadow(7.15, platY, -3.62, 2.26, 2.26, 0.46, 'oval');
+  [
+    [-27.2, -6.8], [-25.6, -3.2], [-26.8, 1.2],
+    [ 27.2, -6.8], [ 25.6, -3.2], [ 26.8, 1.2],
+  ].forEach(([tx, tz]) => addShadow(tx, plazaY, tz, 2.24, 2.24, 0.42, 'oval'));
   addShadow(5.05, platY, -3.55, 2.28, 1.18, 0.46, 'rect');
-  addShadow(-7.55, platY, -3.52, 2.28, 1.18, 0.46, 'rect');
+  addShadow(-8.05, platY, -3.52, 2.28, 1.18, 0.46, 'rect');
 
   // 前景铁栏石柱立墩底脚柔和接触阴影（稳固扎根雪瓷石板）
   for (let i = 0; i < stonePierXs.length; i++) {
     addShadow(stonePierXs[i], plazaY, railZ, 0.56, 0.56, 0.34, 'rect');
   }
 
-  // 精简后仅保留的 2 座远西与东侧宽敞通道双头路灯底座
-  [[-15.20, -2.10], [14.35, -2.15]].forEach(([lx, lz]) => addShadow(lx, plazaY, lz, 1.06, 1.06, 0.38, 'oval'));
+  // 精简后仅保留的 2 座远西与东侧宽敞通道双头路灯底座（同步 -16.05 / 15.25, -1.92）
+  [[-16.05, -1.92], [15.25, -1.92]].forEach(([lx, lz]) => addShadow(lx, plazaY, lz, 1.06, 1.06, 0.38, 'oval'));
 
-  // 东西城门石坊牌柱
-  addShadow(-22.6, plazaY, -2.5, 1.55, 1.55, 0.42, 'rect');
-  addShadow(22.6, plazaY, -2.5, 1.55, 1.55, 0.42, 'rect');
+  // 东西城门精雕石坊牌柱（同步前置石板广场新位 ±22.6, -1.72）
+  addShadow(-22.6, plazaY, -1.72, 1.55, 1.55, 0.42, 'rect');
+  addShadow(22.6, plazaY, -1.72, 1.55, 1.55, 0.42, 'rect');
 
   // 前景货箱堆、双轮手推车与 4 只 36 段雪瓷罗马大花钵底座
   addShadow(-13.40, plazaY, 4.20, 2.15, 1.38, 0.42, 'rect');
@@ -932,7 +971,7 @@ export function enhanceNear(THREE, ctx, built) {
     canopyRoyalMat.roughness = wetCanopyRough;
     canopyWineMat.roughness = wetCanopyRough;
 
-    const glowPulse = 0.80 + dusk * 0.85 + night * 1.42 + lightning * 0.85 + Math.sin(elapsed * 2.5) * 0.10;
+    const glowPulse = Math.min(1.38, 0.62 + dusk * 0.34 + night * 0.56 + lightning * 0.16 + Math.sin(elapsed * 2.5) * 0.06);
     fgSconceGlowMat.emissiveIntensity = glowPulse;
     const haloOp = Math.min(0.68, 0.16 + dusk * 0.24 + night * 0.36 + Math.sin(elapsed * 3.1) * 0.04);
     for (let i = 0; i < sconceHaloMats.length; i++) {

@@ -255,22 +255,22 @@ export function enhanceNear(THREE, ctx, built) {
       foliageAnimators.push(frontPillow);
     });
 
-    // 4) 5 支高分段自然翻越石槽压顶沿垂落的垂花枝蔓（起于盆内营养土 z=0.16, y=0.54 → 翻越压顶 z=0.39, y=0.568 → 贴石面外侧 z=0.40..0.44 垂落，零穿墙、零隔空！）
+    // 4) 5 支高分段自然翻越倒角压顶沿垂落的垂花枝蔓（起于盆内营养土 z=0.17, y=0.55 → 翻越倒角压顶 z=0.41, y=0.58 → 贴石面外侧 z=0.43..0.46 垂落，零穿墙、零隔空！）
     const blossomMat = vineBlossomMats[i % vineBlossomMats.length];
     const stemXs = [-0.56, -0.28, 0.02, 0.30, 0.55];
     for (let s = 0; s < stemXs.length; s++) {
       const sx = stemXs[s];
-      const dropLen = 0.24 + ((i + s) % 3) * 0.075;
-      const swayOff = ((s % 2 === 0 ? 1 : -1) * 0.065);
+      const dropLen = 0.26 + ((i + s) % 3) * 0.075;
+      const swayOff = ((s % 2 === 0 ? 1 : -1) * 0.062);
       const vPivot = new THREE.Group();
       vPivot.name = 'fg_planter_trailing_vine';
-      vPivot.position.set(sx, 0.54, 0.16);
+      vPivot.position.set(sx, 0.55, 0.17);
       const stemCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.0, 0.0, 0.0),                        // 扎根营养土 (z = 0.16, y = 0.54)
-        new THREE.Vector3(swayOff * 0.3, 0.048, 0.14),           // 跃上压顶石沿 (z = 0.30, y = 0.588)
-        new THREE.Vector3(swayOff * 0.6, 0.028, 0.235),          // 翻过外沿 lip (z = 0.395, y = 0.568 > 0.532!)
-        new THREE.Vector3(swayOff * 0.9, -dropLen * 0.45, 0.26), // 柔顺垂落大理石立面外侧 (z = 0.42)
-        new THREE.Vector3(swayOff * 0.5, -dropLen, 0.275),       // 梢端微翘 (z = 0.435)
+        new THREE.Vector3(0.0, 0.0, 0.0),                         // 扎根营养土 (z = 0.17, y = 0.55)
+        new THREE.Vector3(swayOff * 0.3, 0.052, 0.145),           // 跃上倒角压顶石沿 (z = 0.315, y = 0.602)
+        new THREE.Vector3(swayOff * 0.6, 0.028, 0.250),           // 翻过外沿倒角 lip (z = 0.420, y = 0.578 > 0.542!)
+        new THREE.Vector3(swayOff * 0.9, -dropLen * 0.45, 0.275), // 柔顺垂落大理石立面外侧 (z = 0.445)
+        new THREE.Vector3(swayOff * 0.5, -dropLen, 0.290),        // 梢端微翘 (z = 0.460)
       ]);
       const stemMesh = new THREE.Mesh(
         tracker.geo(new THREE.TubeGeometry(stemCurve, 16, 0.011, 6, false)),
@@ -278,9 +278,9 @@ export function enhanceNear(THREE, ctx, built) {
       );
       vPivot.add(stemMesh);
 
-      // 沿枝蔓排布 5 对细腻叶片与 3 簇垂花朵
-      for (let tIdx = 1; tIdx <= 5; tIdx++) {
-        const u = tIdx / 5.4;
+      // 沿枝蔓排布 6 对细腻叶片与 4 簇垂花朵
+      for (let tIdx = 1; tIdx <= 6; tIdx++) {
+        const u = tIdx / 6.3;
         const pt = stemCurve.getPoint(u);
         for (const side of [-1, 1]) {
           const lf = new THREE.Mesh(vineLeafGeo, vineLeafMat);
@@ -288,10 +288,10 @@ export function enhanceNear(THREE, ctx, built) {
           lf.rotation.set(0.32, side * 0.48, side * -0.35);
           vPivot.add(lf);
         }
-        if (tIdx >= 2 && tIdx <= 4) {
+        if (tIdx >= 2 && tIdx <= 5) {
           const fl = new THREE.Mesh(vinePetalGeo, blossomMat);
           fl.position.set(pt.x + ((tIdx % 2 === 0) ? 0.020 : -0.020), pt.y - 0.012, pt.z + 0.024);
-          fl.scale.setScalar(0.85 + (tIdx === 3 ? 0.32 : 0));
+          fl.scale.setScalar(0.84 + (tIdx === 3 ? 0.30 : 0));
           vPivot.add(fl);
         }
       }
@@ -607,94 +607,108 @@ export function enhanceNear(THREE, ctx, built) {
   addCornerStarVineBough({ rootX: 11.25,  rootY: 6.95, rootZ: fgBaseZ + 3.10, dirSign: -1, seedBase: 611 });
 
   /* ==========================================================================
-   * 【二】R3 中景广场拱廊与圣堂立面解积木化
-   *      1. 东西双侧节庆石拱门坊内嵌白石淡金哥特尖拱券
-   *      2. 北缘中央星辰祭三连礼仪拱廊券框（优雅框景日晷喷泉与远方大圣堂）
-   *      3. 中景排屋临广场立面 6 座凹窗哥特尖拱套
-   *      4. 10 面皇家蓝与星金八芒星长幅纹章挂旗（H.createDrapedFabricBanner）
+   * 【二】R3 中景广场门坊与北排立面精修（彻底删除切穿北墙盲拱与栏杆的 3 座冗余北拱及拱顶宝石！）
+   *      1. 东西双侧节庆石拱门坊唯一单套白石淡金哥特尖拱券（原场景素白管拱已清除，零双拱互插）
+   *      2. 中景排屋一楼中央窗 6 座倒角哥特尖拱套 + 补齐窗楣滴水檐（Drip-Mold Cornice）与双侧雕石托块（Corbels）
+   *      3. 10 面皇家蓝与星金八芒星长幅纹章挂旗（东翼仪杆精准移至飞舟高台后角 12.15 / 19.45，距树冠/糖果亭 >= 3.3m！）
    * ========================================================================== */
   const facadeArches = [
-    // (a) 西侧与东侧节庆石拱门坊内嵌哥特尖拱（外拱顶精准承托顶横幅下沿 y = 4.375，零穿模）
+    // (a) 西侧与东侧节庆石拱门坊唯一内嵌哥特尖拱（外拱顶精准承托顶横幅下沿，零双拱穿模）
     {
-      x: -22.82, y: 0.02, z: 0.1, ry: Math.PI * 0.5,
+      name: 'gate_gothic_arch_west',
+      x: -22.82, y: 0.02, z: 0.1, ry: Math.PI * 0.5, isWindowArch: false,
       opts: { width: 4.68, height: 4.42, frameWidth: 0.34, depth: 0.54, springRatio: 0.66, tracery: false, pillarBases: true, withShadow: false, color: 0xecf3fc, accentColor: 0xeac76e },
     },
     {
-      x: 22.82, y: 0.02, z: 0.1, ry: -Math.PI * 0.5,
+      name: 'gate_gothic_arch_east',
+      x: 22.82, y: 0.02, z: 0.1, ry: -Math.PI * 0.5, isWindowArch: false,
       opts: { width: 4.68, height: 4.42, frameWidth: 0.34, depth: 0.54, springRatio: 0.66, tracery: false, pillarBases: true, withShadow: false, color: 0xecf3fc, accentColor: 0xeac76e },
     },
-    // (b) 广场北缘中央星辰祭圣堂礼仪三连拱廊（坐落于北缘石墙前方 z = -9.02，烘托中央日晷喷泉并框景大圣堂）
+    // (b) 中景王都排屋一楼中央凹窗哥特尖拱套（严格止于二楼腰线下沿之下，补齐倒角窗楣滴水檐 + 左右雕石托块）
     {
-      x: 0.4, y: 0.02, z: -9.02, ry: 0,
-      opts: { width: 3.75, height: 5.75, frameWidth: 0.32, depth: 0.48, springRatio: 0.60, tracery: false, pillarBases: true, withShadow: true, color: 0xedf4fd, accentColor: 0xeac76e },
+      name: 'facade_window_arch_0',
+      x: -17.5, y: 1.42, z: -10.52, ry: 0, isWindowArch: true,
+      opts: { width: 1.54, height: 1.96, frameWidth: 0.17, depth: 0.22, springRatio: 0.62, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
     },
     {
-      x: -3.28, y: 0.02, z: -9.02, ry: 0,
-      opts: { width: 2.55, height: 4.55, frameWidth: 0.28, depth: 0.42, springRatio: 0.62, tracery: false, pillarBases: true, withShadow: true, color: 0xe6eef9, accentColor: 0xeac76e },
+      name: 'facade_window_arch_1',
+      x: -11.2, y: 1.42, z: -10.92, ry: 0, isWindowArch: true,
+      opts: { width: 1.54, height: 2.38, frameWidth: 0.18, depth: 0.24, springRatio: 0.64, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
     },
     {
-      x: 4.08, y: 0.02, z: -9.02, ry: 0,
-      opts: { width: 2.55, height: 4.55, frameWidth: 0.28, depth: 0.42, springRatio: 0.62, tracery: false, pillarBases: true, withShadow: true, color: 0xe6eef9, accentColor: 0xeac76e },
-    },
-    // (c) 静态审计 P0 修复：中景王都排屋一楼凹窗哥特尖拱套（严格压低拱顶止于对应排屋二楼腰线下沿之下 >= 0.07m，彻底杜绝切穿二楼窗与腰线！）
-    {
-      x: -17.5, y: 1.42, z: -10.56, ry: 0,
-      opts: { width: 1.58, height: 2.00, frameWidth: 0.18, depth: 0.24, springRatio: 0.62, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
+      name: 'facade_window_arch_2',
+      x: -4.8, y: 1.42, z: -11.32, ry: 0, isWindowArch: true,
+      opts: { width: 1.58, height: 2.32, frameWidth: 0.17, depth: 0.22, springRatio: 0.64, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
     },
     {
-      x: -11.2, y: 1.42, z: -10.96, ry: 0,
-      opts: { width: 1.56, height: 2.45, frameWidth: 0.19, depth: 0.26, springRatio: 0.64, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
+      name: 'facade_window_arch_3',
+      x: 5.8, y: 1.42, z: -11.12, ry: 0, isWindowArch: true,
+      opts: { width: 1.56, height: 2.28, frameWidth: 0.17, depth: 0.22, springRatio: 0.64, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
     },
     {
-      x: -4.8, y: 1.42, z: -11.36, ry: 0,
-      opts: { width: 1.64, height: 2.38, frameWidth: 0.18, depth: 0.24, springRatio: 0.64, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
+      name: 'facade_window_arch_4',
+      x: 12.2, y: 1.42, z: -11.52, ry: 0, isWindowArch: true,
+      opts: { width: 1.58, height: 2.32, frameWidth: 0.17, depth: 0.22, springRatio: 0.64, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
     },
     {
-      x: 5.8, y: 1.42, z: -11.16, ry: 0,
-      opts: { width: 1.60, height: 2.34, frameWidth: 0.18, depth: 0.24, springRatio: 0.64, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
-    },
-    {
-      x: 12.2, y: 1.42, z: -11.56, ry: 0,
-      opts: { width: 1.62, height: 2.38, frameWidth: 0.18, depth: 0.24, springRatio: 0.64, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
-    },
-    {
-      x: 18.8, y: 1.42, z: -10.36, ry: 0,
-      opts: { width: 1.64, height: 2.55, frameWidth: 0.19, depth: 0.26, springRatio: 0.64, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
+      name: 'facade_window_arch_5',
+      x: 18.8, y: 1.42, z: -10.32, ry: 0, isWindowArch: true,
+      opts: { width: 1.58, height: 2.46, frameWidth: 0.18, depth: 0.24, springRatio: 0.64, tracery: true, pillarBases: false, color: 0xe5ecf6, accentColor: 0xeac76e },
     },
   ];
+
+  // 窗楣倒角滴水檐（Drip-Mold Hood Cornice）+ 成对雕石托块（Corbels）共享几何
+  const dripMoldTopGeo = tracker.geo(new THREE.BoxGeometry(2.16, 0.085, 0.32));
+  const dripMoldUnderGeo = tracker.geo(new THREE.BoxGeometry(2.02, 0.055, 0.26));
+  const dripMoldGoldGeo = tracker.geo(new THREE.BoxGeometry(2.06, 0.022, 0.28));
+  const corbelUpperGeo = tracker.geo(new THREE.BoxGeometry(0.16, 0.14, 0.26));
+  const corbelLowerGeo = tracker.geo(new THREE.BoxGeometry(0.12, 0.12, 0.18));
+  const sillLedgerGeo = tracker.geo(new THREE.BoxGeometry(2.08, 0.10, 0.28));
 
   for (let i = 0; i < facadeArches.length; i++) {
     const fa = facadeArches[i];
     const archObj = H.createExtrudedGothicArch(tracker, fa.opts);
+    archObj.name = fa.name;
     archObj.position.set(fa.x, fa.y, fa.z);
     if (fa.ry) archObj.rotation.y = fa.ry;
+
+    if (fa.isWindowArch) {
+      const h = fa.opts.height;
+      const halfSpan = fa.opts.width * 0.5 + fa.opts.frameWidth;
+      const springY = h * fa.opts.springRatio;
+      // 顶部倒角滴水檐（止于二楼腰线之下，零穿腰线！）
+      const dripTop = new THREE.Mesh(dripMoldTopGeo, porcelainMat);
+      dripTop.position.set(0, h + 0.085, 0.08);
+      const dripUnder = new THREE.Mesh(dripMoldUnderGeo, plinthStoneMat);
+      dripUnder.position.set(0, h + 0.018, 0.06);
+      const dripGold = new THREE.Mesh(dripMoldGoldGeo, goldMat);
+      dripGold.position.set(0, h + 0.052, 0.09);
+      // 底部承托窗台石沿
+      const sillLedger = new THREE.Mesh(sillLedgerGeo, porcelainMat);
+      sillLedger.position.set(0, -0.02, 0.06);
+      archObj.add(dripTop, dripUnder, dripGold, sillLedger);
+
+      // 左右起拱点与底部成对阶梯雕石托块（Corbels）
+      for (const side of [-1, 1]) {
+        const springCorbelTop = new THREE.Mesh(corbelUpperGeo, porcelainMat);
+        springCorbelTop.position.set(side * (halfSpan + 0.04), springY - 0.04, 0.08);
+        const springCorbelBot = new THREE.Mesh(corbelLowerGeo, plinthStoneMat);
+        springCorbelBot.position.set(side * (halfSpan + 0.03), springY - 0.16, 0.05);
+        const baseCorbelTop = new THREE.Mesh(corbelUpperGeo, porcelainMat);
+        baseCorbelTop.position.set(side * (halfSpan - 0.04), -0.12, 0.07);
+        const baseCorbelBot = new THREE.Mesh(corbelLowerGeo, plinthStoneMat);
+        baseCorbelBot.position.set(side * (halfSpan - 0.04), -0.24, 0.04);
+        archObj.add(springCorbelTop, springCorbelBot, baseCorbelTop, baseCorbelBot);
+      }
+    }
+
     group.add(archObj);
     if (typeof archObj.update === 'function') gothicArchAnimators.push(archObj);
   }
 
-  // 三连礼仪拱廊顶额星辉金冠饰件
-  const crownSpireGeo = tracker.geo(new THREE.OctahedronGeometry(0.24, 0));
-  const crownGlowMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xfef9c3,
-    emissive: new THREE.Color(0xffd268),
-    emissiveIntensity: 0.85,
-    roughness: 0.18,
-    metalness: 0.45,
-  }));
-  [
-    { x: 0.4, y: 6.18, s: 1.15 },
-    { x: -3.28, y: 4.92, s: 0.85 },
-    { x: 4.08, y: 4.92, s: 0.85 },
-  ].forEach((cr) => {
-    const gem = new THREE.Mesh(crownSpireGeo, crownGlowMat);
-    gem.position.set(cr.x, cr.y, -9.02);
-    gem.scale.set(cr.s, cr.s * 1.45, cr.s);
-    group.add(gem);
-  });
-
-  // 高悬王都皇家纹章与圣阿斯拉星穹织锦挂旗（10 面；静态审计 P0 修复：bannerConfigs 0-3 按北排两座主礼堂实测外立面 z=-11.30/-11.10 贴墙挂靠，支架实锚入墙，彻底消除浮空 43-63cm 与悬空 2.10m！）
+  // 高悬王都皇家纹章与圣阿斯拉星穹织锦挂旗（10 面；东侧仪杆精准移至飞舟高台后方 12.15 / 19.45，距右蓝霜树与东樱树冠均 >= 3.3m！）
   const bannerConfigs = [
-    // 北西礼堂 (x=-4.8, frontZ=-11.30) 与北东礼堂 (x=+5.8, frontZ=-11.10) 外实墙柱位贴墙挂靠（z = frontZ + 0.10，withBrackets 伸入墙内 4cm！）
+    // 北西礼堂 (x=-4.8, frontZ=-11.30) 与北东礼堂 (x=+5.8, frontZ=-11.10) 外实墙柱位贴墙挂靠
     { x: -7.25, y: 6.42, z: -11.20, ry: 0, w: 0.80, h: 0.82, key: 'crest_royal_capital', fringe: true },
     { x: -2.35, y: 6.42, z: -11.20, ry: 0, w: 0.92, h: 1.46, key: 'banner_asra_grand',   fringe: true },
     { x: 3.35,  y: 6.42, z: -11.00, ry: 0, w: 0.92, h: 1.46, key: 'banner_asra_grand',   fringe: true },
@@ -704,22 +718,33 @@ export function enhanceNear(THREE, ctx, built) {
     { x: -22.25, y: 5.45, z: 2.75,  ry: Math.PI * 0.5,  w: 0.90, h: 1.36, key: 'banner_asra_grand',   fringe: true },
     { x: 22.25,  y: 5.45, z: -2.55, ry: -Math.PI * 0.5, w: 0.90, h: 1.36, key: 'banner_asra_grand',   fringe: true },
     { x: 22.25,  y: 5.45, z: 2.75,  ry: -Math.PI * 0.5, w: 0.96, h: 0.98, key: 'crest_royal_capital', fringe: true },
-    // 东侧飞舟登舟高台后方仪柱双旗（东移至 11.25 / 18.85，远离右侧冰蓝树与东侧樱树！）
-    { x: 11.25, y: 5.15, z: -8.76, ry: 0, w: 1.02, h: 1.04, key: 'crest_royal_capital', fringe: true },
-    { x: 18.85, y: 5.15, z: -8.76, ry: 0, w: 0.96, h: 1.44, key: 'banner_asra_grand',   fringe: true },
+    // 东侧飞舟登舟高台后角仪柱双旗（12.65 / 20.45 紧靠北缘护墙前缘，距高台/右蓝霜树冠/糖果亭/东樱树均充裕净空！）
+    { x: 12.65, y: 5.15, z: -8.86, ry: 0, w: 1.02, h: 1.04, key: 'crest_royal_capital', fringe: true },
+    { x: 20.45, y: 5.15, z: -8.86, ry: 0, w: 0.96, h: 1.44, key: 'banner_asra_grand',   fringe: true },
   ];
 
-  // 为飞舟高台后方双旗补立细长雪瓷淡金仪杆（杜绝悬空挂旗）
+  // 为飞舟高台后角双旗补立精雕雪瓷八角基座 + 锻铁鎏金仪杆（杜绝悬空挂旗）
+  const bannerPolePlinthGeo = tracker.geo(new THREE.CylinderGeometry(0.18, 0.22, 0.26, 8));
+  const bannerPoleCollarGeo = tracker.geo(new THREE.TorusGeometry(0.14, 0.016, 6, 14));
   const bannerPoleGeo = tracker.geo(new THREE.CylinderGeometry(0.05, 0.068, 5.45, 8));
   const bannerPoleFinialGeo = tracker.geo(new THREE.OctahedronGeometry(0.11, 0));
-  [11.25, 18.85].forEach((px) => {
+  [12.65, 20.45].forEach((px, pIdx) => {
+    const pg = new THREE.Group();
+    pg.name = `near_banner_pole_${pIdx}`;
+    pg.position.set(px, 0, -8.98);
+    const pBase = new THREE.Mesh(bannerPolePlinthGeo, porcelainMat);
+    pBase.position.y = 0.13;
+    const pCollar = new THREE.Mesh(bannerPoleCollarGeo, goldMat);
+    pCollar.rotation.x = Math.PI * 0.5;
+    pCollar.position.y = 0.27;
     const pole = new THREE.Mesh(bannerPoleGeo, ironMat);
-    pole.position.set(px, 2.725, -8.88);
+    pole.position.y = 2.725;
     const fin = new THREE.Mesh(bannerPoleFinialGeo, goldMat);
-    fin.position.set(px, 5.54, -8.88);
-    group.add(pole, fin);
+    fin.position.y = 5.54;
+    pg.add(pBase, pCollar, pole, fin);
+    group.add(pg);
     const sh = H.createContactShadowDecal(tracker, { width: 0.78, depth: 0.78, opacity: 0.36 });
-    sh.position.set(px, 0.011, -8.88);
+    sh.position.set(px, 0.011, -8.98);
     group.add(sh);
   });
 
@@ -886,37 +911,42 @@ export function enhanceNear(THREE, ctx, built) {
   [[-22.8, -2.7], [-22.8, 2.9], [22.8, -2.7], [22.8, 2.9]].forEach(([ax, az]) => {
     addShadow(ax, floorY, az, 1.75, 1.85, 0.44, 'rect');
   });
-  // 10 盏既有铁艺灯柱（与移出树冠包围圈后的 lampCoords 精确对齐）
+  // 10 盏既有铁艺灯柱（与精修后独立安全点位精确对齐）
   [
-    [-21.85, -3.35], [-13.95, -6.15], [-2.85, -7.95], [3.65, -7.95], [19.25, -3.35],
-    [-19.2, 3.45], [-12.2, 3.45], [9.8, 3.45], [15.4, 3.45], [20.2, 3.45],
+    [-14.70, -2.55], [-11.45, -2.65], [-3.66, -7.55], [4.46, -7.55], [21.05, -7.55],
+    [-18.95, 2.90], [-12.95, 3.00], [9.55, 3.00], [17.00, 2.95], [19.50, 2.95],
   ].forEach(([lx, lz]) => addShadow(lx, floorY, lz, 1.12, 1.12, 0.38, 'oval'));
-  // 4 棵广场北缘观赏树八角树池（精确对齐外科精修后的树池坐标）
-  [[-20.4, -8.20], [-6.60, -8.65], [7.05, -8.85], [23.15, -8.20]].forEach(([tx, tz]) => {
-    addShadow(tx, floorY, tz, 2.05, 1.95, 0.40, 'oval');
+  // 东西远翼铁艺承缆拱架 4 座石墩
+  [[-20.10, -3.05], [-20.10, 3.35], [20.80, -3.05], [20.80, 3.35]].forEach(([gx, gz]) => {
+    addShadow(gx, floorY, gz, 0.92, 0.92, 0.36, 'rect');
+  });
+  // 4 棵广场高挑枫丹行道树八角雪瓷树池（精确对齐拉离北墙 >= 3.0m 后的树池坐标）
+  [[-26.80, -5.60], [-7.50, -5.42], [7.60, -5.45], [26.80, -5.55]].forEach(([tx, tz]) => {
+    addShadow(tx, floorY, tz, 2.24, 2.14, 0.42, 'oval');
   });
   // 西侧《星夜蜜糖屋》摊体与木桶
-  addShadow(-16.45, floorY, -4.22, 5.45, 2.85, 0.44, 'rect');
-  addShadow(-19.00, floorY, -3.52, 1.05, 1.05, 0.36, 'oval');
-  // 紫蓝星空占星帐篷与占星圆桌（同步外移收径）
-  addShadow(-12.05, floorY, -5.85, 4.95, 4.95, 0.42, 'oval');
-  addShadow(-12.05, floorY, -4.55, 2.25, 2.25, 0.40, 'oval');
-  // 祈愿天灯制作桌（同步至左上方平整石板空地 (-5.82, -5.08), ry = 0.22）
-  addShadow(-5.82, floorY, -5.08, 2.95, 1.55, 0.36, 'rect', 0.22);
-  // 中央日晷喷泉八角大基座外圈
+  addShadow(-17.45, floorY, -4.32, 4.95, 2.65, 0.44, 'rect');
+  addShadow(-15.59, floorY, -4.87, 0.88, 0.88, 0.36, 'oval');
+  // 紫蓝星空占星帐篷与占星圆桌（同步至 -12.85, -6.05）
+  addShadow(-12.85, floorY, -6.05, 4.55, 4.55, 0.42, 'oval');
+  addShadow(-12.85, floorY, -5.09, 2.15, 2.15, 0.40, 'oval');
+  // 祈愿天灯制作桌（同步至 -5.45, -2.95, ry = 0.28）
+  addShadow(-5.45, floorY, -2.95, 2.65, 1.40, 0.36, 'rect', 0.28);
+  // 中央日晷喷泉圆润大基座外圈
   addShadow(0.4, floorY, -4.2, 8.95, 8.95, 0.38, 'oval');
-  // 东侧飞舟登舟高台与精致魔导烟花发射台
-  addShadow(14.65, floorY, -5.95, 10.4, 6.2, 0.42, 'rect');
-  addShadow(11.65, floorY, -3.17, 2.08, 1.38, 0.44, 'rect');
+  // 东侧飞舟登舟高台（同步至 16.65, -6.00；控台坐落于 tier2 顶面，已清除多余地面影）
+  addShadow(16.65, floorY, -6.00, 7.50, 5.65, 0.42, 'rect');
   // 东侧礼宾红毯 8 根黄铜礼柱（抬至 0.025 高于红毯 0.022）
   for (let i = 0; i < 4; i++) {
     const sx = 14.2 + i * 2.55;
     addShadow(sx, 0.025, -2.48, 0.46, 0.46, 0.34, 'oval');
     addShadow(sx, 0.025, -0.12, 0.46, 0.46, 0.34, 'oval');
   }
-  // 东西前景白石矮护栏底部接触阴影
-  addShadow(-17.5, floorY, 3.85, 8.4, 0.72, 0.34, 'rect');
-  addShadow(17.9, floorY, 3.85, 8.2, 0.72, 0.34, 'rect');
+  // 东西前景分段白石矮护栏底部接触阴影（精准匹配 z = 4.30 分段护栏）
+  addShadow(-20.28, floorY, 4.30, 2.75, 0.68, 0.34, 'rect');
+  addShadow(-14.72, floorY, 4.30, 2.75, 0.68, 0.34, 'rect');
+  addShadow(15.32, floorY, 4.30, 2.95, 0.68, 0.34, 'rect');
+  addShadow(20.78, floorY, 4.30, 2.35, 0.68, 0.34, 'rect');
 
   /* ==========================================================================
    * 【四】R7 广场中高空细腻星辉光尘（H.createSunbeamDustMotes，尺寸缩小 ~45% 并降透抬高，严禁糊挡塔罗桌与甜品摊！）
@@ -971,7 +1001,6 @@ export function enhanceNear(THREE, ctx, built) {
     // 1. 前景低垂星灯笼随风轻摆与烛火呼吸（零 PointLight，灯笼玻璃 <= 0.85，光晕 <= 0.55）
     fgLanternWarmMat.emissiveIntensity = Math.min(0.85, 0.48 + festGlow * 0.20 + lightning * 0.12 + Math.sin(elapsed * 3.1) * 0.05);
     fgLanternIceMat.emissiveIntensity = Math.min(0.85, 0.45 + festGlow * 0.20 + lightning * 0.12 + Math.cos(elapsed * 2.7) * 0.05);
-    crownGlowMat.emissiveIntensity = Math.min(1.15, 0.50 + festGlow * 0.34 + Math.sin(elapsed * 2.2) * 0.08);
 
     const lanAmp = 0.045 + wind * 0.11;
     for (let i = 0; i < hangingLanterns.length; i++) {

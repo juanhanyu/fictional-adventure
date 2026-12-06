@@ -110,13 +110,9 @@ function createZodiacRuneBandTexture(THREE, tracker) {
     ctx.stroke();
   }
 
-  // 12 组星宿菱星与圣阿斯拉罗马数字刻度
-  const romans = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  // 12 组星宿菱星与纯几何星芒刻度（零罗马文字）
   const segW = w / 12;
   const cy = h * 0.5;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'bold 18px Georgia, serif';
 
   for (let i = 0; i < 12; i++) {
     const cx = (i + 0.5) * segW;
@@ -133,9 +129,18 @@ function createZodiacRuneBandTexture(THREE, tracker) {
     ctx.closePath();
     ctx.stroke();
 
-    // 中心罗马星宫序数
+    // 中心纯几何星芒符号（零罗马数字）
     ctx.fillStyle = isGold ? 'rgba(254, 249, 195, 0.95)' : 'rgba(224, 242, 254, 0.95)';
-    ctx.fillText(romans[i], cx, cy + 1);
+    const pts = i % 3 === 0 ? 8 : 4;
+    ctx.beginPath();
+    for (let p = 0; p < pts * 2; p++) {
+      const r = p % 2 === 0 ? 11 : 4.2;
+      const a = (p / (pts * 2)) * Math.PI * 2 - Math.PI * 0.5;
+      if (p === 0) ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      else ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
 
     // 两侧星轨圆环点符
     for (const dx of [-segW * 0.34, segW * 0.34]) {

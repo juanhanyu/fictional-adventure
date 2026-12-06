@@ -48,13 +48,13 @@ export function enhanceProps(THREE, ctx, built) {
     restorers.push(() => { mesh.visible = prevVisible; });
   }
 
-  // 与 dining.js 长宴红木餐桌完全对齐的桌面基准常量
+  // 与 dining.js 长宴红木餐桌完全对齐的桌面基准常量（精准校准至 TABLE_CZ = -1.10 与 0.78m 标准宴会桌高）
   const BACK_Z = -5.1;
   const HALL_W = 31.2;
-  const TABLE_CZ = -1.48;
-  const TABLE_H = 0.86;
-  const CLOTH_Y = TABLE_H + 0.028;  // 0.888m（丝缎桌布顶面）
-  const RUNNER_Y = TABLE_H + 0.040; // 0.900m（中轴皇家蓝桌旗顶面，与 dining.js 严格同步）
+  const TABLE_CZ = -1.10;
+  const TABLE_H = 0.78;
+  const CLOTH_Y = TABLE_H + 0.018;  // 0.798m（丝缎桌布顶面）
+  const RUNNER_Y = TABLE_H + 0.028; // 0.808m（中轴皇家蓝桌旗顶面，与 dining.js 严格同步）
 
   // =========================================================================
   // 共享精雕材质与程序化纹理（全部纳入 tracker 托管）
@@ -127,19 +127,30 @@ export function enhanceProps(THREE, ctx, built) {
     g.lineWidth = 1.6;
     g.strokeRect(16, 16, 160, 224);
 
-    g.fillStyle = '#7f1d28';
-    g.font = 'bold 20px Georgia, serif';
-    g.textAlign = 'center';
-    g.fillText('MENU DU SOIR', 96, 52);
-
-    g.fillStyle = '#d4aa52';
-    g.fillRect(46, 66, 100, 2);
-
-    g.fillStyle = '#473628';
-    for (let r = 0; r < 6; r++) {
-      const y = 92 + r * 22;
-      const w = r % 2 === 0 ? 112 : 84;
-      g.fillRect(96 - w * 0.5, y, w, 4);
+    if (typeof H?.drawFantasyGlyphBlock === 'function') {
+      H.drawFantasyGlyphBlock(g, 24, 28, 144, 200, {
+        size: 11,
+        lineHeight: 20,
+        lines: 5,
+        color: '#473628',
+        titleColor: '#7f1d28',
+        accentColor: '#d4aa52',
+        seed: 628,
+        withHeader: true,
+        withDivider: true,
+        withInitialCrest: false,
+        withWaxSeal: true,
+        sealColor: '#9f1d2c',
+      });
+    } else {
+      g.fillStyle = '#d4aa52';
+      g.fillRect(46, 72, 100, 2);
+      g.fillStyle = '#473628';
+      for (let r = 0; r < 5; r++) {
+        const y = 96 + r * 22;
+        const w = r % 2 === 0 ? 108 : 80;
+        g.fillRect(96 - w * 0.5, y, w, 3);
+      }
     }
 
     const tex = new THREE.CanvasTexture(c);
@@ -804,12 +815,12 @@ export function enhanceProps(THREE, ctx, built) {
       cg.add(leg, rBot, rTop);
     }
 
-    // 下层搁板 4 层柔倒角哑光象牙锦缎叠放桌布（roughness 0.91）+ 皇家蓝丝带蝴蝶结 + 银托杯垫
+    // 下层搁板 3 层柔和交错哑光暖象牙褶叠桌布 + 细皇家蓝丝带蝴蝶结（柔和软叠彻底告别硬白礼盒感！）+ 银托杯垫
     const shelfZ = style === 'wall' ? depth * 0.48 : 0;
     const linenFoldShape = new THREE.Shape();
-    const lw = 0.21;
-    const ld = 0.145;
-    const lr = 0.028;
+    const lw = 0.195;
+    const ld = 0.132;
+    const lr = 0.046;
     linenFoldShape.moveTo(-lw + lr, -ld);
     linenFoldShape.lineTo(lw - lr, -ld);
     linenFoldShape.quadraticCurveTo(lw, -ld, lw, -ld + lr);
@@ -821,59 +832,58 @@ export function enhanceProps(THREE, ctx, built) {
     linenFoldShape.quadraticCurveTo(-lw, -ld, -lw + lr, -ld);
     linenFoldShape.closePath();
     const linenLayerGeo = tracker.geo(new THREE.ExtrudeGeometry(linenFoldShape, {
-      depth: 0.016,
+      depth: 0.012,
       bevelEnabled: true,
-      bevelThickness: 0.008,
-      bevelSize: 0.007,
+      bevelThickness: 0.009,
+      bevelSize: 0.009,
       bevelSegments: 3,
-      curveSegments: 10,
+      curveSegments: 12,
     }));
     linenLayerGeo.rotateX(Math.PI * 0.5);
 
     const linenGroup = new THREE.Group();
-    // 搁板顶面精确位于 y = 0.226m，叠布底面 0.0mm 精准坐落搁板（消除 10mm 悬空）
-    linenGroup.position.set(-0.34, 0.226, shelfZ);
+    linenGroup.position.set(-0.32, 0.226, shelfZ);
     const layerOffsets = [
-      { dy: 0.008, dx: 0.0, dz: 0.0, ry: 0.02 },
-      { dy: 0.036, dx: 0.005, dz: -0.004, ry: -0.025 },
-      { dy: 0.064, dx: -0.004, dz: 0.003, ry: 0.018 },
-      { dy: 0.092, dx: 0.002, dz: -0.002, ry: -0.012 },
+      { dy: 0.009, dx: 0.0, dz: 0.0, ry: 0.06, sc: 1.02 },
+      { dy: 0.036, dx: 0.008, dz: -0.006, ry: -0.08, sc: 0.98 },
+      { dy: 0.062, dx: -0.006, dz: 0.005, ry: 0.05, sc: 0.94 },
     ];
     for (let li = 0; li < layerOffsets.length; li++) {
       const lo = layerOffsets[li];
       const fold = new THREE.Mesh(linenLayerGeo, mats.matteLinen);
-      fold.position.set(lo.dx, lo.dy + 0.016, lo.dz);
+      fold.position.set(lo.dx, lo.dy + 0.012, lo.dz);
       fold.rotation.y = lo.ry;
+      fold.scale.set(lo.sc, 1.0, lo.sc);
       linenGroup.add(fold);
     }
-    // 环绕四层叠布的皇家蓝丝绒缎带与蝴蝶结
-    const ribbonTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.052, 0.008, ld * 2 + 0.028)), mats.royalSilk);
-    ribbonTop.position.set(0, 0.122, 0);
-    const ribbonSideF = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.052, 0.118, 0.008)), mats.royalSilk);
-    ribbonSideF.position.set(0, 0.062, ld + 0.012);
+    // 纤细皇家蓝丝绒束带与小巧双环蝴蝶结
+    const ribbonTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.028, 0.006, ld * 2 + 0.022)), mats.royalSilk);
+    ribbonTop.position.set(0, 0.088, 0);
+    const ribbonSideF = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.028, 0.084, 0.006)), mats.royalSilk);
+    ribbonSideF.position.set(0, 0.044, ld + 0.010);
     const ribbonSideB = ribbonSideF.clone();
-    ribbonSideB.position.z = -(ld + 0.012);
-    const bowKnot = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.018, 10, 8)), mats.royalSilk);
-    bowKnot.scale.set(1.2, 0.72, 0.9);
-    bowKnot.position.set(0, 0.132, 0);
-    const bowLoopGeo = tracker.geo(new THREE.TorusGeometry(0.032, 0.009, 6, 14));
+    ribbonSideB.position.z = -(ld + 0.010);
+    const bowKnot = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.014, 10, 8)), mats.royalSilk);
+    bowKnot.scale.set(1.15, 0.68, 0.85);
+    bowKnot.position.set(0, 0.095, 0);
+    const bowLoopGeo = tracker.geo(new THREE.TorusGeometry(0.025, 0.0065, 6, 14));
     for (const side of [-1, 1]) {
       const loop = new THREE.Mesh(bowLoopGeo, mats.royalSilk);
-      loop.scale.set(1.25, 0.65, 0.8);
-      loop.position.set(side * 0.036, 0.136, 0);
-      loop.rotation.set(0.32, side * 0.25, -side * 0.22);
+      loop.scale.set(1.22, 0.62, 0.78);
+      loop.position.set(side * 0.028, 0.098, 0);
+      loop.rotation.set(0.30, side * 0.24, -side * 0.22);
       linenGroup.add(loop);
     }
     linenGroup.add(ribbonTop, ribbonSideF, ribbonSideB, bowKnot);
     cg.add(linenGroup);
 
     // 搁板另一侧银质侍酒托盘（厚 0.012m，底面精准坐落搁板顶面 0.226m，0mm 悬空）
-    if (width >= 1.9) {
-      const lowerTray = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.18, 0.16, 0.012, 20)), mats.silverMirror);
-      lowerTray.position.set(0.34, 0.232, shelfZ);
-      const lowerTrayRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.178, 0.005, 6, 22)), mats.gold);
+    if (width >= 1.85) {
+      const lowerTray = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.17, 0.15, 0.012, 22)), mats.silverMirror);
+      lowerTray.position.set(0.32, 0.232, shelfZ);
+      const lowerTrayRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.168, 0.005, 6, 22)), mats.gold);
       lowerTrayRim.rotation.x = Math.PI * 0.5;
-      lowerTrayRim.position.set(0.34, 0.238, shelfZ);
+      lowerTrayRim.position.set(0.32, 0.238, shelfZ);
       cg.add(lowerTray, lowerTrayRim);
     }
 
@@ -1385,8 +1395,8 @@ export function enhanceProps(THREE, ctx, built) {
       return g;
     }
 
-    const softOuterFlameGeo = makeCenteredTeardropGeo(0.026, 0.140);
-    const softInnerFlameGeo = makeCenteredTeardropGeo(0.014, 0.084);
+    const softOuterFlameGeo = makeCenteredTeardropGeo(0.020, 0.115);
+    const softInnerFlameGeo = makeCenteredTeardropGeo(0.011, 0.068);
     const softChandFlameGeo = makeCenteredTeardropGeo(0.028, 0.120);
     const softFlameHaloMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowDiscTex,
@@ -1407,8 +1417,8 @@ export function enhanceProps(THREE, ctx, built) {
       const p = obj.geometry.parameters || {};
       obj.getWorldPosition(tmpPos);
 
-      // 银烛台 12 支内外火焰（z ≈ -1.44, y ∈ [1.35, 2.2]）-> 仅升级平滑水滴曲面，不叠加二次 Additive 光晕
-      if (gType === 'ConeGeometry' && Math.abs(tmpPos.z - TABLE_CZ) < 0.28 && tmpPos.y > 1.3 && tmpPos.y < 2.25) {
+      // 银烛台 12 支内外火焰（z ≈ -1.44, 校准后 y ∈ [1.15, 2.2]）-> 仅升级平滑水滴曲面，不叠加二次 Additive 光晕
+      if (gType === 'ConeGeometry' && Math.abs(tmpPos.z - TABLE_CZ) < 0.28 && tmpPos.y > 1.15 && tmpPos.y < 2.25) {
         if (Math.abs((p.height || 0) - 0.16) < 0.015) {
           flameTargets.push({ mesh: obj, geo: softOuterFlameGeo, addHalo: false });
           return;
@@ -1582,18 +1592,18 @@ export function enhanceProps(THREE, ctx, built) {
   // =========================================================================
   // 1. 布置长宴餐桌新增英雄器物与微细节（全部精确对齐 CAD 防碰撞坐标，最小水平净距 >= 0.10m！）
   // =========================================================================
-  // 1a. 餐桌东段精美水晶醒酒器与高脚杯双杯组（x = +5.08, z = -0.92，避开烛台/果盘/摇铃 >= 0.14m）
+  // 1a. 餐桌东段精美水晶醒酒器与高脚杯双杯组（x = +5.08, z = TABLE_CZ + 0.52，距桌布前缘留足 8cm 安全边且避开烛台/果盘/摇铃 >= 0.14m）
   const tableCarafe = createCrystalWineChillerArray({ includeBucket: false, glasses: 2, scale: 0.76 });
   tableCarafe.name = 'dining_props_east_carafe';
-  tableCarafe.position.set(5.08, CLOTH_Y, -0.92);
+  tableCarafe.position.set(5.08, CLOTH_Y, TABLE_CZ + 0.52);
   tableCarafe.rotation.y = -0.25;
   group.add(tableCarafe);
 
-  // 1b. 餐桌前缘空位两座青花雪瓷长形立体花果盆（-4.08, -0.94 与 +3.58, -0.94，严格避开横向蓝金桌带，零纸片、零碰撞）
+  // 1b. 餐桌前缘空位两座青花雪瓷长形立体花果盆（-4.08 与 +3.58 @ z = TABLE_CZ + 0.54，严格避开横向蓝金桌带，零纸片、零碰撞）
   const tableFloralWest = createElongatedFloralBasin({ width: 0.44, depth: 0.19, scale: 0.90, seed: 19 });
-  tableFloralWest.position.set(-4.08, CLOTH_Y, -0.94);
+  tableFloralWest.position.set(-4.08, CLOTH_Y, TABLE_CZ + 0.54);
   const tableFloralEast = createElongatedFloralBasin({ width: 0.44, depth: 0.19, scale: 0.90, seed: 29 });
-  tableFloralEast.position.set(3.58, CLOTH_Y, -0.94);
+  tableFloralEast.position.set(3.58, CLOTH_Y, TABLE_CZ + 0.54);
   group.add(tableFloralWest, tableFloralEast);
 
   // 1c. 餐桌前缘 4 组立体双层斜折皇家蓝锦缎折巾 + 鎏金餐巾环 + 带顶脊折角的 A 字形立式菜单名牌（彻底取代方块餐巾与单纸片！）
@@ -1638,14 +1648,14 @@ export function enhanceProps(THREE, ctx, built) {
   const tentRidgeGeo = tracker.geo(new THREE.CylinderGeometry(0.0032, 0.0032, 0.090, 8));
   tentRidgeGeo.rotateZ(Math.PI * 0.5);
 
-  // 严格摆在烛台与果盘正前方的宽阔纯白桌布净空带（z = -0.90），完全避开 3 条横向蓝金桌带与全部银罩/甜点架/烛台（净距 >= 0.18m！）
+  // 严格摆在烛台与果盘正前方的宽阔纯白桌布净空带（z = TABLE_CZ + 0.58），完全避开 3 条横向蓝金桌带与全部银罩/甜点架/烛台（净距 >= 0.18m！）
   const frontPlaceXs = [-1.00, -0.22, 1.68, 4.54];
 
   for (let i = 0; i < frontPlaceXs.length; i++) {
     const px = frontPlaceXs[i];
     const ng = new THREE.Group();
     ng.name = `dining_props_front_napkin_card_${i}`;
-    ng.position.set(px, CLOTH_Y, -0.90);
+    ng.position.set(px, CLOTH_Y, TABLE_CZ + 0.58);
 
     // 立体双层斜折皇家蓝锦缎餐巾 + 鎏金镶边与雕花餐巾环
     const napBase = new THREE.Mesh(flatNapkinGeo, mats.royalSilk);
@@ -1688,23 +1698,24 @@ export function enhanceProps(THREE, ctx, built) {
   // 2. 布置三座胡桃木雕花传菜侍酒边台（严格位于 walkBounds 通道之外，零阻塞、零侵入椅前红毯视野！）
   // =========================================================================
 
-  // 2A. 西前沿对称内收·传菜银罩与餐后茶叙英雄边台（x = -5.26, z = +3.08, h = 0.76；向中轴微收 0.34m 彻底避开前景左蓝窗帘裁切！）
+  // 2A. 西前沿对称内收·传菜银罩与餐后茶叙英雄边台（x = -4.95, z = +3.02, w = 1.98, d = 0.66, h = 0.76；彻底避开前景左蓝窗帘并留 8m 中央红毯主道！）
   const servingCredenza = createCarvedCredenza({
-    width: 2.04,
-    depth: 0.64,
+    width: 1.98,
+    depth: 0.66,
     height: 0.76,
     style: 'salon',
   });
   servingCredenza.group.name = 'dining_props_serving_credenza';
-  servingCredenza.group.position.set(-5.26, 0, 3.08);
+  servingCredenza.group.position.set(-4.95, 0, 3.02);
 
   const heroCloche = createHeroSilverCloche();
   heroCloche.group.name = 'dining_props_hero_cloche';
-  heroCloche.group.position.set(-0.36, servingCredenza.surfaceY, 0.0);
+  heroCloche.group.scale.setScalar(0.78);
+  heroCloche.group.position.set(-0.42, servingCredenza.surfaceY, 0.0);
   servingCredenza.group.add(heroCloche.group);
 
   const heroTeaSet = H.createTeaServiceSet(tracker, {
-    scale: 0.62,
+    scale: 1.0,
     includeStand: false,
     cups: 2,
     laceDoily: true,
@@ -1713,7 +1724,7 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xdce6f5,
     accentBlue: 0x1658eb,
   });
-  heroTeaSet.position.set(0.42, servingCredenza.surfaceY, 0.04);
+  heroTeaSet.position.set(0.42, servingCredenza.surfaceY, 0.02);
   servingCredenza.group.add(heroTeaSet);
 
   // 掀开银罩交互时的柔和暖金光晕
@@ -1726,8 +1737,8 @@ export function enhanceProps(THREE, ctx, built) {
     depthWrite: false,
   }));
   const clocheGlow = new THREE.Sprite(clocheGlowMat);
-  clocheGlow.position.set(-0.36, servingCredenza.surfaceY + 0.34, 0.0);
-  clocheGlow.scale.set(1.0, 0.85, 1);
+  clocheGlow.position.set(-0.42, servingCredenza.surfaceY + 0.28, 0.0);
+  clocheGlow.scale.set(0.90, 0.76, 1);
   servingCredenza.group.add(clocheGlow);
 
   group.add(servingCredenza.group);
@@ -1735,23 +1746,23 @@ export function enhanceProps(THREE, ctx, built) {
     heroTeaSet.update(elapsed);
   });
 
-  // 2B. 东前沿对称内收·冰雕水晶酒桶与酒窖年份录侍酒边台（x = +5.26, z = +3.08, h = 0.76，与西侧完全镜像对称，彻底避开右蓝窗帘裁切！）
+  // 2B. 东前沿对称内收·冰雕水晶酒桶与酒窖年份录侍酒边台（x = +4.95, z = +3.02, w = 1.98, d = 0.66, h = 0.76，与西侧完全镜像对称！）
   const sommelierCredenza = createCarvedCredenza({
-    width: 2.04,
-    depth: 0.64,
+    width: 1.98,
+    depth: 0.66,
     height: 0.76,
     style: 'salon',
   });
   sommelierCredenza.group.name = 'dining_props_sommelier_credenza';
-  sommelierCredenza.group.position.set(5.26, 0, 3.08);
+  sommelierCredenza.group.position.set(4.95, 0, 3.02);
 
   const heroWineChiller = createCrystalWineChillerArray({
     includeBucket: true,
     glasses: 4,
-    scale: 1.05,
+    scale: 0.88,
   });
   heroWineChiller.name = 'dining_props_hero_wine_chiller';
-  heroWineChiller.position.set(-0.44, sommelierCredenza.surfaceY, 0.0);
+  heroWineChiller.position.set(-0.38, sommelierCredenza.surfaceY, 0.0);
   sommelierCredenza.group.add(heroWineChiller);
 
   const cellarLedgerBooks = H.createDetailedBookstack(tracker, {
@@ -1760,13 +1771,12 @@ export function enhanceProps(THREE, ctx, built) {
     openLayout: 'beside',
     bookmark: true,
     leaning: 1,
-    scale: 0.68,
+    scale: 0.64,
     seed: 11,
     withShadow: true,
   });
   cellarLedgerBooks.name = 'dining_props_cellar_ledger';
-  // 向椭圆桌面中心微移 0.07m（0.32 -> 0.25）且 Z 微收至 -0.01，确保红黑账本与摊开书页 100% 稳落椭圆桌板内、零悬角、零窗帘啃边
-  cellarLedgerBooks.position.set(0.25, sommelierCredenza.surfaceY + 0.003, -0.01);
+  cellarLedgerBooks.position.set(0.28, sommelierCredenza.surfaceY + 0.003, -0.01);
   sommelierCredenza.group.add(cellarLedgerBooks);
 
   // 查阅年份录交互时的暖金书页光晕
@@ -1779,8 +1789,8 @@ export function enhanceProps(THREE, ctx, built) {
     depthWrite: false,
   }));
   const ledgerGlow = new THREE.Sprite(ledgerGlowMat);
-  ledgerGlow.position.set(0.39, sommelierCredenza.surfaceY + 0.34, 0.02);
-  ledgerGlow.scale.set(1.0, 0.85, 1);
+  ledgerGlow.position.set(0.36, sommelierCredenza.surfaceY + 0.30, 0.02);
+  ledgerGlow.scale.set(0.92, 0.78, 1);
   sommelierCredenza.group.add(ledgerGlow);
 
   group.add(sommelierCredenza.group);
@@ -1788,50 +1798,50 @@ export function enhanceProps(THREE, ctx, built) {
     cellarLedgerBooks.update(elapsed);
   });
 
-  // 2C. 后墙纹章挂毯下方·极简雅致大理石靠墙玄关台（x = +3.50, z = -4.82，精简陈设仅配一座主花艺盆与双支瘦金烛杯，留出呼吸感）
+  // 2C. 后墙纹章挂毯下方·极简雅致大理石靠墙玄关台（前移至 BACK_Z + 0.42 = -4.68 彻底净避护墙板腰线 -4.76，零穿墙！）
   const backCredenza = createCarvedCredenza({
     width: 1.72,
-    depth: 0.48,
-    height: 0.82,
+    depth: 0.46,
+    height: 0.78,
     style: 'wall',
   });
-  backCredenza.group.position.set(3.5, 0, BACK_Z + 0.28);
+  backCredenza.group.position.set(3.5, 0, BACK_Z + 0.42);
 
-  const backFloralBasin = createElongatedFloralBasin({ width: 0.56, depth: 0.22, scale: 0.94, seed: 37 });
-  backFloralBasin.position.set(0.0, backCredenza.surfaceY, 0.24);
+  const backFloralBasin = createElongatedFloralBasin({ width: 0.54, depth: 0.21, scale: 0.90, seed: 37 });
+  backFloralBasin.position.set(0.0, backCredenza.surfaceY, 0.23);
   backCredenza.group.add(backFloralBasin);
 
   const slimStickGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0.0),
-    new THREE.Vector2(0.056, 0.0),
-    new THREE.Vector2(0.044, 0.018),
-    new THREE.Vector2(0.016, 0.055),
-    new THREE.Vector2(0.022, 0.145),
-    new THREE.Vector2(0.014, 0.225),
-    new THREE.Vector2(0.036, 0.255),
-    new THREE.Vector2(0.022, 0.265),
+    new THREE.Vector2(0.050, 0.0),
+    new THREE.Vector2(0.038, 0.016),
+    new THREE.Vector2(0.014, 0.050),
+    new THREE.Vector2(0.020, 0.130),
+    new THREE.Vector2(0.012, 0.205),
+    new THREE.Vector2(0.032, 0.232),
+    new THREE.Vector2(0.020, 0.242),
   ], 14));
   for (const side of [-1, 1]) {
     const stick = new THREE.Mesh(slimStickGeo, mats.gold);
-    stick.position.set(side * 0.54, backCredenza.surfaceY, 0.24);
+    stick.position.set(side * 0.52, backCredenza.surfaceY, 0.23);
     const taper = new THREE.Mesh(candWaxGeo, mats.wax);
-    taper.scale.set(0.85, 0.78, 0.85);
-    taper.position.set(side * 0.54, backCredenza.surfaceY + 0.34, 0.24);
+    taper.scale.set(0.80, 0.72, 0.80);
+    taper.position.set(side * 0.52, backCredenza.surfaceY + 0.312, 0.23);
     backCredenza.group.add(stick, taper);
   }
   group.add(backCredenza.group);
 
   // =========================================================================
-  // 3. 7 幅巴洛克描金油画（H.createOrnateFramePainting，7 幅全去重严选古典油画/先祖肖像/星图海景，零重复、零水彩画板、零年龄穿帮！）
+  // 3. 7 幅巴洛克描金油画（H.createOrnateFramePainting，7 幅全去重严选古典油画/先祖肖像/星图海景，零重复、零壁柱擦边！）
   // =========================================================================
   const paintingSpecs = [
     // 后墙百年酒柜正上方空墙（x=10.6, cabTop=4.61）-> painting_gallery_alpine（北境雪峰横幅）
     { x: 10.6, y: 6.26, z: BACK_Z + 0.16, rotY: 0, w: 2.12, h: 1.38, subject: 'alpine', seed: 1 },
     // 后墙西鲜花壁龛正上方空墙（x=-11.6, alcoveTop=4.62）-> painting_gallery_stilllife（偶数 seed，丰饶静物油画）
     { x: -11.6, y: 6.24, z: BACK_Z + 0.16, rotY: 0, w: 1.84, h: 1.32, subject: 'stilllife', seed: 6 },
-    // 后墙最西翼与最东翼窄跨（壁柱 ±13.6 外侧）-> portrait_duke_1 & portrait_duke_2（对称先祖公爵/公爵夫人竖幅肖像）
-    { x: -14.62, y: 4.32, z: BACK_Z + 0.16, rotY: 0, w: 1.24, h: 1.54, subject: 'portrait', seed: 1 },
-    { x: 14.62, y: 4.32, z: BACK_Z + 0.16, rotY: 0, w: 1.24, h: 1.54, subject: 'portrait', seed: 2 },
+    // 后墙最西翼与最东翼窄跨（壁柱 ±13.6 外侧）-> 收宽至 1.12m，净避壁柱外缘 >= 0.09m 雅致留白
+    { x: -14.66, y: 4.32, z: BACK_Z + 0.16, rotY: 0, w: 1.12, h: 1.48, subject: 'portrait', seed: 1 },
+    { x: 14.66, y: 4.32, z: BACK_Z + 0.16, rotY: 0, w: 1.12, h: 1.48, subject: 'portrait', seed: 2 },
     // 西墙南北两侧空墙段 -> painting_gallery_starchart（皇家蓝金古典星图） / painting_gallery_seascape（北境海景）
     { x: -HALL_W * 0.5 + 0.16, y: 3.45, z: 3.22, rotY: Math.PI * 0.5, w: 1.46, h: 1.66, subject: 'starchart', seed: 5 },
     { x: -HALL_W * 0.5 + 0.16, y: 3.45, z: -3.48, rotY: Math.PI * 0.5, w: 1.46, h: 1.66, subject: 'seascape', seed: 4 },
@@ -1985,8 +1995,8 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'banquet_cloche_menu',
       label: '掀开银质钟罩查看今晚菜单',
       prompt: '按 [E] 掀开银质钟罩查看今晚菜单',
-      x: -5.26,
-      z: 2.25,
+      x: -4.95,
+      z: 2.22,
       radius: 1.5,
       markerColor: 0xe8c776,
       onInteract(api) {
@@ -1996,7 +2006,7 @@ export function enhanceProps(THREE, ctx, built) {
         interState.clocheIdx++;
         if (api && typeof api.playSfx === 'function') api.playSfx('chime');
         if (api && typeof api.triggerAtmospherePulse === 'function') {
-          api.triggerAtmospherePulse({ color: 0xffe29a, intensity: 4.0, x: -5.62, y: 1.35, z: 2.98 });
+          api.triggerAtmospherePulse({ color: 0xffe29a, intensity: 4.0, x: -5.29, y: 1.25, z: 2.96 });
         }
         if (api && typeof api.notify === 'function') api.notify(msg, 4800);
       },
@@ -2005,8 +2015,8 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'sommelier_cellar_ledger',
       label: '查阅侍酒边台上的公爵酒窖年份录',
       prompt: '按 [E] 查阅侍酒边台上的公爵酒窖年份录',
-      x: 5.26,
-      z: 2.25,
+      x: 4.95,
+      z: 2.22,
       radius: 1.5,
       markerColor: 0x93c5fd,
       onInteract(api) {
@@ -2018,7 +2028,7 @@ export function enhanceProps(THREE, ctx, built) {
           api.playSfx('crystal');
         }
         if (api && typeof api.triggerAtmospherePulse === 'function') {
-          api.triggerAtmospherePulse({ color: 0x93c5fd, intensity: 4.2, x: 5.26, y: 1.35, z: 2.98 });
+          api.triggerAtmospherePulse({ color: 0x93c5fd, intensity: 4.2, x: 4.95, y: 1.25, z: 2.96 });
         }
         if (api && typeof api.notify === 'function') api.notify(msg, 4800);
       },

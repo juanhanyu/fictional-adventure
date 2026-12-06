@@ -15,10 +15,22 @@
       overflow: hidden;
       background: #091020;
     }
+    #world3d-stage:focus {
+      outline: none;
+    }
   </style>
 </head>
 <body>
-  <div id="world3d-stage" data-mode="explorer"></div>
+  <div id="world3d-stage" data-mode="explorer" tabindex="0"></div>
+
+  <!-- Zero-CDN entrance veil: fades out immediately once the first 3D scene is ready -->
+  <div id="w3d-boot-veil" class="w3d-boot-veil" aria-live="polite">
+    <div class="w3d-boot-emblem" aria-hidden="true">
+      <div class="w3d-boot-emblem-inner"></div>
+    </div>
+    <div class="w3d-boot-title">转生千金 · 45 场景实景巡游</div>
+    <div class="w3d-boot-sub" id="w3d-boot-status">正在构筑高清 HD-2D 实景舞台与 27 首官方原声……</div>
+  </div>
 
   <!-- Load real pixel sprites from fictional-adventure -->
   <script src="js/sprites/sylvia_silver.js"></script>
@@ -34,5 +46,34 @@
   <script src="js/sprites/rowan.js"></script>
 
   <script src="js/world3d/world-boot.js"></script>
+  <script>
+    (function () {
+      var veil = document.getElementById('w3d-boot-veil');
+      var stage = document.getElementById('world3d-stage');
+      if (!veil) return;
+      var dismissed = false;
+      function dismissVeil() {
+        if (dismissed) return;
+        dismissed = true;
+        veil.classList.add('is-ready');
+        setTimeout(function () {
+          veil.classList.add('is-gone');
+          if (stage && typeof stage.focus === 'function') {
+            try { stage.focus({ preventScroll: true }); } catch (_) {}
+          }
+        }, 380);
+      }
+      var startMs = Date.now();
+      var pollTimer = setInterval(function () {
+        var eng = window.WorldStage3D;
+        var ready = !!(eng && eng.mounted && eng.currentSceneId && !eng.loadingScene);
+        var failed = !!(stage && stage.textContent && stage.textContent.indexOf('WebGL') !== -1);
+        if (ready || failed || Date.now() - startMs > 4500) {
+          clearInterval(pollTimer);
+          dismissVeil();
+        }
+      }, 60);
+    })();
+  </script>
 </body>
 </html>

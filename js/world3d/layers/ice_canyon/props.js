@@ -32,7 +32,7 @@ function makeSeededRng(seed) {
 /**
  * 定制 CanvasTexture：赫兰冰封峡谷堪舆图与北极铃兰干花标本手记（由 tracker.tex 管理释放）
  */
-function createHulanSurveyMapTex(THREE, tracker) {
+function createHulanSurveyMapTex(THREE, tracker, H) {
   const w = 384;
   const h = 288;
   const c = makeSafeCanvas(w, h);
@@ -133,18 +133,18 @@ function createHulanSurveyMapTex(THREE, tracker) {
   ctx.stroke();
   ctx.restore();
 
-  // 标题与手写注记
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#1e3a5f';
-  ctx.font = 'bold 17px "Microsoft YaHei", "PingFang SC", Georgia, serif';
-  ctx.fillText('赫兰防线 · 冰封峡谷堪舆图', 28, 38);
-  ctx.fillStyle = '#475569';
-  ctx.font = '12px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText('北坡风口记 · 末军前哨', 28, 250);
-  ctx.fillStyle = '#1658eb';
-  ctx.font = 'italic 12px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText('北极铃兰标本记', 252, 252);
+  // 提瓦特/枫丹风纯矢量异世界花体堪舆图标题与标本手记（零汉字/英文字母）
+  if (H && typeof H.drawFantasyScript === 'function') {
+    H.drawFantasyScript(ctx, 28, 38, 224, {
+      size: 15, color: '#1e3a5f', accentColor: '#b48a3e', align: 'left', seed: 8101, density: 0.80,
+    });
+    H.drawFantasyScript(ctx, 28, 250, 178, {
+      size: 11, color: '#475569', accentColor: '#1e3a5f', align: 'left', seed: 8102, density: 0.78,
+    });
+    H.drawFantasyScript(ctx, 252, 252, 118, {
+      size: 11, color: '#1658eb', accentColor: '#4d7c72', align: 'left', seed: 8103, density: 0.76,
+    });
+  }
 
   const tex = new THREE.CanvasTexture(c);
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
@@ -1332,20 +1332,32 @@ export function enhanceProps(THREE, ctx, built) {
   // 整组木箱底部接地接触阴影
   keepsakeGroup.add(H.createContactShadowDecal(tracker, { w: 2.15, d: 1.32, opacity: 0.46, shape: 'rect' }));
 
-  // 1. 主覆霜军用纪念木箱（带锻铁包角、铜扣锁与薄霜盖边）
+  // 1. 主覆霜军用纪念木箱（木框拼板档条 + 锻铁包角铰链 + 铜扣锁 + 薄霜盖边，告别素方盒箱面！）
   const mainCrate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.96, 0.56, 0.62)), pineCrateMat);
   mainCrate.position.set(0, 0.28, 0);
   mainCrate.castShadow = true;
   mainCrate.receiveShadow = true;
   const crateLid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.02, 0.05, 0.66)), darkTimberMat);
   crateLid.position.set(0, 0.58, 0);
+  const crateBattenHGeo = tracker.geo(new THREE.BoxGeometry(0.99, 0.055, 0.65));
+  for (const by of [0.06, 0.50]) {
+    const bat = new THREE.Mesh(crateBattenHGeo, darkTimberMat);
+    bat.position.set(0, by, 0);
+    keepsakeGroup.add(bat);
+  }
+  const crateIronBandGeo = tracker.geo(new THREE.BoxGeometry(0.048, 0.58, 0.67));
+  for (const ix of [-0.30, 0.30]) {
+    const band = new THREE.Mesh(crateIronBandGeo, sootIronMat);
+    band.position.set(ix, 0.29, 0);
+    keepsakeGroup.add(band);
+  }
   const crateFrostRim = new THREE.Mesh(createPropSoftSnowCapGeo(THREE, tracker, 0.92, 0.26, 0.052, 601), frostSnowMat);
   crateFrostRim.position.set(0, 0.618, -0.18);
-  const crateClasp = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.11, 0.12, 0.04)), brassMat);
-  crateClasp.position.set(0, 0.52, 0.32);
+  const crateClasp = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.11, 0.12, 0.045)), brassMat);
+  crateClasp.position.set(0, 0.52, 0.33);
   // 铁包角
   [[-0.48, -0.30], [0.48, -0.30], [-0.48, 0.30], [0.48, 0.30]].forEach(([bx, bz]) => {
-    const corner = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.06, 0.58, 0.06)), sootIronMat);
+    const corner = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.065, 0.58, 0.065)), sootIronMat);
     corner.position.set(bx, 0.29, bz);
     keepsakeGroup.add(corner);
   });
@@ -1355,15 +1367,22 @@ export function enhanceProps(THREE, ctx, built) {
   boxCloth.rotation.y = 0.08;
   keepsakeGroup.add(mainCrate, crateLid, crateFrostRim, crateClasp, boxCloth);
 
-  // 侧靠矮军需木箱（承载精制行军茶具）
+  // 侧靠矮军需木箱（带上下加固框与锻铁包角，承载精制行军茶具）
+  const sideCrateGrp = new THREE.Group();
+  sideCrateGrp.position.set(0.84, 0, 0.04);
+  sideCrateGrp.rotation.y = 0.14;
   const sideCrate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.62, 0.38, 0.50)), darkTimberMat);
-  sideCrate.position.set(0.84, 0.19, 0.04);
-  sideCrate.rotation.y = 0.14;
+  sideCrate.position.y = 0.19;
   sideCrate.castShadow = true;
+  sideCrate.receiveShadow = true;
   const sideLid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.66, 0.04, 0.54)), pineCrateMat);
-  sideLid.position.set(0.84, 0.395, 0.04);
-  sideLid.rotation.y = 0.14;
-  keepsakeGroup.add(sideCrate, sideLid);
+  sideLid.position.y = 0.395;
+  const sideBand = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.65, 0.045, 0.53)), sootIronMat);
+  sideBand.position.y = 0.05;
+  const sideClasp = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.08, 0.09, 0.036)), brassMat);
+  sideClasp.position.set(0, 0.34, 0.26);
+  sideCrateGrp.add(sideCrate, sideLid, sideBand, sideClasp);
+  keepsakeGroup.add(sideCrateGrp);
 
   // 2. 玻璃瓶北极铃兰干花簇（位于主木箱中央偏右）+ 检视微光环
   const lilyVase = buildPolarLilyVase(1.12, 5);
@@ -1406,7 +1425,7 @@ export function enhanceProps(THREE, ctx, built) {
   keepsakeGroup.add(sketchPainting, easelStand);
 
   // 定制赫兰雪谷堪舆图木板（平斜靠于箱面左前角，含安全兜底）
-  const surveyTex = createHulanSurveyMapTex(THREE, tracker);
+  const surveyTex = createHulanSurveyMapTex(THREE, tracker, H);
   if (surveyTex) {
     const mapBoard = new THREE.Group();
     mapBoard.position.set(-0.22, 0.635, 0.16);
@@ -1444,11 +1463,18 @@ export function enhanceProps(THREE, ctx, built) {
   const miniCrate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.56, 0.36, 0.46)), pineCrateMat);
   miniCrate.position.y = 0.18;
   miniCrate.castShadow = true;
+  miniCrate.receiveShadow = true;
+  const miniLid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.60, 0.036, 0.50)), darkTimberMat);
+  miniLid.position.y = 0.352;
+  const miniRimBot = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.59, 0.042, 0.49)), sootIronMat);
+  miniRimBot.position.y = 0.04;
+  const miniClasp = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.075, 0.08, 0.032)), brassMat);
+  miniClasp.position.set(0, 0.31, 0.24);
   const miniFrost = new THREE.Mesh(createPropSoftSnowCapGeo(THREE, tracker, 0.52, 0.22, 0.046, 602), frostSnowMat);
   miniFrost.position.set(0, 0.376, -0.10);
   const miniLily = buildPolarLilyVase(0.82, 3);
-  miniLily.position.set(0.08, 0.362, 0.05);
-  bridgeSideCrate.add(miniCrate, miniFrost, miniLily);
+  miniLily.position.set(0.08, 0.370, 0.05);
+  bridgeSideCrate.add(miniCrate, miniLid, miniRimBot, miniClasp, miniFrost, miniLily);
   group.add(bridgeSideCrate);
 
   /* ==========================================================================

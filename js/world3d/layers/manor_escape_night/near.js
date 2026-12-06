@@ -236,6 +236,50 @@ function createBeveledFenceSnowGeo(THREE, seed = 5.4) {
   return geo;
 }
 
+function createChamferedStoneGeo(THREE, w, h, d, bevel = 0.025) {
+  const b = Math.min(bevel, w * 0.22, h * 0.22, d * 0.22);
+  const iw = Math.max(0.01, w - b * 2);
+  const ih = Math.max(0.01, h - b * 2);
+  const id = Math.max(0.01, d - b * 2);
+  const hw = iw * 0.5;
+  const hh = ih * 0.5;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, -hh);
+  shape.lineTo(hw, -hh);
+  shape.lineTo(hw, hh);
+  shape.lineTo(-hw, hh);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: id,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
+    curveSegments: 4,
+  });
+  geo.translate(0, 0, -id * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createFacetedTimberPostGeo(THREE) {
+  const profile = [
+    new THREE.Vector2(0.002, -0.50),
+    new THREE.Vector2(0.088, -0.50),
+    new THREE.Vector2(0.084, -0.20),
+    new THREE.Vector2(0.076, 0.34),
+    new THREE.Vector2(0.080, 0.38),
+    new THREE.Vector2(0.068, 0.42),
+    new THREE.Vector2(0.066, 0.46),
+    new THREE.Vector2(0.028, 0.50),
+    new THREE.Vector2(0.002, 0.515),
+  ];
+  const geo = new THREE.LatheGeometry(profile, 8);
+  geo.rotateY(Math.PI / 8);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /**
  * P1-3 + P0-7：定制有机不规则半冻黑冰水洼（多八度 FBM 域扭曲有机轮廓 + 微冰裂纹 + 深蓝冰底 +
  * 迎火侧暖琥珀/橙红流动倒影，彻底告别规整椭圆贴纸白边与任何下雨白环扩散涟漪！）
@@ -343,7 +387,7 @@ function createOrganicBlackIcePuddle(THREE, tracker, { x, z, rx, rz, baseOp = 0.
           }
         }
         float edgeDist = sqrt(d2) - sqrt(d1);
-        return 1.0 - smoothstep(0.012, 0.065, edgeDist);
+        return 1.0 - smoothstep(0.007, 0.036, edgeDist);
       }
 
       void main() {
@@ -376,11 +420,11 @@ function createOrganicBlackIcePuddle(THREE, tracker, { x, z, rx, rz, baseOp = 0.
         float frostBand = smoothstep(0.62, 0.92, dist) * (0.45 + 0.55 * fbm(vWorldPos.xz * 4.2));
         baseCol = mix(baseCol, colEdgeFrost, frostBand * 0.46);
 
-        // 冰面微裂纹脉络（细腻泛微青冷光）
-        float crackA = iceCrack(vWorldPos.xz * 2.45 + warp * 0.55);
-        float crackB = iceCrack(vWorldPos.xz * 5.20 - warp * 0.35) * 0.48;
-        float cracks = clamp(crackA * 0.75 + crackB, 0.0, 1.0) * smoothstep(0.98, 0.36, dist);
-        baseCol += vec3(0.46, 0.72, 0.95) * cracks * 0.34;
+        // 冰面微裂纹脉络（细腻低饱和冰丝裂纹，自然透亮绝不糊成白网格！）
+        float crackA = iceCrack(vWorldPos.xz * 2.15 + warp * 0.62);
+        float crackB = iceCrack(vWorldPos.xz * 4.40 - warp * 0.40) * 0.38;
+        float cracks = clamp(crackA * 0.68 + crackB, 0.0, 1.0) * smoothstep(0.96, 0.32, dist);
+        baseCol += vec3(0.42, 0.66, 0.88) * cracks * 0.145;
 
         // 视角菲涅尔反射与远方火海暖橙红细碎倒影（零雨滴白环！）
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
@@ -925,7 +969,7 @@ export function enhanceNear(THREE, ctx, built) {
     return inst;
   }
 
-  buildInst(new THREE.CylinderGeometry(0.068, 0.088, 1.0, 8), barkMat, postList, (o, it) => {
+  buildInst(createFacetedTimberPostGeo(THREE), barkMat, postList, (o, it) => {
     o.position.set(it.x, it.y, it.z);
     o.rotation.set(it.rx, 0, it.rz);
     o.scale.set(1, it.h, 1);
@@ -935,7 +979,7 @@ export function enhanceNear(THREE, ctx, built) {
     o.rotation.set(it.rx, 0, it.rz);
     o.scale.set(it.sx, it.sy, it.sz);
   });
-  buildInst(new THREE.BoxGeometry(1.0, 0.088, 0.068), splinterWoodMat, railList, (o, it) => {
+  buildInst(createChamferedStoneGeo(THREE, 1.0, 0.092, 0.072, 0.014), splinterWoodMat, railList, (o, it) => {
     o.position.set(it.x, it.y, it.z);
     o.rotation.set(0, 0, it.rz);
     o.scale.set(it.len, 1, 1);
@@ -945,7 +989,7 @@ export function enhanceNear(THREE, ctx, built) {
     o.rotation.set(0, 0, it.rz);
     o.scale.set(it.sx, it.sy, it.sz);
   });
-  buildInst(new THREE.BoxGeometry(0.095, 0.048, 0.036), ironMat, bracketList, (o, it) => {
+  buildInst(createChamferedStoneGeo(THREE, 0.115, 0.056, 0.044, 0.008), ironMat, bracketList, (o, it) => {
     o.position.set(it.x, it.y, it.z);
   });
 
@@ -1122,37 +1166,61 @@ export function enhanceNear(THREE, ctx, built) {
   addIcicleRow(secretArchWrap, -1.72, 1.72, 4.53, 0.92, 9, 0.24, 0.58);
   group.add(secretArchWrap);
 
-  // P0-4 #3 + #6：庄园外围残垣哥特双墩拱门与跟随地形连续矮石墙基座（彻底消灭拱门断头悬空与墙头浮空铁杆！）
+  // P0-4 #3 + #6：精雕倒角庄园外围残垣哥特双墩拱门与跟随地形连续矮石墙基座（带雕花柱头石顶饰与卷草鸢尾锻铁栏杆！）
+  const ruinPierFinialGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0),
+    new THREE.Vector2(0.24, 0),
+    new THREE.Vector2(0.20, 0.06),
+    new THREE.Vector2(0.12, 0.12),
+    new THREE.Vector2(0.17, 0.24),
+    new THREE.Vector2(0.15, 0.34),
+    new THREE.Vector2(0.06, 0.42),
+    new THREE.Vector2(0.002, 0.48),
+  ], 10));
+  const ruinSpearTipGeo = tracker.geo(new THREE.ConeGeometry(0.032, 0.145, 4));
+  const ruinSpearPetalGeo = tracker.geo(new THREE.ConeGeometry(0.019, 0.088, 4));
+  const ruinFriezeRingGeo = tracker.geo(new THREE.TorusGeometry(0.062, 0.011, 5, 12));
+
   function buildRuinedEstateGatePier({ x, z, sideSign }) {
     const gy = sampleGroundY(x, z);
     const pg = new THREE.Group();
     pg.position.set(x, gy - 0.06, z);
 
-    // 主内侧风化石墩（深扎地形 0.85m 零悬空）
+    // 主内侧精雕风化石墩（深扎地形 0.85m 零悬空 + 倒角阶梯底座 + 哥特正面凹雕框 + 多层柱头檐口与石瓶顶饰）
     const subPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.16, 0.90, 1.10)), darkStoneMat);
     subPlinth.position.y = -0.42;
-    const plinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.06, 0.38, 1.02)), darkStoneMat);
-    plinth.position.y = 0.19;
-    const shaft = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.78, 1.62, 0.76)), weatheredStoneMat);
-    shaft.position.y = 1.16;
+    const plinth = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 1.06, 0.36, 1.02, 0.034)), darkStoneMat);
+    plinth.position.y = 0.18;
+    const plinthMolding = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 0.90, 0.12, 0.86, 0.022)), darkStoneMat);
+    plinthMolding.position.y = 0.40;
+    const shaft = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 0.78, 1.56, 0.76, 0.024)), weatheredStoneMat);
+    shaft.position.y = 1.20;
     shaft.castShadow = true;
     shaft.receiveShadow = true;
-    const collar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.92, 0.18, 0.90)), darkStoneMat);
-    collar.position.y = 2.04;
+    // 主石墩正面与外侧精致哥特凹雕线脚框
+    const pierInsetF = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.42, 1.06, 0.04)), darkStoneMat);
+    pierInsetF.position.set(0, 1.20, 0.375);
+    const neck = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 0.86, 0.12, 0.84, 0.020)), darkStoneMat);
+    neck.position.y = 1.98;
+    const collar = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 0.96, 0.17, 0.94, 0.030)), darkStoneMat);
+    collar.position.y = 2.10;
+    const finial = new THREE.Mesh(ruinPierFinialGeo, weatheredStoneMat);
+    finial.position.y = 2.18;
+    finial.castShadow = true;
     const capSnow = new THREE.Mesh(
-      tracker.geo(createOverhangingSnowCapGeo(THREE, 0.92, 0.90, 0.13, x * 0.7)),
+      tracker.geo(createOverhangingSnowCapGeo(THREE, 0.94, 0.92, 0.12, x * 0.7)),
       snowMat
     );
-    capSnow.position.y = 2.18;
-    pg.add(subPlinth, plinth, shaft, collar, capSnow);
+    capSnow.position.y = 2.21;
+    pg.add(subPlinth, plinth, plinthMolding, shaft, pierInsetF, neck, collar, finial, capSnow);
 
-    // 侧翼完整落地哥特残拱（两端稳稳落于主石墩与外侧收口副石墩之间，绝无拱门断头穿插！）
+    // 侧翼完整落地哥特残拱（两端稳稳落于主石墩与外侧收口副石墩之间，带柱头线脚绝无断头！）
     const archGroup = new THREE.Group();
     const archCenterX = sideSign * 1.16;
     const archLocalGy = sampleGroundY(x + archCenterX, z - 0.08) - gy;
     archGroup.position.set(archCenterX, archLocalGy, -0.08);
     archGroup.rotation.y = sideSign * -0.10;
-    const archBasePlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.96, 0.88, 0.68)), darkStoneMat);
+    const archBasePlinth = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 1.96, 0.88, 0.68, 0.028)), darkStoneMat);
     archBasePlinth.position.set(0, -0.40, 0);
     const ruinArch = H.createExtrudedGothicArch(tracker, {
       width: 1.44,
@@ -1167,58 +1235,85 @@ export function enhanceNear(THREE, ctx, built) {
       pillarBases: true,
       withShadow: false,
     });
-    // 外侧完整收口副石墩（牢牢承接拱门外翼，彻底告别断头！）
-    const outerPier = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.64, 2.75, 0.72)), weatheredStoneMat);
-    outerPier.position.set(sideSign * 0.98, 0.68, 0);
+    // 外侧完整收口副石墩（倒角底座 + 倒角石身 + 双层柱头帽石 + 小尖顶饰）
+    const outerSub = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.88, 0.76)), darkStoneMat);
+    outerSub.position.set(sideSign * 0.98, -0.40, 0);
+    const outerBase = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 0.74, 0.28, 0.80, 0.026)), darkStoneMat);
+    outerBase.position.set(sideSign * 0.98, 0.14, 0);
+    const outerPier = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 0.62, 1.76, 0.70, 0.022)), weatheredStoneMat);
+    outerPier.position.set(sideSign * 0.98, 1.14, 0);
     outerPier.castShadow = true;
-    const outerCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.76, 0.16, 0.82)), darkStoneMat);
-    outerCap.position.set(sideSign * 0.98, 2.08, 0);
+    const outerNeck = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 0.70, 0.10, 0.76, 0.018)), darkStoneMat);
+    outerNeck.position.set(sideSign * 0.98, 2.00, 0);
+    const outerCap = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 0.80, 0.16, 0.86, 0.028)), darkStoneMat);
+    outerCap.position.set(sideSign * 0.98, 2.11, 0);
+    const outerFinial = new THREE.Mesh(ruinPierFinialGeo, weatheredStoneMat);
+    outerFinial.scale.setScalar(0.76);
+    outerFinial.position.set(sideSign * 0.98, 2.18, 0);
     const outerSnow = new THREE.Mesh(
-      tracker.geo(createOverhangingSnowCapGeo(THREE, 0.76, 0.82, 0.12, x * 1.3)),
+      tracker.geo(createOverhangingSnowCapGeo(THREE, 0.78, 0.84, 0.11, x * 1.3)),
       snowMat
     );
-    outerSnow.position.set(sideSign * 0.98, 2.20, 0);
-    archGroup.add(archBasePlinth, ruinArch, outerPier, outerCap, outerSnow);
+    outerSnow.position.set(sideSign * 0.98, 2.21, 0);
+    archGroup.add(archBasePlinth, ruinArch, outerSub, outerBase, outerPier, outerNeck, outerCap, outerFinial, outerSnow);
     pg.add(archGroup);
 
-    // 跟随斜坡地形的残断矮石界墙（独立局部组，底部深扎地形 0.85m；铁矛尖挂载于墙体局部组且深扎帽石，彻底零浮空！）
+    // 跟随斜坡地形的精雕倒角残断矮石界墙（底部深扎地形 0.85m + 倒角墙盖 + 双道横梁卷草锻铁栏与三瓣鸢尾矛头！）
     const wallSpanX = sideSign * 3.10;
     const wallSpanZ = -0.26;
     const wallLocalGy = sampleGroundY(x + wallSpanX, z + wallSpanZ) - gy;
     const wallGrp = new THREE.Group();
     wallGrp.position.set(wallSpanX, wallLocalGy, wallSpanZ);
     wallGrp.rotation.y = sideSign * -0.14;
-    const lowWall = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.10, 1.85, 0.48)), weatheredStoneMat);
-    lowWall.position.y = 0.18; // 顶面在 1.105，底面深扎地下 -0.745
+    const lowWallSub = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.12, 0.82, 0.50)), darkStoneMat);
+    lowWallSub.position.y = -0.36;
+    const lowWall = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 2.10, 1.12, 0.48, 0.022)), weatheredStoneMat);
+    lowWall.position.y = 0.56;
     lowWall.castShadow = true;
     lowWall.receiveShadow = true;
-    const lowWallCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.18, 0.12, 0.56)), darkStoneMat);
-    lowWallCap.position.y = 1.14;
+    const lowWallCap = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 2.20, 0.14, 0.58, 0.028)), darkStoneMat);
+    lowWallCap.position.y = 1.15;
     const wallSnow = new THREE.Mesh(
-      tracker.geo(createOverhangingSnowCapGeo(THREE, 2.12, 0.50, 0.10, x * 1.1)),
+      tracker.geo(createOverhangingSnowCapGeo(THREE, 2.12, 0.50, 0.095, x * 1.1)),
       snowMat
     );
-    wallSnow.position.y = 1.24;
-    // 末端矮石柱收口
-    const wallEndPost = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 2.10, 0.56)), darkStoneMat);
-    wallEndPost.position.set(sideSign * 1.05, 0.30, 0);
-    wallGrp.add(lowWall, lowWallCap, wallSnow, wallEndPost);
+    wallSnow.position.y = 1.25;
+    // 末端倒角矮石柱收口 + 雕花帽石
+    const wallEndPost = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 0.48, 1.44, 0.56, 0.022)), darkStoneMat);
+    wallEndPost.position.set(sideSign * 1.05, 0.66, 0);
+    const wallEndCap = new THREE.Mesh(tracker.geo(createChamferedStoneGeo(THREE, 0.56, 0.13, 0.64, 0.024)), weatheredStoneMat);
+    wallEndCap.position.set(sideSign * 1.05, 1.42, 0);
+    wallGrp.add(lowWallSub, lowWall, lowWallCap, wallSnow, wallEndPost, wallEndCap);
 
-    // 墙头锻铁矛尖严格位于 wallGrp 局部坐标系中且深扎墙体帽石 0.14m（绝不偏移浮空！）
-    const wallRail = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.75, 0.045, 0.045)), ironMat);
-    wallRail.position.set(-sideSign * 0.06, 1.48, 0);
-    wallGrp.add(wallRail);
-    for (let k = 0; k < 4; k++) {
-      const sx = -0.68 + k * 0.44;
-      const sp = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.017, 0.020, 0.62, 6)), ironMat);
-      sp.position.set(sx, 1.32, 0); // 底端 1.01 深扎入帽石 1.14 之下！
-      const tip = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.032, 0.12, 4)), ironMat);
-      tip.position.set(sx, 1.66, 0);
-      wallGrp.add(sp, tip);
+    // 墙头精雕锻铁栏：双道上横梁 + 圆环卷草饰带 + 三瓣锻铁鸢尾矛头（深扎帽石零浮空）
+    const wallRailTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.78, 0.044, 0.044)), ironMat);
+    wallRailTop.position.set(-sideSign * 0.06, 1.62, 0);
+    const wallRailMid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.78, 0.036, 0.038)), ironMat);
+    wallRailMid.position.set(-sideSign * 0.06, 1.46, 0);
+    wallGrp.add(wallRailTop, wallRailMid);
+    const barCnt = 5;
+    for (let k = 0; k < barCnt; k++) {
+      const sx = -0.74 + k * 0.36;
+      const sp = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.016, 0.018, 0.68, 6)), ironMat);
+      sp.position.set(sx, 1.36, 0);
+      const tip = new THREE.Mesh(ruinSpearTipGeo, ironMat);
+      tip.position.set(sx, 1.74, 0);
+      const pL = new THREE.Mesh(ruinSpearPetalGeo, ironMat);
+      pL.position.set(sx - 0.030, 1.69, 0);
+      pL.rotation.z = 0.58;
+      const pR = new THREE.Mesh(ruinSpearPetalGeo, ironMat);
+      pR.position.set(sx + 0.030, 1.69, 0);
+      pR.rotation.z = -0.58;
+      wallGrp.add(sp, tip, pL, pR);
+      if (k < barCnt - 1) {
+        const ring = new THREE.Mesh(ruinFriezeRingGeo, ironMat);
+        ring.position.set(sx + 0.18, 1.54, 0);
+        wallGrp.add(ring);
+      }
     }
     pg.add(wallGrp);
 
-    addIcicleRow(pg, -0.36, 0.36, 1.98, 0.44, 4, 0.12, 0.24);
+    addIcicleRow(pg, -0.36, 0.36, 2.02, 0.45, 4, 0.12, 0.24);
     pg.add(H.createContactShadowDecal(tracker, { w: 2.5, d: 1.65, opacity: 0.40, y: 0.08, shape: 'rect' }));
     group.add(pg);
   }
@@ -1226,9 +1321,9 @@ export function enhanceNear(THREE, ctx, built) {
   buildRuinedEstateGatePier({ x: -8.65, z: -4.15, sideSign: -1 });
   buildRuinedEstateGatePier({ x: 8.95, z: -4.15, sideSign: 1 });
 
-  // P1-3：观望悬崖八角哥特石护桩底缘哑光风雪坡裙与接触阴影
+  // P1-3：观望悬崖八角哥特石护桩底缘哑光风雪坡裙与接触阴影（同步右移至 px = 0.25 + i * 1.45 彻底清开西林石柱灯！）
   for (let i = 0; i < 4; i++) {
-    const px = -0.1 + i * 1.45;
+    const px = 0.25 + i * 1.45;
     const pz = -2.95;
     const gy = sampleGroundY(px, pz);
     const frostDrift = new THREE.Mesh(
@@ -1306,10 +1401,10 @@ export function enhanceNear(THREE, ctx, built) {
 
   // 原场景 18 棵雪松树根接触阴影（与更新后 pineSpecs 坐标严格同步）
   const basePineCoords = [
-    [-21.5, -3.4, 1.25], [-17.8, -5.2, 1.15], [-15.2, -4.6, 1.26],
+    [-22.4, -8.4, 1.16], [-17.8, -5.2, 1.15], [-15.2, -4.6, 1.26],
     [-15.8, -8.4, 1.18], [-16.6, -6.6, 1.12], [-14.2, -6.2, 1.04],
     [-15.6, 4.4, 0.92], [-11.2, 5.1, 0.90], [5.8, 4.7, 0.88],
-    [13.8, 4.5, 0.95], [10.4, -5.6, 1.12], [12.4, -4.5, 1.26],
+    [13.8, 4.5, 0.95], [11.8, -7.0, 1.12], [12.4, -4.5, 1.26],
     [15.2, -6.6, 1.16], [17.8, -4.8, 1.30], [21.2, -3.5, 1.24],
     [22.4, -7.2, 1.38], [-19.4, -9.0, 1.35], [11.2, -9.6, 1.12],
   ];
@@ -1321,8 +1416,8 @@ export function enhanceNear(THREE, ctx, built) {
   // 原场景 9 处多面冰岩群接触阴影（与更新后 rockSpecs 坐标严格同步）
   const baseRockCoords = [
     [-16.4, -3.5, 1.24], [-13.4, -4.3, 1.02], [-6.3, -3.7, 0.86],
-    [5.7, -3.8, 1.08], [10.2, -3.6, 1.18], [15.6, -3.3, 1.08],
-    [-13.8, 3.7, 0.84], [3.6, 3.9, 0.76], [16.2, 3.8, 0.94],
+    [5.7, -3.8, 1.08], [13.8, -3.65, 1.06], [15.6, -3.3, 1.08],
+    [-13.7, 4.05, 0.84], [3.2, 4.10, 0.76], [16.6, 4.05, 0.94],
   ];
   for (let i = 0; i < baseRockCoords.length; i++) {
     const [rx, rz, sc] = baseRockCoords[i];
@@ -1331,7 +1426,7 @@ export function enhanceNear(THREE, ctx, built) {
 
   // 原场景既有石碑、石灯、提灯木桩、马车残轮、半埋雪瓷石缘、蓝银缎带与北境木桩阴影
   addGroundedShadow(-2.95, -2.90, 1.35, 1.15, 0.42, 'rect');  // 西林旧石路标
-  addGroundedShadow(-0.58, -3.00, 1.10, 1.10, 0.40, 'oval');  // 西林石柱灯
+  addGroundedShadow(-0.84, -3.00, 1.10, 1.10, 0.40, 'oval');  // 西林石柱灯（同步西移至 x=-0.84）
   addGroundedShadow(1.80, -1.10, 1.45, 1.18, 0.22, 'oval');   // 半埋雪瓷石缘（告别原 2.75m 大黑圈）
   addGroundedShadow(-9.20, -0.90, 1.45, 1.35, 0.44, 'oval');  // 留信木桩与提灯
   addGroundedShadow(7.40, -1.40, 2.65, 2.05, 0.46, 'oval');   // 倾覆残轮与皮箱
@@ -1438,16 +1533,16 @@ export function enhanceNear(THREE, ctx, built) {
     bannerAnimators.push({ banner, shredStrips, phase: i * 1.15 });
   }
 
-  // 2. 低矮覆雪冷杉灌丛（与左残墙/拱门/雪松保持清晰净空零穿插）
+  // 2. 低矮覆雪冷杉灌丛（与左/右残墙、拱门、南侧前景木栅栏与雪松保持清晰净空零穿插！）
   const bushCoords = [
     [-15.2, -3.15, 1.55, 0.96],
     [-7.1, -3.55, 1.38, 0.88],
-    [10.8, -3.35, 1.52, 0.94],
-    [13.8, -3.10, 1.58, 0.98],
-    [-11.6, 3.85, 1.50, 0.92],
-    [-8.4, 4.35, 1.44, 0.88],
-    [6.1, 4.25, 1.48, 0.90],
-    [14.6, 3.85, 1.55, 0.94],
+    [12.4, -3.05, 1.46, 0.92],
+    [15.2, -3.00, 1.52, 0.94],
+    [-11.6, 4.72, 1.48, 0.90],
+    [-8.2, 4.78, 1.42, 0.86],
+    [6.2, 4.72, 1.46, 0.88],
+    [14.6, 4.75, 1.52, 0.92],
   ];
   for (let i = 0; i < bushCoords.length; i++) {
     const [bx, bz, bw, bh] = bushCoords[i];

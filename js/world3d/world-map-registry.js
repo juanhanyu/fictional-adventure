@@ -10,7 +10,7 @@
 export const WORLD_REGIONS = Object.freeze([
   { id: 'manor', name: '维斯特利亚公爵府', en: 'Vesteria Manor', accent: '#60a5fa' },
   { id: 'territory', name: '领地与王都', en: 'Territory & Capital', accent: '#f59e0b' },
-  { id: 'academy', name: '圣阿斯拉魔法大学', en: 'Saint Asra Academy', accent: '#38bdf8' },
+  { id: 'academy', name: '阿斯拉魔法大学', en: 'Asra Academy', accent: '#38bdf8' },
   { id: 'journey', name: '澄岚与北境旅途', en: 'Chenglan & Northern Road', accent: '#34d399' },
   { id: 'finale', name: '极北赫兰与秘境终章', en: 'Hulan Frontier & Mindscape', accent: '#a78bfa' },
 ]);
@@ -388,7 +388,7 @@ export const WORLD_SCENES = Object.freeze({
       { to: 'road', label: '出王都城门前往官道', side: 'left' },
       { to: 'capital_belltower', label: '步入旧城区钟楼雨巷', side: 'left' },
       { to: 'star_festival_plaza', label: '前往星辰祭夜市广场', side: 'center' },
-      { to: 'academy_gate', label: '沿大道前往圣阿斯拉学院正门', side: 'right' },
+      { to: 'academy_gate', label: '沿大道前往阿斯拉学院正门', side: 'right' },
     ],
   },
   capital_belltower: {
@@ -426,17 +426,17 @@ export const WORLD_SCENES = Object.freeze({
     connections: [
       { to: 'market', label: '步往材料市场主街', side: 'left' },
       { to: 'capital_belltower', label: '走入王都旧钟楼雨巷', side: 'left' },
-      { to: 'academy_gate', label: '前往圣阿斯拉学院正门', side: 'right' },
+      { to: 'academy_gate', label: '前往阿斯拉学院正门', side: 'right' },
       { to: 'auditorium', label: '踏上红毯步入学院大礼堂', side: 'right' },
     ],
   },
 
   // =========================================================================
-  // SQUAD 5: 圣阿斯拉魔法大学 · 核心枢纽 (5 scenes)
+  // SQUAD 5: 阿斯拉魔法大学 · 核心枢纽 (5 scenes)
   // =========================================================================
   academy_gate: {
     id: 'academy_gate',
-    name: '圣阿斯拉 · 学院正门雪庭广场',
+    name: '阿斯拉 · 学院正门雪庭广场',
     subtitle: '铁艺纹章大门、狮鹫雪瓷雕像、冰晶喷泉与雪松大道',
     region: 'academy',
     squad: 5,
@@ -457,7 +457,7 @@ export const WORLD_SCENES = Object.freeze({
   },
   academy_cloister: {
     id: 'academy_cloister',
-    name: '圣阿斯拉 · 哥特教学回廊',
+    name: '阿斯拉 · 哥特教学回廊',
     subtitle: '光影斜切的石拱连廊、冰蓝纹章挂旗与冬阳花箱',
     region: 'academy',
     squad: 5,
@@ -480,7 +480,7 @@ export const WORLD_SCENES = Object.freeze({
   },
   dorm: {
     id: 'dorm',
-    name: '圣阿斯拉 · 东区宿舍 312号',
+    name: '阿斯拉 · 东区宿舍 312号',
     subtitle: '木石暖灯寝室、双人书桌、热茶与雪景飘窗',
     region: 'academy',
     squad: 5,
@@ -501,7 +501,7 @@ export const WORLD_SCENES = Object.freeze({
   },
   auditorium: {
     id: 'auditorium',
-    name: '圣阿斯拉 · 皇家星穹大礼堂',
+    name: '阿斯拉 · 皇家星穹大礼堂',
     subtitle: '千座阶梯礼堂、星辰彩窗、巨型魔晶吊灯与仪式讲坛',
     region: 'academy',
     squad: 5,
@@ -520,7 +520,7 @@ export const WORLD_SCENES = Object.freeze({
   },
   cafeteria: {
     id: 'cafeteria',
-    name: '圣阿斯拉 · 学院长厅食堂',
+    name: '阿斯拉 · 学院长厅食堂',
     subtitle: '彩窗长桌、布丁圣地甜品吧台与巴依异国香料锅',
     region: 'academy',
     squad: 5,
@@ -540,11 +540,11 @@ export const WORLD_SCENES = Object.freeze({
   },
 
   // =========================================================================
-  // SQUAD 6: 圣阿斯拉魔法大学 · 学研殿堂 (5 scenes)
+  // SQUAD 6: 阿斯拉魔法大学 · 学研殿堂 (5 scenes)
   // =========================================================================
   water_class: {
     id: 'water_class',
-    name: '圣阿斯拉 · 水系魔导教室',
+    name: '阿斯拉 · 水系魔导教室',
     subtitle: '安娜·贝尔导师的阶梯讲堂、悬浮水球与折射波光',
     region: 'academy',
     squad: 6,
@@ -563,8 +563,8 @@ export const WORLD_SCENES = Object.freeze({
   },
   ice_class: {
     id: 'ice_class',
-    name: '圣阿斯拉 · 冰系八座静室',
-    subtitle: '只有八个座位的澄蓝霜窗小教室、寒晶棱镜与艾诺讲台',
+    name: '阿斯拉 · 冰系八座静室',
+    subtitle: '只有八个座位的澄蓝霜窗小教室、寒晶棱镜与霍尔讲台',
     region: 'academy',
     squad: 6,
     isInterior: true,
@@ -583,7 +583,7 @@ export const WORLD_SCENES = Object.freeze({
   },
   library: {
     id: 'library',
-    name: '圣阿斯拉 · 星穹藏书图书馆',
+    name: '阿斯拉 · 星穹藏书图书馆',
     subtitle: '穹顶万卷书海、旋转螺旋铁梯与靠墙双人据点桌',
     region: 'academy',
     squad: 6,
@@ -605,7 +605,7 @@ export const WORLD_SCENES = Object.freeze({
   },
   clocktower: {
     id: 'clocktower',
-    name: '圣阿斯拉 · 钟塔顶层观风台',
+    name: '阿斯拉 · 钟塔顶层观风台',
     subtitle: '巨型黄铜齿轮钟盘、凛冽高空风与晒太阳的橘猫',
     region: 'academy',
     squad: 6,
@@ -622,7 +622,7 @@ export const WORLD_SCENES = Object.freeze({
   },
   flowerhouse: {
     id: 'flowerhouse',
-    name: '圣阿斯拉 · 北极铃兰温室花坊',
+    name: '阿斯拉 · 北极铃兰温室花坊',
     subtitle: '铁艺玻璃穹顶、莹白冷光北极铃兰圃与雾化喷泉',
     region: 'academy',
     squad: 6,
@@ -644,7 +644,7 @@ export const WORLD_SCENES = Object.freeze({
   // =========================================================================
   training_field: {
     id: 'training_field',
-    name: '圣阿斯拉 · 结界演武训练场',
+    name: '阿斯拉 · 结界演武训练场',
     subtitle: '魔纹砂场、霜晶演武石柱、风系靶标与雪景阶梯看台',
     region: 'academy',
     squad: 7,
@@ -664,7 +664,7 @@ export const WORLD_SCENES = Object.freeze({
   },
   memorial: {
     id: 'memorial',
-    name: '圣阿斯拉 · 毕业生纪念林',
+    name: '阿斯拉 · 毕业生纪念林',
     subtitle: '白桦与红枫幽径、三姐妹并肩之树、石灯木桥与萤火池',
     region: 'academy',
     squad: 7,

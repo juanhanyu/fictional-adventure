@@ -444,20 +444,7 @@ export function enhanceNear(THREE, ctx, built) {
   }
   ovenDetailGroup.add(ovenOuterArch);
 
-  // 烤炉体左右外缘倒角石线脚（精准退让隅石 x=±1.92，零共面穿模）
-  [-2.06, 2.06].forEach((cx) => {
-    const cornerPil = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(0.16, 2.74, 0.2)),
-      mats.ashlarWarm
-    );
-    cornerPil.position.set(cx, 2.68, 0.96);
-    const cornerCap = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(0.24, 0.14, 0.28)),
-      mats.ashlarTrim
-    );
-    cornerCap.position.set(cx, 4.02, 0.98);
-    ovenDetailGroup.add(cornerPil, cornerCap);
-  });
+  // 烤炉体左右外缘薄倒角石灰岩贴面隅石已由 scenes/kitchen.js 统一精雕（外凸 <= 0.05m），此处移除冗余厚方柱杜绝穿模叠影！
 
   // 烤炉青石台板下方双侧精雕阶梯斜切石牛腿（收束至外侧石墩 x = ±1.44，100% 避让储柴洞扁弧石拱与隅石！）
   const hearthCorbelShape = new THREE.Shape();
@@ -529,34 +516,38 @@ export function enhanceNear(THREE, ctx, built) {
     ovenDetailGroup.add(wing, tipCap);
   });
 
-  // 移走原插穿烤炉右上牛腿的 ovenToolRod 至烤炉右侧砖壁空闲处，带双实体壁托并挂真长柄烤铲与锻铁火钳！
+  // 烤炉右侧砖壁实体挂杆（严密锚入砖壁外表面 x=1.94 零悬空，烤铲与火钳柄长精准收至底缘 y>=1.50，距下方青石炉台 1.29 净距 21cm 零碰撞！）
   const sideToolRack = new THREE.Group();
-  sideToolRack.position.set(2.04, 2.88, -0.18);
-  const ovenToolRod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.018, 0.018, 1.12, 8)), mats.wroughtIron);
+  sideToolRack.position.set(1.94, 2.74, -0.10);
+  const ovenToolRod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.016, 0.016, 1.04, 8)), mats.wroughtIron);
   ovenToolRod.rotation.x = Math.PI * 0.5;
-  ovenToolRod.position.x = 0.09;
-  [-0.48, 0.48].forEach((bz) => {
-    const brk = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.14, 0.055, 0.055)), mats.wroughtIron);
-    brk.position.set(0.03, 0, bz);
-    sideToolRack.add(brk);
+  ovenToolRod.position.x = 0.11;
+  [-0.44, 0.44].forEach((bz) => {
+    const brk = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.15, 0.052, 0.052)), mats.wroughtIron);
+    brk.position.set(0.055, 0, bz);
+    const rivet = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.014, 6, 6)), mats.antiqueBrass);
+    rivet.position.set(0.125, 0, bz);
+    sideToolRack.add(brk, rivet);
   });
-  // 挂具 1：铜箍长柄木烤铲（z = -0.30）
+  // 挂具 1：铜箍长柄木烤铲（z = -0.26，底缘 y = 2.74 - 1.24 = 1.50 > 1.29！）
   const shovelGrp = new THREE.Group();
-  shovelGrp.position.set(0.11, -0.02, -0.30);
-  const shHook = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.032, 0.008, 6, 10)), mats.antiqueBrass);
-  const shShaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.016, 0.019, 1.24, 8)), mats.walnutCarved);
-  shShaft.position.y = -0.64;
-  const shBlade = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.024, 0.34, 0.24)), mats.wroughtIron);
-  shBlade.position.y = -1.36;
-  shovelGrp.add(shHook, shShaft, shBlade);
-  // 挂具 2：双叉锻铁碳火钳（z = +0.16）
+  shovelGrp.position.set(0.11, -0.02, -0.26);
+  const shHook = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.030, 0.007, 6, 10)), mats.antiqueBrass);
+  const shShaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.014, 0.017, 0.92, 8)), mats.walnutCarved);
+  shShaft.position.y = -0.49;
+  const shCollar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.045, 8)), mats.antiqueBrass);
+  shCollar.position.y = -0.95;
+  const shBlade = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.020, 0.26, 0.21)), mats.wroughtIron);
+  shBlade.position.y = -1.09;
+  shovelGrp.add(shHook, shShaft, shCollar, shBlade);
+  // 挂具 2：双叉锻铁碳火钳（z = +0.18，底缘 y = 2.74 - 0.98 = 1.76）
   const tongsGrp = new THREE.Group();
-  tongsGrp.position.set(0.11, -0.02, 0.16);
-  const tgRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.036, 0.009, 6, 10)), mats.antiqueBrass);
-  [-0.045, 0.045].forEach((tz) => {
-    const tine = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.01, 0.012, 1.18, 6)), mats.wroughtIron);
-    tine.position.set(0, -0.60, tz);
-    tine.rotation.x = tz > 0 ? -0.05 : 0.05;
+  tongsGrp.position.set(0.11, -0.02, 0.18);
+  const tgRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.032, 0.008, 6, 10)), mats.antiqueBrass);
+  [-0.042, 0.042].forEach((tz) => {
+    const tine = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.009, 0.011, 0.92, 6)), mats.wroughtIron);
+    tine.position.set(0, -0.49, tz);
+    tine.rotation.x = tz > 0 ? -0.045 : 0.045;
     tongsGrp.add(tine);
   });
   tongsGrp.add(tgRing);
@@ -708,11 +699,11 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(-5.88, -4.42, 1.56, 2.65, 0.36, { shape: 'rect', y: 0.01 });
   addContactShadow(-3.12, -4.42, 1.56, 2.65, 0.36, { shape: 'rect', y: 0.01 });
 
-  // 百年橡木备餐长案整体软影 + 6 根桌腿精确咬地影
-  addContactShadow(1.8, -2.9, 6.55, 2.08, 0.44, { shape: 'rect', y: 0.008 });
-  [-2.79, 0, 2.79].forEach((ox) => {
-    [-0.71, 0.71].forEach((oz) => {
-      addContactShadow(1.8 + ox, -2.9 + oz, 0.42, 0.42, 0.36, { shape: 'oval', y: 0.01 });
+  // 百年橡木备餐长案整体软影 + 6 根车花桌腿精确咬地影（同步 5.60×1.48m 精修岛台）
+  addContactShadow(1.8, -2.9, 5.95, 1.88, 0.44, { shape: 'rect', y: 0.008 });
+  [-2.52, 0, 2.52].forEach((ox) => {
+    [-0.622, 0.622].forEach((oz) => {
+      addContactShadow(1.8 + ox, -2.9 + oz, 0.40, 0.40, 0.36, { shape: 'oval', y: 0.01 });
     });
   });
 
@@ -726,24 +717,24 @@ export function enhanceNear(THREE, ctx, built) {
   // 松木柴堆铁架（-8.2, -3.85）
   addContactShadow(-8.2, -3.85, 1.72, 1.04, 0.46, { shape: 'rect', y: 0.009 });
 
-  // 全部面粉麻袋与重排双大陶罐（精准对齐右净空湾 12.55/-4.65 与左中壁柱旁 -1.94/-4.35，零截肢零碰碗柜）
+  // 全部面粉麻袋与重排双大陶罐（同步左中陶罐迁至 -1.55/-4.85 彻底脱离烤炉台与长案！）
   [
     [-9.35, -3.55, 1.0],
     [-9.95, -3.05, 0.84],
     [12.55, -4.65, 1.00],
-    [-1.94, -4.35, 0.86],
+    [-1.55, -4.85, 0.72],
     [11.1, 4.55, 0.82],
   ].forEach(([sx, sz, sc]) => {
     addContactShadow(sx, sz, 1.1 * sc, 1.02 * sc, 0.44, { shape: 'oval', y: 0.009 });
   });
 
-  // 全部 3 只前景橡木桶
+  // 全部 3 只前景鼓腹橡木桶
   [
     [-12.6, 4.15, 0.96],
     [-11.4, 4.6, 0.78],
     [12.2, 4.25, 0.94],
   ].forEach(([bx, bz, sc]) => {
-    addContactShadow(bx, bz, 1.24 * sc, 1.24 * sc, 0.46, { shape: 'oval', y: 0.009 });
+    addContactShadow(bx, bz, 1.04 * sc, 1.04 * sc, 0.46, { shape: 'oval', y: 0.009 });
   });
 
   // 前景拱廊双联石柱与端柱底接触阴影

@@ -521,6 +521,21 @@ export function enhanceNear(THREE, ctx, built) {
     baseRing.rotation.x = Math.PI * 0.5;
     baseRing.position.y = 0.16;
 
+    // 8 道镂空雕花青铜/秘银立肋与符文腰饰（严格包覆钵体外缘 r >= 0.44 零穿焰，呈现精细雕镂火盆质感！）
+    const filigreeRibGeo = tracker.geo(new THREE.CylinderGeometry(0.012, 0.016, 0.24, 6));
+    const runeStudGeo = tracker.geo(new THREE.OctahedronGeometry(0.026, 0));
+    for (let f = 0; f < 8; f++) {
+      const fa = (f / 8) * Math.PI * 2;
+      const fRib = new THREE.Mesh(filigreeRibGeo, champagneGoldMat);
+      fRib.position.set(Math.cos(fa) * 0.455, 0.96, Math.sin(fa) * 0.455);
+      fRib.rotation.order = 'YXZ';
+      fRib.rotation.y = -fa;
+      fRib.rotation.z = -0.34;
+      const stud = new THREE.Mesh(runeStudGeo, f % 2 === 0 ? emberCoreMat : champagneGoldMat);
+      stud.position.set(Math.cos(fa) * 0.472, 1.04, Math.sin(fa) * 0.472);
+      bg.add(fRib, stud);
+    }
+
     // 4 道敞口外扩雕花黄铜护爪（完全向外敞开，零顶部交叉架穿焰！）
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
@@ -568,19 +583,40 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(bg);
   });
 
-  // 替换前缘 3 块粗方压边盒为风蚀斜角雕纹崖边护石
-  const cliffCurbGeo = tracker.geo(new THREE.CylinderGeometry(0.28, 0.34, 1.65, 6));
-  cliffCurbGeo.rotateZ(Math.PI * 0.5);
+  // 替换前缘 3 块粗方压边盒为精雕倒角梯形雪瓷崖边护石（ExtrudeGeometry 取代 6 边圆筒！）
+  const curbProfileShape = new THREE.Shape();
+  curbProfileShape.moveTo(-0.24, 0.0);
+  curbProfileShape.lineTo(0.24, 0.0);
+  curbProfileShape.lineTo(0.18, 0.24);
+  curbProfileShape.lineTo(-0.18, 0.24);
+  curbProfileShape.closePath();
+  const cliffCurbGeo = tracker.geo(new THREE.ExtrudeGeometry(curbProfileShape, {
+    depth: 1.56,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.022,
+    bevelSegments: 2,
+  }));
+  cliffCurbGeo.rotateY(Math.PI * 0.5);
+  cliffCurbGeo.translate(-0.78, 0, 0);
+  const curbBolsterGeo = tracker.geo(new THREE.BoxGeometry(0.14, 0.29, 0.46));
   [-12.4, -7.8, 12.6].forEach((fx, idx) => {
     const cg = new THREE.Group();
     cg.position.set(fx, -0.01, 2.72);
     cg.rotation.y = (idx - 1) * 0.16;
     const stone = new THREE.Mesh(cliffCurbGeo, weatheredStoneMat);
-    stone.scale.set(1.0, 0.52, 0.72);
-    stone.position.y = 0.14;
-    const trim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.42, 0.04, 0.12)), champagneGoldMat);
-    trim.position.set(0, 0.28, 0);
-    cg.add(stone, trim, H.createContactShadowDecal(tracker, { w: 1.85, d: 0.66, opacity: 0.36, y: 0.012, shape: 'rect' }));
+    stone.castShadow = true;
+    stone.receiveShadow = true;
+    const capSlab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.66, 0.055, 0.42)), porcelainStoneMat);
+    capSlab.position.y = 0.265;
+    const trim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.48, 0.032, 0.10)), champagneGoldMat);
+    trim.position.set(0, 0.30, 0);
+    [-0.78, 0.78].forEach((bx) => {
+      const bol = new THREE.Mesh(curbBolsterGeo, porcelainStoneMat);
+      bol.position.set(bx, 0.145, 0);
+      cg.add(bol);
+    });
+    cg.add(stone, capSlab, trim, H.createContactShadowDecal(tracker, { w: 1.92, d: 0.68, opacity: 0.36, y: 0.012, shape: 'rect' }));
     group.add(cg);
   });
 
@@ -650,101 +686,157 @@ export function enhanceNear(THREE, ctx, built) {
     return geo;
   }
 
+  // P1 必清零项：彻底替换 4 座光滑塑料感哥特尖拱，重建与主殿古希腊 16 凹槽残柱 100% 统一画风的
+  // 「风化凹槽古典断柱 + 残缺三槽雕花额枋」前景框景翼柱，并将内对翼柱外退至 x = ±10.2，彻底释放 starRingRoot (6.85, 1.95) 空间！
+  const wingBaseProfileGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.01, 0.0),
+    new THREE.Vector2(0.62, 0.0),
+    new THREE.Vector2(0.60, 0.12),
+    new THREE.Vector2(0.50, 0.22),
+    new THREE.Vector2(0.54, 0.30),
+    new THREE.Vector2(0.45, 0.38),
+  ], 24));
+  const wingCapProfileGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.38, 0.0),
+    new THREE.Vector2(0.42, 0.12),
+    new THREE.Vector2(0.54, 0.30),
+    new THREE.Vector2(0.58, 0.42),
+  ], 24));
+  const wingPlinthBoxGeo = tracker.geo(new THREE.BoxGeometry(1.32, 0.22, 1.32));
+  const wingAbacusBoxGeo = tracker.geo(new THREE.BoxGeometry(1.24, 0.16, 1.24));
+  const wingTallFlutedGeo = createFlutedRuinDrumGeo(0.39, 0.45, 5.45, 16);
+  const wingShortFlutedGeo = createFlutedRuinDrumGeo(0.41, 0.45, 3.65, 16);
+  const wingOuterTallFlutedGeo = createFlutedRuinDrumGeo(0.35, 0.41, 4.75, 16);
+  const wingOuterShortFlutedGeo = createFlutedRuinDrumGeo(0.37, 0.41, 3.15, 16);
+
   function addForegroundBrokenArchWing(x, z, rotY, opts = {}) {
     const {
       width = 2.55,
-      height = 7.45,
-      frameWidth = 0.42,
-      depth = 0.52,
+      height = 6.85,
+      depth = 0.56,
+      isOuter = false,
     } = opts;
 
     const wing = new THREE.Group();
+    wing.name = `wind_altar_classical_wing_${x < 0 ? 'L' : 'R'}_${isOuter ? 'out' : 'in'}`;
     wing.position.set(x, -0.35, z);
     wing.rotation.y = rotY;
 
-    // 主体精雕古神石拱（简洁干净，绝不套突兀白圆箍、绝不粘十二面体碎石骰！）
-    const arch = H.createExtrudedGothicArch(tracker, {
-      width,
-      height,
-      frameWidth,
-      depth,
-      springRatio: 0.56,
-      color: 0xe6effa,
-      accentColor: 0xe8c776,
-      tracery: false,
-      stainedGlass: false,
-      pillarBases: true,
-      withShadow: false,
-    });
-    wing.add(arch);
+    const halfSpan = width * 0.52;
+    const outerSide = x < 0 ? -1 : 1; // 外侧柱完整承托残缺额枋，内侧柱自然斜断
+    const innerSide = -outerSide;
+    const tallH = isOuter ? 4.75 : 5.45;
+    const shaftTallGeo = isOuter ? wingOuterTallFlutedGeo : wingTallFlutedGeo;
+    const shaftShortGeo = isOuter ? wingOuterShortFlutedGeo : wingShortFlutedGeo;
 
-    // 拱顶清雅倒角雪瓷拱心冠石（与石拱一体贴合）
-    const keystone = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(0.46, 0.24, depth + 0.14)),
-      porcelainStoneMat
-    );
-    keystone.position.set(0, height + 0.06, 0);
-    const keystoneGold = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(0.50, 0.05, depth + 0.18)),
-      champagneGoldMat
-    );
-    keystoneGold.position.set(0, height + 0.19, 0);
-    wing.add(keystone, keystoneGold);
+    // 1. 完整外侧 16 凹槽风化古典大理石立柱（阿提卡柱础 + 铜箍 + 凹槽柱身 + 柱头冠板）
+    const colTall = new THREE.Group();
+    colTall.position.set(outerSide * halfSpan, 0.14, 0);
+    const tPlinth = new THREE.Mesh(wingPlinthBoxGeo, weatheredStoneMat);
+    tPlinth.position.y = 0.11;
+    tPlinth.receiveShadow = true;
+    const tBase = new THREE.Mesh(wingBaseProfileGeo, porcelainStoneMat);
+    tBase.position.y = 0.22;
+    const tShaft = new THREE.Mesh(shaftTallGeo, weatheredStoneMat);
+    tShaft.position.y = 0.56;
+    tShaft.castShadow = true;
+    tShaft.receiveShadow = true;
+    const tBand = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(isOuter ? 0.39 : 0.43, 0.024, 8, 24)), champagneGoldMat);
+    tBand.rotation.x = Math.PI * 0.5;
+    tBand.position.y = 0.56 + tallH * 0.52;
+    const tCap = new THREE.Mesh(wingCapProfileGeo, porcelainStoneMat);
+    tCap.position.y = 0.56 + tallH - 0.04;
+    const tAbacus = new THREE.Mesh(wingAbacusBoxGeo, porcelainStoneMat);
+    tAbacus.position.y = 0.56 + tallH + 0.44;
+    const tGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.28, 0.036, 1.28)), champagneGoldMat);
+    tGold.position.y = 0.56 + tallH + 0.53;
+    colTall.add(tPlinth, tBase, tShaft, tBand, tCap, tAbacus, tGold);
+    wing.add(colTall);
 
-    // 拱门腰侧实体雕花石托（牢牢铆接于拱柱实体，零悬空孤石！）
-    const springY = height * 0.56;
-    const innerSide = x < 0 ? 1 : -1;
-    const pilasterX = innerSide * (width * 0.5 + frameWidth * 0.5);
-    const corbelGroup = new THREE.Group();
-    corbelGroup.position.set(pilasterX, springY - 0.18, 0);
-    const corbelBand = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(frameWidth + 0.14, 0.24, depth + 0.14)),
-      porcelainStoneMat
-    );
-    const corbelBracket = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(frameWidth + 0.06, 0.18, depth + 0.08)),
-      weatheredStoneMat
-    );
-    corbelBracket.position.y = -0.18;
-    const corbelTrim = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(frameWidth + 0.18, 0.036, depth + 0.18)),
-      champagneGoldMat
-    );
-    corbelTrim.position.y = 0.13;
-    corbelGroup.add(corbelBand, corbelBracket, corbelTrim);
-    wing.add(corbelGroup);
+    // 2. 内侧自然斜断 16 凹槽古典残柱（斜劈风蚀断口朝向祭坛风暴眼，视野通透不压迫！）
+    const colBroken = new THREE.Group();
+    colBroken.position.set(innerSide * halfSpan, 0.14, 0);
+    const bPlinth = new THREE.Mesh(wingPlinthBoxGeo, weatheredStoneMat);
+    bPlinth.position.y = 0.11;
+    bPlinth.receiveShadow = true;
+    const bBase = new THREE.Mesh(wingBaseProfileGeo, porcelainStoneMat);
+    bBase.position.y = 0.22;
+    const bShaft = new THREE.Mesh(shaftShortGeo, weatheredStoneMat);
+    bShaft.position.y = 0.56;
+    bShaft.rotation.y = outerSide > 0 ? 0.3 : Math.PI - 0.3;
+    bShaft.castShadow = true;
+    bShaft.receiveShadow = true;
+    const bBand = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(isOuter ? 0.40 : 0.44, 0.022, 8, 24)), champagneGoldMat);
+    bBand.rotation.x = Math.PI * 0.5;
+    bBand.position.y = 0.56 + (isOuter ? 1.85 : 2.15);
+    colBroken.add(bPlinth, bBase, bShaft, bBand);
+    wing.add(colBroken);
 
-    // 下方嶙峋浮岩托座（探入云海，绝不悬空截断）
-    const spanW = width + frameWidth * 2 + 0.65;
+    // 3. 外侧柱顶悬挑的残缺古典三阶额枋（Architrave + Triglyph Frieze + Dentil Cornice，内端折断呼应神殿史诗！）
+    const entY = 0.14 + 0.56 + tallH + 0.55;
+    const entLen = width * 0.84;
+    const entCenterX = outerSide * (halfSpan - entLen * 0.26);
+    const entGroup = new THREE.Group();
+    entGroup.position.set(entCenterX, entY, 0);
+
+    const architrave = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(entLen, 0.34, depth + 0.36)), weatheredStoneMat);
+    architrave.position.y = 0.17;
+    architrave.castShadow = true;
+    const frieze = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(entLen * 0.94, 0.36, depth + 0.30)), porcelainStoneMat);
+    frieze.position.set(outerSide * 0.05, 0.52, 0);
+    const cornice = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(entLen * 1.04, 0.16, depth + 0.56)), porcelainStoneMat);
+    cornice.position.set(outerSide * 0.04, 0.78, 0);
+    const entGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(entLen * 0.98, 0.036, depth + 0.42)), champagneGoldMat);
+    entGold.position.set(outerSide * 0.04, 0.35, 0);
+    entGroup.add(architrave, frieze, cornice, entGold);
+
+    // 额枋腰带立体三槽饰块（Triglyphs）强化古希腊建筑细节
+    const trigGeo = tracker.geo(new THREE.BoxGeometry(0.16, 0.34, depth + 0.38));
+    for (let ti = -1; ti <= 1; ti++) {
+      const trig = new THREE.Mesh(trigGeo, weatheredStoneMat);
+      trig.position.set(ti * (entLen * 0.28) + outerSide * 0.04, 0.52, 0);
+      entGroup.add(trig);
+    }
+    wing.add(entGroup);
+
+    // 4. 下方双阶古典柱廊石基台 + 嶙峋浮岩托座（探入云海，绝不悬空截断）
+    const spanW = width + 1.65;
     const slabBase = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(spanW, 0.46, depth + 0.64)),
+      tracker.geo(new THREE.BoxGeometry(spanW, 0.46, depth + 1.12)),
       weatheredStoneMat
     );
     slabBase.position.set(0, -0.18, 0);
+    slabBase.receiveShadow = true;
     const slabCap = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(spanW + 0.22, 0.14, depth + 0.80)),
+      tracker.geo(new THREE.BoxGeometry(spanW + 0.22, 0.14, depth + 1.26)),
       porcelainStoneMat
     );
     slabCap.position.set(0, 0.08, 0);
+    slabCap.receiveShadow = true;
+    const slabGold = new THREE.Mesh(
+      tracker.geo(new THREE.BoxGeometry(spanW + 0.16, 0.032, depth + 1.22)),
+      champagneGoldMat
+    );
+    slabGold.position.set(0, 0.005, 0);
     const underRockA = new THREE.Mesh(cliffPierGeo, cliffRockMat);
-    underRockA.position.set(-0.65, -2.05, 0);
-    underRockA.scale.set(1.05, 1.0, 0.72);
+    underRockA.position.set(-0.75, -2.05, 0);
+    underRockA.scale.set(1.08, 1.0, 0.78);
     const underRockB = new THREE.Mesh(cliffPierGeo, cliffRockMat);
-    underRockB.position.set(0.75, -2.25, 0.12);
-    underRockB.scale.set(0.88, 1.12, 0.68);
-    wing.add(slabBase, slabCap, underRockA, underRockB);
+    underRockB.position.set(0.82, -2.25, 0.12);
+    underRockB.scale.set(0.92, 1.12, 0.72);
+    wing.add(slabBase, slabCap, slabGold, underRockA, underRockB);
 
     group.add(wing);
     return wing;
   }
 
-  // 主画面左右对称残破古神石拱翼（hero/far 边缘 10% 电影框景，near/props 100% 零遮挡）
-  addForegroundBrokenArchWing(-8.65, fgEdgeZ + 1.80, 0.52, { width: 2.55, height: 7.45, frameWidth: 0.42, depth: 0.52 });
-  addForegroundBrokenArchWing(8.65, fgEdgeZ + 1.80, -0.52, { width: 2.55, height: 7.45, frameWidth: 0.42, depth: 0.52 });
+  // 主画面左右对称古典凹槽残柱与残缺额枋翼（内对翼柱外退至 x = ±10.2，彻底避让右侧 starRingRoot (6.85, 1.95)！）
+  addForegroundBrokenArchWing(-10.2, fgEdgeZ + 1.85, 0.46, { width: 2.55, height: 6.85, depth: 0.56, isOuter: false });
+  addForegroundBrokenArchWing(10.2,  fgEdgeZ + 1.85, -0.46, { width: 2.55, height: 6.85, depth: 0.56, isOuter: false });
 
-  // 东西远端漫游崖翼续接框景石拱
-  addForegroundBrokenArchWing(-17.4, fgEdgeZ + 1.35, 0.46, { width: 2.20, height: 6.40, frameWidth: 0.36, depth: 0.46 });
-  addForegroundBrokenArchWing(17.4, fgEdgeZ + 1.35, -0.46, { width: 2.20, height: 6.40, frameWidth: 0.36, depth: 0.46 });
+  // 东西远端漫游崖翼续接框景古典残柱列
+  addForegroundBrokenArchWing(-17.4, fgEdgeZ + 1.40, 0.42, { width: 2.25, height: 6.05, depth: 0.50, isOuter: true });
+  addForegroundBrokenArchWing(17.4,  fgEdgeZ + 1.40, -0.42, { width: 2.25, height: 6.05, depth: 0.50, isOuter: true });
 
   // 极左右下角古典 14 凹槽大理石残柱鼓石与倒角大理石残块：全部坐落于实体浮岩悬崖基座与雪瓷石台上（彻底消灭浮空石块！）
   const flutedDrumGeo = createFlutedRuinDrumGeo(0.50, 0.56, 1.48, 14);
@@ -762,9 +854,9 @@ export function enhanceNear(THREE, ctx, built) {
   const outcropGoldTrimGeo = tracker.geo(new THREE.BoxGeometry(2.88, 0.03, 1.82));
 
   function addForegroundCornerOutcrop(side) {
-    // 独立实体浮岩露头（顶面 y = -0.28，与前景石拱翼顶面 y = -0.20 错层防 Z-fighting，底部三座巨型浮岩锥探入云海）
+    // 独立实体浮岩露头（随内翼柱外扩至 ±9.35, z = fgEdgeZ + 3.15，与前景古典残柱翼错层不挤占 starRingRoot！）
     const outcrop = new THREE.Group();
-    outcrop.position.set(side * 8.15, -0.28, fgEdgeZ + 2.75);
+    outcrop.position.set(side * 9.35, -0.28, fgEdgeZ + 3.15);
     outcrop.rotation.y = -side * 0.42;
 
     const slabBase = new THREE.Mesh(outcropSlabBaseGeo, weatheredStoneMat);
@@ -984,14 +1076,16 @@ export function enhanceNear(THREE, ctx, built) {
   ], 10));
 
   const balustradeBays = [
-    { a: 0, b: 1, w: 2.30 },
-    { a: 1, b: 2, w: 2.30 },
-    { a: 2, b: 3, w: 2.25 },
-    { a: 4, b: 5, w: 2.25 },
-    { a: 5, b: 6, w: 2.30 },
-    { a: 6, b: 7, w: 2.30 },
+    { a: 0, b: 1 },
+    { a: 1, b: 2 },
+    { a: 2, b: 3 },
+    { a: 4, b: 5 },
+    { a: 5, b: 6 },
+    { a: 6, b: 7 },
   ];
 
+  // 穿模清零：按两柱实测弦长动态扣减方形柱础外宽 (1.90m)，精准严丝合缝卡入相邻柱础净空之间，绝不刺入柱础与凹槽柱身！
+  const endPilasterGeo = tracker.geo(new THREE.BoxGeometry(0.18, 0.66, 0.42));
   balustradeBays.forEach((bay) => {
     const pa = pillarCoords[bay.a];
     const pb = pillarCoords[bay.b];
@@ -999,56 +1093,72 @@ export function enhanceNear(THREE, ctx, built) {
     const mz = (pa.z + pb.z) * 0.5;
     const dx = pb.x - pa.x;
     const dz = pb.z - pa.z;
+    const chord = Math.hypot(dx, dz);
+    const clearSpan = Math.max(0.85, chord - 1.90); // 约 1.37m，端头贴齐 1.92m 柱础外沿零互插！
     const rotY = Math.atan2(-dz, dx);
 
     const bayG = new THREE.Group();
     bayG.position.set(mx, 0.0, mz);
     bayG.rotation.y = rotY;
 
-    // 底部古大理石栏座 + 上沿雕纹扶手与香槟金细线
+    // 底部古大理石栏座 + 两端雕石贴壁短墩 + 上沿倒角扶手与香槟金细线
     const sill = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(bay.w + 0.30, 0.20, 0.44)),
+      tracker.geo(new THREE.BoxGeometry(clearSpan, 0.20, 0.42)),
       weatheredStoneMat
     );
     sill.position.y = 0.10;
+    sill.receiveShadow = true;
     const rail = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(bay.w + 0.36, 0.09, 0.46)),
+      tracker.geo(new THREE.BoxGeometry(clearSpan + 0.06, 0.09, 0.46)),
       porcelainStoneMat
     );
     rail.position.y = 0.62;
     const railGold = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(bay.w + 0.26, 0.03, 0.49)),
+      tracker.geo(new THREE.BoxGeometry(clearSpan + 0.02, 0.028, 0.48)),
       champagneGoldMat
     );
     railGold.position.y = 0.67;
     bayG.add(sill, rail, railGold);
 
-    // 5 根古典车床大理石小栏柱，通透雅致
+    [-1, 1].forEach((es) => {
+      const endP = new THREE.Mesh(endPilasterGeo, porcelainStoneMat);
+      endP.position.set(es * (clearSpan * 0.5 - 0.09), 0.33, 0);
+      bayG.add(endP);
+    });
+
+    // 5 根古典车床大理石小栏柱，均匀嵌于两端短墩之间
+    const innerSpan = Math.max(0.5, clearSpan - 0.36);
     for (let k = -2; k <= 2; k++) {
       const bal = new THREE.Mesh(balusterGeo, porcelainStoneMat);
-      bal.position.set(k * (bay.w * 0.19), 0.19, 0);
+      bal.position.set(k * (innerSpan * 0.22), 0.19, 0);
       bayG.add(bal);
     }
     group.add(bayG);
   });
 
-  // 正中 3-4 跨仅铺设低矮雕纹神坛护槛（高 0.44m，让风暴眼苍穹全景完美呈现！）
+  // 正中 3-4 跨低矮雕纹雪瓷神坛护槛（精准裁剪为 1.38m 严避两侧柱础穿模，高 0.42m 让风暴眼苍穹全景完美呈现！）
   {
     const p3 = pillarCoords[3];
     const p4 = pillarCoords[4];
     const mx = (p3.x + p4.x) * 0.5;
     const mz = (p3.z + p4.z) * 0.5;
     const lowCurb = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(2.65, 0.36, 0.54)),
+      tracker.geo(new THREE.BoxGeometry(1.38, 0.34, 0.50)),
       porcelainStoneMat
     );
-    lowCurb.position.set(mx, 0.18, mz);
+    lowCurb.position.set(mx, 0.17, mz);
+    lowCurb.receiveShadow = true;
+    const lowCurbCap = new THREE.Mesh(
+      tracker.geo(new THREE.BoxGeometry(1.44, 0.06, 0.56)),
+      weatheredStoneMat
+    );
+    lowCurbCap.position.set(mx, 0.36, mz);
     const goldInlay = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(2.35, 0.05, 0.58)),
+      tracker.geo(new THREE.BoxGeometry(1.30, 0.036, 0.58)),
       champagneGoldMat
     );
-    goldInlay.position.set(mx, 0.38, mz);
-    group.add(lowCurb, goldInlay);
+    goldInlay.position.set(mx, 0.40, mz);
+    group.add(lowCurb, lowCurbCap, goldInlay);
   }
 
   // 8 根后弧神柱底层倒角方形雪瓷阶缘踏步基座（严格外包 1.76×1.76 方座，彻底消除旧圆箍与方座互切穿模！）

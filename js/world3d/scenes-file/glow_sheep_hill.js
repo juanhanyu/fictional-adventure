@@ -625,34 +625,6 @@ function createWindSigilStoneTexture(THREE, tracker) {
   return tex;
 }
 
-/** 阶段2·自定义 Canvas 纹理 4：北境木路牌手绘指引木纹 */
-function createSignpostTexture(THREE, tracker, labelTop, labelBot) {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#4e3524';
-  ctx.fillRect(0, 0, 256, 128);
-  ctx.strokeStyle = '#2d1c12';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(4, 4, 248, 120);
-  for (let y = 18; y < 120; y += 22) {
-    ctx.fillStyle = 'rgba(20, 12, 6, 0.16)';
-    ctx.fillRect(8, y, 240, 2);
-  }
-  ctx.fillStyle = '#fef3c7';
-  ctx.font = 'bold 26px serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(labelTop, 128, 52);
-  ctx.fillStyle = '#bae6fd';
-  ctx.font = '20px serif';
-  ctx.fillText(labelBot, 128, 92);
-  const tex = tracker.tex(new THREE.CanvasTexture(c));
-  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 /** V3 精修·自定义 Canvas 纹理 5：柔边暗色接地接触阴影盘（锁定风车与石坡台落地实感） */
 function createContactShadowTexture(THREE, tracker) {
   const sz = 256;
@@ -3099,19 +3071,18 @@ function buildScene(THREE, ctx) {
   }
 
   // 2.4 P0-3：全场 10 株树木全面原生接入 Option A v3 雕塑板根树（H.createStylizedTree）
-  // 彻底删除旧版破坏叶冠的 anchorBroadleafTreeCanopy 与过度深埋(-0.44m 掩埋板根)！
-  // 左侧三株与中景灰干/蓝叶树全部原生释放 5 瓣雕塑板根 + 匍匐根 + CCW 朝外枝干 + 3 层立体穹顶叶云 + 树脚顺坡接触 AO！
+  // 升级多树种自然生态：成组银白金桦/秋浅绿白桦（birchGold/birchGreen）搭配苍劲古橡（oak）与夜坡冷杉（spruce），零穿模沿用精确防碰撞坐标！
   const treeSpecs = [
     ['oak', -16.8, -8.8, 1.04, 11],
-    ['oak', -13.6, -9.4, 1.14, 12],
-    ['birch', -10.4, -8.8, 1.06, 13],
-    ['oak', -15.5, -11.4, 0.96, 21],
+    ['birchGold', -13.6, -9.4, 1.14, 12],
+    ['birchGreen', -10.4, -8.8, 1.06, 13],
+    ['spruce', -15.5, -11.4, 0.96, 21],
     ['oak', -4.8, -10.4, 0.94, 22],
-    ['mapleBlue', 4.1, -11.2, 0.98, 31],
-    ['birch', 15.8, -9.4, 1.04, 24],
-    ['mapleBlue', 18.6, -8.6, 0.94, 33],
-    ['oak', -19.2, -2.2, 0.90, 25],
-    ['birch', 19.4, -2.2, 0.92, 26],
+    ['birchGold', 4.1, -11.2, 0.98, 31],
+    ['birchGold', 15.8, -9.4, 1.04, 24],
+    ['spruce', 18.6, -8.6, 0.94, 33],
+    ['birchGreen', -19.2, -2.2, 0.90, 25],
+    ['birchGreen', 19.4, -2.2, 0.92, 26],
   ];
   treeSpecs.forEach(([style, tx, tz, sc, sd], tIdx) => {
     const tr = H.createStylizedTree(tracker, {
@@ -3518,11 +3489,16 @@ function buildScene(THREE, ctx) {
     group.add(mossInst);
   }
 
-  // (c) 风化牧场木栅栏（倒角削木立柱 + 穹顶柱帽 + 裂木横档 + 对角斜撑 + 锻铁绑箍 + 北坡爬坡围栏）
-  const postProfileGeo = tracker.geo(new THREE.CylinderGeometry(0.056, 0.072, 1.06, 7));
-  const postCapGeo = tracker.geo(new THREE.ConeGeometry(0.068, 0.085, 7));
-  const splitRailGeo = tracker.geo(new THREE.CylinderGeometry(0.036, 0.04, 1.0, 6));
-  splitRailGeo.rotateZ(Math.PI * 0.5);
+  // (c) 3A 精雕榫卯风化牧场木栅栏（八角砌石基础墩 + 倒角榫卯方立柱 ~1.05m 协调身高 + 凿木横档/穿榫木销 + 锻铁箍带 + 北坡避树爬坡围栏）
+  const fenceStoneFootingGeo = tracker.geo(new THREE.CylinderGeometry(0.115, 0.148, 0.34, 8));
+  const fenceMortarCapGeo = tracker.geo(new THREE.CylinderGeometry(0.095, 0.122, 0.06, 8));
+  const postProfileGeo = tracker.geo(new THREE.CylinderGeometry(0.058, 0.070, 1.18, 8));
+  const postCapGeo = tracker.geo(new THREE.ConeGeometry(0.074, 0.095, 8));
+  const postNeckRingGeo = tracker.geo(new THREE.TorusGeometry(0.062, 0.011, 6, 12));
+  const splitRailGeo = tracker.geo(new THREE.BoxGeometry(1.0, 0.082, 0.062));
+  const tenonPegGeo = tracker.geo(new THREE.CylinderGeometry(0.016, 0.016, 0.115, 6));
+  tenonPegGeo.rotateX(Math.PI * 0.5);
+  const railBracketGeo = tracker.geo(new THREE.BoxGeometry(0.065, 0.098, 0.088));
 
   function buildWeatheredPastureFence({ x0, x1, z0, z1, segs = 4, onHill = false }) {
     const fg = new THREE.Group();
@@ -3531,33 +3507,46 @@ function buildScene(THREE, ctx) {
       const t = i / segs;
       const fx = x0 + (x1 - x0) * t;
       const fz = z0 + (z1 - z0) * t;
-      const gy = onHill ? getHillHeight(fx, fz) : (fz < -2.65 ? -0.58 * Math.min(1, (-2.65 - fz) / 0.35) : 0);
-      const leanZ = (rng() - 0.5) * 0.08;
-      const leanX = (rng() - 0.5) * 0.07;
+      const gy = onHill ? getHillHeight(fx, fz) : (fz < -2.68 ? -0.58 * Math.min(1, (-2.68 - fz) / 0.35) : 0);
+      const leanZ = (rng() - 0.5) * 0.035;
+      const leanX = (rng() - 0.5) * 0.030;
 
       const pGrp = new THREE.Group();
       pGrp.position.set(fx, gy, fz);
-      pGrp.rotation.set(leanX, rng() * 0.4, leanZ);
 
-      // 立柱深埋入土 -0.24m，顶高约 0.80m（低矮精致不挡视线！）
+      // 深扎坡体的八角石基墩与抹灰台帽（彻底杜绝坡地浮空！）
+      const footing = new THREE.Mesh(fenceStoneFootingGeo, dryStoneMat);
+      footing.position.y = -0.08;
+      footing.receiveShadow = true;
+      const mortarCap = new THREE.Mesh(fenceMortarCapGeo, carvedLimestoneMat);
+      mortarCap.position.y = 0.11;
+      mortarCap.receiveShadow = true;
+      pGrp.add(footing, mortarCap);
+
+      // 立柱主体（可见顶高 ~1.05m，柱帽 ~1.10m，与 1.65m 西尔维娅腰胸比例精准协调！）
+      const shaftGrp = new THREE.Group();
+      shaftGrp.rotation.set(leanX, rng() * 0.25, leanZ);
       const post = new THREE.Mesh(postProfileGeo, fenceWoodMat);
-      post.position.y = 0.29;
+      post.position.y = 0.46;
       post.castShadow = true;
+      post.receiveShadow = true;
       const cap = new THREE.Mesh(postCapGeo, fenceWoodMat);
-      cap.position.y = 0.86;
-      // 锻铁箍圈与柱脚星苔
-      const ironBand = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.064, 0.012, 5, 10)), weatheredIronMat);
+      cap.position.y = 1.095;
+      cap.castShadow = true;
+      // 锻铁颈箍与上下榫槽托箍
+      const ironBand = new THREE.Mesh(postNeckRingGeo, weatheredIronMat);
       ironBand.rotation.x = Math.PI * 0.5;
-      ironBand.position.y = 0.66;
-      const footMoss = new THREE.Mesh(tracker.geo(new THREE.DodecahedronGeometry(0.1, 0)), starMossMat);
-      footMoss.position.set(0.04, 0.03, 0.05);
-      footMoss.scale.set(1.25, 0.45, 1.1);
-      pGrp.add(post, cap, ironBand, footMoss);
+      ironBand.position.y = 0.96;
+      const footMoss = new THREE.Mesh(tracker.geo(new THREE.DodecahedronGeometry(0.11, 0)), starMossMat);
+      footMoss.position.set(0.06, 0.03, 0.06);
+      footMoss.scale.set(1.25, 0.42, 1.1);
+      shaftGrp.add(post, cap, ironBand);
+      pGrp.add(shaftGrp, footMoss);
       fg.add(pGrp);
       postPts.push({ x: fx, y: gy, z: fz });
     }
 
-    // 逐跨连接自然略微风化起伏的双层裂木横档 + 端跨斜撑木
+    // 逐跨连接倒角榫卯双层横档（0.44m / 0.84m）+ 节点铁卡与穿榫木销 + 端跨斜撑
     for (let i = 0; i < segs; i++) {
       const a = postPts[i];
       const b = postPts[i + 1];
@@ -3568,22 +3557,35 @@ function buildScene(THREE, ctx) {
       const yaw = Math.atan2(-dz, dx);
       const pitch = Math.atan2(dy, Math.max(0.001, Math.hypot(dx, dz)));
 
-      [0.34, 0.66].forEach((ry, rIdx) => {
+      [0.44, 0.84].forEach((ry, rIdx) => {
         const rail = new THREE.Mesh(splitRailGeo, fenceWoodMat);
         rail.position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5 + ry, (a.z + b.z) * 0.5);
-        rail.scale.set(spanLen + 0.06, 0.92 + rIdx * 0.08, 1.15);
+        rail.scale.set(spanLen + 0.04, 0.96 + rIdx * 0.08, 1.0);
         rail.rotation.order = 'YXZ';
         rail.rotation.y = yaw;
-        rail.rotation.z = pitch + (rng() - 0.5) * 0.025;
+        rail.rotation.z = pitch + (rng() - 0.5) * 0.015;
+        rail.castShadow = true;
+        rail.receiveShadow = true;
         fg.add(rail);
+
+        // 两端榫卯锻铁抱卡与穿榫木销钉
+        for (const endPt of [a, b]) {
+          const brk = new THREE.Mesh(railBracketGeo, weatheredIronMat);
+          brk.position.set(endPt.x, endPt.y + ry, endPt.z);
+          brk.rotation.y = yaw;
+          const peg = new THREE.Mesh(tenonPegGeo, benchBrassMat);
+          peg.position.set(endPt.x, endPt.y + ry, endPt.z);
+          peg.rotation.y = yaw;
+          fg.add(brk, peg);
+        }
       });
 
-      // 首尾端跨加设田园木栏对角防倾斜撑
+      // 首尾端跨加设田园木栏榫卯斜撑
       if (i === 0 || i === segs - 1) {
-        const diagLen = Math.hypot(spanLen, 0.34);
+        const diagLen = Math.hypot(spanLen, 0.42);
         const diag = new THREE.Mesh(splitRailGeo, fenceWoodMat);
-        diag.position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5 + 0.5, (a.z + b.z) * 0.5);
-        diag.scale.set(diagLen * 0.92, 0.72, 0.85);
+        diag.position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5 + 0.64, (a.z + b.z) * 0.5);
+        diag.scale.set(diagLen * 0.90, 0.72, 0.78);
         diag.rotation.order = 'YXZ';
         diag.rotation.y = yaw;
         diag.rotation.z = pitch + (i === 0 ? 0.24 : -0.24);
@@ -3595,50 +3597,85 @@ function buildScene(THREE, ctx) {
     return fg;
   }
 
-  // 南溪岸田园风化牧场木栅栏（与东侧风铃木桩保持 >= 2.0m 净空）
-  buildWeatheredPastureFence({ x0: -2.8, x1: 2.2, z0: -2.75, z1: -2.75, segs: 4, onHill: false });
-  buildWeatheredPastureFence({ x0: 8.2, x1: 11.35, z0: -2.75, z1: -2.75, segs: 3, onHill: false });
-  // 北坡草丘远牧场蜿蜒风化木栅栏（在跨溪木拱桥北端出口 x ∈ [-7.42, -4.98] 精准断开留出完整过桥通道，两侧断口端柱与桥头护栏 x=-7.38/-5.02 对齐！）
+  // 南溪岸田园风化牧场木栅栏（稳落平坡边沿 z = -2.66 保证全高 1.05m 零陷坡，与东侧风铃木桩保持 >= 2.0m 净空）
+  buildWeatheredPastureFence({ x0: -2.8, x1: 2.2, z0: -2.66, z1: -2.66, segs: 4, onHill: false });
+  buildWeatheredPastureFence({ x0: 8.2, x1: 11.35, z0: -2.66, z1: -2.66, segs: 3, onHill: false });
+  // 北坡草丘远牧场蜿蜒风化木栅栏（精确绕避 oak #4 (-4.8,-10.4) 与 birchGold #5 (4.1,-11.2) 树根区 >= 1.25m 零穿树，且保留桥北完整通道！）
   buildWeatheredPastureFence({ x0: -11.4, x1: -7.42, z0: -10.4, z1: -10.78, segs: 3, onHill: true });
-  buildWeatheredPastureFence({ x0: -4.98, x1: -2.75, z0: -11.05, z1: -11.08, segs: 2, onHill: true });
-  buildWeatheredPastureFence({ x0: 2.0, x1: 6.6, z0: -10.2, z1: -10.6, segs: 3, onHill: true });
+  buildWeatheredPastureFence({ x0: -4.85, x1: -2.45, z0: -11.65, z1: -11.42, segs: 2, onHill: true });
+  buildWeatheredPastureFence({ x0: 2.0, x1: 6.6, z0: -9.65, z1: -9.85, segs: 3, onHill: true });
 
-  // 霁馆竹灯小径标桩（x: -16.1, z: -2.5）
+  // 霁馆竹灯小径标桩（x: -16.1, z: -2.55 — 补齐竹节环、河卵石基座、榫卯斜撑与纸灯笼细竹骨架）
   const bambooMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x3f6e49, roughness: 0.65 }));
-  const bambooPost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.06, 0.07, 1.95, 8)), bambooMat);
-  bambooPost.position.set(-16.1, 0.97, -2.55);
-  const bambooArm = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.035, 0.04, 0.58, 6)), bambooMat);
+  const bambooNodeMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x5c8c62, roughness: 0.58 }));
+  const bambooFooting = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.15, 0.20, 0.18, 8)), dryStoneMat);
+  bambooFooting.position.set(-16.1, 0.06, -2.55);
+  const bambooPost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.056, 0.068, 1.98, 10)), bambooMat);
+  bambooPost.position.set(-16.1, 0.99, -2.55);
+  bambooPost.castShadow = true;
+  const bambooArm = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.038, 0.60, 8)), bambooMat);
   bambooArm.rotation.z = Math.PI * 0.5;
-  bambooArm.position.set(-15.85, 1.82, -2.55);
+  bambooArm.position.set(-15.84, 1.84, -2.55);
+  const bambooBrace = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.026, 0.42, 6)), bambooMat);
+  bambooBrace.position.set(-15.96, 1.70, -2.55);
+  bambooBrace.rotation.z = -Math.PI * 0.25;
+  const bambooNodeGeo = tracker.geo(new THREE.TorusGeometry(0.064, 0.011, 6, 12));
+  [0.42, 0.86, 1.32, 1.76].forEach((ny) => {
+    const nd = new THREE.Mesh(bambooNodeGeo, bambooNodeMat);
+    nd.rotation.x = Math.PI * 0.5;
+    nd.position.set(-16.1, ny, -2.55);
+    group.add(nd);
+  });
   const paperLanternMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfff7e0,
     emissive: new THREE.Color(0x93c5fd),
-    emissiveIntensity: 1.16,
+    emissiveIntensity: 0.96,
     roughness: 0.4,
   }));
-  const paperLantern = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.14, 0.14, 0.34, 8)), paperLanternMat);
-  paperLantern.position.set(-15.62, 1.56, -2.55);
-  // 补齐 0.06m 吊绳与上下竹箍压盖，无缝接驳竹挑杆与纸灯笼（零浮空）
-  const paperLanternCapGeo = tracker.geo(new THREE.CylinderGeometry(0.146, 0.146, 0.022, 8));
+  const paperLantern = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.135, 0.135, 0.34, 12)), paperLanternMat);
+  paperLantern.position.set(-15.60, 1.56, -2.55);
+  // 补齐 0.06m 吊绳、上下竹箍压盖与 6 根精致弧形灯笼竹骨（零浮空）
+  const paperLanternCapGeo = tracker.geo(new THREE.CylinderGeometry(0.146, 0.146, 0.024, 12));
   const paperLanternTopCap = new THREE.Mesh(paperLanternCapGeo, bambooMat);
-  paperLanternTopCap.position.set(-15.62, 1.73, -2.55);
+  paperLanternTopCap.position.set(-15.60, 1.73, -2.55);
   const paperLanternBotCap = new THREE.Mesh(paperLanternCapGeo, bambooMat);
-  paperLanternBotCap.position.set(-15.62, 1.39, -2.55);
-  const paperLanternCord = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.10, 6)), fenceWoodMat);
-  paperLanternCord.position.set(-15.62, 1.775, -2.55);
-  group.add(bambooPost, bambooArm, paperLantern, paperLanternTopCap, paperLanternBotCap, paperLanternCord);
+  paperLanternBotCap.position.set(-15.60, 1.39, -2.55);
+  const paperLanternCord = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 6)), fenceWoodMat);
+  paperLanternCord.position.set(-15.60, 1.79, -2.55);
+  const paperLanternRibGeo = tracker.geo(new THREE.CylinderGeometry(0.006, 0.006, 0.34, 5));
+  for (let r = 0; r < 6; r++) {
+    const ra = (r / 6) * Math.PI * 2;
+    const rib = new THREE.Mesh(paperLanternRibGeo, bambooMat);
+    rib.position.set(-15.60 + Math.cos(ra) * 0.140, 1.56, -2.55 + Math.sin(ra) * 0.140);
+    group.add(rib);
+  }
+  group.add(bambooFooting, bambooPost, bambooArm, bambooBrace, paperLantern, paperLanternTopCap, paperLanternBotCap, paperLanternCord);
 
-  // 2.6 风铃木标桩（移至东岸开阔坡缘 x: 13.45, z: -2.30，与所有提灯/栅栏/长椅/绞盘保持 >= 2.1m 净空，零穿插！）
+  // 2.6 风铃木标桩（移至东岸开阔坡缘 x: 13.45, z: -2.30，配石基座、榫卯曲撑、铜帽横梁与多面晶体风铃吊坠！）
   const chimePostGroup = new THREE.Group();
   chimePostGroup.position.set(13.45, 0, -2.30);
-  const chimePost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.06, 0.08, 2.05, 7)), fenceWoodMat);
-  chimePost.position.y = 1.02;
-  const chimeCross = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.82, 0.07, 0.07)), fenceWoodMat);
-  chimeCross.position.set(0.24, 1.92, 0);
+  const chimeFooting = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.16, 0.21, 0.20, 8)), dryStoneMat);
+  chimeFooting.position.y = 0.08;
+  const chimePost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.062, 0.078, 2.08, 8)), fenceWoodMat);
+  chimePost.position.y = 1.04;
+  chimePost.castShadow = true;
+  const chimePostCap = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.086, 0.12, 8)), weatheredIronMat);
+  chimePostCap.position.y = 2.14;
+  const chimeCross = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.88, 0.075, 0.075)), fenceWoodMat);
+  chimeCross.position.set(0.26, 1.92, 0);
+  const chimeKnee = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.38, 0.048, 0.048)), fenceWoodMat);
+  chimeKnee.position.set(0.16, 1.76, 0);
+  chimeKnee.rotation.z = Math.PI * 0.25;
+  const chimeCrossCap = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.048, 8, 8)), benchBrassMat);
+  chimeCrossCap.position.set(0.71, 1.92, 0);
+  const chimeCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.074, 0.014, 6, 12)), weatheredIronMat);
+  chimeCollar.rotation.x = Math.PI * 0.5;
+  chimeCollar.position.y = 1.92;
+  chimePostGroup.add(chimeFooting, chimePost, chimePostCap, chimeCross, chimeKnee, chimeCrossCap, chimeCollar);
   const chimeBellMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xe8c776,
     emissive: new THREE.Color(0xfef08a),
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.42,
     roughness: 0.25,
     metalness: 0.86,
   }));
@@ -3647,44 +3684,89 @@ function buildScene(THREE, ctx) {
     roughness: 0.52,
     metalness: 0.25,
   }));
-  const chimeCordGeo = tracker.geo(new THREE.CylinderGeometry(0.0045, 0.0045, 0.36, 5));
-  const chimeEyeletGeo = tracker.geo(new THREE.TorusGeometry(0.012, 0.0035, 5, 10));
+  const chimeCrystalMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xbdeeff,
+    emissive: new THREE.Color(0x38bdf8),
+    emissiveIntensity: 0.34,
+    roughness: 0.12,
+    metalness: 0.14,
+    clearcoat: 0.95,
+    transparent: true,
+    opacity: 0.88,
+  }));
+  const chimeCordGeo = tracker.geo(new THREE.CylinderGeometry(0.0045, 0.0045, 0.42, 5));
+  const chimeEyeletGeo = tracker.geo(new THREE.TorusGeometry(0.014, 0.004, 5, 10));
+  const chimeDomeGeo = tracker.geo(new THREE.SphereGeometry(0.032, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5));
+  const chimeCrystalGeo = tracker.geo(new THREE.OctahedronGeometry(0.048, 0));
   const windChimes = [];
   for (let i = 0; i < 3; i++) {
     const chPivot = new THREE.Group();
-    chPivot.position.set(-0.04 + i * 0.26, 1.88, 0);
-    // 贯通横梁底 -> 风铃管 -> 垂牌顶端的细丝吊线 + 顶盘挂环（零管/牌浮空）
+    chPivot.position.set(0.06 + i * 0.26, 1.88, 0);
+    // 贯通横梁底 -> 钟穹顶 -> 风铃管 -> 切面水晶风捕坠（零管/坠浮空）
     const cord = new THREE.Mesh(chimeCordGeo, chimeCordMat);
-    cord.position.y = -0.16;
+    cord.position.y = -0.20;
     const eyelet = new THREE.Mesh(chimeEyeletGeo, chimeBellMat);
     eyelet.position.y = 0.006;
-    const tube = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.028, 0.044, 0.24 + i * 0.04, 8)), chimeBellMat);
-    tube.position.y = -0.18;
-    const tag = new THREE.Mesh(
-      tracker.geo(new THREE.PlaneGeometry(0.06, 0.22)),
-      tracker.mat(new THREE.MeshBasicMaterial({ color: 0xbae6fd, side: THREE.DoubleSide, transparent: true, opacity: 0.82 }))
-    );
-    tag.position.y = -0.44;
-    chPivot.add(cord, eyelet, tube, tag);
+    const dome = new THREE.Mesh(chimeDomeGeo, chimeBellMat);
+    dome.position.y = -0.06;
+    const tube = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.030, 0.044, 0.24 + i * 0.04, 10)), chimeBellMat);
+    tube.position.y = -0.18 - i * 0.02;
+    const crystalCatcher = new THREE.Mesh(chimeCrystalGeo, chimeCrystalMat);
+    crystalCatcher.scale.set(0.72, 1.65, 0.45);
+    crystalCatcher.position.y = -0.45 - i * 0.02;
+    chPivot.add(cord, eyelet, dome, tube, crystalCatcher);
     chimePostGroup.add(chPivot);
     windChimes.push({ pivot: chPivot, phase: i * 1.45 });
   }
   group.add(chimePostGroup);
 
-  // 右侧山脊北风堡迎风古路牌（x: 18.1, z: -1.4）
-  const signGroup = new THREE.Group();
-  signGroup.position.set(18.1, 0, -1.4);
-  const signPost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.08, 0.11, 2.35, 7)), fenceWoodMat);
-  signPost.position.y = 1.18;
-  const signBoardTex = createSignpostTexture(THREE, tracker, '北风堡 →', '乘风向北');
-  const signBoard = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(1.18, 0.54, 0.08)),
-    tracker.mat(new THREE.MeshStandardMaterial({ map: signBoardTex, roughness: 0.72 }))
+  // 右侧山脊北风堡迎风引路石基木桩（x: 18.1, z: -1.4，石堆基座 + 铜箍冠饰 + 弧面风拂蓝金丝带，全域零路牌文字板）
+  const wayMarkerGroup = new THREE.Group();
+  wayMarkerGroup.position.set(18.1, 0, -1.4);
+  const wayCairnBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.34, 0.28, 8)), dryStoneMat);
+  wayCairnBase.position.y = 0.12;
+  const wayCairnTop = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.16, 0.22, 0.16, 8)), carvedLimestoneMat);
+  wayCairnTop.position.y = 0.32;
+  const wayPost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.072, 0.098, 2.28, 8)), fenceWoodMat);
+  wayPost.position.y = 1.24;
+  wayPost.castShadow = true;
+  const wayCollarA = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.082, 0.014, 6, 14)), benchBrassMat);
+  wayCollarA.rotation.x = Math.PI * 0.5;
+  wayCollarA.position.y = 2.04;
+  const wayCollarB = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.086, 0.012, 6, 14)), benchBrassMat);
+  wayCollarB.rotation.x = Math.PI * 0.5;
+  wayCollarB.position.y = 1.84;
+  const wayFinial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.085, 0)), benchBrassMat);
+  wayFinial.scale.set(0.8, 1.45, 0.8);
+  wayFinial.position.y = 2.46;
+  const makeCurvedStreamerGeo = (len, w, droop) => {
+    const g = tracker.geo(new THREE.PlaneGeometry(len, w, 10, 2));
+    const p = g.attributes.position;
+    for (let vi = 0; vi < p.count; vi++) {
+      const lx = p.getX(vi) - len * 0.5; // 0 at right (post) -> -len at tip
+      const u = Math.min(1, Math.max(0, -lx / len));
+      const py = p.getY(vi) * (1.0 - u * 0.35) - u * u * droop + Math.sin(u * Math.PI * 2.2) * 0.026 * u;
+      const pz = Math.sin(u * Math.PI * 1.8) * 0.055 * u;
+      p.setXYZ(vi, lx, py, pz);
+    }
+    p.needsUpdate = true;
+    g.computeVertexNormals();
+    return g;
+  };
+  const streamerBlue = new THREE.Mesh(
+    makeCurvedStreamerGeo(0.72, 0.14, 0.14),
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0x26549c, roughness: 0.78, side: THREE.DoubleSide }))
   );
-  signBoard.position.set(-0.22, 1.88, 0);
-  signBoard.rotation.y = -0.25;
-  signGroup.add(signPost, signBoard);
-  group.add(signGroup);
+  streamerBlue.position.set(-0.06, 2.04, 0.02);
+  streamerBlue.rotation.y = -0.18;
+  const streamerGold = new THREE.Mesh(
+    makeCurvedStreamerGeo(0.56, 0.10, 0.12),
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0xdfc072, roughness: 0.72, side: THREE.DoubleSide }))
+  );
+  streamerGold.position.set(-0.06, 1.84, 0.03);
+  streamerGold.rotation.y = -0.12;
+  wayMarkerGroup.add(wayCairnBase, wayCairnTop, wayPost, wayCollarA, wayCollarB, wayFinial, streamerBlue, streamerGold);
+  group.add(wayMarkerGroup);
 
   /* --------------------------------------------------------------------------
    * 阶段 3 · 高质量化：双层极光星河织带天幕 Shader、漫天萤火与溪流漂浮星尘
@@ -3890,17 +3972,17 @@ function buildScene(THREE, ctx) {
   /* --------------------------------------------------------------------------
    * 阶段 4 · 创意化：8 只 3D 萤尾羊 + 银河轨迹池 + 双震撼创意亮点 + 5 处微交互
    * -------------------------------------------------------------------------- */
-  // 4.1 创建 8 只形态各异、灵动可爱的 3D 萤尾羊（全部采用柔和淡金/翡翠核心，杜绝纯白过曝！）
+  // 4.1 创建 8 只形态各异、灵动可爱的 3D 萤尾羊（按 1.65m 西尔维娅精细校准肩高 ~0.75-0.85m，杜绝过曝与穿台！）
   const sheepConfigs = [
-    // #0 领头萤尾羊（发光天蓝飘带 + 柔美羊耳 + 小铜铃，位于主舞台中央前景侧亲近玩家）
-    { x: 0.65, z: 1.15, scale: 1.1, isLeader: true, tailHue: 0x86efac, coreHue: 0xfde68a, woolTint: 0xfbf9f3, orbitRing: 0, phase: 0.0 },
-    { x: -1.7, z: -0.9, scale: 0.94, isLeader: false, tailHue: 0xbef264, coreHue: 0xfef08a, woolTint: 0xf8f6ef, orbitRing: 0, phase: 0.78 },
-    { x: 2.15, z: 0.65, scale: 0.88, isLeader: false, tailHue: 0x6ee7b7, coreHue: 0xfde68a, woolTint: 0xf6f3ea, orbitRing: 0, phase: 1.57 },
-    { x: -4.2, z: -1.1, scale: 0.96, isLeader: false, tailHue: 0xd9f99d, coreHue: 0xfef08a, woolTint: 0xfaf7f2, orbitRing: 0, phase: 2.36 },
-    { x: 3.4, z: 1.35, scale: 0.84, isLeader: false, tailHue: 0xa7f3d0, coreHue: 0xfde68a, woolTint: 0xf9f6f0, orbitRing: 1, phase: 3.14 },
-    { x: -6.9, z: 0.65, scale: 0.92, isLeader: false, tailHue: 0xfde047, coreHue: 0xfef3c7, woolTint: 0xf5f2e9, orbitRing: 1, phase: 3.92 },
-    { x: 7.8, z: 0.95, scale: 0.86, isLeader: false, tailHue: 0x99f6e4, coreHue: 0xfef08a, woolTint: 0xfbf9f4, orbitRing: 1, phase: 4.71 },
-    { x: -9.4, z: 0.55, scale: 0.9, isLeader: false, tailHue: 0xbef264, coreHue: 0xfde68a, woolTint: 0xf7f4ec, orbitRing: 1, phase: 5.5 },
+    // #0 领头萤尾羊（发光天蓝飘带 + 柔美羊耳 + 小铜铃，肩高 ~0.83m，位于主舞台中央前景侧亲近玩家）
+    { x: 0.65, z: 1.15, scale: 0.88, isLeader: true, tailHue: 0x86efac, coreHue: 0xfde68a, woolTint: 0xfbf9f3, orbitRing: 0, phase: 0.0 },
+    { x: -1.7, z: -0.9, scale: 0.82, isLeader: false, tailHue: 0xbef264, coreHue: 0xfef08a, woolTint: 0xf8f6ef, orbitRing: 0, phase: 0.78 },
+    { x: 2.15, z: 0.65, scale: 0.79, isLeader: false, tailHue: 0x6ee7b7, coreHue: 0xfde68a, woolTint: 0xf6f3ea, orbitRing: 0, phase: 1.57 },
+    { x: -4.2, z: -1.1, scale: 0.83, isLeader: false, tailHue: 0xd9f99d, coreHue: 0xfef08a, woolTint: 0xfaf7f2, orbitRing: 0, phase: 2.36 },
+    { x: 3.15, z: 1.38, scale: 0.77, isLeader: false, tailHue: 0xa7f3d0, coreHue: 0xfde68a, woolTint: 0xf9f6f0, orbitRing: 1, phase: 3.14 },
+    { x: -6.9, z: 0.65, scale: 0.81, isLeader: false, tailHue: 0xfde047, coreHue: 0xfef3c7, woolTint: 0xf5f2e9, orbitRing: 1, phase: 3.92 },
+    { x: 8.05, z: 1.05, scale: 0.78, isLeader: false, tailHue: 0x99f6e4, coreHue: 0xfef08a, woolTint: 0xfbf9f4, orbitRing: 1, phase: 4.71 },
+    { x: -9.4, z: 0.55, scale: 0.80, isLeader: false, tailHue: 0xbef264, coreHue: 0xfde68a, woolTint: 0xf7f4ec, orbitRing: 1, phase: 5.5 },
   ];
 
   const sheepFlock = sheepConfigs.map((cfg, idx) => {
@@ -3926,7 +4008,10 @@ function buildScene(THREE, ctx) {
       facing: idx % 2 === 0 ? 0.25 : Math.PI - 0.3,
       wanderAngle: rng() * Math.PI * 2,
       wanderSpeed: 0.28 + rng() * 0.22,
-      wanderRadius: cfg.isLeader ? 0.42 : (idx === 2 ? 0.52 : (0.95 + rng() * 0.85)),
+      // P1 穿模清零：#4/#6 游荡半径严格压至 0.65，#1/#2 避开茶桌与篝火，零侵入观星圆石台！
+      wanderRadius: cfg.isLeader
+        ? 0.42
+        : (idx === 2 ? 0.52 : (idx === 4 || idx === 6 ? 0.65 : (idx === 1 ? 0.72 : (0.85 + rng() * 0.45)))),
       orbitPhase: cfg.phase,
       orbitRing: cfg.orbitRing,
       tailHue: cfg.tailHue,
@@ -4172,14 +4257,29 @@ function buildScene(THREE, ctx) {
   daisBase.position.y = 0.12;
   daisBase.receiveShadow = true;
 
-  // 16 块环绕台缘的立体倒角雕石压顶块（彻底摆脱单一光滑圆柱体！）
-  const daisCurbGeo = tracker.geo(new THREE.BoxGeometry(0.48, 0.14, 0.24));
+  // 16 块环绕台缘的倒角梯形浮雕石压顶块（ExtrudeGeometry 真正石作线脚，彻底告别粗糙方盒！）
+  const daisCurbShape = new THREE.Shape();
+  daisCurbShape.moveTo(-0.24, -0.12);
+  daisCurbShape.lineTo(0.24, -0.12);
+  daisCurbShape.lineTo(0.20, 0.12);
+  daisCurbShape.lineTo(-0.20, 0.12);
+  daisCurbShape.closePath();
+  const daisCurbGeo = tracker.geo(new THREE.ExtrudeGeometry(daisCurbShape, {
+    depth: 0.11,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.016,
+    bevelSegments: 2,
+  }));
+  daisCurbGeo.rotateX(-Math.PI * 0.5);
+  daisCurbGeo.translate(0, -0.055, 0);
   for (let c = 0; c < 16; c++) {
     const ca = (c / 16) * Math.PI * 2;
     const curb = new THREE.Mesh(daisCurbGeo, c % 2 === 0 ? carvedLimestoneMat : dryStoneMat);
-    curb.position.set(Math.cos(ca) * 1.66, 0.19, Math.sin(ca) * 1.66);
+    curb.position.set(Math.cos(ca) * 1.66, 0.20, Math.sin(ca) * 1.66);
     curb.rotation.y = -ca + Math.PI * 0.5;
     curb.receiveShadow = true;
+    curb.castShadow = true;
     ridgePlatform.add(curb);
   }
 
@@ -4218,31 +4318,45 @@ function buildScene(THREE, ctx) {
     ridgePlatform.add(ptr);
   }
 
-  // 观星台东北缘精致矮石柱 + 缓慢旋转的黄铜观星浑天仪（紧贴外侧不挡玩家站立中央与夜空！）
+  // 观星台东北缘精雕车床石柱底座 + 缓慢旋转的黄铜观星浑天仪（紧贴外侧不挡玩家站立中央与夜空！）
   const astroPlinth = new THREE.Group();
   astroPlinth.position.set(1.36, 0.24, -0.84);
-  const astroBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.14, 0.19, 0.42, 8)), carvedLimestoneMat);
-  astroBase.position.y = 0.21;
-  const astroStem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.024, 0.042, 0.22, 8)), benchBrassMat);
-  astroStem.position.y = 0.48;
+  const astroBaseProfile = [
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.21, 0.0),
+    new THREE.Vector2(0.20, 0.07),
+    new THREE.Vector2(0.15, 0.12),
+    new THREE.Vector2(0.125, 0.34),
+    new THREE.Vector2(0.165, 0.40),
+    new THREE.Vector2(0.175, 0.45),
+    new THREE.Vector2(0.002, 0.45),
+  ];
+  const astroBase = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(astroBaseProfile, 14)), carvedLimestoneMat);
+  astroBase.castShadow = true;
+  astroBase.receiveShadow = true;
+  const astroCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.145, 0.014, 6, 18)), benchBrassMat);
+  astroCollar.rotation.x = Math.PI * 0.5;
+  astroCollar.position.y = 0.44;
+  const astroStem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.044, 0.22, 10)), benchBrassMat);
+  astroStem.position.y = 0.54;
   const armillaryPivot = new THREE.Group();
-  armillaryPivot.position.y = 0.68;
-  const armRingA = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.2, 0.015, 8, 24)), benchBrassMat);
-  const armRingB = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.16, 0.012, 8, 22)), benchBrassMat);
+  armillaryPivot.position.y = 0.74;
+  const armRingA = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.21, 0.015, 8, 28)), benchBrassMat);
+  const armRingB = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.165, 0.012, 8, 24)), benchBrassMat);
   armRingB.rotation.y = Math.PI * 0.5;
-  const armRingC = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.115, 0.01, 6, 18)), benchBrassMat);
+  const armRingC = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.12, 0.01, 6, 20)), benchBrassMat);
   armRingC.rotation.x = 0.65;
   const armCoreStar = new THREE.Mesh(
     tracker.geo(new THREE.OctahedronGeometry(0.042, 0)),
     tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xe0f2fe,
       emissive: new THREE.Color(0x7dd3fc),
-      emissiveIntensity: 1.16,
+      emissiveIntensity: 0.84,
       roughness: 0.18,
     }))
   );
   armillaryPivot.add(armRingA, armRingB, armRingC, armCoreStar);
-  astroPlinth.add(astroBase, astroStem, armillaryPivot);
+  astroPlinth.add(astroBase, astroCollar, astroStem, armillaryPivot);
   ridgePlatform.add(astroPlinth);
   armillaryRings.push({ pivot: armillaryPivot, ringA: armRingA, ringB: armRingB, ringC: armRingC });
 
@@ -4549,32 +4663,85 @@ function buildScene(THREE, ctx) {
   ridgePlatform.add(updraftLight);
   group.add(ridgePlatform);
 
-  // 4.5 微交互 ④ 装置：山脊风车牵引绞盘木桩 + 远连缆索 + 风翼星尘瀑布池（x: 11.2, z: -1.4）
+  // 4.5 微交互 ④ 装置：精雕榫卯 A 字架山脊风车牵引绞盘（石础底座 + 锻铁轴承座 + 棘轮齿轮 + 车床木柄曲摇把，x: 11.2, z: -1.4）
   const winchGroup = new THREE.Group();
   winchGroup.position.set(11.2, 0, -1.4);
-  const wFrameL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.14, 1.15, 0.14)), fenceWoodMat);
-  wFrameL.position.set(-0.42, 0.58, 0);
-  const wFrameR = wFrameL.clone();
-  wFrameR.position.x = 0.42;
+  const winchFootGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.14, 0.72));
+  const winchLegGeo = tracker.geo(new THREE.BoxGeometry(0.11, 1.04, 0.11));
+  const winchPillowGeo = tracker.geo(new THREE.BoxGeometry(0.16, 0.14, 0.18));
+  [-0.44, 0.44].forEach((wx) => {
+    const foot = new THREE.Mesh(winchFootGeo, dryStoneMat);
+    foot.position.set(wx, 0.06, 0);
+    foot.receiveShadow = true;
+    // A 字榫卯双斜腿 + 横撑梁
+    const legF = new THREE.Mesh(winchLegGeo, fenceWoodMat);
+    legF.position.set(wx, 0.54, 0.14);
+    legF.rotation.x = -0.22;
+    legF.castShadow = true;
+    const legB = new THREE.Mesh(winchLegGeo, fenceWoodMat);
+    legB.position.set(wx, 0.54, -0.14);
+    legB.rotation.x = 0.22;
+    legB.castShadow = true;
+    const tieBar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.09, 0.09, 0.44)), fenceWoodMat);
+    tieBar.position.set(wx, 0.36, 0);
+    const pillow = new THREE.Mesh(winchPillowGeo, weatheredIronMat);
+    pillow.position.set(wx, 0.92, 0);
+    winchGroup.add(foot, legF, legB, tieBar, pillow);
+  });
+  // 下横连枋 + 锻铁主轴 + 法兰木滚筒 + 棘轮齿轮与止逆爪
+  const winchTieBeam = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.98, 0.09, 0.10)), fenceWoodMat);
+  winchTieBeam.position.set(0, 0.36, 0.14);
+  const winchAxle = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.036, 0.036, 1.18, 10)), weatheredIronMat);
+  winchAxle.rotation.z = Math.PI * 0.5;
+  winchAxle.position.y = 0.92;
   const winchDrum = new THREE.Mesh(
-    tracker.geo(new THREE.CylinderGeometry(0.18, 0.18, 0.84, 10)),
+    tracker.geo(new THREE.CylinderGeometry(0.165, 0.165, 0.72, 14)),
     tracker.mat(new THREE.MeshStandardMaterial({ color: 0x8f6b47, roughness: 0.85 }))
   );
   winchDrum.rotation.z = Math.PI * 0.5;
-  winchDrum.position.y = 0.82;
-  const crankArm = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.08, 0.42, 0.08)), fenceWoodMat);
-  crankArm.position.set(0.52, 0.96, 0);
-  winchGroup.add(wFrameL, wFrameR, winchDrum, crankArm);
+  winchDrum.position.y = 0.92;
+  winchDrum.castShadow = true;
+  const drumFlangeGeo = tracker.geo(new THREE.CylinderGeometry(0.24, 0.24, 0.032, 16));
+  drumFlangeGeo.rotateZ(Math.PI * 0.5);
+  [-0.36, 0.36].forEach((fx) => {
+    const fl = new THREE.Mesh(drumFlangeGeo, weatheredIronMat);
+    fl.position.set(fx, 0.92, 0);
+    winchGroup.add(fl);
+  });
+  // 左侧棘轮齿轮环与 8 齿
+  const ratchetRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.175, 0.022, 6, 16)), benchBrassMat);
+  ratchetRim.rotation.y = Math.PI * 0.5;
+  ratchetRim.position.set(-0.54, 0.92, 0);
+  const toothGeo = tracker.geo(new THREE.BoxGeometry(0.024, 0.045, 0.036));
+  for (let t = 0; t < 8; t++) {
+    const ta = (t / 8) * Math.PI * 2;
+    const th = new THREE.Mesh(toothGeo, weatheredIronMat);
+    th.position.set(-0.54, 0.92 + Math.cos(ta) * 0.195, Math.sin(ta) * 0.195);
+    th.rotation.x = ta;
+    winchGroup.add(th);
+  }
+  // 右侧锻铁曲柄臂与车床木握柄
+  const crankArm = new THREE.Group();
+  crankArm.position.set(0.56, 0.92, 0);
+  const crankBar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.036, 0.34, 0.056)), weatheredIronMat);
+  crankBar.position.set(0, 0.14, 0);
+  const crankHandle = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.028, 0.032, 0.22, 10)), fenceWoodMat);
+  crankHandle.rotation.z = Math.PI * 0.5;
+  crankHandle.position.set(0.12, 0.29, 0);
+  const crankCap = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.034, 8, 8)), benchBrassMat);
+  crankCap.position.set(0.23, 0.29, 0);
+  crankArm.add(crankBar, crankHandle, crankCap);
+  winchGroup.add(winchTieBeam, winchAxle, winchDrum, ratchetRim, crankArm);
   group.add(winchGroup);
 
   // V3 精修：彻底消除从风车斜拉向右下角横穿半个屏幕的细黑斜线！
   // 改为绞盘滚筒缠绕麻绳 + 紧贴绞盘旁的低矮短系缆锚柱（短绳仅在 0.85m 范围内自然垂弧系固，并由风脉石导槽传力）
   const winchRopeMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x7a624a, roughness: 0.92 }));
-  const winchCoilGeo = tracker.geo(new THREE.TorusGeometry(0.195, 0.024, 6, 16));
+  const winchCoilGeo = tracker.geo(new THREE.TorusGeometry(0.182, 0.022, 6, 16));
   for (let c = -2; c <= 2; c++) {
     const coil = new THREE.Mesh(winchCoilGeo, winchRopeMat);
     coil.rotation.y = Math.PI * 0.5;
-    coil.position.set(c * 0.09, 0.82, 0);
+    coil.position.set(c * 0.088, 0.92, 0);
     winchGroup.add(coil);
   }
   const winchBollard = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.08, 0.11, 0.62, 8)), fenceWoodMat);
@@ -4584,12 +4751,12 @@ function buildScene(THREE, ctx) {
   winchBollardRing.position.set(0, 0.44, -0.82);
   const winchStoneGuide = new THREE.Mesh(
     tracker.geo(new THREE.BoxGeometry(0.46, 0.12, 0.52)),
-    tracker.mat(new THREE.MeshStandardMaterial({ color: 0x4c5d72, roughness: 0.88 }))
+    dryStoneMat
   );
   winchStoneGuide.position.set(0, 0.04, -0.82);
   const shortWinchRopeCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.82, -0.14),
-    new THREE.Vector3(0, 0.52, -0.48),
+    new THREE.Vector3(0, 0.92, -0.14),
+    new THREE.Vector3(0, 0.56, -0.48),
     new THREE.Vector3(0, 0.44, -0.82),
   ]);
   const cableRope = new THREE.Mesh(
@@ -5090,6 +5257,54 @@ function buildScene(THREE, ctx) {
 
       sh.x += (targetX - sh.x) * (1 - Math.exp(-step * moveBlend));
       sh.z += (targetZ - sh.z) * (1 - Math.exp(-step * moveBlend));
+
+      // P1 穿模清零：对观星圆石台 ridgePlatform (5.5,-0.6, minDist=2.55) 及营地/茶桌/牧笛桩/观星台/石长椅做零 GC 径向排斥推离
+      {
+        const dxDais = sh.x - 5.5;
+        const dzDais = sh.z - (-0.6);
+        const distDais = Math.hypot(dxDais, dzDais);
+        if (distDais < 2.55) {
+          const invD = distDais > 1e-4 ? (1.0 / distDais) : 1.0;
+          const nx = distDais > 1e-4 ? dxDais * invD : 0.0;
+          const nz = distDais > 1e-4 ? dzDais * invD : 1.0;
+          sh.x = 5.5 + nx * 2.55;
+          sh.z = -0.6 + nz * 2.55;
+        }
+        // 次级障碍径向推离（篝火、野餐茶桌、牧笛桩、东观星案台、西石长椅）
+        const obsX0 = 2.26, obsZ0 = -1.24, r0 = 1.40;
+        const d0 = Math.hypot(sh.x - obsX0, sh.z - obsZ0);
+        if (d0 < r0 && d0 > 1e-4) {
+          sh.x = obsX0 + ((sh.x - obsX0) / d0) * r0;
+          sh.z = obsZ0 + ((sh.z - obsZ0) / d0) * r0;
+        }
+        const obsX1 = 0.78, obsZ1 = -1.29, r1 = 1.12;
+        const d1 = Math.hypot(sh.x - obsX1, sh.z - obsZ1);
+        if (d1 < r1 && d1 > 1e-4) {
+          sh.x = obsX1 + ((sh.x - obsX1) / d1) * r1;
+          sh.z = obsZ1 + ((sh.z - obsZ1) / d1) * r1;
+        }
+        const obsX2 = -3.2, obsZ2 = 0.4, r2 = 0.92;
+        const d2 = Math.hypot(sh.x - obsX2, sh.z - obsZ2);
+        if (d2 < r2 && d2 > 1e-4) {
+          sh.x = obsX2 + ((sh.x - obsX2) / d2) * r2;
+          sh.z = obsZ2 + ((sh.z - obsZ2) / d2) * r2;
+        }
+        const obsX3 = 8.85, obsZ3 = -1.72, r3 = 1.45;
+        const d3 = Math.hypot(sh.x - obsX3, sh.z - obsZ3);
+        if (d3 < r3 && d3 > 1e-4) {
+          sh.x = obsX3 + ((sh.x - obsX3) / d3) * r3;
+          sh.z = obsZ3 + ((sh.z - obsZ3) / d3) * r3;
+        }
+        const obsX4 = -9.85, obsZ4 = -1.92, r4 = 1.50;
+        const d4 = Math.hypot(sh.x - obsX4, sh.z - obsZ4);
+        if (d4 < r4 && d4 > 1e-4) {
+          sh.x = obsX4 + ((sh.x - obsX4) / d4) * r4;
+          sh.z = obsZ4 + ((sh.z - obsZ4) / d4) * r4;
+        }
+        // 严守草坡平岸边界，杜绝小羊踏入溪坡或栅栏
+        if (sh.z < -2.18) sh.z = -2.18;
+        if (sh.z > 2.28) sh.z = 2.28;
+      }
 
       const vx = (sh.x - sh.prevX) / step;
       const vz = (sh.z - sh.prevZ) / step;
@@ -7841,7 +8056,7 @@ function makeSafeCanvas(w, h) {
  * 手绘「萤尾羊迁徙星图」复古暖米白羊皮纸观测图卷 CanvasTexture（安全兜底 typeof document !== 'undefined'，由 tracker.tex 管理）
  * 彻底摒弃黑屏白条与双圆怪脸，呈现温润制图师羊皮纸 + 深靛墨线等高线 + 八字星轨 + 古典罗盘玫瑰
  */
-function createSheepMigrationChartTex(THREE, tracker) {
+function createSheepMigrationChartTex(THREE, tracker, H) {
   const c = makeSafeCanvas(512, 384);
   if (!c) return null;
   const ctx = c.getContext('2d');
@@ -7996,26 +8211,27 @@ function createSheepMigrationChartTex(THREE, tracker) {
   ctx.closePath();
   ctx.fill();
 
-  // 5. 古典墨迹标题与细手写注记横纹（无大白贴条、无怪脸圆点）
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#1e3554';
-  ctx.font = 'bold 20px "Microsoft YaHei", "PingFang SC", Georgia, serif';
-  ctx.fillText('澄岚北坡等高线', 136, 56);
-  ctx.fillText('萤尾羊迁徙星轨', 372, 56);
-
-  ctx.fillStyle = '#6c5338';
-  ctx.font = 'italic 12px Georgia, serif';
-  ctx.fillText('— CELESTIAL TOPOGRAPHY —', 136, 80);
-  ctx.fillText('— SPRING NIGHT LOG —', 372, 80);
-
-  // 右下页细手写观测注记线条
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#33465c';
-  ctx.font = '13px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText('• 潮风起自北坡，星轨绕溪八字回环', 274, 306);
-  ctx.fillStyle = '#8b3a24';
-  ctx.fillText('• 备忘：夜归前圈门须反复推三下', 274, 330);
+  // 5. 提瓦特/枫丹风纯矢量异世界花体星图页眉与观测手记（零汉字/英文字母）
+  if (H && typeof H.drawFantasyScript === 'function') {
+    H.drawFantasyScript(ctx, 136, 56, 178, {
+      size: 16, color: '#1e3554', accentColor: '#b47824', align: 'center', seed: 7101, density: 0.78, withFlourish: true,
+    });
+    H.drawFantasyScript(ctx, 372, 56, 178, {
+      size: 16, color: '#1e3554', accentColor: '#b47824', align: 'center', seed: 7102, density: 0.78, withFlourish: true,
+    });
+    H.drawFantasyScript(ctx, 136, 80, 152, {
+      size: 10, color: '#6c5338', accentColor: '#a66b28', align: 'center', seed: 7103, density: 0.74,
+    });
+    H.drawFantasyScript(ctx, 372, 80, 152, {
+      size: 10, color: '#6c5338', accentColor: '#a66b28', align: 'center', seed: 7104, density: 0.74,
+    });
+    H.drawFantasyScript(ctx, 274, 306, 206, {
+      size: 11, color: '#33465c', accentColor: '#244166', align: 'left', seed: 7105, density: 0.84,
+    });
+    H.drawFantasyScript(ctx, 274, 330, 192, {
+      size: 11, color: '#8b3a24', accentColor: '#a66b28', align: 'left', seed: 7106, density: 0.80,
+    });
+  }
 
   const tex = new THREE.CanvasTexture(c);
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
@@ -8915,32 +9131,35 @@ function enhanceProps(THREE, ctx, built) {
 
   obsGroup.add(H.createContactShadowDecal(tracker, { w: 2.35, d: 1.32, opacity: 0.40, shape: 'oval' }));
 
-  // 2.1 胡桃木复古画架观星讲台（彻底防穿模：deskPivot.y = 1.08 高于 lecternCapital 顶缘 0.90 达 0.18m，支架挂入背面 z <= -0.05！）
+  // 2.1 胡桃木复古画架观星讲台（按 1.65m 西尔维娅精准校准至 ~0.88m 案台高度，lecternCapital 顶缘止于 0.72m，零穿板！）
   const lecternGroup = new THREE.Group();
   obsGroup.add(lecternGroup);
 
-  // 八角温润青石脚座 + 车床胡桃木立柱 + 黄铜装饰领环（顶缘严格止于 y = 0.90）
-  const lecternPlinth = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.30, 0.12, 8)), hearthStoneMat);
-  lecternPlinth.position.y = 0.06;
-  const lecternBaseRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.22, 0.014, 6, 16)), brassMat);
+  // 双阶八角青石脚座 + 车床胡桃木立柱 + 黄铜装饰领环（顶缘严格止于 y = 0.72）
+  const lecternPlinth = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.30, 0.11, 8)), hearthStoneMat);
+  lecternPlinth.position.y = 0.055;
+  lecternPlinth.receiveShadow = true;
+  const lecternPlinthMid = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.18, 0.23, 0.06, 8)), cedarMat);
+  lecternPlinthMid.position.y = 0.135;
+  const lecternBaseRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.185, 0.013, 6, 16)), brassMat);
   lecternBaseRing.rotation.x = Math.PI * 0.5;
-  lecternBaseRing.position.y = 0.13;
-  const lecternShaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.078, 0.120, 0.68, 10)), walnutMat);
-  lecternShaft.position.y = 0.46;
+  lecternBaseRing.position.y = 0.168;
+  const lecternShaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.074, 0.115, 0.48, 12)), walnutMat);
+  lecternShaft.position.y = 0.40;
   lecternShaft.castShadow = true;
-  const lecternMidRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.102, 0.014, 6, 16)), brassMat);
+  const lecternMidRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.098, 0.014, 6, 16)), brassMat);
   lecternMidRing.rotation.x = Math.PI * 0.5;
-  lecternMidRing.position.y = 0.52;
-  const lecternCapital = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.145, 0.085, 0.10, 8)), cedarMat);
-  lecternCapital.position.y = 0.85; // 顶缘严格为 y = 0.90
-  // 细巧黄铜转轴颈从柱顶 0.90 衔接至画架背面枢轴，绝不触碰前版面
-  const lecternNeck = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.042, 0.062, 0.16, 8)), brassMat);
-  lecternNeck.position.set(0, 0.96, -0.04);
-  lecternGroup.add(lecternPlinth, lecternBaseRing, lecternShaft, lecternMidRing, lecternCapital, lecternNeck);
+  lecternMidRing.position.y = 0.44;
+  const lecternCapital = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.145, 0.082, 0.09, 10)), cedarMat);
+  lecternCapital.position.y = 0.675; // 顶缘严格为 y = 0.72
+  // 细巧黄铜转轴颈从柱顶 0.72 衔接至画架背面枢轴，绝不触碰前版面
+  const lecternNeck = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.040, 0.060, 0.15, 8)), brassMat);
+  lecternNeck.position.set(0, 0.78, -0.04);
+  lecternGroup.add(lecternPlinth, lecternPlinthMid, lecternBaseRing, lecternShaft, lecternMidRing, lecternCapital, lecternNeck);
 
-  // 倾斜胡桃木复古画架与翻开暖米白羊皮纸观测图卷（deskPivot.y = 1.08 >= 1.04，零穿板！）
+  // 倾斜胡桃木复古画架与翻开暖米白羊皮纸观测图卷（deskPivot.y = 0.88，前端书挡 ~0.75m，中心 ~0.88m，零穿板！）
   const deskPivot = new THREE.Group();
-  deskPivot.position.set(0, 1.08, 0.03);
+  deskPivot.position.set(0, 0.88, 0.03);
   deskPivot.rotation.x = -0.52;
   lecternGroup.add(deskPivot);
 
@@ -8979,7 +9198,7 @@ function enhanceProps(THREE, ctx, built) {
   });
 
   // 翻开的暖米白羊皮纸观测图卷（略带自然拱曲与两侧细木卷轴，彻底告别电子黑屏！）
-  const chartTex = createSheepMigrationChartTex(THREE, tracker);
+  const chartTex = createSheepMigrationChartTex(THREE, tracker, H);
   const chartGeo = tracker.geo((() => {
     const gMap = new THREE.PlaneGeometry(0.84, 0.58, 12, 4);
     const p = gMap.attributes.position;
@@ -9056,22 +9275,45 @@ function enhanceProps(THREE, ctx, built) {
 
   scopeGroup.add(H.createContactShadowDecal(tracker, { w: 0.78, d: 0.78, opacity: 0.34 }));
 
-  const tripLegGeo = tracker.geo(new THREE.CylinderGeometry(0.015, 0.022, 1.12, 7));
+  const tripLegGeo = tracker.geo(new THREE.CylinderGeometry(0.015, 0.022, 1.08, 8));
+  const tripFootGeo = tracker.geo(new THREE.CylinderGeometry(0.018, 0.026, 0.055, 8));
+  const spreaderStrutGeo = tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 6));
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.3;
     const leg = new THREE.Mesh(tripLegGeo, walnutMat);
-    leg.position.set(Math.cos(a) * 0.18, 0.52, Math.sin(a) * 0.18);
-    leg.lookAt(0, 1.04, 0);
+    leg.position.set(Math.cos(a) * 0.18, 0.50, Math.sin(a) * 0.18);
+    leg.lookAt(0, 1.00, 0);
     leg.rotateX(Math.PI * 0.5);
-    scopeGroup.add(leg);
+    leg.castShadow = true;
+    const foot = new THREE.Mesh(tripFootGeo, brassMat);
+    foot.position.set(Math.cos(a) * 0.34, 0.028, Math.sin(a) * 0.34);
+    const strut = new THREE.Mesh(spreaderStrutGeo, brassMat);
+    strut.position.set(Math.cos(a) * 0.11, 0.42, Math.sin(a) * 0.11);
+    strut.rotation.z = Math.PI * 0.5;
+    strut.rotation.y = -a;
+    scopeGroup.add(leg, foot, strut);
   }
-  const mountHub = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.052, 0.064, 0.12, 10)), brassMat);
-  mountHub.position.y = 1.04;
-  scopeGroup.add(mountHub);
+  const spreaderRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.052, 0.012, 6, 16)), brassMat);
+  spreaderRing.rotation.x = Math.PI * 0.5;
+  spreaderRing.position.y = 0.42;
+  const mountHub = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.054, 0.068, 0.12, 12)), brassMat);
+  mountHub.position.y = 1.00;
+  // 赤道仪 U 型黄铜托叉 + 刻度赤纬圆环
+  const forkBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.16, 0.026, 0.06)), brassMat);
+  forkBase.position.y = 1.07;
+  [-0.072, 0.072].forEach((fx) => {
+    const arm = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.022, 0.12, 0.048)), brassMat);
+    arm.position.set(fx, 1.12, 0);
+    scopeGroup.add(arm);
+  });
+  const decCircle = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.085, 0.008, 6, 20)), copperMat);
+  decCircle.rotation.y = Math.PI * 0.5;
+  decCircle.position.set(-0.088, 1.16, 0);
+  scopeGroup.add(spreaderRing, mountHub, forkBase, decCircle);
 
-  // 仰望星空的黄铜折射望远镜镜筒（LatheGeometry 阶梯铜筒 + 冰蓝物镜 + 寻星镜）
+  // 仰望星空的黄铜折射望远镜镜筒（LatheGeometry 阶梯铜筒 + 冰蓝物镜 + 寻星镜 + 调焦铜轮）
   const scopeHead = new THREE.Group();
-  scopeHead.position.set(0, 1.12, 0);
+  scopeHead.position.set(0, 1.16, 0);
   scopeHead.rotation.x = 0.44;
   scopeGroup.add(scopeHead);
 
@@ -9105,7 +9347,16 @@ function enhanceProps(THREE, ctx, built) {
   finderTube.rotation.x = Math.PI * 0.5;
   finderTube.position.set(0.048, 0.065, -0.10);
 
-  scopeHead.add(scopeTube, leatherGrip, frontLens, finderTube);
+  const focusAxle = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.006, 0.006, 0.095, 6)), brassMat);
+  focusAxle.rotation.z = Math.PI * 0.5;
+  focusAxle.position.set(0, -0.028, 0.24);
+  const focusWheelL = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, 0.012, 12)), copperMat);
+  focusWheelL.rotation.z = Math.PI * 0.5;
+  focusWheelL.position.set(-0.048, -0.028, 0.24);
+  const focusWheelR = focusWheelL.clone();
+  focusWheelR.position.x = 0.048;
+
+  scopeHead.add(scopeTube, leatherGrip, frontLens, finderTube, focusAxle, focusWheelL, focusWheelR);
 
   // 东观星讲台外侧精致雕花提灯柱（随讲台东迁至 x ≈ 10.1，严格 withLight: false！）
   const obsLantern = H.createCarvedLanternPost(tracker, {
@@ -9169,19 +9420,30 @@ function enhanceProps(THREE, ctx, built) {
     foliageItems.push(cluster);
   }
 
-  // 6.2 远东缘 1 面低矮风动北境毛毡小旗（删除 x: 4.35 / 10.35 两面撞提灯的冗余竖蓝旗，右侧大减负！）
-  const stakeGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.032, 1.44, 7));
-  const stakeFinialGeo = tracker.geo(new THREE.SphereGeometry(0.040, 8, 8));
+  // 6.2 远东缘 1 面低矮风动北境毛毡小旗（拉开距东提灯与草丛间距 + 补齐石基座、铜箍与横挑连杆零浮空！）
+  const stakeBaseGeo = tracker.geo(new THREE.CylinderGeometry(0.078, 0.108, 0.14, 8));
+  const stakeGeo = tracker.geo(new THREE.CylinderGeometry(0.024, 0.034, 1.44, 8));
+  const stakeFinialGeo = tracker.geo(new THREE.SphereGeometry(0.042, 8, 8));
+  const stakeBracketGeo = tracker.geo(new THREE.CylinderGeometry(0.010, 0.012, 0.085, 6));
+  stakeBracketGeo.rotateX(Math.PI * 0.5);
   [
-    { x: 15.05, z: -2.18, ry: -0.32, p: '#2563eb', a: '#fde68a', emblem: 'crest' },
+    { x: 14.32, z: -2.08, ry: -0.32, p: '#2563eb', a: '#fde68a', emblem: 'crest' },
   ].forEach((ps, idx) => {
     const sg = new THREE.Group();
     sg.position.set(ps.x, 0, ps.z);
     sg.rotation.y = ps.ry;
+    const baseStone = new THREE.Mesh(stakeBaseGeo, hearthStoneMat);
+    baseStone.position.y = 0.06;
     const pole = new THREE.Mesh(stakeGeo, walnutMat);
-    pole.position.y = 0.72;
+    pole.position.y = 0.74;
+    pole.castShadow = true;
+    const collar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.032, 0.008, 6, 12)), brassMat);
+    collar.rotation.x = Math.PI * 0.5;
+    collar.position.y = 1.34;
+    const standOffArm = new THREE.Mesh(stakeBracketGeo, brassMat);
+    standOffArm.position.set(0, 1.34, 0.036);
     const finial = new THREE.Mesh(stakeFinialGeo, brassMat);
-    finial.position.y = 1.46;
+    finial.position.y = 1.48;
     const banner = H.createDrapedFabricBanner(tracker, {
       style: 'banner',
       width: 0.36,
@@ -9194,12 +9456,15 @@ function enhanceProps(THREE, ctx, built) {
       withRod: true,
       anchor: 'top',
     });
-    banner.position.set(0, 1.34, 0.06);
+    banner.position.set(0, 1.34, 0.065);
     sg.add(
+      baseStone,
       pole,
+      collar,
+      standOffArm,
       finial,
       banner,
-      H.createContactShadowDecal(tracker, { w: 0.54, d: 0.54, opacity: 0.32 })
+      H.createContactShadowDecal(tracker, { w: 0.56, d: 0.56, opacity: 0.34 })
     );
     group.add(sg);
     pennantBanners.push({ banner, phase: idx * 1.45 });

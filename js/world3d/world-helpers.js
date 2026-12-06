@@ -28,14 +28,16 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const sun = Math.max(0, Math.min(1, hasSunNum ? e.sunFactor : (1 - Math.max(dusk * 0.7, night))));
     const dawn = Math.max(0, 1 - Math.max(dusk, night));
     const flash = Math.max(0, Math.min(2, typeof e.lightningFlash === 'number' ? e.lightningFlash : 0));
-    return { sun, dusk, night, dawn, flash };
+  
+  return { sun, dusk, night, dawn, flash };
   }
 
   function createTracker() {
     const geos = [];
     const mats = [];
     const texs = [];
-    return {
+  
+  return {
       geo(g) { geos.push(g); return g; },
       mat(m) { mats.push(m); return m; },
       tex(t) { texs.push(t); return t; },
@@ -222,7 +224,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     mesh.userData.fixedColor = isFixedColor;
     mesh.userData.update = updateShaft;
 
-    return {
+  
+  return {
       mesh,
       material: mat,
       userData: mesh.userData,
@@ -516,7 +519,11 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       mapleBlue:  { coreMid: 0x5c96da, corePal: ['#3d66aa', '#5084cc', '#6ca4e4', '#94c6f6', '#d8efff'], sssColor: 0xbce6ff, innerTint: [0.90, 0.96, 1.08], conifer: false, flowering: false, blossomHexes: [0xdbeafe, 0x93c5fd] },
       cherry:     { coreMid: 0xee96bc, corePal: ['#c86892', '#df84ac', '#f2a4c6', '#fcc8df', '#fff4f9'], sssColor: 0xffe4f2, innerTint: [1.00, 0.92, 1.04], conifer: false, flowering: true,  blossomHexes: [0xfff5f9, 0xfbcfe8, 0xf9a8d4] },
       sakura:     { coreMid: 0xee96bc, corePal: ['#c86892', '#df84ac', '#f2a4c6', '#fcc8df', '#fff4f9'], sssColor: 0xffe4f2, innerTint: [1.00, 0.92, 1.04], conifer: false, flowering: true,  blossomHexes: [0xfff5f9, 0xfbcfe8, 0xf9a8d4] },
-      birch:      { coreMid: 0x8cc252, corePal: ['#528238', '#74a846', '#98c858', '#c2e272', '#edf6b4'], sssColor: 0xf4ffb4, innerTint: [0.92, 1.00, 1.04], conifer: false, flowering: false, blossomHexes: [0xfef9c3, 0xffffff] },
+      birch:      { coreMid: 0x9ec07c, corePal: ['#4f7444', '#6d9258', '#8eb46c', '#c2dc82', '#fef4b8'], sssColor: 0xf4f89e, innerTint: [0.94, 1.00, 1.02], conifer: false, flowering: false, blossomHexes: [0xfef9c3, 0xffffff] },
+      birchGold:  { coreMid: 0xf2c444, corePal: ['#9c6818', '#c4861e', '#d99622', '#f2c444', '#fff5a8'], sssColor: 0xffe678, innerTint: [1.02, 0.95, 0.88], conifer: false, flowering: false, blossomHexes: [0xfef08a, 0xfde047] },
+      birchGreen: { coreMid: 0x8eb072, corePal: ['#4a6e42', '#648854', '#7e9e68', '#a8c682', '#e8f5be'], sssColor: 0xdcf69e, innerTint: [0.92, 1.00, 1.04], conifer: false, flowering: false, blossomHexes: [0xecfccb, 0xffffff] },
+      iceViolet:  { coreMid: 0xbba4f8, corePal: ['#483882', '#6650ac', '#8b74d6', '#bba4f8', '#f6f0ff'], sssColor: 0xe6dcff, innerTint: [0.94, 0.92, 1.08], conifer: false, flowering: true,  blossomHexes: [0xf5f3ff, 0xddd6fe, 0xc4b5fd] },
+      frostViolet:{ coreMid: 0xbba4f8, corePal: ['#483882', '#6650ac', '#8b74d6', '#bba4f8', '#f6f0ff'], sssColor: 0xe6dcff, innerTint: [0.94, 0.92, 1.08], conifer: false, flowering: true,  blossomHexes: [0xf5f3ff, 0xddd6fe, 0xc4b5fd] },
       oak:        { coreMid: 0x569648, corePal: ['#366e3a', '#488a44', '#64a850', '#84c25e', '#c0e482'], sssColor: 0xe2fa9e, innerTint: [0.91, 1.00, 1.06], conifer: false, flowering: false, blossomHexes: [0xfef08a, 0xffffff] },
       willow:     { coreMid: 0x5ea252, corePal: ['#36703c', '#4c8e4a', '#6cae5a', '#94ce74', '#cceca0'], sssColor: 0xe6fbad, innerTint: [0.91, 1.00, 1.06], conifer: false, flowering: false, blossomHexes: [0xfef9c3, 0xd9f99d] },
       frost:      { coreMid: 0x62a0de, corePal: ['#3c66a8', '#5288cc', '#70ace8', '#a0d4fa', '#ecf8ff'], sssColor: 0xd0f2ff, innerTint: [0.90, 0.96, 1.08], conifer: false, flowering: true,  blossomHexes: [0xf0f9ff, 0xbae6fd, 0x7dd3fc] },
@@ -1431,6 +1438,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const writeVertexAO = Boolean(opts.vertexAO);
     const aoStart = writeVertexAO ? (Number(opts.vertexAO.start) || 0.84) : 1.0;
     const aoEnd = writeVertexAO ? (Number(opts.vertexAO.end) || 1.02) : 1.0;
+    const aoStartCol = writeVertexAO && Array.isArray(opts.vertexAO.startColor) ? opts.vertexAO.startColor : null;
+    const aoEndCol = writeVertexAO && Array.isArray(opts.vertexAO.endColor) ? opts.vertexAO.endColor : null;
     const curveLen = Math.max(0.05, typeof curve.getLength === 'function' ? curve.getLength() : 1.0);
     const uvScaleV = opts.uvScaleV !== undefined ? opts.uvScaleV : (curveLen / Math.max(0.16, r0 * Math.PI * 2));
 
@@ -1533,10 +1542,18 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
         if (colors) {
           const downAO = 1.0 - Math.max(0, -dy) * 0.12;
-          const vAO = Math.max(0.76, Math.min(1.06, ringAO * downAO));
-          colors[v3] = vAO;
-          colors[v3 + 1] = vAO;
-          colors[v3 + 2] = vAO;
+          if (aoStartCol && aoEndCol) {
+            const ct = Math.max(0, Math.min(1, t));
+            const smC = ct * ct * (3.0 - 2.0 * ct);
+            colors[v3] = Math.max(0.28, Math.min(1.06, (aoStartCol[0] + (aoEndCol[0] - aoStartCol[0]) * smC) * downAO));
+            colors[v3 + 1] = Math.max(0.26, Math.min(1.06, (aoStartCol[1] + (aoEndCol[1] - aoStartCol[1]) * smC) * downAO));
+            colors[v3 + 2] = Math.max(0.24, Math.min(1.06, (aoStartCol[2] + (aoEndCol[2] - aoStartCol[2]) * smC) * downAO));
+          } else {
+            const vAO = Math.max(0.76, Math.min(1.06, ringAO * downAO));
+            colors[v3] = vAO;
+            colors[v3 + 1] = vAO;
+            colors[v3 + 2] = vAO;
+          }
         }
       }
     }
@@ -1563,9 +1580,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       uvs[tipIdx * 2] = 0.5;
       uvs[tipIdx * 2 + 1] = uvScaleV;
       if (colors) {
-        colors[tipIdx * 3] = aoEnd;
-        colors[tipIdx * 3 + 1] = aoEnd;
-        colors[tipIdx * 3 + 2] = aoEnd;
+        colors[tipIdx * 3] = aoEndCol ? aoEndCol[0] : aoEnd;
+        colors[tipIdx * 3 + 1] = aoEndCol ? aoEndCol[1] : aoEnd;
+        colors[tipIdx * 3 + 2] = aoEndCol ? aoEndCol[2] : aoEnd;
       }
       const lastRingStart = tSegs * ringVerts;
       for (let j = 0; j < rSegs; j++) {
@@ -1582,9 +1599,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       uvs[baseIdx * 2] = 0.5;
       uvs[baseIdx * 2 + 1] = 0;
       if (colors) {
-        colors[baseIdx * 3] = aoStart;
-        colors[baseIdx * 3 + 1] = aoStart;
-        colors[baseIdx * 3 + 2] = aoStart;
+        colors[baseIdx * 3] = aoStartCol ? aoStartCol[0] : aoStart;
+        colors[baseIdx * 3 + 1] = aoStartCol ? aoStartCol[1] : aoStart;
+        colors[baseIdx * 3 + 2] = aoStartCol ? aoStartCol[2] : aoStart;
       }
       for (let j = 0; j < rSegs; j++) {
         indices.push(j, baseIdx, j + 1);
@@ -1645,16 +1662,21 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const y3 = Math.min(y2 - 0.02, 0.02 * Math.max(0.6, scaleRef));
     const y4 = Math.min(-0.14, -0.14 * Math.max(1.0, scaleRef));
 
+    // Gentle organic lateral meander along root path (eliminates rigid ruler-straight spokes)
+    const sway1 = (rng() - 0.5) * 0.24 * baseRadius;
+    const sway2 = -sway1 * 0.65 + (rng() - 0.5) * 0.16 * baseRadius;
+    const sway3 = sway2 * 0.72 + (rng() - 0.5) * 0.14 * baseRadius;
+
     const p0 = new THREE.Vector3(0, y0, 0);
-    const p1 = new THREE.Vector3(dx * 0.72 * baseRadius, y1, dz * 0.72 * baseRadius);
-    const p2 = new THREE.Vector3(dx * 1.55 * baseRadius, y2, dz * 1.55 * baseRadius);
-    const p3 = new THREE.Vector3(dx * 2.25 * baseRadius * reachVar, y3, dz * 2.25 * baseRadius * reachVar);
-    const p4 = new THREE.Vector3(dx * 2.85 * baseRadius * reachVar, y4, dz * 2.85 * baseRadius * reachVar);
+    const p1 = new THREE.Vector3(dx * 0.72 * baseRadius + sideX * sway1 * 0.45, y1, dz * 0.72 * baseRadius + sideZ * sway1 * 0.45);
+    const p2 = new THREE.Vector3(dx * 1.55 * baseRadius + sideX * sway1, y2, dz * 1.55 * baseRadius + sideZ * sway1);
+    const p3 = new THREE.Vector3(dx * 2.25 * baseRadius * reachVar + sideX * sway2, y3, dz * 2.25 * baseRadius * reachVar + sideZ * sway2);
+    const p4 = new THREE.Vector3(dx * 2.85 * baseRadius * reachVar + sideX * sway3, y4, dz * 2.85 * baseRadius * reachVar + sideZ * sway3);
     const ctrlPts = [p0, p1, p2, p3, p4];
     const curve = new THREE.CatmullRomCurve3(ctrlPts);
 
-    // Smooth monotonic radius profile matching [p0..p4]: [0.62, 0.50, 0.34, 0.20, 0.07] * baseRadius
-    const radStops = [0.62, 0.50, 0.34, 0.20, 0.07];
+    // Smooth monotonic radius profile matching [p0..p4]: [0.64, 0.52, 0.36, 0.21, 0.075] * baseRadius
+    const radStops = [0.64, 0.52, 0.36, 0.21, 0.075];
     const evalRootRadius = (t) => {
       const s = Math.max(0, Math.min(1, t)) * 4.0;
       const idx0 = Math.min(3, Math.floor(s));
@@ -1663,7 +1685,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       return baseRadius * (radStops[idx0] + (radStops[idx0 + 1] - radStops[idx0]) * sm);
     };
 
-    const tSegs = 12;
+    const tSegs = 14;
     const rSegs = 12;
     const ringVerts = rSegs + 1;
     const vertCount = (tSegs + 1) * ringVerts + 2; // +1 buried end cone tip, +1 buried start cap
@@ -1918,6 +1940,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     };
 
     // Smooth C1 star-radial cosine buttress lobes aligned to exact world azimuth `lobeAngles[k]`
+    // plus subtle secondary rootlet ridges near soil collar for sculpted hand-painted 3A depth
     const lobeWidthScale = fluteCount === 6 ? 2.15 : 1.95;
     const evalButtressAt = (az, yNorm) => {
       const twistA = az - yNorm * spiralTwist;
@@ -1931,7 +1954,13 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           sumW += (c * c) * lobeStrengths[k];
         }
       }
-      return Math.min(1.06, sumW);
+      // Subtle secondary root-vein flutes nestled between main buttresses near ground collar
+      if (yNorm < 0.24) {
+        const subFade = 1.0 - yNorm / 0.24;
+        const subRidge = Math.max(0, Math.sin(twistA * fluteCount * 2.0 + p1));
+        sumW += subRidge * subRidge * 0.14 * subFade * subFade * (1.0 - Math.min(1.0, sumW * 0.85));
+      }
+      return Math.min(1.08, sumW);
     };
 
     // Build height ring table with 2 underground rings + exact y=0 ring + >=8 dense flare rings in [0, 0.36*h]
@@ -2000,7 +2029,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         flareEnv = 1.0 + 0.05 * subFrac;
       } else if (yNorm < 0.36) {
         const u = 1.0 - yNorm / 0.36;
-        flareEnv = u * u * (0.55 + 0.45 * u);
+        // Sculptural concave bell-flare: sturdy rooted foot curving gracefully into slender trunk waist
+        flareEnv = Math.pow(u, 2.15) * (0.60 + 0.40 * u);
       } else {
         flareEnv = 0.0;
       }
@@ -2408,13 +2438,16 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
    */
   function resolveSculptedBarkMaterial(tracker, style = 'oak', opts = {}) {
     const low = String(style || 'oak').trim().toLowerCase();
-    const isBirch = low === 'birch';
+    const isBirch = low === 'birch' || low === 'birchgold' || low === 'birchgreen' || low === 'silverbirch' || low === 'autumnbirch';
     const isSakura = low === 'sakura' || low === 'cherry' || low === 'plum' || low === 'peach';
     const isConifer = low === 'pine' || low === 'snowpine' || low === 'cedar' || low === 'cypress' || low === 'spruce';
-    const isFrost = low === 'frost' || low === 'mapleblue';
+    const isFrost = low === 'frost' || low === 'mapleblue' || low === 'iceviolet' || low === 'frostviolet' || low === 'wisteria';
 
     let barkPbr = null;
-    if (!isBirch && typeof worldTex?.barkFlutedCedar === 'function') {
+    if (isBirch) {
+      // Strictly bind worldTex.bark('birch') (high-definition silver-white bark with dark charcoal lenticels)
+      barkPbr = resolveBarkPbr('birch');
+    } else if (typeof worldTex?.barkFlutedCedar === 'function') {
       const raw = worldTex.barkFlutedCedar(isSakura ? 'sakura' : isConifer ? 'cedar' : 'oak');
       if (raw) {
         if (raw.isTexture) {
@@ -2441,13 +2474,13 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     // - Without map fallback: direct luminous warm chestnut/cherry/cedar/birch base tones.
     let baseHex;
     if (barkPbr && barkPbr.map) {
-      if (isBirch) baseHex = 0xf7f5ef;
+      if (isBirch) baseHex = 0xfcfaf5;
       else if (isFrost) baseHex = 0xdce6f5;
       else if (isSakura) baseHex = 0xf0d6d4;
       else if (isConifer) baseHex = 0xebd7c2;
       else baseHex = 0xf2dfc9;
     } else {
-      if (isBirch) baseHex = 0xebe8df;
+      if (isBirch) baseHex = 0xf0eee8;
       else if (isFrost) baseHex = 0xa8b4c8;
       else if (isSakura) baseHex = 0xa4847c;
       else if (isConifer) baseHex = 0x9e8670;
@@ -2458,12 +2491,12 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       color: opts.color ?? baseHex,
       map: barkPbr?.map || null,
       normalMap: barkPbr?.normalMap || null,
-      normalScale: new THREE.Vector2(isBirch ? 0.72 : 0.88, isBirch ? 0.72 : 0.88),
+      normalScale: new THREE.Vector2(isBirch ? 0.68 : 0.88, isBirch ? 0.68 : 0.88),
       roughnessMap: barkPbr?.roughnessMap || null,
-      roughness: opts.roughness ?? (isBirch ? 0.80 : 0.86),
+      roughness: opts.roughness ?? (isBirch ? 0.78 : 0.86),
       metalness: 0.02,
       vertexColors: true,
-      envMapIntensity: 0.74,
+      envMapIntensity: isBirch ? 0.78 : 0.74,
     }));
 
     // Subtle anti-charcoal crevice lift so deeply furrowed bark textures remain warm & sculptural in shadow
@@ -2613,7 +2646,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       tex = enforceClampUnitTex(tex);
       const grid = tex.userData?.atlasGrid;
       const isAtlas2x2 = Array.isArray(grid) ? (grid[0] === 2 && grid[1] === 2) : true;
-      return { tex, isAtlas2x2, atlasKind };
+    
+  return { tex, isAtlas2x2, atlasKind };
     }
 
     const fallback = enforceClampUnitTex(
@@ -2621,7 +2655,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       || (typeof worldTex?.foliageCluster === 'function' ? worldTex.foliageCluster(style) : null)
       || getSerratedLeafCardTex(style)
     );
-    return { tex: fallback, isAtlas2x2: false, atlasKind };
+  
+  return { tex: fallback, isAtlas2x2: false, atlasKind };
   }
 
   /**
@@ -2777,7 +2812,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       pts.push(new THREE.Vector2(-leftPts[i].x, leftPts[i].y));
     }
 
-    return { pts, r, cxL, thetaApexL, halfSpan, span: safeSpan, rise: safeRise, springY, apexY: springY + safeRise };
+  
+  return { pts, r, cxL, thetaApexL, halfSpan, span: safeSpan, rise: safeRise, springY, apexY: springY + safeRise };
   }
 
   function buildLancetArchShape(span, rise, bottomY, springY, segsPerSide = 16) {
@@ -2789,7 +2825,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     }
     shape.lineTo(arch.halfSpan, bottomY);
     shape.closePath();
-    return { shape, arch };
+  
+  return { shape, arch };
   }
 
   function buildLancetArchFrameShape(outerSpan, outerRise, innerSpan, innerRise, bottomY, springY, segsPerSide = 16) {
@@ -2807,7 +2844,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     }
     shape.lineTo(-inner.halfSpan, bottomY);
     shape.closePath();
-    return { shape, outer, inner };
+  
+  return { shape, outer, inner };
   }
 
   /**
@@ -2896,34 +2934,39 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const raw = typeof worldTex?.bark === 'function' ? worldTex.bark(style) : null;
     if (raw) {
       if (raw.isTexture) {
-        return {
+      
+  return {
           map: raw,
           normalMap: raw.userData?.normalMap || worldTex?.normals?.bark || worldTex?.normals?.walnut || null,
           roughnessMap: raw.userData?.roughnessMap || worldTex?.roughness?.bark || worldTex?.roughness?.walnut || null,
         };
       }
       const map = raw.map || null;
-      return {
+    
+  return {
         map,
         normalMap: raw.normalMap || map?.userData?.normalMap || worldTex?.normals?.bark || worldTex?.normals?.walnut || null,
         roughnessMap: raw.roughnessMap || map?.userData?.roughnessMap || worldTex?.roughness?.bark || worldTex?.roughness?.walnut || null,
       };
     }
     if (style === 'birch') {
-      return {
+    
+  return {
         map: getBirchBarkTex(),
         normalMap: texLib?.darkBark?.normalMap || worldTex?.normals?.walnut || null,
         roughnessMap: texLib?.darkBark?.roughnessMap || worldTex?.roughness?.walnut || null,
       };
     }
     if (texLib?.darkBark) {
-      return {
+    
+  return {
         map: texLib.darkBark.map || null,
         normalMap: texLib.darkBark.normalMap || worldTex?.normals?.walnut || null,
         roughnessMap: texLib.darkBark.roughnessMap || worldTex?.roughness?.walnut || null,
       };
     }
-    return {
+  
+  return {
       map: worldTex?.woodPlanks?.('dark')?.map || null,
       normalMap: worldTex?.normals?.walnut || null,
       roughnessMap: worldTex?.roughness?.walnut || null,
@@ -2934,7 +2977,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const nMap = worldTex?.normals?.[kind] || texLib?.courtyardStone?.normalMap || null;
     const rMap = worldTex?.roughness?.[kind] || texLib?.courtyardStone?.roughnessMap || null;
     const bMap = !nMap ? getBumpTex(kind) : null;
-    return { normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
+  
+  return { normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
   }
 
   /**
@@ -2948,24 +2992,28 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         const nMap = raw.userData?.normalMap || worldTex?.normals?.marble || worldTex?.normals?.plaster || null;
         const rMap = raw.userData?.roughnessMap || worldTex?.roughness?.marble || worldTex?.roughness?.plaster || null;
         const bMap = !nMap ? (raw.userData?.bumpMap || getBumpTex('marble') || getBumpTex('plaster')) : null;
-        return { map: raw, normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
+      
+  return { map: raw, normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
       }
       const map = raw.map || null;
       const nMap = raw.normalMap || map?.userData?.normalMap || worldTex?.normals?.marble || worldTex?.normals?.plaster || null;
       const rMap = raw.roughnessMap || map?.userData?.roughnessMap || worldTex?.roughness?.marble || worldTex?.roughness?.plaster || null;
       const bMap = !nMap ? (raw.bumpMap || map?.userData?.bumpMap || getBumpTex('marble') || getBumpTex('plaster')) : null;
-      return { map, normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
+    
+  return { map, normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
     }
     const nMap = worldTex?.normals?.marble || worldTex?.normals?.plaster || texLib?.marble?.normalMap || null;
     const rMap = worldTex?.roughness?.marble || worldTex?.roughness?.plaster || texLib?.marble?.roughnessMap || null;
     const bMap = !nMap ? (getBumpTex('marble') || getBumpTex('plaster')) : null;
-    return { map: null, normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
+  
+  return { map: null, normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
   }
 
   function resolveWoodPbr(tone = 'warm') {
     const wp = typeof worldTex?.woodPlanks === 'function' ? worldTex.woodPlanks(tone) : null;
     const map = wp?.map || (wp?.isTexture ? wp : null);
-    return {
+  
+  return {
       map,
       normalMap: wp?.normalMap || map?.userData?.normalMap || worldTex?.normals?.walnut || null,
       roughnessMap: wp?.roughnessMap || map?.userData?.roughnessMap || worldTex?.roughness?.walnut || null,
@@ -2976,7 +3024,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const nMap = worldTex?.normals?.iron || null;
     const rMap = worldTex?.roughness?.iron || null;
     const bMap = !nMap ? getBumpTex('iron') : null;
-    return { normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
+  
+  return { normalMap: nMap, roughnessMap: rMap, bumpMap: bMap };
   }
 
   /**
@@ -3408,7 +3457,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       g.add(shaftHandle.mesh);
     }
 
-    return {
+  
+  return {
       group: g,
       glassMat,
       shaft: shaftHandle,
@@ -3606,7 +3656,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     shaft.mesh.rotation.set(0.58, 0, -0.18);
     g.add(shaft.mesh);
 
-    return {
+  
+  return {
       group: g,
       glassMat: mat,
       shaft,
@@ -4268,7 +4319,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     }
 
     let forcedOn = false;
-    return {
+  
+  return {
       group: g,
       setForcedOn(v) { forcedOn = !!v; },
       isForcedOn() { return forcedOn; },
@@ -4533,7 +4585,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       light.position.y = boxY0 + boxH * 0.55;
       g.add(light);
     }
-    return {
+  
+  return {
       group: g,
       update(elapsed, env) {
         const e = env || {};
@@ -4574,29 +4627,35 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const rng = makeHelperRng(Math.floor((Number(seed) || 1) * 937) + styleStr.length * 131);
 
     // Calibrated Plan A luminous palettes for 2x2 branchless foliage atlases:
-    // Green/sakura styles preserve native hand-painted atlas hues (`recolor: 0`);
-    // Red maple / golden autumn / ginkgo / frost blue engage clean stroke-preserving luminance recolor.
+    // Clear ecological species differentiation across birch (gold/autumn-green), mapleRed, iceViolet, oak & conifers!
     const speciesMap = {
-      broadleaf: { top: 0xfefad8, mid: 0xe8f6d8, low: 0x76a892, inner: 0x48825a, rim: 0xdcf892, wrap: 0x2d6e58, recolor: 0.0,  conifer: false },
-      oak:       { top: 0xfefad8, mid: 0xe6f6d6, low: 0x74a690, inner: 0x48825a, rim: 0xdcf892, wrap: 0x2d6e58, recolor: 0.0,  conifer: false },
-      apple:     { top: 0xfffbd4, mid: 0xe8f8d0, low: 0x76aa8c, inner: 0x4a8658, rim: 0xe2fa98, wrap: 0x2f7054, recolor: 0.0,  conifer: false },
-      birch:     { top: 0xfff9c8, mid: 0xedf6be, low: 0x7ea884, inner: 0x548c58, rim: 0xf4ffb0, wrap: 0x3a7054, recolor: 0.14, conifer: false, birch: true },
-      willow:    { top: 0xfef9d2, mid: 0xe6f7d0, low: 0x75a694, inner: 0x48845c, rim: 0xe4fbaa, wrap: 0x2d6d5a, recolor: 0.0,  conifer: false, weeping: true },
-      ginkgo:    { top: 0xfff5b2, mid: 0xf4c84c, low: 0xa8763a, inner: 0x865d28, rim: 0xffe478, wrap: 0x7c542c, recolor: 0.92, conifer: false },
-      maple:     { top: 0xffdf9a, mid: 0xe85a3e, low: 0x924866, inner: 0x7c3648, rim: 0xffd088, wrap: 0x723850, recolor: 0.92, conifer: false },
-      mapleRed:  { top: 0xffdf9a, mid: 0xe85a3e, low: 0x924866, inner: 0x7c3648, rim: 0xffd088, wrap: 0x723850, recolor: 0.92, conifer: false },
-      autumn:    { top: 0xfff0a6, mid: 0xee963c, low: 0xa05c4a, inner: 0x824c32, rim: 0xffdc7e, wrap: 0x7a4838, recolor: 0.90, conifer: false },
-      mapleBlue: { top: 0xf2fbff, mid: 0x8ec8fa, low: 0x5478be, inner: 0x3a5a96, rim: 0xb6e4ff, wrap: 0x385492, recolor: 0.92, conifer: false, frost: true },
-      frost:     { top: 0xf4fcff, mid: 0x96d0fc, low: 0x5a82c4, inner: 0x3f649c, rim: 0xcff2ff, wrap: 0x3c5c98, recolor: 0.92, conifer: false, frost: true },
-      cherry:    { top: 0xfff8fc, mid: 0xffe6f2, low: 0xc284a8, inner: 0xb46a94, rim: 0xffe4f3, wrap: 0xa45882, recolor: 0.0,  conifer: false, sakura: true },
-      sakura:    { top: 0xfff8fc, mid: 0xffe6f2, low: 0xc284a8, inner: 0xb46a94, rim: 0xffe4f3, wrap: 0xa45882, recolor: 0.0,  conifer: false, sakura: true },
-      plum:      { top: 0xfff2f8, mid: 0xfcc4de, low: 0xb46a94, inner: 0xa25a82, rim: 0xffd8ec, wrap: 0x984c76, recolor: 0.0,  conifer: false, sakura: true },
-      peach:     { top: 0xfff6fa, mid: 0xffd6e6, low: 0xbc7498, inner: 0xaa6286, rim: 0xffe0ee, wrap: 0x9e547c, recolor: 0.0,  conifer: false, sakura: true },
-      snowPine:  { top: 0xf4faff, mid: 0xcce2ea, low: 0x5c8a96, inner: 0x487484, rim: 0xdcf2ff, wrap: 0x2b5864, recolor: 0.30, conifer: true,  snowTop: true },
-      pine:      { top: 0xdff0c4, mid: 0x9bc49a, low: 0x4b7e76, inner: 0x3a6e60, rim: 0xb6e69c, wrap: 0x24564e, recolor: 0.18, conifer: true,  snowTop: false },
-      spruce:    { top: 0xd8ecc2, mid: 0x92be96, low: 0x467872, inner: 0x36685c, rim: 0xb0e09a, wrap: 0x22524c, recolor: 0.22, conifer: true,  snowTop: false },
-      cedar:     { top: 0xdcf2e4, mid: 0x94c6b8, low: 0x4a7f82, inner: 0x3a6e70, rim: 0xbeeede, wrap: 0x24585c, recolor: 0.24, conifer: true,  cedar: true, snowTop: false },
-      cypress:   { top: 0xddf0c2, mid: 0x98c296, low: 0x4c7c72, inner: 0x3a6c5e, rim: 0xaee298, wrap: 0x24544c, recolor: 0.18, conifer: true,  cypress: true, snowTop: false },
+      broadleaf:   { top: 0xfefad8, mid: 0xe8f6d8, low: 0x76a892, inner: 0x48825a, rim: 0xdcf892, wrap: 0x2d6e58, recolor: 0.0,  conifer: false, oak: true },
+      oak:         { top: 0xfefad8, mid: 0xe6f6d6, low: 0x74a690, inner: 0x48825a, rim: 0xdcf892, wrap: 0x2d6e58, recolor: 0.0,  conifer: false, oak: true },
+      apple:       { top: 0xfffbd4, mid: 0xe8f8d0, low: 0x76aa8c, inner: 0x4a8658, rim: 0xe2fa98, wrap: 0x2f7054, recolor: 0.0,  conifer: false },
+      birch:       { top: 0xfef4b8, mid: 0xc2d878, low: 0x7e9e68, inner: 0x4f7646, rim: 0xf4f89e, wrap: 0x366040, recolor: 0.36, conifer: false, birch: true },
+      silverBirch: { top: 0xfef4b8, mid: 0xc2d878, low: 0x7e9e68, inner: 0x4f7646, rim: 0xf4f89e, wrap: 0x366040, recolor: 0.36, conifer: false, birch: true },
+      birchGold:   { top: 0xfff5a8, mid: 0xf2c444, low: 0xd99622, inner: 0x9c6818, rim: 0xffe678, wrap: 0x7c5016, recolor: 0.92, conifer: false, birch: true },
+      autumnBirch: { top: 0xfff5a8, mid: 0xf2c444, low: 0xd99622, inner: 0x9c6818, rim: 0xffe678, wrap: 0x7c5016, recolor: 0.92, conifer: false, birch: true },
+      birchGreen:  { top: 0xeaf6c2, mid: 0x9ec07c, low: 0x7e9e68, inner: 0x4f7444, rim: 0xd8f698, wrap: 0x355c3c, recolor: 0.42, conifer: false, birch: true },
+      willow:      { top: 0xfef9d2, mid: 0xe6f7d0, low: 0x75a694, inner: 0x48845c, rim: 0xe4fbaa, wrap: 0x2d6d5a, recolor: 0.0,  conifer: false, weeping: true },
+      ginkgo:      { top: 0xfff5b2, mid: 0xf4c84c, low: 0xa8763a, inner: 0x865d28, rim: 0xffe478, wrap: 0x7c542c, recolor: 0.92, conifer: false, maple: true },
+      maple:       { top: 0xffdf9a, mid: 0xe85a3e, low: 0x924866, inner: 0x7c3648, rim: 0xffd088, wrap: 0x723850, recolor: 0.92, conifer: false, maple: true },
+      mapleRed:    { top: 0xffdf9a, mid: 0xe85a3e, low: 0x924866, inner: 0x7c3648, rim: 0xffd088, wrap: 0x723850, recolor: 0.92, conifer: false, maple: true },
+      autumn:      { top: 0xfff0a6, mid: 0xee963c, low: 0xa05c4a, inner: 0x824c32, rim: 0xffdc7e, wrap: 0x7a4838, recolor: 0.90, conifer: false, maple: true },
+      mapleBlue:   { top: 0xf2fbff, mid: 0x8ec8fa, low: 0x5478be, inner: 0x3a5a96, rim: 0xb6e4ff, wrap: 0x385492, recolor: 0.92, conifer: false, frost: true, maple: true },
+      frost:       { top: 0xf4fcff, mid: 0x96d0fc, low: 0x5a82c4, inner: 0x3f649c, rim: 0xcff2ff, wrap: 0x3c5c98, recolor: 0.92, conifer: false, frost: true },
+      iceViolet:   { top: 0xf6f0ff, mid: 0xbba4f8, low: 0x6f58b8, inner: 0x483882, rim: 0xdcd0ff, wrap: 0x3f2e78, recolor: 0.92, conifer: false, frost: true, violet: true },
+      frostViolet: { top: 0xf6f0ff, mid: 0xbba4f8, low: 0x6f58b8, inner: 0x483882, rim: 0xdcd0ff, wrap: 0x3f2e78, recolor: 0.92, conifer: false, frost: true, violet: true },
+      wisteria:    { top: 0xf6f0ff, mid: 0xbba4f8, low: 0x6f58b8, inner: 0x483882, rim: 0xdcd0ff, wrap: 0x3f2e78, recolor: 0.92, conifer: false, frost: true, violet: true },
+      cherry:      { top: 0xfff8fc, mid: 0xffe6f2, low: 0xc284a8, inner: 0xb46a94, rim: 0xffe4f3, wrap: 0xa45882, recolor: 0.0,  conifer: false, sakura: true },
+      sakura:      { top: 0xfff8fc, mid: 0xffe6f2, low: 0xc284a8, inner: 0xb46a94, rim: 0xffe4f3, wrap: 0xa45882, recolor: 0.0,  conifer: false, sakura: true },
+      plum:        { top: 0xfff2f8, mid: 0xfcc4de, low: 0xb46a94, inner: 0xa25a82, rim: 0xffd8ec, wrap: 0x984c76, recolor: 0.0,  conifer: false, sakura: true },
+      peach:       { top: 0xfff6fa, mid: 0xffd6e6, low: 0xbc7498, inner: 0xaa6286, rim: 0xffe0ee, wrap: 0x9e547c, recolor: 0.0,  conifer: false, sakura: true },
+      snowPine:    { top: 0xf4faff, mid: 0xcce2ea, low: 0x5c8a96, inner: 0x487484, rim: 0xdcf2ff, wrap: 0x2b5864, recolor: 0.30, conifer: true,  snowTop: true },
+      pine:        { top: 0xdff0c4, mid: 0x9bc49a, low: 0x4b7e76, inner: 0x3a6e60, rim: 0xb6e69c, wrap: 0x24564e, recolor: 0.18, conifer: true,  snowTop: false },
+      spruce:      { top: 0xd8ecc2, mid: 0x92be96, low: 0x467872, inner: 0x36685c, rim: 0xb0e09a, wrap: 0x22524c, recolor: 0.22, conifer: true,  snowTop: false },
+      cedar:       { top: 0xdcf2e4, mid: 0x94c6b8, low: 0x4a7f82, inner: 0x3a6e70, rim: 0xbeeede, wrap: 0x24585c, recolor: 0.24, conifer: true,  cedar: true, snowTop: false },
+      cypress:     { top: 0xddf0c2, mid: 0x98c296, low: 0x4c7c72, inner: 0x3a6c5e, rim: 0xaee298, wrap: 0x24544c, recolor: 0.18, conifer: true,  cypress: true, snowTop: false },
     };
     const cfg = speciesMap[styleStr] || speciesMap.oak;
 
@@ -4673,12 +4732,14 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           const ca = Math.cos(ba), sa = Math.sin(ba);
 
           // Anchor primary bough strictly on exact trunk centerline `(trunkCenterX(y), y, trunkCenterZ(y))`
+          // with gentle shoulder transition before sweeping outward
           const p0 = origin.clone();
-          const p1 = new THREE.Vector3(origin.x + ca * reach * 0.52, origin.y - droop * 0.72, origin.z + sa * reach * 0.52);
+          const pJoin = new THREE.Vector3(origin.x + ca * reach * 0.22, origin.y - droop * 0.22, origin.z + sa * reach * 0.22);
+          const p1 = new THREE.Vector3(origin.x + ca * reach * 0.56, origin.y - droop * 0.72, origin.z + sa * reach * 0.56);
           const p2 = new THREE.Vector3(origin.x + ca * reach, origin.y - droop + upCurl, origin.z + sa * reach);
-          const bc = new THREE.CatmullRomCurve3([p0, p1, p2]);
-          const collarFlare = 0.08;
-          const bR = Math.min(Math.max(0.012 * sc, (0.072 - tf * 0.040) * sc), 0.62 * tR);
+          const bc = new THREE.CatmullRomCurve3([p0, pJoin, p1, p2]);
+          const collarFlare = 0.14;
+          const bR = Math.min(Math.max(0.015 * sc, (0.076 - tf * 0.040) * sc), 0.66 * tR);
           primaryBranchesMeta.push({
             p0: p0.clone(),
             trunkCenter: origin.clone(),
@@ -4686,7 +4747,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
             effectiveR0: bR * (1 + collarFlare),
             trunkR: tR,
           });
-          barkGeos.push(buildTaperedSplineBranch(bc, bR, Math.max(0.004 * sc, bR * 0.26), 7, 6, 0, {
+          barkGeos.push(buildTaperedSplineBranch(bc, bR, Math.max(0.009 * sc, bR * 0.34), 8, 6, 0, {
             collarFlare,
             barkRidge: 0.020,
             seedPhase: b + tier,
@@ -4712,24 +4773,49 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         tierFrac: 1.0, boughAngle: 0, isSummit: true,
       });
     } else {
-      // === BROADLEAF / SAKURA / WILLOW SKELETON ===
-      // Single-mesh sculpted star-fluted buttress trunk -> 4-5 curved L1 boughs -> 2-3 L2 secondary branches + summit leader
-      const trunkTopY = (cfg.sakura ? 2.55 : 2.76) * sc + rng() * 0.38 * sc;
+      // === BROADLEAF / BIRCH / MAPLE / ICE-VIOLET / SAKURA / OAK / WILLOW SKELETON ===
+      // Distinct species silhouettes: slender S-curved single/twin-stem birch with 30°-45° ascending
+      // dark-ash twigs, stout spreading oak, tiered graceful maple, flowing sakura & ice-violet trees!
+      const isBirch = Boolean(cfg.birch);
+      const isOak = Boolean(cfg.oak);
+      const isMaple = Boolean(cfg.maple);
+      const isFloweringArch = Boolean(cfg.sakura || cfg.violet);
+
+      const trunkTopY = isBirch
+        ? (3.12 + rng() * 0.44) * sc
+        : isFloweringArch
+          ? (2.55 + rng() * 0.36) * sc
+          : (2.76 + rng() * 0.38) * sc;
+      const baseR = isBirch
+        ? 0.178 * sc
+        : isOak
+          ? 0.312 * sc
+          : isFloweringArch
+            ? 0.265 * sc
+            : 0.292 * sc;
+      const topR = isBirch
+        ? 0.088 * sc
+        : isOak
+          ? 0.172 * sc
+          : isFloweringArch
+            ? 0.146 * sc
+            : 0.160 * sc;
+
       trunkGeo = createSculptedRootTrunkGeometry({
         height: trunkTopY,
-        baseRadius: (cfg.sakura ? 0.26 : 0.29) * sc,
-        topRadius: (cfg.sakura ? 0.13 : 0.145) * sc,
+        baseRadius: baseR,
+        topRadius: topR,
         belowGround,
         radialSegs: swMode ? 24 : 32,
         heightSegs: swMode ? 18 : 24,
         inPlanter: usePlanter,
         seed: seed * 1.7 + 11,
-        leanX,
-        leanZ,
-        barkRidge: cfg.birch ? 0.012 : 0.028,
+        leanX: isBirch ? (leanX * 1.28) : leanX,
+        leanZ: isBirch ? (leanZ * 1.22) : leanZ,
+        barkRidge: isBirch ? 0.010 : 0.028,
         mossStrength: mossStr,
         mossColor: mossCol,
-        includeCreepingRoots: useCreepingRoots,
+        includeCreepingRoots: useCreepingRoots && !isBirch,
         creepingRootCount: sc >= 0.85 ? 5 : 4,
         scale: sc,
         capTop: true,
@@ -4738,36 +4824,115 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       const trunkRadiusAtY = trunkGeo.userData.trunkRadiusAtY;
       barkGeos.push(trunkGeo);
 
-      // 4-5 asymmetric curved primary boughs (anchored strictly at trunk centerline with r0 <= 0.68 * trunkR)
-      const primaryCount = 4 + (Math.abs(Math.floor(seed * 3)) % 2); // 4 or 5
+      // Birch twin-stem clump variant (elegant companion secondary silver-white stem curving gently outward)
+      if (isBirch && !usePlanter && (Math.abs(Math.floor(seed)) % 2 === 0)) {
+        const twinAng = seed * 1.63 + 0.85;
+        const tca = Math.cos(twinAng), tsa = Math.sin(twinAng);
+        const twinH = trunkTopY * (0.76 + rng() * 0.12);
+        const twinSpread = (0.58 + rng() * 0.24) * sc;
+        const twinCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(tca * 0.05 * sc, -belowGround, tsa * 0.05 * sc),
+          new THREE.Vector3(tca * 0.16 * sc, twinH * 0.22, tsa * 0.16 * sc),
+          new THREE.Vector3(tca * twinSpread * 0.72 - tsa * 0.14 * sc, twinH * 0.62, tsa * twinSpread * 0.72 + tca * 0.14 * sc),
+          new THREE.Vector3(tca * twinSpread, twinH, tsa * twinSpread),
+        ]);
+        const twinBaseR = baseR * 0.74;
+        const twinTopR = topR * 0.70;
+        barkGeos.push(buildTaperedSplineBranch(twinCurve, twinBaseR, twinTopR, swMode ? 12 : 16, swMode ? 9 : 12, 0.35, {
+          barkRidge: 0.008,
+          seedPhase: seed * 2.3 + 4,
+          vertexAO: { start: 0.90, end: 1.00 },
+        }));
+
+        // 2 ascending 32°-42° slender boughs with dark-ash birch twig tips branching off companion stem
+        for (let tb = 0; tb < 2; tb++) {
+          const tt = 0.62 + tb * 0.28;
+          const tOrigin = twinCurve.getPoint(tt);
+          const tTan = twinCurve.getTangent(tt).normalize();
+          const tba = twinAng + (tb === 0 ? 0.58 : -0.62);
+          const tbReach = (0.74 + rng() * 0.26) * sc;
+          const tbRise = (1.18 + rng() * 0.36) * sc; // ~32°-38° acute ascending angle
+          const tbCurve = new THREE.CatmullRomCurve3([
+            tOrigin.clone(),
+            tOrigin.clone().addScaledVector(tTan, tbRise * 0.28).add(new THREE.Vector3(Math.cos(tba) * tbReach * 0.18, tbRise * 0.08, Math.sin(tba) * tbReach * 0.18)),
+            new THREE.Vector3(tOrigin.x + Math.cos(tba) * tbReach * 0.58, tOrigin.y + tbRise * 0.62, tOrigin.z + Math.sin(tba) * tbReach * 0.58),
+            new THREE.Vector3(tOrigin.x + Math.cos(tba) * tbReach, tOrigin.y + tbRise, tOrigin.z + Math.sin(tba) * tbReach),
+          ]);
+          const tbTip = tbCurve.getPoint(1);
+          barkGeos.push(buildTaperedSplineBranch(tbCurve, twinTopR * 0.78, 0.018 * sc, swMode ? 7 : 9, 6, 0, {
+            collarFlare: 0.12,
+            barkRidge: 0.008,
+            seedPhase: seed + tb * 2.9,
+            vertexAO: { startColor: [0.90, 0.88, 0.85], endColor: [0.40, 0.36, 0.33] },
+          }));
+          cloudCenters.push({
+            cx: tbTip.x, cy: tbTip.y + 0.06 * sc, cz: tbTip.z,
+            rx: (0.82 + rng() * 0.22) * sc,
+            ry: (0.86 + rng() * 0.20) * sc,
+            rz: (0.82 + rng() * 0.22) * sc,
+            isSummit: false,
+          });
+        }
+        const twinApex = twinCurve.getPoint(1);
+        cloudCenters.push({
+          cx: twinApex.x, cy: twinApex.y + 0.58 * sc, cz: twinApex.z,
+          rx: 0.92 * sc, ry: 0.94 * sc, rz: 0.92 * sc,
+          isSummit: false,
+        });
+      }
+
+      // 4-5 asymmetric tangent-continuous primary boughs (anchored strictly on trunk centerline with plump smooth taper)
+      const primaryCount = isBirch ? 5 : (4 + (Math.abs(Math.floor(seed * 3)) % 2));
       const boughTips = [];
       for (let b = 0; b < primaryCount; b++) {
         const frac = primaryCount > 1 ? b / (primaryCount - 1) : 0.5;
         const ba = b * 2.399963229728653 + seed * 0.91 + (rng() - 0.5) * 0.36;
-        const attachT = Math.min(0.95, 0.58 + frac * 0.35);
+        // Birch forks along upper-mid slender stem (0.58..0.94) at crisp 30°-45° ascending angles;
+        // Oak/Maple/Sakura fork high (0.68..0.95) for clean uncluttered trunk view below canopy!
+        const attachT = isBirch
+          ? Math.min(0.95, 0.58 + frac * 0.36)
+          : Math.min(0.95, 0.68 + frac * 0.26);
         const origin = trunkCurve.getPoint(attachT);
+        const trunkTan = trunkCurve.getTangent(attachT).normalize();
         const tR = trunkRadiusAtY(origin.y);
-        const reach = (1.56 + rng() * 0.64) * sc * (cfg.weeping ? 1.12 : 1.0);
-        const riseH = cfg.weeping ? (1.05 + rng() * 0.45) * sc : (1.42 + rng() * 0.72) * sc;
+        const reach = isBirch
+          ? (0.96 + rng() * 0.34) * sc
+          : (1.54 + rng() * 0.60) * sc * (cfg.weeping ? 1.12 : isOak ? 1.12 : isMaple ? 1.06 : 1.0);
+        const riseH = isBirch
+          ? (1.56 + rng() * 0.54) * sc // 30°-42° graceful upward birch bough angle!
+          : cfg.weeping
+            ? (1.02 + rng() * 0.42) * sc
+            : isMaple
+              ? (1.18 + rng() * 0.56) * sc
+              : (1.36 + rng() * 0.66) * sc;
         const ca = Math.cos(ba), sa = Math.sin(ba);
-        const bend = (rng() - 0.5) * 0.42 * sc;
+        const bend = (rng() - 0.5) * (isBirch ? 0.26 : 0.40) * sc;
 
-        // Strictly anchor primary bough origin on trunk center axis (zero sidewall protrusion!)
+        // 4-point tangent-continuous organic S-arch: glides smoothly up out of trunk before sweeping gracefully outward
         const p0 = origin.clone();
-        const p1 = new THREE.Vector3(
-          origin.x + ca * reach * 0.45 - sa * bend * 0.55,
-          origin.y + riseH * (cfg.weeping ? 0.76 : 0.56),
-          origin.z + sa * reach * 0.45 + ca * bend * 0.55
+        const pJoin = new THREE.Vector3(
+          origin.x + trunkTan.x * riseH * 0.24 + ca * reach * 0.17 - sa * bend * 0.20,
+          origin.y + trunkTan.y * riseH * 0.24 + riseH * (cfg.weeping ? 0.18 : 0.10),
+          origin.z + trunkTan.z * riseH * 0.24 + sa * reach * 0.17 + ca * bend * 0.20
         );
-        const p2 = new THREE.Vector3(
-          origin.x + ca * reach - sa * bend * 0.25,
-          origin.y + riseH * (cfg.weeping ? 0.50 : 1.0),
-          origin.z + sa * reach + ca * bend * 0.25
+        const pMid = new THREE.Vector3(
+          origin.x + ca * reach * 0.56 - sa * bend * 0.52,
+          origin.y + riseH * (cfg.weeping ? 0.78 : isBirch ? 0.60 : 0.64),
+          origin.z + sa * reach * 0.56 + ca * bend * 0.52
         );
-        const pCurve = new THREE.CatmullRomCurve3([p0, p1, p2]);
-        const collarFlare = 0.08;
-        const rBase = Math.min((0.112 - (b % 3) * 0.010) * sc, 0.62 * tR);
-        const rTip = Math.min(0.032 * sc, rBase * 0.34);
+        const pTip = new THREE.Vector3(
+          origin.x + ca * reach * 0.94 - sa * bend * 0.24,
+          origin.y + riseH * (cfg.weeping ? 0.52 : 0.96),
+          origin.z + sa * reach * 0.94 + ca * bend * 0.24
+        );
+        const pCurve = new THREE.CatmullRomCurve3([p0, pJoin, pMid, pTip]);
+        const collarFlare = isBirch ? 0.13 : 0.16;
+        const rBase = isBirch
+          ? Math.min((0.068 - (b % 3) * 0.005) * sc, 0.66 * tR)
+          : Math.min((0.126 - (b % 3) * 0.009) * sc, 0.70 * tR);
+        const rTip = isBirch
+          ? Math.min(0.024 * sc, Math.max(0.016 * sc, rBase * 0.36))
+          : Math.min(0.044 * sc, Math.max(0.028 * sc, rBase * 0.42));
         primaryBranchesMeta.push({
           p0: p0.clone(),
           trunkCenter: origin.clone(),
@@ -4775,70 +4940,95 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           effectiveR0: rBase * (1 + collarFlare),
           trunkR: tR,
         });
-        barkGeos.push(buildTaperedSplineBranch(pCurve, rBase, rTip, swMode ? 8 : 10, swMode ? 6 : 7, 0, {
+        barkGeos.push(buildTaperedSplineBranch(pCurve, rBase, rTip, swMode ? 10 : 12, swMode ? 7 : 8, 0, {
           collarFlare,
-          barkRidge: cfg.birch ? 0.010 : 0.024,
+          barkRidge: isBirch ? 0.008 : 0.024,
           seedPhase: b * 1.9 + seed,
-          vertexAO: { start: 0.84, end: 1.01 },
+          // Birch smoothly transitions from silver-white bark at trunk collar to dark ash-brown fine twigs!
+          vertexAO: isBirch
+            ? { startColor: [0.93, 0.91, 0.88], endColor: [0.44, 0.39, 0.35] }
+            : { start: 0.84, end: 1.01 },
         }));
-        boughTips.push({ pos: p2, angle: ba, reach });
+        boughTips.push({ pos: pTip, angle: ba, reach });
 
-        // 2-3 forked secondary branches anchored cleanly on L1 axis with r0 <= 0.72 * parentR(ft)
-        const secCount = swMode ? 2 : (b % 2 === 0 ? 3 : 2);
+        // 2 plump tangent-continuous secondary branches nested cleanly inside canopy base (zero dry wire twigs below leaves!)
+        const secCount = 2;
         for (let f = 0; f < secCount; f++) {
-          const ft = Math.min(0.90, 0.38 + (f / Math.max(1, secCount - 1)) * 0.46 + (rng() - 0.5) * 0.06);
+          const ft = Math.min(0.84, 0.56 + f * 0.24 + (rng() - 0.5) * 0.05);
           const fp0 = pCurve.getPoint(ft);
+          const parentTan = pCurve.getTangent(ft).normalize();
           const parentR = rBase * Math.pow(Math.max(1e-4, rTip / rBase), Math.pow(ft, 0.88));
           const forkSide = f % 2 === 0 ? 1 : -1;
-          const fa = ba + forkSide * (0.46 + rng() * 0.44);
-          const fLen = (0.82 + rng() * 0.48) * sc;
-          const fRise = cfg.weeping ? (-0.28 + rng() * 0.32) * sc : (0.56 + rng() * 0.48) * sc;
+          const fa = ba + forkSide * (isBirch ? (0.34 + rng() * 0.26) : (0.44 + rng() * 0.36));
+          const fLen = isBirch ? (0.48 + rng() * 0.24) * sc : (0.64 + rng() * 0.34) * sc;
+          const fRise = isBirch
+            ? (0.58 + rng() * 0.28) * sc
+            : cfg.weeping
+              ? (-0.22 + rng() * 0.24) * sc
+              : (0.48 + rng() * 0.36) * sc;
+          const fca = Math.cos(fa), fsa = Math.sin(fa);
+          const fpJoin = new THREE.Vector3(
+            fp0.x + parentTan.x * fLen * 0.24 + fca * fLen * 0.16,
+            fp0.y + parentTan.y * fLen * 0.24 + fRise * (cfg.weeping ? 0.14 : 0.18),
+            fp0.z + parentTan.z * fLen * 0.24 + fsa * fLen * 0.16
+          );
           const fp1 = new THREE.Vector3(
-            fp0.x + Math.cos(fa) * fLen * 0.54,
-            fp0.y + fRise * (cfg.weeping ? 0.35 : 0.65),
-            fp0.z + Math.sin(fa) * fLen * 0.54
+            fp0.x + fca * fLen * 0.58,
+            fp0.y + fRise * (cfg.weeping ? 0.42 : 0.66),
+            fp0.z + fsa * fLen * 0.58
           );
           const fp2 = new THREE.Vector3(
-            fp0.x + Math.cos(fa) * fLen,
+            fp0.x + fca * fLen,
             fp0.y + fRise,
-            fp0.z + Math.sin(fa) * fLen
+            fp0.z + fsa * fLen
           );
-          const fCurve = new THREE.CatmullRomCurve3([fp0, fp1, fp2]);
-          const rSec = Math.min(rBase * 0.52, 0.65 * parentR);
-          barkGeos.push(buildTaperedSplineBranch(fCurve, rSec, Math.min(0.015 * sc, rSec * 0.34), 6, 5, 0, {
-            collarFlare: 0.08,
-            barkRidge: 0.016,
+          const fCurve = new THREE.CatmullRomCurve3([fp0, fpJoin, fp1, fp2]);
+          const rSec = Math.min(rBase * 0.62, 0.72 * parentR);
+          const rSecTip = isBirch
+            ? Math.max(0.013 * sc, Math.min(0.020 * sc, rSec * 0.44))
+            : Math.max(0.022 * sc, Math.min(0.032 * sc, rSec * 0.44));
+          barkGeos.push(buildTaperedSplineBranch(fCurve, rSec, rSecTip, swMode ? 7 : 8, 6, 0, {
+            collarFlare: 0.14,
+            barkRidge: isBirch ? 0.008 : 0.016,
             seedPhase: b * 3.1 + f,
-            vertexAO: { start: 0.88, end: 1.02 },
+            vertexAO: isBirch
+              ? { startColor: [0.56, 0.50, 0.46], endColor: [0.34, 0.30, 0.28] }
+              : { start: 0.88, end: 1.02 },
           }));
 
           if (f === secCount - 1 || (b + f) % 2 === 0) {
             cloudCenters.push({
-              cx: fp2.x, cy: fp2.y + (cfg.weeping ? -0.20 : 0.10) * sc, cz: fp2.z,
-              rx: (0.98 + rng() * 0.32) * sc,
-              ry: (cfg.weeping ? 1.15 : 0.78 + rng() * 0.24) * sc,
-              rz: (0.98 + rng() * 0.32) * sc,
+              cx: fp2.x, cy: fp2.y + (cfg.weeping ? -0.18 : 0.10) * sc, cz: fp2.z,
+              rx: (isBirch ? 0.78 + rng() * 0.22 : 0.98 + rng() * 0.32) * sc,
+              ry: (cfg.weeping ? 1.15 : isBirch ? 0.86 + rng() * 0.22 : 0.78 + rng() * 0.24) * sc,
+              rz: (isBirch ? 0.78 + rng() * 0.22 : 0.98 + rng() * 0.32) * sc,
               isSummit: false,
             });
           }
         }
       }
 
-      // Central summit leader branch anchored strictly on trunk centerline
+      // Central summit leader branch smoothly continuing trunk tangent
       const topAnchor = trunkCurve.getPoint(0.95);
+      const topTan = trunkCurve.getTangent(0.95).normalize();
       const tRTop = trunkRadiusAtY(topAnchor.y);
+      const summitRise = isBirch ? 1.88 * sc : (cfg.weeping ? 1.46 : 1.68) * sc;
       const summitTip = new THREE.Vector3(
-        topAnchor.x + leanX * 0.22 + (rng() - 0.5) * 0.25 * sc,
-        topAnchor.y + (cfg.weeping ? 1.48 : 1.72) * sc,
-        topAnchor.z + leanZ * 0.22 + (rng() - 0.5) * 0.25 * sc
+        topAnchor.x + leanX * 0.22 + (rng() - 0.5) * 0.24 * sc,
+        topAnchor.y + summitRise,
+        topAnchor.z + leanZ * 0.22 + (rng() - 0.5) * 0.24 * sc
       );
       const summitCurve = new THREE.CatmullRomCurve3([
         topAnchor.clone(),
-        topAnchor.clone().lerp(summitTip, 0.52).add(new THREE.Vector3(0.08 * sc, 0.06 * sc, -0.06 * sc)),
+        topAnchor.clone().addScaledVector(topTan, summitRise * 0.28),
+        topAnchor.clone().lerp(summitTip, 0.62).add(new THREE.Vector3(0.07 * sc, 0.05 * sc, -0.05 * sc)),
         summitTip,
       ]);
-      const summitCollar = 0.08;
-      const rSummit = Math.min(0.095 * sc, 0.62 * tRTop);
+      const summitCollar = 0.14;
+      const rSummit = Math.min((isBirch ? 0.068 : 0.108) * sc, 0.68 * tRTop);
+      const rSummitTip = isBirch
+        ? Math.max(0.018 * sc, Math.min(0.026 * sc, rSummit * 0.38))
+        : Math.max(0.032 * sc, Math.min(0.044 * sc, rSummit * 0.42));
       primaryBranchesMeta.push({
         p0: topAnchor.clone(),
         trunkCenter: topAnchor.clone(),
@@ -4846,22 +5036,25 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         effectiveR0: rSummit * (1 + summitCollar),
         trunkR: tRTop,
       });
-      barkGeos.push(buildTaperedSplineBranch(summitCurve, rSummit, Math.min(0.024 * sc, rSummit * 0.34), 6, 5, 0, {
+      barkGeos.push(buildTaperedSplineBranch(summitCurve, rSummit, rSummitTip, swMode ? 7 : 9, 6, 0, {
         collarFlare: summitCollar,
-        barkRidge: 0.018,
+        barkRidge: isBirch ? 0.008 : 0.018,
         seedPhase: seed * 2.7,
-        vertexAO: { start: 0.88, end: 1.02 },
+        vertexAO: isBirch
+          ? { startColor: [0.92, 0.90, 0.87], endColor: [0.42, 0.37, 0.34] }
+          : { start: 0.88, end: 1.02 },
       }));
 
       for (let i = 0; i < boughTips.length; i++) {
         const bt = boughTips[i];
+        const cMul = isBirch ? 0.68 : isOak ? 0.92 : 0.84;
         cloudCenters.push({
           cx: bt.pos.x,
           cy: bt.pos.y + (cfg.weeping ? -0.10 : 0.12) * sc,
           cz: bt.pos.z,
-          rx: (1.20 + rng() * 0.36) * 0.84 * sc,
-          ry: (cfg.weeping ? 1.28 : 0.90 + rng() * 0.28) * 0.84 * sc,
-          rz: (1.20 + rng() * 0.36) * 0.84 * sc,
+          rx: (1.20 + rng() * 0.36) * cMul * sc,
+          ry: (cfg.weeping ? 1.28 : isBirch ? 1.08 + rng() * 0.24 : 0.90 + rng() * 0.28) * (isBirch ? 0.86 : 0.84) * sc,
+          rz: (1.20 + rng() * 0.36) * cMul * sc,
           isSummit: false,
         });
       }
@@ -4869,18 +5062,18 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         cx: summitTip.x,
         cy: summitTip.y + (cfg.weeping ? 0.16 : 0.24) * sc,
         cz: summitTip.z,
-        rx: 1.48 * sc,
-        ry: 1.12 * sc,
-        rz: 1.46 * sc,
+        rx: (isBirch ? 1.08 : isOak ? 1.62 : 1.48) * sc,
+        ry: (isBirch ? 1.22 : 1.12) * sc,
+        rz: (isBirch ? 1.08 : isOak ? 1.60 : 1.46) * sc,
         isSummit: true,
       });
       cloudCenters.push({
-        cx: topAnchor.x + (rng() - 0.5) * 0.82 * sc,
-        cy: topAnchor.y + (cfg.weeping ? 1.18 : 1.78) * sc,
-        cz: topAnchor.z + (rng() - 0.5) * 0.82 * sc,
-        rx: 1.30 * sc,
-        ry: 0.96 * sc,
-        rz: 1.30 * sc,
+        cx: topAnchor.x + (rng() - 0.5) * (isBirch ? 0.56 : 0.82) * sc,
+        cy: topAnchor.y + (cfg.weeping ? 1.18 : isBirch ? 1.92 : 1.78) * sc,
+        cz: topAnchor.z + (rng() - 0.5) * (isBirch ? 0.56 : 0.82) * sc,
+        rx: (isBirch ? 0.96 : 1.30) * sc,
+        ry: (isBirch ? 1.08 : 0.96) * sc,
+        rz: (isBirch ? 0.96 : 1.30) * sc,
         isSummit: true,
       });
     }
@@ -5460,7 +5653,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     if (leafInst.instanceColor) leafInst.instanceColor.needsUpdate = true;
     canopy.add(leafInst);
 
-    return {
+  
+  return {
       group: g,
       update(elapsed, env) {
         const e = env || {};
@@ -5893,7 +6087,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     g.userData.isWildflowerMeadow = true;
     g.userData.update = updateMeadow;
 
-    return {
+  
+  return {
       group: g,
       mesh,
       material: tuftMat,
@@ -7563,7 +7758,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     mesh.userData.setBoats = setBoats;
     mesh.userData.setWake = setWake;
 
-    return {
+  
+  return {
       mesh,
       material: mat,
       uniforms: mat.uniforms,
@@ -8186,9 +8382,11 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   }
 
   /**
-   * Aristocratic European Wrought-Iron Scrollwork Park Bench
-   * Ergonomically contoured curved wooden slats (PBR walnut grain + brass carriage bolts),
-   * curved cabriole wrought-iron scroll side frames with spiral volute armrests, and rear X-brace struts!
+   * Fontaine Aristocratic European Wrought-Iron Scrollwork Park Bench (3A Craft)
+   * Ergonomically contoured 4-slat scooped seat + 3-slat spaced lumbar backrest with chamfered
+   * walnut timber profiles, sculpted champagne-gold top crest molding & brass carriage rivets,
+   * ornate cabriole wrought-iron scrollwork legs, spiral volute armrests with wood grip pads,
+   * and grounded octagonal cast-iron foot pads (strictly minY === 0.000, seat ~0.45m).
    */
   function createWoodenBench(tracker, { scale = 1.0 } = {}) {
     const g = new THREE.Group();
@@ -8196,25 +8394,31 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const ironPbr = resolveIronPbr();
 
     const woodMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x7a4e2e,
+      color: 0x7c5030,
       map: woodPbr.map,
       normalMap: woodPbr.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
+      normalScale: new THREE.Vector2(0.58, 0.58),
       roughnessMap: woodPbr.roughnessMap,
-      roughness: 0.70,
-      metalness: 0.03,
+      roughness: 0.66,
+      metalness: 0.04,
+      vertexColors: true,
     }));
     const ironMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x1c222e,
+      color: 0x1d2432,
       normalMap: ironPbr.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      bumpMap: ironPbr.bumpMap,
+      bumpScale: 0.014,
       roughnessMap: ironPbr.roughnessMap,
-      roughness: 0.38,
-      metalness: 0.84,
+      roughness: 0.36,
+      metalness: 0.86,
+      envMapIntensity: 1.15,
     }));
     const brassMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xd9b35a,
-      roughness: 0.28,
-      metalness: 0.88,
+      color: 0xe3c26e,
+      roughness: 0.26,
+      metalness: 0.90,
+      envMapIntensity: 1.35,
     }));
 
     const benchW = 1.94;
@@ -8222,133 +8426,301 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const ironGeos = [];
     const brassGeos = [];
 
-    // 1. Ergonomically contoured 5-slat scooped seat & 4-slat curved lumbar backrest
+    // Helper: chamfered rounded-profile wooden plank extruded along X (zero sharp boxy slabs!)
+    const makeBeveledSlatGeo = (lengthX, thicknessY, widthZ, crownArch = 0) => {
+      const hy = thicknessY * 0.5;
+      const hz = widthZ * 0.5;
+      const ch = Math.min(hy * 0.36, hz * 0.24, 0.009);
+      const prof = new THREE.Shape();
+      prof.moveTo(-hz + ch, -hy);
+      prof.lineTo(hz - ch, -hy);
+      prof.quadraticCurveTo(hz, -hy, hz, -hy + ch);
+      prof.lineTo(hz, hy - ch);
+      prof.quadraticCurveTo(hz, hy, hz - ch, hy);
+      prof.quadraticCurveTo(0, hy + Math.min(0.006, hy * 0.28), -hz + ch, hy);
+      prof.quadraticCurveTo(-hz, hy, -hz, hy - ch);
+      prof.lineTo(-hz, -hy + ch);
+      prof.quadraticCurveTo(-hz, -hy, -hz + ch, -hy);
+      prof.closePath();
+
+      const steps = crownArch > 0 ? 12 : 4;
+      const geo = new THREE.ExtrudeGeometry(prof, {
+        depth: lengthX - 0.012,
+        steps,
+        bevelEnabled: true,
+        bevelThickness: 0.006,
+        bevelSize: 0.0045,
+        bevelSegments: 2,
+        curveSegments: 4,
+      });
+      // Extrude runs along +Z; rotate +90deg around Y so plank spans X in [-lengthX/2, +lengthX/2]
+      geo.translate(0, 0, -(lengthX - 0.012) * 0.5);
+      geo.rotateY(Math.PI * 0.5);
+      if (crownArch > 0) {
+        const pos = geo.attributes.position;
+        const halfL = Math.max(0.1, lengthX * 0.5);
+        for (let i = 0; i < pos.count; i++) {
+          const px = pos.getX(i);
+          const u = Math.min(1, Math.abs(px) / halfL);
+          const lift = Math.cos(u * Math.PI * 0.5);
+          // Graceful Fontaine arched crest rail peaking gently at center
+          pos.setY(i, pos.getY(i) + lift * lift * crownArch);
+        }
+        pos.needsUpdate = true;
+        geo.computeVertexNormals();
+      }
+      applyVerticalCavityAO(geo, {
+        shadowColor: 0x6b5648,
+        bottomBand: 0.35,
+        bottomStrength: 0.16,
+        downwardStrength: 0.18,
+        maxDarken: 0.24,
+      });
+      return geo;
+    };
+
+    // 1. Ergonomically contoured 4-slat scooped seat & 3-slat spaced lumbar backrest (natural ~2cm gaps)
     const seatProfile = [
       // [y, z, tiltX, depth]
-      [0.445, 0.23, 0.36, 0.085],  // rolled front knee edge
-      [0.458, 0.13, 0.08, 0.095],
-      [0.448, 0.02, -0.04, 0.095],
-      [0.442, -0.09, -0.10, 0.095],
-      [0.450, -0.20, -0.18, 0.090],
+      [0.436, 0.215, 0.34, 0.090],  // rolled waterfall front knee edge
+      [0.454, 0.105, 0.06, 0.096],  // front thigh support
+      [0.446, -0.015, -0.06, 0.096], // gently scooped seat pocket (~0.45m seat height)
+      [0.450, -0.135, -0.16, 0.094], // rear pelvis cradle
     ];
     const backProfile = [
-      [0.57, -0.26, -0.24, 0.095],
-      [0.69, -0.295, -0.22, 0.095],
-      [0.81, -0.325, -0.18, 0.095],
-      [0.94, -0.348, -0.14, 0.115], // graceful top crest rail
+      // [y, z, tiltX, height, crownArch]
+      [0.585, -0.258, -0.22, 0.098, 0.0],
+      [0.725, -0.294, -0.19, 0.102, 0.0],
+      [0.885, -0.328, -0.15, 0.120, 0.036], // graceful gently-arched top crest rail
     ];
 
     seatProfile.forEach(([sy, sz, rx, sd]) => {
-      const slat = new THREE.BoxGeometry(benchW, 0.036, sd);
+      const slat = makeBeveledSlatGeo(benchW, 0.034, sd, 0);
       slat.rotateX(rx);
       slat.translate(0, sy, sz);
       woodGeos.push(slat);
-      // Brass carriage bolt rivets securing each slat at left, center & right straps
+
+      // Paired domed brass carriage bolt rivets with washer collars at left, center & right straps
+      const cosR = Math.cos(rx);
+      const sinR = Math.sin(rx);
+      const normalY = cosR * 0.0185;
+      const normalZ = sinR * 0.0185;
       [-0.76, 0, 0.76].forEach((bx) => {
-        const bolt = new THREE.SphereGeometry(0.013, 6, 5);
-        bolt.scale(1, 0.45, 1);
-        bolt.translate(bx, sy + 0.02, sz);
-        brassGeos.push(bolt);
+        for (const dz of [-0.020, 0.020]) {
+          const rzY = -sinR * dz;
+          const rzZ = cosR * dz;
+          const rivet = new THREE.SphereGeometry(0.0105, 7, 5);
+          rivet.scale(1.0, 0.48, 1.0);
+          rivet.rotateX(rx);
+          rivet.translate(bx, sy + normalY + rzY, sz + normalZ + rzZ);
+          brassGeos.push(rivet);
+        }
       });
     });
 
-    backProfile.forEach(([by, bz, rx, bh]) => {
-      const slat = new THREE.BoxGeometry(benchW, bh, 0.034);
+    backProfile.forEach(([by, bz, rx, bh, arch], bIdx) => {
+      // Slat lies in XY plane (height bh along Y, thickness 0.032 along Z)
+      const slat = makeBeveledSlatGeo(benchW, bh, 0.032, arch);
       slat.rotateX(rx);
       slat.translate(0, by, bz);
       woodGeos.push(slat);
+
+      const cosR = Math.cos(rx);
+      const sinR = Math.sin(rx);
       [-0.76, 0, 0.76].forEach((bx) => {
-        const bolt = new THREE.SphereGeometry(0.013, 6, 5);
-        bolt.scale(1, 1, 0.45);
-        bolt.translate(bx, by, bz + 0.02);
-        brassGeos.push(bolt);
+        const u = Math.min(1, Math.abs(bx) / (benchW * 0.5));
+        const archLift = arch > 0 ? Math.pow(Math.cos(u * Math.PI * 0.5), 2) * arch : 0;
+        for (const dy of [-0.022, 0.022]) {
+          const ly = dy + archLift;
+          const wy = by + ly * cosR - 0.018 * sinR;
+          const wz = bz + ly * sinR + 0.018 * cosR;
+          const rivet = new THREE.SphereGeometry(0.0105, 7, 5);
+          rivet.scale(1.0, 1.0, 0.48);
+          rivet.rotateX(rx);
+          rivet.translate(bx, wy, wz);
+          brassGeos.push(rivet);
+        }
       });
+
+      // Sculpted Champagne-Gold Crest Trim Molding along top edge of backrest + center heraldic medallion
+      if (bIdx === backProfile.length - 1) {
+        const crestPts = [];
+        const crestSegs = 14;
+        const halfW = benchW * 0.5 + 0.008;
+        const topOffY = bh * 0.5 + 0.008;
+        for (let k = 0; k <= crestSegs; k++) {
+          const t = k / crestSegs;
+          const cx = -halfW + t * halfW * 2;
+          const u = Math.min(1, Math.abs(cx) / halfW);
+          const lift = Math.pow(Math.cos(u * Math.PI * 0.5), 2) * arch;
+          const ly = topOffY + lift;
+          crestPts.push(new THREE.Vector3(cx, by + ly * cosR, bz + ly * sinR));
+        }
+        const crestCurve = new THREE.CatmullRomCurve3(crestPts);
+        brassGeos.push(new THREE.TubeGeometry(crestCurve, 24, 0.0115, 8, false));
+
+        // End finial caps on both sides of the champagne-gold top trim
+        for (const sx of [-1, 1]) {
+          const endPt = crestPts[sx < 0 ? 0 : crestPts.length - 1];
+          const finialBall = new THREE.SphereGeometry(0.016, 8, 6);
+          finialBall.translate(endPt.x, endPt.y, endPt.z);
+          brassGeos.push(finialBall);
+        }
+
+        // Central Fontaine diamond brass crest clasp crowning the arched backrest
+        const midPt = crestPts[Math.floor(crestPts.length / 2)];
+        const crestClasp = new THREE.OctahedronGeometry(0.032, 0);
+        crestClasp.scale(1.35, 0.85, 0.55);
+        crestClasp.rotateX(rx);
+        crestClasp.translate(midPt.x, midPt.y - 0.012, midPt.z + 0.012);
+        brassGeos.push(crestClasp);
+      }
     });
 
-    // 2. Curved Wrought-Iron Scrollwork Side Frames, Cabriole Legs & Spiral Volute Armrests
+    // 2. Fontaine Ornate Cabriole Wrought-Iron Scrollwork Side Frames & Armrests (lx = ±0.76 preserved!)
     const buildSideFrame = (lx, withArm) => {
-      // Sweeping ergonomic cradle spine from front knee-roll under seat up the backrest
+      // Sweeping ergonomic cradle spine hugging underside of seat slats & rear of backrest
       const cradle = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(lx, 0.42, 0.24),
-        new THREE.Vector3(lx, 0.425, 0.04),
-        new THREE.Vector3(lx, 0.43, -0.22),
-        new THREE.Vector3(lx, 0.64, -0.30),
-        new THREE.Vector3(lx, 0.96, -0.365),
+        new THREE.Vector3(lx, 0.408, 0.228),
+        new THREE.Vector3(lx, 0.422, 0.08),
+        new THREE.Vector3(lx, 0.420, -0.14),
+        new THREE.Vector3(lx, 0.465, -0.242),
+        new THREE.Vector3(lx, 0.68, -0.302),
+        new THREE.Vector3(lx, 0.945, -0.355),
       ]);
-      ironGeos.push(new THREE.TubeGeometry(cradle, 22, 0.020, 7, false));
+      ironGeos.push(new THREE.TubeGeometry(cradle, 26, 0.019, 8, false));
 
       if (!withArm) return;
 
-      // Sweeping front cabriole leg with outward curled foot
-      const frontLeg = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(lx, 0.015, 0.27),
-        new THREE.Vector3(lx, 0.14, 0.21),
-        new THREE.Vector3(lx, 0.30, 0.23),
-        new THREE.Vector3(lx, 0.43, 0.20),
-        new THREE.Vector3(lx, 0.62, 0.19),
-      ]);
-      ironGeos.push(new THREE.TubeGeometry(frontLeg, 18, 0.024, 7, false));
-
-      // Sweeping rear cabriole leg
-      const rearLeg = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(lx, 0.015, -0.29),
-        new THREE.Vector3(lx, 0.16, -0.22),
-        new THREE.Vector3(lx, 0.36, -0.23),
-        new THREE.Vector3(lx, 0.46, -0.24),
-      ]);
-      ironGeos.push(new THREE.TubeGeometry(rearLeg, 14, 0.024, 7, false));
-
-      // Grounded cast-iron foot pads
+      // Grounded stepped octagonal cast-iron foot pads (bottom flush at EXACT y = 0.000!)
       [0.27, -0.29].forEach((fz) => {
-        const pad = new THREE.CylinderGeometry(0.036, 0.042, 0.024, 8);
-        pad.translate(lx, 0.012, fz);
+        const pad = new THREE.LatheGeometry([
+          new THREE.Vector2(0.002, 0.0),
+          new THREE.Vector2(0.048, 0.0),
+          new THREE.Vector2(0.046, 0.012),
+          new THREE.Vector2(0.038, 0.022),
+          new THREE.Vector2(0.032, 0.036),
+          new THREE.Vector2(0.002, 0.038),
+        ], 8);
+        pad.translate(lx, 0.0, fz);
         ironGeos.push(pad);
+
+        // Champagne-gold cast ankle collar atop each foot pad
+        const ankleRing = new THREE.TorusGeometry(0.033, 0.0055, 6, 12);
+        ankleRing.rotateX(Math.PI * 0.5);
+        ankleRing.translate(lx, 0.034, fz);
+        brassGeos.push(ankleRing);
       });
 
-      // Flowing curved wrought-iron armrest terminating in a spiral volute scroll
+      // Sweeping front cabriole leg (starts solidly inside foot pad at y = 0.026 so minY stays strictly 0.000!)
+      const frontLeg = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(lx, 0.026, 0.27),
+        new THREE.Vector3(lx, 0.145, 0.215),
+        new THREE.Vector3(lx, 0.305, 0.232),
+        new THREE.Vector3(lx, 0.430, 0.205),
+        new THREE.Vector3(lx, 0.625, 0.192),
+      ]);
+      ironGeos.push(new THREE.TubeGeometry(frontLeg, 20, 0.023, 8, false));
+
+      // Sweeping rear cabriole leg (anchored cleanly at y = 0.026 inside rear foot pad)
+      const rearLeg = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(lx, 0.026, -0.29),
+        new THREE.Vector3(lx, 0.165, -0.222),
+        new THREE.Vector3(lx, 0.355, -0.232),
+        new THREE.Vector3(lx, 0.485, -0.250),
+      ]);
+      ironGeos.push(new THREE.TubeGeometry(rearLeg, 16, 0.023, 8, false));
+
+      // Flowing curved wrought-iron armrest terminating in a spiral volute scroll + walnut hand-rest pad
       const armCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(lx, 0.72, -0.31),
-        new THREE.Vector3(lx, 0.69, -0.08),
-        new THREE.Vector3(lx, 0.64, 0.16),
-        new THREE.Vector3(lx, 0.60, 0.27),
-        new THREE.Vector3(lx, 0.54, 0.24),
-        new THREE.Vector3(lx, 0.56, 0.18),
+        new THREE.Vector3(lx, 0.725, -0.312),
+        new THREE.Vector3(lx, 0.688, -0.07),
+        new THREE.Vector3(lx, 0.642, 0.16),
+        new THREE.Vector3(lx, 0.602, 0.272),
+        new THREE.Vector3(lx, 0.542, 0.244),
+        new THREE.Vector3(lx, 0.562, 0.184),
       ]);
-      ironGeos.push(new THREE.TubeGeometry(armCurve, 20, 0.021, 7, false));
+      ironGeos.push(new THREE.TubeGeometry(armCurve, 24, 0.020, 8, false));
 
-      // Inner decorative C-scroll filigree curls filling the side frame
-      const lowerScroll = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(lx, 0.18, 0.20),
-        new THREE.Vector3(lx, 0.27, 0.02),
-        new THREE.Vector3(lx, 0.18, -0.20),
-      ]);
-      ironGeos.push(new THREE.TubeGeometry(lowerScroll, 14, 0.015, 6, false));
+      // Beveled walnut wood armrest grip cap sitting cleanly atop straight armrest span
+      const armPad = makeBeveledSlatGeo(0.056, 0.022, 0.34, 0);
+      armPad.rotateX(0.16);
+      armPad.translate(lx, 0.678, 0.02);
+      woodGeos.push(armPad);
 
-      const sideVolute = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(lx, 0.44, -0.18),
-        new THREE.Vector3(lx, 0.56, -0.14),
-        new THREE.Vector3(lx, 0.61, 0.02),
-        new THREE.Vector3(lx, 0.53, 0.09),
-        new THREE.Vector3(lx, 0.49, 0.01),
+      // Gold volute rosette stud inside the rolled armrest spiral
+      const voluteStud = new THREE.CylinderGeometry(0.015, 0.015, 0.044, 10);
+      voluteStud.rotateZ(Math.PI * 0.5);
+      voluteStud.translate(lx, 0.576, 0.214);
+      brassGeos.push(voluteStud);
+
+      // Ornate Fontaine double C-scroll arch filigree filling lower leg bay + central brass blossom boss
+      const lowerArch = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(lx, 0.16, 0.21),
+        new THREE.Vector3(lx, 0.265, 0.08),
+        new THREE.Vector3(lx, 0.295, -0.01),
+        new THREE.Vector3(lx, 0.265, -0.10),
+        new THREE.Vector3(lx, 0.16, -0.22),
       ]);
-      ironGeos.push(new THREE.TubeGeometry(sideVolute, 16, 0.013, 6, false));
+      ironGeos.push(new THREE.TubeGeometry(lowerArch, 18, 0.014, 7, false));
+
+      // Paired mirrored C-scroll volute tendrils beneath the arch
+      for (const zDir of [-1, 1]) {
+        const cScroll = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(lx, 0.275, zDir * 0.02),
+          new THREE.Vector3(lx, 0.215, zDir * 0.085),
+          new THREE.Vector3(lx, 0.145, zDir * 0.065),
+          new THREE.Vector3(lx, 0.155, zDir * 0.015),
+        ]);
+        ironGeos.push(new THREE.TubeGeometry(cScroll, 12, 0.0105, 6, false));
+      }
+      const lowerBoss = new THREE.SphereGeometry(0.020, 8, 6);
+      lowerBoss.scale(0.85, 1.0, 1.0);
+      lowerBoss.translate(lx, 0.286, -0.01);
+      brassGeos.push(lowerBoss);
+
+      // Graceful double-loop S-scroll filigree filling the waist panel between seat & armrest
+      const sideVoluteA = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(lx, 0.445, -0.185),
+        new THREE.Vector3(lx, 0.575, -0.145),
+        new THREE.Vector3(lx, 0.625, 0.005),
+        new THREE.Vector3(lx, 0.545, 0.085),
+        new THREE.Vector3(lx, 0.502, 0.015),
+      ]);
+      ironGeos.push(new THREE.TubeGeometry(sideVoluteA, 18, 0.0125, 7, false));
+
+      const sideVoluteB = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(lx, 0.455, 0.175),
+        new THREE.Vector3(lx, 0.555, 0.145),
+        new THREE.Vector3(lx, 0.595, 0.055),
+        new THREE.Vector3(lx, 0.545, 0.012),
+      ]);
+      ironGeos.push(new THREE.TubeGeometry(sideVoluteB, 14, 0.011, 6, false));
+
+      const sideRosette = new THREE.OctahedronGeometry(0.020, 0);
+      sideRosette.scale(0.65, 1.0, 1.0);
+      sideRosette.translate(lx, 0.545, 0.018);
+      brassGeos.push(sideRosette);
     };
 
     buildSideFrame(-0.76, true);
     buildSideFrame(0.76, true);
-    buildSideFrame(0.0, false); // central under-seat reinforcement strap
+    buildSideFrame(0.0, false); // central under-seat & backrest reinforcement spine
 
-    // 3. Rear Wrought-Iron Diagonal X-Brace Cross-Struts + Brass Center Rosette
-    const strut1 = new THREE.LineCurve3(new THREE.Vector3(-0.76, 0.16, -0.23), new THREE.Vector3(0.76, 0.44, -0.24));
-    const strut2 = new THREE.LineCurve3(new THREE.Vector3(0.76, 0.16, -0.23), new THREE.Vector3(-0.76, 0.44, -0.24));
-    const underTie = new THREE.LineCurve3(new THREE.Vector3(-0.76, 0.42, 0.04), new THREE.Vector3(0.76, 0.42, 0.04));
+    // 3. Rear Wrought-Iron Diagonal X-Brace Cross-Struts + Under-Seat Tie + Brass Center Rosette
+    const strut1 = new THREE.LineCurve3(new THREE.Vector3(-0.76, 0.165, -0.225), new THREE.Vector3(0.76, 0.455, -0.245));
+    const strut2 = new THREE.LineCurve3(new THREE.Vector3(0.76, 0.165, -0.225), new THREE.Vector3(-0.76, 0.455, -0.245));
+    const underTie = new THREE.LineCurve3(new THREE.Vector3(-0.76, 0.418, 0.05), new THREE.Vector3(0.76, 0.418, 0.05));
+    const backTie = new THREE.LineCurve3(new THREE.Vector3(-0.76, 0.435, -0.235), new THREE.Vector3(0.76, 0.435, -0.235));
     ironGeos.push(
       new THREE.TubeGeometry(strut1, 2, 0.014, 6, false),
       new THREE.TubeGeometry(strut2, 2, 0.014, 6, false),
-      new THREE.TubeGeometry(underTie, 2, 0.014, 6, false)
+      new THREE.TubeGeometry(underTie, 2, 0.014, 6, false),
+      new THREE.TubeGeometry(backTie, 2, 0.013, 6, false)
     );
-    const xBoss = new THREE.SphereGeometry(0.028, 8, 6);
-    xBoss.translate(0, 0.30, -0.235);
+    const xBoss = new THREE.CylinderGeometry(0.032, 0.032, 0.024, 10);
+    xBoss.rotateX(Math.PI * 0.5);
+    xBoss.translate(0, 0.310, -0.235);
     brassGeos.push(xBoss);
 
     const woodMesh = new THREE.Mesh(tracker.geo(mergeIndexedGeometries(woodGeos)), woodMat);
@@ -8356,7 +8728,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     woodMesh.receiveShadow = true;
     const ironMesh = new THREE.Mesh(tracker.geo(mergeIndexedGeometries(ironGeos)), ironMat);
     ironMesh.castShadow = true;
+    ironMesh.receiveShadow = true;
     const brassMesh = new THREE.Mesh(tracker.geo(mergeIndexedGeometries(brassGeos)), brassMat);
+    brassMesh.castShadow = true;
     g.add(woodMesh, ironMesh, brassMesh);
 
     g.scale.setScalar(scale);
@@ -8829,7 +9203,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     }
 
     let boost = 1.0;
-    return {
+  
+  return {
       group: g,
       goldMat,
       crystalMat,
@@ -9196,7 +9571,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     g.add(light);
 
     let stoked = 1.0;
-    return {
+  
+  return {
       group: g,
       stoke(mult = 1.7) { stoked = mult; },
       update(elapsed) {
@@ -9647,7 +10023,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       g.add(heartSp);
     }
 
-    return { group: g, mat };
+  
+  return { group: g, mat };
   }
 
 
@@ -9755,7 +10132,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     g.add(gem);
 
     const gemBaseOp = isPortal ? 0.54 : 0.44;
-    return {
+  
+  return {
       group: g,
       ring,
       gem,
@@ -9793,15 +10171,19 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       const count = bucket.length;
       const frac = count > 1 ? idx / (count - 1) : 0.5;
       if (c.side === 'left') {
-        return { x: walkBounds.minX + 1.0, z: walkBounds.minZ + 0.6 + frac * (walkBounds.maxZ - walkBounds.minZ - 1.2) };
+      
+  return { x: walkBounds.minX + 1.0, z: walkBounds.minZ + 0.6 + frac * (walkBounds.maxZ - walkBounds.minZ - 1.2) };
       }
       if (c.side === 'right') {
-        return { x: walkBounds.maxX - 1.0, z: walkBounds.minZ + 0.6 + frac * (walkBounds.maxZ - walkBounds.minZ - 1.2) };
+      
+  return { x: walkBounds.maxX - 1.0, z: walkBounds.minZ + 0.6 + frac * (walkBounds.maxZ - walkBounds.minZ - 1.2) };
       }
       if (c.side === 'back') {
-        return { x: (walkBounds.minX * 0.55) + frac * ((walkBounds.maxX - walkBounds.minX) * 0.55), z: walkBounds.minZ + 0.4 };
+      
+  return { x: (walkBounds.minX * 0.55) + frac * ((walkBounds.maxX - walkBounds.minX) * 0.55), z: walkBounds.minZ + 0.4 };
       }
-      return { x: (walkBounds.minX * 0.45) + frac * ((walkBounds.maxX - walkBounds.minX) * 0.45), z: walkBounds.minZ + 0.5 };
+    
+  return { x: (walkBounds.minX * 0.45) + frac * ((walkBounds.maxX - walkBounds.minX) * 0.45), z: walkBounds.minZ + 0.5 };
     };
 
     conns.forEach((c) => {
@@ -9831,7 +10213,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       });
     });
 
-    return { portals, spawns, markers };
+  
+  return { portals, spawns, markers };
   }
 
   // =========================================================================
@@ -9854,7 +10237,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
   function createLocalScope(extTracker) {
     const local = createTracker();
-    return {
+  
+  return {
       geo(g) {
         local.geo(g);
         if (extTracker) extTracker.geo(g);
@@ -9884,11 +10268,13 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   function resolveScopeAndOpts(arg1, arg2) {
     if (isTracker(arg1)) {
       const opts = (arg2 && typeof arg2 === 'object') ? arg2 : {};
-      return { scope: createLocalScope(arg1), opts };
+    
+  return { scope: createLocalScope(arg1), opts };
     }
     const opts = (arg1 && typeof arg1 === 'object') ? arg1 : {};
     const ext = isTracker(opts.tracker) ? opts.tracker : null;
-    return { scope: createLocalScope(ext), opts };
+  
+  return { scope: createLocalScope(ext), opts };
   }
 
   function attachHelperApi(root, api = {}, disposeFn = null) {
@@ -10228,17 +10614,24 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         ctx.strokeRect(ox, 16, w * 0.5 - 30, h - 32);
       });
 
-      // Left page: illuminated royal-blue drop cap + cursive handwritten lines
+      // Left page: illuminated royal-blue frost-star emblem (zero text) + cursive ink lines
       ctx.fillStyle = '#1658eb';
       ctx.fillRect(28, 28, 34, 34);
       ctx.strokeStyle = '#e5c16b';
       ctx.lineWidth = 2;
       ctx.strokeRect(28, 28, 34, 34);
       ctx.fillStyle = '#fff9e6';
-      ctx.font = 'bold 24px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('S', 45, 46);
+      ctx.beginPath();
+      ctx.moveTo(45, 33);
+      ctx.lineTo(48, 42);
+      ctx.lineTo(57, 45);
+      ctx.lineTo(48, 48);
+      ctx.lineTo(45, 57);
+      ctx.lineTo(42, 48);
+      ctx.lineTo(33, 45);
+      ctx.lineTo(42, 42);
+      ctx.closePath();
+      ctx.fill();
 
       ctx.strokeStyle = 'rgba(66,46,32,0.68)';
       ctx.lineWidth = 1.4;
@@ -10759,7 +11152,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       }
     }, { srgb: true, linear: true });
 
-    return { albedo, glowMask };
+  
+  return { albedo, glowMask };
   }
 
   /**
@@ -10955,8 +11349,11 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   }
 
   /**
-   * 3. True Beveled Pointed Gothic Arch & Tracery Ribs (THREE.Shape + ExtrudeGeometry)
-   * Replaces boxy pillar+beam arches with crisp beveled Gothic stonework & quatrefoil tracery!
+   * 3. Fontaine 3A Sculpted Gothic Arch & Tracery Ribs (THREE.Shape + ExtrudeGeometry)
+   * Eliminates smooth white-plastic tube arches with stepped chamfered plinth + torus base,
+   * springline impost capital molding + fitted champagne-gold belt, dual-stepped archivolt
+   * ridge + outer hood-mold + gilded fillet, and double-sided faceted keystone with gold studs.
+   * Strictly preserves outer bounding envelope & clear opening width/height (zero new clipping).
    */
   function createExtrudedGothicArch(arg1, arg2) {
     const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
@@ -10993,11 +11390,11 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       color,
       map: stonePbr.map,
       normalMap: stonePbr.normalMap || worldTex?.normals?.marble || worldTex?.normals?.plaster || null,
-      normalScale: new THREE.Vector2(0.54, 0.54),
+      normalScale: new THREE.Vector2(0.56, 0.56),
       bumpMap: stonePbr.normalMap ? null : (getBumpTex('marble') || getBumpTex('plaster')),
-      bumpScale: 0.015,
+      bumpScale: 0.016,
       roughnessMap: stonePbr.roughnessMap || getRoughTex('marble') || getRoughTex('plaster'),
-      roughness: stonePbr.map ? 0.64 : 0.68,
+      roughness: stonePbr.map ? 0.62 : 0.66,
       metalness: 0.05,
       vertexColors: true,
     }));
@@ -11006,201 +11403,451 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       normalMap: metalPbr.normalMap,
       normalScale: new THREE.Vector2(0.28, 0.28),
       roughnessMap: metalPbr.roughnessMap,
-      roughness: 0.42,
+      roughness: 0.34,
       metalness: 0.88,
-      envMapIntensity: 1.35,
+      envMapIntensity: 1.38,
     }));
 
-    // Single closed non-self-intersecting U-shaped Gothic pointed arch contour
+    // Helper: create a crisp chamfered rectangular architectural block (horizontal slab/plinth/abacus/belt)
+    // Strictly stays inside widthX x heightY x depthZ with clean 45-deg faceted bevels
+    const makeChamferBlock = (wX, hY, dZ, ch = 0.02) => {
+      const safeCh = Math.min(ch, wX * 0.18, dZ * 0.18, hY * 0.32);
+      const hw = wX * 0.5;
+      const hd = dZ * 0.5;
+      const sh = new THREE.Shape();
+      sh.moveTo(-hw + safeCh, -hd);
+      sh.lineTo(hw - safeCh, -hd);
+      sh.lineTo(hw, -hd + safeCh);
+      sh.lineTo(hw, hd - safeCh);
+      sh.lineTo(hw - safeCh, hd);
+      sh.lineTo(-hw + safeCh, hd);
+      sh.lineTo(-hw, hd - safeCh);
+      sh.lineTo(-hw, -hd + safeCh);
+      sh.closePath();
+      const bThick = Math.min(safeCh * 0.65, hY * 0.24);
+      const coreH = Math.max(0.004, hY - bThick * 2);
+      const geo = new THREE.ExtrudeGeometry(sh, {
+        depth: coreH,
+        bevelEnabled: bThick > 0.001,
+        bevelThickness: bThick,
+        bevelSize: safeCh * 0.45,
+        bevelSegments: 1,
+      });
+      // Extrude along +Z -> rotate -90deg X so extrusion rises cleanly along +Y in [0, hY]
+      geo.rotateX(-Math.PI * 0.5);
+      geo.translate(0, bThick, 0);
+      return geo;
+    };
+
+    // Helper: build a stepped horizontal chamfered rectangular gold collar frame hugging a pillar
+    const makeFittedGoldBand = (wX, dZ, tubeR, yCenter) => {
+      const hw = wX * 0.5;
+      const hd = dZ * 0.5;
+      const ch = Math.min(wX, dZ) * 0.10;
+      const pts = [
+        new THREE.Vector3(-hw + ch, yCenter, hd),
+        new THREE.Vector3(hw - ch, yCenter, hd),
+        new THREE.Vector3(hw, yCenter, hd - ch),
+        new THREE.Vector3(hw, yCenter, -hd + ch),
+        new THREE.Vector3(hw - ch, yCenter, -hd),
+        new THREE.Vector3(-hw + ch, yCenter, -hd),
+        new THREE.Vector3(-hw, yCenter, -hd + ch),
+        new THREE.Vector3(-hw, yCenter, hd - ch),
+      ];
+      const curve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.12);
+      return new THREE.TubeGeometry(curve, 32, tubeR, 7, true);
+    };
+
+    // Helper: sample quadratic Gothic arch curve matching main arch geometry
+    const evalQuadArchPt = (halfW, rise, t) => {
+      const omt = 1 - t;
+      // P0=(-halfW, springY), P1=(-halfW, springY + rise * 0.62), P2=(0, springY + rise)
+      const x = omt * omt * (-halfW) + 2 * omt * t * (-halfW);
+      const y = omt * omt * springY + 2 * omt * t * (springY + rise * 0.62) + t * t * (springY + rise);
+      return { x, y };
+    };
+
+    const mainBevelSize = Math.min(0.026, fw * 0.085);
+    const mainBevelThick = Math.min(0.036, depth * 0.095);
+    const mainCoreDepth = Math.max(0.04, depth - mainBevelThick * 2);
+
+    // 1. Primary Carved Stone Arch Body (crisp architectural bevels, zero puffy plastic tube silhouette)
     const archShape = new THREE.Shape();
-    archShape.moveTo(-outerHalfW, 0);
-    archShape.lineTo(-outerHalfW, springY);
-    archShape.quadraticCurveTo(-outerHalfW, springY + outerRise * 0.62, 0, outerApexY);
-    archShape.quadraticCurveTo(outerHalfW, springY + outerRise * 0.62, outerHalfW, springY);
-    archShape.lineTo(outerHalfW, 0);
-    archShape.lineTo(innerHalfW, 0);
-    archShape.lineTo(innerHalfW, springY);
-    archShape.quadraticCurveTo(innerHalfW, springY + innerRise * 0.62, 0, innerApexY);
-    archShape.quadraticCurveTo(-innerHalfW, springY + innerRise * 0.62, -innerHalfW, springY);
-    archShape.lineTo(-innerHalfW, 0);
+    archShape.moveTo(-outerHalfW + mainBevelSize, mainBevelSize);
+    archShape.lineTo(-outerHalfW + mainBevelSize, springY);
+    archShape.quadraticCurveTo(-outerHalfW + mainBevelSize, springY + outerRise * 0.62, 0, outerApexY - mainBevelSize);
+    archShape.quadraticCurveTo(outerHalfW - mainBevelSize, springY + outerRise * 0.62, outerHalfW - mainBevelSize, springY);
+    archShape.lineTo(outerHalfW - mainBevelSize, mainBevelSize);
+    archShape.lineTo(innerHalfW + mainBevelSize, mainBevelSize);
+    archShape.lineTo(innerHalfW + mainBevelSize, springY);
+    archShape.quadraticCurveTo(innerHalfW + mainBevelSize, springY + innerRise * 0.62, 0, innerApexY + mainBevelSize);
+    archShape.quadraticCurveTo(-innerHalfW - mainBevelSize, springY + innerRise * 0.62, -innerHalfW - mainBevelSize, springY);
+    archShape.lineTo(-innerHalfW - mainBevelSize, mainBevelSize);
     archShape.closePath();
 
     const archGeo = scope.geo(new THREE.ExtrudeGeometry(archShape, {
-      depth,
+      depth: mainCoreDepth,
       bevelEnabled: true,
-      bevelThickness: Math.min(0.065, depth * 0.16),
-      bevelSize: Math.min(0.055, fw * 0.18),
-      bevelSegments: 3,
-      curveSegments: 24,
+      bevelThickness: mainBevelThick,
+      bevelSize: mainBevelSize,
+      bevelSegments: 2,
+      curveSegments: 26,
     }));
-    archGeo.translate(0, 0, -depth * 0.5);
+    archGeo.translate(0, 0, -mainCoreDepth * 0.5);
     applyVerticalCavityAO(archGeo, {
       minY: 0,
       maxY: outerApexY,
       bottomBand: 0.12,
-      bottomStrength: 0.21,
+      bottomStrength: 0.22,
       topBand: 0.06,
       topStrength: 0.10,
-      downwardStrength: 0.18,
+      downwardStrength: 0.19,
       cavityBands: [
-        { y: 0.36, halfSpan: 0.22, strength: 0.15 },
-        { y: springY - 0.12, halfSpan: 0.26, strength: 0.19 },
+        { y: 0.44, halfSpan: 0.22, strength: 0.16 },
+        { y: springY - 0.12, halfSpan: 0.28, strength: 0.21 },
       ],
-      intradosArch: { innerHalfW, springY, innerApexY, depth, strength: 0.18 },
+      intradosArch: { innerHalfW, springY, innerApexY, depth, strength: 0.20 },
     });
     const archMesh = new THREE.Mesh(archGeo, stoneMat);
     archMesh.castShadow = true;
     archMesh.receiveShadow = true;
     g.add(archMesh);
 
-    // Stepped inner archivolt molding for deep medieval masonry layering + baked groove AO
-    const stepW = fw * 0.42;
-    const stepShape = new THREE.Shape();
-    stepShape.moveTo(-(innerHalfW + stepW), 0);
-    stepShape.lineTo(-(innerHalfW + stepW), springY);
-    stepShape.quadraticCurveTo(-(innerHalfW + stepW), springY + (innerRise + stepW) * 0.62, 0, innerApexY + stepW * 1.05);
-    stepShape.quadraticCurveTo(innerHalfW + stepW, springY + (innerRise + stepW) * 0.62, innerHalfW + stepW, springY);
-    stepShape.lineTo(innerHalfW + stepW, 0);
-    stepShape.lineTo(innerHalfW - 0.01, 0);
-    stepShape.lineTo(innerHalfW - 0.01, springY);
-    stepShape.quadraticCurveTo(innerHalfW - 0.01, springY + innerRise * 0.62, 0, innerApexY);
-    stepShape.quadraticCurveTo(-(innerHalfW - 0.01), springY + innerRise * 0.62, -(innerHalfW - 0.01), springY);
-    stepShape.lineTo(-(innerHalfW - 0.01), 0);
-    stepShape.closePath();
+    const detailStoneGeos = [];
+    const detailGoldGeos = [];
 
-    const stepDepth = depth * 1.16;
-    const stepGeo = scope.geo(new THREE.ExtrudeGeometry(stepShape, {
-      depth: stepDepth,
+    // 2. Dual-Stepped Archivolt Ridge Layering:
+    //    (a) Inner Stepped Archivolt Molding (framing inner opening with recessed reveal)
+    const step1W = fw * 0.34;
+    const step1Bev = Math.min(0.018, step1W * 0.14);
+    const step1Depth = depth * 1.11;
+    const step1CoreD = Math.max(0.04, step1Depth - step1Bev * 2);
+    const step1Shape = new THREE.Shape();
+    step1Shape.moveTo(-(innerHalfW + step1W) + step1Bev, step1Bev);
+    step1Shape.lineTo(-(innerHalfW + step1W) + step1Bev, springY);
+    step1Shape.quadraticCurveTo(-(innerHalfW + step1W) + step1Bev, springY + (innerRise + step1W) * 0.62, 0, innerApexY + step1W * 1.04 - step1Bev);
+    step1Shape.quadraticCurveTo((innerHalfW + step1W) - step1Bev, springY + (innerRise + step1W) * 0.62, (innerHalfW + step1W) - step1Bev, springY);
+    step1Shape.lineTo((innerHalfW + step1W) - step1Bev, step1Bev);
+    step1Shape.lineTo(innerHalfW + step1Bev, step1Bev);
+    step1Shape.lineTo(innerHalfW + step1Bev, springY);
+    step1Shape.quadraticCurveTo(innerHalfW + step1Bev, springY + innerRise * 0.62, 0, innerApexY + step1Bev);
+    step1Shape.quadraticCurveTo(-(innerHalfW + step1Bev), springY + innerRise * 0.62, -(innerHalfW + step1Bev), springY);
+    step1Shape.lineTo(-(innerHalfW + step1Bev), step1Bev);
+    step1Shape.closePath();
+
+    const step1Geo = new THREE.ExtrudeGeometry(step1Shape, {
+      depth: step1CoreD,
       bevelEnabled: true,
-      bevelThickness: 0.032,
-      bevelSize: 0.026,
+      bevelThickness: step1Bev,
+      bevelSize: step1Bev * 0.85,
       bevelSegments: 2,
-      curveSegments: 20,
-    }));
-    stepGeo.translate(0, 0, -stepDepth * 0.5);
-    applyVerticalCavityAO(stepGeo, {
+      curveSegments: 24,
+    });
+    step1Geo.translate(0, 0, -step1CoreD * 0.5);
+    applyVerticalCavityAO(step1Geo, {
       minY: 0,
-      maxY: innerApexY + stepW * 1.05,
+      maxY: innerApexY + step1W * 1.05,
       bottomBand: 0.12,
       bottomStrength: 0.22,
       topBand: 0.06,
       topStrength: 0.12,
-      downwardStrength: 0.22,
+      downwardStrength: 0.23,
       cavityBands: [
-        { y: springY - 0.10, halfSpan: 0.24, strength: 0.20 },
+        { y: springY - 0.08, halfSpan: 0.24, strength: 0.22 },
       ],
-      intradosArch: { innerHalfW, springY, innerApexY, depth: stepDepth, strength: 0.21 },
+      intradosArch: { innerHalfW, springY, innerApexY, depth: step1Depth, strength: 0.22 },
     });
-    g.add(new THREE.Mesh(stepGeo, stoneMat));
+    detailStoneGeos.push(step1Geo);
 
-    // Sculpted beveled Gothic keystone shield corbel + gilded crest inlay at arch apex
-    const ksH = fw * 0.96;
+    //    (b) Outer Stepped Hood-Mold / Dripstone Ridge crowning the upper Gothic arch extrados (y >= springY)
+    const hoodW = fw * 0.24;
+    const hoodBev = Math.min(0.016, hoodW * 0.16);
+    const hoodDepth = depth * 1.17;
+    const hoodCoreD = Math.max(0.04, hoodDepth - hoodBev * 2);
+    const hoodInnerHW = Math.max(innerHalfW + step1W + 0.015, outerHalfW - hoodW);
+    const hoodInnerRise = Math.max(0.24, outerRise - hoodW * 1.06);
+    const hoodShape = new THREE.Shape();
+    hoodShape.moveTo(-(outerHalfW - hoodBev), springY);
+    hoodShape.quadraticCurveTo(-(outerHalfW - hoodBev), springY + outerRise * 0.62, 0, outerApexY - hoodBev);
+    hoodShape.quadraticCurveTo(outerHalfW - hoodBev, springY + outerRise * 0.62, outerHalfW - hoodBev, springY);
+    hoodShape.lineTo(hoodInnerHW, springY);
+    hoodShape.quadraticCurveTo(hoodInnerHW, springY + hoodInnerRise * 0.62, 0, springY + hoodInnerRise);
+    hoodShape.quadraticCurveTo(-hoodInnerHW, springY + hoodInnerRise * 0.62, -hoodInnerHW, springY);
+    hoodShape.closePath();
+
+    const hoodGeo = new THREE.ExtrudeGeometry(hoodShape, {
+      depth: hoodCoreD,
+      bevelEnabled: true,
+      bevelThickness: hoodBev,
+      bevelSize: hoodBev * 0.82,
+      bevelSegments: 2,
+      curveSegments: 24,
+    });
+    hoodGeo.translate(0, 0, -hoodCoreD * 0.5);
+    applyVerticalCavityAO(hoodGeo, {
+      minY: springY,
+      maxY: outerApexY,
+      bottomBand: 0.16,
+      bottomStrength: 0.22,
+      downwardStrength: 0.26,
+    });
+    detailStoneGeos.push(hoodGeo);
+
+    //    (c) Delicate Champagne-Gold Archivolt Fillet Beads along the stepped valley on both front & back faces
+    const filletHalfW = innerHalfW + fw * 0.54;
+    const filletRise = innerRise + (outerRise - innerRise) * 0.54;
+    const filletZ = depth * 0.50 + 0.008;
+    const filletR = Math.min(0.011, Math.max(0.0055, fw * 0.029));
+    for (const side of [-1, 1]) {
+      const fPts = [];
+      for (let k = 0; k <= 12; k++) {
+        const t = (k / 12) * 0.89; // terminates cleanly into the faceted keystone flank
+        const pt = evalQuadArchPt(filletHalfW, filletRise, t);
+        fPts.push(new THREE.Vector3(side * Math.abs(pt.x), pt.y, 0));
+      }
+      const fCurve = new THREE.CatmullRomCurve3(fPts);
+      for (const zSign of [-1, 1]) {
+        const fGeo = new THREE.TubeGeometry(fCurve, 18, filletR, 6, false);
+        fGeo.translate(0, 0, zSign * filletZ);
+        detailGoldGeos.push(fGeo);
+      }
+    }
+
+    // 3. Double-Sided Sculpted Faceted Gothic Keystone + Crown Cap + Gold Studs (strictly <= outerApexY)
+    const ksCenterY = (outerApexY + innerApexY) * 0.5;
+    const maxKsHalfH = Math.max(0.10, Math.min(fw * 0.50, outerApexY - ksCenterY - 0.008));
+    const ksH = maxKsHalfH * 2.0;
     const ksTopW = fw * 0.48;
-    const ksBotW = fw * 0.28;
+    const ksBotW = fw * 0.27;
+    const ksBev = Math.min(0.026, fw * 0.075);
+    const ksDepth = depth * 1.24;
+    const ksCoreD = Math.max(0.04, ksDepth - ksBev * 2);
+
     const ksShape = new THREE.Shape();
-    ksShape.moveTo(-ksTopW, ksH * 0.5);
-    ksShape.lineTo(ksTopW, ksH * 0.5);
+    ksShape.moveTo(-ksTopW * 0.86, ksH * 0.5);
+    ksShape.lineTo(ksTopW * 0.86, ksH * 0.5);
+    ksShape.lineTo(ksTopW, ksH * 0.34);
     ksShape.lineTo(ksBotW, -ksH * 0.5);
     ksShape.lineTo(-ksBotW, -ksH * 0.5);
+    ksShape.lineTo(-ksTopW, ksH * 0.34);
     ksShape.closePath();
-    const ksDepth = depth * 1.24;
-    const keyGeo = scope.geo(new THREE.ExtrudeGeometry(ksShape, {
-      depth: ksDepth,
+
+    const keyGeo = new THREE.ExtrudeGeometry(ksShape, {
+      depth: ksCoreD,
       bevelEnabled: true,
-      bevelThickness: Math.min(0.036, fw * 0.10),
-      bevelSize: Math.min(0.032, fw * 0.09),
+      bevelThickness: ksBev,
+      bevelSize: ksBev * 0.90,
       bevelSegments: 2,
-    }));
-    keyGeo.translate(0, 0, -ksDepth * 0.5);
-    applyVerticalCavityAO(keyGeo, { bottomBand: 0.28, bottomStrength: 0.18, downwardStrength: 0.22 });
-    const keystone = new THREE.Mesh(keyGeo, stoneMat);
-    keystone.position.set(0, (outerApexY + innerApexY) * 0.5, 0);
-    g.add(keystone);
-    const keyGem = new THREE.Mesh(scope.geo(new THREE.OctahedronGeometry(fw * 0.22, 0)), goldMat);
-    keyGem.position.set(0, (outerApexY + innerApexY) * 0.5, ksDepth * 0.52 + 0.02);
-    g.add(keyGem);
+    });
+    keyGeo.translate(0, ksCenterY, -ksCoreD * 0.5);
+    applyVerticalCavityAO(keyGeo, { bottomBand: 0.30, bottomStrength: 0.22, downwardStrength: 0.24 });
+    detailStoneGeos.push(keyGeo);
 
-    // Multi-tier classical stepped beveled ogee/cyma plinth bases & springline impost capitals (zero 90-deg plastic blocks!)
-    if (pillarBases) {
-      const plinthProfile = [
-        new THREE.Vector2(0.002, 0.0),
-        new THREE.Vector2(fw * 0.94, 0.0),
-        new THREE.Vector2(fw * 0.94, 0.09),
-        new THREE.Vector2(fw * 0.88, 0.13),
-        new THREE.Vector2(fw * 0.84, 0.19), // lower chamfered plinth
-        new THREE.Vector2(fw * 0.87, 0.23), // lower torus roll
-        new THREE.Vector2(fw * 0.78, 0.27),
-        new THREE.Vector2(fw * 0.70, 0.33), // concave Attic scotia waist
-        new THREE.Vector2(fw * 0.75, 0.39), // upper torus bead
-        new THREE.Vector2(fw * 0.67, 0.44),
-        new THREE.Vector2(fw * 0.61, 0.48),
-      ];
-      const plinthGeo = scope.geo(new THREE.LatheGeometry(plinthProfile, 16));
-      applyVerticalCavityAO(plinthGeo, {
-        minY: 0.0,
-        maxY: 0.48,
-        bottomBand: 0.28,
-        bottomStrength: 0.22,
-        topBand: 0.14,
-        topStrength: 0.14,
-        downwardStrength: 0.18,
-        cavityBands: [
-          { y: 0.33, halfSpan: 0.075, strength: 0.19 }, // scotia waist recess
-        ],
-      });
+    // Sculpted stepped keystone crown cornice cap sitting flush under outerApexY
+    const ksCapH = Math.min(0.065, fw * 0.16);
+    const ksCapGeo = makeChamferBlock(ksTopW * 2.16, ksCapH, ksDepth * 1.03, 0.016);
+    ksCapGeo.translate(0, Math.min(outerApexY - ksCapH - 0.002, ksCenterY + ksH * 0.5 - ksCapH * 0.35), 0);
+    applyVerticalCavityAO(ksCapGeo, { bottomBand: 0.45, bottomStrength: 0.20, downwardStrength: 0.22 });
+    detailStoneGeos.push(ksCapGeo);
 
-      const capProfile = [
-        new THREE.Vector2(fw * 0.56, 0.0),   // shaft join
-        new THREE.Vector2(fw * 0.68, 0.03),  // lower astragal bead
-        new THREE.Vector2(fw * 0.66, 0.06),
-        new THREE.Vector2(fw * 0.60, 0.09),  // necking groove
-        new THREE.Vector2(fw * 0.66, 0.14),  // flaring classical cyma-recta bell
-        new THREE.Vector2(fw * 0.78, 0.21),
-        new THREE.Vector2(fw * 0.88, 0.27),
-        new THREE.Vector2(fw * 0.84, 0.30),  // undercut cavetto shadow recess
-        new THREE.Vector2(fw * 0.92, 0.34),  // stepped beveled abacus cornice
-        new THREE.Vector2(fw * 0.96, 0.39),
-        new THREE.Vector2(fw * 0.90, 0.43),
-        new THREE.Vector2(fw * 0.62, 0.45),
-      ];
-      const capGeo = scope.geo(new THREE.LatheGeometry(capProfile, 16));
-      applyVerticalCavityAO(capGeo, {
-        minY: 0.0,
-        maxY: 0.45,
-        bottomBand: 0.22,
-        bottomStrength: 0.21,
-        topBand: 0.08,
-        topStrength: 0.10,
-        downwardStrength: 0.22,
-        cavityBands: [
-          { y: 0.09, halfSpan: 0.06, strength: 0.20 }, // astragal necking shadow
-          { y: 0.30, halfSpan: 0.055, strength: 0.21 }, // under-abacus cavetto shadow
-        ],
-      });
+    // Front & back raised faceted shield relief + multi-faceted champagne-gold diamond stud & corner rivets
+    const studR = Math.min(0.088, fw * 0.21);
+    for (const zSign of [-1, 1]) {
+      const faceZ = zSign * (ksDepth * 0.5 + 0.004);
+      // Secondary stepped diamond stone plaque on keystone face
+      const shieldGeo = new THREE.OctahedronGeometry(studR * 1.55, 0);
+      shieldGeo.scale(0.86, 1.24, 0.22);
+      shieldGeo.translate(0, ksCenterY, faceZ);
+      applyVerticalCavityAO(shieldGeo, { bottomBand: 0.35, bottomStrength: 0.16, downwardStrength: 0.18 });
+      detailStoneGeos.push(shieldGeo);
 
-      for (const side of [-1, 1]) {
-        const cx = side * (innerHalfW + fw * 0.5);
-        const pl = new THREE.Mesh(plinthGeo, stoneMat);
-        pl.position.set(cx, 0, 0);
-        pl.rotation.y = Math.PI / 8;
-        pl.castShadow = true;
-        pl.receiveShadow = true;
-        const cp = new THREE.Mesh(capGeo, stoneMat);
-        cp.position.set(cx, springY - 0.34, 0);
-        cp.rotation.y = Math.PI / 8;
-        cp.castShadow = true;
-        cp.receiveShadow = true;
-        const goldRing = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(fw * 0.69, 0.022, 8, 20)), goldMat);
-        goldRing.rotation.x = Math.PI * 0.5;
-        goldRing.position.set(cx, springY - 0.29, 0);
-        g.add(pl, cp, goldRing);
+      // Gilded faceted diamond center stud
+      const keyGem = new THREE.OctahedronGeometry(studR * 0.95, 0);
+      keyGem.scale(0.84, 1.18, 0.46);
+      keyGem.translate(0, ksCenterY, faceZ + zSign * (studR * 0.20));
+      detailGoldGeos.push(keyGem);
+
+      // Gilded diamond bezel collar framing the center stud
+      const bezelGeo = new THREE.TorusGeometry(studR * 1.18, Math.max(0.0045, studR * 0.13), 6, 4);
+      bezelGeo.scale(0.84, 1.16, 0.65);
+      bezelGeo.translate(0, ksCenterY, faceZ + zSign * (studR * 0.14));
+      detailGoldGeos.push(bezelGeo);
+
+      // 4 subtle gilded corner boss studs anchoring the keystone shield
+      const pinR = Math.max(0.006, studR * 0.16);
+      for (const [px, py] of [
+        [-ksTopW * 0.56, ksH * 0.26],
+        [ksTopW * 0.56, ksH * 0.26],
+        [-ksBotW * 0.58, -ksH * 0.28],
+        [ksBotW * 0.58, -ksH * 0.28],
+      ]) {
+        const pin = new THREE.OctahedronGeometry(pinR, 0);
+        pin.scale(1.0, 1.0, 0.65);
+        pin.translate(px, ksCenterY + py, faceZ + zSign * (pinR * 0.25));
+        detailGoldGeos.push(pin);
+      }
+    }
+
+    // 4. Stepped Chamfered Stone Plinth + Torus Base, Fluted Colonnette Ribs & Springline Impost Capitals
+    const plinthTotalH = pillarBases ? Math.min(0.46, Math.max(0.24, springY * 0.18)) : 0.0;
+    const capTotalH = pillarBases
+      ? Math.min(0.44, Math.max(0.22, fw * 1.12))
+      : Math.min(0.22, Math.max(0.12, fw * 0.78));
+    const colBaseW = fw * 1.32; // compact stepped profile (strictly <= original 1.88*fw radial footprint!)
+    const colBaseD = depth * 1.24;
+
+    for (const side of [-1, 1]) {
+      const cx = side * (innerHalfW + fw * 0.5);
+
+      // 4a. Stepped Chamfered Plinth + Attic Torus Base (strictly minY === 0.000)
+      if (pillarBases) {
+        const h1 = plinthTotalH * 0.34;
+        const h2 = plinthTotalH * 0.26;
+        const hTorus = plinthTotalH - h1 - h2;
+
+        // Tier 1: Wide grounded beveled rectangular plinth slab flush on y = 0.000
+        const pTier1 = makeChamferBlock(colBaseW, h1, colBaseD, Math.min(0.032, fw * 0.10));
+        pTier1.translate(cx, 0, 0);
+        applyVerticalCavityAO(pTier1, { minY: 0, maxY: h1, bottomBand: 0.42, bottomStrength: 0.24, downwardStrength: 0.18 });
+        detailStoneGeos.push(pTier1);
+
+        // Tier 2: Stepped recessed beveled dado sub-plinth
+        const pTier2 = makeChamferBlock(fw * 1.20, h2, depth * 1.16, Math.min(0.024, fw * 0.08));
+        pTier2.translate(cx, h1, 0);
+        applyVerticalCavityAO(pTier2, { minY: h1, maxY: h1 + h2, bottomBand: 0.32, bottomStrength: 0.20, downwardStrength: 0.18 });
+        detailStoneGeos.push(pTier2);
+
+        // Tier 3: Sculpted Attic Torus-Scotia-Torus transition collar bridging plinth into shaft
+        const torusR = Math.min(fw * 0.62, depth * 0.56);
+        const atticProf = [
+          new THREE.Vector2(torusR * 0.96, 0.0),
+          new THREE.Vector2(torusR * 1.06, hTorus * 0.22), // lower torus roll
+          new THREE.Vector2(torusR * 0.94, hTorus * 0.42),
+          new THREE.Vector2(torusR * 0.85, hTorus * 0.58), // concave scotia waist
+          new THREE.Vector2(torusR * 0.95, hTorus * 0.78), // upper torus bead
+          new THREE.Vector2(torusR * 0.84, hTorus * 1.00),
+        ];
+        const atticGeo = new THREE.LatheGeometry(atticProf, 12);
+        atticGeo.rotateY(Math.PI / 12);
+        atticGeo.scale((fw * 1.12) / Math.max(0.05, torusR * 2), 1.0, (depth * 1.10) / Math.max(0.05, torusR * 2));
+        atticGeo.translate(cx, h1 + h2, 0);
+        applyVerticalCavityAO(atticGeo, {
+          minY: h1 + h2,
+          maxY: plinthTotalH,
+          bottomBand: 0.28,
+          bottomStrength: 0.20,
+          cavityBands: [{ y: h1 + h2 + hTorus * 0.58, halfSpan: hTorus * 0.22, strength: 0.22 }],
+        });
+        detailStoneGeos.push(atticGeo);
+
+        // Fitted champagne-gold plinth accent fillet crowning the stepped sub-plinth
+        const baseGold = makeFittedGoldBand(fw * 1.19, depth * 1.15, Math.min(0.011, fw * 0.032), h1 + h2);
+        baseGold.translate(cx, 0, 0);
+        detailGoldGeos.push(baseGold);
 
         if (withShadow) {
-          const sh = createContactShadowDecal(scope, fw * 2.3, depth * 2.3, 0.40);
+          const sh = createContactShadowDecal(scope, fw * 2.2, depth * 2.2, 0.40);
           sh.position.set(cx, 0.008, 0);
           g.add(sh);
         }
       }
+
+      // 4b. Sculpted Half-Round Pilaster Colonnette Rib running up front & back of pier shaft
+      const shaftStartY = plinthTotalH + 0.01;
+      const shaftEndY = springY - capTotalH - 0.01;
+      const shaftSpan = shaftEndY - shaftStartY;
+      if (shaftSpan > 0.24) {
+        const ribR = Math.min(0.034, fw * 0.11);
+        for (const zSign of [-1, 1]) {
+          const colRib = new THREE.CylinderGeometry(ribR * 0.94, ribR, shaftSpan, 8);
+          colRib.translate(cx, shaftStartY + shaftSpan * 0.5, zSign * (depth * 0.5 + ribR * 0.28));
+          applyVerticalCavityAO(colRib, {
+            minY: shaftStartY,
+            maxY: shaftEndY,
+            bottomBand: 0.14,
+            bottomStrength: 0.18,
+            topBand: 0.14,
+            topStrength: 0.18,
+          });
+          detailStoneGeos.push(colRib);
+        }
+      }
+
+      // 4c. Springline Impost Capital Molding + Fitted Champagne-Gold Waist Belt (zero floating round rings!)
+      const capY0 = springY - capTotalH;
+      const neckH = capTotalH * 0.22;
+      const bellH = capTotalH * 0.44;
+      const abacusH = capTotalH * 0.34;
+      const capScale = pillarBases ? 1.0 : 0.72;
+      const cAbacusW = fw * (1.0 + 0.34 * capScale);
+      const cAbacusD = depth * (1.0 + 0.24 * capScale);
+      const cBellW = fw * (1.0 + 0.22 * capScale);
+      const cBellD = depth * (1.0 + 0.17 * capScale);
+      const cNeckW = fw * (1.0 + 0.12 * capScale);
+      const cNeckD = depth * (1.0 + 0.11 * capScale);
+
+      // Astragal necking collar
+      const neckBlock = makeChamferBlock(cNeckW, neckH, cNeckD, Math.min(0.018, fw * 0.06));
+      neckBlock.translate(cx, capY0, 0);
+      applyVerticalCavityAO(neckBlock, { minY: capY0, maxY: capY0 + neckH, bottomBand: 0.45, bottomStrength: 0.22, downwardStrength: 0.22 });
+      detailStoneGeos.push(neckBlock);
+
+      // Flared cyma-recta capital bell block
+      const bellBlock = makeChamferBlock(cBellW, bellH, cBellD, Math.min(0.024, fw * 0.08));
+      bellBlock.translate(cx, capY0 + neckH, 0);
+      applyVerticalCavityAO(bellBlock, {
+        minY: capY0 + neckH,
+        maxY: capY0 + neckH + bellH,
+        bottomBand: 0.34,
+        bottomStrength: 0.21,
+        downwardStrength: 0.22,
+      });
+      detailStoneGeos.push(bellBlock);
+
+      // Stepped chamfered impost abacus cornice flush at y = springY
+      const abacusBlock = makeChamferBlock(cAbacusW, abacusH, cAbacusD, Math.min(0.024, fw * 0.08));
+      abacusBlock.translate(cx, capY0 + neckH + bellH, 0);
+      applyVerticalCavityAO(abacusBlock, {
+        minY: capY0 + neckH + bellH,
+        maxY: springY,
+        bottomBand: 0.40,
+        bottomStrength: 0.23,
+        downwardStrength: 0.24,
+      });
+      detailStoneGeos.push(abacusBlock);
+
+      // Double fitted rectangular champagne-gold waist belts hugging the impost capital cleanly
+      const beltR = Math.min(0.014, Math.max(0.007, fw * 0.036));
+      const lowerGoldBelt = makeFittedGoldBand(cNeckW + 0.006, cNeckD + 0.006, beltR, capY0 + neckH * 0.78);
+      lowerGoldBelt.translate(cx, 0, 0);
+      detailGoldGeos.push(lowerGoldBelt);
+
+      if (pillarBases) {
+        const upperGoldBelt = makeFittedGoldBand(cBellW + 0.006, cBellD + 0.006, beltR * 0.85, capY0 + neckH + bellH * 0.92);
+        upperGoldBelt.translate(cx, 0, 0);
+        detailGoldGeos.push(upperGoldBelt);
+
+        // Front & back champagne-gold boss studs on capital bell center
+        const capStudR = Math.max(0.012, fw * 0.045);
+        for (const zSign of [-1, 1]) {
+          const capStud = new THREE.OctahedronGeometry(capStudR, 0);
+          capStud.scale(1.15, 0.85, 0.55);
+          capStud.translate(cx, capY0 + neckH + bellH * 0.48, zSign * (cBellD * 0.5 + capStudR * 0.22));
+          detailGoldGeos.push(capStud);
+        }
+      }
+    }
+
+    if (detailStoneGeos.length > 0) {
+      const detailStoneMesh = new THREE.Mesh(scope.geo(mergeIndexedGeometries(detailStoneGeos)), stoneMat);
+      detailStoneMesh.castShadow = true;
+      detailStoneMesh.receiveShadow = true;
+      g.add(detailStoneMesh);
+    }
+    if (detailGoldGeos.length > 0) {
+      const detailGoldMesh = new THREE.Mesh(scope.geo(mergeIndexedGeometries(detailGoldGeos)), goldMat);
+      detailGoldMesh.castShadow = true;
+      g.add(detailGoldMesh);
     }
 
     // Gothic window tracery: slender center mullion, twin sub-lancet ribs, beveled transom & sculpted quatrefoil oculus
@@ -12214,7 +12861,11 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   }
 
   /**
-   * 5. Lathe-Turned Cast-Iron Carved Lantern Post + Multi-Faceted Glass Cage + Candle Breath
+   * 5. Fontaine 3A Cast-Iron Carved Lantern Post + Fluted Shaft + Faceted Hex Hood & Candle Breath
+   * Features stepped faceted octagonal pedestal (minY === 0.000), tapered 12-flute cast-iron shaft,
+   * sculpted acanthus mid-waist collar, delicate wrought-iron scrollwork lantern brackets,
+   * gothic-filigree hex lantern cage & flared faceted hex hood with turned gold finial spire.
+   * Strictly preserves Bug #5 exact hanging ring anchor (`headGroup.position.y = armEndY - 0.965`).
    */
   function createCarvedLanternPost(arg1, arg2) {
     const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
@@ -12241,18 +12892,23 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       : (isCoolGlow ? 0xe6f6ff : 0xfff3d4);
 
     const g = new THREE.Group();
+    const ironPbr = resolveIronPbr();
     const ironMat = scope.mat(new THREE.MeshStandardMaterial({
       color: ironColor,
-      bumpMap: getBumpTex('iron'),
-      bumpScale: 0.018,
-      roughnessMap: getRoughTex('iron'),
-      roughness: 0.44,
-      metalness: 0.82,
+      normalMap: ironPbr.normalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      bumpMap: ironPbr.normalMap ? null : getBumpTex('iron'),
+      bumpScale: 0.016,
+      roughnessMap: ironPbr.roughnessMap || getRoughTex('iron'),
+      roughness: 0.40,
+      metalness: 0.84,
+      envMapIntensity: 1.18,
     }));
     const goldMat = scope.mat(new THREE.MeshStandardMaterial({
-      color: 0xdcb45c,
-      roughness: 0.28,
-      metalness: 0.88,
+      color: 0xe3c26e,
+      roughness: 0.26,
+      metalness: 0.90,
+      envMapIntensity: 1.38,
     }));
     const glassMat = scope.mat(new THREE.MeshStandardMaterial({
       color: resolvedGlassColor,
@@ -12276,105 +12932,351 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       toneMapped: false,
     }));
 
-    // Sculpted LatheGeometry cast-iron fluted post (zero plain cylinders!)
     const h = Math.max(1.8, height);
-    const postProfile = [
-      new THREE.Vector2(0.002, 0.0),
-      new THREE.Vector2(0.28, 0.0),
-      new THREE.Vector2(0.27, 0.12),
-      new THREE.Vector2(0.21, 0.22),
-      new THREE.Vector2(0.23, 0.28),
-      new THREE.Vector2(0.16, 0.46),
-      new THREE.Vector2(0.115, 0.68),
-      new THREE.Vector2(0.14, 0.74),
-      new THREE.Vector2(0.095, 0.82),
-      new THREE.Vector2(0.072, h * 0.55),
-      new THREE.Vector2(0.095, h * 0.58),
-      new THREE.Vector2(0.062, h * 0.61),
-      new THREE.Vector2(0.052, h - 0.34),
-      new THREE.Vector2(0.11, h - 0.22),
-      new THREE.Vector2(0.145, h - 0.12),
-      new THREE.Vector2(0.095, h - 0.04),
-      new THREE.Vector2(0.002, h),
-    ];
-    const postGeo = scope.geo(new THREE.LatheGeometry(postProfile, 12));
-    const postMesh = new THREE.Mesh(postGeo, ironMat);
-    postMesh.castShadow = true;
-    g.add(postMesh);
+    const ironGeos = [];
+    const goldGeos = [];
 
+    // Helper: convert lathe to crisp faceted non-indexed normals for octagonal/hexagonal architectural metal
+    const makeFacetedLathe = (profile, segs, rotY = 0) => {
+      const raw = new THREE.LatheGeometry(profile, segs);
+      if (rotY) raw.rotateY(rotY);
+      const flat = raw.toNonIndexed();
+      raw.dispose();
+      flat.computeVertexNormals();
+      return flat;
+    };
+
+    // Helper: build tapered cast-iron shaft with 12 carved vertical architectural flutes (zero plain tube!)
+    const buildFlutedShaft = (y0, y1, rBot, rTop, fluteCount = 12, fluteDepth = 0.085) => {
+      const segY = Math.max(6, Math.round((y1 - y0) * 5));
+      const rSegs = fluteCount * 4;
+      const ringV = rSegs + 1;
+      const vCount = (segY + 1) * ringV;
+      const pos = new Float32Array(vCount * 3);
+      const uv = new Float32Array(vCount * 2);
+      const idx = [];
+      for (let iy = 0; iy <= segY; iy++) {
+        const ty = iy / segY;
+        const y = y0 + (y1 - y0) * ty;
+        // Subtle classical entasis taper
+        const rBase = rBot + (rTop - rBot) * Math.pow(ty, 0.92);
+        // Smooth flute fade-in/out near top & bottom collars
+        const fluteEnv = Math.sin(Math.min(1, ty / 0.10) * Math.PI * 0.5)
+          * Math.sin(Math.min(1, (1.0 - ty) / 0.10) * Math.PI * 0.5);
+        for (let ix = 0; ix <= rSegs; ix++) {
+          const u = ix / rSegs;
+          const a = ix === rSegs ? 0 : u * Math.PI * 2;
+          // Sharp fillets separating concave flutes
+          const groove = Math.max(0, Math.cos(a * fluteCount));
+          const rad = rBase * (1.0 - fluteDepth * fluteEnv * (1.0 - groove * groove));
+          const vi = iy * ringV + ix;
+          pos[vi * 3] = Math.cos(a) * rad;
+          pos[vi * 3 + 1] = y;
+          pos[vi * 3 + 2] = Math.sin(a) * rad;
+          uv[vi * 2] = u * 2.0;
+          uv[vi * 2 + 1] = ty * (y1 - y0) * 1.4;
+        }
+      }
+      for (let iy = 0; iy < segY; iy++) {
+        for (let ix = 0; ix < rSegs; ix++) {
+          const a = iy * ringV + ix;
+          const b = (iy + 1) * ringV + ix;
+          const c = (iy + 1) * ringV + ix + 1;
+          const d = iy * ringV + ix + 1;
+          idx.push(a, d, b, b, d, c);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      // Weld radial seam normals at u = 0 / 1
+      const nAttr = geo.attributes.normal;
+      for (let iy = 0; iy <= segY; iy++) {
+        const i0 = iy * ringV;
+        const i1 = i0 + rSegs;
+        const nx = nAttr.getX(i0) + nAttr.getX(i1);
+        const ny = nAttr.getY(i0) + nAttr.getY(i1);
+        const nz = nAttr.getZ(i0) + nAttr.getZ(i1);
+        const len = Math.hypot(nx, ny, nz) || 1;
+        nAttr.setXYZ(i0, nx / len, ny / len, nz / len);
+        nAttr.setXYZ(i1, nx / len, ny / len, nz / len);
+      }
+      nAttr.needsUpdate = true;
+      return geo;
+    };
+
+    // 1. Stepped Faceted Octagonal Pedestal Base (strictly grounded minY === 0.000!)
+    const pedProfile = [
+      new THREE.Vector2(0.002, 0.0),
+      new THREE.Vector2(0.285, 0.0),
+      new THREE.Vector2(0.285, 0.085),  // wide grounded octagonal plinth
+      new THREE.Vector2(0.252, 0.125),  // 1st chamfer step
+      new THREE.Vector2(0.224, 0.165),
+      new THREE.Vector2(0.232, 0.215),  // lower torus molding
+      new THREE.Vector2(0.185, 0.265),
+      new THREE.Vector2(0.164, 0.44),   // tapered octagonal waist die
+      new THREE.Vector2(0.146, 0.58),
+      new THREE.Vector2(0.168, 0.635),  // upper dado cornice flare
+      new THREE.Vector2(0.152, 0.685),
+      new THREE.Vector2(0.118, 0.755),  // smooth necking into fluted shaft
+      new THREE.Vector2(0.096, 0.82),
+      new THREE.Vector2(0.002, 0.83),
+    ];
+    ironGeos.push(makeFacetedLathe(pedProfile, 8, Math.PI / 8));
+
+    // 8 cast-iron base anchor corner bosses & octagonal corner vertical panel ribs
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const bolt = new THREE.CylinderGeometry(0.014, 0.018, 0.022, 6);
+      bolt.translate(ca * 0.242, 0.115, sa * 0.242);
+      ironGeos.push(bolt);
+
+      // Subtle raised vertical relief ribs along octagonal pedestal waist
+      const panelRib = new THREE.BoxGeometry(0.018, 0.28, 0.014);
+      panelRib.rotateY(-a);
+      panelRib.translate(ca * 0.160, 0.42, sa * 0.160);
+      ironGeos.push(panelRib);
+    }
+
+    // 2. Tapered 12-Flute Metal Shaft + Carved Acanthus Mid-Waist Collar + Flared Top Capital
+    const waistY = Math.max(1.12, h * 0.54);
+    const capBotY = Math.max(waistY + 0.34, h - 0.38);
+
+    // Lower fluted shaft (pedestal collar -> mid-waist collar)
+    ironGeos.push(buildFlutedShaft(0.79, waistY - 0.08, 0.092, 0.074, 12, 0.09));
+    // Upper fluted shaft (mid-waist collar -> top capital)
+    ironGeos.push(buildFlutedShaft(waistY + 0.08, capBotY + 0.02, 0.070, 0.056, 12, 0.09));
+
+    // Carved Acanthus Mid-Waist Collar (sculpted lathe torus + 8 embossed vertical calyx petals)
+    const waistCollar = new THREE.LatheGeometry([
+      new THREE.Vector2(0.068, -0.10),
+      new THREE.Vector2(0.090, -0.075),
+      new THREE.Vector2(0.078, -0.048),
+      new THREE.Vector2(0.104, 0.0),    // sculpted bulbous central collar
+      new THREE.Vector2(0.078, 0.048),
+      new THREE.Vector2(0.088, 0.072),
+      new THREE.Vector2(0.064, 0.10),
+    ], 16);
+    waistCollar.translate(0, waistY, 0);
+    ironGeos.push(waistCollar);
+
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const bead = new THREE.SphereGeometry(0.015, 6, 5);
+      bead.scale(0.85, 1.85, 0.85);
+      bead.translate(Math.cos(a) * 0.095, waistY, Math.sin(a) * 0.095);
+      (goldTrim ? goldGeos : ironGeos).push(bead);
+    }
+
+    // Sculpted Flared Lantern-Post Capital crowning the fluted shaft
+    const capProfile = [
+      new THREE.Vector2(0.054, capBotY),
+      new THREE.Vector2(0.076, capBotY + 0.035), // astragal neck bead
+      new THREE.Vector2(0.062, capBotY + 0.075),
+      new THREE.Vector2(0.084, capBotY + 0.155), // flaring cyma bell
+      new THREE.Vector2(0.124, h - 0.14),
+      new THREE.Vector2(0.146, h - 0.08),        // sculpted upper gallery flange
+      new THREE.Vector2(0.118, h - 0.03),
+      new THREE.Vector2(0.075, h + 0.01),
+      new THREE.Vector2(0.002, h + 0.025),
+    ];
+    ironGeos.push(new THREE.LatheGeometry(capProfile, 16));
+
+    // Champagne-gold trim rings accenting pedestal shoulder, mid-waist collar & top capital
     if (goldTrim) {
-      [0.74, h * 0.58, h - 0.16].forEach((ry, idx) => {
-        const ring = new THREE.Mesh(
-          scope.geo(new THREE.TorusGeometry(idx === 0 ? 0.142 : idx === 1 ? 0.098 : 0.145, 0.015, 8, 16)),
-          goldMat
-        );
-        ring.rotation.x = Math.PI * 0.5;
-        ring.position.y = ry;
-        g.add(ring);
+      [
+        [0.64, 0.166, 0.012],
+        [0.755, 0.120, 0.010],
+        [waistY - 0.075, 0.090, 0.010],
+        [waistY + 0.072, 0.088, 0.010],
+        [capBotY + 0.035, 0.078, 0.010],
+        [h - 0.11, 0.142, 0.013],
+      ].forEach(([ry, rr, tr]) => {
+        const ring = new THREE.TorusGeometry(rr, tr, 8, 20);
+        ring.rotateX(Math.PI * 0.5);
+        ring.translate(0, ry, 0);
+        goldGeos.push(ring);
       });
     }
 
-    // Build reusable multi-faceted hexagonal glass lantern head with candle wick, inner glow & outer halo
+    // 3. Delicate Forged Wrought-Iron Scrollwork Brackets & Exact Bug #5 Lantern Anchors
     const flames = [];
     const innerHalos = [];
     const halos = [];
     const lanternPositions = [];
 
     const isHanging = style === 'double' || style === 'curved';
-    // Exact local Y of the forged top hanging ring above hood apex (hood y=0.52 + 0.42 = 0.94, ring center at 0.965)
+    // Exact local Y of forged top hanging ring above hood apex (finial meets 0.942, ring center strictly 0.965)
     const headTopRingY = 0.965;
 
     if (style === 'double') {
       for (const side of [-1, 1]) {
         const armEndY = h - 0.06;
+        // Graceful S-curved wrought-iron goose-neck arm ending strictly at (side * 0.62, armEndY, 0)
         const armCurve = new THREE.CatmullRomCurve3([
           new THREE.Vector3(0, h - 0.28, 0),
-          new THREE.Vector3(side * 0.26, h + 0.08, 0),
-          new THREE.Vector3(side * 0.54, h + 0.14, 0),
+          new THREE.Vector3(side * 0.18, h - 0.02, 0),
+          new THREE.Vector3(side * 0.42, h + 0.17, 0),
+          new THREE.Vector3(side * 0.58, h + 0.08, 0),
           new THREE.Vector3(side * 0.62, armEndY, 0),
         ]);
-        g.add(new THREE.Mesh(scope.geo(new THREE.TubeGeometry(armCurve, 16, 0.024, 8, false)), ironMat));
-        // Inner decorative filigree scroll beneath arm
+        ironGeos.push(new THREE.TubeGeometry(armCurve, 22, 0.022, 8, false));
+
+        // Primary decorative inner volute scrollwork beneath arm
         const scrollCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, h - 0.55, 0),
-          new THREE.Vector3(side * 0.22, h - 0.42, 0),
-          new THREE.Vector3(side * 0.34, h - 0.12, 0),
-          new THREE.Vector3(side * 0.18, h - 0.15, 0),
+          new THREE.Vector3(0, h - 0.56, 0),
+          new THREE.Vector3(side * 0.19, h - 0.46, 0),
+          new THREE.Vector3(side * 0.34, h - 0.18, 0),
+          new THREE.Vector3(side * 0.25, h - 0.05, 0),
+          new THREE.Vector3(side * 0.15, h - 0.13, 0),
+          new THREE.Vector3(side * 0.20, h - 0.21, 0),
         ]);
-        g.add(new THREE.Mesh(scope.geo(new THREE.TubeGeometry(scrollCurve, 14, 0.014, 6, false)), ironMat));
+        ironGeos.push(new THREE.TubeGeometry(scrollCurve, 18, 0.013, 7, false));
+
+        // Secondary delicate upper counter-scroll curl
+        const upperCurl = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.26, h + 0.08, 0),
+          new THREE.Vector3(side * 0.36, h + 0.21, 0),
+          new THREE.Vector3(side * 0.48, h + 0.22, 0),
+          new THREE.Vector3(side * 0.50, h + 0.15, 0),
+        ]);
+        ironGeos.push(new THREE.TubeGeometry(upperCurl, 14, 0.010, 6, false));
+
+        // Forged suspension clasp bead at arm tip
+        const tipClasp = new THREE.SphereGeometry(0.022, 8, 6);
+        tipClasp.translate(side * 0.62, armEndY + 0.016, 0);
+        (goldTrim ? goldGeos : ironGeos).push(tipClasp);
+
         // Hang lantern strictly from top ring so arm tip clasps ring cleanly without piercing hood/glass
         lanternPositions.push([side * 0.62, armEndY - headTopRingY, 0]);
       }
+
+      // Sculpted central spire finial crowning the post between double arms
+      const centerSpire = new THREE.LatheGeometry([
+        new THREE.Vector2(0.002, 0.0),
+        new THREE.Vector2(0.068, 0.02),
+        new THREE.Vector2(0.042, 0.09),
+        new THREE.Vector2(0.056, 0.16),
+        new THREE.Vector2(0.024, 0.26),
+        new THREE.Vector2(0.030, 0.31),
+        new THREE.Vector2(0.009, 0.40),
+        new THREE.Vector2(0.002, 0.45),
+      ], 10);
+      centerSpire.translate(0, h + 0.015, 0);
+      (goldTrim ? goldGeos : ironGeos).push(centerSpire);
     } else if (style === 'curved') {
       const armEndY = h + 0.18;
       const crook = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, h - 0.12, 0),
-        new THREE.Vector3(0.08, h + 0.34, 0),
-        new THREE.Vector3(0.46, h + 0.48, 0),
+        new THREE.Vector3(0, h - 0.14, 0),
+        new THREE.Vector3(0.07, h + 0.32, 0),
+        new THREE.Vector3(0.36, h + 0.50, 0),
+        new THREE.Vector3(0.62, h + 0.38, 0),
         new THREE.Vector3(0.68, armEndY, 0),
       ]);
-      g.add(new THREE.Mesh(scope.geo(new THREE.TubeGeometry(crook, 18, 0.028, 8, false)), ironMat));
+      ironGeos.push(new THREE.TubeGeometry(crook, 24, 0.025, 8, false));
+
+      // Delicate forged under-crook volute bracket supporting the swan neck
+      const crookScroll = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, h - 0.42, 0),
+        new THREE.Vector3(0.18, h - 0.24, 0),
+        new THREE.Vector3(0.34, h + 0.14, 0),
+        new THREE.Vector3(0.24, h + 0.32, 0),
+        new THREE.Vector3(0.14, h + 0.22, 0),
+      ]);
+      ironGeos.push(new THREE.TubeGeometry(crookScroll, 16, 0.013, 6, false));
+
+      // Counter-curl crest accent atop the arch of the swan neck
+      const backCurl = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.06, h + 0.24, 0),
+        new THREE.Vector3(-0.08, h + 0.36, 0),
+        new THREE.Vector3(-0.14, h + 0.28, 0),
+        new THREE.Vector3(-0.08, h + 0.21, 0),
+      ]);
+      ironGeos.push(new THREE.TubeGeometry(backCurl, 12, 0.011, 6, false));
+
+      const tipClasp = new THREE.SphereGeometry(0.023, 8, 6);
+      tipClasp.translate(0.68, armEndY + 0.016, 0);
+      (goldTrim ? goldGeos : ironGeos).push(tipClasp);
+
       lanternPositions.push([0.68, armEndY - headTopRingY, 0]);
     } else {
+      // Standing style: 4 symmetrical Fontaine forged S-scroll filigree cradle arms embracing the lantern base
+      for (let k = 0; k < 4; k++) {
+        const ka = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
+        const ca = Math.cos(ka), sa = Math.sin(ka);
+        const cr = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(ca * 0.068, h - 0.32, sa * 0.068),
+          new THREE.Vector3(ca * 0.185, h - 0.21, sa * 0.185),
+          new THREE.Vector3(ca * 0.215, h - 0.04, sa * 0.215),
+          new THREE.Vector3(ca * 0.148, h + 0.09, sa * 0.148),
+          new THREE.Vector3(ca * 0.118, h + 0.115, sa * 0.118),
+        ]);
+        ironGeos.push(new THREE.TubeGeometry(cr, 16, 0.0125, 6, false));
+
+        // Tiny inner decorative curl tucked inside each cradle arm
+        const innerCurl = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(ca * 0.165, h - 0.16, sa * 0.165),
+          new THREE.Vector3(ca * 0.112, h - 0.07, sa * 0.112),
+          new THREE.Vector3(ca * 0.148, h - 0.02, sa * 0.148),
+        ]);
+        ironGeos.push(new THREE.TubeGeometry(innerCurl, 10, 0.0085, 5, false));
+
+        if (goldTrim) {
+          const bead = new THREE.SphereGeometry(0.014, 7, 5);
+          bead.translate(ca * 0.205, h - 0.04, sa * 0.205);
+          goldGeos.push(bead);
+        }
+      }
       lanternPositions.push([0, h + 0.02, 0]);
     }
 
-    const cradleGeo = scope.geo(new THREE.LatheGeometry([
-      new THREE.Vector2(0.002, 0),
-      new THREE.Vector2(0.08, 0.02),
-      new THREE.Vector2(0.17, 0.11),
-      new THREE.Vector2(0.15, 0.14),
-    ], 6));
-    const hoodGeo = scope.geo(new THREE.LatheGeometry([
-      new THREE.Vector2(0.24, 0.0),
-      new THREE.Vector2(0.19, 0.08),
-      new THREE.Vector2(0.11, 0.19),
-      new THREE.Vector2(0.045, 0.26),
-      new THREE.Vector2(0.015, 0.38),
-      new THREE.Vector2(0.002, 0.42),
-    ], 6));
+    // 4. Sculpted Faceted Hexagonal Lantern Head (cradle + gothic filigree cage + flared faceted hex hood + gold spire)
+    const cradleGeo = scope.geo(makeFacetedLathe([
+      new THREE.Vector2(0.002, 0.0),
+      new THREE.Vector2(0.078, 0.016),
+      new THREE.Vector2(0.112, 0.055),
+      new THREE.Vector2(0.172, 0.108),
+      new THREE.Vector2(0.158, 0.138),
+      new THREE.Vector2(0.128, 0.138),
+    ], 6, 0));
+
+    // Flared concave-bell faceted hexagonal lantern hood (y = 0.52..0.84) + vented crown
+    const hoodGeo = scope.geo(makeFacetedLathe([
+      new THREE.Vector2(0.258, 0.016), // upturned flared eave lip
+      new THREE.Vector2(0.236, -0.004),
+      new THREE.Vector2(0.194, 0.036),
+      new THREE.Vector2(0.142, 0.118), // graceful concave hexagonal bell sweep
+      new THREE.Vector2(0.088, 0.205),
+      new THREE.Vector2(0.058, 0.245), // upper vent gallery neck
+      new THREE.Vector2(0.076, 0.278), // tiny flared hex vent cap
+      new THREE.Vector2(0.038, 0.308),
+      new THREE.Vector2(0.002, 0.322),
+    ], 6, 0));
+
+    // Turned champagne-gold finial spire crowning the hood apex (local y = 0.82 -> 0.942, meets topRing at 0.965!)
+    const hoodFinialGeo = scope.geo(new THREE.LatheGeometry([
+      new THREE.Vector2(0.002, 0.0),
+      new THREE.Vector2(0.034, 0.012),
+      new THREE.Vector2(0.018, 0.036),
+      new THREE.Vector2(0.028, 0.062), // finial orb
+      new THREE.Vector2(0.012, 0.095),
+      new THREE.Vector2(0.005, 0.122),
+      new THREE.Vector2(0.002, 0.128),
+    ], 10));
+
+    const bottomPendantGeo = isHanging ? scope.geo(new THREE.LatheGeometry([
+      new THREE.Vector2(0.002, 0.0),
+      new THREE.Vector2(0.022, -0.012),
+      new THREE.Vector2(0.012, -0.030),
+      new THREE.Vector2(0.024, -0.054),
+      new THREE.Vector2(0.010, -0.082),
+      new THREE.Vector2(0.002, -0.098),
+    ], 8)) : null;
+
     const glassCageGeo = scope.geo(new THREE.CylinderGeometry(0.192, 0.138, 0.396, 6));
-    const ribGeo = scope.geo(new THREE.CylinderGeometry(0.0052, 0.0052, 0.415, 5));
     const candleGeo = scope.geo(new THREE.CylinderGeometry(0.036, 0.042, 0.18, 8));
     const flameGeo = scope.geo(new THREE.LatheGeometry([
       new THREE.Vector2(0.002, 0),
@@ -12383,6 +13285,77 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       new THREE.Vector2(0.008, 0.115),
       new THREE.Vector2(0.002, 0.135),
     ], 8));
+
+    // Pre-build merged hexagonal cage mullions, gallery rims, hood corner ribs & gothic top arches for each head
+    const headIronParts = [];
+    const headGoldParts = [];
+
+    // Upper & lower hexagonal iron gallery rings framing glass pane
+    const botHexRim = new THREE.TorusGeometry(0.145, 0.010, 6, 6);
+    botHexRim.rotateX(Math.PI * 0.5);
+    botHexRim.rotateY(Math.PI / 6);
+    botHexRim.translate(0, 0.125, 0);
+    headIronParts.push(botHexRim);
+
+    const topHexRim = new THREE.TorusGeometry(0.198, 0.0115, 6, 6);
+    topHexRim.rotateX(Math.PI * 0.5);
+    topHexRim.rotateY(Math.PI / 6);
+    topHexRim.translate(0, 0.520, 0);
+    headIronParts.push(topHexRim);
+
+    if (goldTrim) {
+      const eaveGoldRim = new THREE.TorusGeometry(0.246, 0.0065, 6, 6);
+      eaveGoldRim.rotateX(Math.PI * 0.5);
+      eaveGoldRim.rotateY(Math.PI / 6);
+      eaveGoldRim.translate(0, 0.530, 0);
+      headGoldParts.push(eaveGoldRim);
+
+      const cradleGoldRim = new THREE.TorusGeometry(0.164, 0.0065, 6, 6);
+      cradleGoldRim.rotateX(Math.PI * 0.5);
+      cradleGoldRim.rotateY(Math.PI / 6);
+      cradleGoldRim.translate(0, 0.114, 0);
+      headGoldParts.push(cradleGoldRim);
+    }
+
+    for (let i = 0; i < 6; i++) {
+      const a0 = (i / 6) * Math.PI * 2;
+      const a1 = ((i + 1) / 6) * Math.PI * 2;
+      const s0 = Math.sin(a0), c0 = Math.cos(a0);
+      const s1 = Math.sin(a1), c1 = Math.cos(a1);
+
+      // Corner glass cage mullion rib aligned strictly to hex glass edges
+      const ribCurve = new THREE.LineCurve3(
+        new THREE.Vector3(s0 * 0.141, 0.118, c0 * 0.141),
+        new THREE.Vector3(s0 * 0.196, 0.522, c0 * 0.196)
+      );
+      headIronParts.push(new THREE.TubeGeometry(ribCurve, 2, 0.0062, 5, false));
+
+      // Raised forged hood ridge rib sweeping up each of the 6 hex corners to eave tip
+      const hoodRibCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s0 * 0.264, 0.540, c0 * 0.264),
+        new THREE.Vector3(s0 * 0.196, 0.562, c0 * 0.196),
+        new THREE.Vector3(s0 * 0.132, 0.655, c0 * 0.132),
+        new THREE.Vector3(s0 * 0.062, 0.768, c0 * 0.062),
+      ]);
+      headIronParts.push(new THREE.TubeGeometry(hoodRibCurve, 8, 0.0068, 5, false));
+
+      // Delicate gothic trefoil-arch iron filigree bar crowning each of the 6 glass panes
+      const pL = new THREE.Vector3(s0 * 0.188, 0.448, c0 * 0.188);
+      const pR = new THREE.Vector3(s1 * 0.188, 0.448, c1 * 0.188);
+      const pMid = new THREE.Vector3((s0 + s1) * 0.5 * 0.193, 0.514, (c0 + c1) * 0.5 * 0.193);
+      const archCurve = new THREE.CatmullRomCurve3([pL, pMid, pR]);
+      headIronParts.push(new THREE.TubeGeometry(archCurve, 6, 0.0046, 5, false));
+
+      // Tiny eave corner bead finial
+      if (goldTrim) {
+        const eavePin = new THREE.SphereGeometry(0.009, 6, 5);
+        eavePin.translate(s0 * 0.262, 0.542, c0 * 0.262);
+        headGoldParts.push(eavePin);
+      }
+    }
+
+    const headCageGeo = scope.geo(mergeIndexedGeometries(headIronParts));
+    const headGoldGeo = headGoldParts.length > 0 ? scope.geo(mergeIndexedGeometries(headGoldParts)) : null;
 
     const glowTex = (worldTex && typeof worldTex.glowDisc === 'function' && worldTex.glowDisc())
       || getSharedCanvasTex('lantern_inner_radial_glow', 128, 128, (ctx, w, hTex) => {
@@ -12395,12 +13368,18 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         ctx.fillRect(0, 0, w, hTex);
       }, { srgb: true, linear: true });
 
-    const topRingGeo = isHanging ? scope.geo(new THREE.TorusGeometry(0.030, 0.0085, 8, 14)) : null;
+    const topRingGeo = isHanging ? scope.geo(new THREE.TorusGeometry(0.028, 0.0085, 8, 16)) : null;
 
-    const upAxis = new THREE.Vector3(0, 1, 0);
-    const ribStart = new THREE.Vector3();
-    const ribEnd = new THREE.Vector3();
-    const ribDir = new THREE.Vector3();
+    // Add merged post & bracket metalwork first
+    const postMesh = new THREE.Mesh(scope.geo(mergeIndexedGeometries(ironGeos)), ironMat);
+    postMesh.castShadow = true;
+    postMesh.receiveShadow = true;
+    g.add(postMesh);
+    if (goldGeos.length > 0) {
+      const postGoldMesh = new THREE.Mesh(scope.geo(mergeIndexedGeometries(goldGeos)), goldMat);
+      postGoldMesh.castShadow = true;
+      g.add(postGoldMesh);
+    }
 
     lanternPositions.forEach(([lx, ly, lz]) => {
       const headGroup = new THREE.Group();
@@ -12414,25 +13393,21 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       pane.renderOrder = 1;
       const hood = new THREE.Mesh(hoodGeo, ironMat);
       hood.position.y = 0.52;
-      headGroup.add(cradle, pane, hood);
+      const cage = new THREE.Mesh(headCageGeo, ironMat);
+      const finial = new THREE.Mesh(hoodFinialGeo, goldTrim ? goldMat : ironMat);
+      finial.position.y = 0.822; // apex reaches y = 0.950 -> joins hanging ring at y = 0.965 seamlessly!
+      headGroup.add(cradle, pane, hood, cage, finial);
+
+      if (headGoldGeo) {
+        headGroup.add(new THREE.Mesh(headGoldGeo, goldMat));
+      }
+      if (bottomPendantGeo) {
+        headGroup.add(new THREE.Mesh(bottomPendantGeo, goldTrim ? goldMat : ironMat));
+      }
       if (topRingGeo) {
         const hangRing = new THREE.Mesh(topRingGeo, ironMat);
         hangRing.position.y = headTopRingY;
         headGroup.add(hangRing);
-      }
-
-      // 6 slender forged corner mullions aligned strictly to the hexagonal glass vertices
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const sa = Math.sin(a);
-        const ca = Math.cos(a);
-        ribStart.set(sa * 0.141, 0.118, ca * 0.141);
-        ribEnd.set(sa * 0.196, 0.522, ca * 0.196);
-        const rib = new THREE.Mesh(ribGeo, ironMat);
-        rib.position.copy(ribStart).add(ribEnd).multiplyScalar(0.5);
-        ribDir.subVectors(ribEnd, ribStart).normalize();
-        rib.quaternion.setFromUnitVectors(upAxis, ribDir);
-        headGroup.add(rib);
       }
 
       // Inner wax candle + breathing teardrop flame
@@ -12443,7 +13418,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       headGroup.add(wax, flame);
       flames.push(flame);
 
-      // Soft inner radial Additive core glow inside the translucent glass cage (clamped to preserve hex iron ribs!)
+      // Soft inner radial Additive core glow inside translucent glass cage (clamped to preserve hex iron ribs!)
       const innerGlowMat = scope.mat(new THREE.SpriteMaterial({
         map: glowTex,
         color: isCoolGlow ? 0xdbf4ff : 0xffd28a,
@@ -12549,9 +13524,11 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   }
 
   /**
-   * 6. Aristocratic Snow-Porcelain Afternoon Tea Service Set
-   * LatheGeometry curved porcelain teapot (with swan spout & C-handle), 3-tier pastry stand,
-   * teacups & saucers, embroidered lace doily, champagne-gold rims, and soft rising steam.
+   * 6. Fontaine Aristocratic Snow-Porcelain Afternoon Tea Service Set (3A Refined Scale & Detail)
+   * Calibrated bone-china proportions with tapered swan-neck teapot & gilded scroll handle,
+   * sculpted 3-tier pastry stand (dual-domed macarons, cream-piped berry tarts & petit fours),
+   * footed teacups with gilded handles & saucer gold rims, contoured spoons & soft rising steam.
+   * Strictly ZERO MeshPhysicalMaterial.transmission!
    */
   function createTeaServiceSet(arg1, arg2) {
     const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
@@ -12570,20 +13547,21 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
     const porcelainMat = scope.mat(new THREE.MeshPhysicalMaterial({
       color: porcelainColor,
-      roughness: 0.14,
+      roughness: 0.13,
       metalness: 0.04,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.08,
+      clearcoat: 0.94,
+      clearcoatRoughness: 0.07,
     }));
     const goldMat = scope.mat(new THREE.MeshStandardMaterial({
       color: goldColor,
-      roughness: 0.24,
-      metalness: 0.9,
+      roughness: 0.22,
+      metalness: 0.92,
+      envMapIntensity: 1.40,
     }));
     const royalBlueMat = scope.mat(new THREE.MeshStandardMaterial({
       color: accentBlue,
-      roughness: 0.34,
-      metalness: 0.22,
+      roughness: 0.30,
+      metalness: 0.24,
     }));
     const teaMat = scope.mat(new THREE.MeshPhysicalMaterial({
       color: 0x9a4814,
@@ -12592,10 +13570,30 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       transparent: true,
       opacity: 0.88,
     }));
+    const creamMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xfffaf0,
+      roughness: 0.56,
+      metalness: 0.02,
+    }));
+    const crustMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xd9a15b,
+      roughness: 0.72,
+      metalness: 0.02,
+    }));
+    const berryRedMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xc8233c,
+      roughness: 0.28,
+      metalness: 0.06,
+    }));
+    const berryBlueMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0x3b6fd8,
+      roughness: 0.26,
+      metalness: 0.10,
+    }));
 
-    // 1. Embroidered lace table doily
+    // 1. Embroidered lace table doily (calibrated refined tabletop footprint 0.78m x 0.60m)
     if (laceDoily) {
-      const doilyGeo = scope.geo(new THREE.PlaneGeometry(0.98, 0.76));
+      const doilyGeo = scope.geo(new THREE.PlaneGeometry(0.78, 0.60));
       doilyGeo.rotateX(-Math.PI * 0.5);
       const doilyMat = scope.mat(new THREE.MeshStandardMaterial({
         map: getLaceDoilyTex(),
@@ -12611,168 +13609,321 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       g.add(doily);
     }
 
-    // 2. Sculpted Snow-Porcelain Teapot (LatheGeometry body + TubeGeometry spout & handle)
+    // 2. Sculpted Snow-Porcelain Teapot (calibrated ~0.21m tall bone-china proportion)
     const potGroup = new THREE.Group();
-    potGroup.position.set(-0.18, 0, 0.04);
+    potGroup.position.set(-0.145, 0, 0.032);
+    const potPorcGeos = [];
+    const potGoldGeos = [];
+    const potBlueGeos = [];
 
     const potProfile = [
       new THREE.Vector2(0.002, 0.0),
-      new THREE.Vector2(0.068, 0.0),
-      new THREE.Vector2(0.062, 0.015),
-      new THREE.Vector2(0.115, 0.055),
-      new THREE.Vector2(0.125, 0.105),
-      new THREE.Vector2(0.102, 0.155),
-      new THREE.Vector2(0.068, 0.185),
-      new THREE.Vector2(0.076, 0.198),
-      new THREE.Vector2(0.065, 0.205),
+      new THREE.Vector2(0.056, 0.0),    // grounded foot ring
+      new THREE.Vector2(0.050, 0.012),
+      new THREE.Vector2(0.088, 0.044),
+      new THREE.Vector2(0.096, 0.084),  // graceful porcelain belly
+      new THREE.Vector2(0.078, 0.126),
+      new THREE.Vector2(0.052, 0.150),
+      new THREE.Vector2(0.060, 0.160),  // flared lip gallery
+      new THREE.Vector2(0.052, 0.166),
     ];
-    potGroup.add(new THREE.Mesh(scope.geo(new THREE.LatheGeometry(potProfile, 22)), porcelainMat));
+    potPorcGeos.push(new THREE.LatheGeometry(potProfile, 24));
 
-    // Domed porcelain lid + gold finial knob + royal-blue & gold trim rings
+    // Domed porcelain lid + sculpted gilded rosebud finial
     const lidProfile = [
-      new THREE.Vector2(0.066, 0.198),
-      new THREE.Vector2(0.058, 0.222),
-      new THREE.Vector2(0.028, 0.238),
-      new THREE.Vector2(0.002, 0.242),
+      new THREE.Vector2(0.053, 0.160),
+      new THREE.Vector2(0.046, 0.180),
+      new THREE.Vector2(0.022, 0.194),
+      new THREE.Vector2(0.002, 0.198),
     ];
-    potGroup.add(new THREE.Mesh(scope.geo(new THREE.LatheGeometry(lidProfile, 18)), porcelainMat));
-    const finial = new THREE.Mesh(scope.geo(new THREE.SphereGeometry(0.016, 10, 10)), goldMat);
-    finial.position.y = 0.256;
-    potGroup.add(finial);
+    potPorcGeos.push(new THREE.LatheGeometry(lidProfile, 20));
 
-    const potBand = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(0.124, 0.0045, 8, 28)), goldMat);
-    potBand.rotation.x = Math.PI * 0.5;
-    potBand.position.y = 0.102;
-    const potBlueBand = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(0.074, 0.004, 8, 24)), royalBlueMat);
-    potBlueBand.rotation.x = Math.PI * 0.5;
-    potBlueBand.position.y = 0.194;
-    potGroup.add(potBand, potBlueBand);
+    const finialGeo = new THREE.LatheGeometry([
+      new THREE.Vector2(0.002, 0.196),
+      new THREE.Vector2(0.011, 0.200),
+      new THREE.Vector2(0.007, 0.207),
+      new THREE.Vector2(0.014, 0.218),
+      new THREE.Vector2(0.009, 0.228),
+      new THREE.Vector2(0.002, 0.233),
+    ], 12);
+    potGoldGeos.push(finialGeo);
 
-    // Swan-neck S-curved spout
+    // Double champagne-gold belly & foot fillets + royal-blue neck filigree collar
+    [
+      [0.055, 0.0028, 0.005],
+      [0.0955, 0.0034, 0.082],
+      [0.0885, 0.0024, 0.105],
+      [0.0595, 0.0028, 0.161],
+    ].forEach(([r, tr, y]) => {
+      const b = new THREE.TorusGeometry(r, tr, 7, 28);
+      b.rotateX(Math.PI * 0.5);
+      b.translate(0, y, 0);
+      potGoldGeos.push(b);
+    });
+    const potBlueBand = new THREE.TorusGeometry(0.056, 0.0032, 7, 24);
+    potBlueBand.rotateX(Math.PI * 0.5);
+    potBlueBand.translate(0, 0.152, 0);
+    potBlueGeos.push(potBlueBand);
+
+    // Tapered swan-neck S-curved porcelain spout + gilded spout lip
     const spoutCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.095, 0.065, 0),
-      new THREE.Vector3(0.155, 0.088, 0),
-      new THREE.Vector3(0.175, 0.158, 0),
-      new THREE.Vector3(0.208, 0.196, 0),
+      new THREE.Vector3(0.072, 0.052, 0),
+      new THREE.Vector3(0.118, 0.070, 0),
+      new THREE.Vector3(0.136, 0.126, 0),
+      new THREE.Vector3(0.162, 0.158, 0),
     ]);
-    potGroup.add(new THREE.Mesh(scope.geo(new THREE.TubeGeometry(spoutCurve, 16, 0.013, 10, false)), porcelainMat));
-    const spoutTip = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(0.014, 0.003, 6, 14)), goldMat);
-    spoutTip.position.set(0.208, 0.196, 0);
-    spoutTip.rotation.y = Math.PI * 0.4;
-    potGroup.add(spoutTip);
+    potPorcGeos.push(buildTaperedSplineBranch(spoutCurve, 0.0155, 0.0092, 16, 10, 0, {
+      barkRidge: 0,
+      capTip: false,
+      capBase: false,
+    }));
+    const spoutTip = new THREE.TorusGeometry(0.010, 0.0024, 6, 14);
+    spoutTip.rotateY(Math.PI * 0.38);
+    spoutTip.translate(0.162, 0.158, 0);
+    potGoldGeos.push(spoutTip);
 
-    // Graceful ear-scroll handle
+    // Sculpted Gilded Ear-Scroll Teapot Handle + thumb-rest scroll accent
     const handleCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.072, 0.176, 0),
-      new THREE.Vector3(-0.158, 0.188, 0),
-      new THREE.Vector3(-0.182, 0.122, 0),
-      new THREE.Vector3(-0.146, 0.064, 0),
-      new THREE.Vector3(-0.098, 0.056, 0),
+      new THREE.Vector3(-0.056, 0.142, 0),
+      new THREE.Vector3(-0.124, 0.156, 0),
+      new THREE.Vector3(-0.146, 0.102, 0),
+      new THREE.Vector3(-0.118, 0.052, 0),
+      new THREE.Vector3(-0.076, 0.044, 0),
     ]);
-    potGroup.add(new THREE.Mesh(scope.geo(new THREE.TubeGeometry(handleCurve, 18, 0.010, 8, false)), porcelainMat));
-    potGroup.add(createContactShadowDecal(scope, 0.28, 0.28, 0.36));
+    potGoldGeos.push(new THREE.TubeGeometry(handleCurve, 20, 0.0068, 8, false));
+    const thumbScroll = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.104, 0.154, 0),
+      new THREE.Vector3(-0.112, 0.172, 0),
+      new THREE.Vector3(-0.095, 0.170, 0),
+    ]);
+    potGoldGeos.push(new THREE.TubeGeometry(thumbScroll, 10, 0.0042, 6, false));
+
+    potGroup.add(
+      new THREE.Mesh(scope.geo(mergeIndexedGeometries(potPorcGeos)), porcelainMat),
+      new THREE.Mesh(scope.geo(mergeIndexedGeometries(potGoldGeos)), goldMat),
+      new THREE.Mesh(scope.geo(mergeIndexedGeometries(potBlueGeos)), royalBlueMat),
+      createContactShadowDecal(scope, 0.22, 0.22, 0.34)
+    );
     g.add(potGroup);
 
-    // 3. Three-Tier Afternoon Tea Pastry Stand
+    // 3. Calibrated Three-Tier Afternoon Tea Pastry Stand (~0.405m tall with sculpted macarons, piped tarts & petit fours)
     if (includeStand) {
       const standGroup = new THREE.Group();
-      standGroup.position.set(0.22, 0, -0.08);
+      standGroup.position.set(0.175, 0, -0.065);
+      const standPorcGeos = [];
+      const standGoldGeos = [];
+      const standBlueGeos = [];
+      const standCreamGeos = [];
+      const standCrustGeos = [];
+      const standRedGeos = [];
+      const standBlueBerryGeos = [];
 
       const stemProfile = [
-        new THREE.Vector2(0.002, 0),
-        new THREE.Vector2(0.065, 0),
-        new THREE.Vector2(0.045, 0.025),
-        new THREE.Vector2(0.012, 0.05),
-        new THREE.Vector2(0.010, 0.44),
-        new THREE.Vector2(0.018, 0.46),
-        new THREE.Vector2(0.002, 0.47),
+        new THREE.Vector2(0.002, 0.0),
+        new THREE.Vector2(0.054, 0.0),
+        new THREE.Vector2(0.046, 0.012),
+        new THREE.Vector2(0.032, 0.022),
+        new THREE.Vector2(0.011, 0.044),
+        new THREE.Vector2(0.0085, 0.345),
+        new THREE.Vector2(0.015, 0.360),
+        new THREE.Vector2(0.002, 0.368),
       ];
-      standGroup.add(new THREE.Mesh(scope.geo(new THREE.LatheGeometry(stemProfile, 14)), goldMat));
+      standGoldGeos.push(new THREE.LatheGeometry(stemProfile, 16));
 
-      const topLoop = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(0.032, 0.006, 8, 18)), goldMat);
-      topLoop.position.y = 0.50;
-      standGroup.add(topLoop);
+      // Ornate French double-scroll top carry ring
+      const topLoop = new THREE.TorusGeometry(0.024, 0.0042, 8, 20);
+      topLoop.scale(0.88, 1.16, 1.0);
+      topLoop.translate(0, 0.392, 0);
+      standGoldGeos.push(topLoop);
+      const loopCrown = new THREE.SphereGeometry(0.0068, 8, 6);
+      loopCrown.translate(0, 0.420, 0);
+      standGoldGeos.push(loopCrown);
 
-      const pastryColors = [0x93c5fd, 0xf9a8d4, 0xfef08a, 0xfdba74, 0xe9d5ff, 0xfff7ed];
+      const pastryColors = [0x93c5fd, 0xf9a8d4, 0xfef08a, 0xfdba74, 0xe9d5ff, 0xfff1f2];
       const tiers = [
-        { y: 0.06, r: 0.17, treats: 6 },
-        { y: 0.22, r: 0.135, treats: 5 },
-        { y: 0.37, r: 0.10, treats: 3 },
+        { y: 0.048, r: 0.134, treats: 6 },
+        { y: 0.174, r: 0.106, treats: 5 },
+        { y: 0.294, r: 0.078, treats: 3 },
       ];
       tiers.forEach((tier, ti) => {
         const plateProfile = [
-          new THREE.Vector2(0.012, 0),
-          new THREE.Vector2(tier.r * 0.78, 0.004),
-          new THREE.Vector2(tier.r, 0.022),
-          new THREE.Vector2(tier.r * 0.96, 0.024),
-          new THREE.Vector2(tier.r * 0.75, 0.008),
-          new THREE.Vector2(0.012, 0.008),
+          new THREE.Vector2(0.010, 0),
+          new THREE.Vector2(tier.r * 0.76, 0.003),
+          new THREE.Vector2(tier.r, 0.017),
+          new THREE.Vector2(tier.r * 0.96, 0.019),
+          new THREE.Vector2(tier.r * 0.74, 0.006),
+          new THREE.Vector2(0.010, 0.006),
         ];
-        const plate = new THREE.Mesh(scope.geo(new THREE.LatheGeometry(plateProfile, 22)), porcelainMat);
-        plate.position.y = tier.y;
-        const rim = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(tier.r * 0.985, 0.0032, 6, 26)), goldMat);
-        rim.rotation.x = Math.PI * 0.5;
-        rim.position.y = tier.y + 0.023;
-        standGroup.add(plate, rim);
+        const plate = new THREE.LatheGeometry(plateProfile, 26);
+        plate.translate(0, tier.y, 0);
+        standPorcGeos.push(plate);
 
-        // Sculpted macarons & berry tarts on each tier
+        // Gilded scalloped rim + inner royal-blue porcelain hairline + gilded under-plate calyx collar
+        const rim = new THREE.TorusGeometry(tier.r * 0.985, 0.0024, 6, 28);
+        rim.rotateX(Math.PI * 0.5);
+        rim.translate(0, tier.y + 0.018, 0);
+        standGoldGeos.push(rim);
+
+        const blueLine = new THREE.TorusGeometry(tier.r * 0.77, 0.0018, 6, 24);
+        blueLine.rotateX(Math.PI * 0.5);
+        blueLine.translate(0, tier.y + 0.0075, 0);
+        standBlueGeos.push(blueLine);
+
+        const calyx = new THREE.CylinderGeometry(0.022, 0.012, 0.014, 12);
+        calyx.translate(0, tier.y - 0.007, 0);
+        standGoldGeos.push(calyx);
+
+        // Varied sculpted patisserie: dual-domed macarons, spiral cream-piped berry tarts & petit fours!
         for (let m = 0; m < tier.treats; m++) {
-          const a = (m / tier.treats) * Math.PI * 2 + ti * 0.6;
+          const a = (m / tier.treats) * Math.PI * 2 + ti * 0.65;
           const pr = tier.r * 0.56;
-          const treatMat = scope.mat(new THREE.MeshStandardMaterial({
-            color: pastryColors[(m + ti * 2) % pastryColors.length],
-            roughness: 0.62,
-          }));
-          const macaron = new THREE.Mesh(scope.geo(new THREE.CylinderGeometry(0.024, 0.025, 0.022, 12)), treatMat);
-          macaron.position.set(Math.cos(a) * pr, tier.y + 0.018, Math.sin(a) * pr);
-          standGroup.add(macaron);
-          // Cream filling ring
-          const cream = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(0.023, 0.0045, 6, 12)), porcelainMat);
-          cream.rotation.x = Math.PI * 0.5;
-          cream.position.copy(macaron.position);
-          standGroup.add(cream);
+          const tx = Math.cos(a) * pr;
+          const tz = Math.sin(a) * pr;
+          const baseY = tier.y + 0.0065;
+          const kind = (m + ti) % 3;
+
+          if (kind === 0) {
+            // Dual-domed French Macaron (two plump domed meringue shells + ruffled cream filling)
+            const shellMat = scope.mat(new THREE.MeshStandardMaterial({
+              color: pastryColors[(m + ti * 2) % pastryColors.length],
+              roughness: 0.48,
+            }));
+            const botShell = new THREE.SphereGeometry(0.017, 10, 7);
+            botShell.scale(1.0, 0.42, 1.0);
+            botShell.translate(tx, baseY + 0.0055, tz);
+            const topShell = new THREE.SphereGeometry(0.017, 10, 7);
+            topShell.scale(1.0, 0.45, 1.0);
+            topShell.translate(tx, baseY + 0.0145, tz);
+            standGroup.add(new THREE.Mesh(scope.geo(mergeIndexedGeometries([botShell, topShell])), shellMat));
+
+            const filling = new THREE.TorusGeometry(0.0145, 0.0034, 6, 12);
+            filling.rotateX(Math.PI * 0.5);
+            filling.translate(tx, baseY + 0.010, tz);
+            standCreamGeos.push(filling);
+          } else if (kind === 1) {
+            // Spiral Cream-Piped Berry Tart (fluted pastry crust + 3-tier whipped cream rosette + berry jewel)
+            const crust = new THREE.CylinderGeometry(0.0175, 0.0135, 0.010, 12);
+            crust.translate(tx, baseY + 0.005, tz);
+            standCrustGeos.push(crust);
+
+            // 3-tier tapered piped cream swirl
+            [
+              [0.0145, 0.0055, 0.012],
+              [0.0105, 0.0055, 0.0165],
+              [0.0062, 0.0050, 0.0205],
+            ].forEach(([cr, ch, cy]) => {
+              const swirl = new THREE.SphereGeometry(cr, 9, 6);
+              swirl.scale(1.0, ch / cr, 1.0);
+              swirl.translate(tx, baseY + cy, tz);
+              standCreamGeos.push(swirl);
+            });
+
+            // Glossy strawberry / star-blueberry crowning the whipped cream
+            const berry = new THREE.SphereGeometry(0.0058, 8, 6);
+            berry.scale(0.92, 1.18, 0.92);
+            berry.translate(tx, baseY + 0.0255, tz);
+            if ((m + ti) % 2 === 0) standRedGeos.push(berry);
+            else standBlueBerryGeos.push(berry);
+          } else {
+            // Glazed Petit Four Cake with piped cream pearl & gold leaf diamond garnish
+            const glazeMat = scope.mat(new THREE.MeshStandardMaterial({
+              color: pastryColors[(m + ti + 3) % pastryColors.length],
+              roughness: 0.34,
+            }));
+            const cakeGeo = new THREE.BoxGeometry(0.025, 0.017, 0.025);
+            cakeGeo.rotateY(a);
+            cakeGeo.translate(tx, baseY + 0.0085, tz);
+            standGroup.add(new THREE.Mesh(scope.geo(cakeGeo), glazeMat));
+
+            const creamDot = new THREE.SphereGeometry(0.0065, 8, 6);
+            creamDot.scale(1.0, 0.85, 1.0);
+            creamDot.translate(tx, baseY + 0.019, tz);
+            standCreamGeos.push(creamDot);
+
+            const goldPlaque = new THREE.OctahedronGeometry(0.0055, 0);
+            goldPlaque.scale(1.2, 0.28, 0.8);
+            goldPlaque.rotateZ(0.35);
+            goldPlaque.rotateY(a);
+            goldPlaque.translate(tx + 0.003, baseY + 0.022, tz);
+            standGoldGeos.push(goldPlaque);
+          }
         }
       });
 
-      standGroup.add(createContactShadowDecal(scope, 0.36, 0.36, 0.38));
+      standGroup.add(
+        new THREE.Mesh(scope.geo(mergeIndexedGeometries(standPorcGeos)), porcelainMat),
+        new THREE.Mesh(scope.geo(mergeIndexedGeometries(standGoldGeos)), goldMat),
+        new THREE.Mesh(scope.geo(mergeIndexedGeometries(standBlueGeos)), royalBlueMat)
+      );
+      if (standCreamGeos.length) standGroup.add(new THREE.Mesh(scope.geo(mergeIndexedGeometries(standCreamGeos)), creamMat));
+      if (standCrustGeos.length) standGroup.add(new THREE.Mesh(scope.geo(mergeIndexedGeometries(standCrustGeos)), crustMat));
+      if (standRedGeos.length) standGroup.add(new THREE.Mesh(scope.geo(mergeIndexedGeometries(standRedGeos)), berryRedMat));
+      if (standBlueBerryGeos.length) standGroup.add(new THREE.Mesh(scope.geo(mergeIndexedGeometries(standBlueBerryGeos)), berryBlueMat));
+
+      standGroup.add(createContactShadowDecal(scope, 0.28, 0.28, 0.36));
       g.add(standGroup);
     }
 
-    // 4. Porcelain Teacups, Saucers & Gilded Spoons
+    // 4. Footed Bone-China Teacups with Gilded Scroll Handles, Gold-Rimmed Saucers & Contoured Spoons
     const cupCount = Math.max(0, Math.min(4, cups));
     const saucerGeo = scope.geo(new THREE.LatheGeometry([
-      new THREE.Vector2(0.002, 0),
-      new THREE.Vector2(0.044, 0),
-      new THREE.Vector2(0.078, 0.016),
-      new THREE.Vector2(0.075, 0.019),
-      new THREE.Vector2(0.042, 0.005),
-      new THREE.Vector2(0.002, 0.005),
-    ], 18));
+      new THREE.Vector2(0.002, 0.0),
+      new THREE.Vector2(0.036, 0.0),
+      new THREE.Vector2(0.065, 0.013),
+      new THREE.Vector2(0.063, 0.016),
+      new THREE.Vector2(0.035, 0.0045),
+      new THREE.Vector2(0.002, 0.0045),
+    ], 22));
+    const saucerGoldRimGeo = scope.geo(new THREE.TorusGeometry(0.064, 0.0018, 6, 26));
+    const saucerBlueLineGeo = scope.geo(new THREE.TorusGeometry(0.044, 0.0015, 6, 22));
+
     const cupGeo = scope.geo(new THREE.LatheGeometry([
-      new THREE.Vector2(0.002, 0.006),
-      new THREE.Vector2(0.026, 0.006),
-      new THREE.Vector2(0.038, 0.028),
-      new THREE.Vector2(0.048, 0.062),
-      new THREE.Vector2(0.045, 0.064),
-      new THREE.Vector2(0.035, 0.028),
-      new THREE.Vector2(0.023, 0.011),
-      new THREE.Vector2(0.002, 0.011),
-    ], 18));
+      new THREE.Vector2(0.002, 0.005),
+      new THREE.Vector2(0.023, 0.005), // footed pedestal base
+      new THREE.Vector2(0.018, 0.012),
+      new THREE.Vector2(0.033, 0.026),
+      new THREE.Vector2(0.041, 0.053),
+      new THREE.Vector2(0.0385, 0.055),
+      new THREE.Vector2(0.030, 0.026),
+      new THREE.Vector2(0.018, 0.010),
+      new THREE.Vector2(0.002, 0.010),
+    ], 22));
     const cupHandleGeo = scope.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.044, 0.056, 0),
-      new THREE.Vector3(0.068, 0.052, 0),
-      new THREE.Vector3(0.064, 0.024, 0),
-      new THREE.Vector3(0.036, 0.020, 0),
-    ]), 10, 0.0045, 6, false));
-    const cupRimGeo = scope.geo(new THREE.TorusGeometry(0.0465, 0.0022, 6, 18));
-    const teaDiscGeo = scope.geo(new THREE.CircleGeometry(0.040, 16));
+      new THREE.Vector3(0.038, 0.048, 0),
+      new THREE.Vector3(0.058, 0.050, 0),
+      new THREE.Vector3(0.057, 0.025, 0),
+      new THREE.Vector3(0.042, 0.017, 0),
+      new THREE.Vector3(0.030, 0.020, 0),
+    ]), 14, 0.0036, 7, false));
+    const cupRimGeo = scope.geo(new THREE.TorusGeometry(0.040, 0.0019, 6, 22));
+    const cupFootGoldGeo = scope.geo(new THREE.TorusGeometry(0.0225, 0.0016, 6, 18));
+    const cupBlueStripeGeo = scope.geo(new THREE.TorusGeometry(0.0365, 0.0015, 6, 20));
+    const teaDiscGeo = scope.geo(new THREE.CircleGeometry(0.0345, 18));
     teaDiscGeo.rotateX(-Math.PI * 0.5);
 
+    // Sculpted contoured gilded teaspoon (oval bowl + curved slender handle + tail bud)
+    const spoonParts = [];
+    const spoonBowl = new THREE.SphereGeometry(0.011, 10, 6);
+    spoonBowl.scale(1.15, 0.24, 0.72);
+    spoonBowl.translate(-0.028, 0.0025, 0);
+    spoonParts.push(spoonBowl);
+    const spoonStem = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.017, 0.0025, 0),
+      new THREE.Vector3(0.008, 0.0038, 0),
+      new THREE.Vector3(0.036, 0.0075, 0),
+    ]);
+    spoonParts.push(new THREE.TubeGeometry(spoonStem, 10, 0.0022, 6, false));
+    const spoonTip = new THREE.SphereGeometry(0.0042, 7, 5);
+    spoonTip.scale(1.3, 0.45, 0.9);
+    spoonTip.translate(0.039, 0.0082, 0);
+    spoonParts.push(spoonTip);
+    const spoonGeo = scope.geo(mergeIndexedGeometries(spoonParts));
+
     const cupCoords = [
-      [0.06, 0.20, 0.35],
-      [-0.28, -0.18, -0.8],
-      [0.34, 0.14, 1.1],
-      [-0.04, -0.24, 2.2],
+      [0.048, 0.165, 0.35],
+      [-0.225, -0.145, -0.8],
+      [0.270, 0.115, 1.1],
+      [-0.035, -0.195, 2.2],
     ];
     for (let i = 0; i < cupCount; i++) {
       const [cx, cz, rotY] = cupCoords[i];
@@ -12780,22 +13931,36 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       cg.position.set(cx, 0, cz);
       cg.rotation.y = rotY;
       const saucer = new THREE.Mesh(saucerGeo, porcelainMat);
+      const saucerGoldRim = new THREE.Mesh(saucerGoldRimGeo, goldMat);
+      saucerGoldRim.rotation.x = Math.PI * 0.5;
+      saucerGoldRim.position.y = 0.0155;
+      const saucerBlueLine = new THREE.Mesh(saucerBlueLineGeo, royalBlueMat);
+      saucerBlueLine.rotation.x = Math.PI * 0.5;
+      saucerBlueLine.position.y = 0.0075;
+
       const cup = new THREE.Mesh(cupGeo, porcelainMat);
-      const handle = new THREE.Mesh(cupHandleGeo, porcelainMat);
+      const handle = new THREE.Mesh(cupHandleGeo, goldMat); // gilded bone-china handle
       const rim = new THREE.Mesh(cupRimGeo, goldMat);
       rim.rotation.x = Math.PI * 0.5;
-      rim.position.y = 0.063;
+      rim.position.y = 0.054;
+      const footGold = new THREE.Mesh(cupFootGoldGeo, goldMat);
+      footGold.rotation.x = Math.PI * 0.5;
+      footGold.position.y = 0.0065;
+      const blueStripe = new THREE.Mesh(cupBlueStripeGeo, royalBlueMat);
+      blueStripe.rotation.x = Math.PI * 0.5;
+      blueStripe.position.y = 0.042;
+
       const tea = new THREE.Mesh(teaDiscGeo, teaMat);
-      tea.position.y = 0.048;
-      // Gilded teaspoon resting on saucer rim
-      const spoon = new THREE.Mesh(scope.geo(new THREE.BoxGeometry(0.088, 0.004, 0.009)), goldMat);
-      spoon.position.set(-0.01, 0.014, 0.054);
-      spoon.rotation.y = 0.25;
-      cg.add(saucer, cup, handle, rim, tea, spoon, createContactShadowDecal(scope, 0.18, 0.18, 0.3));
+      tea.position.y = 0.042;
+      const spoon = new THREE.Mesh(spoonGeo, goldMat);
+      spoon.position.set(-0.004, 0.0115, 0.044);
+      spoon.rotation.y = 0.24;
+
+      cg.add(saucer, saucerGoldRim, saucerBlueLine, cup, handle, rim, footGold, blueStripe, tea, spoon, createContactShadowDecal(scope, 0.15, 0.15, 0.28));
       g.add(cg);
     }
 
-    // 5. Delicate rising tea steam wisps
+    // 5. Delicate rising tea steam wisps aligned above teapot spout & cup
     const steamWisps = [];
     if (withSteam) {
       const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
@@ -12808,8 +13973,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
           depthWrite: false,
         }));
         const sp = new THREE.Sprite(sm);
-        sp.position.set(0.02 + (i - 1) * 0.02, 0.24 + i * 0.07, 0.04);
-        sp.scale.set(0.11, 0.16, 1);
+        sp.position.set(0.015 + (i - 1) * 0.018, 0.18 + i * 0.06, 0.032);
+        sp.scale.set(0.09, 0.13, 1);
         g.add(sp);
         steamWisps.push({ sprite: sp, mat: sm, phase: i * 2.1 });
       }
@@ -12821,10 +13986,10 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       for (let i = 0; i < steamWisps.length; i++) {
         const sw = steamWisps[i];
         const cycle = ((elapsed * 0.32 + sw.phase) % 1.0);
-        sw.sprite.position.y = 0.21 + cycle * 0.28;
-        sw.sprite.position.x = 0.02 + Math.sin(elapsed * 1.8 + sw.phase) * 0.025;
-        sw.sprite.scale.set(0.07 + cycle * 0.10, 0.10 + cycle * 0.14, 1);
-        sw.mat.opacity = Math.sin(cycle * Math.PI) * 0.26;
+        sw.sprite.position.y = 0.165 + cycle * 0.24;
+        sw.sprite.position.x = 0.015 + Math.sin(elapsed * 1.8 + sw.phase) * 0.020;
+        sw.sprite.scale.set(0.06 + cycle * 0.085, 0.085 + cycle * 0.12, 1);
+        sw.mat.opacity = Math.sin(cycle * Math.PI) * 0.24;
       }
     }
 
@@ -12832,7 +13997,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
   }
 
   /**
-   * 7. Detailed Hardcover Bookstack + Open Illuminated Manuscript + Copper Bookmark
+   * 7. Detailed Hardcover Bookstack + Open Illuminated Manuscript + Brass Corner Guards & Silk Ribbons
+   * Features raised leather spine cord hubs, twin gold-foil fillets, open-frame gilt cover embossing,
+   * L-shaped brass corner guards, cascading silk bookmarks, and strictly preserves Bug #6 positive-lean geometry!
    */
   function createDetailedBookstack(arg1, arg2) {
     const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
@@ -12851,121 +14018,251 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     const rng = makeHelperRng(seed * 911 + count * 37);
 
     const coverPalette = [0x1b3f8c, 0x7c1d2e, 0x1a4d36, 0x43266d, 0x5c3821, 0x264463, 0x8b3a1e];
-    const pageMat = scope.mat(new THREE.MeshStandardMaterial({ color: 0xf4ebd6, roughness: 0.85 }));
-    const goldMat = scope.mat(new THREE.MeshStandardMaterial({ color: 0xe5c16b, roughness: 0.28, metalness: 0.88 }));
-    const copperMat = scope.mat(new THREE.MeshStandardMaterial({ color: 0xd4944c, roughness: 0.26, metalness: 0.9 }));
+    const pageMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xf4ebd6,
+      bumpMap: getBumpTex('plaster'),
+      bumpScale: 0.004,
+      roughness: 0.84,
+    }));
+    const goldMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xe5c16b,
+      roughness: 0.26,
+      metalness: 0.90,
+      envMapIntensity: 1.35,
+    }));
+    const copperMat = scope.mat(new THREE.MeshStandardMaterial({
+      color: 0xd4944c,
+      roughness: 0.26,
+      metalness: 0.90,
+    }));
+    const crimsonRibbonMat = scope.mat(new THREE.MeshStandardMaterial({ color: 0x991b2e, roughness: 0.58 }));
+    const royalRibbonMat = scope.mat(new THREE.MeshStandardMaterial({ color: 0x1e4bb8, roughness: 0.56 }));
 
-    function buildHardcoverBook(bw, bh, bd, colHex) {
+    function buildHardcoverBook(bw, bh, bd, colHex, withRibbon = false) {
       const bg = new THREE.Group();
       const leatherMat = scope.mat(new THREE.MeshStandardMaterial({
         color: colHex,
         bumpMap: getBumpTex('tapestry'),
-        bumpScale: 0.006,
-        roughness: 0.62,
+        bumpScale: 0.007,
+        roughness: 0.58,
         metalness: 0.06,
       }));
-      const boardT = Math.min(0.012, bh * 0.16);
-      const innerH = Math.max(0.018, bh - boardT * 2);
+      const boardT = Math.min(0.010, bh * 0.17);
+      const innerH = Math.max(0.016, bh - boardT * 2);
+
+      const leatherGeos = [];
+      const giltGeos = [];
 
       // Top & bottom overhanging leather cover boards
-      const boardGeo = scope.geo(new THREE.BoxGeometry(bw, boardT, bd));
-      const botB = new THREE.Mesh(boardGeo, leatherMat);
-      botB.position.y = boardT * 0.5;
-      const topB = new THREE.Mesh(boardGeo, leatherMat);
-      topB.position.y = bh - boardT * 0.5;
-      bg.add(botB, topB);
-
-      // Recessed cream parchment page block
-      const pages = new THREE.Mesh(scope.geo(new THREE.BoxGeometry(bw - 0.018, innerH, bd - 0.022)), pageMat);
-      pages.position.set(0.005, bh * 0.5, 0);
-      bg.add(pages);
+      const botB = new THREE.BoxGeometry(bw, boardT, bd);
+      botB.translate(0, boardT * 0.5, 0);
+      const topB = new THREE.BoxGeometry(bw, boardT, bd);
+      topB.translate(0, bh - boardT * 0.5, 0);
+      leatherGeos.push(botB, topB);
 
       // Rounded leather spine sleeve along -X edge
-      const spineGeo = scope.geo(new THREE.CylinderGeometry(bh * 0.5, bh * 0.5, bd, 10, 1, false, 0, Math.PI));
+      const spineGeo = new THREE.CylinderGeometry(bh * 0.5, bh * 0.5, bd, 12, 1, false, 0, Math.PI);
       spineGeo.rotateX(Math.PI * 0.5);
       spineGeo.rotateZ(Math.PI * 0.5);
-      const spine = new THREE.Mesh(spineGeo, leatherMat);
-      spine.position.set(-bw * 0.5, bh * 0.5, 0);
-      bg.add(spine);
+      spineGeo.translate(-bw * 0.5, bh * 0.5, 0);
+      leatherGeos.push(spineGeo);
 
-      // Raised gold-foil spine bands & gilt cover border
-      const bandCount = bh > 0.065 ? 4 : 3;
+      // Sculpted raised leather spine cord hubs (4-5 ribs) + twin gold-foil fillets flanking each rib
+      const bandCount = bh > 0.056 ? 5 : 4;
       for (let b = 0; b < bandCount; b++) {
-        const bz = -bd * 0.36 + (b / Math.max(1, bandCount - 1)) * (bd * 0.72);
-        const band = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(bh * 0.505, 0.0038, 6, 12, Math.PI)), goldMat);
-        band.rotation.z = Math.PI * 0.5;
-        band.position.set(-bw * 0.5, bh * 0.5, bz);
-        bg.add(band);
+        const bz = -bd * 0.38 + (b / Math.max(1, bandCount - 1)) * (bd * 0.76);
+        // Raised embossed leather cord rib
+        const cordHub = new THREE.TorusGeometry(bh * 0.505, Math.min(0.0046, bh * 0.085), 6, 12, Math.PI);
+        cordHub.rotateZ(Math.PI * 0.5);
+        cordHub.translate(-bw * 0.5, bh * 0.5, bz);
+        leatherGeos.push(cordHub);
+
+        // Twin fine gilded foil lines flanking the raised spine cord
+        for (const dz of [-0.0045, 0.0045]) {
+          const foilLine = new THREE.TorusGeometry(bh * 0.512, 0.0017, 5, 12, Math.PI);
+          foilLine.rotateZ(Math.PI * 0.5);
+          foilLine.translate(-bw * 0.5, bh * 0.5, bz + dz);
+          giltGeos.push(foilLine);
+        }
       }
-      // Gilt front cover emblem line
-      const giltLine = new THREE.Mesh(scope.geo(new THREE.BoxGeometry(bw * 0.62, 0.002, bd * 0.68)), goldMat);
-      giltLine.position.y = bh + 0.0005;
-      bg.add(giltLine);
+
+      // Gilded spine title plaque frame nestled between upper spine hubs
+      const plaqueH = Math.min(0.048, bd * 0.14);
+      const spinePlaque = new THREE.CylinderGeometry(bh * 0.514, bh * 0.514, plaqueH, 10, 1, true, 0.25, Math.PI - 0.5);
+      spinePlaque.rotateX(Math.PI * 0.5);
+      spinePlaque.rotateZ(Math.PI * 0.5);
+      spinePlaque.translate(-bw * 0.5, bh * 0.5, -bd * 0.15);
+      giltGeos.push(spinePlaque);
+
+      // Ornate open-frame gold cover border + center diamond filigree crest (replaces chunky solid gold slab!)
+      const frameW = bw * 0.72;
+      const frameD = bd * 0.76;
+      const railW = 0.0055;
+      const frameY = bh + 0.0008;
+      for (const sz of [-1, 1]) {
+        const hBar = new THREE.BoxGeometry(frameW, 0.0018, railW);
+        hBar.translate(0.006, frameY, sz * (frameD * 0.5));
+        giltGeos.push(hBar);
+      }
+      for (const sx of [-1, 1]) {
+        const vBar = new THREE.BoxGeometry(railW, 0.0018, frameD + railW);
+        vBar.translate(0.006 + sx * (frameW * 0.5), frameY, 0);
+        giltGeos.push(vBar);
+      }
+      const centerEmblem = new THREE.OctahedronGeometry(Math.min(bw, bd) * 0.11, 0);
+      centerEmblem.scale(0.88, 0.14, 1.24);
+      centerEmblem.translate(0.008, bh + 0.0014, 0);
+      giltGeos.push(centerEmblem);
+
+      // L-shaped Brass Corner Guards wrapping outer fore-edge corners (+X, ±Z) of top & bottom boards (strictly >= 0)
+      const cgLen = Math.min(0.036, bw * 0.16);
+      const cgT = boardT + 0.0016;
+      for (const sy of [0, 1]) {
+        const cy = sy === 0 ? cgT * 0.5 : bh - cgT * 0.5;
+        for (const sz of [-1, 1]) {
+          // Fore-edge leg along Z
+          const legZ = new THREE.BoxGeometry(0.0048, cgT, cgLen);
+          legZ.translate(bw * 0.5 - 0.0014, cy, sz * (bd * 0.5 - cgLen * 0.5 + 0.0005));
+          // Head/tail leg along X
+          const legX = new THREE.BoxGeometry(cgLen, cgT, 0.0048);
+          legX.translate(bw * 0.5 - cgLen * 0.5 + 0.0005, cy, sz * (bd * 0.5 - 0.0014));
+          // Flat corner cap plate flush inside [0, bh + 0.0018]
+          const capPlate = new THREE.BoxGeometry(cgLen * 0.72, 0.0018, cgLen * 0.72);
+          capPlate.translate(
+            bw * 0.5 - cgLen * 0.36,
+            sy === 0 ? 0.0009 : bh + 0.0009,
+            sz * (bd * 0.5 - cgLen * 0.36)
+          );
+          giltGeos.push(legZ, legX, capPlate);
+        }
+      }
+
+      bg.add(
+        new THREE.Mesh(scope.geo(mergeIndexedGeometries(leatherGeos)), leatherMat),
+        new THREE.Mesh(scope.geo(mergeIndexedGeometries(giltGeos)), goldMat)
+      );
+
+      // Recessed cream parchment page block with subtle top/bottom woven headbands
+      const pages = new THREE.Mesh(scope.geo(new THREE.BoxGeometry(bw - 0.016, innerH, bd - 0.018)), pageMat);
+      pages.position.set(0.004, bh * 0.5, 0);
+      bg.add(pages);
+
+      // Decorative silk headband rolls tucked at top & bottom of spine
+      for (const sz of [-1, 1]) {
+        const hb = new THREE.Mesh(
+          scope.geo(new THREE.CylinderGeometry(innerH * 0.42, innerH * 0.42, 0.007, 8)),
+          crimsonRibbonMat
+        );
+        hb.rotation.x = Math.PI * 0.5;
+        hb.position.set(-bw * 0.46, bh * 0.5, sz * (bd * 0.5 - 0.008));
+        bg.add(hb);
+      }
+
+      // Optional cascading silk ribbon bookmark emerging cleanly from page fore-edge
+      if (withRibbon) {
+        const rCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(bw * 0.32, bh * 0.52, bd * 0.20),
+          new THREE.Vector3(bw * 0.52, bh * 0.48, bd * 0.36),
+          new THREE.Vector3(bw * 0.56, bh * 0.16, bd * 0.52),
+          new THREE.Vector3(bw * 0.58, 0.005, bd * 0.62),
+        ]);
+        const rMesh = new THREE.Mesh(scope.geo(new THREE.TubeGeometry(rCurve, 12, 0.0042, 6, false)), royalRibbonMat);
+        const rTip = new THREE.Mesh(scope.geo(new THREE.OctahedronGeometry(0.0075, 0)), goldMat);
+        rTip.scale.set(0.85, 0.35, 1.35);
+        rTip.position.set(bw * 0.58, 0.006, bd * 0.635);
+        bg.add(rMesh, rTip);
+      }
 
       return bg;
     }
 
-    // 1. Staggered stacked hardcover volumes
+    // 1. Staggered stacked hardcover volumes (calibrated antique codex proportions)
     let stackY = 0;
-    let baseHalfW = 0.16;
+    let baseHalfW = 0.135;
     const stackCount = Math.max(1, Math.min(10, count));
     for (let i = 0; i < stackCount; i++) {
-      const shrink = 1.0 - (i / Math.max(2, stackCount)) * 0.24;
-      const bw = (0.30 + rng() * 0.08) * shrink;
-      const bd = (0.40 + rng() * 0.09) * shrink;
-      const bh = 0.048 + rng() * 0.036;
-      if (i === 0) baseHalfW = Math.max(0.14, Math.min(0.20, bw * 0.5));
+      const shrink = 1.0 - (i / Math.max(2, stackCount)) * 0.22;
+      const bw = (0.255 + rng() * 0.065) * shrink;
+      const bd = (0.345 + rng() * 0.075) * shrink;
+      const bh = 0.044 + rng() * 0.030;
+      if (i === 0) baseHalfW = Math.max(0.125, Math.min(0.175, bw * 0.5));
       const col = coverPalette[(i + Math.floor(rng() * coverPalette.length)) % coverPalette.length];
-      const book = buildHardcoverBook(bw, bh, bd, col);
-      book.position.set((rng() - 0.5) * 0.045, stackY, (rng() - 0.5) * 0.045);
-      book.rotation.y = (rng() - 0.5) * 0.52;
+      // Add graceful trailing bookmark on the base volume (stays safely >= y=0.005 on tabletop!)
+      const book = buildHardcoverBook(bw, bh, bd, col, bookmark && i === 0);
+      book.position.set((rng() - 0.5) * 0.036, stackY, (rng() - 0.5) * 0.036);
+      book.rotation.y = (rng() - 0.5) * 0.48;
       g.add(book);
       stackY += bh;
     }
 
-    // Optional casually leaning volumes resting positively against the left stack side & flush on y = 0
+    // Optional casually leaning volumes resting positively against left stack side & flush on y = 0 (Bug #6 preserved!)
     const leanCount = Math.max(0, Math.min(2, leaning));
     for (let i = 0; i < leanCount; i++) {
-      const bw = 0.28;
-      const bh = 0.052;
-      const bd = 0.38;
+      const bw = 0.24;
+      const bh = 0.046;
+      const bd = 0.33;
       const rz = 1.18 - i * 0.14; // positive tilt leans top edge (+X) directly against stack side
       const absRz = Math.abs(rz);
-      const centerY = Math.sin(absRz) * (bw * 0.5) + Math.cos(absRz) * (bh * 0.5);
+      const centerY = Math.sin(absRz) * (bw * 0.5 + 0.002) + Math.cos(absRz) * (bh * 0.5 + 0.002);
       const topReachX = Math.cos(absRz) * (bw * 0.5) + Math.sin(absRz) * (bh * 0.5);
 
       const leanPivot = new THREE.Group();
-      const lb = buildHardcoverBook(bw, bh, bd, coverPalette[(i + 3) % coverPalette.length]);
+      const lb = buildHardcoverBook(bw, bh, bd, coverPalette[(i + 3) % coverPalette.length], false);
       lb.position.y = -bh * 0.5;
       lb.rotation.y = Math.PI; // gilded spine rests upward against stack; flat bottom fore-edge sits cleanly at y = 0
       leanPivot.add(lb);
 
-      leanPivot.position.set(-(baseHalfW + topReachX - 0.008) - i * 0.068, centerY, (i - 0.5) * 0.05);
+      leanPivot.position.set(-(baseHalfW + topReachX - 0.008) - i * 0.058, centerY, (i - 0.5) * 0.044);
       leanPivot.rotation.z = rz;
       leanPivot.rotation.y = 0.12 * (i === 0 ? 1 : -1);
       g.add(leanPivot);
     }
 
-    // 2. Open Illuminated Manuscript with Curved Arched Pages & Copper Bookmark
+    // 2. Open Illuminated Manuscript with Curved Arched Pages, Brass Corner Guards & Twin Silk Ribbons
     let bookmarkMesh = null;
     if (openBook) {
       const og = new THREE.Group();
       if (openLayout === 'top') {
-        og.position.set(0.01, stackY + 0.005, 0.01);
+        og.position.set(0.01, stackY + 0.004, 0.01);
         og.rotation.y = 0.22;
       } else {
-        og.position.set(0.42, 0, 0.12);
+        og.position.set(0.35, 0, 0.10);
         og.rotation.y = -0.34;
       }
 
-      const openCoverMat = scope.mat(new THREE.MeshStandardMaterial({ color: 0x18347a, roughness: 0.58 }));
-      const lw = 0.24, ld = 0.33;
+      const openCoverMat = scope.mat(new THREE.MeshStandardMaterial({
+        color: 0x18347a,
+        bumpMap: getBumpTex('tapestry'),
+        bumpScale: 0.006,
+        roughness: 0.56,
+      }));
+      const lw = 0.21, ld = 0.295;
+      const openCoverGeos = [];
+      const openGoldGeos = [];
       for (const side of [-1, 1]) {
-        const board = new THREE.Mesh(scope.geo(new THREE.BoxGeometry(lw, 0.012, ld)), openCoverMat);
-        board.position.set(side * (lw * 0.5 + 0.004), 0.014, 0);
-        board.rotation.z = -side * 0.06;
-        og.add(board);
+        const board = new THREE.BoxGeometry(lw, 0.010, ld);
+        board.rotateZ(-side * 0.055);
+        board.translate(side * (lw * 0.5 + 0.004), 0.011, 0);
+        openCoverGeos.push(board);
+
+        // Brass corner guards on outer corners of open manuscript boards
+        for (const sz of [-1, 1]) {
+          const cg = new THREE.BoxGeometry(0.024, 0.011, 0.024);
+          cg.rotateZ(-side * 0.055);
+          cg.translate(side * (lw - 0.008), 0.008, sz * (ld * 0.5 - 0.010));
+          openGoldGeos.push(cg);
+        }
       }
+      // Rounded central spine binding joining the open covers
+      const openSpine = new THREE.CylinderGeometry(0.014, 0.014, ld, 8);
+      openSpine.rotateX(Math.PI * 0.5);
+      openSpine.translate(0, 0.012, 0);
+      openCoverGeos.push(openSpine);
+
+      og.add(
+        new THREE.Mesh(scope.geo(mergeIndexedGeometries(openCoverGeos)), openCoverMat),
+        new THREE.Mesh(scope.geo(mergeIndexedGeometries(openGoldGeos)), goldMat)
+      );
 
       // Gently arched continuous open-book page spread
       const spreadW = lw * 1.92;
@@ -12975,9 +14272,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       const spos = spreadGeo.attributes.position;
       for (let i = 0; i < spos.count; i++) {
         const x = spos.getX(i);
-        const halfT = Math.abs(x) / (spreadW * 0.5); // 0 at center gutter, 1 at outer page edge
-        const arch = Math.sin(halfT * Math.PI) * 0.028 + halfT * 0.008;
-        spos.setY(i, 0.022 + arch);
+        const halfT = Math.abs(x) / (spreadW * 0.5);
+        const arch = Math.sin(halfT * Math.PI) * 0.025 + halfT * 0.006;
+        spos.setY(i, 0.020 + arch);
       }
       spos.needsUpdate = true;
       spreadGeo.computeVertexNormals();
@@ -12989,44 +14286,66 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       }));
       og.add(new THREE.Mesh(spreadGeo, spreadMat));
 
-      // Lower page thickness wedge beneath curled top spread
-      const blockL = new THREE.Mesh(scope.geo(new THREE.BoxGeometry(lw * 0.92, 0.022, spreadD)), pageMat);
-      blockL.position.set(-lw * 0.48, 0.022, 0);
-      const blockR = blockL.clone();
-      blockR.position.x = lw * 0.48;
-      og.add(blockL, blockR);
+      // Contoured stepped parchment page-block wedges tucked cleanly under arched pages (no boxy poke-through!)
+      for (const side of [-1, 1]) {
+        const blk = new THREE.BoxGeometry(lw * 0.90, 0.016, spreadD * 0.98);
+        blk.rotateZ(-side * 0.045);
+        blk.translate(side * lw * 0.48, 0.018, 0);
+        og.add(new THREE.Mesh(scope.geo(blk), pageMat));
+      }
 
-      // 3. Copper Bookmark + Trailing Silk Ribbon
+      // 3. Filigree Copper Bookmark + Twin Flowing Silk Ribbons with Gold Tassel Tips
       if (bookmark) {
         const bmGroup = new THREE.Group();
-        const strip = new THREE.Mesh(scope.geo(new THREE.BoxGeometry(0.026, 0.003, 0.24)), copperMat);
-        strip.position.set(0.06, 0.052, 0.06);
+        const strip = new THREE.Mesh(scope.geo(new THREE.BoxGeometry(0.022, 0.0026, 0.21)), copperMat);
+        strip.position.set(0.052, 0.046, 0.052);
         strip.rotation.y = 0.24;
-        const medallion = new THREE.Mesh(scope.geo(new THREE.OctahedronGeometry(0.016, 0)), copperMat);
-        medallion.scale.set(1, 0.25, 1.2);
-        medallion.position.set(0.088, 0.054, 0.175);
-        bmGroup.add(strip, medallion);
+        const medallion = new THREE.Mesh(scope.geo(new THREE.OctahedronGeometry(0.014, 0)), goldMat);
+        medallion.scale.set(1.0, 0.24, 1.25);
+        medallion.position.set(0.076, 0.048, 0.152);
+        const eyeRing = new THREE.Mesh(scope.geo(new THREE.TorusGeometry(0.0085, 0.002, 6, 12)), copperMat);
+        eyeRing.rotation.x = Math.PI * 0.5;
+        eyeRing.position.set(0.082, 0.048, 0.170);
+        bmGroup.add(strip, medallion, eyeRing);
 
-        const ribbonMat = scope.mat(new THREE.MeshStandardMaterial({ color: 0x991b2e, roughness: 0.65 }));
-        const ribbonCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0.0, 0.024, 0.04),
-          new THREE.Vector3(0.02, 0.028, spreadD * 0.52),
-          new THREE.Vector3(0.05, 0.008, spreadD * 0.66),
-          new THREE.Vector3(0.09, 0.005, spreadD * 0.78),
+        // Primary crimson silk ribbon flowing out past bottom margin
+        const ribbonCurve1 = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.0, 0.022, 0.03),
+          new THREE.Vector3(0.016, 0.024, spreadD * 0.52),
+          new THREE.Vector3(0.044, 0.007, spreadD * 0.66),
+          new THREE.Vector3(0.078, 0.004, spreadD * 0.78),
         ]);
-        bmGroup.add(new THREE.Mesh(scope.geo(new THREE.TubeGeometry(ribbonCurve, 12, 0.005, 6, false)), ribbonMat));
+        bmGroup.add(new THREE.Mesh(scope.geo(new THREE.TubeGeometry(ribbonCurve1, 14, 0.0042, 6, false)), crimsonRibbonMat));
+        const tip1 = new THREE.Mesh(scope.geo(new THREE.OctahedronGeometry(0.0068, 0)), goldMat);
+        tip1.scale.set(0.85, 0.35, 1.3);
+        tip1.position.set(0.082, 0.005, spreadD * 0.79);
+        bmGroup.add(tip1);
+
+        // Secondary royal-blue silk ribbon curving softly to opposite side
+        const ribbonCurve2 = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.004, 0.022, 0.02),
+          new THREE.Vector3(-0.018, 0.024, spreadD * 0.50),
+          new THREE.Vector3(-0.046, 0.007, spreadD * 0.64),
+          new THREE.Vector3(-0.068, 0.004, spreadD * 0.74),
+        ]);
+        bmGroup.add(new THREE.Mesh(scope.geo(new THREE.TubeGeometry(ribbonCurve2, 12, 0.0038, 6, false)), royalRibbonMat));
+        const tip2 = new THREE.Mesh(scope.geo(new THREE.OctahedronGeometry(0.0062, 0)), goldMat);
+        tip2.scale.set(0.85, 0.35, 1.3);
+        tip2.position.set(-0.071, 0.005, spreadD * 0.75);
+        bmGroup.add(tip2);
+
         og.add(bmGroup);
         bookmarkMesh = bmGroup;
       }
 
       if (withShadow && openLayout === 'beside') {
-        og.add(createContactShadowDecal(scope, 0.56, 0.42, 0.34));
+        og.add(createContactShadowDecal(scope, 0.48, 0.36, 0.32));
       }
       g.add(og);
     }
 
     if (withShadow) {
-      g.add(createContactShadowDecal(scope, 0.56, 0.58, 0.38));
+      g.add(createContactShadowDecal(scope, 0.48, 0.50, 0.36));
     }
 
     if (scale !== 1.0) g.scale.setScalar(scale);
@@ -14701,306 +16020,17 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
    * asynchronous WebP upgrades!
    */
   function createHeraldicPlaqueMesh(arg1, arg2) {
-    const { scope, opts } = resolveScopeAndOpts(arg1, arg2);
-    const {
-      textureKey = 'plaque_asra_water',
-      width = 1.35,
-      height = 0.62,
-      depth = 0.06,
-      title = '',
-      subtitle = '',
-      titleColor = '#f7e6b5',
-      subtitleColor = '#cfe6ff',
-      labelPlate = true,
-      frameStyle = 'gold', // 'gold' | 'stone' | 'wood' | 'iron'
-      frameColor = undefined,
-      mounting = 'wall', // 'wall' | 'hanging'
-      scale = 1.0,
-    } = opts;
-
+    // Global directive: zero plaques / zero text anywhere in 3D world (banners/flags remain enabled).
+    const { scope } = resolveScopeAndOpts(arg1, arg2);
     const g = new THREE.Group();
-    const safeW = Math.max(0.32, Number(width) || 1.35);
-    const safeH = Math.max(0.22, Number(height) || 0.62);
-    const safeD = Math.max(0.025, Number(depth) || 0.06);
-    const hw = safeW * 0.5;
-    const hh = safeH * 0.5;
-    const fw = Math.min(safeW, safeH) * 0.095;
-    const iw = Math.max(0.10, hw - fw);
-    const ih = Math.max(0.08, hh - fw);
-
-    const metalPbr = resolveIronPbr();
-    const marblePbr = resolveCarvedMarblePbr('porcelain');
-    const woodPbr = resolveWoodPbr('dark');
-
-    const styleLow = String(frameStyle || 'gold').toLowerCase();
-    let frameMat;
-    if (styleLow === 'stone') {
-      frameMat = scope.mat(new THREE.MeshStandardMaterial({
-        color: frameColor ?? 0xdde6f2,
-        map: marblePbr.map,
-        normalMap: marblePbr.normalMap,
-        normalScale: new THREE.Vector2(0.48, 0.48),
-        roughnessMap: marblePbr.roughnessMap,
-        roughness: 0.62,
-        metalness: 0.05,
-        vertexColors: true,
-      }));
-    } else if (styleLow === 'wood') {
-      frameMat = scope.mat(new THREE.MeshStandardMaterial({
-        color: frameColor ?? 0x5c3e2a,
-        map: woodPbr.map,
-        normalMap: woodPbr.normalMap,
-        normalScale: new THREE.Vector2(0.44, 0.44),
-        roughnessMap: woodPbr.roughnessMap,
-        roughness: 0.66,
-        metalness: 0.06,
-        vertexColors: true,
-      }));
-    } else if (styleLow === 'iron') {
-      frameMat = scope.mat(new THREE.MeshStandardMaterial({
-        color: frameColor ?? 0x2c3444,
-        normalMap: metalPbr.normalMap,
-        normalScale: new THREE.Vector2(0.42, 0.42),
-        roughnessMap: metalPbr.roughnessMap,
-        roughness: 0.48,
-        metalness: 0.84,
-        envMapIntensity: 1.25,
-        vertexColors: true,
-      }));
-    } else {
-      frameMat = scope.mat(new THREE.MeshStandardMaterial({
-        color: frameColor ?? 0xd6b062,
-        normalMap: metalPbr.normalMap,
-        normalScale: new THREE.Vector2(0.36, 0.36),
-        roughnessMap: metalPbr.roughnessMap,
-        roughness: 0.44,
-        metalness: 0.88,
-        envMapIntensity: 1.35,
-        vertexColors: true,
-      }));
-    }
-
-    // 1. Beveled sculpted architectural frame with chamfered corners
-    const ch = Math.min(fw * 0.9, 0.06);
-    const outerShape = new THREE.Shape();
-    outerShape.moveTo(-hw + ch, -hh);
-    outerShape.lineTo(hw - ch, -hh);
-    outerShape.lineTo(hw, -hh + ch);
-    outerShape.lineTo(hw, hh - ch);
-    outerShape.lineTo(hw - ch, hh);
-    outerShape.lineTo(-hw + ch, hh);
-    outerShape.lineTo(-hw, hh - ch);
-    outerShape.lineTo(-hw, -hh + ch);
-    outerShape.closePath();
-
-    const hole = new THREE.Path();
-    hole.moveTo(-iw, -ih);
-    hole.lineTo(iw, -ih);
-    hole.lineTo(iw, ih);
-    hole.lineTo(-iw, ih);
-    hole.closePath();
-    outerShape.holes.push(hole);
-
-    const frameGeo = scope.geo(new THREE.ExtrudeGeometry(outerShape, {
-      depth: safeD,
-      bevelEnabled: true,
-      bevelThickness: Math.min(0.022, safeD * 0.38),
-      bevelSize: Math.min(0.020, fw * 0.32),
-      bevelSegments: 2,
-    }));
-    frameGeo.translate(0, 0, -safeD * 0.5);
-    applyVerticalCavityAO(frameGeo, {
-      shadowColor: styleLow === 'stone' ? 0x5c7399 : 0x5c4a32,
-      bottomBand: 0.18,
-      bottomStrength: 0.16,
-      topBand: 0.12,
-      topStrength: 0.10,
-      downwardStrength: 0.20,
-    });
-    const frameMesh = new THREE.Mesh(frameGeo, frameMat);
-    frameMesh.castShadow = true;
-    frameMesh.receiveShadow = true;
-    g.add(frameMesh);
-
-    // Backing slab + 4 forged corner rosette rivets
-    const backGeo = scope.geo(new THREE.BoxGeometry(safeW - fw * 0.5, safeH - fw * 0.5, safeD * 0.55));
-    applyVerticalCavityAO(backGeo, { bottomStrength: 0.14, downwardStrength: 0.16 });
-    const backMesh = new THREE.Mesh(backGeo, frameMat);
-    backMesh.position.z = -safeD * 0.16;
-    g.add(backMesh);
-
-    const studGeos = [];
-    const studOffsets = [
-      [-hw + fw * 0.52, -hh + fw * 0.52],
-      [hw - fw * 0.52, -hh + fw * 0.52],
-      [-hw + fw * 0.52, hh - fw * 0.52],
-      [hw - fw * 0.52, hh - fw * 0.52],
-    ];
-    for (let i = 0; i < studOffsets.length; i++) {
-      const sGeo = new THREE.OctahedronGeometry(Math.max(0.014, fw * 0.32), 0);
-      sGeo.scale(1.0, 1.0, 0.45);
-      sGeo.translate(studOffsets[i][0], studOffsets[i][1], safeD * 0.52 + 0.015);
-      studGeos.push(sGeo);
-    }
-    const mergedStuds = scope.geo(mergeIndexedGeometries(studGeos));
-    applyVerticalCavityAO(mergedStuds, { bottomStrength: 0.10, downwardStrength: 0.14 });
-    g.add(new THREE.Mesh(mergedStuds, frameMat));
-
-    // 2. GPT Heraldic Relief / Shop Sign Art Surface (lazy WebP + PBR normal/roughness)
-    const artTex = enforceClampUnitTex(
-      worldTex && typeof worldTex.heraldryTexture === 'function'
-        ? worldTex.heraldryTexture(textureKey)
-        : (worldTex && typeof worldTex.artTexture === 'function' ? worldTex.artTexture(textureKey) : null)
-    );
-    const artMat = scope.mat(new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: artTex,
-      normalMap: enforceClampUnitTex(artTex?.userData?.normalMap || marblePbr.normalMap || null),
-      normalScale: new THREE.Vector2(0.42, 0.42),
-      roughnessMap: enforceClampUnitTex(artTex?.userData?.roughnessMap || marblePbr.roughnessMap || null),
-      roughness: 0.52,
-      metalness: 0.08,
-      side: mounting === 'hanging' ? THREE.DoubleSide : THREE.FrontSide,
-    }));
-    const plateGeo = scope.geo(new THREE.PlaneGeometry(iw * 2.02, ih * 2.02));
-    const plateMesh = new THREE.Mesh(plateGeo, artMat);
-    plateMesh.position.z = safeD * 0.18;
-    plateMesh.receiveShadow = true;
-    g.add(plateMesh);
-
-    if (mounting === 'hanging') {
-      const backPlateMesh = new THREE.Mesh(plateGeo, artMat);
-      backPlateMesh.rotation.y = Math.PI;
-      backPlateMesh.position.z = -safeD * 0.46;
-      g.add(backPlateMesh);
-    }
-
-    // 3. Crisp Overlaid Chinese Typography Layer (survives async WebP art swap cleanly!)
-    let textMesh = null;
-    const titleStr = typeof title === 'string' ? title.trim() : '';
-    const subStr = typeof subtitle === 'string' ? subtitle.trim() : '';
-    if (titleStr.length > 0 || subStr.length > 0) {
-      const tw = 640;
-      const th = Math.max(220, Math.round(640 * (ih / Math.max(0.1, iw))));
-      const tc = makeSafeCanvas(tw, th);
-      if (tc) {
-        const ctx = tc.getContext('2d');
-        if (ctx) {
-          ctx.clearRect(0, 0, tw, th);
-          const isWidePlaque = (iw / Math.max(0.1, ih)) > 1.45;
-          const textCX = isWidePlaque ? tw * 0.61 : tw * 0.5;
-          const textCY = isWidePlaque ? th * 0.50 : th * 0.78;
-          const bandW = isWidePlaque ? tw * 0.68 : tw * 0.88;
-          const bandH = isWidePlaque ? th * 0.64 : th * 0.36;
-
-          if (labelPlate) {
-            const bx = textCX - bandW * 0.5;
-            const by = textCY - bandH * 0.5;
-            const bgGrad = ctx.createLinearGradient(bx, by, bx, by + bandH);
-            bgGrad.addColorStop(0, 'rgba(13, 28, 62, 0.86)');
-            bgGrad.addColorStop(0.5, 'rgba(20, 44, 96, 0.90)');
-            bgGrad.addColorStop(1, 'rgba(10, 22, 50, 0.88)');
-            ctx.fillStyle = bgGrad;
-            ctx.fillRect(bx, by, bandW, bandH);
-            ctx.strokeStyle = 'rgba(232, 199, 118, 0.88)';
-            ctx.lineWidth = 3;
-            ctx.strokeRect(bx + 2, by + 2, bandW - 4, bandH - 4);
-          }
-
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          const titleSize = Math.max(24, Math.min(58, Math.round(bandH * (subStr ? 0.42 : 0.54))));
-          if (titleStr) {
-            ctx.font = `700 ${titleSize}px "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif`;
-            ctx.fillStyle = 'rgba(6, 12, 26, 0.82)';
-            ctx.fillText(titleStr, textCX + 2, textCY - (subStr ? bandH * 0.14 : 0) + 2, bandW * 0.90);
-            ctx.fillStyle = titleColor;
-            ctx.fillText(titleStr, textCX, textCY - (subStr ? bandH * 0.14 : 0), bandW * 0.90);
-          }
-          if (subStr) {
-            const subSize = Math.max(15, Math.min(28, Math.round(bandH * 0.22)));
-            ctx.font = `600 ${subSize}px "Cinzel", "Georgia", "Microsoft YaHei", serif`;
-            ctx.fillStyle = 'rgba(6, 12, 26, 0.72)';
-            ctx.fillText(subStr, textCX + 1.5, textCY + bandH * 0.24 + 1.5, bandW * 0.88);
-            ctx.fillStyle = subtitleColor;
-            ctx.fillText(subStr, textCX, textCY + bandH * 0.24, bandW * 0.88);
-          }
-        }
-        const textTex = scope.tex(new THREE.CanvasTexture(tc));
-        textTex.wrapS = THREE.ClampToEdgeWrapping;
-        textTex.wrapT = THREE.ClampToEdgeWrapping;
-        if ('SRGBColorSpace' in THREE) textTex.colorSpace = THREE.SRGBColorSpace;
-        textTex.anisotropy = 4;
-        textTex.needsUpdate = true;
-        const textMat = scope.mat(new THREE.MeshBasicMaterial({
-          map: textTex,
-          transparent: true,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        }));
-        textMesh = new THREE.Mesh(scope.geo(new THREE.PlaneGeometry(iw * 1.98, ih * 1.98)), textMat);
-        textMesh.position.z = safeD * 0.18 + 0.008;
-        textMesh.renderOrder = 2;
-        g.add(textMesh);
-      }
-    }
-
-    // 4. Optional Wrought-Iron Hanging Bracket & Dual Suspension Chains (for European shop signs)
-    if (mounting === 'hanging') {
-      const ironMat = scope.mat(new THREE.MeshStandardMaterial({
-        color: 0x262f3e,
-        normalMap: metalPbr.normalMap,
-        normalScale: new THREE.Vector2(0.40, 0.40),
-        roughnessMap: metalPbr.roughnessMap,
-        roughness: 0.46,
-        metalness: 0.86,
-        envMapIntensity: 1.25,
-      }));
-      const ironGeos = [];
-      const barY = hh + 0.22;
-      const bar = new THREE.CylinderGeometry(0.022, 0.022, safeW + 0.34, 10);
-      bar.rotateZ(Math.PI * 0.5);
-      bar.translate(-0.08, barY, 0);
-      ironGeos.push(bar);
-      // Scroll brace anchored to wall side (-X)
-      const scrollCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-hw - 0.22, barY + 0.36, 0),
-        new THREE.Vector3(-hw - 0.06, barY + 0.14, 0),
-        new THREE.Vector3(-hw + 0.24, barY, 0),
-      ]);
-      ironGeos.push(new THREE.TubeGeometry(scrollCurve, 12, 0.014, 6, false));
-      for (const sx of [-hw * 0.62, hw * 0.62]) {
-        const ringTop = new THREE.TorusGeometry(0.028, 0.008, 6, 12);
-        ringTop.translate(sx, barY - 0.04, 0);
-        ironGeos.push(ringTop);
-        const linkMid = new THREE.TorusGeometry(0.024, 0.007, 6, 10);
-        linkMid.rotateY(Math.PI * 0.5);
-        linkMid.translate(sx, barY - 0.11, 0);
-        ironGeos.push(linkMid);
-        const ringBot = new THREE.TorusGeometry(0.026, 0.008, 6, 12);
-        ringBot.translate(sx, hh + 0.02, 0);
-        ironGeos.push(ringBot);
-      }
-      g.add(new THREE.Mesh(scope.geo(mergeIndexedGeometries(ironGeos)), ironMat));
-    }
-
-    if (scale !== 1.0) g.scale.setScalar(scale);
-
-    function update(elapsed = 0, env = null) {
-      if (mounting === 'hanging') {
-        const wind = env && typeof env.windStrength === 'number' ? env.windStrength : 0.28;
-        g.rotation.z = Math.sin(elapsed * 1.45) * (0.018 + wind * 0.04);
-      }
-    }
-
+    g.name = 'heraldic_plaque_disabled';
+    g.visible = false;
     return attachHelperApi(g, {
-      frameMesh,
-      plateMesh,
-      textMesh,
-      artTex,
-      update,
+      frameMesh: null,
+      plateMesh: null,
+      textMesh: null,
+      artTex: null,
+      update: () => {},
     }, () => scope.dispose());
   }
 
@@ -15517,14 +16547,6 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         });
       }
       ctx.restore();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = style === 'B' ? '#173774' : '#fdf2d4';
-      ctx.font = `bold ${Math.round(h * 0.14)}px "Microsoft YaHei", "PingFang SC", Georgia, serif`;
-      ctx.fillText(title, w * 0.5, h * 0.64, w * 0.78);
-      ctx.fillStyle = style === 'B' ? '#9c7834' : '#e6c884';
-      ctx.font = `italic ${Math.round(h * 0.085)}px Georgia, serif`;
-      ctx.fillText(sub, w * 0.5, h * 0.84, w * 0.78);
     }, { srgb: true, repeat: false });
   }
 
@@ -15733,7 +16755,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       light.position.set(0, bodyY - 0.18, 0);
       g.add(light);
     }
-    return { group: g, light, coreMat, glassMat };
+  
+  return { group: g, light, coreMat, glassMat };
   }
 
   function addMergedGroupMesh(scope, parent, geos, mat, cast = true, receive = true) {
@@ -16073,58 +17096,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       }
     });
 
-    // 5) Wrought-iron scrolled side bracket + 3D beveled shield signboard (`signTextureKey`)
-    const signX = -postX - 0.42;
-    const signY = postH - 0.20;
-    ironGeos.push(makeTubeGeoFromPts([[-postX - 0.06, signY + 0.24, postZ + 0.02], [signX - 0.40, signY + 0.24, postZ + 0.06]], 0.018, 12, 7));
-    ironGeos.push(makeTubeGeoFromPts([[-postX - 0.06, signY - 0.22, postZ + 0.02], [-postX - 0.25, signY + 0.06, postZ + 0.04], [signX - 0.14, signY + 0.23, postZ + 0.05]], 0.012, 14, 6));
-    ironGeos.push(makeTubeGeoFromPts([[-postX - 0.20, signY + 0.24, postZ + 0.04], [-postX - 0.32, signY + 0.35, postZ + 0.05], [-postX - 0.46, signY + 0.31, postZ + 0.05], [-postX - 0.42, signY + 0.24, postZ + 0.05]], 0.009, 14, 6));
-
-    const shieldShape = new THREE.Shape();
-    shieldShape.moveTo(-0.34, 0.28);
-    shieldShape.lineTo(0.34, 0.28);
-    shieldShape.lineTo(0.34, -0.06);
-    shieldShape.quadraticCurveTo(0.30, -0.26, 0, -0.36);
-    shieldShape.quadraticCurveTo(-0.30, -0.26, -0.34, -0.06);
-    shieldShape.closePath();
-    const shieldGeo = scope.geo(new THREE.ExtrudeGeometry(shieldShape, { depth: 0.046, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 }));
-    shieldGeo.translate(0, 0, -0.023);
-
+    // 5) Signboard omitted globally (zero text/plaques in 3D world; optional side heraldic banner preserved)
     const signGroup = new THREE.Group();
-    signGroup.position.set(signX, signY - 0.14, postZ + 0.05);
-    signGroup.rotation.y = 0.20;
-    const signBody = new THREE.Mesh(shieldGeo, oakMat);
-    signBody.castShadow = true;
-    signGroup.add(signBody);
-
-    const signMetaMap = {
-      bakery: ['麦穗烘焙坊', 'Hearth & Mead'],
-      pie: ['炉火肉饼铺', 'Hot Hearth Pies'],
-      spice: ['远航香料亭', 'Saffron & Herbs'],
-      smithy: ['黑铁锻造铺', 'Forge & Blade'],
-    };
-    const smeta = signMetaMap[waresType] || signMetaMap.bakery;
-    const signTex = resolveStallSignTexture(signTextureKey, 'A', smeta[0], smeta[1], 'wheat');
-    const signFaceMat = scope.mat(new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: signTex,
-      roughness: 0.56,
-      metalness: 0.08,
-    }));
-    const signPlaneGeo = scope.geo(new THREE.PlaneGeometry(0.56, 0.44));
-    const signFront = new THREE.Mesh(signPlaneGeo, signFaceMat);
-    signFront.position.set(0, 0.01, 0.038);
-    const signBack = new THREE.Mesh(signPlaneGeo, signFaceMat);
-    signBack.rotation.y = Math.PI;
-    signBack.position.set(0, 0.01, -0.038);
-    signGroup.add(signFront, signBack);
-    for (const ox of [-0.20, 0.20]) {
-      const rGeo = scope.geo(new THREE.TorusGeometry(0.026, 0.007, 7, 12));
-      const rMesh = new THREE.Mesh(rGeo, ironMat);
-      rMesh.position.set(ox, 0.33, 0);
-      signGroup.add(rMesh);
-    }
-    root.add(signGroup);
+    signGroup.visible = false;
 
     // Optional side heraldic banner (`bannerTextureKey`)
     let sideBanner = null;
@@ -16728,48 +17702,13 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     cGem.translate(0, eaveY - 0.26, postZ);
     crystalGeos.push(cGem);
 
-    // 4) Top arched porcelain & gold crest signboard (`signTextureKey`)
-    const crestY = canopyTopY + 0.06;
-    const crestZ = postZ + 0.16;
-    for (const dir of [-1, 1]) {
-      goldGeos.push(makeTubeGeoFromPts([[dir * 0.64, eaveY + 0.08, postZ + 0.05], [dir * 0.52, eaveY + 0.40, crestZ], [dir * 0.24, crestY - 0.22, crestZ]], 0.014, 14, 6));
-      ironGeos.push(makeTubeGeoFromPts([[dir * 0.80, eaveY + 0.16, postZ + 0.08], [dir * 0.74, eaveY + 0.34, crestZ], [dir * 0.58, eaveY + 0.36, crestZ]], 0.010, 12, 6));
-    }
-
-    const archSignShape = new THREE.Shape();
-    archSignShape.moveTo(-0.60, -0.22);
-    archSignShape.lineTo(0.60, -0.22);
-    archSignShape.lineTo(0.60, 0.10);
-    archSignShape.quadraticCurveTo(0.58, 0.34, 0, 0.39);
-    archSignShape.quadraticCurveTo(-0.58, 0.34, -0.60, 0.10);
-    archSignShape.closePath();
-    const archSignGeo = new THREE.ExtrudeGeometry(archSignShape, { depth: 0.048, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.014, bevelSegments: 2 });
-    archSignGeo.translate(0, crestY - 0.18, crestZ - 0.024);
-    goldGeos.push(archSignGeo);
-
-    const signMetaB = {
-      patisserie: ['雪瓷星辉茶点亭', 'Porcelain Salon'],
-      apothecary: ['星露秘药阁', 'Royal Apothecary'],
-      florist: ['苍蓝蔷薇花廊', 'Royal Florist'],
-      fortune: ['星穹占卜亭', 'Astral Divination'],
-    };
-    const smB = signMetaB[waresType] || signMetaB.patisserie;
-    const signTexB = resolveStallSignTexture(signTextureKey, 'B', smB[0], smB[1], 'star');
-    const signFaceMatB = scope.mat(new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: signTexB,
-      roughness: 0.32,
-      metalness: 0.08,
-    }));
-    const signFaceMesh = new THREE.Mesh(scope.geo(new THREE.PlaneGeometry(1.08, 0.48)), signFaceMatB);
-    signFaceMesh.position.set(0, crestY - 0.15, crestZ + 0.042);
-    root.add(signFaceMesh);
-
-    const topStar = new THREE.OctahedronGeometry(0.064, 0);
-    topStar.translate(0, crestY + 0.28, crestZ);
+    // 4) Pure ornamental crystal-star dome finial (signboard omitted globally; optional side heraldic banner preserved)
+    const signFaceMesh = null;
+    const topStar = new THREE.OctahedronGeometry(0.072, 0);
+    topStar.translate(0, canopyTopY + 0.14, 0);
     crystalGeos.push(topStar);
-    const topRing = new THREE.TorusGeometry(0.090, 0.012, 7, 16);
-    topRing.translate(0, crestY + 0.28, crestZ);
+    const topRing = new THREE.TorusGeometry(0.105, 0.014, 7, 16);
+    topRing.translate(0, canopyTopY + 0.14, 0);
     goldGeos.push(topRing);
 
     let sideBanner = null;
@@ -17321,58 +18260,9 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       ], 0.009, 10, 5));
     }
 
-    // 5) Iron-chain hanging organic carved wood signboard (`signTextureKey`)
-    cartWoodGeos.push(makeTubeGeoFromPts([[-poleX, eaveY + 0.04, poleZ + 0.14], [-poleX - 0.52, eaveY + 0.10, poleZ + 0.24]], 0.025, 8, 7));
-    const woodSignShape = new THREE.Shape();
-    woodSignShape.moveTo(-0.35, 0.22);
-    woodSignShape.quadraticCurveTo(0, 0.29, 0.35, 0.22);
-    woodSignShape.lineTo(0.41, 0.02);
-    woodSignShape.lineTo(0.34, -0.22);
-    woodSignShape.quadraticCurveTo(0, -0.28, -0.34, -0.22);
-    woodSignShape.lineTo(-0.41, 0.02);
-    woodSignShape.closePath();
-    const woodSignGeo = scope.geo(new THREE.ExtrudeGeometry(woodSignShape, { depth: 0.040, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 }));
-    woodSignGeo.translate(0, 0, -0.020);
-
+    // 5) Signboard omitted globally (zero text/plaques in 3D world; optional side heraldic banner preserved)
     const signGroup = new THREE.Group();
-    signGroup.position.set(-poleX - 0.28, eaveY - 0.34, poleZ + 0.20);
-    signGroup.rotation.y = 0.22;
-    const signBody = new THREE.Mesh(woodSignGeo, cartWoodMat);
-    signBody.castShadow = true;
-    signGroup.add(signBody);
-
-    const signMetaC = {
-      produce: ['行商鲜果农货', 'Wayfarer Market'],
-      scrolls: ['旅人古籍卷轴', 'Scrolls & Maps'],
-      herbs: ['原野百草香坊', 'Wild Herbs'],
-      florist: ['行旅花车花摊', 'Meadow Blooms'],
-    };
-    const smC = signMetaC[waresType] || signMetaC.produce;
-    const signTexC = resolveStallSignTexture(signTextureKey, 'C', smC[0], smC[1], 'apple');
-    const signFaceMatC = scope.mat(new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: signTexC,
-      roughness: 0.68,
-      metalness: 0.04,
-    }));
-    const sPlaneGeo = scope.geo(new THREE.PlaneGeometry(0.64, 0.39));
-    const sFront = new THREE.Mesh(sPlaneGeo, signFaceMatC);
-    sFront.position.z = 0.032;
-    const sBack = new THREE.Mesh(sPlaneGeo, signFaceMatC);
-    sBack.rotation.y = Math.PI;
-    sBack.position.z = -0.032;
-    signGroup.add(sFront, sBack);
-    const chainGeos = [];
-    for (const ox of [-0.21, 0.21]) {
-      for (let k = 0; k < 4; k++) {
-        const link = new THREE.TorusGeometry(0.017, 0.005, 6, 10);
-        if (k % 2 === 1) link.rotateY(Math.PI * 0.5);
-        link.translate(ox, 0.24 + k * 0.038, 0);
-        chainGeos.push(link);
-      }
-    }
-    addMergedGroupMesh(scope, signGroup, chainGeos, ironMat);
-    root.add(signGroup);
+    signGroup.visible = false;
 
     let sideBanner = null;
     if (bannerTextureKey) {
@@ -17648,6 +18538,277 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     }, () => scope.dispose());
   }
 
+
+  // =========================================================================
+  // 20. Genshin Impact / Fontaine-Inspired Fantasy Script Calligraphy Engine
+  //     Renders authentic, graceful non-CJK / non-Latin fantasy glyphs with
+  //     pure Canvas2D vector calligraphy strokes (ZERO fillText / strokeText!),
+  //     diamond serif finials, arcane dividers, and optional crimson/sapphire
+  //     wax seals for books, letters, notice boards, blackboards, maps & steles.
+  // =========================================================================
+  const FANTASY_GLYPH_STROKES = Object.freeze([
+    // 20 curated Fontaine / Teyvat-style geometric calligraphic runes in normalized [0..1] x [0..1] box
+    [[[0.18, 0.88], [0.50, 0.08], [0.82, 0.88]], [[0.28, 0.56], [0.72, 0.56]], [[0.50, 0.02], [0.50, 0.14]]],
+    [[[0.20, 0.16], [0.20, 0.86]], [[0.20, 0.18], [0.76, 0.34], [0.26, 0.54], [0.80, 0.78], [0.20, 0.86]]],
+    [[[0.78, 0.22], [0.36, 0.12], [0.16, 0.48], [0.38, 0.86], [0.80, 0.76]], [[0.52, 0.48], [0.82, 0.48]]],
+    [[[0.24, 0.14], [0.24, 0.86]], [[0.24, 0.16], [0.78, 0.46], [0.24, 0.84]], [[0.54, 0.48], [0.86, 0.48]]],
+    [[[0.16, 0.20], [0.84, 0.20]], [[0.50, 0.10], [0.46, 0.88]], [[0.22, 0.54], [0.76, 0.48]], [[0.30, 0.86], [0.72, 0.86]]],
+    [[[0.24, 0.88], [0.24, 0.16], [0.80, 0.16]], [[0.24, 0.50], [0.68, 0.50]], [[0.68, 0.50], [0.82, 0.72]]],
+    [[[0.50, 0.10], [0.82, 0.48], [0.50, 0.88], [0.18, 0.48], [0.50, 0.10]], [[0.50, 0.32], [0.50, 0.66]]],
+    [[[0.20, 0.14], [0.20, 0.88]], [[0.80, 0.14], [0.80, 0.88]], [[0.20, 0.48], [0.50, 0.34], [0.80, 0.48]]],
+    [[[0.50, 0.08], [0.50, 0.90]], [[0.26, 0.22], [0.74, 0.22]], [[0.28, 0.78], [0.72, 0.78]], [[0.34, 0.50], [0.66, 0.50]]],
+    [[[0.18, 0.22], [0.78, 0.22], [0.22, 0.82], [0.82, 0.82]], [[0.50, 0.10], [0.50, 0.90]]],
+    [[[0.22, 0.14], [0.22, 0.88]], [[0.78, 0.18], [0.24, 0.50], [0.82, 0.86]], [[0.54, 0.34], [0.80, 0.34]]],
+    [[[0.22, 0.14], [0.22, 0.84], [0.82, 0.84]], [[0.22, 0.56], [0.64, 0.26]]],
+    [[[0.14, 0.86], [0.26, 0.16], [0.50, 0.60], [0.74, 0.16], [0.86, 0.86]], [[0.50, 0.60], [0.50, 0.90]]],
+    [[[0.18, 0.86], [0.24, 0.16], [0.76, 0.84], [0.82, 0.14]], [[0.34, 0.50], [0.66, 0.50]]],
+    [[[0.20, 0.22], [0.50, 0.10], [0.80, 0.28], [0.74, 0.56], [0.22, 0.56], [0.22, 0.90]]],
+    [[[0.22, 0.86], [0.50, 0.12], [0.78, 0.86]], [[0.14, 0.42], [0.50, 0.72], [0.86, 0.42]]],
+    [[[0.18, 0.18], [0.82, 0.18], [0.50, 0.52], [0.50, 0.88]], [[0.28, 0.76], [0.72, 0.76]]],
+    [[[0.22, 0.14], [0.22, 0.64], [0.50, 0.88], [0.78, 0.64], [0.78, 0.14]], [[0.50, 0.12], [0.50, 0.58]]],
+    [[[0.16, 0.16], [0.84, 0.84]], [[0.84, 0.16], [0.16, 0.84]], [[0.28, 0.16], [0.72, 0.16]]],
+    [[[0.20, 0.34], [0.50, 0.12], [0.80, 0.34], [0.50, 0.58], [0.80, 0.82], [0.20, 0.82]]],
+  ]);
+
+  function _fantasyRng(seed) {
+    let s = ((Math.floor(Number(seed) || 1) * 1664525 + 1013904223) >>> 0) || 1337;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  /**
+   * Draw a single line of Genshin Impact (Fontaine / Teyvat) stylized fantasy glyph calligraphy.
+   * Zero fillText / strokeText, zero CJK/Latin letters — pure calligraphic vector strokes!
+   */
+  function drawFantasyScript(ctx, x, y, maxW, opts = {}) {
+    if (!ctx || maxW <= 6) return;
+    const size = Math.max(6, Number(opts.size) || 16);
+    const color = opts.color || '#2b241c';
+    const accentColor = opts.accentColor || color;
+    const align = opts.align || 'left'; // 'left' | 'center' | 'right'
+    const weight = Math.max(0.8, Number(opts.weight) || Math.max(1.15, size * 0.105));
+    const density = Math.max(0.35, Math.min(1.0, Number(opts.density) || 0.82));
+    const rng = _fantasyRng(opts.seed ?? Math.round(x * 13 + y * 29 + maxW * 7));
+    const glyphW = size * 0.62;
+    const glyphGap = size * 0.22;
+    const wordGap = size * 0.56;
+
+    // Generate word layout (natural 2..6 glyph fantasy words)
+    const targetW = maxW * density;
+    const items = [];
+    let curX = 0;
+    let wordLeft = 2 + Math.floor(rng() * 4);
+    while (curX + glyphW <= targetW) {
+      const gi = Math.floor(rng() * FANTASY_GLYPH_STROKES.length);
+      const scaleH = 0.86 + rng() * 0.24;
+      const tilt = (rng() - 0.5) * 0.14;
+      const hasDot = rng() < 0.24;
+      items.push({ gx: curX, gi, scaleH, tilt, hasDot });
+      curX += glyphW + glyphGap;
+      wordLeft--;
+      if (wordLeft <= 0) {
+        curX += wordGap;
+        wordLeft = 2 + Math.floor(rng() * 5);
+      }
+    }
+    const totalW = items.length ? (items[items.length - 1].gx + glyphW) : 0;
+    let startX = x;
+    if (align === 'center') startX = x - totalW * 0.5;
+    else if (align === 'right') startX = x - totalW;
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = accentColor;
+    ctx.lineWidth = weight;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (opts.glowColor) {
+      ctx.shadowColor = opts.glowColor;
+      ctx.shadowBlur = Math.max(2, size * 0.24);
+    }
+
+    // Optional delicate Fontaine diamond flourishes flanking centered titles
+    if (opts.withFlourish && totalW > size * 1.5) {
+      const fy = y;
+      const fl = Math.min(size * 1.4, (maxW - totalW) * 0.36);
+      if (fl > 6) {
+        for (const side of [-1, 1]) {
+          const anchor = side < 0 ? startX - size * 0.45 : startX + totalW + size * 0.45;
+          ctx.beginPath();
+          ctx.moveTo(anchor, fy);
+          ctx.lineTo(anchor + side * fl, fy);
+          ctx.stroke();
+          // Tiny 4-point Fontaine star diamond
+          const dr = Math.max(2.0, size * 0.18);
+          ctx.beginPath();
+          ctx.moveTo(anchor, fy - dr);
+          ctx.lineTo(anchor + dr * 0.7, fy);
+          ctx.lineTo(anchor, fy + dr);
+          ctx.lineTo(anchor - dr * 0.7, fy);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const strokes = FANTASY_GLYPH_STROKES[it.gi];
+      const h = size * it.scaleH;
+      const oy = y - h * 0.5;
+      const ox = startX + it.gx;
+      for (let s = 0; s < strokes.length; s++) {
+        const pts = strokes[s];
+        ctx.beginPath();
+        for (let p = 0; p < pts.length; p++) {
+          const px = ox + pts[p][0] * glyphW + (0.5 - pts[p][1]) * h * it.tilt;
+          const py = oy + pts[p][1] * h;
+          if (p === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      if (it.hasDot) {
+        ctx.beginPath();
+        ctx.arc(ox + glyphW * 0.5, oy - size * 0.14, Math.max(0.8, weight * 0.65), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Draw a structured Genshin-style fantasy document block (title with star flourish +
+   * optional divider + illuminated initial diamond crest + multi-line fantasy calligraphy +
+   * optional embossed crimson/sapphire wax seal).
+   */
+  function drawFantasyGlyphBlock(ctx, x, y, w, h, opts = {}) {
+    if (!ctx || w <= 12 || h <= 12) return;
+    const seed = Number(opts.seed) || Math.round(x * 17 + y * 31 + w * 11);
+    const rng = _fantasyRng(seed);
+    const color = opts.color || '#2b241c';
+    const titleColor = opts.titleColor || color;
+    const accentColor = opts.accentColor || '#c89e4b';
+    const lineSize = Math.max(6, Number(opts.size) || Math.min(16, Math.max(8, h * 0.085)));
+    const lineH = Math.max(lineSize * 1.48, Number(opts.lineHeight) || lineSize * 1.65);
+    let curY = y + lineSize * 0.8;
+
+    // Optional centered ornate header line
+    if (opts.withHeader !== false && h > lineH * 2.5) {
+      drawFantasyScript(ctx, x + w * 0.5, curY, w * 0.86, {
+        size: lineSize * 1.32,
+        color: titleColor,
+        accentColor,
+        align: 'center',
+        seed: seed + 11,
+        density: 0.72,
+        withFlourish: true,
+        glowColor: opts.glowColor,
+      });
+      curY += lineH * 1.15;
+      if (opts.withDivider !== false) {
+        ctx.save();
+        ctx.strokeStyle = accentColor;
+        ctx.fillStyle = accentColor;
+        ctx.lineWidth = Math.max(1.0, lineSize * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.10, curY - lineH * 0.42);
+        ctx.lineTo(x + w * 0.90, curY - lineH * 0.42);
+        ctx.stroke();
+        const dr = Math.max(2.5, lineSize * 0.24);
+        const mx = x + w * 0.5;
+        const my = curY - lineH * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - dr);
+        ctx.lineTo(mx + dr, my);
+        ctx.lineTo(mx, my + dr);
+        ctx.lineTo(mx - dr, my);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        curY += lineH * 0.25;
+      }
+    }
+
+    // Optional illuminated Fontaine star-crest box at top-left of paragraph
+    let indentW = 0;
+    let indentLines = 0;
+    if (opts.withInitialCrest && w > lineSize * 6 && h > lineH * 3.5) {
+      const boxS = Math.min(w * 0.22, lineH * 1.9);
+      ctx.save();
+      ctx.fillStyle = opts.crestBg || '#193b7a';
+      ctx.fillRect(x, curY - lineSize * 0.5, boxS, boxS);
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = Math.max(1.2, boxS * 0.06);
+      ctx.strokeRect(x, curY - lineSize * 0.5, boxS, boxS);
+      ctx.fillStyle = '#fdf4d8';
+      const cx = x + boxS * 0.5;
+      const cy = curY - lineSize * 0.5 + boxS * 0.5;
+      const r1 = boxS * 0.36;
+      const r2 = boxS * 0.11;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4 - Math.PI / 2;
+        const rr = i % 2 === 0 ? r1 : r2;
+        if (i === 0) ctx.moveTo(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr);
+        else ctx.lineTo(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      indentW = boxS + lineSize * 0.55;
+      indentLines = 2;
+    }
+
+    // Multi-line fantasy calligraphy body
+    const maxLines = Math.max(1, Number(opts.lines) || Math.floor((y + h - curY) / lineH));
+    for (let li = 0; li < maxLines; li++) {
+      if (curY + lineSize * 0.5 > y + h) break;
+      const lx = li < indentLines ? x + indentW : x;
+      const lw = li < indentLines ? Math.max(12, w - indentW) : w;
+      const dens = li === maxLines - 1 ? (0.42 + rng() * 0.34) : (0.76 + rng() * 0.20);
+      drawFantasyScript(ctx, lx, curY, lw, {
+        size: lineSize,
+        color,
+        accentColor,
+        align: opts.align || 'left',
+        seed: seed + 101 + li * 37,
+        density: dens,
+        glowColor: opts.glowColor,
+      });
+      curY += lineH;
+    }
+
+    // Optional wax seal emblem at bottom-right
+    if (opts.withWaxSeal && w > 48 && h > 48) {
+      const sr = Math.max(8, Math.min(20, Math.min(w, h) * 0.11));
+      const sx = x + w - sr * 1.35;
+      const sy = y + h - sr * 1.35;
+      ctx.save();
+      ctx.fillStyle = opts.sealColor || '#8e2430';
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = Math.max(1.2, sr * 0.14);
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#fceec8';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - sr * 0.42);
+      ctx.lineTo(sx + sr * 0.28, sy);
+      ctx.lineTo(sx, sy + sr * 0.42);
+      ctx.lineTo(sx - sr * 0.28, sy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+
   return {
     createTracker,
     createVolumetricShaft,
@@ -17697,5 +18858,8 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
     createMedievalTimberKiosk,
     createRoyalVelvetPavilion,
     createArtisanWagonStall,
+    // Genshin / Fontaine-Style Vector Fantasy Script Calligraphy (Zero CJK/Latin text)
+    drawFantasyScript,
+    drawFantasyGlyphBlock,
   };
 }

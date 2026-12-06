@@ -782,20 +782,20 @@ export function enhanceNear(THREE, ctx, built) {
   for (let sx = -18; sx <= 18; sx += 6) {
     addContactShadow(sx, -5.08, 6.4, 0.58, 0.28, { shape: 'rect', y: 0.007 });
   }
-  // 3) 移离门窗后的书柜与四座拱门门脚阴影（同步图书馆门 x = -9.65 与窗下矮柜 x = -7.75）
+  // 3) 移离门窗后的书柜与四座拱门门脚阴影（同步 1.85m 图书馆宽门、x=-7.48 窗下矮柜与拉开 0.40m 的西墙双门）
   addContactShadow(-13.35, -4.96, 1.62, 0.84, 0.44, { shape: 'rect', y: 0.010 });
-  addContactShadow(-7.75, -4.96, 1.56, 0.78, 0.44, { shape: 'rect', y: 0.010 });
-  addContactShadow(-9.65, -5.05, 2.15, 0.86, 0.38, { shape: 'rect', y: 0.009 });
-  addContactShadow(-20.65, 0.85, 1.05, 2.75, 0.36, { shape: 'rect', y: 0.009 });
-  addContactShadow(-20.65, -1.60, 1.05, 2.45, 0.36, { shape: 'rect', y: 0.009 });
+  addContactShadow(-7.48, -4.96, 1.50, 0.78, 0.44, { shape: 'rect', y: 0.010 });
+  addContactShadow(-9.65, -5.05, 2.58, 0.88, 0.38, { shape: 'rect', y: 0.009 });
+  addContactShadow(-20.65, 1.05, 1.05, 2.70, 0.36, { shape: 'rect', y: 0.009 });
+  addContactShadow(-20.65, -1.75, 1.05, 2.45, 0.36, { shape: 'rect', y: 0.009 });
   addContactShadow(20.65, 0.40, 1.15, 2.95, 0.36, { shape: 'rect', y: 0.009 });
 
-  // 4) 美食地标：黑板立牌（-5.65,-3.15）、布丁圣地吧台、巴依异国咖喱石砌炉灶（5.88）、大壁炉与木柴篮
-  addContactShadow(-5.65, -3.15, 1.92, 1.08, 0.42, { shape: 'rect', y: 0.010, rotY: 0.20 });
-  addContactShadow(-1.60, -3.20, 4.92, 1.96, 0.46, { shape: 'rect', y: 0.011 });
+  // 4) 美食地标：黑板画架（-5.65,-3.15）、布丁圣地吧台（精炼 4.36m）、巴依异国咖喱石砌炉灶（5.88）、大壁炉与锻铁柴篮
+  addContactShadow(-5.65, -3.15, 1.72, 0.96, 0.42, { shape: 'rect', y: 0.010, rotY: 0.20 });
+  addContactShadow(-1.60, -3.20, 4.62, 1.88, 0.46, { shape: 'rect', y: 0.011 });
   addContactShadow(5.88, -3.35, 3.28, 1.76, 0.46, { shape: 'rect', y: 0.011 });
   addContactShadow(13.80, -3.52, 3.85, 1.56, 0.46, { shape: 'rect', y: 0.011 });
-  addContactShadow(15.85, -3.35, 1.15, 1.15, 0.42, { shape: 'oval', y: 0.011 });
+  addContactShadow(15.72, -3.32, 1.02, 0.88, 0.42, { shape: 'oval', y: 0.011 });
 
   // 5) 诺艾儿 NPC 贴地接触阴影
   addContactShadow(11.4, -0.6, 1.12, 0.58, 0.44, { shape: 'oval', y: 0.015 });

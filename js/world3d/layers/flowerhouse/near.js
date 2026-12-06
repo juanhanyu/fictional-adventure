@@ -186,10 +186,10 @@ export function enhanceNear(THREE, ctx, built) {
   //    （坐标严格同步基底避开石沿的新位置；彻底移除旧版垂直矩形绿贴图屏风！）
   // ===========================================================================
   const arborPosSpecs = [
-    { x: -12.2, z: -3.85, rotY: 0.08, seed: 31 },
-    { x: -5.1,  z: -3.82, rotY: 0.05, seed: 47 },
-    { x: 4.8,   z: -3.82, rotY: -0.05, seed: 63 },
-    { x: 12.2,  z: -3.85, rotY: -0.08, seed: 79 },
+    { x: -11.45, z: -4.35, rotY: 0.05, seed: 31 },
+    { x: -5.85,  z: -4.35, rotY: 0.04, seed: 47 },
+    { x: 5.85,   z: -4.35, rotY: -0.04, seed: 63 },
+    { x: 11.45,  z: -4.35, rotY: -0.05, seed: 79 },
   ];
   const arborBellGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.004, 0.0),
@@ -216,10 +216,10 @@ export function enhanceNear(THREE, ctx, built) {
     ag.position.set(ap.x, 0, ap.z);
     ag.rotation.y = ap.rotY;
 
-    // 沿半圆拱线错落垂挂 8 串精致冰白铃兰小花铃（避开 x=4.8 拱顶中央风铃区）
+    // 沿半圆拱线错落垂挂 8 串精致冰白铃兰小花铃（避开 x=5.85 拱顶中央风铃区）
     for (let b = 0; b < 8; b++) {
       const u = 0.12 + (b / 7) * 0.76;
-      if (ap.x === 4.8 && u > 0.38 && u < 0.62) continue;
+      if (ap.x === 5.85 && u > 0.38 && u < 0.62) continue;
       const ang = Math.PI * u;
       const ax = Math.cos(ang) * 1.18;
       const ay = 3.58 + Math.sin(ang) * 1.18;
@@ -554,14 +554,19 @@ export function enhanceNear(THREE, ctx, built) {
 
   // (已移除与基底 scrollBracketGeo 重叠的第二套细丝卷草撑架，统一由基底加粗实心锻铁卷草承担穹顶肋撑)
 
-  // 2b. 花圃矮墙唯一非重叠欧式雪瓷雕花壁柱（P2-2: 清除高金属圆饼防白石立面反射出暗褐色小圆孔杂点！）
+  // 2b. 花圃矮墙唯一非重叠欧式雪瓷雕花壁柱 + R9 P2-F3 柱间凹框浮雕石板与雕花柱基（告别平白水泥花坛墙！）
   const wingTiers = [
     { w: 10.6, h: 0.42, d: 2.35, z: -4.15, xOff: 8.6 },
     { w: 10.2, h: 0.86, d: 2.45, z: -6.55, xOff: 8.8 },
   ];
   const bedPilasterGeo0 = tracker.geo(new THREE.BoxGeometry(0.18, 0.34, 0.06));
   const bedPilasterGeo1 = tracker.geo(new THREE.BoxGeometry(0.18, 0.72, 0.06));
-  const bedPilCapGeo = tracker.geo(new THREE.BoxGeometry(0.22, 0.036, 0.082));
+  const bedPilCapGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.042, 0.088));
+  const bedPilBaseGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.056, 0.088));
+  const bedDadoOut0 = tracker.geo(new THREE.BoxGeometry(1.56, 0.22, 0.022));
+  const bedDadoIn0 = tracker.geo(new THREE.BoxGeometry(1.40, 0.14, 0.032));
+  const bedDadoOut1 = tracker.geo(new THREE.BoxGeometry(1.56, 0.54, 0.022));
+  const bedDadoIn1 = tracker.geo(new THREE.BoxGeometry(1.40, 0.40, 0.032));
   const pierReliefOuterGeo = tracker.geo(new THREE.BoxGeometry(0.38, 0.48, 0.016));
   const pierReliefInnerGeo = tracker.geo(new THREE.BoxGeometry(0.28, 0.38, 0.024));
 
@@ -571,13 +576,25 @@ export function enhanceNear(THREE, ctx, built) {
       const cx = side * tr.xOff;
       const frontZ = tr.z + tr.d * 0.5 + 0.026;
       const pilGeo = t === 0 ? bedPilasterGeo0 : bedPilasterGeo1;
+      const dadoOutGeo = t === 0 ? bedDadoOut0 : bedDadoOut1;
+      const dadoInGeo = t === 0 ? bedDadoIn0 : bedDadoIn1;
       for (let p = -2; p <= 2; p++) {
         const px = cx + p * 2.12;
         const pil = new THREE.Mesh(pilGeo, mats.marbleCoping);
         pil.position.set(px, tr.h * 0.5, frontZ);
         const cap = new THREE.Mesh(bedPilCapGeo, mats.seamlessPorcelain);
-        cap.position.set(px, tr.h - 0.04, frontZ + 0.008);
-        midArchGroup.add(pil, cap);
+        cap.position.set(px, tr.h - 0.042, frontZ + 0.008);
+        const pBase = new THREE.Mesh(bedPilBaseGeo, mats.seamlessPorcelain);
+        pBase.position.set(px, 0.14, frontZ + 0.008);
+        midArchGroup.add(pil, cap, pBase);
+        if (p < 2) {
+          const bayX = cx + (p + 0.5) * 2.12;
+          const dOut = new THREE.Mesh(dadoOutGeo, mats.fluteRecess);
+          dOut.position.set(bayX, tr.h * 0.52, frontZ - 0.012);
+          const dIn = new THREE.Mesh(dadoInGeo, mats.seamlessPorcelain);
+          dIn.position.set(bayX, tr.h * 0.52, frontZ - 0.006);
+          midArchGroup.add(dOut, dIn);
+        }
       }
     }
 
@@ -600,13 +617,13 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(0.0, -3.2, 6.32, 6.32, 0.11, { shape: 'oval', y: 0.007 });
   addContactShadow(2.17, -1.56, 0.48, 0.48, 0.12, { shape: 'oval', y: 0.068 });
 
-  // 3b. 左侧雪瓷花艺台与右侧藤蔓长椅（均含实体 castShadow，贴花压至 0.11 防叠死黑）
-  addContactShadow(-8.6, -2.2, 2.55, 1.24, 0.11, { shape: 'rect', y: 0.009 });
-  addContactShadow(8.8, -2.0, 2.48, 1.08, 0.11, { shape: 'rect', y: 0.009, rotY: -0.12 });
+  // 3b. 左侧雪瓷花艺台（同步前移 z=-2.08）与右侧藤蔓长椅（均含实体 castShadow，贴花压至 0.11 防叠死黑）
+  addContactShadow(-8.6, -2.08, 2.55, 1.24, 0.11, { shape: 'rect', y: 0.009 });
+  addContactShadow(8.8, -2.0, 2.28, 1.00, 0.11, { shape: 'rect', y: 0.009, rotY: -0.12 });
 
-  // 3c. 门廊雪瓷落地灯 (±14.8, -1.75) 与 4 座花圃转角石柱墩
-  addContactShadow(-14.8, -1.75, 0.98, 0.98, 0.12, { shape: 'oval', y: 0.009 });
-  addContactShadow(14.8, -1.75, 0.98, 0.98, 0.12, { shape: 'oval', y: 0.009 });
+  // 3c. 门廊雪瓷落地灯（R9 P0-F2：同步内移 ±14.32, -2.02 远离拱门！）与 4 座花圃转角石柱墩
+  addContactShadow(-14.32, -2.02, 0.92, 0.92, 0.12, { shape: 'oval', y: 0.009 });
+  addContactShadow(14.32, -2.02, 0.92, 0.92, 0.12, { shape: 'oval', y: 0.009 });
   [[-3.25, -3.15], [-13.95, -3.15], [3.25, -3.15], [13.95, -3.15]].forEach(([px, pz]) => {
     addContactShadow(px, pz, 0.96, 0.96, 0.11, { shape: 'rect', y: 0.009 });
   });
@@ -959,11 +976,11 @@ export function enhanceNear(THREE, ctx, built) {
     return handle;
   }
 
-  // 左右远角彻底非对称布局（左侧主高在内后、右侧极高在外后，高度与前伸层次迥异，全部安全退让 Tier 3 白石挡墙 z <= -8.45！）
+  // 左右远角彻底非对称布局（R9 P0-F3：左角灌木微外移至 x∈[-13.42,-12.38]，彻底清零与 Tier 3 铃兰 (-11.55,-9.32) 穿模！）
   const leftCornerShrub = buildAsymmetricFrostShrubCluster('left', [
-    { x: -12.42, y: 1.40, z: -9.58, r: 0.72, h: 1.46, blooms: 10, bloomScale: 1.08 },
-    { x: -11.35, y: 1.40, z: -9.06, r: 0.56, h: 0.88, blooms: 7,  bloomScale: 0.92 },
-    { x: -13.18, y: 1.40, z: -9.24, r: 0.60, h: 1.14, blooms: 8,  bloomScale: 0.98 },
+    { x: -12.88, y: 1.40, z: -9.62, r: 0.68, h: 1.46, blooms: 10, bloomScale: 1.08 },
+    { x: -12.44, y: 1.40, z: -9.06, r: 0.44, h: 0.88, blooms: 7,  bloomScale: 0.92 },
+    { x: -13.42, y: 1.40, z: -9.24, r: 0.54, h: 1.14, blooms: 8,  bloomScale: 0.98 },
   ], 443);
   const rightCornerShrub = buildAsymmetricFrostShrubCluster('right', [
     { x:  13.06, y: 1.40, z: -9.62, r: 0.76, h: 1.62, blooms: 12, bloomScale: 1.12 },

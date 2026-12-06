@@ -375,7 +375,7 @@ export function enhanceNear(THREE, ctx, built) {
       foldDepth: 0.060,
       tieBack: true,
       fringe: false,
-      withRod: true,
+      withRod: false,
       anchor: 'center',
     });
     applyCustomFabricTex(curtain, velvetCurtainTex);
@@ -384,17 +384,21 @@ export function enhanceNear(THREE, ctx, built) {
     fgGroup.add(curtain);
     registerFabric(curtain, cc.phase, 0.42);
 
-    // 锚定拱柱内壁与石拱背面的鎏金挂杆托架、回转托臂与墙花底座
+    // 统一单杆锚定拱柱内壁与石拱背面的鎏金挂杆、精致球形端头与回转托架（彻底告别双杆叠错与突兀悬伸）
     const rodY = fgCurtainCenterY + fgCurtainH * 0.5 + 0.02;
     const mountPlate = new THREE.Mesh(bracketMountGeo, mats.champagneGold);
     mountPlate.position.set(cc.pierX, rodY, fgCurtainZ + 0.02);
-    const sideTieLen = Math.abs(cc.pierX - cc.x) + cc.w * 0.46;
-    const sideTie = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.015, 0.015, sideTieLen, 8)), mats.antiqueBrass);
+    const outerEndX = cc.x - cc.side * (cc.w * 0.5 + 0.04);
+    const sideTieLen = Math.abs(cc.pierX - outerEndX);
+    const sideTie = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, sideTieLen, 10)), mats.champagneGold);
     sideTie.rotation.z = Math.PI * 0.5;
-    sideTie.position.set((cc.pierX + (cc.x - cc.side * cc.w * 0.46)) * 0.5, rodY, fgCurtainZ);
+    sideTie.position.set((cc.pierX + outerEndX) * 0.5, rodY, fgCurtainZ);
+    const rodFinial = new THREE.Mesh(tieBossGeo, mats.champagneGold);
+    rodFinial.scale.setScalar(0.86);
+    rodFinial.position.set(outerEndX, rodY, fgCurtainZ);
     const rearArm = new THREE.Mesh(bracketArmGeo, mats.antiqueBrass);
     rearArm.position.set(cc.pierX, rodY, fgCurtainZ + 0.08);
-    fgGroup.add(mountPlate, sideTie, rearArm);
+    fgGroup.add(mountPlate, sideTie, rodFinial, rearArm);
 
     // 严格对齐束腰高度（fgWaistY）的鎏金绳环与 Lathe 编织丝穗（位于面向室内的 -Z 侧）
     const ring = new THREE.Mesh(tieRingGeo, mats.champagneGold);
@@ -700,7 +704,7 @@ export function enhanceNear(THREE, ctx, built) {
 
   // 3c. 全场景精准接触阴影（落于大地毯 y=0.010m 上方的桌椅双层接触 AO，彻底压实长桌腿与 12 把高背餐椅腿在红地毯上的接地感！）
   const TABLE_CX = 0.3;
-  const TABLE_CZ = -1.48;
+  const TABLE_CZ = -1.10;
   const TABLE_D = 1.44;
 
   // 1) 中央大长餐桌整体底部软环境光遮蔽 + 8 根红木鎏金桌腿双层咬地核心 AO
@@ -725,31 +729,31 @@ export function enhanceNear(THREE, ctx, built) {
     }
   }
 
-  // 2) 全部 12 把贵族高背餐椅双层接触阴影（整体软底影 + 逐条椅腿金脚套紧咬红地毯的核心 Contact AO！）
-  const headChairXs = [-6.95, 7.55];
+  // 2) 全部 12 把贵族高背餐椅双层接触阴影（精准同步校准后的椅位与四条车花椅腿世界偏移！）
+  const headChairXs = [-6.88, 7.48];
   for (let h = 0; h < headChairXs.length; h++) {
     const hcx = headChairXs[h];
-    addContactShadow(hcx, TABLE_CZ, 1.04, 1.04, 0.52, { shape: 'rect', y: 0.015, color: 0x090307 });
-    // 主椅旋转 ±90° 后 4 条腿世界偏移为 (±0.252, ±0.277)
+    addContactShadow(hcx, TABLE_CZ, 0.96, 0.96, 0.52, { shape: 'rect', y: 0.015, color: 0x090307 });
+    // 主椅旋转 ±90° 后 4 条腿世界偏移为 (±0.227, ±0.252)
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const lx = hcx + sx * 0.252;
-        const lz = TABLE_CZ + sz * 0.277;
-        addContactShadow(lx, lz, 0.34, 0.34, 0.42, { shape: 'oval', y: 0.0155, color: 0x090307 });
-        const footCore = addContactShadow(lx, lz, 0.19, 0.19, 0.78, { shape: 'oval', y: 0.0165, color: 0x050205 });
+        const lx = hcx + sx * 0.227;
+        const lz = TABLE_CZ + sz * 0.252;
+        addContactShadow(lx, lz, 0.32, 0.32, 0.42, { shape: 'oval', y: 0.0155, color: 0x090307 });
+        const footCore = addContactShadow(lx, lz, 0.18, 0.18, 0.78, { shape: 'oval', y: 0.0165, color: 0x050205 });
         footCore.renderOrder = 3;
       }
     }
   }
   const backChairXs = [-5.18, -4.16, -3.14, -2.12, -1.10, 1.46, 2.52, 3.58, 4.64, 5.70];
-  const backChairZ = TABLE_CZ - 1.04;
+  const backChairZ = TABLE_CZ - 1.12;
   for (let i = 0; i < backChairXs.length; i++) {
     const bcx = backChairXs[i];
-    addContactShadow(bcx, backChairZ, 0.84, 0.84, 0.48, { shape: 'rect', y: 0.015, color: 0x090307 });
-    // 宾椅 4 条独立椅腿脚套偏移 (±0.227, ±0.210)
+    addContactShadow(bcx, backChairZ, 0.78, 0.78, 0.48, { shape: 'rect', y: 0.015, color: 0x090307 });
+    // 宾椅 4 条独立椅腿脚套偏移 (±0.210, ±0.193)
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const footCore = addContactShadow(bcx + sx * 0.227, backChairZ + sz * 0.210, 0.18, 0.18, 0.74, {
+        const footCore = addContactShadow(bcx + sx * 0.210, backChairZ + sz * 0.193, 0.17, 0.17, 0.74, {
           shape: 'oval',
           y: 0.0165,
           color: 0x050205,
@@ -759,8 +763,8 @@ export function enhanceNear(THREE, ctx, built) {
     }
   }
 
-  // 3) 百年红木银器酒柜（x=10.6, z=-4.38）与 2 座鲜花白瓷壁龛
-  addContactShadow(10.6, BACK_Z + 0.72, 3.12, 1.16, 0.48, { shape: 'rect', y: 0.012 });
+  // 3) 百年红木银器酒柜（x=10.6, z=-4.34）与 2 座鲜花白瓷壁龛
+  addContactShadow(10.6, BACK_Z + 0.76, 3.12, 1.16, 0.48, { shape: 'rect', y: 0.012 });
   addContactShadow(-11.6, BACK_Z + 0.52, 1.42, 1.1, 0.44, { shape: 'rect', y: 0.012 });
   addContactShadow(HALL_W * 0.5 - 0.56, -2.4, 1.1, 1.42, 0.44, { shape: 'rect', y: 0.012 });
 

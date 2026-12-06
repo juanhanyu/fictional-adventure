@@ -32,7 +32,7 @@ function makeSafeCanvas(w, h) {
 }
 
 /** 程序化精细黄道十二宫星图羊皮纸卷轴高清贴图（鎏金单一中央天球黄道盘 + 十二宫刻度 + 星座细纬线，彻底告别两个蓝煎蛋！） */
-function createNorthernStarScrollTexture(THREE, tracker) {
+function createNorthernStarScrollTexture(THREE, tracker, H) {
   const w = 512;
   const h = 340;
   const canvas = makeSafeCanvas(w, h);
@@ -154,17 +154,39 @@ function createNorthernStarScrollTexture(THREE, tracker) {
       g.stroke();
     }
   }
-  // 左右边栏精致星历手记细线
-  g.strokeStyle = 'rgba(72, 54, 34, 0.45)';
-  g.lineWidth = 1.2;
-  for (let r = 0; r < 6; r++) {
-    const ly = 122 + r * 16;
-    g.beginPath();
-    g.moveTo(40, ly);
-    g.lineTo(104 - (r % 2) * 14, ly);
-    g.moveTo(w - 104 + (r % 2) * 14, ly);
-    g.lineTo(w - 40, ly);
-    g.stroke();
+  // 左右边栏提瓦特/枫丹风纯矢量星历花体注释
+  if (typeof H?.drawFantasyScript === 'function') {
+    for (let r = 0; r < 6; r++) {
+      const ly = 122 + r * 17;
+      H.drawFantasyScript(g, 38, ly, 68, {
+        size: 8.5,
+        color: 'rgba(64, 46, 26, 0.72)',
+        accentColor: '#c49538',
+        align: 'left',
+        seed: 1401 + r * 23,
+        density: r % 2 === 0 ? 0.86 : 0.68,
+      });
+      H.drawFantasyScript(g, w - 38, ly, 68, {
+        size: 8.5,
+        color: 'rgba(64, 46, 26, 0.72)',
+        accentColor: '#c49538',
+        align: 'right',
+        seed: 1507 + r * 29,
+        density: r % 2 === 0 ? 0.84 : 0.66,
+      });
+    }
+  } else {
+    g.strokeStyle = 'rgba(72, 54, 34, 0.45)';
+    g.lineWidth = 1.2;
+    for (let r = 0; r < 6; r++) {
+      const ly = 122 + r * 16;
+      g.beginPath();
+      g.moveTo(40, ly);
+      g.lineTo(104 - (r % 2) * 14, ly);
+      g.moveTo(w - 104 + (r % 2) * 14, ly);
+      g.lineTo(w - 40, ly);
+      g.stroke();
+    }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -476,7 +498,7 @@ export function enhanceProps(THREE, ctx, built) {
   const walnutRough = worldTex && worldTex.roughness ? worldTex.roughness.walnut : null;
   const walnutBump = worldTex && worldTex.bumps ? worldTex.bumps.walnut : null;
 
-  const scrollTex = createNorthernStarScrollTexture(THREE, tracker);
+  const scrollTex = createNorthernStarScrollTexture(THREE, tracker, H);
   const amberVotiveTex = createAmberVotiveTexture(THREE, tracker);
   const standingLanternAmberTex = createStandingLanternAmberTexture(THREE, tracker);
   const walnutGrainTex = createWalnutGrainTexture(THREE, tracker);
@@ -906,9 +928,9 @@ export function enhanceProps(THREE, ctx, built) {
   buildBalconyTeaChair(-0.88, 0.08, 1.15);
   buildBalconyTeaChair(0.88, 0.08, -1.15);
 
-  // 桌面雪瓷蓝金下午茶具组（H.createTeaServiceSet）+ 翻开夜话手记（H.createDetailedBookstack）
+  // 桌面雪瓷蓝金下午茶具组（R9 P0：微收茶具与手记尺度并拉开间距，彻底消除茶盘边缘与手记贴撞！）
   const teaService = H.createTeaServiceSet(tracker, {
-    scale: 0.74,
+    scale: 0.68,
     includeStand: true,
     cups: 2,
     laceDoily: true,
@@ -926,7 +948,7 @@ export function enhanceProps(THREE, ctx, built) {
       obj.material.roughness = 0.28;
     }
   });
-  teaService.position.set(-0.08, 0.788, -0.02);
+  teaService.position.set(-0.13, 0.788, -0.05);
   heroTeaSuite.add(teaService);
 
   const teaDiary = H.createDetailedBookstack(tracker, {
@@ -935,7 +957,7 @@ export function enhanceProps(THREE, ctx, built) {
     openLayout: 'top',
     bookmark: true,
     leaning: 0,
-    scale: 0.58,
+    scale: 0.50,
     seed: 19,
     withShadow: true,
   });
@@ -980,7 +1002,7 @@ export function enhanceProps(THREE, ctx, built) {
       m.emissiveIntensity = 0.22;
     }
   });
-  teaDiary.position.set(0.32, 0.788, 0.16);
+  teaDiary.position.set(0.34, 0.788, 0.20);
   teaDiary.rotation.y = -0.45;
   heroTeaSuite.add(teaDiary);
 
@@ -1465,10 +1487,10 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   const lanternConfigs = [
-    { x: -7.35, z: -2.18, h: 2.24, style: 'standing', rotY: 0.0, withLight: !isSoftware },
-    { x:  7.35, z: -2.18, h: 2.24, style: 'standing', rotY: 0.0, withLight: !isSoftware },
-    { x: -11.4, z: -2.15, h: 2.02, style: 'standing', rotY: 0.0, withLight: false },
-    { x:  11.4, z: -2.15, h: 2.02, style: 'standing', rotY: 0.0, withLight: false },
+    { x: -7.35,  z: -1.96, h: 2.24, style: 'standing', rotY: 0.0, withLight: !isSoftware },
+    { x:  7.35,  z: -1.96, h: 2.24, style: 'standing', rotY: 0.0, withLight: !isSoftware },
+    { x: -11.35, z: -1.96, h: 2.02, style: 'standing', rotY: 0.0, withLight: false },
+    { x:  11.35, z: -1.96, h: 2.02, style: 'standing', rotY: 0.0, withLight: false },
   ];
   for (let i = 0; i < lanternConfigs.length; i++) {
     lanternPosts.push(buildNobleLanternPost(lanternConfigs[i]));
@@ -1966,14 +1988,14 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   const floralClusters = [];
-  // 前景两侧花钵外移至 ±8.65, z = 2.38（彻底远离前景拱柱脚，杜绝半截切钵）
+  // R9 P0：内后侧花钵移至 ±3.26, -2.06（净离中央拱座与望远镜 >=0.30m）；外后侧花钵移至 ±12.68, -2.06（彻底消除穿 ±11.35 立灯！）
   const urnPlacements = [
-    { x: -3.05, z: -2.42, sc: 0.94, seed: 101 },
-    { x: 3.05,  z: -2.42, sc: 0.94, seed: 113 },
-    { x: -8.65, z: 2.38,  sc: 0.96, seed: 127 },
-    { x: 8.65,  z: 2.38,  sc: 0.96, seed: 139 },
-    { x: -11.2, z: -2.42, sc: 0.92, seed: 151 },
-    { x: 11.2,  z: -2.42, sc: 0.92, seed: 163 },
+    { x: -3.26,  z: -2.06, sc: 0.84, seed: 101 },
+    { x:  3.26,  z: -2.06, sc: 0.84, seed: 113 },
+    { x: -8.65,  z:  2.38, sc: 0.88, seed: 127 },
+    { x:  8.65,  z:  2.38, sc: 0.88, seed: 139 },
+    { x: -12.68, z: -2.06, sc: 0.84, seed: 151 },
+    { x:  12.68, z: -2.06, sc: 0.84, seed: 163 },
   ];
   for (let i = 0; i < urnPlacements.length; i++) {
     const up = urnPlacements[i];
@@ -2106,8 +2128,8 @@ export function enhanceProps(THREE, ctx, built) {
   const bannerSpecs = [
     { x: -10.25, y: 2.55, z: -2.62,  w: 0.64, h: 1.54, textureKey: 'banner_vesteria_hallway', phase: 0.4, mountType: 'column', colZ: -2.88, foldDepth: 0.036 },
     { x:  10.25, y: 2.55, z: -2.62,  w: 0.64, h: 1.54, textureKey: 'banner_vesteria_hallway', phase: 1.8, mountType: 'column', colZ: -2.88, foldDepth: 0.036 },
-    { x:  -5.40, y: 0.60, z: -2.835, w: 0.76, h: 0.82, textureKey: 'crest_vesteria_master',   phase: 3.1, mountType: 'rail',   railFaceZ: -2.87, foldDepth: 0.030 },
-    { x:   5.40, y: 0.60, z: -2.835, w: 0.76, h: 0.82, textureKey: 'crest_vesteria_master',   phase: 4.5, mountType: 'rail',   railFaceZ: -2.87, foldDepth: 0.030 },
+    { x:  -5.24, y: 0.555, z: -2.835, w: 0.72, h: 0.72, textureKey: 'crest_vesteria_master',   phase: 3.1, mountType: 'rail',   railFaceZ: -2.87, foldDepth: 0.030 },
+    { x:   5.24, y: 0.555, z: -2.835, w: 0.72, h: 0.72, textureKey: 'crest_vesteria_master',   phase: 4.5, mountType: 'rail',   railFaceZ: -2.87, foldDepth: 0.030 },
   ];
   const colBannerCollarGeo = tracker.geo(new THREE.TorusGeometry(0.212, 0.018, 8, 22));
   colBannerCollarGeo.rotateX(Math.PI * 0.5);

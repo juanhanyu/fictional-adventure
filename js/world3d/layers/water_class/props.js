@@ -1,6 +1,6 @@
 /**
  * js/world3d/layers/water_class/props.js
- * Squad S6 细致物品景与原著微交互层 — 圣阿斯拉 · 水系魔导教室（water_class）
+ * Squad S6 细致物品景与原著微交互层 — 阿斯拉 · 水系魔导教室（water_class）
  *
  * 严格零 import 约束：仅导出 enhanceProps(THREE, ctx, built)，完全通过 ctx.H / ctx.worldTex 协作。
  * 核心层次（R5 + R6 + R7 + R8）：
@@ -82,91 +82,6 @@ export function enhanceProps(THREE, ctx, built) {
     if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     return tracker.tex(tex);
-  }
-
-  function buildEaselWaterPlaque(title, subtitle, width = 0.78, height = 0.39) {
-    if (typeof H.createHeraldicPlaqueMesh !== 'function') return new THREE.Group();
-    const plaque = H.createHeraldicPlaqueMesh(tracker, {
-      textureKey: 'plaque_asra_water',
-      width,
-      height,
-      depth: 0.036,
-      title: '',
-      subtitle: '',
-      labelPlate: false,
-      frameStyle: 'gold',
-      mounting: 'wall',
-    });
-    for (let i = 0; i < plaque.children.length; i++) {
-      const ch = plaque.children[i];
-      if (ch !== plaque.plateMesh && ch !== plaque.textMesh) {
-        ch.visible = false;
-      }
-    }
-    if (plaque.plateMesh) {
-      const safeW = Math.max(0.32, Number(width) || 0.78);
-      const safeH = Math.max(0.22, Number(height) || 0.39);
-      const fw = Math.min(safeW, safeH) * 0.095;
-      const innerW = Math.max(0.10, safeW * 0.5 - fw) * 2.02;
-      const innerH = Math.max(0.08, safeH * 0.5 - fw) * 2.02;
-      plaque.plateMesh.scale.set(width / innerW, height / innerH, 1);
-      plaque.plateMesh.position.z = 0.014;
-      const pm = plaque.plateMesh.material;
-      if (pm) {
-        pm.transparent = true;
-        pm.alphaTest = 0.14;
-        pm.roughness = 0.40;
-        pm.metalness = 0.14;
-        pm.needsUpdate = true;
-      }
-    }
-    if ((title || subtitle) && typeof document !== 'undefined' && document.createElement) {
-      const tc = document.createElement('canvas');
-      tc.width = 640;
-      tc.height = 320;
-      const g = tc.getContext && tc.getContext('2d');
-      if (g) {
-        g.clearRect(0, 0, 640, 320);
-        const cx = 320;
-        const cy = 188;
-        const bandW = 440;
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        if (title) {
-          g.font = '700 42px "Noto Serif SC", "Microsoft YaHei", serif';
-          g.fillStyle = 'rgba(4, 12, 30, 0.86)';
-          g.fillText(title, cx + 2, cy - (subtitle ? 18 : 0) + 2, bandW * 0.92);
-          g.fillStyle = '#fae6b1';
-          g.fillText(title, cx, cy - (subtitle ? 18 : 0), bandW * 0.92);
-        }
-        if (subtitle) {
-          g.font = '600 18px "Cinzel", Georgia, serif';
-          g.fillStyle = 'rgba(4, 12, 30, 0.78)';
-          g.fillText(subtitle, cx + 1.5, cy + 26 + 1.5, bandW * 0.90);
-          g.fillStyle = '#bae6fd';
-          g.fillText(subtitle, cx, cy + 26, bandW * 0.90);
-        }
-        const tex = tracker.tex(new THREE.CanvasTexture(tc));
-        tex.wrapS = THREE.ClampToEdgeWrapping;
-        tex.wrapT = THREE.ClampToEdgeWrapping;
-        if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 4;
-        tex.needsUpdate = true;
-        const tMat = tracker.mat(new THREE.MeshBasicMaterial({
-          map: tex,
-          transparent: true,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        }));
-        const overlay = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(width, height)), tMat);
-        overlay.position.z = 0.022;
-        overlay.renderOrder = 2;
-        plaque.add(overlay);
-      }
-    }
-    return plaque;
   }
 
   // =========================================================================
@@ -537,34 +452,38 @@ export function enhanceProps(THREE, ctx, built) {
   trayUnderFlange.position.set(0, -0.02, 0);
   labWing.add(trayUnderFlange);
 
-  const trayDisc = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.22, 0.026, 18)), mats.walnut);
-  const trayRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.235, 0.01, 6, 24)), mats.gold);
+  const trayDisc = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.27, 0.245, 0.028, 20)), mats.walnut);
+  const trayRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.264, 0.011, 6, 28)), mats.gold);
   trayRim.rotation.x = Math.PI * 0.5;
-  trayRim.position.y = 0.016;
+  trayRim.position.y = 0.017;
   labWing.add(trayDisc, trayRim);
 
-  // 迷你胡桃木+黄铜 5 孔试管架
+  // 精雕胡桃木+黄铜 5 孔试管架（紧凑置中于托盘内缘 r<=0.21，四角嵌黄铜扣与车削立柱）
   const rackGroup = new THREE.Group();
-  rackGroup.position.set(-0.03, 0.015, -0.05);
-  const rBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.28, 0.016, 0.075)), mats.walnutTrim);
-  rBase.position.y = 0.008;
-  const rTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.28, 0.014, 0.068)), mats.walnutTrim);
+  rackGroup.position.set(-0.01, 0.015, -0.068);
+  const rBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.255, 0.018, 0.072)), mats.walnutTrim);
+  rBase.position.y = 0.009;
+  const rMid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.245, 0.010, 0.062)), mats.walnut);
+  rMid.position.y = 0.072;
+  const rTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.255, 0.015, 0.068)), mats.walnutTrim);
   rTop.position.y = 0.135;
-  [-0.125, 0.125].forEach((rx) => {
-    const post = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.008, 0.009, 0.13, 8)), mats.gold);
-    post.position.set(rx, 0.072, 0);
-    rackGroup.add(post);
+  [-0.114, 0.114].forEach((rx) => {
+    const post = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.008, 0.010, 0.138, 10)), mats.gold);
+    post.position.set(rx, 0.074, 0);
+    const fin = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.012, 8, 8)), mats.gold);
+    fin.position.set(rx, 0.148, 0);
+    rackGroup.add(post, fin);
   });
-  rackGroup.add(rBase, rTop);
+  rackGroup.add(rBase, rMid, rTop);
 
-  const tubeGlassGeo = tracker.geo(new THREE.CylinderGeometry(0.016, 0.015, 0.205, 10));
-  const tubeLipGeo = tracker.geo(new THREE.TorusGeometry(0.017, 0.003, 6, 12));
-  const tubeCorkGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.012, 0.024, 8));
+  const tubeGlassGeo = tracker.geo(new THREE.CylinderGeometry(0.015, 0.014, 0.195, 10));
+  const tubeLipGeo = tracker.geo(new THREE.TorusGeometry(0.016, 0.003, 6, 12));
+  const tubeCorkGeo = tracker.geo(new THREE.CylinderGeometry(0.013, 0.011, 0.022, 8));
   const reagentCols = [0x38bdf8, 0x0ea5e9, 0x7dd3fc, 0x2563eb, 0x99f6e4];
   const reagentMats = [];
   for (let i = 0; i < 5; i++) {
-    const tx = -0.092 + i * 0.046;
-    const liqH = 0.085 + (i % 3) * 0.026;
+    const tx = -0.084 + i * 0.042;
+    const liqH = 0.080 + (i % 3) * 0.024;
     const rMat = tracker.mat(new THREE.MeshStandardMaterial({
       color: reagentCols[i],
       emissive: new THREE.Color(reagentCols[i]),
@@ -574,43 +493,46 @@ export function enhanceProps(THREE, ctx, built) {
       opacity: 0.88,
     }));
     reagentMats.push(rMat);
-    const liq = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.012, 0.012, liqH, 8)), rMat);
+    const liq = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, liqH, 8)), rMat);
     liq.position.set(tx, 0.022 + liqH * 0.5, 0);
     const glass = new THREE.Mesh(tubeGlassGeo, mats.crystalGlass);
-    glass.position.set(tx, 0.12, 0);
+    glass.position.set(tx, 0.116, 0);
     const lip = new THREE.Mesh(tubeLipGeo, mats.silver);
     lip.rotation.x = Math.PI * 0.5;
-    lip.position.set(tx, 0.222, 0);
+    lip.position.set(tx, 0.214, 0);
     const cork = new THREE.Mesh(tubeCorkGeo, mats.cork);
-    cork.position.set(tx, 0.232, 0);
+    cork.position.set(tx, 0.224, 0);
     rackGroup.add(liq, glass, lip, cork);
   }
   labWing.add(rackGroup);
 
-  // 2 支精工车削玻璃滴管（LatheGeometry 锥尖玻璃管 + 琥珀胶头），置于雪瓷浅碟之上
-  const dish = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.095, 0.072, 0.014, 16)), mats.snowMarble);
-  dish.position.set(0.03, 0.02, 0.085);
-  labWing.add(dish);
+  // 2 支精工车削玻璃滴管（LatheGeometry 锥尖玻璃管 + 琥珀胶头），严密卧于雪瓷浅碟与托盘内缘之中
+  const dish = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.095, 0.072, 0.014, 18)), mats.snowMarble);
+  dish.position.set(0.01, 0.021, 0.082);
+  const dishRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.094, 0.004, 6, 20)), mats.gold);
+  dishRim.rotation.x = Math.PI * 0.5;
+  dishRim.position.set(0.01, 0.028, 0.082);
+  labWing.add(dish, dishRim);
 
   const pipetteGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0.0),
-    new THREE.Vector2(0.005, 0.035),
-    new THREE.Vector2(0.010, 0.065),
-    new THREE.Vector2(0.010, 0.145),
-    new THREE.Vector2(0.014, 0.155),
-    new THREE.Vector2(0.008, 0.16),
+    new THREE.Vector2(0.005, 0.032),
+    new THREE.Vector2(0.009, 0.060),
+    new THREE.Vector2(0.009, 0.130),
+    new THREE.Vector2(0.013, 0.140),
+    new THREE.Vector2(0.007, 0.145),
   ], 10));
-  const bulbGeo = tracker.geo(new THREE.SphereGeometry(0.016, 8, 8));
+  const bulbGeo = tracker.geo(new THREE.SphereGeometry(0.014, 8, 8));
   for (let p = 0; p < 2; p++) {
     const pg = new THREE.Group();
     const shaft = new THREE.Mesh(pipetteGeo, mats.crystalGlass);
     const bulb = new THREE.Mesh(bulbGeo, mats.amberBulb);
     bulb.scale.set(0.95, 1.45, 0.95);
-    bulb.position.y = 0.172;
+    bulb.position.y = 0.156;
     pg.add(shaft, bulb);
     pg.rotation.z = Math.PI * 0.5;
-    pg.rotation.y = p === 0 ? 0.18 : -0.14;
-    pg.position.set(0.095, 0.036, 0.065 + p * 0.038);
+    pg.rotation.y = p === 0 ? 0.14 : -0.10;
+    pg.position.set(0.082, 0.036, 0.064 + p * 0.034);
     labWing.add(pg);
   }
   heroBasinGroup.add(labWing);
@@ -694,9 +616,10 @@ export function enhanceProps(THREE, ctx, built) {
       });
     });
 
-    // 4 根车削胡桃木桌腿 + 鎏金箍环
+    // 4 根车削胡桃木桌腿 + 鎏金箍环 + 黄铜脚套（粗壮和谐比例）
     const legTopY = height - topThick - bevel - 0.018;
     const legScaleY = legTopY / 0.75;
+    const sabotGeo = tracker.geo(new THREE.CylinderGeometry(0.039, 0.044, 0.062, 12));
     [
       [-hw + 0.32, -depth * 0.31],
       [hw - 0.32, -depth * 0.31],
@@ -705,13 +628,17 @@ export function enhanceProps(THREE, ctx, built) {
     ].forEach(([lx, lz]) => {
       const leg = new THREE.Mesh(turnedLegGeo, mats.walnut);
       leg.position.set(lx, 0, lz);
-      leg.scale.set(1, legScaleY, 1);
+      leg.scale.set(1.12, legScaleY, 1.12);
       leg.castShadow = true;
+      const sabot = new THREE.Mesh(sabotGeo, mats.gold);
+      sabot.position.set(lx, 0.031, lz);
       const c1 = new THREE.Mesh(legRingGeo, mats.gold);
-      c1.position.set(lx, 0.055 * legScaleY, lz);
+      c1.position.set(lx, 0.065 * legScaleY, lz);
+      c1.scale.setScalar(1.12);
       const c2 = new THREE.Mesh(legRingGeo, mats.gold);
       c2.position.set(lx, 0.63 * legScaleY, lz);
-      tg.add(leg, c1, c2);
+      c2.scale.setScalar(1.12);
+      tg.add(leg, sabot, c1, c2);
     });
 
     // 桌底精确接触阴影
@@ -725,7 +652,8 @@ export function enhanceProps(THREE, ctx, built) {
     return { group: tg, surfaceY: height + 0.002 };
   }
 
-  const studyTable = createCarvedStudyTable({ width: 1.58, depth: 0.68, height: 0.80 });
+  // 协调 1.65m 主角身高的标准学院阅读/实验几高度（0.86m，稍拓台宽以优雅容纳 0.95 写实茶具与手稿）
+  const studyTable = createCarvedStudyTable({ width: 1.72, depth: 0.74, height: 0.86 });
   studyTable.group.position.set(1.82, 0, 2.98);
   studyTable.group.rotation.y = -0.18;
 
@@ -736,16 +664,16 @@ export function enhanceProps(THREE, ctx, built) {
     openLayout: 'beside',
     bookmark: true,
     leaning: 1,
-    scale: 0.6,
+    scale: 0.58,
     seed: 14,
     withShadow: true,
   });
-  annaBooks.position.set(-0.34, studyTable.surfaceY, 0.02);
+  annaBooks.position.set(-0.52, studyTable.surfaceY, 0.04);
   studyTable.group.add(annaBooks);
 
-  // 右侧：课间雪瓷薄荷红茶具与三层点心架（H.createTeaServiceSet）
+  // 右侧：课间雪瓷薄荷红茶具与三层点心架（升至 0.95 真实写实茶具尺度，杜绝微缩过家家感）
   const mintTeaSet = H.createTeaServiceSet(tracker, {
-    scale: 0.56,
+    scale: 0.95,
     includeStand: true,
     cups: 2,
     laceDoily: true,
@@ -754,22 +682,22 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xdce7f5,
     accentBlue: 0x1658eb,
   });
-  mintTeaSet.position.set(0.36, studyTable.surfaceY, 0.03);
+  mintTeaSet.position.set(0.38, studyTable.surfaceY, 0.03);
   studyTable.group.add(mintTeaSet);
 
-  // 桌角后沿：青花雪瓷薄荷试液瓶（LatheGeometry + 接触阴影）
+  // 桌角后沿：青花雪瓷薄荷试液瓶（LatheGeometry + 接触阴影，净避手稿与茶具）
   const flaskGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0),
-    new THREE.Vector2(0.056, 0),
-    new THREE.Vector2(0.052, 0.018),
-    new THREE.Vector2(0.072, 0.085),
-    new THREE.Vector2(0.064, 0.145),
-    new THREE.Vector2(0.028, 0.185),
-    new THREE.Vector2(0.036, 0.215),
-    new THREE.Vector2(0.026, 0.222),
+    new THREE.Vector2(0.052, 0),
+    new THREE.Vector2(0.048, 0.016),
+    new THREE.Vector2(0.066, 0.080),
+    new THREE.Vector2(0.058, 0.135),
+    new THREE.Vector2(0.026, 0.172),
+    new THREE.Vector2(0.034, 0.200),
+    new THREE.Vector2(0.024, 0.208),
   ], 20));
   const flaskGroup = new THREE.Group();
-  flaskGroup.position.set(0.02, studyTable.surfaceY, -0.2);
+  flaskGroup.position.set(-0.04, studyTable.surfaceY, -0.25);
   flaskGroup.add(new THREE.Mesh(flaskGeo, mats.porcelainFlask));
   const flaskStop = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.026, 0)), mats.waterOrb);
   flaskStop.position.y = 0.242;
@@ -811,13 +739,13 @@ export function enhanceProps(THREE, ctx, built) {
 
   // =========================================================================
   // 3. R5 描金框水系先贤/潮汐图谱油画（H.createOrnateFramePainting）
-  //    ① 左前展示角地面雕花胡桃木画架（-7.15, 0, -2.58，略微外移斜置 26°，不再紧堵第一排阶梯护栏）
-  //    ②–③ 后墙双窗间空石壁（x = -10.8, +10.8, y = 5.05, z = -10.56）对称挂画
+  //    ① 左前展示角地面雕花胡桃木画架（-6.55, 0, -2.28，后腿彻底脱离左翼阶梯看台 >= 26cm 零穿模）
+  //    ②–③ 后墙双窗间空石壁（x = -10.8, +10.8, y = 5.05, z = -10.56）对称挂画（宽 0.86m 严密避让两侧高窗框）
   //    所有画作 withPointLight: false（保持总新增 PointLight <= 2，顶灯条仍带自发光与暖光晕）
   // =========================================================================
   const hydroEasel = new THREE.Group();
-  hydroEasel.position.set(-7.15, 0, -2.58);
-  hydroEasel.rotation.y = 0.46;
+  hydroEasel.position.set(-6.55, 0, -2.28);
+  hydroEasel.rotation.y = 0.42;
 
   hydroEasel.add(H.createContactShadowDecal(tracker, {
     w: 1.54,
@@ -849,10 +777,12 @@ export function enhanceProps(THREE, ctx, built) {
   ledge.position.set(0, 0.94, 0.072);
   const ledgePad = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.24, 0.018, 0.11)), mats.velvetBlue);
   ledgePad.position.set(0, 0.985, 0.072);
-  const easelPlaque = buildEaselWaterPlaque('潮汐谐振图谱', 'TIDAL HARMONICS · ST. ASRA', 0.78, 0.39);
-  easelPlaque.name = 'water_class_easel_heraldic_plaque';
-  easelPlaque.position.set(0, 0.72, 0.088);
-  easelFrame.add(eBar, eCrown, eFin, ledge, ledgePad, easelPlaque);
+  [-0.66, 0.66].forEach((cx) => {
+    const ledgeCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.055, 0.082, 0.18)), mats.gold);
+    ledgeCap.position.set(cx, 0.94, 0.072);
+    easelFrame.add(ledgeCap);
+  });
+  easelFrame.add(eBar, eCrown, eFin, ledge, ledgePad);
 
   // 后支腿：精确铰接于画框背部 (0, 2.24, -0.28) 并向后下方 (-z) 伸展至 (0, 0.02, -0.92)，彻底远离油画正面零穿刺
   const backHinge = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.11, 0.08, 0.08)), mats.gold);
@@ -884,10 +814,10 @@ export function enhanceProps(THREE, ctx, built) {
 
   const allPaintings = [easelPainting];
   const paintingLampMats = [];
-  // 后墙双幅油画精确居于双窗间无柱完整石壁画龛（±10.8 柱已移除，宽度严控 1.04m 零撞窗框，z=-10.56 贴墙）
+  // 后墙双幅油画精确居于双窗间无柱完整石壁画龛（宽度收束至 0.84m，左右与 ±8.4 / ±13.2 高窗外框保留 16cm+ 净距，零撞窗框！）
   const wallPaintingDefs = [
-    { x: -10.8, y: 5.05, z: -10.56, w: 1.04, h: 1.52, subject: 'seascape', seed: 18 },
-    { x: 10.8, y: 5.05, z: -10.56, w: 1.04, h: 1.52, subject: 'starry', seed: 27 },
+    { x: -10.8, y: 5.05, z: -10.56, w: 0.84, h: 1.38, subject: 'seascape', seed: 18 },
+    { x: 10.8, y: 5.05, z: -10.56, w: 0.84, h: 1.38, subject: 'starry', seed: 27 },
   ];
   for (let i = 0; i < wallPaintingDefs.length; i++) {
     const wp = wallPaintingDefs[i];
@@ -969,21 +899,29 @@ export function enhanceProps(THREE, ctx, built) {
 
   function createIndoorCrystalCandelabra({ heightScale = 1.0, withLight = false, phase = 0 }) {
     const cg = new THREE.Group();
+    const plinthFoot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.27, 0.04, 8)), mats.walnut);
+    plinthFoot.position.y = 0.02;
     const plinth = new THREE.Mesh(candPlinthGeo, mats.snowMarble);
-    plinth.position.y = 0.072;
+    plinth.position.y = 0.105;
     plinth.castShadow = true;
+    const plinthGold = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.22, 0.010, 6, 24)), mats.gold);
+    plinthGold.rotation.x = Math.PI * 0.5;
+    plinthGold.position.y = 0.115;
     const stem = new THREE.Mesh(candStemGeo, mats.snowMarble);
+    stem.position.y = 0.04;
     stem.castShadow = true;
-    const lapisNode = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.062, 0.062, 0.065, 16)), mats.lapis);
-    lapisNode.position.y = 0.70;
+    const lapisNode = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.064, 0.064, 0.072, 16)), mats.lapis);
+    lapisNode.position.y = 0.74;
+    const c0 = new THREE.Mesh(candCollarGeo, mats.gold);
+    c0.position.y = 0.70;
     const c1 = new THREE.Mesh(candCollarGeo, mats.gold);
-    c1.position.y = 0.74;
+    c1.position.y = 0.78;
     const c2 = new THREE.Mesh(candCollarGeo, mats.gold);
-    c2.position.y = 1.38;
+    c2.position.y = 1.42;
     const topCrown = new THREE.Mesh(candFinialGeo, mats.waterOrb);
-    topCrown.scale.set(0.75, 1.55, 0.75);
-    topCrown.position.y = 1.56;
-    cg.add(plinth, stem, lapisNode, c1, c2, topCrown);
+    topCrown.scale.set(0.78, 1.65, 0.78);
+    topCrown.position.y = 1.61;
+    cg.add(plinthFoot, plinth, plinthGold, stem, lapisNode, c0, c1, c2, topCrown);
 
     const flameMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xfff5d4 }));
     const haloMat = tracker.mat(new THREE.SpriteMaterial({
@@ -995,14 +933,19 @@ export function enhanceProps(THREE, ctx, built) {
       depthWrite: false,
     }));
 
+    const dropGeo = tracker.geo(new THREE.OctahedronGeometry(0.018, 0));
     const flames = [];
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2 + 0.4;
       const br = new THREE.Group();
       br.rotation.y = a;
+      br.position.y = 0.04;
       const arm = new THREE.Mesh(candArmGeo, mats.gold);
       const bob = new THREE.Mesh(candBobecheGeo, mats.gold);
       bob.position.set(0.22, 1.50, 0);
+      const drop = new THREE.Mesh(dropGeo, mats.waterOrb);
+      drop.scale.set(0.65, 1.65, 0.65);
+      drop.position.set(0.22, 1.455, 0);
       const wax = new THREE.Mesh(candWaxGeo, candWaxMat);
       wax.position.set(0.22, 1.565, 0);
       const fl = new THREE.Mesh(candFlameGeo, flameMat);
@@ -1013,25 +956,25 @@ export function enhanceProps(THREE, ctx, built) {
       const rim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.063, 0.005, 6, 16)), mats.gold);
       rim.rotation.x = Math.PI * 0.5;
       rim.position.set(0.22, 1.695, 0);
-      br.add(arm, bob, wax, fl, shade, rim);
+      br.add(arm, bob, drop, wax, fl, shade, rim);
       cg.add(br);
       flames.push(fl);
     }
 
     const halo = new THREE.Sprite(haloMat);
-    halo.position.set(0, 1.62, 0);
+    halo.position.set(0, 1.66, 0);
     halo.scale.set(1.15, 1.05, 1);
     cg.add(halo);
 
     let pt = null;
     if (withLight) {
       pt = new THREE.PointLight(0xffe2a8, 1.1, 6.8, 1.7);
-      pt.position.set(0, 1.68, 0);
+      pt.position.set(0, 1.72, 0);
       cg.add(pt);
     }
 
     if (heightScale !== 1.0) cg.scale.setScalar(heightScale);
-    cg.add(H.createContactShadowDecal(tracker, { w: 0.66, d: 0.66, opacity: 0.40, y: 0.008 }));
+    cg.add(H.createContactShadowDecal(tracker, { w: 0.70, d: 0.70, opacity: 0.40, y: 0.008 }));
 
     return {
       group: cg,
@@ -1048,10 +991,10 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   const candelabraSpecs = [
-    { x: -13.6, z: 3.12, scale: 0.96, withLight: false },
-    { x: -4.55, z: 3.12, scale: 1.02, withLight: !isSoftware },
-    { x: 4.55, z: 3.12, scale: 1.02, withLight: !isSoftware },
-    { x: 13.6, z: 3.12, scale: 0.96, withLight: false },
+    { x: -13.6, z: 3.12, scale: 1.02, withLight: false },
+    { x: -4.55, z: 3.12, scale: 1.08, withLight: !isSoftware },
+    { x: 4.55, z: 3.12, scale: 1.08, withLight: !isSoftware },
+    { x: 13.6, z: 3.12, scale: 1.02, withLight: false },
   ];
   const indoorCandelabras = [];
   for (let i = 0; i < candelabraSpecs.length; i++) {

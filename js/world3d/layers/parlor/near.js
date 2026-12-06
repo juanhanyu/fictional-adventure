@@ -717,10 +717,9 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(px, frontArchZ, 1.62, 1.14, 0.42, { shape: 'rect', y: 0.009 });
   });
 
-  // 中央法式落地窗左右门柱、花园门侧立式铭牌架 + 希尔维亚房间门柱
+  // 中央法式落地窗左右门柱 + 希尔维亚房间门柱
   addContactShadow(-3.33, BACK_Z + 0.28, 0.88, 0.88, 0.36, { shape: 'rect', y: 0.014 });
   addContactShadow(3.33, BACK_Z + 0.28, 0.88, 0.88, 0.36, { shape: 'rect', y: 0.014 });
-  addContactShadow(-1.52, BACK_Z + 0.56, 0.50, 0.50, 0.36, { shape: 'oval', y: 0.014 });
   addContactShadow(-10.30, BACK_Z + 0.22, 0.52, 0.62, 0.32, { shape: 'rect', y: 0.009 });
   addContactShadow(-8.10, BACK_Z + 0.22, 0.52, 0.62, 0.32, { shape: 'rect', y: 0.009 });
 
@@ -729,18 +728,18 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(-3.75, -4.15, 0.68, 0.68, 0.38, { shape: 'oval', y: 0.009 });
   addContactShadow(-5.4, -3.58, 2.96, 0.72, 0.22, { shape: 'oval', y: 0.011 });
 
-  // 主酒红长沙发、雾蓝扶手椅、雕花脚凳、奶油单人椅与白色蕾丝圆茶几（全部稳落于花毯 y=0.015）
-  addContactShadow(2.6, -2.62, 3.55, 1.48, 0.46, { shape: 'rect', y: CARPET_TOP_Y });
-  addContactShadow(-2.68, -2.78, 1.76, 1.42, 0.44, { shape: 'rect', y: CARPET_TOP_Y, rotY: 0.54 });
-  addContactShadow(-1.95, -1.95, 0.96, 0.96, 0.42, { shape: 'oval', y: CARPET_TOP_Y });
-  addContactShadow(5.25, -2.65, 1.74, 1.40, 0.44, { shape: 'rect', y: CARPET_TOP_Y, rotY: -0.52 });
-  addContactShadow(2.6, -0.35, 3.12, 2.16, 0.44, { shape: 'oval', y: CARPET_TOP_Y });
+  // 主酒红贵族长沙发、雾蓝扶手椅、雕花脚凳、奶油单人椅与白色蕾丝圆茶几（全部稳落于花毯内侧 z >= -2.98，与铜杆零穿模！）
+  addContactShadow(2.35, -2.42, 3.16, 1.18, 0.44, { shape: 'rect', y: CARPET_TOP_Y });
+  addContactShadow(-2.38, -2.35, 1.48, 1.14, 0.42, { shape: 'rect', y: CARPET_TOP_Y, rotY: 0.52 });
+  addContactShadow(-1.68, -1.58, 0.84, 0.84, 0.40, { shape: 'oval', y: CARPET_TOP_Y });
+  addContactShadow(5.45, -1.65, 1.46, 1.12, 0.42, { shape: 'rect', y: CARPET_TOP_Y, rotY: -0.68 });
+  addContactShadow(2.35, -0.42, 2.52, 1.78, 0.42, { shape: 'oval', y: CARPET_TOP_Y });
 
-  // 温润胡桃木书架（同步收宽左移至 x=5.92, z=-4.60）、hero视野鎏金踏板竖琴、古典琴凳、乐谱架、留声机与角落盆景
-  addContactShadow(5.92, -4.60, 1.88, 0.88, 0.44, { shape: 'rect', y: 0.009 });
-  addContactShadow(7.85, -2.65, 1.56, 1.48, 0.44, { shape: 'oval', y: 0.009 });
-  addContactShadow(6.72, -2.02, 0.92, 0.72, 0.40, { shape: 'oval', y: CARPET_TOP_Y });
-  addContactShadow(8.68, -2.35, 0.80, 0.80, 0.36, { shape: 'oval', y: 0.009 });
+  // 温润胡桃木书架（精修至 x=6.12, z=-4.64）、1.98m 音乐会鎏金踏板竖琴、古典琴凳（7.05,-1.85）、巴洛克三足谱架、留声机与角落盆景
+  addContactShadow(6.12, -4.64, 1.72, 0.80, 0.42, { shape: 'rect', y: 0.009 });
+  addContactShadow(8.18, -2.68, 1.12, 1.06, 0.42, { shape: 'oval', y: 0.009 });
+  addContactShadow(7.05, -1.85, 0.82, 0.62, 0.38, { shape: 'oval', y: CARPET_TOP_Y });
+  addContactShadow(9.05, -2.35, 0.66, 0.66, 0.34, { shape: 'oval', y: 0.009 });
   addContactShadow(11.4, -3.8, 1.32, 1.32, 0.46, { shape: 'rect', y: 0.009, rotY: -0.58 });
   addContactShadow(-13.8, -4.1, 1.05, 1.05, 0.40, { shape: 'oval', y: 0.009 });
   addContactShadow(13.9, -4.1, 1.05, 1.05, 0.40, { shape: 'oval', y: 0.009 });

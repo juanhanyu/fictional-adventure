@@ -231,6 +231,12 @@ export function enhanceNear(THREE, ctx, built) {
     spanGroup.add(railShadow);
     contactShadows.push({ decal: railShadow, baseOp: 0.28 });
 
+    // 底部精雕雪瓷石矮槛（承托铁艺护栏，告别铁杆悬空感）
+    const stoneCurb = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(len, 0.18, 0.22)), sharedMats.porcelain);
+    stoneCurb.position.y = 0.09;
+    stoneCurb.receiveShadow = true;
+    const curbCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(len + 0.04, 0.05, 0.26)), sharedMats.stoneShadow);
+    curbCap.position.y = 0.20;
     const topBar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(len, 0.065, 0.08)), sharedMats.ironBracket);
     topBar.position.y = 0.96;
     const topGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(len - 0.06, 0.022, 0.05)), sharedMats.goldPin);
@@ -239,11 +245,12 @@ export function enhanceNear(THREE, ctx, built) {
     midBar.position.y = 0.78;
     const botBar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(len, 0.055, 0.065)), sharedMats.ironBracket);
     botBar.position.y = 0.28;
-    spanGroup.add(topBar, topGold, midBar, botBar);
+    spanGroup.add(stoneCurb, curbCap, topBar, topGold, midBar, botBar);
 
     const barCount = Math.max(8, Math.round(len / 0.36));
     const balGeo = tracker.geo(new THREE.CylinderGeometry(0.018, 0.020, 0.68, 8));
     const ringGeo = tracker.geo(new THREE.TorusGeometry(0.068, 0.012, 6, 14));
+    const archletGeo = tracker.geo(new THREE.TorusGeometry(0.16, 0.013, 6, 12, Math.PI));
     for (let i = 1; i < barCount; i++) {
       const bx = -len * 0.5 + (i / barCount) * len;
       const bar = new THREE.Mesh(balGeo, sharedMats.ironBracket);
@@ -253,14 +260,28 @@ export function enhanceNear(THREE, ctx, built) {
         const ring = new THREE.Mesh(ringGeo, sharedMats.goldPin);
         ring.position.set(bx, 0.87, 0);
         spanGroup.add(ring);
+        if (i < barCount - 1) {
+          const archlet = new THREE.Mesh(archletGeo, sharedMats.ironBracket);
+          archlet.position.set(bx + (len / barCount) * 0.5, 0.78, 0);
+          spanGroup.add(archlet);
+        }
       }
     }
 
-    // 栏杆正中精雕星穹圆徽
+    // 栏杆正中精雕星穹圆徽与两侧 S 卷草铁艺
     const emblemRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.22, 0.020, 8, 22)), sharedMats.goldPin);
     emblemRing.position.set(0, 0.55, 0);
     const emblemInner = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.14, 0.014, 6, 18)), sharedMats.ironBracket);
     emblemInner.position.set(0, 0.55, 0);
+    [-1, 1].forEach((sd) => {
+      const sc = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(sd * 0.24, 0.55, 0),
+        new THREE.Vector3(sd * 0.44, 0.69, 0),
+        new THREE.Vector3(sd * 0.64, 0.52, 0),
+        new THREE.Vector3(sd * 0.50, 0.38, 0),
+      ]);
+      spanGroup.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(sc, 10, 0.014, 6, false)), sharedMats.goldPin));
+    });
     spanGroup.add(emblemRing, emblemInner);
 
     fgGroup.add(spanGroup);
@@ -268,14 +289,14 @@ export function enhanceNear(THREE, ctx, built) {
   buildStarryBalustradeSpan(-12.56, -7.04, 4.25);
   buildStarryBalustradeSpan(7.04, 12.56, 4.25);
 
-  // 1.2 前景左右底部立体柔软雪松小灌木（彻底替代交叉硬纸板 X 十字！）
+  // 1.2 前景左右底部立体柔软雪松小灌木（精准避让前景拱门双墩 ±9.57/±15.63、栏柱 ±6.8 与护栏 z=4.25，零穿模！）
   const fgShrubSpecs = [
-    { x: -8.35, z: Math.max(fgMinZ + 1.15, 5.15), w: 2.35, h: 1.65, d: 1.65, seed: 301 },
-    { x: -10.5, z: Math.max(fgMinZ + 0.85, 4.85), w: 2.65, h: 1.85, d: 1.75, seed: 307 },
-    { x: -14.6, z: Math.max(fgMinZ + 1.15, 5.15), w: 2.75, h: 1.95, d: 1.85, seed: 317 },
-    { x: 8.35, z: Math.max(fgMinZ + 1.15, 5.15), w: 2.35, h: 1.65, d: 1.65, seed: 401 },
-    { x: 10.5, z: Math.max(fgMinZ + 0.85, 4.85), w: 2.65, h: 1.85, d: 1.75, seed: 409 },
-    { x: 14.6, z: Math.max(fgMinZ + 1.15, 5.15), w: 2.75, h: 1.95, d: 1.85, seed: 431 },
+    { x: -8.10, z: Math.max(fgMinZ + 1.38, 5.38), w: 1.65, h: 1.40, d: 1.15, seed: 301 },
+    { x: -12.60, z: Math.max(fgMinZ + 1.48, 5.48), w: 2.10, h: 1.58, d: 1.15, seed: 307 },
+    { x: -17.45, z: Math.max(fgMinZ + 1.38, 5.38), w: 1.90, h: 1.62, d: 1.25, seed: 317 },
+    { x: 8.10, z: Math.max(fgMinZ + 1.38, 5.38), w: 1.65, h: 1.40, d: 1.15, seed: 401 },
+    { x: 12.60, z: Math.max(fgMinZ + 1.48, 5.48), w: 2.10, h: 1.58, d: 1.15, seed: 409 },
+    { x: 17.45, z: Math.max(fgMinZ + 1.38, 5.38), w: 1.90, h: 1.62, d: 1.25, seed: 431 },
   ];
   for (const sb of fgShrubSpecs) {
     const shrub = buildSculptedSnowCedarShrub({ width: sb.w, height: sb.h, depth: sb.d, seed: sb.seed, withShadow: true });
@@ -295,12 +316,12 @@ export function enhanceNear(THREE, ctx, built) {
   // 2.1.1 主校门双塔墩与锻铁尖拱卷草门楣、东侧连廊簇柱哥特尖拱均已由 academy_gate.js 单一高精度实景构建，
   //       此处不再叠加重复 mainGateArch / cloisterGothicArch，彻底消除与主门塔墩、连廊簇柱及门牌吊链的穿模重影！
 
-  // 院墙外翼脚下低矮立体雪松灌丛（0 交叉硬纸板 X 十字！）
+  // 院墙外翼脚下低矮立体雪松灌丛（避开 ±16.0 火炬基座与花坛，0 交叉硬纸板、0 穿模！）
   const wallBaseShrubSpecs = [
-    { x: -11.4, z: -6.92, w: 1.75, h: 1.05, d: 1.05, seed: 701 },
-    { x: 11.4, z: -6.92, w: 1.75, h: 1.05, d: 1.05, seed: 709 },
-    { x: -16.1, z: -6.82, w: 1.55, h: 0.92, d: 0.98, seed: 719 },
-    { x: 16.1, z: -6.82, w: 1.55, h: 0.92, d: 0.98, seed: 727 },
+    { x: -11.4, z: -6.92, w: 1.60, h: 0.96, d: 0.88, seed: 701 },
+    { x: 11.4, z: -6.92, w: 1.60, h: 0.96, d: 0.88, seed: 709 },
+    { x: -13.9, z: -6.92, w: 1.48, h: 0.88, d: 0.84, seed: 719 },
+    { x: 13.9, z: -6.92, w: 1.48, h: 0.88, d: 0.84, seed: 727 },
   ];
   for (const wf of wallBaseShrubSpecs) {
     const cl = buildSculptedSnowCedarShrub({ width: wf.w, height: wf.h, depth: wf.d, seed: wf.seed, withShadow: true });
@@ -308,17 +329,17 @@ export function enhanceNear(THREE, ctx, built) {
     midGroup.add(cl);
   }
 
-  // 2.1.5 石阶两侧低矮雪瓷护边墩与鎏金链饰（圆润旋体柱头替代孤立黄菱形，删除碎雪球）
-  const bollardFootGeo = tracker.geo(new THREE.BoxGeometry(0.36, 0.14, 0.36));
-  const bollardShaftGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.56, 0.24));
-  const bollardBlueGeo = tracker.geo(new THREE.BoxGeometry(0.26, 0.10, 0.26));
-  const bollardCapGeo = tracker.geo(new THREE.BoxGeometry(0.30, 0.08, 0.30));
-  const bollardFinialGeo = tracker.geo(new THREE.SphereGeometry(0.072, 16, 12));
-  const chainBeadGeo = tracker.geo(new THREE.SphereGeometry(0.022, 6, 6));
+  // 2.1.5 石阶两侧低矮雪瓷护边墩与鎏金链饰（内收至 x=±2.36 彻底脱离路牙 ±2.74 与狮鹫座，并与花钵 ±1.76 留足净空！）
+  const bollardFootGeo = tracker.geo(new THREE.BoxGeometry(0.28, 0.12, 0.28));
+  const bollardShaftGeo = tracker.geo(new THREE.BoxGeometry(0.20, 0.56, 0.20));
+  const bollardBlueGeo = tracker.geo(new THREE.BoxGeometry(0.22, 0.09, 0.22));
+  const bollardCapGeo = tracker.geo(new THREE.BoxGeometry(0.26, 0.07, 0.26));
+  const bollardFinialGeo = tracker.geo(new THREE.SphereGeometry(0.064, 16, 12));
+  const chainBeadGeo = tracker.geo(new THREE.SphereGeometry(0.020, 6, 6));
 
-  const bollardZs = [-4.86, -3.82, -2.88];
-  const bollardXs = [2.46, 2.54, 2.54];
-  const bollardHeights = [0.90, 0.84, 0.82];
+  const bollardZs = [-4.76, -3.78, -2.84];
+  const bollardXs = [2.36, 2.36, 2.36];
+  const bollardHeights = [0.88, 0.84, 0.82];
 
   for (const side of [-1, 1]) {
     const chainAnchors = [];
@@ -390,14 +411,14 @@ export function enhanceNear(THREE, ctx, built) {
       }
     }
 
-    const cheek0 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.22, 0.24, 0.62)), sharedMats.porcelain);
-    cheek0.position.set(side * 2.50, 0.28, -5.56);
-    const cheek0Gold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.25, 0.04, 0.65)), sharedMats.goldPin);
-    cheek0Gold.position.set(side * 2.50, 0.41, -5.56);
-    const cheek1 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.22, 0.24, 0.58)), sharedMats.porcelain);
-    cheek1.position.set(side * 2.50, 0.42, -6.20);
-    const cheek1Gold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.25, 0.04, 0.61)), sharedMats.goldPin);
-    cheek1Gold.position.set(side * 2.50, 0.55, -6.20);
+    const cheek0 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.20, 0.24, 0.62)), sharedMats.porcelain);
+    cheek0.position.set(side * 2.42, 0.28, -5.56);
+    const cheek0Gold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.23, 0.04, 0.65)), sharedMats.goldPin);
+    cheek0Gold.position.set(side * 2.42, 0.41, -5.56);
+    const cheek1 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.20, 0.24, 0.58)), sharedMats.porcelain);
+    cheek1.position.set(side * 2.42, 0.42, -6.20);
+    const cheek1Gold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.23, 0.04, 0.61)), sharedMats.goldPin);
+    cheek1Gold.position.set(side * 2.42, 0.55, -6.20);
     midGroup.add(cheek0, cheek0Gold, cheek1, cheek1Gold);
   }
 
@@ -464,9 +485,9 @@ export function enhanceNear(THREE, ctx, built) {
     { x: 3.65, z: -7.6, w: 3.15, d: 3.15, op: 0.44, y: 0.018, shape: 'rect' },
     { x: -8.6, z: -7.6, w: 2.7, d: 2.7, op: 0.42, y: 0.018, shape: 'rect' },
     { x: 8.6, z: -7.6, w: 2.7, d: 2.7, op: 0.42, y: 0.018, shape: 'rect' },
-    // 门楼前左右迎宾狮鹫石像基座（z = -5.65）
-    { x: -3.65, z: -5.65, w: 2.85, d: 2.95, op: 0.45, y: 0.019, shape: 'rect' },
-    { x: 3.65, z: -5.65, w: 2.85, d: 2.95, op: 0.45, y: 0.019, shape: 'rect' },
+    // 门楼前左右迎宾狮鹫石像基座（同步收束至 z = -5.48, 底足 1.76×1.80）
+    { x: -3.65, z: -5.48, w: 2.52, d: 2.60, op: 0.45, y: 0.019, shape: 'rect' },
+    { x: 3.65, z: -5.48, w: 2.52, d: 2.60, op: 0.45, y: 0.019, shape: 'rect' },
     // 正门三层仪典石阶转角与前缘压地阴影
     { x: -4.15, z: -5.22, w: 1.65, d: 1.05, op: 0.36, y: 0.018, shape: 'rect' },
     { x: 4.15, z: -5.22, w: 1.65, d: 1.05, op: 0.36, y: 0.018, shape: 'rect' },
@@ -476,11 +497,11 @@ export function enhanceNear(THREE, ctx, built) {
     { x: 6.2, z: -7.45, w: 3.9, d: 1.25, op: 0.34, y: 0.018, shape: 'rect' },
     { x: -13.7, z: -7.45, w: 9.3, d: 1.25, op: 0.32, y: 0.018, shape: 'rect' },
     { x: 13.7, z: -7.45, w: 9.3, d: 1.25, op: 0.32, y: 0.018, shape: 'rect' },
-    // 喷泉 (-5.65, -3.35)、报到碑 (5.65, -3.35)、古典读经台 (9.6, -3.35) 与录取红榜亭 (-10.4, -3.35)
-    { x: -5.65, z: -3.35, w: 4.95, d: 4.95, op: 0.40, y: 0.019, shape: 'oval' },
+    // 喷泉 (-6.45, -3.25, scale=0.90)、报到碑 (5.65, -3.35)、古典读经台 (9.45, -3.35) 与录取红榜亭 (-10.80, -3.35)
+    { x: -6.45, z: -3.25, w: 4.42, d: 4.42, op: 0.40, y: 0.019, shape: 'oval' },
     { x: 5.65, z: -3.35, w: 3.25, d: 3.25, op: 0.42, y: 0.019, shape: 'oval' },
-    { x: 9.6, z: -3.35, w: 1.35, d: 1.35, op: 0.38, y: 0.019, shape: 'oval' },
-    { x: -10.4, z: -3.35, w: 3.25, d: 1.35, op: 0.40, y: 0.019, shape: 'rect', ry: 0.18 },
+    { x: 9.45, z: -3.35, w: 1.35, d: 1.35, op: 0.38, y: 0.019, shape: 'oval' },
+    { x: -10.80, z: -3.35, w: 3.35, d: 1.35, op: 0.40, y: 0.019, shape: 'rect', ry: 0.18 },
     // 4 座对称魔导火炬立柱基座（已移除遮挡告示亭屋顶的 ±12.2 中排火炬）
     { x: -8.15, z: -6.15, w: 1.55, d: 1.55, op: 0.38, y: 0.018, shape: 'oval' },
     { x: 8.15, z: -6.15, w: 1.55, d: 1.55, op: 0.38, y: 0.018, shape: 'oval' },

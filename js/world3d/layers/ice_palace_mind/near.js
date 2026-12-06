@@ -120,6 +120,28 @@ function buildPorcelainBalustrade(THREE, tracker, mats, { width = 4.6, posts = 7
 
   g.add(bottomRail, topRail, royalStrip, goldEdge);
 
+  // 两端精雕收口雪瓷方端柱（含柱脚、皇家蓝束腰、香槟金盖帽与冰晶顶珠，彻底终结栏杆裸头悬浮感）
+  const endPierGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.94, 0.34));
+  const endPlinthGeo = tracker.geo(new THREE.BoxGeometry(0.30, 0.14, 0.38));
+  const endBlueGeo = tracker.geo(new THREE.BoxGeometry(0.26, 0.07, 0.36));
+  const endCapGeo = tracker.geo(new THREE.BoxGeometry(0.30, 0.06, 0.38));
+  const endGemGeo = tracker.geo(new THREE.OctahedronGeometry(0.068, 0));
+  for (const sgn of [-1, 1]) {
+    const ex = sgn * (width * 0.5 - 0.10);
+    const pier = new THREE.Mesh(endPierGeo, mats.porcelainMarble);
+    pier.position.set(ex, 0.47, 0);
+    const plinth = new THREE.Mesh(endPlinthGeo, mats.porcelainMarble);
+    plinth.position.set(ex, 0.07, 0);
+    const blueBand = new THREE.Mesh(endBlueGeo, mats.royalBlue);
+    blueBand.position.set(ex, 0.77, 0);
+    const cap = new THREE.Mesh(endCapGeo, mats.gold);
+    cap.position.set(ex, 0.96, 0);
+    const gem = new THREE.Mesh(endGemGeo, mats.clearIce);
+    gem.scale.set(0.82, 1.45, 0.82);
+    gem.position.set(ex, 1.07, 0);
+    g.add(pier, plinth, blueBand, cap, gem);
+  }
+
   // 顺滑车削雪瓷葫芦柱栏杆
   const balProfile = [
     new THREE.Vector2(0.002, 0.0),
@@ -135,7 +157,7 @@ function buildPorcelainBalustrade(THREE, tracker, mats, { width = 4.6, posts = 7
   for (let i = 0; i < posts; i++) {
     const u = posts === 1 ? 0 : (i / (posts - 1)) - 0.5;
     const bal = new THREE.Mesh(balGeo, mats.porcelainMarble);
-    bal.position.set(u * (width - 0.65), 0.14, 0);
+    bal.position.set(u * (width - 0.88), 0.14, 0);
     g.add(bal);
   }
 
@@ -265,36 +287,17 @@ export function enhanceNear(THREE, ctx, built) {
   midGroup.name = 'ice_palace_midground_colonnade';
   group.add(midGroup);
 
-  // 2.1 后排四跨通透开敞雪瓷哥特拱框 + 低矮雪瓷栏杆（stainedGlass: false, tracery: false）
-  const backScreenSpecs = [
-    { x: -14.7, z: -13.05, w: 4.6, h: 6.4 },
-    { x: -8.0,  z: -13.05, w: 4.3, h: 6.0 },
-    { x: 8.4,   z: -13.05, w: 4.3, h: 6.0 },
-    { x: 15.0,  z: -13.05, w: 4.6, h: 6.4 },
+  // 2.1 后排四跨精雕雪瓷雕花低矮栏杆（彻底删除互插冰柱 63cm 的冗余半高光板白拱 openArch，精准缩宽避开全部冰柱 subPlinth，两端配精雕收口端柱！）
+  const backBalustradeSpecs = [
+    { x: -14.7, z: -12.90, w: 4.20, posts: 7 },
+    { x: -8.0,  z: -12.90, w: 3.55, posts: 6 },
+    { x: 8.4,   z: -12.90, w: 3.55, posts: 6 },
+    { x: 15.0,  z: -12.90, w: 4.20, posts: 7 },
   ];
-  for (let i = 0; i < backScreenSpecs.length; i++) {
-    const bs = backScreenSpecs[i];
-    const openArch = H.createExtrudedGothicArch(tracker, {
-      width: bs.w,
-      height: bs.h,
-      frameWidth: 0.24,
-      depth: 0.28,
-      springRatio: 0.60,
-      color: 0xeef6ff,
-      accentColor: 0xf3dca0,
-      tracery: false,
-      stainedGlass: false,
-      pillarBases: true,
-      withShadow: false,
-    });
-    upgradeArchGoldAccents(openArch, mats.gold);
-    openArch.position.set(bs.x, 0, bs.z);
-    midGroup.add(openArch);
-    gothicArches.push(openArch);
-
-    // 底部精致低矮雪瓷雕花栏杆，让无垠冰宫廊桥、七座山与极光全景完整呼吸
-    const bal = buildPorcelainBalustrade(THREE, tracker, mats, { width: bs.w + 0.08, posts: 7 });
-    bal.position.set(bs.x, 0, bs.z + 0.18);
+  for (let i = 0; i < backBalustradeSpecs.length; i++) {
+    const bs = backBalustradeSpecs[i];
+    const bal = buildPorcelainBalustrade(THREE, tracker, mats, { width: bs.w, posts: bs.posts });
+    bal.position.set(bs.x, 0, bs.z);
     midGroup.add(bal);
   }
 
@@ -346,16 +349,35 @@ export function enhanceNear(THREE, ctx, built) {
   for (let i = 0; i < frontPillars.length; i++) {
     const fp = frontPillars[i];
 
-    const bannerMount = new THREE.Group();
-    bannerMount.position.set(fp.x, 6.96, fp.z + fp.r * 1.56);
+    // 紧抱柱身的锻造香槟金抱箍环 + 皇家蓝釉环（坐落于柱身 y = 6.68，让挂旗支架拥有真实建筑力学锚固，彻底告别裸杆乱插透明冰柱！）
+    const collarWrap = new THREE.Group();
+    collarWrap.position.set(fp.x, 6.68, fp.z);
+    const wrapRingTop = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(fp.r * 1.14, 0.036, 10, 32)), mats.gold);
+    wrapRingTop.rotation.x = Math.PI * 0.5;
+    wrapRingTop.position.y = 0.08;
+    const wrapRingBot = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(fp.r * 1.14, 0.036, 10, 32)), mats.gold);
+    wrapRingBot.rotation.x = Math.PI * 0.5;
+    wrapRingBot.position.y = -0.18;
+    const wrapBand = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(fp.r * 1.12, fp.r * 1.12, 0.24, 24, 1, true)), mats.royalBlue);
+    wrapBand.position.y = -0.05;
+    collarWrap.add(wrapRingTop, wrapRingBot, wrapBand);
+    midGroup.add(collarWrap);
 
-    const arm = new THREE.Mesh(bracketArmGeo, mats.gold);
-    arm.position.set(0, 0.03, -0.32);
-    const brace = new THREE.Mesh(bracketBraceGeo, mats.gold);
-    brace.position.set(0, -0.18, -0.34);
-    brace.rotation.x = 0.72;
+    const bannerMount = new THREE.Group();
+    bannerMount.position.set(fp.x, 6.68, fp.z + fp.r * 1.72);
+
+    const armLen = fp.r * 0.62 + 0.14;
+    const arm = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.030, 0.034, armLen, 12)), mats.gold);
+    arm.rotation.x = Math.PI * 0.5;
+    arm.position.set(0, 0.04, -armLen * 0.5);
+    const braceCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -0.18, -armLen + 0.02),
+      new THREE.Vector3(0, -0.14, -armLen * 0.48),
+      new THREE.Vector3(0, 0.03, -0.06),
+    ]);
+    const brace = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(braceCurve, 14, 0.018, 8, false)), mats.gold);
     const finialCap = new THREE.Mesh(bracketCapGeo, mats.gold);
-    finialCap.position.set(0, 0.03, 0.04);
+    finialCap.position.set(0, 0.04, 0.05);
     bannerMount.add(arm, brace, finialCap);
 
     const banner = useHeraldicBanner
@@ -429,23 +451,23 @@ export function enhanceNear(THREE, ctx, built) {
     { x: -17.85, z: 2.0,  w: 1.55, d: 2.40, op: 0.42, y: 0.020, shape: 'rect' },
     { x: 16.55,  z: 1.95, w: 2.65, d: 2.65, op: 0.40, y: 0.020, shape: 'oval' },
     { x: 17.20,  z: -1.4, w: 2.10, d: 2.10, op: 0.34, y: 0.020, shape: 'oval' },
-    // 步道北缘 6 盏雪瓷冰莲灯座脚（与主场景对称坐标 [-13.0, -6.6, -3.0, 3.4, 7.0, 13.4] 精准对齐；-3.0 与 3.4 落于圆台 y=0.021 内）
-    { x: -13.0, z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
-    { x: -6.6,  z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
-    { x: -3.0,  z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.025, shape: 'oval' },
-    { x: 3.4,   z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.025, shape: 'oval' },
-    { x: 7.0,   z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
-    { x: 13.4,  z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
+    // 步道北缘 6 盏雪瓷冰莲灯座脚（与主场景新对称坐标 [-12.6, -6.2, -3.65, 4.05, 6.6, 13.0] @ z=-2.38 精准对齐，全部避让宝座圆台边缘！）
+    { x: -12.6, z: -2.38, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
+    { x: -6.2,  z: -2.38, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
+    { x: -3.65, z: -2.38, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
+    { x: 4.05,  z: -2.38, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
+    { x: 6.6,   z: -2.38, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
+    { x: 13.0,  z: -2.38, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
     // 4 组精雕前景远角冰晶簇压影
     { x: -16.2,  z: 4.90, w: 1.85, d: 1.85, op: 0.34, y: 0.012, shape: 'oval' },
     { x: -10.8,  z: 5.50, w: 1.35, d: 1.35, op: 0.32, y: 0.012, shape: 'oval' },
     { x: 11.2,   z: 5.45, w: 1.35, d: 1.35, op: 0.32, y: 0.012, shape: 'oval' },
     { x: 16.4,   z: 4.85, w: 1.90, d: 1.90, op: 0.34, y: 0.012, shape: 'oval' },
-    // 后排 4 座开敞雪瓷尖拱框架压影
-    { x: -14.7, z: -13.05, w: 5.2, d: 1.15, op: 0.28, y: 0.012, shape: 'rect' },
-    { x: -8.0,  z: -13.05, w: 4.9, d: 1.15, op: 0.28, y: 0.012, shape: 'rect' },
-    { x: 8.4,   z: -13.05, w: 4.9, d: 1.15, op: 0.28, y: 0.012, shape: 'rect' },
-    { x: 15.0,  z: -13.05, w: 5.2, d: 1.15, op: 0.28, y: 0.012, shape: 'rect' },
+    // 后排 4 段精雕雪瓷雕花栏杆压影（同步避让后排冰柱 subPlinth）
+    { x: -14.7, z: -12.90, w: 4.45, d: 0.72, op: 0.28, y: 0.012, shape: 'rect' },
+    { x: -8.0,  z: -12.90, w: 3.80, d: 0.72, op: 0.28, y: 0.012, shape: 'rect' },
+    { x: 8.4,   z: -12.90, w: 3.80, d: 0.72, op: 0.28, y: 0.012, shape: 'rect' },
+    { x: 15.0,  z: -12.90, w: 4.45, d: 0.72, op: 0.28, y: 0.012, shape: 'rect' },
   ];
 
   for (let i = 0; i < shadowSpecs.length; i++) {

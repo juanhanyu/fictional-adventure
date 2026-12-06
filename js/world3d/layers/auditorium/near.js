@@ -632,14 +632,14 @@ export function enhanceNear(THREE, ctx, built) {
   midGroup.name = 'auditorium_midground_architecture';
   group.add(midGroup);
 
-  // 2.1 左右侧墙 6 扇高耸蓝紫罗兰大教堂哥特彩窗拱肋（stained_lancet_cathedral_violet + 暗铅法线与柔光自发光）
+  // 2.1 左右侧墙 6 扇高耸蓝紫罗兰大教堂哥特彩窗拱肋（上抬至 y=4.72、前窗外挪至 z=3.85，彻底越过下方全部门楼顶拱，0 穿窗！）
   const sideWindowSpecs = [
-    { x: -21.62, z: -7.1, ry:  Math.PI * 0.5, y: 4.15, w: 2.35, h: 5.75 },
-    { x: -21.62, z: -4.1, ry:  Math.PI * 0.5, y: 4.15, w: 2.35, h: 5.75 },
-    { x: -21.62, z:  3.1, ry:  Math.PI * 0.5, y: 4.15, w: 2.25, h: 5.55 },
-    { x:  21.62, z: -7.1, ry: -Math.PI * 0.5, y: 4.15, w: 2.35, h: 5.75 },
-    { x:  21.62, z: -4.1, ry: -Math.PI * 0.5, y: 4.15, w: 2.35, h: 5.75 },
-    { x:  21.62, z:  3.1, ry: -Math.PI * 0.5, y: 4.15, w: 2.25, h: 5.55 },
+    { x: -21.62, z: -7.15, ry:  Math.PI * 0.5, y: 4.72, w: 2.20, h: 5.18 },
+    { x: -21.62, z: -4.25, ry:  Math.PI * 0.5, y: 4.72, w: 2.15, h: 5.18 },
+    { x: -21.62, z:  3.85, ry:  Math.PI * 0.5, y: 4.72, w: 2.05, h: 5.18 },
+    { x:  21.62, z: -7.15, ry: -Math.PI * 0.5, y: 4.72, w: 2.20, h: 5.18 },
+    { x:  21.62, z: -4.25, ry: -Math.PI * 0.5, y: 4.72, w: 2.15, h: 5.18 },
+    { x:  21.62, z:  3.85, ry: -Math.PI * 0.5, y: 4.72, w: 2.05, h: 5.18 },
   ];
   for (let i = 0; i < sideWindowSpecs.length; i++) {
     const sw = sideWindowSpecs[i];
@@ -724,12 +724,12 @@ export function enhanceNear(THREE, ctx, built) {
     midGroup.add(sillGold);
   }
 
-  // 2.3 后壁左右翼端（管风琴下方空墙段 x=±19.6）增补 2 扇蓝紫罗兰大教堂彩窗壁龛
-  [-19.6, 19.6].forEach((ex) => {
+  // 2.3 后壁左右翼端（管风琴下方净跨空墙段 x=±20.62，宽 1.48m 严格避让 ±19.2 主簇柱与 ±21.75 侧墙！）
+  [-20.62, 20.62].forEach((ex) => {
     const endArch = refineArch(H.createExtrudedGothicArch(tracker, {
-      width: 1.95,
-      height: 4.35,
-      frameWidth: 0.20,
+      width: 1.48,
+      height: 4.30,
+      frameWidth: 0.16,
       depth: 0.22,
       springRatio: 0.58,
       color: 0xeaf2fb,
@@ -1168,13 +1168,13 @@ export function enhanceNear(THREE, ctx, built) {
   [[-2.95, -5.15], [2.95, -5.15]].forEach(([bx, bz]) => {
     addContactShadow(bx, bz, 1.06, 1.06, 0.40, { shape: 'oval', y: 0.852 });
   });
-  [-3.65, 3.65].forEach((vx) => {
-    addContactShadow(vx, -2.65, 0.94, 0.94, 0.36, { shape: 'oval', y: 0.011 });
+  [-3.55, 3.55].forEach((vx) => {
+    addContactShadow(vx, -2.90, 0.94, 0.94, 0.36, { shape: 'oval', y: 0.011 });
   });
 
-  // (c) 荣誉名录雕花读经台 (6.2, -2.25) 与修长八角黄铜星盘浑天仪控制台 (-5.82, -1.00)
-  addContactShadow(6.2, -2.25, 1.62, 1.32, 0.38, { shape: 'oval', y: 0.011 });
-  addContactShadow(-5.82, -1.00, 1.12, 1.12, 0.36, { shape: 'oval', y: 0.022 });
+  // (c) 荣誉名录雕花读经台 (5.75, -2.15) 与修长八角黄铜星盘浑天仪控制台 (-6.35, -1.35)
+  addContactShadow(5.75, -2.15, 1.56, 1.28, 0.38, { shape: 'oval', y: 0.011 });
+  addContactShadow(-6.35, -1.35, 1.12, 1.12, 0.36, { shape: 'oval', y: 0.022 });
 
   // (d) 全部 8 根后壁雪瓷主哥特簇柱 + 6 根二层包厢承重托柱
   for (let i = 0; i < mainPillarXs.length; i++) {
@@ -1205,9 +1205,9 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(segX, -1.58, 7.1, 0.38, 0.22, { shape: 'rect', y: 0.007 });
     addContactShadow(segX, 1.98, 7.1, 0.38, 0.22, { shape: 'rect', y: 0.007 });
   }
-  addContactShadow(-21.2, 1.0, 1.25, 3.2, 0.34, { shape: 'rect', y: 0.009 });
-  addContactShadow(-21.2, -1.65, 1.25, 2.8, 0.34, { shape: 'rect', y: 0.009 });
-  addContactShadow(21.2, 0.4, 1.25, 3.3, 0.34, { shape: 'rect', y: 0.009 });
+  addContactShadow(-21.2, 1.25, 1.15, 2.70, 0.34, { shape: 'rect', y: 0.009 });
+  addContactShadow(-21.2, -1.70, 1.15, 2.50, 0.34, { shape: 'rect', y: 0.009 });
+  addContactShadow(21.2, 0.40, 1.15, 2.90, 0.34, { shape: 'rect', y: 0.009 });
 
   // =========================================================================
   // 零 GC 每帧动态联动 update(dt, elapsed, env) 与资源回收 dispose()

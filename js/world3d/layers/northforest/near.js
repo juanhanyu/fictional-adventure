@@ -1012,10 +1012,10 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(ag);
   }
 
-  // (a) 寒霜爪痕碑护卫苍石古拱（height 升至 5.56、width 2.98，与碑顶 <= 4.56m 保持 0.60m 清晰呼吸净空！）
+  // (a) 寒霜爪痕碑护卫苍石古拱（拓宽至 width:3.45 并后退至 z:-5.15，彻底消除与界碑 plinthA 12cm 互插，并与碑顶保持充足呼吸净空！）
   addWeatheredForestArch({
-    x: -6.8, z: -4.62, ry: 0,
-    width: 2.98, height: 5.56, frameWidth: 0.34, depth: 0.44,
+    x: -6.8, z: -5.15, ry: 0,
+    width: 3.45, height: 5.56, frameWidth: 0.34, depth: 0.44,
     accentColor: 0x5c7c96,
   });
   // (b) 古根溪桥西桥头风化苍石界门（净跨拓至 3.64m 使 subPlinth 内缘 0.15±1.66 彻底退出桥墩枕木 ±1.64，零穿模！）
@@ -1039,11 +1039,11 @@ export function enhanceNear(THREE, ctx, built) {
   bracketRingGeo.rotateY(Math.PI * 0.5);
   const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
 
-  // 挂旗 0/1 贴死古碑拱左右柱外侧 (x=-8.63/-4.97, z=-4.62)；挂旗 2/3 贴死东西桥头北柱西/东侧面 (x=-1.74/+6.74, z=-1.81)
-  // 墙板位于 ad*0.66 精准嵌入石柱面 2cm，横挑 0.66m 使含矛头旗杆半宽 (<=0.645m) 与石柱保持洁净净空零穿柱！
+  // 挂旗 0/1 同步贴死拓宽后退后的古碑拱左右柱外侧 (x=-8.865/-4.735, z=-5.15)；挂旗 2/3 贴死东西桥头北柱西/东侧面 (x=-1.74/+6.74, z=-1.81)
+  // 墙板位于 ad*0.66 精准嵌入石柱面 ~2.5cm，横挑 0.66m 使含矛头旗杆半宽 (<=0.645m) 与石柱保持洁净净空零穿柱！
   const bannerSpecs = [
-    { x: -9.27, y: 3.74, z: -4.62, ry: 0, anchorDir: 1, w: 0.60, h: 1.20, key: 'banner_asra_ice', fringe: false },
-    { x: -4.33, y: 3.74, z: -4.62, ry: 0, anchorDir: -1, w: 0.60, h: 1.20, key: 'banner_asra_ice', fringe: false },
+    { x: -9.50, y: 3.74, z: -5.15, ry: 0, anchorDir: 1, w: 0.60, h: 1.20, key: 'banner_asra_ice', fringe: false },
+    { x: -4.10, y: 3.74, z: -5.15, ry: 0, anchorDir: -1, w: 0.60, h: 1.20, key: 'banner_asra_ice', fringe: false },
     { x: -2.38, y: 3.28, z: -1.81, ry: 0, anchorDir: 1, w: 0.56, h: 1.12, key: 'banner_chenglan_town', fringe: true },
     { x: 7.38, y: 3.28, z: -1.81, ry: 0, anchorDir: -1, w: 0.56, h: 1.12, key: 'banner_chenglan_town', fringe: true },
   ];
@@ -1156,7 +1156,7 @@ export function enhanceNear(THREE, ctx, built) {
   const puddleConfigs = [
     { x: -4.45, z: -0.35, rx: 1.44, rz: 0.74, col: 0x5284b4, baseOp: 0.72, seed: 17 },
     { x: -12.15, z: -1.78, rx: 1.24, rz: 0.58, col: 0x4b7ba8, baseOp: 0.68, seed: 29 },
-    { x: 8.65, z: -1.94, rx: 1.34, rz: 0.62, col: 0x5488b8, baseOp: 0.70, seed: 43 },
+    { x: 8.05, z: -1.55, rx: 1.24, rz: 0.56, col: 0x5488b8, baseOp: 0.70, seed: 43 },
     { x: 13.45, z: -0.35, rx: 1.42, rz: 0.74, col: 0x4e9694, baseOp: 0.70, seed: 61 },
   ];
 
@@ -1202,18 +1202,18 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   // 4 棵盘根古松巨树（与 northforest.js ancientSpecs 严格对齐）
-  [[-10.2, -6.5], [-1.9, -5.65], [11.4, -5.35], [-17.2, -5.55]].forEach(([tx, tz]) => {
+  [[-10.95, -7.15], [-1.9, -5.65], [12.8, -6.2], [-17.2, -5.55]].forEach(([tx, tz]) => {
     addGroundedShadow(tx, tz, 4.9, 4.3, 0.46, 'oval');
   });
-  // 中景临道雪松（与 V 形豁口调整后坐标严格对齐）
-  [[-17.2, -7.8], [9.2, -7.6], [14.2, -6.6], [17.2, -5.0], [22.6, -5.4]].forEach(([tx, tz]) => {
+  // 中景临道多树种高树（与调整后坐标严格对齐）
+  [[-17.4, -7.8], [9.8, -9.6], [16.4, -6.4], [19.0, -5.2], [22.6, -5.4]].forEach(([tx, tz]) => {
     addGroundedShadow(tx, tz, 3.2, 2.8, 0.40, 'oval');
   });
-  // 寒霜爪痕界碑 & 护卫拱柱
+  // 寒霜爪痕界碑 & 拓宽后退后的护卫拱柱
   addGroundedShadow(-6.8, -4.2, 3.4, 2.2, 0.50, 'rect');
-  addGroundedShadow(-6.8, -4.62, 4.0, 1.4, 0.42, 'rect');
-  // 5 座北欧哥特石雕锻铁引路灯（与 northforest.js lanternSpecs 严格对齐）
-  [[-13.8, -2.25], [-8.35, -1.95], [-3.35, -1.95], [7.4, -2.35], [15.6, -2.35]].forEach(([lx, lz]) => {
+  addGroundedShadow(-6.8, -5.15, 4.5, 1.4, 0.42, 'rect');
+  // 5 座北欧哥特石雕锻铁引路灯（与 northforest.js lanternSpecs 严格对齐，lanternSpecs[3] 同步东移至 9.60,-2.55）
+  [[-13.8, -2.25], [-8.35, -1.95], [-3.35, -1.95], [9.60, -2.55], [15.6, -2.35]].forEach(([lx, lz]) => {
     addGroundedShadow(lx, lz, 1.42, 1.42, 0.44, 'oval');
   });
   // 侦察石冢辅助外晕、公会挂灯、发光寒雾草（同步微东移后坐标）
@@ -1231,6 +1231,7 @@ export function enhanceNear(THREE, ctx, built) {
 
   /* ==========================================================================
    * 【五】R7 穿林月色与寒雾冰青/银白双色浮尘（H.createSunbeamDustMotes）
+   *       + 轻量化 GPU 林间飘叶与萤火微光层（0 每帧 GC、0 PointLight，严格限高 y < 5.5 不越明月）
    * ========================================================================== */
   const dustConfigs = [
     {
@@ -1258,6 +1259,119 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(dm);
     dustAnimators.push(dm);
   }
+
+  // 轻量化 GPU 幽林飘叶与香槟金/冰青萤火微光（76 粒，严限 y ∈ [0.35, 5.45] 绝不侵入高空冷月）
+  const nfMoteCount = 76;
+  const nfPos = new Float32Array(nfMoteCount * 3);
+  const nfCol = new Float32Array(nfMoteCount * 3);
+  const nfSeed = new Float32Array(nfMoteCount * 3);
+  const nfLeafPal = [
+    [0.88, 0.74, 0.38], // 白桦霜金叶
+    [0.78, 0.32, 0.24], // 高寒丹红枫叶
+    [0.98, 0.86, 0.52], // 香槟金萤火
+    [0.48, 0.92, 0.84], // 秘境冰青萤火
+  ];
+  let nfRngS = 60923;
+  const nfRand = () => {
+    nfRngS = (nfRngS * 1664525 + 1013904223) >>> 0;
+    return nfRngS / 4294967296;
+  };
+  for (let i = 0; i < nfMoteCount; i++) {
+    nfPos[i * 3] = -20.5 + nfRand() * 41.0;
+    nfPos[i * 3 + 1] = 0.45 + nfRand() * 4.55;
+    nfPos[i * 3 + 2] = -6.8 + nfRand() * 9.0;
+    const isFirefly = i % 5 >= 2; // 60% 幽林萤火微光 + 40% 白桦/红枫慢飘残叶
+    const pal = isFirefly ? nfLeafPal[2 + (i % 2)] : nfLeafPal[i % 2];
+    nfCol[i * 3] = pal[0];
+    nfCol[i * 3 + 1] = pal[1];
+    nfCol[i * 3 + 2] = pal[2];
+    nfSeed[i * 3] = nfRand() * 6.2831;
+    nfSeed[i * 3 + 1] = 0.22 + nfRand() * 0.40;
+    nfSeed[i * 3 + 2] = isFirefly ? 0.0 : 1.0;
+  }
+  const forestAmbientGeo = tracker.geo(new THREE.BufferGeometry());
+  forestAmbientGeo.setAttribute('position', new THREE.BufferAttribute(nfPos, 3));
+  forestAmbientGeo.setAttribute('aColor', new THREE.BufferAttribute(nfCol, 3));
+  forestAmbientGeo.setAttribute('aSeed', new THREE.BufferAttribute(nfSeed, 3));
+  const forestAmbientMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uWind: { value: 0.25 },
+      uOpacity: { value: 0.78 },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aColor;
+      attribute vec3 aSeed;
+      uniform float uTime;
+      uniform float uWind;
+      varying vec3 vColor;
+      varying float vKind;
+      varying float vSpin;
+      varying float vAlpha;
+      void main() {
+        float ph = aSeed.x;
+        float spd = aSeed.y;
+        vKind = aSeed.z;
+        vec3 p = position;
+        if (vKind > 0.5) {
+          float fall = mod(uTime * (0.30 + spd * 0.36) + ph, 5.0);
+          p.y = 5.35 - fall;
+          p.x += sin(uTime * (0.72 + spd) + ph) * (0.65 + uWind * 0.75);
+          p.z += cos(uTime * (0.60 + spd * 0.7) + ph * 1.4) * 0.42;
+          vSpin = uTime * (1.5 + spd * 1.8) + ph;
+          vAlpha = smoothstep(0.30, 0.95, p.y) * smoothstep(5.35, 4.45, p.y) * 0.72;
+        } else {
+          p.x += sin(uTime * (0.48 + spd * 0.6) + ph) * 0.68;
+          p.y += sin(uTime * (0.76 + spd * 0.5) + ph * 1.6) * 0.42;
+          p.z += cos(uTime * (0.44 + spd * 0.5) + ph * 1.2) * 0.48;
+          p.y = clamp(p.y, 0.35, 5.20);
+          vSpin = 0.0;
+          float pulse = 0.32 + 0.68 * pow(0.5 + 0.5 * sin(uTime * (1.6 + spd * 2.2) + ph * 2.3), 1.8);
+          vAlpha = pulse * 0.88;
+        }
+        vColor = aColor;
+        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        float basePt = vKind > 0.5 ? 10.5 : 11.5;
+        gl_PointSize = clamp(basePt * (14.0 / max(-mvPosition.z, 2.0)), 2.5, 16.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vKind;
+      varying float vSpin;
+      varying float vAlpha;
+      void main() {
+        vec2 uv = gl_PointCoord - vec2(0.5);
+        float alpha = 0.0;
+        vec3 outCol = vColor;
+        if (vKind > 0.5) {
+          float cs = cos(vSpin);
+          float sn = sin(vSpin);
+          vec2 ruv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs);
+          float leafMask = length(vec2(ruv.x * 1.45, ruv.y * 2.40 + abs(ruv.x) * 0.52));
+          alpha = smoothstep(0.52, 0.24, leafMask);
+        } else {
+          float d = length(uv);
+          float core = exp(-d * d * 34.0);
+          float halo = exp(-d * d * 9.5) * 0.46;
+          alpha = clamp(core + halo, 0.0, 1.0);
+          outCol = mix(vColor, vec3(1.0, 0.99, 0.94), core * 0.55);
+        }
+        if (alpha < 0.02) discard;
+        gl_FragColor = vec4(outCol, alpha * vAlpha * uOpacity);
+      }
+    `,
+  }));
+  const forestAmbientPoints = new THREE.Points(forestAmbientGeo, forestAmbientMat);
+  forestAmbientPoints.name = 'northforest_drifting_leaves_and_fireflies';
+  forestAmbientPoints.frustumCulled = false;
+  forestAmbientPoints.renderOrder = 4;
+  group.add(forestAmbientPoints);
 
   /* ==========================================================================
    * 【六】实时更新循环 update(dt, elapsed, env)（零堆分配）与完整释放 dispose()
@@ -1320,10 +1434,13 @@ export function enhanceNear(THREE, ctx, built) {
       }
     }
 
-    // 5. 穿林月色寒雾双色浮尘
+    // 5. 穿林月色寒雾双色浮尘 + 幽林飘叶萤火微光
     for (let i = 0; i < dustAnimators.length; i++) {
       dustAnimators[i].update(dt, elapsed, safeEnv);
     }
+    forestAmbientMat.uniforms.uTime.value = elapsed;
+    forestAmbientMat.uniforms.uWind.value = wind;
+    forestAmbientMat.uniforms.uOpacity.value = Math.min(0.88, 0.58 + night * 0.22 + dusk * 0.10);
   }
 
   function dispose() {

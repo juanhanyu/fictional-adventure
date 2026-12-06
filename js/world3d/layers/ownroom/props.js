@@ -26,7 +26,7 @@ const PRISM_NOTES = [
 
 const MEMO_NOTES = [
   '翻开夹着干白玫瑰的羊皮手札，扉页工整写着三条准则：“一、不主动招惹麻烦；二、准时喝下午茶；三、留足午睡时间。”',
-  '纸页边缘记着几行细字：“厨房周四烤的杏仁酥最松软，要提醒玛莎多留两块；爱丽丝最近总想偷拿我的发带，得收在第二层。”',
+  '纸页边缘记着几行细字：“厨房周四烤的杏仁酥最松软，要提醒厨娘多留两块；爱丽丝最近总想偷拿我的发带，得收在第二层。”',
   '最后一行墨迹还未干透：“等礼仪课和魔导测验都敷衍过去，周末就在窗边软榻窝一整天吧。”——字尾还随手画了朵小小的雪花。',
 ];
 
@@ -822,8 +822,8 @@ export function enhanceProps(THREE, ctx, built) {
   teaSalonGroup.position.set(2.35, 0, 2.72);
   group.add(teaSalonGroup);
 
-  const tW = 1.88;
-  const tD = 0.78;
+  const tW = 2.04;
+  const tD = 0.84;
   const tH = 0.78;
   const tHalfW = tW * 0.5;
   const tBevel = 0.014;
@@ -885,16 +885,19 @@ export function enhanceProps(THREE, ctx, built) {
   });
 
   const legScaleY = (tH - 0.068) / 0.76;
+  const teaSabotGeo = tracker.geo(new THREE.CylinderGeometry(0.028, 0.022, 0.055, 12));
   [[-0.62, -0.25], [0.62, -0.25], [-0.62, 0.25], [0.62, 0.25]].forEach(([lx, lz]) => {
     const leg = new THREE.Mesh(turnedLegGeo, mats.walnut);
     leg.position.set(lx, 0, lz);
     leg.scale.set(1, legScaleY, 1);
     leg.castShadow = true;
+    const sabot = new THREE.Mesh(teaSabotGeo, mats.champagneGold);
+    sabot.position.set(lx, 0.028, lz);
     const cBot = new THREE.Mesh(collarRingGeo, mats.champagneGold);
-    cBot.position.set(lx, 0.055 * legScaleY, lz);
+    cBot.position.set(lx, 0.060 * legScaleY, lz);
     const cTop = new THREE.Mesh(collarRingGeo, mats.champagneGold);
     cTop.position.set(lx, 0.64 * legScaleY, lz);
-    teaSalonGroup.add(leg, cBot, cTop);
+    teaSalonGroup.add(leg, sabot, cBot, cTop);
   });
 
   // 茶几落地接触阴影（落于地毯前缘之上 y = 0.029）
@@ -905,9 +908,9 @@ export function enhanceProps(THREE, ctx, built) {
     y: 0.029,
   }));
 
-  // 1b. 桌面左侧：希尔维亚最爱的午后红茶与雪瓷银边三层点心架（H.createTeaServiceSet）
+  // 1b. 桌面左侧：希尔维亚最爱的午后红茶与雪瓷银边三层点心架（按 0.95 真实比例饱满呈现！）
   const teaService = H.createTeaServiceSet(tracker, {
-    scale: 0.64,
+    scale: 0.95,
     includeStand: true,
     cups: 2,
     laceDoily: true,
@@ -916,26 +919,26 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xdbe6f5,
     accentBlue: 0x1658eb,
   });
-  teaService.position.set(-0.44, tSurfaceY, 0.02);
+  teaService.position.set(-0.48, tSurfaceY, 0.02);
   teaSalonGroup.add(teaService);
 
-  // 1c. 桌面中央：魔导笔记与带银铜书签的翻开手札（H.createDetailedBookstack）
+  // 1c. 桌面中央：魔导笔记与带银铜书签的翻开手札（leaning: 0 消除直立怪书防擦碰茶碟）
   const teaBookstack = H.createDetailedBookstack(tracker, {
     count: 3,
     openBook: true,
     openLayout: 'beside',
     bookmark: true,
-    leaning: 1,
+    leaning: 0,
     scale: 0.52,
     seed: 14,
     withShadow: true,
   });
-  teaBookstack.position.set(0.02, tSurfaceY, 0.08);
+  teaBookstack.position.set(0.14, tSurfaceY, 0.08);
   teaSalonGroup.add(teaBookstack);
 
   // 1d. 桌面右侧：定制英雄级「悬浮冰晶魔导棱镜仪」（LatheGeometry + TubeGeometry + 双星环 + 自转晶核）
   const prismGroup = new THREE.Group();
-  prismGroup.position.set(0.54, tSurfaceY, -0.02);
+  prismGroup.position.set(0.68, tSurfaceY, -0.02);
   teaSalonGroup.add(prismGroup);
 
   const prismBaseProfile = [
@@ -1068,22 +1071,22 @@ export function enhanceProps(THREE, ctx, built) {
 
   // ===========================================================================
   // 2. R5 英雄器物②：鎏金雪瓷三折梳妆台镜盒与冰晶香水瓶阵列 + 皇家蓝丝绒圆凳
-  //    整体放大 1.38× 对齐人体工学桌面比例（告别芭比娃娃屋家具！坐落左观景窗下采光位 (-3.65, 0, -4.08)）
-  //    净空校验：左侧床头几(-5.25, 右沿 -4.78) 留隙 0.205m；右侧镜台(左沿 -2.45) 留隙 0.275m；后方窗帘前峰 -4.55 留隙 0.10m
+  //    回调 VANITY_SCALE = 1.0（台面高 0.76m、镜顶 1.37m < 窗台 1.50m、凳高 0.455m 彻底解开挡穿窗台与高脚吧凳！）
+  //    前移至 (-3.75, 0, -3.96) 彻底脱离后窗丝绒帘 z=-4.58 净距 0.34m，精雕鎏金框与提环拉手！
   // ===========================================================================
-  const VANITY_SCALE = 1.38;
+  const VANITY_SCALE = 1.0;
   const vanityGroup = new THREE.Group();
   vanityGroup.name = 'ownroom_hero_trifold_vanity';
-  vanityGroup.position.set(-3.65, 0, -4.08);
+  vanityGroup.position.set(-3.75, 0, -3.96);
   vanityGroup.scale.setScalar(VANITY_SCALE);
   group.add(vanityGroup);
 
-  const vW = 1.34;
-  const vD = 0.54;
+  const vW = 1.38;
+  const vD = 0.56;
   const vH = 0.76;
   const vSurfY = vH + 0.002;
 
-  // 2a. 弧形前缘雪瓷梳妆台面、三屉雕花金珠拉手与四根雪瓷车削腿
+  // 2a. 弧形前缘雪瓷梳妆台面、倒角三屉鎏金饰框与垂环拉手、四根雪瓷车花镀金铜套腿
   const vShape = new THREE.Shape();
   const vhw = vW * 0.5;
   vShape.moveTo(-vhw, -vD * 0.5);
@@ -1092,7 +1095,7 @@ export function enhanceProps(THREE, ctx, built) {
   vShape.quadraticCurveTo(0, vD * 0.62, -vhw, vD * 0.34);
   vShape.closePath();
 
-  const vTop = new THREE.Mesh(buildExtrudedSlabGeo(vShape, 0.04, 0.012), mats.ivoryWood);
+  const vTop = new THREE.Mesh(buildExtrudedSlabGeo(vShape, 0.042, 0.012), mats.ivoryWood);
   vTop.position.y = vH - 0.012;
   vTop.castShadow = true;
   vTop.receiveShadow = true;
@@ -1102,32 +1105,57 @@ export function enhanceProps(THREE, ctx, built) {
   vInlay.position.y = vH - 0.002;
 
   const vApron = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(vW - 0.1, 0.14, vD - 0.1)),
+    buildExtrudedSlabGeo(vShape, 0.13, 0.007),
     mats.snowPorcelain
   );
-  vApron.position.set(0, vH - 0.12, -0.02);
-  vanityGroup.add(vTop, vInlay, vApron);
+  vApron.scale.set(0.92, 1.0, 0.88);
+  vApron.position.set(0, vH - 0.056, -0.015);
+  const vApronGoldEdge = new THREE.Mesh(
+    buildExtrudedSlabGeo(vShape, 0.016, 0.004),
+    mats.champagneGold
+  );
+  vApronGoldEdge.scale.set(0.93, 1.0, 0.89);
+  vApronGoldEdge.position.set(0, vH - 0.184, -0.015);
+  vanityGroup.add(vTop, vInlay, vApron, vApronGoldEdge);
 
-  [-0.38, 0, 0.38].forEach((dx) => {
+  const vBailGeo = tracker.geo(new THREE.TorusGeometry(0.022, 0.0055, 6, 12, Math.PI));
+  const vEscGeo = tracker.geo(new THREE.BoxGeometry(0.072, 0.028, 0.010));
+  [-0.40, 0, 0.40].forEach((dx, idx) => {
+    const zPush = idx === 1 ? 0.026 : 0.006;
     const drawerFace = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(0.34, 0.1, 0.022)),
+      tracker.geo(new THREE.BoxGeometry(0.34, 0.092, 0.020)),
       mats.ivoryWood
     );
-    drawerFace.position.set(dx, vH - 0.12, vD * 0.5 - 0.04);
-    const pull = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.018, 10, 8)), mats.champagneGold);
-    pull.position.set(dx, vH - 0.12, vD * 0.5 - 0.016);
-    vanityGroup.add(drawerFace, pull);
+    drawerFace.position.set(dx, vH - 0.12, vD * 0.5 - 0.05 + zPush);
+    const dGoldRim = new THREE.Mesh(
+      tracker.geo(new THREE.BoxGeometry(0.36, 0.104, 0.012)),
+      mats.champagneGold
+    );
+    dGoldRim.position.set(dx, vH - 0.12, vD * 0.5 - 0.056 + zPush);
+    const esc = new THREE.Mesh(vEscGeo, mats.champagneGold);
+    esc.position.set(dx, vH - 0.12, vD * 0.5 - 0.036 + zPush);
+    const pull = new THREE.Mesh(vBailGeo, mats.champagneGold);
+    pull.rotation.z = Math.PI;
+    pull.rotation.x = 0.35;
+    pull.position.set(dx, vH - 0.124, vD * 0.5 - 0.026 + zPush);
+    vanityGroup.add(dGoldRim, drawerFace, esc, pull);
   });
 
   const vLegScale = (vH - 0.06) / 0.76;
+  const vSabotGeo = tracker.geo(new THREE.CylinderGeometry(0.026, 0.020, 0.06, 12));
   [[-0.56, -0.18], [0.56, -0.18], [-0.56, 0.18], [0.56, 0.18]].forEach(([lx, lz]) => {
     const leg = new THREE.Mesh(turnedLegGeo, mats.snowPorcelain);
     leg.position.set(lx, 0, lz);
     leg.scale.set(0.92, vLegScale, 0.92);
+    const sabot = new THREE.Mesh(vSabotGeo, mats.champagneGold);
+    sabot.position.set(lx, 0.030, lz);
     const ring = new THREE.Mesh(collarRingGeo, mats.champagneGold);
-    ring.position.set(lx, 0.055 * vLegScale, lz);
+    ring.position.set(lx, 0.062 * vLegScale, lz);
     ring.scale.setScalar(0.92);
-    vanityGroup.add(leg, ring);
+    const topRing = new THREE.Mesh(collarRingGeo, mats.champagneGold);
+    topRing.position.set(lx, 0.62 * vLegScale, lz);
+    topRing.scale.setScalar(0.92);
+    vanityGroup.add(leg, sabot, ring, topRing);
   });
 
   // 梳妆台接地阴影（按 1.38× 缩放反向折算高度，稳贴大理石边带之上世界 y = 0.031）
@@ -1478,8 +1506,8 @@ export function enhanceProps(THREE, ctx, built) {
   readingTableGroup.rotation.y = 0.10;
   cozyNookGroup.add(readingTableGroup);
 
-  const rtR = 0.40;
-  const rtH = 0.50;
+  const rtR = 0.43;
+  const rtH = 0.56;
   const rtTopSlab = new THREE.Mesh(
     tracker.geo(new THREE.CylinderGeometry(rtR, rtR * 0.98, 0.036, 36)),
     mats.snowPorcelain
@@ -1626,9 +1654,9 @@ export function enhanceProps(THREE, ctx, built) {
   }
   addTallFloorUrn(13.45, -4.15, { scale: 1.30, seed: 74, shadowY: 0.031 });
 
-  // 同步对齐 ownroom.js 移位后的中央镜台旁小圆桌 (+1.56, 0.87, -3.28)：微雕珍珠香粉盒
+  // 同步对齐 ownroom.js 移位后的中央镜台旁小圆桌 (+1.38, 0.87, -3.42)：微雕珍珠香粉盒
   const daisAccent = new THREE.Group();
-  daisAccent.position.set(1.56, 0.87, -3.28);
+  daisAccent.position.set(1.38, 0.87, -3.42);
   const powderBox = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.068, 0.072, 0.048, 24)), mats.snowPorcelain);
   powderBox.position.set(0.06, 0.024, 0.18);
   const powderLid = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.069, 0.006, 8, 24)), mats.champagneGold);

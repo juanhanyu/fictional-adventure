@@ -584,11 +584,12 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(5.45, plinthTopY, -5.68, 1.95, 0.86, 0.36, 'rect'); // 内凳
   addShadow(5.50, plinthTopY, -3.28, 1.90, 0.84, 0.36, 'rect'); // 前凳
 
-  // 拴马桩 + 东移柴火垛 + 储水桶 + 劈柴墩
+  // 拴马桩 + 东移柴火垛 + 储水桶 + 劈柴墩（同步雪坡高程 y=0.152，杜绝沉入雪面下不可见）
+  const snowShoulderY = 0.152;
   addShadow(12.15, roadY, -3.15, 2.95, 1.55, 0.42, 'rect');
-  addShadow(12.35, roadY, -5.45, 2.15, 1.45, 0.40, 'rect');
-  addShadow(13.40, roadY, -5.20, 0.96, 0.96, 0.38, 'oval');
-  addShadow(11.40, roadY, -5.03, 0.78, 0.78, 0.36, 'oval');
+  addShadow(12.35, snowShoulderY, -5.45, 2.15, 1.45, 0.40, 'rect');
+  addShadow(13.40, snowShoulderY, -5.20, 0.96, 0.96, 0.38, 'oval');
+  addShadow(11.40, snowShoulderY, -5.03, 0.78, 0.78, 0.36, 'oval');
 
   // 东移旅人木手推车 + 「眷寒渔」大雪堆基部
   addShadow(15.10, roadY, -3.85, 2.45, 1.65, 0.42, 'oval');
@@ -605,11 +606,11 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(-20.2, roadY, -3.5, 1.05, 0.85, 0.38, 'rect');
   addShadow(-24.1, roadY, -2.85, 0.86, 0.86, 0.34, 'oval');
 
-  // 迁移后 3 盏铁艺风灯 + 5 座古旧石灯笼底座
+  // 迁移后 3 盏铁艺风灯 + 5 座古旧石灯笼底座（与 road.js 校准后坐标 1:1 对齐，彻底清除穿模）
   [[13.55, -2.75], [-11.25, -2.95], [21.8, -2.85]].forEach(([lx, lz]) => {
     addShadow(lx, roadY, lz, 1.12, 1.12, 0.38, 'oval');
   });
-  [[-21.8, -2.9], [-16.8, -2.95], [11.05, -2.65], [16.5, -2.85], [-16.5, 3.45]].forEach(([lx, lz]) => {
+  [[-21.8, -2.9], [-17.65, -2.85], [14.35, 3.08], [19.4, -2.85], [-16.5, 3.08]].forEach(([lx, lz]) => {
     addShadow(lx, roadY, lz, 1.05, 1.05, 0.38, 'oval');
   });
 
@@ -619,6 +620,7 @@ export function enhanceNear(THREE, ctx, built) {
 
   /* ==========================================================================
    * 【R7】林隙斜射冷暖交错体积风雪光尘（H.createSunbeamDustMotes）
+   *       + 轻量化 GPU 白桦金叶 / 红枫飘叶与冰晶微光层（0 每帧 GC、0 PointLight）
    * ========================================================================== */
   const dustSpecs = [
     // 中央分岔口与澄岚牌坊斜光风雪微尘
@@ -651,6 +653,113 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(dm);
     dustAnimators.push(dm);
   }
+
+  // 轻量化 GPU 飘叶与寒霜冰晶微光（72 粒：白桦浅金叶、秋红枫叶、霜青微光各三分之一）
+  const leafCount = 72;
+  const leafPos = new Float32Array(leafCount * 3);
+  const leafCol = new Float32Array(leafCount * 3);
+  const leafSeed = new Float32Array(leafCount * 3);
+  const leafPalette = [
+    [0.92, 0.76, 0.34], // 白桦浅金叶
+    [0.84, 0.34, 0.22], // 秋枫丹红叶
+    [0.95, 0.56, 0.24], // 琥珀暖橙叶
+    [0.72, 0.90, 0.98], // 霜青冰晶微光
+  ];
+  let lSeed = 40917;
+  const lRand = () => {
+    lSeed = (lSeed * 1664525 + 1013904223) >>> 0;
+    return lSeed / 4294967296;
+  };
+  for (let i = 0; i < leafCount; i++) {
+    leafPos[i * 3] = -21.0 + lRand() * 43.0;
+    leafPos[i * 3 + 1] = 0.55 + lRand() * 5.6;
+    leafPos[i * 3 + 2] = -7.2 + lRand() * 9.8;
+    const isGlint = i % 3 === 2;
+    const pal = isGlint ? leafPalette[3] : leafPalette[i % 3];
+    leafCol[i * 3] = pal[0];
+    leafCol[i * 3 + 1] = pal[1];
+    leafCol[i * 3 + 2] = pal[2];
+    leafSeed[i * 3] = lRand() * 6.2831;          // 相位
+    leafSeed[i * 3 + 1] = 0.24 + lRand() * 0.42; // 飘落速率
+    leafSeed[i * 3 + 2] = isGlint ? 0.0 : 1.0;   // 0=微光星点, 1=叶形薄片
+  }
+  const driftLeafGeo = tracker.geo(new THREE.BufferGeometry());
+  driftLeafGeo.setAttribute('position', new THREE.BufferAttribute(leafPos, 3));
+  driftLeafGeo.setAttribute('aColor', new THREE.BufferAttribute(leafCol, 3));
+  driftLeafGeo.setAttribute('aSeed', new THREE.BufferAttribute(leafSeed, 3));
+  const driftLeafMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uWind: { value: 0.36 },
+      uOpacity: { value: 0.72 },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 aColor;
+      attribute vec3 aSeed;
+      uniform float uTime;
+      uniform float uWind;
+      varying vec3 vColor;
+      varying float vKind;
+      varying float vSpin;
+      varying float vAlpha;
+      void main() {
+        float ph = aSeed.x;
+        float spd = aSeed.y;
+        vKind = aSeed.z;
+        vec3 p = position;
+        float spanH = 5.8;
+        if (vKind > 0.5) {
+          float fall = mod(uTime * (0.38 + spd * 0.45) + ph, spanH);
+          p.y = 6.25 - fall;
+          p.x += sin(uTime * (0.85 + spd) + ph) * (0.75 + uWind * 0.85) + mod(uTime * (0.45 + uWind * 0.65) + ph * 3.1, 14.0) - 7.0;
+          p.z += cos(uTime * (0.72 + spd * 0.8) + ph * 1.3) * 0.45;
+          vSpin = uTime * (1.8 + spd * 2.1) + ph;
+          vAlpha = smoothstep(0.25, 0.95, p.y) * smoothstep(6.25, 5.15, p.y) * 0.82;
+        } else {
+          p.x += sin(uTime * 0.55 + ph) * 0.52;
+          p.y += sin(uTime * 0.82 + ph * 1.7) * 0.34;
+          p.z += cos(uTime * 0.48 + ph * 1.1) * 0.38;
+          vSpin = 0.0;
+          vAlpha = (0.45 + 0.55 * sin(uTime * 2.4 + ph * 2.0)) * 0.68;
+        }
+        vColor = aColor;
+        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        float basePt = vKind > 0.5 ? 11.5 : 8.5;
+        gl_PointSize = clamp(basePt * (14.0 / max(-mvPosition.z, 2.0)), 2.5, 16.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacity;
+      varying vec3 vColor;
+      varying float vKind;
+      varying float vSpin;
+      varying float vAlpha;
+      void main() {
+        vec2 uv = gl_PointCoord - vec2(0.5);
+        float alpha = 0.0;
+        if (vKind > 0.5) {
+          float cs = cos(vSpin);
+          float sn = sin(vSpin);
+          vec2 ruv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs);
+          float leafMask = length(vec2(ruv.x * 1.45, ruv.y * 2.45 + abs(ruv.x) * 0.55));
+          alpha = smoothstep(0.52, 0.24, leafMask);
+        } else {
+          float d = length(uv);
+          alpha = exp(-d * d * 18.0);
+        }
+        if (alpha < 0.02) discard;
+        gl_FragColor = vec4(vColor, alpha * vAlpha * uOpacity);
+      }
+    `,
+  }));
+  const driftLeafPoints = new THREE.Points(driftLeafGeo, driftLeafMat);
+  driftLeafPoints.name = 'road_drifting_leaves_and_frost';
+  driftLeafPoints.frustumCulled = false;
+  driftLeafPoints.renderOrder = 4;
+  group.add(driftLeafPoints);
 
   /* ==========================================================================
    * 动态更新循环 update(dt, elapsed, env) 与 100% 释放 dispose()
@@ -693,10 +802,13 @@ export function enhanceNear(THREE, ctx, built) {
     // 4. 冻霜薄雪车辙压痕斑块昼夜微调（严禁雨滴肥皂泡涟漪与黑湿反光）
     frostPatchMat.opacity = Math.max(0.20, 0.40 - night * 0.14 - dusk * 0.06);
 
-    // 5. 林隙斜射风雪体积微尘粒子动态更新
+    // 5. 林隙斜射风雪体积微尘粒子与飘叶冰晶微光动态更新
     for (let i = 0; i < dustAnimators.length; i++) {
       dustAnimators[i].update(dt, elapsed, safeEnv);
     }
+    driftLeafMat.uniforms.uTime.value = elapsed;
+    driftLeafMat.uniforms.uWind.value = wind;
+    driftLeafMat.uniforms.uOpacity.value = Math.max(0.45, 0.76 - night * 0.14);
   }
 
   function dispose() {

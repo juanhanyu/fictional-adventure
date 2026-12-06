@@ -1,13 +1,13 @@
 /**
  * js/world3d/layers/ice_class/props.js
- * Squad S6 细致物品景与原著微交互层 — 圣阿斯拉 · 冰系八座静室（ice_class）
+ * Squad S6 细致物品景与原著微交互层 — 阿斯拉 · 冰系八座静室（ice_class）
  *
  * 零 import 规范：完全通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次：
  * 1. R5 英雄级精雕器物组（LatheGeometry + ExtrudeGeometry）：
  *    - 东前「凝霜玻璃棱镜仪与寒晶研习器皿台」（高脚凝霜玻璃烧杯/分馏瓶、实体铜叉托六棱折射仪、银质冰针卡尺、冰系讲义）
  *    - 西前「雪瓷暖茶与北极铃兰冰膜台」（雪瓷暖手热红茶与点心碟 + 3D 北极铃兰水晶瓶花艺与薄冰膜 + 暖羊皮纸霜晶批注）
- *    - 艾诺讲台「寒晶教鞭银托座」与全部 8 座研习台桌面器物精修（零叠压书垫与重复铭牌）
+ *    - 霍尔老师讲台「寒晶教鞭银托座」与全部 8 座研习台桌面器物精修（零叠压书垫与重复铭牌）
  *    - 4 幅描金冰原百合与星穹学院典藏画框（H.createOrnateFramePainting）
  * 2. R6 差异化墙角与非对称窗台陈设：高挑雪瓷落地柱座+冰晶莲灯、雪瓷落地花瓶配立体冷杉冬枝、星霜测纬仪架、窗台铃兰标本瓶与测温晶管架
  * 3. R7 冰白×浅青×淡金体积光尘与零 GC 动态呼吸（折射棱镜实体耳轴自转、冰膜微辉、茶气袅袅）
@@ -15,14 +15,14 @@
  */
 
 const GLASSWARE_NOTES = [
-  '凝霜分馏瓶壁上挂着一层极细的冰雾，刻度停在零下两度。整个圣阿斯拉只有八张座位的冰系教室里，连玻璃器皿相碰的声音都轻得像落雪。',
+  '凝霜分馏瓶壁上挂着一层极细的冰雾，刻度停在零下两度。整个阿斯拉只有八张座位的冰系教室里，连玻璃器皿相碰的声音都轻得像落雪。',
   '银质冰针卡尺旁叠着几页工整的晶格草图，第八席的边角记着一行小字：「凝冰时莫急，先听空气安静下来。」——字迹端正，却带着几分北境人特有的克制。',
   '六棱寒晶折射台在指尖轻触后缓缓转过半圈，窗外雪峰的日光折成一缕淡青色光斑，正好落在雪瓷桌沿的银线上。',
 ];
 
 const BELLFLOWER_NOTES = [
-  '雪瓷花盆里的北极铃兰罩着一层极薄的冰膜，左下角略微薄了一分，却安稳地护住了整株花。盆沿下压着艾诺留的一页霜晶批注，只简短写着：「三小时，够稳。」',
-  '旁边的雪瓷红茶杯还留着温热茶气，茶碟边搁着两枚淡奶油饼干。艾诺一向不善言辞，却总记得在冷清的冰系教室里，给早到的学生留一壶暖手的热茶。',
+  '雪瓷花盆里的北极铃兰罩着一层极薄的冰膜，左下角略微薄了一分，却安稳地护住了整株花。盆沿下压着艾诺学姐留的一页霜晶批注，只简短写着：「三小时，够稳。」',
+  '旁边的雪瓷红茶杯还留着温热茶气，茶碟边搁着两枚淡奶油饼干。霍尔老师一向不善言辞，却总记得在冷清的冰系教室里，给早到的学生留一壶暖手的热茶。',
   '翻到批注背面，有一行极淡的铅笔注记：「赫兰湖封冻前的声音与寻常冰面不同，莫只看结晶，要听纹路里的余韵。」——语气淡得像在报天气，字里行间却全是细心。',
 ];
 
@@ -305,23 +305,36 @@ export function enhanceProps(THREE, ctx, built) {
     g.lineWidth = 1.2;
     g.strokeRect(16, 16, 224, 160);
 
-    // 深棕墨水楷体批注与手写批注行
-    g.fillStyle = '#261a10';
-    g.font = 'bold 22px "Microsoft YaHei", serif';
-    g.fillText('三小时，够稳。', 34, 68);
-    g.strokeStyle = '#3b2a1a';
-    g.lineWidth = 2;
-    for (let y = 104; y <= 148; y += 22) {
+    // 提瓦特/枫丹风深棕细墨批注花体（零汉字/拉丁字）
+    if (H && typeof H.drawFantasyGlyphBlock === 'function') {
+      H.drawFantasyGlyphBlock(g, 28, 34, 200, 132, {
+        size: 13,
+        lineHeight: 26,
+        lines: 3,
+        color: '#3b2a1a',
+        titleColor: '#261a10',
+        accentColor: '#1e4278',
+        seed: 4309,
+        withHeader: true,
+        withDivider: true,
+        withInitialCrest: false,
+        withWaxSeal: true,
+        sealColor: '#1e4278',
+      });
+    } else {
+      g.strokeStyle = '#3b2a1a';
+      g.lineWidth = 2;
+      for (let y = 76; y <= 144; y += 22) {
+        g.beginPath();
+        g.moveTo(34, y);
+        g.lineTo(208 - (y % 40), y);
+        g.stroke();
+      }
+      g.fillStyle = '#1e4278';
       g.beginPath();
-      g.moveTo(34, y);
-      g.lineTo(208 - (y % 40), y);
-      g.stroke();
+      g.arc(216, 152, 8, 0, Math.PI * 2);
+      g.fill();
     }
-    // 右下角细小靛蓝封印点
-    g.fillStyle = '#1e4278';
-    g.beginPath();
-    g.arc(216, 152, 8, 0, Math.PI * 2);
-    g.fill();
 
     const tex = new THREE.CanvasTexture(c);
     if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
@@ -331,7 +344,7 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 共享精工 PBR 材质库（全部纳入 tracker 托管，严禁使用无保护 transmission）
+  // 共享精工 PBR 材质库（全部纳入 tracker 托管，严禁使用无保护透射通道）
   // =========================================================================
   const darkWoodMap = safeTex(() => worldTex && typeof worldTex.woodPlanks === 'function' && worldTex.woodPlanks('dark').map);
   const marbleBump = safeTex(() => worldTex && worldTex.bumps && worldTex.bumps.marble);
@@ -676,9 +689,10 @@ export function enhanceProps(THREE, ctx, built) {
       });
     });
 
-    // 4 根车旋胡桃木桌腿 + 冰银箍环 + 底层搁板
+    // 4 根车旋胡桃木桌腿 + 冰银箍环 + 银霜靴套 + 底层搁板（饱满协调比例）
     const legTopY = height - topThick - bevel - 0.018;
     const legScaleY = legTopY / 0.74;
+    const sabotGeo = tracker.geo(new THREE.CylinderGeometry(0.036, 0.042, 0.058, 12));
     [
       [-hw + 0.34, -depth * 0.3],
       [hw - 0.34, -depth * 0.3],
@@ -687,13 +701,17 @@ export function enhanceProps(THREE, ctx, built) {
     ].forEach(([lx, lz]) => {
       const leg = new THREE.Mesh(legGeo, mats.walnut);
       leg.position.set(lx, 0, lz);
-      leg.scale.set(1, legScaleY, 1);
+      leg.scale.set(1.12, legScaleY, 1.12);
       leg.castShadow = true;
+      const sabot = new THREE.Mesh(sabotGeo, mats.silver);
+      sabot.position.set(lx, 0.029, lz);
       const c1 = new THREE.Mesh(collarGeo, mats.silver);
-      c1.position.set(lx, 0.055 * legScaleY, lz);
+      c1.position.set(lx, 0.065 * legScaleY, lz);
+      c1.scale.setScalar(1.12);
       const c2 = new THREE.Mesh(collarGeo, mats.silver);
       c2.position.set(lx, 0.64 * legScaleY, lz);
-      cg.add(leg, c1, c2);
+      c2.scale.setScalar(1.12);
+      cg.add(leg, sabot, c1, c2);
     });
 
     const shelf = new THREE.Mesh(
@@ -915,7 +933,7 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 精工 3D 植物与陈设几何构建器（彻底取代低模球团假盆栽，零 transmission）
+  // 精工 3D 植物与陈设几何构建器（彻底取代低模球团假盆栽，零透射通道）
   // =========================================================================
   function buildArchedLeafGeo(len = 0.24, maxW = 0.036, archOut = 0.085, droopTip = 0.035) {
     const segs = 7;
@@ -1022,7 +1040,7 @@ export function enhanceProps(THREE, ctx, built) {
     return bg;
   }
 
-  // 水晶细颈花瓶 Lathe 轮廓（零 transmission，通透清漆玻璃质感）
+  // 水晶细颈花瓶 Lathe 轮廓（零透射通道，通透清漆玻璃质感）
   const crystalVaseGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0.0),
     new THREE.Vector2(0.088, 0.0),
@@ -1489,9 +1507,8 @@ export function enhanceProps(THREE, ctx, built) {
   // 1. R5 英雄级前景东/西双研习边台（严格左右对称 x = ±3.15, z = 3.00，桌面后沿 2.656 > walkBounds.maxZ = 2.6 彻底退出行走区！）
   // =========================================================================
 
-  // 1A. 东前英雄器物台：「凝霜玻璃棱镜仪与寒晶研习器皿台」 at (3.15, 0, 3.00)
-  //     四组器物严格沿白石台面分段舒展排布：两两 Box3 水平净距 >= 0.06m、0 穿模、100% 落在白石台面内部！
-  const glasswareBench = createPorcelainStudyConsole({ width: 1.88, depth: 0.66, height: 0.80 });
+  // 1A. 东前英雄器物台：「凝霜玻璃棱镜仪与寒晶研习器皿台」 at (3.15, 0, 3.00)，抬高至 0.86m 协调 1.65m 主角尺度
+  const glasswareBench = createPorcelainStudyConsole({ width: 1.92, depth: 0.70, height: 0.86 });
   glasswareBench.group.name = 'ice_class_glassware_bench';
   glasswareBench.group.position.set(3.15, 0, 3.00);
 
@@ -1545,13 +1562,13 @@ export function enhanceProps(THREE, ctx, built) {
     heroStudyBooks.update(elapsed);
   });
 
-  // 1B. 西前静谧茶叙与北极铃兰台：「雪瓷暖茶与北极铃兰冰膜台」 at (-3.15, 0, 3.00)
-  const bellflowerBench = createPorcelainStudyConsole({ width: 1.88, depth: 0.66, height: 0.80 });
+  // 1B. 西前静谧茶叙与北极铃兰台：「雪瓷暖茶与北极铃兰冰膜台」 at (-3.15, 0, 3.00)，高 0.86m，茶具升至 0.98 真实尺度
+  const bellflowerBench = createPorcelainStudyConsole({ width: 1.98, depth: 0.72, height: 0.86 });
   bellflowerBench.group.position.set(-3.15, 0, 3.00);
 
-  // 左侧：暖手雪瓷红茶与点心碟（H.createTeaServiceSet）
+  // 左侧：暖手雪瓷红茶与点心碟（升至 0.98 真实写实茶具比例）
   const benchTeaSet = H.createTeaServiceSet(tracker, {
-    scale: 0.58,
+    scale: 0.98,
     includeStand: true,
     cups: 2,
     laceDoily: true,
@@ -1560,26 +1577,26 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xd8e6f6,
     accentBlue: 0x1658eb,
   });
-  benchTeaSet.position.set(-0.46, bellflowerBench.surfaceY, 0.02);
+  benchTeaSet.position.set(-0.42, bellflowerBench.surfaceY, 0.02);
   bellflowerBench.group.add(benchTeaSet);
 
-  // 中右：精致 3D 立体北极铃兰水晶瓶花艺（细长弧形银青叶脉 + 多朵半透明冰蓝五瓣钟形花冠 + 淡金花蕊 + 极薄冰膜，彻底替代低模球团盆栽）
+  // 中右：精致 3D 立体北极铃兰水晶瓶花艺（适度右移至 x=0.38 留足与 0.98 茶具的优雅间距）
   const heroBellflower = createArcticBellflowerCrystalVase({ scale: 1.04, withFrostVeil: true });
-  heroBellflower.group.position.set(0.30, bellflowerBench.surfaceY, -0.02);
+  heroBellflower.group.position.set(0.38, bellflowerBench.surfaceY, -0.02);
   bellflowerBench.group.add(heroBellflower.group);
 
-  // 花盆旁压着的艾诺极简霜晶批注笺与小银镇纸
+  // 花盆旁压着的艾诺学姐极简霜晶批注笺与小银镇纸
   const ainoSlipMesh = new THREE.Mesh(
-    tracker.geo(new THREE.PlaneGeometry(0.26, 0.2)),
+    tracker.geo(new THREE.PlaneGeometry(0.24, 0.19)),
     mats.ainoSlip
   );
   ainoSlipMesh.rotation.set(-Math.PI * 0.5, 0, 0.22);
-  ainoSlipMesh.position.set(0.72, bellflowerBench.surfaceY + 0.004, 0.1);
+  ainoSlipMesh.position.set(0.76, bellflowerBench.surfaceY + 0.004, 0.1);
   const slipWeight = new THREE.Mesh(
     tracker.geo(new THREE.OctahedronGeometry(0.032, 0)),
     mats.prismCrystal
   );
-  slipWeight.position.set(0.78, bellflowerBench.surfaceY + 0.028, 0.04);
+  slipWeight.position.set(0.81, bellflowerBench.surfaceY + 0.028, 0.04);
   bellflowerBench.group.add(ainoSlipMesh, slipWeight);
 
   const bellPulseMat = tracker.mat(new THREE.SpriteMaterial({
@@ -1591,7 +1608,7 @@ export function enhanceProps(THREE, ctx, built) {
     depthWrite: false,
   }));
   const bellPulseSprite = new THREE.Sprite(bellPulseMat);
-  bellPulseSprite.position.set(0.32, bellflowerBench.surfaceY + 0.44, -0.02);
+  bellPulseSprite.position.set(0.38, bellflowerBench.surfaceY + 0.44, -0.02);
   bellPulseSprite.scale.set(1.25, 1.15, 1);
   bellflowerBench.group.add(bellPulseSprite);
 
@@ -1601,7 +1618,7 @@ export function enhanceProps(THREE, ctx, built) {
   });
 
   // =========================================================================
-  // 2. 艾诺讲台（x = -4.60, z = -9.85）寒晶教鞭银托座（精确贴合黑板前左侧讲台斜面上沿）
+  // 2. 霍尔老师讲台（x = -4.60, z = -9.85）寒晶教鞭银托座（精确贴合黑板前左侧讲台斜面上沿）
   // =========================================================================
   const pointerStand = new THREE.Group();
   pointerStand.name = 'ice_class_lectern_pointer_stand';
@@ -1645,7 +1662,7 @@ export function enhanceProps(THREE, ctx, built) {
   group.add(pointerStand);
 
   // =========================================================================
-  // 3. 八座研习台桌面精修器物（严格复用 scenes 唯一写字垫与低矮镌刻席牌，零叠压、零重复铭牌！）
+  // 3. 八座研习台桌面精修器物（topY = 0.906 严密同步 0.86m 新书桌高度，miniTeaSets 升至 0.85 写实尺度，全员零叠压！）
   // =========================================================================
   const miniTeaSets = [];
   const deskBookstacks = [];
@@ -1653,12 +1670,12 @@ export function enhanceProps(THREE, ctx, built) {
   SEAT_SPECS.forEach((seat) => {
     const dg = new THREE.Group();
     dg.position.set(seat.x, 0, seat.z);
-    const topY = 0.846;
+    const topY = 0.906;
 
     if (seat.kind === 'sylvia') {
-      // 第一席（希尔维亚）：左后角加设雪瓷暖手红茶杯碟（严避书本与右前黄铜席牌）
+      // 第一席（希尔维亚）：右前空角加设 0.85 写实比例雪瓷暖手红茶杯碟（严避摊开书本与霜花镇纸）
       const tea = H.createTeaServiceSet(tracker, {
-        scale: 0.34,
+        scale: 0.85,
         includeStand: false,
         cups: 1,
         laceDoily: true,
@@ -1667,7 +1684,7 @@ export function enhanceProps(THREE, ctx, built) {
         goldColor: 0xd8e6f6,
         accentBlue: 0x1658eb,
       });
-      tea.position.set(-0.56, topY, -0.16);
+      tea.position.set(0.56, topY, 0.18);
       dg.add(tea);
       miniTeaSets.push(tea);
     } else if (seat.kind === 'beaker_books') {
@@ -1727,7 +1744,7 @@ export function enhanceProps(THREE, ctx, built) {
       dg.add(cal);
     } else if (seat.kind === 'tea_flask') {
       const tea = H.createTeaServiceSet(tracker, {
-        scale: 0.34,
+        scale: 0.85,
         includeStand: false,
         cups: 1,
         laceDoily: true,
@@ -1736,7 +1753,7 @@ export function enhanceProps(THREE, ctx, built) {
         goldColor: 0xd8e6f6,
         accentBlue: 0x1658eb,
       });
-      tea.position.set(0.48, topY, -0.14);
+      tea.position.set(0.54, topY, -0.22);
       dg.add(tea);
       miniTeaSets.push(tea);
 
@@ -1778,11 +1795,11 @@ export function enhanceProps(THREE, ctx, built) {
       deskBookstacks.push(bs);
 
       const cal = createSilverIceCaliper(0.72);
-      cal.position.set(0.05, topY, 0.22);
+      cal.position.set(0.18, topY, 0.24);
       cal.rotation.y = 0.2;
       dg.add(cal);
     } else {
-      // 第八席（x = 7.2, z = -7.4）：整套袖珍凝霜分馏器与冰系讲义（与 scenes 第八席 3 道具留足安全间距）
+      // 第八席（x = 7.2, z = -8.05）：整套袖珍凝霜分馏器与冰系讲义（与 scenes 第八席 3 道具留足安全间距）
       const miniGlass = createFrostedGlasswareSet(0.68);
       miniGlass.position.set(0.52, topY, -0.16);
       dg.add(miniGlass);
@@ -1806,13 +1823,12 @@ export function enhanceProps(THREE, ctx, built) {
   });
 
   // =========================================================================
-  // 4. 4 幅描金冰原与星穹学院典藏画框（彻底替换原黑板左侧暖橙秋景画，全员统一雪瓷白×皇家蓝×香槟金×冰晶青！）
-  //    精准落于后墙挂旗下方（y=4.70 以下）与腰线上方（y=2.35 以上）空墙段
+  // 4. 4 幅描金冰原与星穹学院典藏画框（内侧双画收束至 x=±4.68, w=1.18，彻底避让 ±6.40 后墙壁柱零穿模！）
   // =========================================================================
   const paintingSpecs = [
-    { x: -5.0,  y: 3.36, z: -11.42, w: 1.32, h: 1.56, subject: 'lily',     seed: 1 }, // 冰晶月华雪百合×冰湖典藏画
-    { x:  5.0,  y: 3.36, z: -11.42, w: 1.42, h: 1.48, subject: 'starry',   seed: 1 }, // 星穹星象学院典藏图
-    { x: -21.2, y: 3.36, z: -11.42, w: 1.46, h: 1.52, subject: 'tapestry', seed: 1 }, // 圣阿斯拉皇家蓝金百合星徽
+    { x: -4.68, y: 3.36, z: -11.42, w: 1.18, h: 1.46, subject: 'lily',     seed: 1 }, // 冰晶月华雪百合×冰湖典藏画
+    { x:  4.68, y: 3.36, z: -11.42, w: 1.18, h: 1.46, subject: 'starry',   seed: 1 }, // 星穹星象学院典藏图
+    { x: -21.2, y: 3.36, z: -11.42, w: 1.46, h: 1.52, subject: 'tapestry', seed: 1 }, // 阿斯拉皇家蓝金百合星徽
     { x:  21.2, y: 3.36, z: -11.42, w: 1.46, h: 1.52, subject: 'seascape', seed: 1 }, // 月夜北境幽蓝灯塔星海
   ];
   const wallPaintings = [];
@@ -1821,7 +1837,7 @@ export function enhanceProps(THREE, ctx, built) {
     const p = H.createOrnateFramePainting(tracker, {
       width: ps.w,
       height: ps.h,
-      frameWidth: 0.11,
+      frameWidth: 0.10,
       subject: ps.subject,
       seed: ps.seed,
       frameColor: 0xdcc488,
@@ -1857,9 +1873,9 @@ export function enhanceProps(THREE, ctx, built) {
   leftSideAstrolabe.rotation.y = 0.42;
   group.add(leftSideAstrolabe);
 
-  // 非对称内侧双窗台（y = 1.90, z = -11.16）：左侧北极铃兰标本瓶+笔记册 vs 右侧黄铜测温晶管架+寒晶标本
+  // 非对称内侧双窗台（前移至 z = -11.00 稳落内凸石窗台面，彻底脱离后窗琉璃窗框零穿模！）
   const leftSillSpecimen = createWindowsillBellflowerSpecimenJar();
-  leftSillSpecimen.position.set(-9.5 + 0.42, 1.90, -11.16);
+  leftSillSpecimen.position.set(-9.5 + 0.42, 1.90, -11.00);
   group.add(leftSillSpecimen);
 
   const leftSillBooks = H.createDetailedBookstack(tracker, {
@@ -1871,21 +1887,21 @@ export function enhanceProps(THREE, ctx, built) {
     seed: 73,
     withShadow: true,
   });
-  leftSillBooks.position.set(-9.5 - 0.54, 1.90, -11.16);
+  leftSillBooks.position.set(-9.5 - 0.54, 1.90, -11.00);
   leftSillBooks.rotation.y = 0.24;
   group.add(leftSillBooks);
   deskBookstacks.push(leftSillBooks);
 
   const rightSillThermoRack = createWindowsillThermalTubeRack();
-  rightSillThermoRack.position.set(9.5 - 0.44, 1.90, -11.16);
+  rightSillThermoRack.position.set(9.5 - 0.44, 1.90, -11.00);
   rightSillThermoRack.rotation.y = -0.14;
   group.add(rightSillThermoRack);
 
   const rightSillQuartzBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.11, 0.13, 0.032, 8)), mats.brass);
-  rightSillQuartzBase.position.set(9.5 + 0.58, 1.916, -11.16);
+  rightSillQuartzBase.position.set(9.5 + 0.58, 1.916, -11.00);
   const rightSillQuartz = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.105, 0)), mats.prismCrystal);
   rightSillQuartz.scale.set(0.75, 1.48, 0.75);
-  rightSillQuartz.position.set(9.5 + 0.58, 2.04, -11.16);
+  rightSillQuartz.position.set(9.5 + 0.58, 2.04, -11.00);
   rightSillQuartz.rotation.y = 0.45;
   group.add(rightSillQuartzBase, rightSillQuartz);
 
@@ -1979,7 +1995,7 @@ export function enhanceProps(THREE, ctx, built) {
     {
       id: 'arctic_bellflower_notes',
       label: '细读北极铃兰旁的霜晶批注',
-      prompt: '按 [E] 端详北极铃兰冰膜与艾诺批注',
+      prompt: '按 [E] 端详北极铃兰冰膜与艾诺学姐批注',
       x: -3.15,
       z: 2.05,
       radius: 1.55,

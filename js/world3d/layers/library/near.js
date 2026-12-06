@@ -484,62 +484,40 @@ export function enhanceNear(THREE, ctx, built) {
   midGroup.name = 'library_near_midground_architecture';
   group.add(midGroup);
 
-  // 2a. 4 扇三层哥特高窗增补真 3D 斜角尖拱石框、四叶草窗肋与雕花石窗台
+  // 2a. 4 扇三层哥特高窗增补雕花石窗台与鎏金线脚（已彻底移除与主场景 H.createGothicWindow 重影的冗余双层 wArch！）
   const highWinXs = [-17.6, -10.3, 10.3, 17.6];
   for (let i = 0; i < highWinXs.length; i++) {
     const wx = highWinXs[i];
-    const wArch = refineArchMaterial(H.createExtrudedGothicArch(tracker, {
-      width: 2.38,
-      height: 5.48,
-      frameWidth: 0.2,
-      depth: 0.22,
-      springRatio: 0.76,
-      color: 0xd9cfc0,
-      accentColor: 0xe3bd64,
-      tracery: true,
-      pillarBases: false,
-      withShadow: false,
-    }), 'plaster');
-    wArch.position.set(wx, 9.84, -13.74);
     const sill = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(3.15, 0.14, 0.44)),
+      tracker.geo(new THREE.BoxGeometry(2.96, 0.14, 0.36)),
       mats.marblePlinth
     );
-    sill.position.set(wx, 9.74, -13.72);
+    sill.position.set(wx, 9.74, -13.68);
     const sillGold = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(3.22, 0.04, 0.48)),
+      tracker.geo(new THREE.BoxGeometry(3.04, 0.04, 0.40)),
       mats.champagneGold
     );
-    sillGold.position.set(wx, 9.66, -13.7);
-    midGroup.add(wArch, sill, sillGold);
+    sillGold.position.set(wx, 9.66, -13.66);
+    midGroup.add(sill, sillGold);
   }
 
-  // 2b. 中央大玫瑰窗增补 12 瓣辐射纯净整石饰肋、镀金星芒外冠与 worldTex.roseWindow('gold') 清晰对接
+  // 2b. 中央大玫瑰窗外环镀金星芒饰圈与 worldTex.roseWindow 清晰对接（已彻底移除与主场景玫瑰窗重影的 12 瓣冗余 spoke 循环！）
   {
     const roseDecor = new THREE.Group();
     roseDecor.position.set(0, 12.1, -13.8);
-    const spokeGeo = tracker.geo(new THREE.BoxGeometry(0.08, 2.86, 0.16));
-    const studGeo = tracker.geo(new THREE.OctahedronGeometry(0.11, 0));
+    const studGeo = tracker.geo(new THREE.OctahedronGeometry(0.095, 0));
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const spoke = new THREE.Mesh(spokeGeo, mats.carvedWarmTrim);
-      spoke.position.set(Math.cos(a) * 1.48, Math.sin(a) * 1.48, 0);
-      spoke.rotation.z = a - Math.PI * 0.5;
       const stud = new THREE.Mesh(studGeo, mats.champagneGold);
-      stud.position.set(Math.cos(a) * 3.12, Math.sin(a) * 3.12, 0.1);
-      roseDecor.add(spoke, stud);
+      stud.position.set(Math.cos(a) * 3.16, Math.sin(a) * 3.16, 0.1);
+      roseDecor.add(stud);
     }
-    const innerGoldRing = new THREE.Mesh(
-      tracker.geo(new THREE.TorusGeometry(1.12, 0.06, 8, 32)),
-      mats.champagneGold
-    );
-    innerGoldRing.position.z = 0.08;
     const outerGoldRing = new THREE.Mesh(
-      tracker.geo(new THREE.TorusGeometry(3.26, 0.07, 8, 44)),
+      tracker.geo(new THREE.TorusGeometry(3.26, 0.065, 8, 44)),
       mats.antiqueGold
     );
     outerGoldRing.position.z = 0.06;
-    roseDecor.add(innerGoldRing, outerGoldRing);
+    roseDecor.add(outerGoldRing);
 
     const roseTex = safeTex(() => worldTex && typeof worldTex.roseWindow === 'function' && worldTex.roseWindow('stained_rose_cathedral_violet'));
     if (roseTex) {
@@ -838,15 +816,14 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(-12.08, -1.94, 0.76, 0.74, 0.38, { shape: 'oval', y: 0.009 });
   addContactShadow(-10.92, -1.94, 0.76, 0.74, 0.38, { shape: 'oval', y: 0.009 });
 
-  // 中央目录仪、禁书展柜、借阅钟登记台、2 座落地天球仪与重建后的食堂哥特石拱门廊
+  // 中央目录仪、禁书展柜、借阅钟登记台、2 座落地天球仪（同步新翼廊位 [-7.65, -2.55] / [9.35, -5.85]）与精炼 2.2m 进深食堂哥特石拱门廊
   addContactShadow(0.0, -2.85, 2.52, 2.52, 0.48, { shape: 'oval', y: 0.009 });
   addContactShadow(7.8, -2.8, 2.24, 1.72, 0.48, { shape: 'rect', y: 0.009 });
   addContactShadow(13.6, -2.65, 1.52, 1.52, 0.46, { shape: 'oval', y: 0.009 });
-  addContactShadow(-1.85, -4.65, 1.05, 1.05, 0.42, { shape: 'oval', y: 0.009 });
-  addContactShadow(4.6, -3.9, 1.05, 1.05, 0.42, { shape: 'oval', y: 0.009 });
+  addContactShadow(-7.65, -2.55, 1.05, 1.05, 0.42, { shape: 'oval', y: 0.009 });
+  addContactShadow(9.35, -5.85, 1.05, 1.05, 0.42, { shape: 'oval', y: 0.009 });
   addContactShadow(-6.8, -6.72, 3.85, 1.75, 0.50, { shape: 'rect', y: 0.009 });
-  addContactShadow(-6.8, -8.65, 3.92, 4.25, 0.44, { shape: 'rect', y: 0.008 });
-  addContactShadow(-9.22, -6.78, 1.32, 1.52, 0.48, { shape: 'rect', y: 0.009 });
+  addContactShadow(-6.8, -7.55, 3.88, 2.56, 0.44, { shape: 'rect', y: 0.008 });
 
   // 前景 5 跨宽拱廊凹槽壁柱与端柱底座增强接地阴影
   [-26.4, -20.4, -9.8, 9.8, 20.4, 26.4].forEach((px) => {

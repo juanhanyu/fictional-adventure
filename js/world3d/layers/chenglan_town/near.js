@@ -261,6 +261,33 @@ export function enhanceNear(THREE, ctx, built) {
     }
   }
 
+  // Ultra-3A 精雕北岸护栏：斜面倒角石柱础 + 雕花木柱帽 + 香槟鎏金黄铜顶珠（全走 InstancedMesh 零额外 DrawCall！）
+  const railPlinthGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.118, 0.0),
+    new THREE.Vector2(0.118, 0.045),
+    new THREE.Vector2(0.102, 0.078),
+    new THREE.Vector2(0.088, 0.135),
+    new THREE.Vector2(0.002, 0.145),
+  ], 8);
+  railPlinthGeo.rotateY(Math.PI / 8);
+  const railCapGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.088, 0.0),
+    new THREE.Vector2(0.096, 0.025),
+    new THREE.Vector2(0.072, 0.055),
+    new THREE.Vector2(0.002, 0.068),
+  ], 8);
+  railCapGeo.rotateY(Math.PI / 8);
+  const railFinialGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.036, 0.0),
+    new THREE.Vector2(0.024, 0.018),
+    new THREE.Vector2(0.040, 0.044),
+    new THREE.Vector2(0.034, 0.068),
+    new THREE.Vector2(0.002, 0.088),
+  ], 10);
+
   buildInstanced(new THREE.BoxGeometry(1, 1, 1), camphorTimberMat, railBeamList, (o, it) => {
     o.position.set(it.x, it.y, it.z);
     o.scale.set(it.sx, it.sy, it.sz);
@@ -268,8 +295,14 @@ export function enhanceNear(THREE, ctx, built) {
   buildInstanced(new THREE.BoxGeometry(0.12, 0.72, 0.12), camphorTimberMat, railPostList, (o, it) => {
     o.position.set(it.x, it.y, it.z);
   });
-  buildInstanced(new THREE.BoxGeometry(0.18, 0.12, 0.18), bluestoneMat, railCollarList, (o, it) => {
-    o.position.set(it.x, it.y, it.z);
+  buildInstanced(railPlinthGeo, bluestoneMat, railCollarList, (o, it) => {
+    o.position.set(it.x, it.y - 0.06, it.z);
+  });
+  buildInstanced(railCapGeo, camphorTimberMat, railPostList, (o, it) => {
+    o.position.set(it.x, it.y + 0.36, it.z);
+  });
+  buildInstanced(railFinialGeo, brassMat, railPostList, (o, it) => {
+    o.position.set(it.x, it.y + 0.425, it.z);
   });
   buildInstanced(new THREE.BoxGeometry(0.042, 0.46, 0.042), warmCedarMat, railSpindleList, (o, it) => {
     o.position.set(it.x, it.y, it.z);
@@ -738,12 +771,12 @@ export function enhanceNear(THREE, ctx, built) {
   [-13.6, -11.7, -9.9, -8.0].forEach((px) => addShadow(px, streetShY, -2.35, 0.72, 0.72, 0.36, 'oval'));
   addShadow(-12.5, streetShY, -3.02, 2.1, 1.05, 0.38, 'rect');
   addShadow(-9.2, streetShY, -3.02, 2.1, 1.05, 0.38, 'rect');
-  // 樟木老井圆石基座
-  addShadow(-7.0, groundShY, -3.6, 3.65, 3.65, 0.44, 'oval');
-  // 冒险者公会门廊石阶与橡木酒桶（移除已拆除的一楼小木告示板旧阴影）
+  // 樟木老井圆石基座（同步 Ultra-3A 净空迁位至 -5.85, -2.55）
+  addShadow(-5.85, streetShY, -2.55, 3.65, 3.65, 0.34, 'oval');
+  // 冒险者公会门廊石阶与橡木酒桶（同步迁至镇西商屋前与杂货铺西侧净空位）
   addShadow(-2.6, groundShY, -3.55, 3.85, 1.75, 0.42, 'rect');
-  addShadow(-5.75, groundShY, -5.6, 1.85, 1.15, 0.40, 'oval');
-  addShadow(-14.2, groundShY, -3.9, 1.05, 1.05, 0.36, 'oval');
+  addShadow(-17.075, groundShY, -4.25, 1.85, 1.10, 0.40, 'oval');
+  addShadow(-14.85, groundShY, -4.18, 1.05, 1.05, 0.36, 'oval');
   // （热气肉饼烤炉铺已升级为 H.createMedievalTimberKiosk 内置接触阴影，此处不再重复叠影）
   // 古樟树八角石砌花台（外移至 z=-5.15，清爽不侵街）
   addShadow(9.8, groundShY, -5.15, 3.75, 3.75, 0.44, 'oval');
@@ -758,16 +791,16 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(2.15, 0.205, 3.05, 0.86, 0.86, 0.38, 'rect');
   addShadow(-2.15, 0.205, 9.35, 0.86, 0.86, 0.36, 'rect');
   addShadow(2.15, 0.205, 9.35, 0.86, 0.86, 0.36, 'rect');
-  // 沿街 3 盏铁艺路灯（外科精修：左双头灯右移 +1.00m 至 [-4.75, -2.05] 彻底移出左垂柳树冠，与 chenglan_town.js 100% 对齐）+ 2 盏萤尾羊小径石灯笼
-  [[-14.6, -2.85], [-4.75, -2.05], [12.6, -2.85]].forEach(([lx, lz]) => {
+  // 沿街 3 盏铁艺路灯（同步右双头灯移至 [-3.95, -2.05]）+ 2 盏萤尾羊小径石灯笼（同步迁离压顶石与东阶梯）
+  [[-14.6, -2.85], [-3.95, -2.05], [12.6, -2.85]].forEach(([lx, lz]) => {
     addShadow(lx, streetShY, lz, 0.92, 0.92, 0.38, 'oval');
   });
-  [[17.2, 2.55], [19.4, 2.85]].forEach(([lx, lz]) => addShadow(lx, streetShY, lz, 1.02, 1.02, 0.38, 'oval'));
-  // 2 座长木凳（外科精修：bench1 西移北收至 4.75, 1.52 彻底远离右垂柳 9.45, 2.34 树池与树冠投影区，bench2 西移 -16.1, 2.12）+ 晾晒木架 + 2 组净空街边花箱（已删 [-0.8, -3.2] 穿阶花箱）
+  [[17.35, 2.18], [18.65, 0.95]].forEach(([lx, lz]) => addShadow(lx, streetShY, lz, 1.02, 1.02, 0.38, 'oval'));
+  // 2 座长木凳 + 晾晒木架 + 2 组净空街边花箱（同步迁至公会正门右侧 [0.75, -3.25] 与霁馆入口前 [14.25, -3.30]）
   addShadow(4.75, streetShY, 1.52, 2.30, 1.08, 0.38, 'rect');
   addShadow(-16.1, streetShY, 2.12, 2.25, 1.06, 0.38, 'rect');
   addShadow(-11.20, streetShY, 2.55, 2.35, 0.88, 0.36, 'rect');
-  [[-12.6, -2.9], [13.25, -3.25]].forEach(([fx, fz]) => {
+  [[0.75, -3.25], [14.25, -3.30]].forEach(([fx, fz]) => {
     addShadow(fx, streetShY, fz, 1.44, 0.78, 0.38, 'rect');
   });
 

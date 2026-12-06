@@ -150,7 +150,7 @@ export function buildScene(THREE, ctx) {
   // 一、专属高精度程序化 Canvas 纹理套件
   // =========================================================================
 
-  // 1. 深绿教室粉笔黑板纹理（几何圆弧、课程表、放学后值日、窗外槐花涂鸦）
+  // 1. 深绿教室粉笔黑板纹理（几何圆弧简图、原神/枫丹风异世界花体粉笔板书、窗外古槐枝叶与小太阳涂鸦，零汉字/英文/数字）
   const chalkboardTex = makeCanvasTex(1024, 512, (c, w, h) => {
     const bg = c.createLinearGradient(0, 0, w, h);
     bg.addColorStop(0, '#18362a');
@@ -169,43 +169,61 @@ export function buildScene(THREE, ctx) {
     c.lineCap = 'round';
     c.lineJoin = 'round';
 
-    // 左侧：几何圆弧与三角形定理板书
+    // 左侧：几何圆弧与三角形简图 + 粉笔异世界花体批注（零字母数字）
+    if (typeof H?.drawFantasyScript === 'function') {
+      H.drawFantasyScript(c, 195, 86, 240, {
+        size: 20,
+        color: 'rgba(220, 245, 235, 0.80)',
+        accentColor: 'rgba(253, 224, 130, 0.85)',
+        align: 'center',
+        seed: 4101,
+        density: 0.78,
+        withFlourish: true,
+      });
+    }
     c.strokeStyle = 'rgba(244, 248, 244, 0.86)';
     c.lineWidth = 3;
     c.beginPath();
-    c.arc(195, 235, 96, 0, Math.PI * 2);
+    c.arc(195, 232, 92, 0, Math.PI * 2);
     c.stroke();
 
     c.beginPath();
-    c.moveTo(99, 235);
-    c.lineTo(291, 235);
-    c.lineTo(240, 150);
+    c.moveTo(103, 232);
+    c.lineTo(287, 232);
+    c.lineTo(238, 150);
     c.closePath();
     c.stroke();
 
-    // 黄色辅助圆弧
+    // 黄色辅助半径与直角记号
     c.strokeStyle = 'rgba(253, 224, 130, 0.85)';
     c.lineWidth = 2.4;
     c.setLineDash([7, 6]);
     c.beginPath();
-    c.moveTo(195, 235);
-    c.lineTo(240, 150);
+    c.moveTo(195, 232);
+    c.lineTo(238, 150);
     c.stroke();
     c.setLineDash([]);
-
-    c.fillStyle = 'rgba(244, 248, 244, 0.88)';
-    c.font = 'bold 22px "Microsoft YaHei", sans-serif';
-    c.fillText('A', 80, 240);
-    c.fillText('B', 298, 240);
-    c.fillText('C', 244, 140);
-    c.fillText('O', 186, 260);
-    c.font = '20px Georgia, serif';
-    c.fillText('∠ACB = 90°', 118, 372);
-    c.fillStyle = 'rgba(253, 224, 130, 0.9)';
-    c.fillText('sin²θ + cos²θ = 1', 102, 408);
-    c.fillStyle = 'rgba(220, 245, 235, 0.72)';
-    c.font = '22px "Microsoft YaHei", sans-serif';
-    c.fillText('第五章 · 圆与轨迹', 108, 92);
+    // 圆心与三顶点粉笔小圆点
+    [[195, 232], [103, 232], [287, 232], [238, 150]].forEach(([px, py]) => {
+      c.fillStyle = 'rgba(253, 224, 130, 0.90)';
+      c.beginPath(); c.arc(px, py, 4.2, 0, Math.PI * 2); c.fill();
+    });
+    if (typeof H?.drawFantasyScript === 'function') {
+      H.drawFantasyScript(c, 195, 368, 230, {
+        size: 16,
+        color: 'rgba(244, 248, 244, 0.84)',
+        align: 'center',
+        seed: 4102,
+        density: 0.76,
+      });
+      H.drawFantasyScript(c, 195, 408, 250, {
+        size: 16,
+        color: 'rgba(253, 224, 130, 0.88)',
+        align: 'center',
+        seed: 4103,
+        density: 0.82,
+      });
+    }
 
     // 分隔虚线
     c.strokeStyle = 'rgba(255, 255, 255, 0.28)';
@@ -217,39 +235,54 @@ export function buildScene(THREE, ctx) {
     c.lineTo(725, h - 46);
     c.stroke();
 
-    // 中央：课程表与放学后值日栏
-    c.fillStyle = 'rgba(255, 247, 214, 0.94)';
-    c.font = 'bold 28px "Microsoft YaHei", sans-serif';
-    c.fillText('星期五 · 课程表', 442, 86);
-
-    c.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    // 中央：枫丹风粉笔花体板书框（零中英文字）
+    c.strokeStyle = 'rgba(255, 255, 255, 0.44)';
     c.lineWidth = 2;
-    c.strokeRect(410, 108, 276, 178);
-    const lessons = ['1. 语文 · 散文选读', '2. 数学 · 几何解析', '3. 外语 · 阅读', '4. 历史 · 近代史', '5. 晚自习 · 自由整理'];
-    c.fillStyle = 'rgba(242, 248, 245, 0.85)';
-    c.font = '20px "Microsoft YaHei", sans-serif';
-    lessons.forEach((line, idx) => {
-      c.fillText(line, 428, 140 + idx * 32);
-    });
+    c.strokeRect(408, 114, 280, 174);
+    if (typeof H?.drawFantasyGlyphBlock === 'function') {
+      H.drawFantasyGlyphBlock(c, 420, 62, 256, 218, {
+        size: 16,
+        lineHeight: 30,
+        lines: 5,
+        color: 'rgba(242, 248, 245, 0.84)',
+        titleColor: 'rgba(255, 247, 214, 0.92)',
+        accentColor: 'rgba(253, 224, 130, 0.82)',
+        seed: 4110,
+        withHeader: true,
+        withDivider: true,
+      });
+    }
 
-    // 值日与提醒粉笔框
-    c.strokeStyle = 'rgba(251, 191, 168, 0.85)';
+    // 下方粉笔便签框 + 暖粉异世界花体笔记
+    c.strokeStyle = 'rgba(251, 191, 168, 0.82)';
     c.lineWidth = 2.6;
-    c.strokeRect(410, 314, 276, 142);
-    c.fillStyle = 'rgba(253, 186, 168, 0.96)';
-    c.font = 'bold 24px "Microsoft YaHei", sans-serif';
-    c.fillText('★ 放学后值日', 462, 352);
-    c.fillStyle = 'rgba(245, 250, 246, 0.9)';
-    c.font = '21px "Microsoft YaHei", sans-serif';
-    c.fillText('擦黑板 · 扫地：林晚 / 周宁', 426, 392);
-    c.fillStyle = 'rgba(253, 230, 138, 0.9)';
-    c.font = '19px "Microsoft YaHei", sans-serif';
-    c.fillText('※ 离开前记得关好窗边推拉窗', 424, 430);
+    c.strokeRect(408, 314, 280, 142);
+    if (typeof H?.drawFantasyGlyphBlock === 'function') {
+      H.drawFantasyGlyphBlock(c, 426, 330, 244, 112, {
+        size: 15,
+        lineHeight: 28,
+        lines: 2,
+        color: 'rgba(245, 250, 246, 0.86)',
+        titleColor: 'rgba(253, 186, 168, 0.94)',
+        accentColor: 'rgba(253, 230, 138, 0.86)',
+        seed: 4125,
+        withHeader: true,
+        withDivider: false,
+      });
+    }
 
-    // 右侧：窗外古槐枝叶与槐花小涂鸦
-    c.fillStyle = 'rgba(187, 247, 208, 0.85)';
-    c.font = '22px "Microsoft YaHei", sans-serif';
-    c.fillText('窗外的槐树开了 ♪', 762, 88);
+    // 右侧：窗外古槐枝叶与槐花小涂鸦 + 粉笔花体题眉
+    if (typeof H?.drawFantasyScript === 'function') {
+      H.drawFantasyScript(c, 868, 86, 210, {
+        size: 18,
+        color: 'rgba(187, 247, 208, 0.84)',
+        accentColor: 'rgba(254, 240, 138, 0.86)',
+        align: 'center',
+        seed: 4140,
+        density: 0.74,
+        withFlourish: true,
+      });
+    }
 
     c.strokeStyle = 'rgba(220, 245, 224, 0.85)';
     c.lineWidth = 3.2;
@@ -274,7 +307,7 @@ export function buildScene(THREE, ctx) {
       c.fill();
     });
 
-    // 角落小太阳与日落签名
+    // 角落小太阳与花体小落款
     c.strokeStyle = 'rgba(253, 186, 116, 0.86)';
     c.lineWidth = 2.6;
     c.beginPath();
@@ -287,12 +320,18 @@ export function buildScene(THREE, ctx) {
       c.lineTo(870 + Math.cos(a) * 54, 365 + Math.sin(a) * 54);
       c.stroke();
     }
-    c.fillStyle = 'rgba(248, 250, 252, 0.72)';
-    c.font = '18px "Microsoft YaHei", sans-serif';
-    c.fillText('17:28 · 夕阳真暖和', 788, 456);
+    if (typeof H?.drawFantasyScript === 'function') {
+      H.drawFantasyScript(c, 870, 452, 190, {
+        size: 15,
+        color: 'rgba(248, 250, 252, 0.72)',
+        align: 'center',
+        seed: 4155,
+        density: 0.72,
+      });
+    }
   });
 
-  // 2. 摊开的手写白色笔记本页面纹理（主角课桌特写）
+  // 2. 摊开的手写白色笔记本页面纹理（主角课桌特写，枫丹风手写异世界花体笔记 + 槐叶标本）
   const notebookTex = makeCanvasTex(512, 384, (c, w, h) => {
     c.fillStyle = '#fbf8f1';
     c.fillRect(0, 0, w, h);
@@ -315,26 +354,40 @@ export function buildScene(THREE, ctx) {
       c.stroke();
     }
 
-    // 蓝钢笔手写字迹模拟波纹
-    c.strokeStyle = 'rgba(30, 64, 145, 0.78)';
-    c.lineWidth = 2.2;
-    for (let row = 0; row < 9; row++) {
-      const y = 39 + row * 26;
-      c.beginPath();
-      c.moveTo(30, y);
-      for (let x = 36; x < w * 0.44 - (row % 3) * 26; x += 12) {
-        c.lineTo(x, y + Math.sin(x * 0.4 + row) * 2.5);
+    // 蓝钢笔异世界花体手写笔记（原神/枫丹风纯矢量，零文字）
+    if (typeof H?.drawFantasyGlyphBlock === 'function') {
+      H.drawFantasyGlyphBlock(c, 28, 30, w * 0.41, h - 64, {
+        size: 13,
+        lineHeight: 26,
+        lines: 8,
+        color: 'rgba(30, 64, 145, 0.80)',
+        titleColor: 'rgba(20, 48, 120, 0.90)',
+        accentColor: '#c89e4b',
+        seed: 4201,
+        withHeader: true,
+        withDivider: true,
+      });
+      H.drawFantasyGlyphBlock(c, w * 0.56, 30, w * 0.38, h * 0.48, {
+        size: 13,
+        lineHeight: 26,
+        lines: 4,
+        color: 'rgba(30, 64, 145, 0.76)',
+        accentColor: '#60a5fa',
+        seed: 4209,
+        withHeader: false,
+      });
+    } else {
+      c.strokeStyle = 'rgba(30, 64, 145, 0.78)';
+      c.lineWidth = 2.2;
+      for (let row = 0; row < 9; row++) {
+        const y = 39 + row * 26;
+        c.beginPath();
+        c.moveTo(30, y);
+        for (let x = 36; x < w * 0.44 - (row % 3) * 26; x += 12) {
+          c.lineTo(x, y + Math.sin(x * 0.4 + row) * 2.5);
+        }
+        c.stroke();
       }
-      c.stroke();
-    }
-    for (let row = 0; row < 5; row++) {
-      const y = 39 + row * 26;
-      c.beginPath();
-      c.moveTo(w * 0.55, y);
-      for (let x = w * 0.56; x < w - 34 - (row % 2) * 32; x += 12) {
-        c.lineTo(x, y + Math.cos(x * 0.35 + row) * 2.5);
-      }
-      c.stroke();
     }
 
     // 右下页压夹的翠绿槐叶标本与小圆圈标注
@@ -353,9 +406,9 @@ export function buildScene(THREE, ctx) {
     c.restore();
   });
 
-  // 3. 24小时霓虹便利店灯箱招牌纹理（柔和浅冰蓝/暖珠光底面 + 锐利字迹，防过曝烧白）
+  // 3. 便利店顶部柔和三色无字暖光装饰檐板纹理（零店名/零24H/零OPEN文字，保留都市雨夜暖冷层次）
   const storeSignTex = makeCanvasTex(1024, 256, (c, w, h) => {
-    c.fillStyle = '#08101e';
+    c.fillStyle = '#0a1426';
     c.fillRect(0, 0, w, h);
 
     // 顶部克制冰晶青蓝霓虹灯带
@@ -364,18 +417,50 @@ export function buildScene(THREE, ctx) {
     topBand.addColorStop(0.5, '#2563eb');
     topBand.addColorStop(1, '#0891b2');
     c.fillStyle = topBand;
-    c.fillRect(14, 16, w - 28, 32);
+    c.fillRect(14, 16, w - 28, 34);
 
-    // 中段柔和浅冰蓝/暖白渐层底条（压降白底亮度杜绝泛白烧穿，确保深色字迹锐利清晰）
-    const midBand = c.createLinearGradient(0, 56, 0, 192);
-    midBand.addColorStop(0, '#cfe0ee');
-    midBand.addColorStop(0.52, '#dfe8ee');
-    midBand.addColorStop(1, '#c9dae8');
+    // 中段柔和磨砂珍珠暖白光带（压降亮度防过曝，零任何文字）
+    const midBand = c.createLinearGradient(0, 58, 0, 192);
+    midBand.addColorStop(0, '#c8dceb');
+    midBand.addColorStop(0.52, '#dbe6ee');
+    midBand.addColorStop(1, '#c2d5e6');
     c.fillStyle = midBand;
-    c.fillRect(14, 56, w - 28, 136);
-    c.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+    c.fillRect(14, 58, w - 28, 134);
+    c.strokeStyle = 'rgba(15, 23, 42, 0.20)';
     c.lineWidth = 3;
-    c.strokeRect(16, 58, w - 32, 132);
+    c.strokeRect(16, 60, w - 32, 130);
+
+    // 柔和水平分格装饰细条（纯现代建筑灯箱肌理）
+    c.fillStyle = 'rgba(14, 116, 144, 0.16)';
+    c.fillRect(18, 116, w - 36, 18);
+
+    // 左侧极简几何双叶星圆图标（无字纯图形）
+    c.fillStyle = '#0369a1';
+    c.beginPath();
+    c.arc(118, 125, 44, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = '#e11d48';
+    c.lineWidth = 4.5;
+    c.stroke();
+    c.fillStyle = '#e0f2fe';
+    c.beginPath();
+    c.moveTo(118, 96); c.lineTo(128, 115); c.lineTo(147, 125); c.lineTo(128, 135);
+    c.lineTo(118, 154); c.lineTo(108, 135); c.lineTo(89, 125); c.lineTo(108, 115);
+    c.closePath();
+    c.fill();
+
+    // 右侧极简柔和暖粉光胶囊灯徽（无字）
+    c.fillStyle = '#9f1239';
+    c.beginPath();
+    c.arc(912, 125, 26, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = '#fda4af';
+    c.lineWidth = 3;
+    c.stroke();
+    c.fillStyle = '#ffe4e6';
+    c.beginPath();
+    c.arc(912, 125, 9, 0, Math.PI * 2);
+    c.fill();
 
     // 底部柔和品红/玫瑰霓虹灯带
     const botBand = c.createLinearGradient(0, 0, w, 0);
@@ -384,43 +469,9 @@ export function buildScene(THREE, ctx) {
     botBand.addColorStop(1, '#a21caf');
     c.fillStyle = botBand;
     c.fillRect(14, 200, w - 28, 36);
-
-    // 左侧 24H 圆徽章
-    c.fillStyle = '#0369a1';
-    c.beginPath();
-    c.arc(118, 124, 50, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = '#e11d48';
-    c.lineWidth = 5;
-    c.stroke();
-    c.fillStyle = '#edf6ff';
-    c.font = 'bold 40px Arial, sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText('24H', 118, 125);
-
-    // 主店名（高对比深藏青锐利字体）
-    c.textAlign = 'left';
-    c.fillStyle = '#0b1526';
-    c.font = 'bold 62px "Microsoft YaHei", sans-serif';
-    c.fillText('青槐 24H 便利店', 198, 112);
-    c.fillStyle = '#0369a1';
-    c.font = 'bold 25px Arial, sans-serif';
-    c.fillText('AOKAI MART  ·  COFFEE  ·  HOT DRINKS  ·  OPEN', 202, 164);
-
-    // 右侧霓虹红粉 OPEN 徽标
-    c.fillStyle = '#9f1239';
-    c.fillRect(840, 86, 144, 76);
-    c.strokeStyle = '#fda4af';
-    c.lineWidth = 3.5;
-    c.strokeRect(844, 90, 136, 68);
-    c.fillStyle = '#ffeef2';
-    c.font = 'bold 38px Arial, sans-serif';
-    c.textAlign = 'center';
-    c.fillText('OPEN', 912, 126);
   });
 
-  // 4. 24小时便利店半透明落地橱窗玻璃微反光与底缘贴纸纹理（主体 88% 全透明以清晰透出真实 3D 立体货架纵深！）
+  // 4. 便利店半透明落地橱窗玻璃微反光纹理（移除全部促销字条，主体清透展示 3D 货架纵深）
   const storeGlassOverlayTex = makeCanvasTex(1024, 512, (c, w, h) => {
     c.clearRect(0, 0, w, h);
 
@@ -440,30 +491,11 @@ export function buildScene(THREE, ctx) {
     c.closePath();
     c.fill();
 
-    // 自动门中段横向安全磨砂警示细条（日系便利店标志细节）
+    // 自动门中段横向安全磨砂警示细条（日系便利店标志细节，零文字）
     c.fillStyle = 'rgba(210, 232, 248, 0.24)';
     c.fillRect(w * 0.38, h * 0.56, w * 0.24, 8);
     c.fillStyle = 'rgba(56, 189, 248, 0.38)';
     c.fillRect(w * 0.38, h * 0.585, w * 0.24, 4);
-
-    // 底部 12% 克制半透明促销贴纸条（绝不遮挡中上层 3D 货架商品）
-    c.fillStyle = 'rgba(10, 22, 40, 0.62)';
-    c.fillRect(26, h - 72, 228, 46);
-    c.strokeStyle = 'rgba(56, 189, 248, 0.72)';
-    c.lineWidth = 2.5;
-    c.strokeRect(26, h - 72, 228, 46);
-    c.fillStyle = '#e0f2fe';
-    c.font = 'bold 23px "Microsoft YaHei", sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText('热饮 · 关东煮 · 便当', 140, h - 49);
-
-    c.fillStyle = 'rgba(30, 14, 28, 0.62)';
-    c.fillRect(w - 254, h - 72, 228, 46);
-    c.strokeStyle = 'rgba(244, 63, 94, 0.72)';
-    c.strokeRect(w - 254, h - 72, 228, 46);
-    c.fillStyle = '#ffe4e6';
-    c.fillText('24H · 透明雨伞贩售', w - 140, h - 49);
 
     // 玻璃外侧细腻雨珠反光微粒
     const rng = mulberry32(8827);
@@ -478,16 +510,19 @@ export function buildScene(THREE, ctx) {
     }
   });
 
-  // 5. 自动贩卖机发光面板纹理（柔化白底防过曝）
+  // 5. 自动贩卖机发光面板纹理（柔化白底防过曝，顶部纯冷暖色标无文字）
   const vendingTex = makeCanvasTex(256, 512, (c, w, h) => {
     c.fillStyle = '#c8d3e0';
     c.fillRect(0, 0, w, h);
     c.fillStyle = '#0369a1';
     c.fillRect(16, 18, w - 32, 48);
-    c.fillStyle = '#f0f9ff';
-    c.font = 'bold 24px Arial, sans-serif';
-    c.textAlign = 'center';
-    c.fillText('HOT & COLD', w * 0.5, 50);
+    // 左冷冰蓝雪点 + 右暖红波纹图标（零文字）
+    c.fillStyle = '#7dd3fc';
+    c.beginPath(); c.arc(76, 42, 13, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#fb7185';
+    c.beginPath(); c.arc(180, 42, 13, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(240, 249, 255, 0.72)';
+    c.fillRect(102, 39, 52, 6);
 
     // 发光饮品陈列窗
     c.fillStyle = '#cfe0ee';
@@ -527,22 +562,6 @@ export function buildScene(THREE, ctx) {
       }
     }
   }, { repeat: true, rx: 1, ry: 1 });
-
-  // 7. 路口路牌纹理（青槐通 · 十字路口）
-  const roadSignTex = makeCanvasTex(512, 128, (c, w, h) => {
-    c.fillStyle = '#0c4a6e';
-    c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#f8fafc';
-    c.lineWidth = 6;
-    c.strokeRect(8, 8, w - 16, h - 16);
-    c.fillStyle = '#ffffff';
-    c.font = 'bold 42px "Microsoft YaHei", sans-serif';
-    c.textAlign = 'center';
-    c.fillText('青槐通 · 十字路口', w * 0.5, 62);
-    c.fillStyle = '#bae6fd';
-    c.font = 'bold 22px Arial, sans-serif';
-    c.fillText('AOKAI-DORI  CROSSWALK', w * 0.5, 102);
-  });
 
   // 8. 教室墙报与挂钟钟面纹理
   const bulletinTex = makeCanvasTex(512, 320, (c, w, h) => {
@@ -647,22 +666,6 @@ export function buildScene(THREE, ctx) {
   }
   const pedStopTex = makePedIconTex(false);
   const pedWalkTex = makePedIconTex(true);
-
-  // 11. 远景都市纵式霓虹招牌纹理（深夜珈琲 / 青槐駅）
-  const bladeNeonTex = makeCanvasTex(128, 384, (c, w, h) => {
-    c.fillStyle = '#0f172a';
-    c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#38bdf8';
-    c.lineWidth = 8;
-    c.strokeRect(8, 8, w - 16, h - 16);
-    c.fillStyle = '#f472b6';
-    c.font = 'bold 54px "Microsoft YaHei", sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    ['青', '槐', '夜', '街'].forEach((ch, i) => {
-      c.fillText(ch, w * 0.5, 68 + i * 82);
-    });
-  });
 
   // 12. 东京写实人行道透水方砖混凝土纹理 + Sobel PBR 法线贴图
   const sidewalkTileTex = makeCanvasTex(512, 512, (c, w, h) => {
@@ -907,43 +910,7 @@ export function buildScene(THREE, ctx) {
     return mat;
   }
 
-  // 16A. 临街商铺独立门头灯箱招牌纹理（严格安装于雨棚上方，100% 完整可读零遮切！）
-  function makeShopFasciaSignTex({ title, sub, accent = '#f59e0b', bgHex = '#151c28' }) {
-    return makeCanvasTex(1024, 256, (c, w, h) => {
-      c.fillStyle = bgHex;
-      c.fillRect(0, 0, w, h);
-      // 精致双细线镶边与顶部微光灯槽
-      c.strokeStyle = accent;
-      c.lineWidth = 6;
-      c.strokeRect(14, 14, w - 28, h - 28);
-      c.fillStyle = accent;
-      c.fillRect(14, h - 24, w - 28, 10);
-
-      c.fillStyle = '#fffdf7';
-      c.font = 'bold 68px "Microsoft YaHei", "PingFang SC", sans-serif';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillText(title, w * 0.5, h * 0.42);
-
-      c.fillStyle = accent;
-      c.font = 'bold 28px Arial, sans-serif';
-      c.fillText(sub, w * 0.5, h * 0.76);
-    });
-  }
-  const cafeSignTex = makeShopFasciaSignTex({
-    title: '青槐珈琲 · BAKERY',
-    sub: 'ARTISAN BREAD  ·  HAND-DRIP COFFEE  ·  OPEN 07:00-23:00',
-    accent: '#f59e0b',
-    bgHex: '#1c1512',
-  });
-  const bookSignTex = makeShopFasciaSignTex({
-    title: '星霜堂书房 · BOOKS',
-    sub: 'LITERATURE  ·  MAGAZINE  ·  STATIONERY  ·  READING CAFE',
-    accent: '#38bdf8',
-    bgHex: '#0f1c2e',
-  });
-
-  // 16B. 临街商铺精绘温暖内景玻璃橱窗纹理（1024×512：吊灯暖晕、原木分层烘焙/书架、法棍可颂与意式咖啡吧台剪影、雨珠玻璃反光）
+  // 16B. 临街商铺精绘温暖内景玻璃橱窗纹理（1024×512：吊灯暖晕、原木分层烘焙/书架、法棍可颂与意式咖啡吧台剪影、雨珠玻璃反光，零文字招牌）
   function makeShopShowcaseTex({ mode = 'bakery' } = {}) {
     return makeCanvasTex(1024, 512, (c, w, h) => {
       const isBakery = mode === 'bakery';
@@ -1027,20 +994,25 @@ export function buildScene(THREE, ctx) {
             }
           }
         }
-        // 右侧手写黑板菜单
+        // 右侧装饰性烘焙手绘花体小黑板（原神/枫丹风纯矢量，零英文字母）
         c.fillStyle = '#1b2621';
         c.fillRect(654, 142, 290, 148);
         c.strokeStyle = '#925c2e';
         c.lineWidth = 6;
         c.strokeRect(654, 142, 290, 148);
-        c.fillStyle = '#fef3c7';
-        c.font = 'bold 24px Georgia, serif';
-        c.textAlign = 'center';
-        c.fillText('FRESH BAKED DAILY', 799, 182);
-        c.font = '18px Arial, sans-serif';
-        c.fillStyle = '#fde68a';
-        c.fillText('CROISSANT · BAGUETTE', 799, 220);
-        c.fillText('HAND-DRIP · CAFE LATTE', 799, 252);
+        if (typeof H?.drawFantasyGlyphBlock === 'function') {
+          H.drawFantasyGlyphBlock(c, 676, 158, 246, 118, {
+            size: 16,
+            lineHeight: 30,
+            lines: 2,
+            color: '#fde68a',
+            titleColor: '#fef3c7',
+            accentColor: '#f59e0b',
+            seed: 4301,
+            withHeader: true,
+            withDivider: true,
+          });
+        }
 
         // 前景深胡桃木咖啡吧台 + 黄铜意式咖啡机与热气咖啡杯剪影
         c.fillStyle = '#261710';
@@ -1159,7 +1131,7 @@ export function buildScene(THREE, ctx) {
     green: makeSignalLedLensTex('#6ee7b7', '#10b981', '#064e3b'),
   };
 
-  // 16D. 信号控制箱写实金属门板纹理（喷漆编号、折边门缝、黑黄 45° 斜条纹警示带与雨渍）
+  // 16D. 信号控制箱写实金属门板纹理（纯金属折边门缝、散热百叶、黑黄 45° 警示带与无字闪电标）
   const controlBoxDoorTex = makeCanvasTex(512, 512, (c, w, h) => {
     const bg = c.createLinearGradient(0, 0, 0, h);
     bg.addColorStop(0, '#a6b2c2');
@@ -1183,29 +1155,23 @@ export function buildScene(THREE, ctx) {
     c.lineWidth = 2;
     c.strokeRect(32, 30, w - 64, h - 60);
 
-    // 顶部信号控制箱管理编号铭牌与喷印字样
-    c.fillStyle = '#1e293b';
-    c.fillRect(54, 52, 232, 74);
-    c.strokeStyle = '#cbd5e1';
-    c.lineWidth = 3;
-    c.strokeRect(58, 56, 224, 66);
-    c.fillStyle = '#f8fafc';
-    c.font = 'bold 26px "Microsoft YaHei", sans-serif';
-    c.textAlign = 'left';
-    c.fillText('信号制御機', 74, 86);
-    c.fillStyle = '#93c5fd';
-    c.font = 'bold 20px monospace';
-    c.fillText('ID: T-042  青槐通', 74, 114);
+    // 顶部金属散热百叶窗格（纯机械工业细节，零铭牌文字）
+    c.fillStyle = '#334155';
+    for (let v = 0; v < 5; v++) {
+      c.fillRect(58, 56 + v * 14, 210, 6);
+    }
 
-    // 高压小心微标贴
+    // 高压闪电图标三角贴（无字无感叹号）
     c.fillStyle = '#facc15';
     c.beginPath();
     c.moveTo(394, 54); c.lineTo(432, 118); c.lineTo(356, 118); c.closePath(); c.fill();
     c.strokeStyle = '#0f172a'; c.lineWidth = 4; c.stroke();
     c.fillStyle = '#0f172a';
-    c.font = 'bold 34px Arial, sans-serif';
-    c.textAlign = 'center';
-    c.fillText('!', 394, 108);
+    c.beginPath();
+    c.moveTo(398, 70); c.lineTo(384, 94); c.lineTo(396, 94);
+    c.lineTo(388, 112); c.lineTo(405, 88); c.lineTo(393, 88);
+    c.closePath();
+    c.fill();
 
     // 底部 45° 黑黄斜纹反光警示带
     c.save();
@@ -1226,123 +1192,87 @@ export function buildScene(THREE, ctx) {
     c.strokeRect(36, 404, w - 72, 62);
   });
 
-  // 16E. 日本现代红色邮筒正面「〒」徽标与取信时刻表纹理
+  // 16E. 日本现代红色邮筒正面纯白色信封几何图标纹理（零文字零时刻牌）
   const postboxFrontTex = makeCanvasTex(256, 256, (c, w, h) => {
     c.fillStyle = '#dc2626';
     c.fillRect(0, 0, w, h);
-    // 顶部白色 〒 邮政徽标
-    c.fillStyle = '#ffffff';
-    c.fillRect(74, 34, 108, 16);
-    c.fillRect(74, 62, 108, 15);
-    c.fillRect(119, 66, 18, 66);
-    c.font = 'bold 20px Arial, sans-serif';
-    c.textAlign = 'center';
-    c.fillText('POST', 128, 154);
-    // 底部白色取信时刻表铭牌
-    c.fillStyle = '#f8fafc';
-    c.fillRect(58, 174, 140, 62);
-    c.strokeStyle = '#991b1b';
-    c.lineWidth = 3;
-    c.strokeRect(58, 174, 140, 62);
-    c.fillStyle = '#0f172a';
-    c.font = 'bold 14px "Microsoft YaHei", sans-serif';
-    c.fillText('取集時刻  10:30 / 16:30', 128, 200);
-    c.font = '12px Arial, sans-serif';
-    c.fillText('AOKAI-DORI NO.07', 128, 224);
+    // 简约白色信封几何图标（纯图形无字）
+    c.strokeStyle = '#f8fafc';
+    c.lineWidth = 8;
+    c.strokeRect(66, 76, 124, 84);
+    c.beginPath();
+    c.moveTo(66, 78);
+    c.lineTo(128, 126);
+    c.lineTo(190, 78);
+    c.stroke();
+    // 下方极简金属细饰线
+    c.fillStyle = 'rgba(255, 255, 255, 0.42)';
+    c.fillRect(88, 184, 80, 5);
   });
 
-  // 16F. 日本写实白底绿字轿车车牌纹理（品川 302 さ 51-28）
+  // 16F. 现代轿车无字极简银白车牌托纹理（零字符零数字）
   const licensePlateTex = makeCanvasTex(512, 256, (c, w, h) => {
-    c.fillStyle = '#f1f5f9';
+    c.fillStyle = '#e2e8f0';
     c.fillRect(0, 0, w, h);
     c.strokeStyle = '#94a3b8';
     c.lineWidth = 10;
     c.strokeRect(8, 8, w - 16, h - 16);
-    // 两侧固定螺栓
+    // 两侧固定螺栓 + 中央简约细横饰线
     c.fillStyle = '#cbd5e1';
-    c.beginPath(); c.arc(92, 46, 11, 0, Math.PI * 2); c.arc(w - 92, 46, 11, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(92, 54, 11, 0, Math.PI * 2); c.arc(w - 92, 54, 11, 0, Math.PI * 2); c.fill();
     c.strokeStyle = '#64748b'; c.lineWidth = 3; c.stroke();
-    // 绿色日系牌照字样
-    c.fillStyle = '#14532d';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.font = 'bold 54px "Microsoft YaHei", sans-serif';
-    c.fillText('品川 302', w * 0.52, 68);
-    c.font = 'bold 50px "Microsoft YaHei", sans-serif';
-    c.fillText('さ', 86, 174);
-    c.font = 'bold 108px Arial, sans-serif';
-    c.fillText('51-28', w * 0.56, 178);
+    c.fillStyle = '#94a3b8';
+    c.fillRect(110, 122, w - 220, 14);
   });
 
-  // 16G. 课桌写实教科书封面纹理生成器
-  function makeTextbookCoverTex(title, sub, baseHex, bandHex) {
+  // 16G. 课桌写实教科书封面纹理生成器（原神/枫丹风异世界花体烫白书封，零汉字/英文字母）
+  function makeTextbookCoverTex(seed, baseHex, bandHex) {
     return makeCanvasTex(256, 256, (c, w, h) => {
       c.fillStyle = baseHex;
       c.fillRect(0, 0, w, h);
       c.fillStyle = bandHex;
       c.fillRect(0, 0, 26, h);
-      c.fillRect(26, 46, w - 26, 56);
-      c.fillStyle = '#f8fafc';
-      c.font = 'bold 28px "Microsoft YaHei", sans-serif';
-      c.textAlign = 'center';
-      c.fillText(title, 140, 84);
-      c.fillStyle = 'rgba(255,255,255,0.82)';
-      c.font = '16px Arial, sans-serif';
-      c.fillText(sub, 140, 148);
+      c.fillRect(26, 44, w - 26, 56);
+      if (typeof H?.drawFantasyScript === 'function') {
+        H.drawFantasyScript(c, 140, 72, 168, {
+          size: 20,
+          color: '#f8fafc',
+          accentColor: '#fde68a',
+          align: 'center',
+          seed,
+          density: 0.76,
+          withFlourish: true,
+        });
+        H.drawFantasyScript(c, 140, 144, 148, {
+          size: 13,
+          color: 'rgba(255,255,255,0.82)',
+          align: 'center',
+          seed: seed + 17,
+          density: 0.70,
+        });
+      }
       c.strokeStyle = 'rgba(255,255,255,0.35)';
       c.lineWidth = 3;
       c.strokeRect(42, 176, 194, 48);
     });
   }
   const textbookTexList = [
-    makeTextbookCoverTex('现代文学', 'LITERATURE II', '#2563eb', '#1d4ed8'),
-    makeTextbookCoverTex('解析几何', 'GEOMETRY', '#059669', '#047857'),
-    makeTextbookCoverTex('近代史选读', 'HISTORY', '#d97706', '#b45309'),
+    makeTextbookCoverTex(4501, '#2563eb', '#1d4ed8'),
+    makeTextbookCoverTex(4511, '#059669', '#047857'),
+    makeTextbookCoverTex(4521, '#d97706', '#b45309'),
   ];
 
-  // 17. 东京蓝白交通标识牌 & 行人倒计时 LED 面板
-  const crosswalkSignTex = makeCanvasTex(256, 256, (c, w, h) => {
-    c.fillStyle = '#0369a1';
-    c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#f8fafc';
-    c.lineWidth = 12;
-    c.strokeRect(10, 10, w - 20, h - 20);
-    // 白色三角形与行人斑马线符号
-    c.fillStyle = '#f8fafc';
-    c.beginPath();
-    c.moveTo(w * 0.5, 34);
-    c.lineTo(w - 34, h - 42);
-    c.lineTo(34, h - 42);
-    c.closePath();
-    c.fill();
-    c.fillStyle = '#0f172a';
-    c.beginPath(); c.arc(w * 0.5, 106, 14, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#0f172a';
-    c.lineWidth = 11;
-    c.lineCap = 'round';
-    c.beginPath();
-    c.moveTo(w * 0.5, 124); c.lineTo(w * 0.48, 160);
-    c.moveTo(w * 0.48, 134); c.lineTo(w * 0.36, 154);
-    c.moveTo(w * 0.5, 134); c.lineTo(w * 0.64, 152);
-    c.moveTo(w * 0.48, 160); c.lineTo(w * 0.37, 194);
-    c.moveTo(w * 0.48, 160); c.lineTo(w * 0.62, 192);
-    c.stroke();
-    for (let i = 0; i < 4; i++) {
-      c.fillRect(62 + i * 36, 198, 22, 8);
-    }
-  });
-
+  // 17. 行人 LED 冰青光条面板（纯光点进度格，零数字）
   const pedTimerTex = makeCanvasTex(128, 64, (c, w, h) => {
     c.fillStyle = '#070b14';
     c.fillRect(0, 0, w, h);
     c.strokeStyle = '#1e293b';
     c.lineWidth = 4;
     c.strokeRect(4, 4, w - 8, h - 8);
-    c.fillStyle = '#38bdf8';
-    c.font = 'bold 42px monospace';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText('18', w * 0.5, h * 0.54);
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = i < 4 ? '#38bdf8' : 'rgba(56, 189, 248, 0.25)';
+      c.fillRect(14 + i * 17, 18, 12, 28);
+    }
   });
 
   // =========================================================================
@@ -1879,7 +1809,7 @@ export function buildScene(THREE, ctx) {
   const pageBlockMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf8f5eb, roughness: 0.85 }));
   const textbookMats = textbookTexList.map((tex) => tracker.mat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.64 })));
 
-  function makeRoundedRectGeo(w, d, h, r) {
+  function makeRoundedRectGeo(w, d, h, r, bevel = 0.006) {
     const hw = w * 0.5, hd = d * 0.5;
     const sh = new THREE.Shape();
     sh.moveTo(-hw + r, -hd);
@@ -1894,101 +1824,151 @@ export function buildScene(THREE, ctx) {
     const geo = tracker.geo(new THREE.ExtrudeGeometry(sh, {
       depth: h,
       bevelEnabled: true,
-      bevelThickness: 0.008,
-      bevelSize: 0.008,
+      bevelThickness: bevel,
+      bevelSize: bevel,
       bevelSegments: 2,
     }));
     geo.rotateX(-Math.PI * 0.5);
     return geo;
   }
 
-  const deskTopGeo = makeRoundedRectGeo(1.16, 0.70, 0.038, 0.055);
-  const chairSeatGeo = makeRoundedRectGeo(0.50, 0.45, 0.028, 0.05);
-  const chairBackGeo = makeRoundedRectGeo(0.48, 0.22, 0.024, 0.045);
+  // 严格对标 1.65m 主角校准标准现代中学课桌（顶面严格 0.740m）与课椅（座顶严格 0.430m）！
+  // deskTopGeo Y 范围 [-0.006, +0.032]，放置于 y = 0.708 -> 桌面顶面严格 = 0.740m，底面 = 0.702m！
+  const deskTopGeo = makeRoundedRectGeo(1.10, 0.64, 0.026, 0.048, 0.006);
+  // chairSeatGeo Y 范围 [-0.005, +0.025]，放置于 y = 0.405 -> 座面顶面严格 = 0.430m，底面 = 0.400m！
+  const chairSeatGeo = makeRoundedRectGeo(0.46, 0.42, 0.020, 0.046, 0.005);
+  // 人体工学微弯弧面胶合板靠背（沿 X 向微拱弧贴合背部，告别平直方板）
+  const chairBackGeo = tracker.geo(new THREE.BoxGeometry(0.44, 0.21, 0.020, 10, 2, 1));
+  {
+    const bp = chairBackGeo.attributes.position;
+    for (let i = 0; i < bp.count; i++) {
+      const bx = bp.getX(i);
+      const u = bx / 0.22;
+      bp.setZ(i, bp.getZ(i) - (1.0 - u * u) * 0.024);
+    }
+    bp.needsUpdate = true;
+    chairBackGeo.computeVertexNormals();
+  }
+  const deskRimMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xb68652, roughness: 0.56 }));
   let heroNotebookPage = null;
 
   function buildModernDeskSet(x, z, { isHero = false, chairRot = 0.08 } = {}) {
     const dg = new THREE.Group();
     dg.position.set(x, 0, z);
 
-    // 圆角倒棱胶合板桌面 + 冲压烤漆开放书斗
+    // 1. 圆角倒棱橡木桌面（顶面严格 y = 0.740m）+ 前缘凹槽笔槽 + 冲压烤漆开放金属书斗（严贴桌底 y = 0.702 零穿模）
     const top = new THREE.Mesh(deskTopGeo, deskWoodMat);
-    top.position.y = 0.74;
+    top.position.y = 0.708;
     top.castShadow = true;
     top.receiveShadow = true;
-    const drawerBottom = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.98, 0.022, 0.54)), deskSteelMat);
-    drawerBottom.position.set(0, 0.59, 0);
-    const drawerBack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.98, 0.14, 0.02)), deskSteelMat);
-    drawerBack.position.set(0, 0.66, -0.26);
-    [-0.48, 0.48].forEach((dx) => {
-      const side = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.02, 0.14, 0.54)), deskSteelMat);
-      side.position.set(dx, 0.66, 0);
+    const penGroove = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.003, 0.018)), deskRimMat);
+    penGroove.position.set(0, 0.7405, -0.255);
+
+    const drawerBottom = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.92, 0.018, 0.48)), deskSteelMat);
+    drawerBottom.position.set(0, 0.578, -0.01);
+    const drawerLip = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.92, 0.026, 0.014)), deskSteelMat);
+    drawerLip.position.set(0, 0.588, 0.232);
+    const drawerBack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.92, 0.122, 0.018)), deskSteelMat);
+    drawerBack.position.set(0, 0.640, -0.242);
+    [-0.452, 0.452].forEach((dx) => {
+      const side = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.018, 0.122, 0.48)), deskSteelMat);
+      side.position.set(dx, 0.640, -0.01);
       dg.add(side);
     });
-    dg.add(top, drawerBottom, drawerBack);
+    // 书斗内隐约可见的一本浅蓝练习册，增添校园生活烟火气
+    const inDrawerBook = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.24, 0.022, 0.18)), textbookMats[1 % textbookMats.length]);
+    inDrawerBook.position.set(-0.20, 0.598, 0.03);
+    inDrawerBook.rotation.y = 0.08;
+    dg.add(top, penGroove, drawerBottom, drawerLip, drawerBack, inDrawerBook);
 
-    // 4 根烤漆钢管脚 + 黑色防滑脚垫 + 侧方书包挂钩
-    const legGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.73, 8));
-    const capGeo = tracker.geo(new THREE.CylinderGeometry(0.024, 0.025, 0.032, 8));
-    [[-0.49, -0.27], [0.49, -0.27], [-0.49, 0.27], [0.49, 0.27]].forEach(([lx, lz]) => {
+    // 2. 12 边光滑烤漆一体化钢架腿 + 侧下横管 + 后防晃撑杆 + 4 只黑色防滑橡胶脚套
+    const legGeo = tracker.geo(new THREE.CylinderGeometry(0.019, 0.019, 0.675, 12));
+    const capGeo = tracker.geo(new THREE.CylinderGeometry(0.023, 0.024, 0.032, 12));
+    [[-0.465, -0.245], [0.465, -0.245], [-0.465, 0.245], [0.465, 0.245]].forEach(([lx, lz]) => {
       const leg = new THREE.Mesh(legGeo, deskSteelMat);
-      leg.position.set(lx, 0.37, lz);
+      leg.position.set(lx, 0.365, lz);
       const foot = new THREE.Mesh(capGeo, rubberCapMat);
       foot.position.set(lx, 0.016, lz);
       dg.add(leg, foot);
     });
-    [-0.49, 0.49].forEach((lx) => {
-      const bar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.54, 8)), deskSteelMat);
+    [-0.465, 0.465].forEach((lx) => {
+      const bar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.49, 10)), deskSteelMat);
       bar.rotation.x = Math.PI * 0.5;
-      bar.position.set(lx, 0.15, 0);
+      bar.position.set(lx, 0.135, 0);
       dg.add(bar);
     });
-    // 课桌右侧书包挂钩及贴壁固定底板（紧贴右侧书斗侧板 x = 0.49 与桌腿外缘，消除 4.5cm 空气悬空）
-    const bagHookPlate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.024, 0.064, 0.036)), alumMat);
-    bagHookPlate.position.set(0.498, 0.655, 0.02);
-    const bagHook = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.028, 0.007, 6, 10, Math.PI * 1.2)), alumMat);
-    bagHook.position.set(0.512, 0.64, 0.02);
-    bagHook.rotation.z = -Math.PI * 0.4;
-    dg.add(bagHookPlate, bagHook);
+    const backCrossbar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.013, 0.013, 0.93, 10)), deskSteelMat);
+    backCrossbar.rotation.z = Math.PI * 0.5;
+    backCrossbar.position.set(0, 0.22, -0.245);
+    dg.add(backCrossbar);
 
-    // 圆角木质座椅 + 贴合靠背 + 钢管框架
+    // 3. 焊接于右侧书斗侧板 (x = 0.461) 的不锈钢书包挂钩（100% 物理锚固零悬空）
+    const bagHookPlate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.022, 0.068, 0.038)), alumMat);
+    bagHookPlate.position.set(0.472, 0.638, 0.01);
+    const bagHookNeck = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.006, 0.006, 0.032, 8)), alumMat);
+    bagHookNeck.rotation.z = Math.PI * 0.5;
+    bagHookNeck.position.set(0.492, 0.635, 0.01);
+    const bagHook = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.024, 0.0065, 8, 14, Math.PI * 1.2)), alumMat);
+    bagHook.position.set(0.512, 0.622, 0.01);
+    bagHook.rotation.z = -Math.PI * 0.45;
+    dg.add(bagHookPlate, bagHookNeck, bagHook);
+
+    // 4. 严格校准座高 0.430m 的现代中学课椅（圆角座面 + 弧弯靠背 + 弯管靠背臂 + 座下加固撑 + 铆钉）
     const chair = new THREE.Group();
-    chair.position.set(0.04, 0, 0.54);
+    chair.position.set(0.04, 0, 0.53);
     chair.rotation.y = chairRot;
     const seat = new THREE.Mesh(chairSeatGeo, deskWoodMat);
-    seat.position.y = 0.43;
+    seat.position.y = 0.405; // 顶面严格 0.430m！
     const back = new THREE.Mesh(chairBackGeo, deskWoodMat);
-    back.rotation.x = Math.PI * 0.5 - 0.14;
-    back.position.set(0, 0.77, 0.22);
+    back.position.set(0, 0.725, 0.215);
+    back.rotation.x = -0.11;
     chair.add(seat, back);
-    [[-0.21, -0.18], [0.21, -0.18], [-0.21, 0.18], [0.21, 0.18]].forEach(([cx, cz]) => {
-      const cl = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.015, 0.015, 0.43, 8)), deskSteelMat);
-      cl.position.set(cx, 0.22, cz);
-      const cf = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.019, 0.020, 0.026, 8)), rubberCapMat);
+    // 4 枚靠背固定亮银铆钉
+    [[-0.16, 0.755], [0.16, 0.755], [-0.16, 0.695], [0.16, 0.695]].forEach(([rx, ry]) => {
+      const rivet = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.006, 8, 6)), alumMat);
+      rivet.position.set(rx, ry, 0.204);
+      chair.add(rivet);
+    });
+    [[-0.195, -0.17], [0.195, -0.17], [-0.195, 0.17], [0.195, 0.17]].forEach(([cx, cz]) => {
+      const cl = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.39, 10)), deskSteelMat);
+      cl.position.set(cx, 0.21, cz);
+      const cf = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.018, 0.019, 0.026, 10)), rubberCapMat);
       cf.position.set(cx, 0.013, cz);
       chair.add(cl, cf);
     });
-    [-0.21, 0.21].forEach((cx) => {
-      const post = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.40, 8)), deskSteelMat);
-      post.position.set(cx, 0.63, 0.21);
-      post.rotation.x = -0.10;
-      chair.add(post);
+    [-0.195, 0.195].forEach((cx) => {
+      const sideBar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, 0.34, 8)), deskSteelMat);
+      sideBar.rotation.x = Math.PI * 0.5;
+      sideBar.position.set(cx, 0.145, 0);
+      const backArmCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(cx, 0.398, 0.17),
+        new THREE.Vector3(cx, 0.48, 0.195),
+        new THREE.Vector3(cx, 0.735, 0.222),
+      ]);
+      const post = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(backArmCurve, 12, 0.0125, 8, false)), deskSteelMat);
+      chair.add(sideBar, post);
     });
+    const chairCross = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, 0.39, 8)), deskSteelMat);
+    chairCross.rotation.z = Math.PI * 0.5;
+    chairCross.position.set(0, 0.145, -0.17);
+    chair.add(chairCross);
     dg.add(chair);
 
+    const deskSurfaceY = 0.740;
+
     if (isHero) {
-      // 主角课桌专属道具：摊开的白色手写笔记本、蓝钢笔、文具盒、多部件精雕挂侧帆布书包
+      // 主角课桌专属道具：全部严格贴合 y = 0.740m 桌面（零悬浮！零穿桌！）
       const nbBase = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(0.46, 0.022, 0.34)),
+        tracker.geo(new THREE.BoxGeometry(0.42, 0.020, 0.30)),
         tracker.mat(new THREE.MeshStandardMaterial({ map: notebookTex, roughness: 0.72 }))
       );
-      nbBase.position.set(-0.08, 0.798, 0.04);
+      nbBase.position.set(-0.08, deskSurfaceY + 0.010, 0.04);
       nbBase.rotation.y = 0.12;
       dg.add(nbBase);
 
-      // 会随风轻翻的右页纸
-      const flutterGeo = tracker.geo(new THREE.PlaneGeometry(0.22, 0.32));
-      flutterGeo.translate(0.11, 0, 0);
+      // 会随风轻翻的右页纸（严密贴合笔记本顶面 y = 0.761m）
+      const flutterGeo = tracker.geo(new THREE.PlaneGeometry(0.20, 0.28));
+      flutterGeo.translate(0.10, 0, 0);
       const flutterMat = tracker.mat(new THREE.MeshStandardMaterial({
         color: 0xfffcf5,
         roughness: 0.7,
@@ -1996,65 +1976,65 @@ export function buildScene(THREE, ctx) {
       }));
       heroNotebookPage = new THREE.Mesh(flutterGeo, flutterMat);
       heroNotebookPage.rotation.x = -Math.PI * 0.5;
-      heroNotebookPage.position.set(-0.08, 0.814, 0.04);
+      heroNotebookPage.position.set(-0.08, deskSurfaceY + 0.021, 0.04);
       dg.add(heroNotebookPage);
 
-      // 蓝钢笔（金属笔身 + 金笔尖）
+      // 蓝钢笔（金属笔身 + 笔夹 + 金笔尖，平放贴合桌面 y = 0.748m）
       const penBody = new THREE.Mesh(
-        tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, 0.21, 8)),
+        tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.17, 10)),
         tracker.mat(new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.22, metalness: 0.65 }))
       );
       penBody.rotation.set(Math.PI * 0.5, 0, -0.42);
-      penBody.position.set(0.24, 0.80, 0.09);
+      penBody.position.set(0.22, deskSurfaceY + 0.008, 0.08);
       const penNib = new THREE.Mesh(
-        tracker.geo(new THREE.ConeGeometry(0.01, 0.045, 6)),
+        tracker.geo(new THREE.ConeGeometry(0.0075, 0.036, 8)),
         tracker.mat(new THREE.MeshStandardMaterial({ color: 0xf5c451, roughness: 0.25, metalness: 0.9 }))
       );
       penNib.rotation.set(Math.PI * 0.5, 0, -0.42);
-      penNib.position.set(0.19, 0.80, -0.01);
+      penNib.position.set(0.18, deskSurfaceY + 0.008, -0.005);
       dg.add(penBody, penNib);
 
-      // 圆角奶油蓝拉链文具盒
+      // 圆角奶油蓝拉链文具盒（底面严格坐落于 y = 0.740m）
       const pencilCase = new THREE.Mesh(
-        makeRoundedRectGeo(0.22, 0.085, 0.045, 0.02),
-        tracker.mat(new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.58 }))
+        makeRoundedRectGeo(0.21, 0.080, 0.040, 0.018, 0.005),
+        tracker.mat(new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.56 }))
       );
-      pencilCase.position.set(0.32, 0.785, -0.17);
+      pencilCase.position.set(0.30, deskSurfaceY + 0.005, -0.15);
       pencilCase.rotation.y = -0.24;
       dg.add(pencilCase);
 
-      // 挂在课桌右侧挂钩上的多部件精雕帆布书包（随挂钩内收同步对齐，提环精准挂落于 bagHook 弯钩上且不穿桌腿）
+      // 挂在课桌右侧挂钩上的多部件精雕帆布书包（提环精准套扣于 bagHook x=0.512, y=0.605，与桌腿 0.465 净距充裕零穿模！）
       const satchelGrp = new THREE.Group();
-      satchelGrp.position.set(0.585, 0.40, 0.02);
-      satchelGrp.rotation.z = 0.06;
-      const bagBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.13, 0.33, 0.30)), deskBagMat);
-      const bagFlap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.145, 0.13, 0.31)), deskBagTrimMat);
-      bagFlap.position.set(0.01, 0.11, 0);
-      const bagPocket = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.04, 0.14, 0.22)), deskBagTrimMat);
-      bagPocket.position.set(0.078, -0.06, 0);
-      const bagHandle = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.055, 0.010, 6, 12, Math.PI)), deskBagTrimMat);
-      bagHandle.position.set(-0.045, 0.175, 0);
+      satchelGrp.position.set(0.565, 0.395, 0.01);
+      satchelGrp.rotation.z = 0.05;
+      const bagBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.125, 0.32, 0.29)), deskBagMat);
+      const bagFlap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.140, 0.125, 0.30)), deskBagTrimMat);
+      bagFlap.position.set(0.01, 0.105, 0);
+      const bagPocket = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.038, 0.135, 0.21)), deskBagTrimMat);
+      bagPocket.position.set(0.075, -0.055, 0);
+      const bagHandle = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.054, 0.010, 8, 14, Math.PI)), deskBagTrimMat);
+      bagHandle.position.set(-0.046, 0.172, 0);
       bagHandle.rotation.y = Math.PI * 0.5;
-      [-0.08, 0.08].forEach((bz) => {
+      [-0.078, 0.078].forEach((bz) => {
         const clasp = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.018, 0.032, 0.024)), alumMat);
-        clasp.position.set(0.082, 0.035, bz);
+        clasp.position.set(0.078, 0.035, bz);
         satchelGrp.add(clasp);
       });
       satchelGrp.add(bagBody, bagFlap, bagPocket, bagHandle);
       dg.add(satchelGrp);
     } else {
-      // 其他课桌上的带封面印字与白色内页厚度的精装教科书叠
+      // 其他课桌上的带封面印字与白色内页厚度的精装教科书叠（严密落于 y = 0.740m 逐本叠放零悬空！）
       for (let idx = 0; idx < 3; idx++) {
         const bookGrp = new THREE.Group();
-        bookGrp.position.set(-0.26 + idx * 0.03, 0.792 + idx * 0.034, -0.11);
+        bookGrp.position.set(-0.24 + idx * 0.028, deskSurfaceY + 0.017 + idx * 0.033, -0.09);
         bookGrp.rotation.y = (idx - 1) * 0.16;
-        const pages = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.252, 0.024, 0.182)), pageBlockMat);
-        const topCover = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.262, 0.005, 0.192)), textbookMats[idx % textbookMats.length]);
+        const pages = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.242, 0.023, 0.176)), pageBlockMat);
+        const topCover = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.252, 0.005, 0.186)), textbookMats[idx % textbookMats.length]);
         topCover.position.y = 0.014;
-        const botCover = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.262, 0.005, 0.192)), textbookMats[idx % textbookMats.length]);
+        const botCover = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.252, 0.005, 0.186)), textbookMats[idx % textbookMats.length]);
         botCover.position.y = -0.014;
-        const spine = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.012, 0.032, 0.192)), textbookMats[idx % textbookMats.length]);
-        spine.position.x = -0.128;
+        const spine = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.012, 0.032, 0.186)), textbookMats[idx % textbookMats.length]);
+        spine.position.x = -0.124;
         bookGrp.add(pages, topCover, botCover, spine);
         dg.add(bookGrp);
       }
@@ -2068,31 +2048,98 @@ export function buildScene(THREE, ctx) {
   buildModernDeskSet(-6.2, -2.55, { isHero: false, chairRot: -0.12 });
   buildModernDeskSet(-12.7, -2.55, { isHero: false, chairRot: 0.08 });
 
-  // 角落教师讲台（位于黑板左侧远端，不挡行走）与放学值日木柄扫帚
-  const podium = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.15, 0.96, 0.68)), wainscotMat);
-  podium.position.set(-15.2, 0.48, -3.7);
-  const podiumRoll = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(0.32, 0.03, 0.22)),
-    textbookMats[0]
-  );
-  podiumRoll.position.set(-15.05, 0.98, -3.68);
+  // 3A 精雕日系中学教师木讲台（彻底告别单一方块！含踢脚底座 + 凹陷框线饰板 + 出挑斜倾台面 + 防滑挡条 + 点名册/粉笔盒/木板擦/教鞭）
+  const podium = new THREE.Group();
+  podium.name = 'prologue_classroom_podium';
+  podium.position.set(-15.2, 0, -3.7);
+  const podPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.14, 0.08, 0.66)), trimWoodMat);
+  podPlinth.position.y = 0.04;
+  const podCore = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.06, 0.84, 0.58)), wainscotMat);
+  podCore.position.y = 0.50;
+  // 正面凹陷框线木饰框与双侧装饰立柱
+  const podFrontRecess = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.84, 0.58, 0.022)), deskWoodMat);
+  podFrontRecess.position.set(0, 0.50, 0.292);
+  [-0.48, 0.48].forEach((px) => {
+    const pil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.08, 0.84, 0.61)), trimWoodMat);
+    pil.position.set(px, 0.50, 0);
+    podium.add(pil);
+  });
+  const podTopSlab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.22, 0.046, 0.72)), deskWoodMat);
+  podTopSlab.position.set(0, 0.945, 0.02);
+  const podSlantDesk = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.026, 0.44)), deskWoodMat);
+  podSlantDesk.position.set(-0.14, 0.995, -0.02);
+  podSlantDesk.rotation.x = 0.12;
+  const podStopLip = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.028, 0.018)), trimWoodMat);
+  podStopLip.position.set(-0.14, 0.985, 0.20);
+  // 讲台桌面细节：点名册 + 粉笔盒 + 木板擦 + 细长木教鞭
+  const podiumRoll = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.30, 0.026, 0.22)), textbookMats[0]);
+  podiumRoll.position.set(0.28, 0.981, 0.04);
   podiumRoll.rotation.y = 0.18;
-
-  // 靠在黑板侧墙的值日木柄扫帚（呼应黑板「放学后值日」板书；一体组装扫帚柄、束箍与帚头并下移稳踏教室地板 y = 0）
-  const broomGrp = new THREE.Group();
-  broomGrp.position.set(-14.24, 0.016, -4.64);
-  broomGrp.rotation.set(-0.14, 0, -0.08);
-  const broomHead = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(0.28, 0.18, 0.06)),
-    tracker.mat(new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.95 }))
+  const podChalkBox = new THREE.Mesh(
+    tracker.geo(new THREE.BoxGeometry(0.13, 0.046, 0.085)),
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0xe6dec8, roughness: 0.85 }))
   );
-  broomHead.position.set(0, 0.09, 0);
-  const broomCollar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.18, 0.045, 0.066)), trimWoodMat);
-  broomCollar.position.set(0, 0.185, 0);
-  const broomStick = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.018, 0.018, 1.38, 6)), trimWoodMat);
-  broomStick.position.set(0, 0.85, 0);
-  broomGrp.add(broomHead, broomCollar, broomStick);
-  classroomGroup.add(podium, podiumRoll, broomGrp);
+  podChalkBox.position.set(0.36, 0.991, -0.18);
+  const podEraser = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.14, 0.036, 0.052)), trimWoodMat);
+  podEraser.position.set(0.16, 0.986, -0.20);
+  const podPointer = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.005, 0.008, 0.72, 8)), trimWoodMat);
+  podPointer.rotation.set(0, 0.22, Math.PI * 0.5);
+  podPointer.position.set(-0.12, 0.978, 0.24);
+  podium.add(podPlinth, podCore, podFrontRecess, podTopSlab, podSlantDesk, podStopLip, podiumRoll, podChalkBox, podEraser, podPointer);
+
+  // 3A 精雕靠墙值日绑扎高粱扫帚 + 立式铁皮簸箕（彻底告别砖头扫帚！扫帚顶端精准倚靠护墙板 z=-4.82，零穿墙零悬空）
+  const broomGrp = new THREE.Group();
+  broomGrp.name = 'prologue_classroom_broom_and_dustpan';
+  broomGrp.position.set(-14.24, 0.0, -4.60);
+  const broomBody = new THREE.Group();
+  broomBody.rotation.set(-0.155, 0, -0.05);
+  const strawMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xd4a45c, roughness: 0.92 }));
+  const bindMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.74 }));
+  // 5 束扇形阶梯状高粱刷毛，真实呈现手工扎制日系教室扫帚轮廓
+  [-0.10, -0.05, 0, 0.05, 0.10].forEach((bx, bi) => {
+    const tuftH = 0.28 - Math.abs(bx) * 0.22;
+    const tuft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.018, 0.034, tuftH, 8)), strawMat);
+    tuft.position.set(bx, tuftH * 0.5, 0);
+    tuft.rotation.z = -bx * 1.15;
+    tuft.scale.set(1.0, 1.0, 0.55);
+    broomBody.add(tuft);
+  });
+  // 2 道手工深红扎带 + 金属卡箍 + 12 边圆润木长柄 + 顶绳挂环
+  [0.16, 0.22].forEach((by, bi) => {
+    const band = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.20 - bi * 0.04, 0.022, 0.046)), bindMat);
+    band.position.set(0, by, 0);
+    broomBody.add(band);
+  });
+  const broomFerrule = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.036, 0.07, 10)), alumMat);
+  broomFerrule.position.set(0, 0.275, 0);
+  const broomStick = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.015, 0.017, 1.16, 12)), trimWoodMat);
+  broomStick.position.set(0, 0.87, 0);
+  const broomLoop = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.024, 0.004, 6, 14)), bindMat);
+  broomLoop.position.set(0, 1.465, 0);
+  broomBody.add(broomFerrule, broomStick, broomLoop);
+  broomGrp.add(broomBody);
+
+  // 旁置经典教室灰色立式铁皮簸箕（稳踏地板 y = 0）
+  const dustpan = new THREE.Group();
+  dustpan.position.set(0.32, 0.0, -0.08);
+  dustpan.rotation.y = -0.18;
+  const panMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.46, metalness: 0.62 }));
+  const panScoop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.28, 0.012, 0.22)), panMat);
+  panScoop.position.set(0, 0.006, 0);
+  const panBack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.28, 0.14, 0.014)), panMat);
+  panBack.position.set(0, 0.07, -0.105);
+  [-0.135, 0.135].forEach((sx) => {
+    const pSide = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.012, 0.10, 0.22)), panMat);
+    pSide.position.set(sx, 0.05, 0);
+    dustpan.add(pSide);
+  });
+  const panHandle = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, 0.74, 10)), panMat);
+  panHandle.position.set(0, 0.44, -0.11);
+  panHandle.rotation.x = -0.06;
+  dustpan.add(panScoop, panBack, panHandle);
+  broomGrp.add(dustpan);
+
+  classroomGroup.add(podium, broomGrp);
 
   // ---------- B. 窗外繁茂现代古槐树 & 青槐通行道树（方案 A 3A 标杆：一体成形 5 瓣星形板根张口 + inPlanter 防穿石边 + 暖栗树皮 PBR + 弯曲 3×2 弧壳 + foliageAtlas('broadleaf') + 双层球面法线 + IGN 掠射消隐） ----------
   const isSoftwareMode = !!(ctx && ctx.isSoftware);
@@ -3642,16 +3689,16 @@ export function buildScene(THREE, ctx) {
     withBlossoms: true,
     extraEastLimb: true,
     maxLocalZ: 2.30,
-    maxLocalX: 3.10,
+    maxLocalX: 2.50,
   });
   mainLocust.group.position.y = 0.16;
   locustTreeGroup.add(mainLocust.group);
   const locustCanopy = mainLocust.canopy;
 
-  // 1b) 窗外前景逆光层次侧槐树（向 -Z 与 -X 微移并收缩右侧越界花叶，确保窗外枝叶严守窗外绝不切入教室右侧立柱与顶棚边梁！）
+  // 1b) 窗外前景逆光层次侧槐树（向 -Z 与 -X 微移并严控右侧越界花叶 x <= -2.15，确保窗外枝叶绝不切入教室右侧立柱与雨夜街道！）
   const windowFrameLocustSpecs = [
-    { name: 'prologue_campus_window_locust_left', x: -8.10, z: -8.85, seed: 5347, height: 4.90, trunkRadius: 0.24, spreadScale: 0.90, shellCount: 96, maxLocalZ: 1.25, maxLocalX: 2.60 },
-    { name: 'prologue_campus_window_locust_right', x: -4.15, z: -9.55, seed: 5483, height: 4.75, trunkRadius: 0.22, spreadScale: 0.72, shellCount: 88, maxLocalZ: 1.25, maxLocalX: 1.45 },
+    { name: 'prologue_campus_window_locust_left', x: -8.10, z: -8.85, seed: 5347, height: 4.90, trunkRadius: 0.24, spreadScale: 0.90, shellCount: 96, maxLocalZ: 1.25, maxLocalX: 2.40 },
+    { name: 'prologue_campus_window_locust_right', x: -4.45, z: -9.65, seed: 5483, height: 4.70, trunkRadius: 0.22, spreadScale: 0.68, shellCount: 84, maxLocalZ: 1.25, maxLocalX: 1.10 },
   ];
   windowFrameLocustSpecs.forEach((sp) => {
     const wg = new THREE.Group();
@@ -3883,34 +3930,38 @@ export function buildScene(THREE, ctx) {
   transitionGroup.add(woodSplinterGroup);
 
   const splinterRng = mulberry32(4419);
-  for (let i = 0; i < 24; i++) {
-    const z = -4.95 + (i / 23) * 10.6;
+  for (let i = 0; i < 20; i++) {
+    // 非等距自然错落分布，打破僵硬多米诺木齿感，并在主角出生点 z ≈ 0.95 处自然疏朗让出平顺足底净空
+    const baseT = (i + 0.15 + (splinterRng() - 0.5) * 0.42) / 20;
+    const z = -4.95 + THREE.MathUtils.clamp(baseT, 0.01, 0.99) * 10.55;
     const cx = riftCenterX(z);
     const hw = riftHalfWidth(z);
-    const plankLen = 0.34 + splinterRng() * 0.38;
-    const plankW = 0.14 + splinterRng() * 0.14;
-    const plankH = 0.032 + splinterRng() * 0.014;
+    const nearPlayer = Math.abs(z - 0.95) < 0.82;
+    const plankLen = (nearPlayer ? 0.24 : 0.30) + splinterRng() * (nearPlayer ? 0.18 : 0.42);
+    const plankW = 0.12 + splinterRng() * 0.20;
+    const plankH = nearPlayer ? 0.018 : (0.024 + splinterRng() * 0.014);
     // 尖锐不规则断裂木板外形（右侧为锯齿撕裂木茬尖端）
     const pShape = new THREE.Shape();
     pShape.moveTo(-plankLen * 0.65, -plankW * 0.5);
-    pShape.lineTo(plankLen * 0.22, -plankW * 0.48);
-    pShape.lineTo(plankLen * 0.46, -plankW * 0.16);
-    pShape.lineTo(plankLen * 0.28, plankW * 0.06);
-    pShape.lineTo(plankLen * 0.52, plankW * 0.26);
-    pShape.lineTo(plankLen * 0.16, plankW * 0.50);
+    pShape.lineTo(plankLen * 0.18, -plankW * 0.48);
+    pShape.lineTo(plankLen * (0.34 + splinterRng() * 0.18), -plankW * 0.16);
+    pShape.lineTo(plankLen * 0.22, plankW * 0.08);
+    pShape.lineTo(plankLen * (0.38 + splinterRng() * 0.16), plankW * 0.28);
+    pShape.lineTo(plankLen * 0.12, plankW * 0.50);
     pShape.lineTo(-plankLen * 0.65, plankW * 0.50);
     pShape.closePath();
     const pGeo = tracker.geo(new THREE.ExtrudeGeometry(pShape, {
       depth: plankH,
-      bevelEnabled: false,
+      bevelEnabled: true,
+      bevelThickness: 0.003,
+      bevelSize: 0.003,
+      bevelSegments: 1,
     }));
     pGeo.rotateX(-Math.PI * 0.5);
     const pMesh = new THREE.Mesh(pGeo, [splinterWoodTopMat, splinterWoodRawMat]);
-    // 严保在主角出生点附近轻微低翘不穿脚，远离主角处更具物理掀翘张力
-    const nearPlayer = Math.abs(z - 0.95) < 0.75;
-    const liftAngle = nearPlayer ? (0.025 + splinterRng() * 0.04) : (0.04 + splinterRng() * 0.13);
-    pMesh.position.set(cx - hw - 0.03 + (splinterRng() - 0.5) * 0.05, 0.004 + (nearPlayer ? 0.002 : splinterRng() * 0.012), z);
-    pMesh.rotation.set((splinterRng() - 0.5) * 0.06, (splinterRng() - 0.5) * 0.18, liftAngle);
+    const liftAngle = nearPlayer ? (0.012 + splinterRng() * 0.022) : (0.03 + splinterRng() * 0.09);
+    pMesh.position.set(cx - hw - 0.04 + (splinterRng() - 0.5) * 0.06, 0.002 + (nearPlayer ? 0.001 : splinterRng() * 0.008), z);
+    pMesh.rotation.set((splinterRng() - 0.5) * 0.05, (splinterRng() - 0.5) * 0.16, liftAngle);
     woodSplinterGroup.add(pMesh);
   }
 
@@ -4528,8 +4579,8 @@ export function buildScene(THREE, ctx) {
   curbDroppedGeo.translate(-0.73, 0, 0);
 
   for (let cx = 2.0; cx <= 21.4; cx += 1.54) {
-    // 斑马线正对区域（x: 5.0 ~ 8.8）采用无障碍低坡倒角缘石
-    const isCrosswalkCut = cx >= 5.0 && cx <= 8.8;
+    // 斑马线正对区域（覆盖全宽 x ∈ [4.4, 9.6]）采用无障碍低坡倒角缘石
+    const isCrosswalkCut = cx >= 4.8 && cx <= 9.8;
     const curb = new THREE.Mesh(isCrosswalkCut ? curbDroppedGeo : curbBlockGeo, curbMat);
     curb.position.set(cx, 0.0, -3.44);
     curb.receiveShadow = true;
@@ -4686,29 +4737,7 @@ export function buildScene(THREE, ctx) {
   tieRod.rotation.z = Math.PI * 0.5 + Math.atan2(0.88, 2.6);
   trafficGroup.add(tieRod);
 
-  // 路口双语反光指示牌（青槐通·十字路口，带双抱箍不锈钢背架）
-  const roadSignPlate = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(1.82, 0.46, 0.06)),
-    tracker.mat(new THREE.MeshStandardMaterial({
-      map: roadSignTex,
-      emissiveMap: roadSignTex,
-      emissive: 0x7dd3fc,
-      emissiveIntensity: 0.35,
-      roughness: 0.32,
-      metalness: 0.25,
-    }))
-  );
-  roadSignPlate.position.set(1.32, 6.26, 0.14);
-  const signRim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.88, 0.51, 0.04)), alumMat);
-  signRim.position.set(1.32, 6.26, 0.11);
-  [0.72, 1.92].forEach((bx) => {
-    const clamp = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.07, 0.42, 0.16)), darkMetalMat);
-    clamp.position.set(bx, 6.08, 0.06);
-    trafficGroup.add(clamp);
-  });
-  trafficGroup.add(signRim, roadSignPlate);
-
-  // 三色主交通信号灯箱（钢吊装抱箍 + 背面加强筋 + 独立加深防眩斜切遮阳罩）
+  // 三色主交通信号灯箱（钢吊装抱箍 + 背面加强筋 + 独立加深防眩斜切遮阳罩，零文字路牌）
   const signalHead = new THREE.Group();
   signalHead.position.set(3.25, 5.52, 0.24);
   signalHead.rotation.y = -0.18;
@@ -4832,12 +4861,19 @@ export function buildScene(THREE, ctx) {
   pedPushBtn.position.set(0.18, 1.26, 0.15);
   trafficGroup.add(pedPushBox, pedPushBtn);
 
-  // 杆侧精雕金属信号控制箱（严格坐落于人行道顶面 y = 0.18, z = -4.14 <= -3.75；含喷漆编号门板、45°黑黄警示带、金属门锁与散热百叶）
+  // 杆侧精雕金属信号控制箱（左移至局部 x = -0.84 -> 世界 x = 4.96，底座右缘 5.34 严离红绿灯护墩左缘 5.44 共 +0.10m 零穿模！并配电缆连接弯管）
   const controlBox = new THREE.Group();
   controlBox.name = 'prologue_traffic_control_box';
-  controlBox.position.set(-0.62, 0.74, -0.04);
+  controlBox.position.set(-0.84, 0.74, -0.04);
   const boxPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.76, 0.16, 0.54)), rawConcreteMat);
   boxPlinth.position.y = -0.66;
+  const conduitCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.34, -0.20, 0.0),
+    new THREE.Vector3(0.56, -0.20, 0.02),
+    new THREE.Vector3(0.72, -0.02, 0.04),
+  ]);
+  const conduitPipe = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(conduitCurve, 10, 0.024, 8, false)), darkMetalMat);
+  controlBox.add(conduitPipe);
   const boxBody = new THREE.Mesh(
     tracker.geo(new THREE.BoxGeometry(0.68, 1.32, 0.46)),
     tracker.mat(new THREE.MeshStandardMaterial(pbrParams({
@@ -5298,20 +5334,38 @@ export function buildScene(THREE, ctx) {
   storeGlassDecal.position.set(0, 1.54, 1.725);
   storeGroup.add(storeWindow, storeGlassDecal);
 
-  // 立体铝合金 3 扇落地窗竖梃与中央自动门门楣（精准对齐 near.js z = -5.345 / x = ±3.94, ±0.98 门柱，3 扇橱窗规整通透！）
-  [-4.08, -0.98, 0.98, 4.08].forEach((mx) => {
+  // 立体铝合金 3 扇落地窗竖梃与标准净高 2.20m 自动玻璃滑门（精准对齐 1.65m 主角黄金门高比例，带门顶亮窗横梃、水平防撞条、不锈钢门槛与红外感应器！）
+  [-4.06, -1.04, 1.04, 4.06].forEach((mx) => {
     const mullion = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.08, 2.94, 0.10)), alumMat);
     mullion.position.set(mx, 1.54, 1.755);
     storeGroup.add(mullion);
   });
-  // 中央双开自动玻璃门细中缝与门楣感应器
-  const doorSeam = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.032, 2.48, 0.06)), darkMetalMat);
-  doorSeam.position.set(0, 1.30, 1.748);
-  const doorHeader = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.04, 0.14, 0.14)), darkMetalMat);
-  doorHeader.position.set(0, 2.54, 1.77);
-  const doorSensor = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32, 0.055, 0.08)), darkMetalMat);
-  doorSensor.position.set(0, 2.63, 1.84);
-  storeGroup.add(doorSeam, doorHeader, doorSensor);
+  // 左右大橱窗下缘防撞低横梃
+  [-2.55, 2.55].forEach((wx) => {
+    const winSillBar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.96, 0.08, 0.10)), alumMat);
+    winSillBar.position.set(wx, 0.12, 1.755);
+    storeGroup.add(winSillBar);
+  });
+  // 中央双开自动玻璃门细中缝、净高 2.20m 门楣横梁、红外感应器、防滑不锈钢门槛板与水平安全磨砂横条
+  const doorSeam = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.030, 2.20, 0.06)), darkMetalMat);
+  doorSeam.position.set(0, 1.14, 1.748);
+  const doorHeader = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.12, 0.13, 0.14)), darkMetalMat);
+  doorHeader.position.set(0, 2.28, 1.77);
+  const doorSensor = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.34, 0.055, 0.08)), darkMetalMat);
+  doorSensor.position.set(0, 2.37, 1.84);
+  const doorThreshold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.06, 0.018, 0.24)), alumMat);
+  doorThreshold.position.set(0, 0.012, 1.76);
+  const doorSafetyStripe = new THREE.Mesh(
+    tracker.geo(new THREE.BoxGeometry(1.96, 0.055, 0.012)),
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.25, roughness: 0.35 }))
+  );
+  doorSafetyStripe.position.set(0, 1.12, 1.735);
+  [-0.14, 0.14].forEach((hx) => {
+    const handle = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 8)), alumMat);
+    handle.position.set(hx, 1.06, 1.77);
+    storeGroup.add(handle);
+  });
+  storeGroup.add(doorSeam, doorHeader, doorSensor, doorThreshold, doorSafetyStripe);
 
   // 便利店精雕玻璃金属悬挑雨棚 + 檐下钢结构悬臂托架与柔和照明灯条（完全锚固于 y <= 3.06 梁下，零斜杆切过 24H 招牌字！）
   const awningFrame = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(9.06, 0.10, 1.08)), darkMetalMat);
@@ -5419,14 +5473,15 @@ export function buildScene(THREE, ctx) {
     storeGlowSprites.push(spMat);
   });
 
-  // 便利店旁精雕东京双联自动贩卖机（3D 凹进灯箱框 + 小雨檐 + 取物凹槽 + 旁侧饮料瓶回收箱）
+  // 便利店旁 3A 精雕东京自动贩卖机（右移至 x = 16.46, z = -5.82 严离便利店右墙 15.87 零穿模！总高严格校准 1.85m 对标 1.65m 主角！）
   const vendingGroup = new THREE.Group();
-  vendingGroup.position.set(16.25, 0.18, -5.65);
+  vendingGroup.name = 'prologue_tokyo_vending_machine';
+  vendingGroup.position.set(16.46, 0.18, -5.82);
   const vendMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: vendingTex,
     emissiveMap: vendingTex,
     emissive: 0xe0f2fe,
-    emissiveIntensity: 0.52,
+    emissiveIntensity: 0.50,
     roughness: 0.24,
   }));
   const vendShellMat = tracker.mat(new THREE.MeshStandardMaterial(pbrParams({
@@ -5437,69 +5492,89 @@ export function buildScene(THREE, ctx) {
     normalMap: resolvePbrNormal('iron', 1, 2),
     normalScale: 0.28,
   })));
-  const vendPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.14, 0.10, 0.84)), darkMetalMat);
-  vendPlinth.position.y = 0.05;
-  const vendBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.10, 2.04, 0.78)), vendShellMat);
-  vendBody.position.y = 1.10;
-  const vendFront = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.96, 1.88)), vendMat);
-  vendFront.position.set(0, 1.12, 0.398);
-  // 3D 凸出外边框与顶部小防雨檐
-  const vendHood = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.16, 0.07, 0.94)), darkMetalMat);
-  vendHood.position.set(0, 2.15, 0.08);
-  [-0.52, 0.52].forEach((vx) => {
-    const vTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.06, 2.04, 0.08)), darkMetalMat);
-    vTrim.position.set(vx, 1.10, 0.41);
+  const vendGlassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xdbeafe,
+    roughness: 0.08,
+    metalness: 0.12,
+    clearcoat: 0.92,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  }));
+  // 精准高度配比：底座 0.08m + 机身 1.71m (顶 1.79m) + 防雨顶檐 0.06m -> 总高严格 = 1.85m！
+  const vendPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.04, 0.08, 0.72)), darkMetalMat);
+  vendPlinth.position.y = 0.04;
+  const vendBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.00, 1.71, 0.68)), vendShellMat);
+  vendBody.position.y = 0.935;
+  const vendFront = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.88, 1.56)), vendMat);
+  vendFront.position.set(0, 0.96, 0.343);
+  const vendHood = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.06, 0.06, 0.80)), darkMetalMat);
+  vendHood.position.set(0, 1.82, 0.05);
+  [-0.47, 0.47].forEach((vx) => {
+    const vTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.055, 1.71, 0.065)), darkMetalMat);
+    vTrim.position.set(vx, 0.935, 0.352);
     vendingGroup.add(vTrim);
   });
-  // 取物口深凹暗框 + 投币按钮面板 + 冷热 LED 细条
-  const vendPickupFlap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.76, 0.28, 0.06)), darkMetalMat);
-  vendPickupFlap.position.set(0, 0.42, 0.41);
+  // 立体深凹展示柜透明玻璃罩 + 3 排微型立体 3D 饮料罐阵列 + 选品按钮排
+  const vendGlassPane = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.84, 0.78)), vendGlassMat);
+  vendGlassPane.position.set(0, 1.32, 0.376);
+  const canGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, 0.095, 8));
+  const canColors = [0xdc2626, 0x2563eb, 0x16a34a, 0xea580c, 0x0284c7, 0xd97706];
+  const btnGeo = tracker.geo(new THREE.BoxGeometry(0.048, 0.018, 0.016));
+  const vendCanMats = canColors.map((hex) => tracker.mat(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.30, metalness: 0.45 })));
+  [1.56, 1.32, 1.08].forEach((rowY, ri) => {
+    const shelfBar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.84, 0.016, 0.045)), alumMat);
+    shelfBar.position.set(0, rowY - 0.058, 0.355);
+    vendingGroup.add(shelfBar);
+    for (let ci = 0; ci < 7; ci++) {
+      const cx = -0.33 + ci * 0.11;
+      const can = new THREE.Mesh(canGeo, vendCanMats[(ri * 3 + ci) % vendCanMats.length]);
+      can.position.set(cx, rowY, 0.355);
+      const btn = new THREE.Mesh(btnGeo, alumMat);
+      btn.position.set(cx, rowY - 0.072, 0.362);
+      vendingGroup.add(can, btn);
+    }
+  });
+  // 冷热 LED 细条 + 投币口/纸币口/找零退币口 + 深凹取物挡板 + 底部散热百叶
   const vendWarmBar = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(0.36, 0.032, 0.03)),
+    tracker.geo(new THREE.BoxGeometry(0.32, 0.026, 0.024)),
     tracker.mat(new THREE.MeshBasicMaterial({ color: 0xf43f5e }))
   );
-  vendWarmBar.position.set(-0.22, 0.88, 0.41);
+  vendWarmBar.position.set(-0.20, 0.91, 0.358);
   const vendColdBar = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(0.36, 0.032, 0.03)),
+    tracker.geo(new THREE.BoxGeometry(0.32, 0.026, 0.024)),
     tracker.mat(new THREE.MeshBasicMaterial({ color: 0x38bdf8 }))
   );
-  vendColdBar.position.set(0.22, 0.88, 0.41);
-  // 旁侧饮料空瓶分类回收箱
-  const binBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.84, 0.48)), concreteMat);
-  binBody.position.set(0.84, 0.42, 0.05);
+  vendColdBar.position.set(0.20, 0.91, 0.358);
+  const coinPanel = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.18, 0.24, 0.032)), darkMetalMat);
+  coinPanel.position.set(0.30, 0.72, 0.356);
+  const billSlot = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.11, 0.018, 0.016)), alumMat);
+  billSlot.position.set(0.30, 0.78, 0.372);
+  const vendPickupFrame = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.24, 0.05)), darkMetalMat);
+  vendPickupFrame.position.set(-0.04, 0.38, 0.356);
+  const vendPickupFlap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.62, 0.18, 0.02)), alumMat);
+  vendPickupFlap.position.set(-0.04, 0.38, 0.378);
+  for (let lv = 0; lv < 3; lv++) {
+    const vent = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.014, 0.018)), darkMetalMat);
+    vent.position.set(0, 0.19 - lv * 0.032, 0.352);
+    vendingGroup.add(vent);
+  }
+  // 旁侧饮料空瓶分类回收箱（x = +0.74 -> 世界 17.20, z = -5.77，严离电线杆 2 零穿模！）
+  const binBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.42, 0.78, 0.44)), concreteMat);
+  binBody.position.set(0.74, 0.39, 0.05);
   const binTop = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(0.48, 0.14, 0.50)),
+    tracker.geo(new THREE.BoxGeometry(0.44, 0.13, 0.46)),
     tracker.mat(new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.42 }))
   );
-  binTop.position.set(0.84, 0.89, 0.05);
-  const binHole = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 12)), darkMetalMat);
-  binHole.position.set(0.84, 0.96, 0.08);
-  vendingGroup.add(vendPlinth, vendBody, vendFront, vendHood, vendPickupFlap, vendWarmBar, vendColdBar, binBody, binTop, binHole);
-  cityGroup.add(vendingGroup);
-
-  // 街角东京蓝白人行横道反光交通路牌（位于斑马线东侧人行道 x: 10.1, z: -3.72）
-  const streetSignGroup = new THREE.Group();
-  streetSignGroup.position.set(10.15, 0.18, -3.72);
-  const signPost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.034, 0.038, 3.05, 10)), alumMat);
-  signPost.position.y = 1.525;
-  const signFoot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.09, 0.11, 0.08, 8)), steelPoleMat);
-  signFoot.position.y = 0.04;
-  const signBoard = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(0.56, 0.56, 0.036)),
-    tracker.mat(new THREE.MeshStandardMaterial({
-      map: crosswalkSignTex,
-      emissiveMap: crosswalkSignTex,
-      emissive: 0xbae6fd,
-      emissiveIntensity: 0.22,
-      roughness: 0.3,
-      metalness: 0.25,
-    }))
+  binTop.position.set(0.74, 0.84, 0.05);
+  const binHole = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.074, 0.074, 0.04, 14)), darkMetalMat);
+  binHole.position.set(0.74, 0.905, 0.07);
+  vendingGroup.add(
+    vendPlinth, vendBody, vendFront, vendHood, vendGlassPane,
+    vendWarmBar, vendColdBar, coinPanel, billSlot, vendPickupFrame, vendPickupFlap,
+    binBody, binTop, binHole
   );
-  signBoard.position.set(0, 2.72, 0.04);
-  const signBackRim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.60, 0.60, 0.025)), alumMat);
-  signBackRim.position.set(0, 2.72, 0.02);
-  streetSignGroup.add(signFoot, signPost, signBackRim, signBoard);
-  cityGroup.add(streetSignGroup);
+  cityGroup.add(vendingGroup);
 
   // 便利店门口不锈钢立式雨伞架 + 稳妥插放的透明乙烯雨伞与深蓝折伞（彻底告别反重力悬空针尖！）
   const umbStandGroup = new THREE.Group();
@@ -5572,7 +5647,7 @@ export function buildScene(THREE, ctx) {
   umbStandGroup.add(umbGroup, umbGroupB);
   cityGroup.add(umbStandGroup);
 
-  // 精雕现代日本红色双投口邮筒（移至人行道宽敞空位 (3.25, 0.18, -4.85)，距护栏 1.29m、距控制箱 2.06m、距盲道 >3.1m，彻底零穿模！）
+  // 精雕现代日本红色双投口邮筒（标准日本邮政 13 号尺幅：总高精准校准 1.38m，含铸铁螺栓底盘、圆角倒棱箱体与侧取集框）
   const postboxGroup = new THREE.Group();
   postboxGroup.name = 'prologue_red_postbox';
   postboxGroup.position.set(3.25, 0.18, -4.85);
@@ -5582,13 +5657,21 @@ export function buildScene(THREE, ctx) {
     metalness: 0.26,
     clearcoat: 0.90,
   }));
-  const pbPlinth = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.16, 0.18, 0.07, 12)), steelPoleMat);
-  pbPlinth.position.y = 0.035;
-  const pbLeg = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.10, 0.125, 0.58, 12)), darkMetalMat);
-  pbLeg.position.y = 0.34;
-  const pbBox = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.48, 0.72, 0.42)), postRedMat);
-  pbBox.position.y = 0.96;
-  // 圆拱一体防雨顶帽（沿 X 拱起，前后带防雨挑檐）
+  const pbPlinth = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.16, 0.185, 0.06, 16)), steelPoleMat);
+  pbPlinth.position.y = 0.03;
+  const pbCollar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.125, 0.145, 0.06, 14)), darkMetalMat);
+  pbCollar.position.y = 0.085;
+  const pbLeg = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.098, 0.118, 0.48, 16)), darkMetalMat);
+  pbLeg.position.y = 0.30;
+  const pbBox = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.48, 0.68, 0.42)), postRedMat);
+  pbBox.position.y = 0.88;
+  // 侧面金属取集时刻表装饰框与箱门锁孔
+  const pbSideFrame = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.018, 0.24, 0.18)), alumMat);
+  pbSideFrame.position.set(0.244, 0.86, 0.02);
+  const pbLock = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 10)), alumMat);
+  pbLock.rotation.x = Math.PI * 0.5;
+  pbLock.position.set(0.18, 0.68, 0.214);
+  // 圆拱一体防雨顶帽（总顶高 1.22 + 0.15 = 1.37m ~ 1.38m，精确写实比例！）
   const hoodShape = new THREE.Shape();
   hoodShape.moveTo(-0.27, 0);
   hoodShape.lineTo(0.27, 0);
@@ -5603,26 +5686,26 @@ export function buildScene(THREE, ctx) {
   }));
   pbHoodGeo.translate(0, 0, -0.24);
   const pbCap = new THREE.Mesh(pbHoodGeo, postRedMat);
-  pbCap.position.set(0, 1.31, 0.02);
+  pbCap.position.set(0, 1.21, 0.02);
   // 双联防雨不锈钢投信口（左：普通信件 / 右：速达大型）
   [-0.12, 0.12].forEach((sx) => {
-    const slotRecess = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.18, 0.055, 0.03)), darkMetalMat);
-    slotRecess.position.set(sx, 1.21, 0.214);
-    const slotLip = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.20, 0.024, 0.06)), alumMat);
-    slotLip.position.set(sx, 1.245, 0.232);
+    const slotRecess = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.18, 0.052, 0.03)), darkMetalMat);
+    slotRecess.position.set(sx, 1.12, 0.214);
+    const slotLip = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.20, 0.022, 0.06)), alumMat);
+    slotLip.position.set(sx, 1.152, 0.232);
     slotLip.rotation.x = 0.32;
     postboxGroup.add(slotRecess, slotLip);
   });
-  // 正面清晰「〒」徽标与取集时刻铭牌贴图
+  // 正面清晰纹徽贴图（零文字）
   const pbFrontBadge = new THREE.Mesh(
-    tracker.geo(new THREE.PlaneGeometry(0.42, 0.46)),
+    tracker.geo(new THREE.PlaneGeometry(0.42, 0.44)),
     tracker.mat(new THREE.MeshStandardMaterial({ map: postboxFrontTex, roughness: 0.32, metalness: 0.12 }))
   );
-  pbFrontBadge.position.set(0, 0.90, 0.213);
-  postboxGroup.add(pbPlinth, pbLeg, pbBox, pbCap, pbFrontBadge);
+  pbFrontBadge.position.set(0, 0.82, 0.213);
+  postboxGroup.add(pbPlinth, pbCollar, pbLeg, pbBox, pbSideFrame, pbLock, pbCap, pbFrontBadge);
   cityGroup.add(postboxGroup);
 
-  // 精雕东京人行道白色防撞护栏（两端弯管顺滑折向下接地闭环，彻底告别悬空米奇耳朵！）
+  // 精雕东京人行道白色防撞护栏（高分段圆润烤漆管 + 法兰螺栓底盘 + 两端 90° 弯管顺滑接地闭环）
   const whiteRailMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0xf1f5f9,
     roughness: 0.26,
@@ -5630,11 +5713,12 @@ export function buildScene(THREE, ctx) {
     clearcoat: 0.82,
   }));
   const railReflectMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
-  const railPostGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.66, 10));
-  const railFootGeo = tracker.geo(new THREE.CylinderGeometry(0.072, 0.082, 0.048, 8));
-  const railBandGeo = tracker.geo(new THREE.CylinderGeometry(0.038, 0.038, 0.075, 10));
-  const railSpindleGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 6));
-  const railElbowGeo = tracker.geo(new THREE.TorusGeometry(0.10, 0.030, 8, 12, Math.PI * 0.5));
+  const railPostGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.66, 14));
+  const railMidPostGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.76, 14));
+  const railFootGeo = tracker.geo(new THREE.CylinderGeometry(0.074, 0.084, 0.048, 12));
+  const railBandGeo = tracker.geo(new THREE.CylinderGeometry(0.038, 0.038, 0.075, 14));
+  const railSpindleGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 10));
+  const railElbowGeo = tracker.geo(new THREE.TorusGeometry(0.10, 0.030, 10, 16, Math.PI * 0.5));
 
   function addGuardRail(startX, count) {
     const segStep = 1.38;
@@ -5645,10 +5729,7 @@ export function buildScene(THREE, ctx) {
       const foot = new THREE.Mesh(railFootGeo, steelPoleMat);
       foot.position.set(gx, 0.204, -3.56);
       const postH = isEnd ? 0.66 : 0.76;
-      const post = new THREE.Mesh(
-        isEnd ? railPostGeo : tracker.geo(new THREE.CylinderGeometry(0.032, 0.036, postH, 10)),
-        whiteRailMat
-      );
+      const post = new THREE.Mesh(isEnd ? railPostGeo : railMidPostGeo, whiteRailMat);
       post.position.set(gx, 0.18 + postH * 0.5, -3.56);
       const refBand = new THREE.Mesh(railBandGeo, railReflectMat);
       refBand.position.set(gx, 0.76, -3.56);
@@ -5659,10 +5740,10 @@ export function buildScene(THREE, ctx) {
         const segStart = i === 0 ? gx + 0.10 : gx;
         const segEnd = i === count - 2 ? gx + segStep - 0.10 : gx + segStep;
         const topLen = segEnd - segStart;
-        const topBar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.030, 0.030, topLen, 8)), whiteRailMat);
+        const topBar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.030, 0.030, topLen, 12)), whiteRailMat);
         topBar.rotation.z = Math.PI * 0.5;
         topBar.position.set((segStart + segEnd) * 0.5, 0.94, -3.56);
-        const lowBar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.026, 0.026, segStep, 8)), whiteRailMat);
+        const lowBar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.026, 0.026, segStep, 12)), whiteRailMat);
         lowBar.rotation.z = Math.PI * 0.5;
         lowBar.position.set(gx + segStep * 0.5, 0.50, -3.56);
         cityGroup.add(topBar, lowBar);
@@ -5677,9 +5758,9 @@ export function buildScene(THREE, ctx) {
     // 两端 90° 圆弧肘管：从顶横管 (y=0.94) 顺滑折向下精准接进左右端柱顶口 (y=0.84) 形成完美闭合护栏！
     const leftElbow = new THREE.Mesh(railElbowGeo, whiteRailMat);
     leftElbow.position.set(startX + 0.10, 0.84, -3.56);
-    leftElbow.rotation.z = Math.PI * 0.5; // 弧段由 (+0, +0.10) 平顺弯折至 (-0.10, 0) 接住左端柱
+    leftElbow.rotation.z = Math.PI * 0.5;
     const rightElbow = new THREE.Mesh(railElbowGeo, whiteRailMat);
-    rightElbow.position.set(endX - 0.10, 0.84, -3.56); // 弧段由 (+0.10, 0) 平顺弯折至 (0, +0.10) 接住右端柱
+    rightElbow.position.set(endX - 0.10, 0.84, -3.56);
     cityGroup.add(leftElbow, rightElbow);
   }
   addGuardRail(2.1, 3);
@@ -5777,36 +5858,58 @@ export function buildScene(THREE, ctx) {
     cityGroup.add(sg);
   });
 
-  // 现代混凝土电线杆（左杆移至建筑接缝 x = 1.25 让出完整 BAKERY 门面视野！）+ 流线弯臂路灯 + 悬垂电线
-  const utilPolePositions = [[1.25, -4.65], [17.4, -5.1]];
+  // 现代东京混凝土电线杆（右杆调至 x = 17.52, z = -5.12 严避回收箱与花坛零穿模！）+ 爬梯踏钉 + 变压器套管 + 4 根高弧垂天际电线
+  const utilPolePositions = [[1.25, -4.65], [17.52, -5.12]];
   const streetLampHalos = [];
   const insulatorMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.1 }));
+  const stepBoltGeo = tracker.geo(new THREE.CylinderGeometry(0.010, 0.010, 0.16, 6));
+  stepBoltGeo.rotateZ(Math.PI * 0.5);
   utilPolePositions.forEach(([ux, uz], idx) => {
     const up = new THREE.Group();
     up.position.set(ux, 0.18, uz);
-    const shaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.11, 0.17, 7.8, 12)), rawConcreteMat);
-    shaft.position.y = 3.9;
-    const poleBand = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.165, 0.172, 0.42, 12)), railReflectMat);
+    const shaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.11, 0.17, 7.95, 14)), rawConcreteMat);
+    shaft.position.y = 3.975;
+    const poleBand = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.165, 0.172, 0.42, 14)), railReflectMat);
     poleBand.position.y = 1.45;
-    const cross1 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.72, 0.08, 0.08)), steelPoleMat);
-    cross1.position.y = 7.15;
-    const cross2 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.36, 0.07, 0.07)), steelPoleMat);
-    cross2.position.y = 6.55;
+    // 东京电线杆标志性交错镀锌脚踏爬钉
+    for (let st = 0; st < 8; st++) {
+      const bolt = new THREE.Mesh(stepBoltGeo, steelPoleMat);
+      bolt.position.set(st % 2 === 0 ? -0.17 : 0.17, 2.4 + st * 0.45, 0);
+      up.add(bolt);
+    }
+    const cross1 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.76, 0.085, 0.085)), steelPoleMat);
+    cross1.position.y = 7.35;
+    const cross2 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.42, 0.075, 0.075)), steelPoleMat);
+    cross2.position.y = 6.78;
+    // 横担斜撑铁角架
+    for (const sgn of [-1, 1]) {
+      const brace = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.03, 0.52, 0.03)), steelPoleMat);
+      brace.position.set(sgn * 0.34, 7.12, 0);
+      brace.rotation.z = sgn * 0.65;
+      up.add(brace);
+    }
     // 上下横担瓷瓶绝缘子
-    [-0.72, -0.36, 0.36, 0.72].forEach((ix) => {
-      const ins = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.04, 0.12, 8)), insulatorMat);
-      ins.position.set(ix, 7.25, 0);
+    [-0.72, -0.34, 0.34, 0.72].forEach((ix) => {
+      const ins = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.042, 0.13, 10)), insulatorMat);
+      ins.position.set(ix, 7.46, 0);
       up.add(ins);
     });
     [-0.54, 0.54].forEach((ix) => {
-      const ins2 = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.028, 0.036, 0.11, 8)), insulatorMat);
-      ins2.position.set(ix, 6.64, 0);
+      const ins2 = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.028, 0.036, 0.12, 10)), insulatorMat);
+      ins2.position.set(ix, 6.88, 0);
       up.add(ins2);
     });
-    const transformer = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.24, 0.72, 12)), steelPoleMat);
-    transformer.position.set(idx === 0 ? -0.28 : 0.28, 5.4, 0);
-    const transCap = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.26, 0.26, 0.07, 12)), darkMetalMat);
-    transCap.position.set(idx === 0 ? -0.28 : 0.28, 5.79, 0);
+    const transSide = idx === 0 ? -0.30 : 0.30;
+    const transformer = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.24, 0.72, 14)), steelPoleMat);
+    transformer.position.set(transSide, 5.45, 0);
+    const transCap = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.26, 0.26, 0.07, 14)), darkMetalMat);
+    transCap.position.set(transSide, 5.84, 0);
+    // 变压器双高压瓷套管
+    [-0.08, 0.08].forEach((bz) => {
+      const bush = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.020, 0.026, 0.16, 8)), insulatorMat);
+      bush.position.set(transSide, 5.95, bz);
+      up.add(bush);
+    });
 
     // 优雅流线弯管灯臂 + 现代铝合金 LED 路灯壳 + 暖橙发光面与灯晕
     const armCurve = new THREE.CatmullRomCurve3([
@@ -5815,7 +5918,7 @@ export function buildScene(THREE, ctx) {
       new THREE.Vector3(0, 5.72, 1.02),
       new THREE.Vector3(0, 5.66, 1.38),
     ]);
-    const lArm = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(armCurve, 12, 0.032, 8, false)), alumMat);
+    const lArm = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(armCurve, 14, 0.032, 10, false)), alumMat);
     const lShell = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.36, 0.09, 0.56)), alumMat);
     lShell.position.set(0, 5.68, 1.44);
     const lHead = new THREE.Mesh(
@@ -5840,19 +5943,20 @@ export function buildScene(THREE, ctx) {
     cityGroup.add(up);
   });
 
-  // 跨越雨夜天际线的微垂电线（两端锚点严格对齐两杆横担绝缘子中心 X/Y/Z，零空气前漂）
+  // 跨越雨夜天际线的 4 根分层自然弧垂东京架空电线（锚点严格对齐两杆瓷瓶中心，最低点 y >= 6.46m 远高于红绿灯桁架，零穿模！）
   const wireMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0x111827 }));
   const wireAnchorSpecs = [
-    { wy: 7.25 + 0.18, xOff: 0.72 },
-    { wy: 6.64 + 0.18, xOff: 0.54 },
+    { wy: 7.46 + 0.18, xOff: 0.72, sag: 0.52, r: 0.015 },
+    { wy: 7.46 + 0.18, xOff: 0.34, sag: 0.42, r: 0.013 },
+    { wy: 6.88 + 0.18, xOff: 0.54, sag: 0.58, r: 0.016 },
+    { wy: 6.88 + 0.18, xOff: -0.54, sag: 0.48, r: 0.012 },
   ];
-  wireAnchorSpecs.forEach(({ wy, xOff }) => {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(1.25 + xOff, wy, -4.65),
-      new THREE.Vector3(9.325, wy - 0.76, -4.875),
-      new THREE.Vector3(17.4 - xOff, wy, -5.10),
-    ]);
-    const wire = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(curve, 20, 0.016, 4, false)), wireMat);
+  wireAnchorSpecs.forEach(({ wy, xOff, sag, r }) => {
+    const p0 = new THREE.Vector3(1.25 + xOff, wy, -4.65);
+    const p2 = new THREE.Vector3(17.52 - Math.abs(xOff) * 0.9, wy, -5.12);
+    const mid = new THREE.Vector3((p0.x + p2.x) * 0.5, wy - sag, (p0.z + p2.z) * 0.5);
+    const curve = new THREE.CatmullRomCurve3([p0, mid, p2]);
+    const wire = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(curve, 24, r, 5, false)), wireMat);
     cityGroup.add(wire);
   });
 
@@ -5937,31 +6041,13 @@ export function buildScene(THREE, ctx) {
       const valence = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w - 0.24, 0.18, 0.045)), awningMat);
       valence.position.set(0, 2.66, frontZ + 0.90);
       bg.add(canopy, valence);
-      // 檐下极简铁艺支撑托臂（不向上伸出遮挡门头招牌）
+      // 檐下极简铁艺支撑托臂（商铺门头零招牌灯箱，保留洁净雨棚与暖光橱窗）
       [-w * 0.36, w * 0.36].forEach((sx) => {
         const bracket = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.016, 0.016, 0.68, 6)), darkMetalMat);
         bracket.position.set(sx, 2.64, frontZ + 0.36);
         bracket.rotation.x = -1.10;
         bg.add(bracket);
       });
-
-      // 独立背光 3D 门头招牌灯箱：精准高悬于雨棚之上 y ∈ [3.14, 3.82]，100% 完整呈现「青槐珈琲 · BAKERY」/「星霜堂书房 · BOOKS」！
-      if (shopSignTex) {
-        const signMat = tracker.mat(new THREE.MeshStandardMaterial({
-          map: shopSignTex,
-          emissiveMap: shopSignTex,
-          emissive: 0xfff8eb,
-          emissiveIntensity: 0.68,
-          roughness: 0.24,
-          metalness: 0.12,
-        }));
-        shopWindowMats.push(signMat);
-        const signFrame = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w - 0.16, 0.72, 0.20)), darkMetalMat);
-        signFrame.position.set(0, 3.48, frontZ + 0.14);
-        const signPlate = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(w - 0.28, 0.62)), signMat);
-        signPlate.position.set(0, 3.48, frontZ + 0.25);
-        bg.add(signFrame, signPlate);
-      }
     }
 
     // 3. 中高层 3D 凹进玻璃幕墙框格 + 凸出实体立柱 + 楼层腰线檐口
@@ -6057,33 +6143,17 @@ export function buildScene(THREE, ctx) {
     return bg;
   }
 
-  // 临街中景商业大厦 + 远景东京天际线高层群（零侵入左翼教室，层次分明，招牌与幕墙 1:1 精准对齐）
+  // 临街中景商业大厦 + 远景东京天际线高层群（零侵入左翼教室，洁净玻璃幕墙与暖光橱窗，零文字招牌）
   const towerSpecs = [
-    { x: 3.1,  z: -12.6, w: 4.4, h: 12.6, d: 3.6, floors: 4, bays: 3, warmStone: true,  useCurtainA: true,  shopTex: cafeShopTex, shopSignTex: cafeSignTex, awningHex: 0x7c2d12, hasAntenna: false, hasWaterTank: true,  seed: 4117 },
-    { x: 19.8, z: -10.4, w: 4.8, h: 15.6, d: 3.8, floors: 5, bays: 4, warmStone: false, useCurtainA: false, shopTex: bookShopTex, shopSignTex: bookSignTex, awningHex: 0x1e3a8a, hasAntenna: true,  hasWaterTank: false, seed: 4231 },
-    { x: 6.8,  z: -17.8, w: 4.8, h: 17.4, d: 4.0, floors: 6, bays: 4, warmStone: false, useCurtainA: true,  shopTex: null,        shopSignTex: null,        awningHex: 0x1d4ed8, hasAntenna: true,  hasWaterTank: true,  seed: 4397 },
-    { x: 12.2, z: -20.6, w: 5.6, h: 21.2, d: 4.4, floors: 7, bays: 5, warmStone: false, useCurtainA: false, shopTex: null,        shopSignTex: null,        awningHex: 0x1d4ed8, hasAntenna: true,  hasWaterTank: false, seed: 4519 },
-    { x: 17.6, z: -18.2, w: 4.4, h: 16.4, d: 3.8, floors: 5, bays: 4, warmStone: true,  useCurtainA: true,  shopTex: null,        shopSignTex: null,        awningHex: 0x1d4ed8, hasAntenna: false, hasWaterTank: true,  seed: 4651 },
-    { x: 24.4, z: -17.2, w: 5.0, h: 18.6, d: 4.2, floors: 6, bays: 4, warmStone: false, useCurtainA: false, shopTex: null,        shopSignTex: null,        awningHex: 0x1d4ed8, hasAntenna: true,  hasWaterTank: true,  seed: 4783 },
-    { x: -0.4, z: -19.8, w: 3.6, h: 11.4, d: 3.4, floors: 4, bays: 3, warmStone: true,  useCurtainA: true,  shopTex: null,        shopSignTex: null,        awningHex: 0x1d4ed8, hasAntenna: false, hasWaterTank: false, seed: 4919 },
+    { x: 3.1,  z: -12.6, w: 4.4, h: 12.6, d: 3.6, floors: 4, bays: 3, warmStone: true,  useCurtainA: true,  shopTex: cafeShopTex, shopSignTex: null, awningHex: 0x7c2d12, hasAntenna: false, hasWaterTank: true,  seed: 4117 },
+    { x: 19.8, z: -10.4, w: 4.8, h: 15.6, d: 3.8, floors: 5, bays: 4, warmStone: false, useCurtainA: false, shopTex: bookShopTex, shopSignTex: null, awningHex: 0x1e3a8a, hasAntenna: true,  hasWaterTank: false, seed: 4231 },
+    { x: 6.8,  z: -17.8, w: 4.8, h: 17.4, d: 4.0, floors: 6, bays: 4, warmStone: false, useCurtainA: true,  shopTex: null,        shopSignTex: null, awningHex: 0x1d4ed8, hasAntenna: true,  hasWaterTank: true,  seed: 4397 },
+    { x: 12.2, z: -20.6, w: 5.6, h: 21.2, d: 4.4, floors: 7, bays: 5, warmStone: false, useCurtainA: false, shopTex: null,        shopSignTex: null, awningHex: 0x1d4ed8, hasAntenna: true,  hasWaterTank: false, seed: 4519 },
+    { x: 17.6, z: -18.2, w: 4.4, h: 16.4, d: 3.8, floors: 5, bays: 4, warmStone: true,  useCurtainA: true,  shopTex: null,        shopSignTex: null, awningHex: 0x1d4ed8, hasAntenna: false, hasWaterTank: true,  seed: 4651 },
+    { x: 24.4, z: -17.2, w: 5.0, h: 18.6, d: 4.2, floors: 6, bays: 4, warmStone: false, useCurtainA: false, shopTex: null,        shopSignTex: null, awningHex: 0x1d4ed8, hasAntenna: true,  hasWaterTank: true,  seed: 4783 },
+    { x: -0.4, z: -19.8, w: 3.6, h: 11.4, d: 3.4, floors: 4, bays: 3, warmStone: true,  useCurtainA: true,  shopTex: null,        shopSignTex: null, awningHex: 0x1d4ed8, hasAntenna: false, hasWaterTank: false, seed: 4919 },
   ];
   towerSpecs.forEach((ts) => buildTokyoBuilding(ts));
-
-  // 临街大厦侧挂纵式霓虹招牌（「青槐夜街」——下移至安全视域避开右上角 HUD 遮挡，配金属支架，压低自发光防过曝）
-  const bladeNeonMat = tracker.mat(new THREE.MeshStandardMaterial({
-    map: bladeNeonTex,
-    emissiveMap: bladeNeonTex,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.78,
-    roughness: 0.25,
-  }));
-  const bladeNeon = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.86, 2.65, 0.22)), bladeNeonMat);
-  bladeNeon.position.set(5.55, 5.15, -10.75);
-  const bladeMountA = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.08, 0.10)), darkMetalMat);
-  bladeMountA.position.set(5.05, 5.95, -10.75);
-  const bladeMountB = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.08, 0.10)), darkMetalMat);
-  bladeMountB.position.set(5.05, 4.35, -10.75);
-  skylineGroup.add(bladeNeon, bladeMountA, bladeMountB);
 
   // ---------- H. P0-1 外科重塑：多面体曲面精模现代日系轿车（立体收尖弧面引擎盖 + 雕塑前保险杠 + 金属进气格栅 + 独立投影大灯罩 + 雨刷 + 空气动力后视镜 + 弧面深色半透挡风玻璃与可见驾驶舱剪影 + 压暗 55%+ 暖金渐变双远光光束） ----------
   const carBaseX = 11.45;
@@ -6142,13 +6212,13 @@ export function buildScene(THREE, ctx) {
   const grilleDarkMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.66, metalness: 0.32 }));
   const tireMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.88 }));
 
-  // 辅助构造器：沿车长 X 多截面参数化曲面放样（Lofted Multi-Station Sculpted Shell），
-  // 真实呈现前脸收窄、弧面拱起引擎盖、轮拱肩线与溜背顶棚立体曲率（零 NaN、平滑法线）
+  // 辅助构造器：沿车长 X 多截面参数化曲面放样（Lofted Multi-Station Sculpted Shell，自动补全前后封口端盖杜绝低角透空！）
   function buildLoftedCarBody(stations, profileSteps = 12) {
     // 每个 station: { x, halfW, yBot, yWaist, yTop, topHalfW, crownY, sideBulge }
     const ringPts = profileSteps * 2; // 闭合环截面点数（从底中 -> 右侧 -> 顶中 -> 左侧 -> 底中）
     const stCount = stations.length;
-    const totalVerts = stCount * (ringPts + 1);
+    const stride = ringPts + 1;
+    const totalVerts = stCount * stride + 2; // +2 分别为前端面中心点与后端面中心点
     const positions = new Float32Array(totalVerts * 3);
     const uvs = new Float32Array(totalVerts * 2);
     const indices = [];
@@ -6187,7 +6257,7 @@ export function buildScene(THREE, ctx) {
       const st = stations[i];
       for (let j = 0; j <= ringPts; j++) {
         const [px, py, pz] = sampleStationPoint(st, j % ringPts);
-        const vi = i * (ringPts + 1) + j;
+        const vi = i * stride + j;
         positions[vi * 3] = px;
         positions[vi * 3 + 1] = py;
         positions[vi * 3 + 2] = pz;
@@ -6196,7 +6266,6 @@ export function buildScene(THREE, ctx) {
       }
     }
 
-    const stride = ringPts + 1;
     for (let i = 0; i < stCount - 1; i++) {
       for (let j = 0; j < ringPts; j++) {
         const a = i * stride + j;
@@ -6205,6 +6274,29 @@ export function buildScene(THREE, ctx) {
         const d = i * stride + j + 1;
         indices.push(a, d, b, b, d, c);
       }
+    }
+
+    // 封闭前后端面（防止低角透视看到车体内部镂空）
+    const frontCenterIdx = stCount * stride;
+    const backCenterIdx = frontCenterIdx + 1;
+    const st0 = stations[0];
+    const stN = stations[stCount - 1];
+    positions[frontCenterIdx * 3] = st0.x;
+    positions[frontCenterIdx * 3 + 1] = (st0.yBot + st0.yTop) * 0.5;
+    positions[frontCenterIdx * 3 + 2] = 0;
+    uvs[frontCenterIdx * 2] = 0;
+    uvs[frontCenterIdx * 2 + 1] = 0.5;
+
+    positions[backCenterIdx * 3] = stN.x;
+    positions[backCenterIdx * 3 + 1] = (stN.yBot + stN.yTop) * 0.5;
+    positions[backCenterIdx * 3 + 2] = 0;
+    uvs[backCenterIdx * 2] = 1;
+    uvs[backCenterIdx * 2 + 1] = 0.5;
+
+    const backBase = (stCount - 1) * stride;
+    for (let j = 0; j < ringPts; j++) {
+      indices.push(frontCenterIdx, j, j + 1);
+      indices.push(backCenterIdx, backBase + j + 1, backBase + j);
     }
 
     const geo = new THREE.BufferGeometry();
@@ -6268,7 +6360,14 @@ export function buildScene(THREE, ctx) {
     { x: 1.14, halfW: 0.68, yBot: 1.38, yWaist: 1.42, yTop: 1.44, topHalfW: 0.56, crownY: 0.035, sideBulge: 0.01 },
   ];
   const roofShell = new THREE.Mesh(buildLoftedCarBody(cabinRoofStations, 10), carBodyMat);
-  carGroup.add(roofShell);
+  // 现代日系轿车车顶鲨鱼鳍天线 + 前挡顶沿密封胶条
+  const sharkFin = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.036, 0.14, 4)), carBodyMat);
+  sharkFin.scale.set(1.85, 0.58, 0.45);
+  sharkFin.rotation.z = -0.35;
+  sharkFin.position.set(1.00, 1.505, 0);
+  const roofSealFront = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.04, 0.025, 1.24)), carTrimBlackMat);
+  roofSealFront.position.set(0.10, 1.43, 0);
+  carGroup.add(roofShell, sharkFin, roofSealFront);
 
   // 驾驶舱暗色内景剪影（透过深色半透挡风玻璃依稀可见，绝不出现死白反光板）
   const dashTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.18, 1.24)), carInteriorMat);
@@ -7353,7 +7452,6 @@ export function buildScene(THREE, ctx) {
     for (let i = 0; i < shopWindowMats.length; i++) {
       shopWindowMats[i].emissiveIntensity = Math.min(0.74, 0.32 + dusk * 0.20 + night * 0.26 + neonPulse * 0.14);
     }
-    bladeNeonMat.emissiveIntensity = Math.min(0.84, (0.28 + dusk * 0.28 + night * 0.48 + neonPulse * 0.24) * neonFlicker);
     beacons.forEach((b, i) => {
       b.visible = Math.sin(elapsed * 2.6 + i * 1.3) > 0.1;
     });

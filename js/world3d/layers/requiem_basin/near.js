@@ -467,6 +467,77 @@ export function enhanceNear(THREE, ctx, built) {
     });
   }
 
+  // 4 株岸缘多瓣晶莹冰莲花（双层弧形剔透冰晶花瓣 + 香槟金花蕊，零 transmission，点缀冰镜池岸！）
+  const lotusPetalShape = new THREE.Shape();
+  lotusPetalShape.moveTo(0, 0);
+  lotusPetalShape.quadraticCurveTo(0.068, 0.06, 0.042, 0.145);
+  lotusPetalShape.quadraticCurveTo(0.014, 0.185, 0, 0.205);
+  lotusPetalShape.quadraticCurveTo(-0.014, 0.185, -0.042, 0.145);
+  lotusPetalShape.quadraticCurveTo(-0.068, 0.06, 0, 0);
+  const lotusPetalGeo = tracker.geo(new THREE.ExtrudeGeometry(lotusPetalShape, {
+    depth: 0.010,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 1,
+    curveSegments: 8,
+  }));
+  lotusPetalGeo.translate(0, 0, -0.005);
+  const iceLotusPetalMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xd4eeff,
+    emissive: new THREE.Color(0x2868a8),
+    emissiveIntensity: 0.26,
+    roughness: 0.14,
+    metalness: 0.08,
+    clearcoat: 0.96,
+    clearcoatRoughness: 0.08,
+    transparent: true,
+    opacity: 0.88,
+  }));
+  const lotusPadGeo = tracker.geo(new THREE.CylinderGeometry(0.18, 0.16, 0.018, 12));
+  const lotusCoreGeo = tracker.geo(new THREE.SphereGeometry(0.036, 10, 8));
+  [
+    { x: 0.55,  z: 0.96, sc: 1.05, ry: 0.4 },
+    { x: 3.12,  z: 0.42, sc: 0.92, ry: 1.7 },
+    { x: -3.55, z: -0.22, sc: 0.96, ry: 2.5 },
+    { x: 8.55,  z: 1.24, sc: 1.00, ry: 0.9 },
+  ].forEach((lt) => {
+    const lg = new THREE.Group();
+    lg.position.set(lt.x, 0.032, lt.z);
+    lg.rotation.y = lt.ry;
+    lg.scale.setScalar(lt.sc);
+    const pad = new THREE.Mesh(lotusPadGeo, frostSteelMat);
+    pad.position.y = 0.009;
+    lg.add(pad);
+    // 外层 8 瓣舒展 + 内层 6 瓣微拢
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const pHolder = new THREE.Group();
+      pHolder.rotation.y = a;
+      const petal = new THREE.Mesh(lotusPetalGeo, iceLotusPetalMat);
+      petal.rotation.x = 1.08;
+      petal.position.set(0, 0.022, 0.035);
+      pHolder.add(petal);
+      lg.add(pHolder);
+    }
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + 0.26;
+      const pHolder = new THREE.Group();
+      pHolder.rotation.y = a;
+      const petal = new THREE.Mesh(lotusPetalGeo, iceLotusPetalMat);
+      petal.scale.set(0.76, 0.78, 0.85);
+      petal.rotation.x = 0.64;
+      petal.position.set(0, 0.030, 0.022);
+      pHolder.add(petal);
+      lg.add(pHolder);
+    }
+    const core = new THREE.Mesh(lotusCoreGeo, champagneGoldMat);
+    core.scale.set(1.0, 0.65, 1.0);
+    core.position.y = 0.052;
+    lg.add(core);
+    group.add(lg);
+  });
+
   // 全场景既有地标、NPC 与主角底部接触阴影贴花（彻底去悬浮）
   function addShadow(x, z, w, d, opacity, shape = 'oval', y = 0.012, color = 0x071022, name = '') {
     const sh = H.createContactShadowDecal(tracker, {
@@ -490,8 +561,8 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(-6.2, -3.7, 3.85, 2.95, 0.48, 'rect');   // 风神古碑星仪台阶
   addShadow(14.2, -1.1, 2.25, 1.85, 0.42, 'oval');   // 老霁崩口铁剑雪堆
   addShadow(14.95, -1.55, 1.45, 1.45, 0.44, 'oval'); // 右侧断晶柱
-  // (b) 赫兰守军残垣、重盾、弩架与引火盆（对齐重排后的火盆 (-9.60, -0.14) 与弩架 z=-2.58）
-  addShadow(-10.1, -2.35, 6.20, 1.85, 0.46, 'rect');
+  // (b) 赫兰守军残垣（P1 同步后退至 z=-3.45 彻底让出两架重弩）、重盾、弩架与引火盆
+  addShadow(-10.1, -3.45, 6.20, 1.85, 0.46, 'rect');
   addShadow(-9.60, -0.14, 1.46, 1.46, 0.52, 'oval'); // 火油引火盆
   addShadow(-10.75, -2.58, 1.25, 1.85, 0.42, 'rect'); // 左弩架
   addShadow(-8.75, -2.58, 1.25, 1.85, 0.42, 'rect');  // 右弩架

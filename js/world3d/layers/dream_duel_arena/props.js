@@ -56,7 +56,7 @@ function safeMarblePbr(worldTex) {
  *   高对比度西幻古典纹章学与天体星象战绩图腾——顶部八芒霜星徽印、中央圆形四象限宿敌纹章星盘
  *   （绯金火凤剑 / 翠青疾风翼 / 圣银双羽星轮 / 极寒六棱冰枪）、外圈 72 刻度星历环与底部古典月相纪元铭文。
  */
-function createDuelChronicleTexture(THREE, tracker) {
+function createDuelChronicleTexture(THREE, tracker, H) {
   const logicalW = 512;
   const logicalH = 768;
   const scale = 2;
@@ -408,11 +408,26 @@ function createDuelChronicleTexture(THREE, tracker) {
     }
   });
 
-  ctx.fillStyle = 'rgba(244, 215, 142, 0.92)';
-  ctx.font = 'bold 20px Georgia, "Times New Roman", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('ANNALES  ASTRALES   ·   I · II · III · IV', cx, 712);
+  // 下部《原神》枫丹风鎏金异世界花体星历题铭（零拉丁字母与罗马数字）
+  if (typeof H?.drawFantasyScript === 'function') {
+    H.drawFantasyScript(ctx, cx, 712, 340, {
+      size: 18,
+      color: 'rgba(244, 215, 142, 0.94)',
+      accentColor: '#7dd3fc',
+      align: 'center',
+      seed: 5301,
+      density: 0.78,
+      withFlourish: true,
+      glowColor: 'rgba(125, 211, 252, 0.42)',
+    });
+  } else {
+    ctx.strokeStyle = 'rgba(244, 215, 142, 0.72)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx - 138, 712);
+    ctx.lineTo(cx + 138, 712);
+    ctx.stroke();
+  }
   ctx.restore();
   ctx.restore();
 
@@ -671,9 +686,9 @@ function buildFloatingStaffPedestalTrio(THREE, tracker, H, worldTex, mats) {
   const focusDiscGeo = tracker.geo(new THREE.CircleGeometry(0.125, 28));
 
   const specs = [
-    { kind: 'polar',    x: -5.85, z: -3.65, hScale: 1.08, ry: 0.12, haloCol: 0x7dd3fc },
-    { kind: 'umbral',   x: -7.25, z: -4.10, hScale: 0.94, ry: 0.34, haloCol: 0xe5c16b },
-    { kind: 'sparring', x: -4.50, z: -4.10, hScale: 0.94, ry: -0.14, haloCol: 0x93c5fd },
+    { kind: 'polar',    x: -6.05, z: -3.62, hScale: 1.08, ry: 0.12, haloCol: 0x7dd3fc },
+    { kind: 'umbral',   x: -7.50, z: -4.08, hScale: 0.94, ry: 0.34, haloCol: 0xe5c16b },
+    { kind: 'sparring', x: -4.72, z: -4.15, hScale: 0.94, ry: -0.14, haloCol: 0x93c5fd },
   ];
 
   const entries = specs.map((sp, idx) => {
@@ -852,49 +867,75 @@ function buildDuelChronicleMirrorStand(THREE, tracker, H, worldTex, mats) {
     shape: 'oval',
   }));
 
-  // 1. 32 段雕花雪瓷底座 + 皇家蓝釉腰带 + 香槟金线脚 + 4 支雕花鎏金卷涡支脚
-  const plinthA = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.86, 0.96, 0.16, 32)), mats.porcelainMarble);
-  plinthA.scale.set(1.12, 1.0, 0.70);
-  plinthA.position.y = 0.08;
+  // 1. 阶梯切角哥特雪瓷方台基 + 皇家蓝凹嵌浮雕板 + 锐利香槟金线脚 + 4 支贴角雕花鎏金卷涡支脚（告别圆钝鼓胖压扁圆柱！）
+  function makeChamferPlinthGeo(w, d, h, bevel = 0.025) {
+    const hw = w * 0.5;
+    const hd = d * 0.5;
+    const c = Math.min(w, d) * 0.16;
+    const sh = new THREE.Shape();
+    sh.moveTo(-hw + c, -hd);
+    sh.lineTo(hw - c, -hd);
+    sh.lineTo(hw, -hd + c);
+    sh.lineTo(hw, hd - c);
+    sh.lineTo(hw - c, hd);
+    sh.lineTo(-hw + c, hd);
+    sh.lineTo(-hw, hd - c);
+    sh.lineTo(-hw, -hd + c);
+    sh.closePath();
+    const g = tracker.geo(new THREE.ExtrudeGeometry(sh, {
+      depth: h,
+      bevelEnabled: true,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelSegments: 2,
+    }));
+    g.rotateX(-Math.PI * 0.5);
+    return g;
+  }
+
+  const plinthA = new THREE.Mesh(makeChamferPlinthGeo(1.88, 1.08, 0.13, 0.020), mats.porcelainMarble);
+  plinthA.position.y = 0.02;
   plinthA.castShadow = true;
   plinthA.receiveShadow = true;
 
-  const plinthBlue = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.76, 0.80, 0.08, 32)), mats.royalBlue);
-  plinthBlue.scale.set(1.10, 1.0, 0.68);
-  plinthBlue.position.y = 0.20;
+  const plinthFootGold = new THREE.Mesh(makeChamferPlinthGeo(1.92, 1.12, 0.024, 0.008), mats.gold);
+  plinthFootGold.position.y = 0.008;
 
-  const plinthB = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.70, 0.75, 0.56, 32)), mats.porcelainMarble);
-  plinthB.scale.set(1.08, 1.0, 0.62);
-  plinthB.position.y = 0.52;
+  const plinthBlue = new THREE.Mesh(makeChamferPlinthGeo(1.64, 0.90, 0.08, 0.012), mats.royalBlue);
+  plinthBlue.position.y = 0.17;
+
+  const plinthB = new THREE.Mesh(makeChamferPlinthGeo(1.52, 0.78, 0.52, 0.018), mats.porcelainMarble);
+  plinthB.position.y = 0.27;
   plinthB.castShadow = true;
   plinthB.receiveShadow = true;
 
-  const plinthTopCap = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.78, 0.72, 0.10, 32)), mats.porcelainMarble);
-  plinthTopCap.scale.set(1.10, 1.0, 0.66);
-  plinthTopCap.position.y = 0.85;
+  // 台座正面与背面镶嵌皇家蓝深槽镜板 + 香槟金纤细镶框
+  for (const sz of [-1, 1]) {
+    const panelBlue = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.06, 0.34, 0.04)), mats.royalBlue);
+    panelBlue.position.set(0, 0.54, sz * 0.402);
+    const panelGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.12, 0.40, 0.022)), mats.gold);
+    panelGold.position.set(0, 0.54, sz * 0.396);
+    root.add(panelGold, panelBlue);
+  }
 
-  const plinthGold = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.76, 0.024, 10, 36)), mats.gold);
-  plinthGold.rotation.x = Math.PI * 0.5;
-  plinthGold.scale.set(1.08, 0.64, 1.0);
-  plinthGold.position.y = 0.90;
+  const plinthTopCap = new THREE.Mesh(makeChamferPlinthGeo(1.68, 0.92, 0.075, 0.016), mats.porcelainMarble);
+  plinthTopCap.position.y = 0.805;
 
-  const plinthFootGold = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.92, 0.022, 10, 36)), mats.gold);
-  plinthFootGold.rotation.x = Math.PI * 0.5;
-  plinthFootGold.scale.set(1.12, 0.70, 1.0);
-  plinthFootGold.position.y = 0.03;
+  const plinthGold = new THREE.Mesh(makeChamferPlinthGeo(1.72, 0.96, 0.022, 0.008), mats.gold);
+  plinthGold.position.y = 0.892;
 
-  // 四角雕花香槟金卷涡支脚（稳固贴地，增强古典圣殿雕像底座厚重感）
+  // 四角雕花香槟金卷涡支脚（精准贴合切角方台边角接地，勾勒典雅贵族台座轮廓）
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const footCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(sx * 0.68, 0.72, sz * 0.34),
-        new THREE.Vector3(sx * 0.86, 0.44, sz * 0.44),
-        new THREE.Vector3(sx * 0.98, 0.14, sz * 0.52),
-        new THREE.Vector3(sx * 0.96, 0.03, sz * 0.50),
+        new THREE.Vector3(sx * 0.68, 0.74, sz * 0.34),
+        new THREE.Vector3(sx * 0.84, 0.46, sz * 0.44),
+        new THREE.Vector3(sx * 0.94, 0.14, sz * 0.50),
+        new THREE.Vector3(sx * 0.93, 0.035, sz * 0.49),
       ]);
-      const footScroll = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(footCurve, 16, 0.024, 10, false)), mats.gold);
-      const footBall = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.038, 12, 10)), mats.gold);
-      footBall.position.set(sx * 0.96, 0.038, sz * 0.50);
+      const footScroll = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(footCurve, 18, 0.022, 10, false)), mats.gold);
+      const footBall = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.036, 12, 10)), mats.gold);
+      footBall.position.set(sx * 0.93, 0.036, sz * 0.49);
       root.add(footScroll, footBall);
     }
   }
@@ -1008,7 +1049,7 @@ function buildDuelChronicleMirrorStand(THREE, tracker, H, worldTex, mats) {
   }
   fUv.needsUpdate = true;
 
-  const chronicleTex = createDuelChronicleTexture(THREE, tracker);
+  const chronicleTex = createDuelChronicleTexture(THREE, tracker, H);
   let faceMat = null;
   if (chronicleTex) {
     faceMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -1196,7 +1237,7 @@ function buildViewingTeaTableSet(THREE, tracker, H, worldTex, mats) {
 
   const surfaceY = 0.760;
 
-  // 桌左：贵族雪瓷下午茶具（H.createTeaServiceSet）+ 细化雕花银茶具配件（银质长托盘 + 双耳雕花银糖罐 + 银茶匙）
+  // 桌左：贵族雪瓷下午茶具（后撤至 (-0.26, surfaceY, -0.06)）+ 细化雕花银茶具配件（前移至 (-0.22, surfaceY+0.008, 0.39) 彻底分离边沿零互切！）
   const teaSet = H.createTeaServiceSet(tracker, {
     scale: 0.90,
     cups: 2,
@@ -1204,17 +1245,17 @@ function buildViewingTeaTableSet(THREE, tracker, H, worldTex, mats) {
     laceDoily: true,
     withSteam: true,
   });
-  teaSet.position.set(-0.24, surfaceY, 0.02);
+  teaSet.position.set(-0.26, surfaceY, -0.06);
   teaSet.rotation.y = 0.18;
   root.add(teaSet);
 
   const silverTray = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.17, 0.15, 0.012, 28)), mats.silverPorcelain);
   silverTray.scale.set(1.35, 1.0, 0.85);
-  silverTray.position.set(-0.18, surfaceY + 0.008, 0.34);
+  silverTray.position.set(-0.22, surfaceY + 0.008, 0.39);
   const silverTrayRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.168, 0.006, 8, 28)), mats.gold);
   silverTrayRim.rotation.x = Math.PI * 0.5;
   silverTrayRim.scale.set(1.35, 0.85, 1.0);
-  silverTrayRim.position.set(-0.18, surfaceY + 0.015, 0.34);
+  silverTrayRim.position.set(-0.22, surfaceY + 0.015, 0.39);
   const sugarBowl = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.003, 0.0),
     new THREE.Vector2(0.036, 0.0),
@@ -1223,9 +1264,9 @@ function buildViewingTeaTableSet(THREE, tracker, H, worldTex, mats) {
     new THREE.Vector2(0.026, 0.094),
     new THREE.Vector2(0.003, 0.104),
   ], 20)), mats.silverPorcelain);
-  sugarBowl.position.set(-0.24, surfaceY + 0.014, 0.34);
+  sugarBowl.position.set(-0.28, surfaceY + 0.014, 0.39);
   const sugarFinial = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.011, 10, 8)), mats.gold);
-  sugarFinial.position.set(-0.24, surfaceY + 0.125, 0.34);
+  sugarFinial.position.set(-0.28, surfaceY + 0.125, 0.39);
   const creamer = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.003, 0.0),
     new THREE.Vector2(0.028, 0.0),
@@ -1233,11 +1274,11 @@ function buildViewingTeaTableSet(THREE, tracker, H, worldTex, mats) {
     new THREE.Vector2(0.030, 0.076),
     new THREE.Vector2(0.034, 0.088),
   ], 18)), mats.silverPorcelain);
-  creamer.position.set(-0.10, surfaceY + 0.014, 0.33);
+  creamer.position.set(-0.14, surfaceY + 0.014, 0.38);
   const spoonStem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.004, 0.004, 0.12, 8)), mats.gold);
   spoonStem.rotation.z = Math.PI * 0.5;
   spoonStem.rotation.y = 0.25;
-  spoonStem.position.set(-0.16, surfaceY + 0.018, 0.42);
+  spoonStem.position.set(-0.20, surfaceY + 0.018, 0.46);
   root.add(silverTray, silverTrayRim, sugarBowl, sugarFinial, creamer, spoonStem);
 
   // 桌右：精装魔导战术手札与摊开批注（H.createDetailedBookstack）
@@ -1335,49 +1376,49 @@ function buildViewingTeaTableSet(THREE, tracker, H, worldTex, mats) {
   const stoolProfile = [
     new THREE.Vector2(0.004, 0.0),
     new THREE.Vector2(0.24, 0.0),
-    new THREE.Vector2(0.22, 0.05),
-    new THREE.Vector2(0.18, 0.12),
-    new THREE.Vector2(0.25, 0.24),
-    new THREE.Vector2(0.24, 0.35),
-    new THREE.Vector2(0.21, 0.42),
-    new THREE.Vector2(0.23, 0.44),
-    new THREE.Vector2(0.004, 0.44),
+    new THREE.Vector2(0.22, 0.042),
+    new THREE.Vector2(0.18, 0.105),
+    new THREE.Vector2(0.245, 0.205),
+    new THREE.Vector2(0.235, 0.295),
+    new THREE.Vector2(0.21, 0.355),
+    new THREE.Vector2(0.23, 0.372),
+    new THREE.Vector2(0.004, 0.372),
   ];
   const stoolBody = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(stoolProfile, 32)), mats.porcelainMarble);
   stoolBody.castShadow = true;
   stoolBody.receiveShadow = true;
   const stoolBaseGold = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.232, 0.013, 8, 32)), mats.gold);
   stoolBaseGold.rotation.x = Math.PI * 0.5;
-  stoolBaseGold.position.y = 0.032;
+  stoolBaseGold.position.y = 0.028;
   const stoolGoldTop = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.232, 0.014, 10, 32)), mats.gold);
   stoolGoldTop.rotation.x = Math.PI * 0.5;
-  stoolGoldTop.position.y = 0.435;
+  stoolGoldTop.position.y = 0.368;
   const stoolGoldTrim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.246, 0.010, 8, 32)), mats.gold);
   stoolGoldTrim.rotation.x = Math.PI * 0.5;
-  stoolGoldTrim.position.y = 0.485;
+  stoolGoldTrim.position.y = 0.412;
 
-  // 蓬松弧面饱满皇家蓝丝绒圆软垫 + 中央香槟金簇绒扣
+  // 蓬松弧面饱满皇家蓝丝绒圆软垫 + 中央香槟金簇绒扣（座顶严格校准至 0.460m，与 0.76m 茶案及 1.65m 主角比例严丝合缝）
   const cushionProfile = [
-    new THREE.Vector2(0.004, 0.438),
-    new THREE.Vector2(0.242, 0.442),
-    new THREE.Vector2(0.254, 0.478),
-    new THREE.Vector2(0.238, 0.515),
-    new THREE.Vector2(0.165, 0.538),
-    new THREE.Vector2(0.052, 0.542),
-    new THREE.Vector2(0.004, 0.528),
+    new THREE.Vector2(0.004, 0.370),
+    new THREE.Vector2(0.242, 0.374),
+    new THREE.Vector2(0.254, 0.405),
+    new THREE.Vector2(0.238, 0.436),
+    new THREE.Vector2(0.165, 0.456),
+    new THREE.Vector2(0.052, 0.460),
+    new THREE.Vector2(0.004, 0.448),
   ];
   const cushion = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(cushionProfile, 32)), mats.royalBlue);
   cushion.castShadow = true;
   const tuftButton = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.022, 12, 10)), mats.gold);
   tuftButton.scale.set(1.0, 0.55, 1.0);
-  tuftButton.position.y = 0.534;
+  tuftButton.position.y = 0.454;
 
   // 凳身 8 道香槟金竖向雕花浮肋
-  const stoolRibGeo = tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.30, 8));
+  const stoolRibGeo = tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.25, 10));
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const rib = new THREE.Mesh(stoolRibGeo, mats.gold);
-    rib.position.set(Math.cos(a) * 0.242, 0.24, Math.sin(a) * 0.242);
+    rib.position.set(Math.cos(a) * 0.238, 0.20, Math.sin(a) * 0.238);
     stool.add(rib);
   }
   stool.add(stoolBody, stoolBaseGold, stoolGoldTop, stoolGoldTrim, cushion, tuftButton);
@@ -1782,7 +1823,7 @@ function buildFrostBloomPlanter(THREE, tracker, H, mats, { seed = 1 } = {}) {
 }
 
 /**
- * R6：圣阿斯拉与维斯特利亚差异化纹章立旗（32 段雪瓷旗座 + 香槟金立杆 + 差异化纹章/下摆/垂褶 + 双层强化接地影）
+ * R6：阿斯拉与维斯特利亚差异化纹章立旗（32 段雪瓷旗座 + 香槟金立杆 + 差异化纹章/下摆/垂褶 + 双层强化接地影）
  */
 function buildStandingRoyalBanner(THREE, tracker, H, mats, {
   phase = 0,
@@ -2141,12 +2182,12 @@ export function enhanceProps(THREE, ctx, built) {
   const staffLore = [
     '极北圣晶杖静静悬在雪瓷立柱之上，杖首冰棱清澈得像冬晨初雪。在梦里握起它时，魔力流转比平日轻快许多，仿佛连增幅后的余韵也柔和了半分。',
     '左侧的晦轮杖泛着沉静的暮金微光。纵使杖名带着日蚀的旧典，落到希尔维亚手中却只余澄澈安稳的魔力回路——不必惊涛骇浪，够护住身边人便好。',
-    '右侧的冰晶演武杖还留着圣阿斯拉结界场上的细微霜痕。从最初笨拙凝出第一颗水球，到能在梦境里从容接下众人的剑与风，原来已经走了这么远。',
+    '右侧的冰晶演武杖还留着阿斯拉结界场上的细微霜痕。从最初笨拙凝出第一颗水球，到能在梦境里从容接下众人的剑与风，原来已经走了这么远。',
   ];
 
   const chronicleLore = [
     '鎏金哥特星镜上浮着四象限纹章星纹：贝阿特丽丝的火凤剑锋总爱抢先半拍，爱丽丝的疾风步会在第三息绕向身侧——梦里的切磋，倒把她们的小习惯记得一清二楚。',
-    '星盘下弧刻着几枚月相与短注：诺艾儿的星辉护壁最怕沉不住气，艾诺导师的六棱寒枪讲究澄明借力。比起硬碰硬，留一分余地反而看得更真切。',
+    '星盘下弧刻着几枚月相与短注：诺艾儿的星辉护壁最怕沉不住气，艾诺学姐的六棱寒枪讲究澄明借力。比起硬碰硬，留一分余地反而看得更真切。',
     '星霜谱录星镜深处尚留半泓空明，像是在等下一次心血来潮的夜半演武。毕竟切磋归切磋，打完这一场，醒来还是得好好睡个懒觉。',
   ];
 

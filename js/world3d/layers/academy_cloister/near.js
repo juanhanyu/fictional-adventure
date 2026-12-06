@@ -321,12 +321,12 @@ export function enhanceNear(THREE, ctx, built) {
   fgGoldFillet.position.set(0, 8.56, frontArchZ);
   fgGroup.add(fgFrieze, fgGoldFillet);
 
-  // 外缘对称耐寒柔和低矮雪松冬丛（严格置于 ±6.50 / ±19.50 柱外侧 z = frontArchZ + 0.78，零穿柱、零进主视野）
+  // 外缘对称耐寒柔和低矮雪松冬丛（外移至 ±7.95 / ±20.95、z = frontArchZ + 1.04 并收束尺度，100% 脱离前景柱墩 ±6.50 / ±19.50！）
   const fgBushSpecs = [
-    { x: -7.55,  z: frontArchZ + 0.78, style: 'mapleBlue', w: 1.75, h: 1.15, d: 1.35, layers: 6, color: 0xe6f4ff, seed: 307 },
-    { x: 7.55,   z: frontArchZ + 0.78, style: 'mapleBlue', w: 1.75, h: 1.15, d: 1.35, layers: 6, color: 0xe6f4ff, seed: 313 },
-    { x: -20.55, z: frontArchZ + 0.78, style: 'oak',       w: 1.85, h: 1.25, d: 1.40, layers: 6, color: 0xdcf0e6, seed: 331 },
-    { x: 20.55,  z: frontArchZ + 0.78, style: 'oak',       w: 1.85, h: 1.25, d: 1.40, layers: 6, color: 0xdcf0e6, seed: 337 },
+    { x: -7.95,  z: frontArchZ + 1.04, style: 'mapleBlue', w: 1.48, h: 1.08, d: 1.08, layers: 6, color: 0xe6f4ff, seed: 307 },
+    { x: 7.95,   z: frontArchZ + 1.04, style: 'mapleBlue', w: 1.48, h: 1.08, d: 1.08, layers: 6, color: 0xe6f4ff, seed: 313 },
+    { x: -20.95, z: frontArchZ + 1.04, style: 'oak',       w: 1.56, h: 1.15, d: 1.12, layers: 6, color: 0xdcf0e6, seed: 331 },
+    { x: 20.95,  z: frontArchZ + 1.04, style: 'oak',       w: 1.56, h: 1.15, d: 1.12, layers: 6, color: 0xdcf0e6, seed: 337 },
   ];
   for (let i = 0; i < fgBushSpecs.length; i++) {
     const b = fgBushSpecs[i];
@@ -347,14 +347,14 @@ export function enhanceNear(THREE, ctx, built) {
     foliageClusters.push(bush);
   }
 
-  // 1.3 前景外缘柱内侧 4 面绝不雷同的 GPT 圣阿斯拉学院分支挂旗（H.createHeraldicBannerMesh，彻底告别 Canvas2D 轮盘蓝旗！）
-  const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.068, 0.068, 0.40));
-  const bracketBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.34, 6));
+  // 1.3 前景外缘柱内侧 4 面绝不雷同的 GPT 圣阿斯拉学院分支挂旗（前出至 z = frontArchZ - 0.56，彻底脱离前景柱附柱零擦挂！）
+  const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.064, 0.064, 0.50));
+  const bracketBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.42, 6));
   const fgBannerSpecs = [
-    { x: -19.50, y: 6.00, z: frontArchZ - 0.42, ry: 0.05,  w: 0.78, h: 1.58, key: 'banner_asra_dorm',   fringe: false, phase: 3.1 },
-    { x: -6.50,  y: 6.00, z: frontArchZ - 0.42, ry: 0.06,  w: 0.78, h: 1.58, key: 'banner_asra_combat', fringe: true,  phase: 0.4 },
-    { x: 6.50,   y: 6.00, z: frontArchZ - 0.42, ry: -0.06, w: 0.78, h: 1.58, key: 'banner_asra_ice',    fringe: true,  phase: 1.9 },
-    { x: 19.50,  y: 6.00, z: frontArchZ - 0.42, ry: -0.05, w: 0.92, h: 1.40, key: 'banner_asra_grand',  fringe: true,  phase: 4.5 },
+    { x: -19.50, y: 6.00, z: frontArchZ - 0.56, ry: 0.05,  w: 0.76, h: 1.54, key: 'banner_asra_dorm',   fringe: false, phase: 3.1 },
+    { x: -6.50,  y: 6.00, z: frontArchZ - 0.56, ry: 0.06,  w: 0.76, h: 1.54, key: 'banner_asra_combat', fringe: true,  phase: 0.4 },
+    { x: 6.50,   y: 6.00, z: frontArchZ - 0.56, ry: -0.06, w: 0.76, h: 1.54, key: 'banner_asra_ice',    fringe: true,  phase: 1.9 },
+    { x: 19.50,  y: 6.00, z: frontArchZ - 0.56, ry: -0.05, w: 0.88, h: 1.38, key: 'banner_asra_grand',  fringe: true,  phase: 4.5 },
   ];
   for (let i = 0; i < fgBannerSpecs.length; i++) {
     const bs = fgBannerSpecs[i];
@@ -363,9 +363,9 @@ export function enhanceNear(THREE, ctx, built) {
     mount.rotation.y = bs.ry;
 
     const arm = new THREE.Mesh(bracketArmGeo, mats.ironBracket);
-    arm.position.set(0, 0.032, 0.20);
+    arm.position.set(0, 0.032, 0.25);
     const brace = new THREE.Mesh(bracketBraceGeo, mats.ironBracket);
-    brace.position.set(0, -0.105, 0.18);
+    brace.position.set(0, -0.115, 0.23);
     brace.rotation.x = -0.68;
     mount.add(arm, brace);
 
@@ -403,47 +403,30 @@ export function enhanceNear(THREE, ctx, built) {
     midGroup.add(sillBlue, sillGold);
   });
 
-  // 2.2 两扇高处哥特花窗（x = -13.0, +13.0）增补斜角哥特窗框与四叶草窗肋
+  // 2.2 两扇高处哥特花窗（x = -13.0, +13.0，已删除与基底 H.createGothicWindow 错位互插的冗余 hiArch，仅保留精致雪瓷窗台滴水线！）
   [-13.0, 13.0].forEach((wx) => {
-    const hiArch = refineArchToPureMarble(H.createExtrudedGothicArch(tracker, {
-      width: 1.92,
-      height: 2.46,
-      frameWidth: 0.18,
-      depth: 0.22,
-      springRatio: 0.56,
-      color: 0xeaf2fc,
-      accentColor: 0xe5c16b,
-      tracery: true,
-      stainedGlass: false,
-      pillarBases: false,
-      withShadow: false,
-    }));
-    hiArch.position.set(wx, 4.62, -3.56);
-    midGroup.add(hiArch);
-    gothicArches.push(hiArch);
-
-    const hiSill = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.42, 0.12, 0.30)), mats.marbleTrim);
-    hiSill.position.set(wx, 4.58, -3.56);
-    const hiGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.46, 0.034, 0.32)), mats.gold);
-    hiGold.position.set(wx, 4.51, -3.55);
+    const hiSill = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.30, 0.11, 0.28)), mats.marbleTrim);
+    hiSill.position.set(wx, 4.92, -3.56);
+    const hiGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.34, 0.032, 0.30)), mats.gold);
+    hiGold.position.set(wx, 4.85, -3.55);
     midGroup.add(hiSill, hiGold);
   });
 
-  // 2.3 5 扇后壁拱门已由 academy_cloister.js 统一构建 40 段三阶雪瓷哥特尖拱，此处仅登记坐标供门槛与接触影对齐（零双拱打架！）
+  // 2.3 5 扇后壁拱门已由 academy_cloister.js 统一构建 40 段三阶雪瓷哥特尖拱，此处仅登记坐标供门槛与接触影对齐（同步 ±18.45, w=2.34！）
   const doorArchSpecs = [
-    { x: -18.2, w: 2.68 },
-    { x: -7.5,  w: 2.12 },
-    { x: 0.0,   w: 2.24 },
-    { x: 7.5,   w: 2.12 },
-    { x: 18.2,  w: 2.68 },
+    { x: -18.45, w: 2.34 },
+    { x: -7.5,   w: 2.12 },
+    { x: 0.0,    w: 2.24 },
+    { x: 7.5,    w: 2.12 },
+    { x: 18.45,  w: 2.34 },
   ];
 
   // 2.4 东西端宏伟哥特端拱门已由 academy_cloister.js 单一高精度双弧尖拱构建，此处不再叠加重复 endArch，彻底消除端拱重影与切穿门牌！
 
-  // 2.5 后壁高段空墙处浅浮雕哥特盲拱（仅保留东西两端对称宽敞实墙位，彻底移除原与西侧高窗 hiArch[0] 重叠 96cm 及切柱的冲突盲拱！）
+  // 2.5 后壁高段空墙处浅浮雕哥特盲拱（收束至 x = ±24.75, w = 1.92 严保两端簇柱与端拱净距，并在内框清晰承托端旗！）
   const blindArchSpecs = [
-    { x: -24.8, y: 4.45, w: 2.35, h: 2.65 },
-    { x: 24.8,  y: 4.45, w: 2.35, h: 2.65 },
+    { x: -24.75, y: 4.55, w: 1.92, h: 2.45 },
+    { x: 24.75,  y: 4.55, w: 1.92, h: 2.45 },
   ];
   for (let i = 0; i < blindArchSpecs.length; i++) {
     const ba = blindArchSpecs[i];
@@ -502,14 +485,14 @@ export function enhanceNear(THREE, ctx, built) {
     midGroup.add(starInst);
   }
 
-  // 2.7 后壁无门段雪瓷大理石护墙浮雕嵌板（严格避开 4 座落地先贤壁龛 x=±2.28, ±21.1，零底角黄钉穿帮！）
+  // 2.7 后壁无门段雪瓷大理石护墙浮雕嵌板（精准收束于相邻簇柱墩之间，彻底消除嵌板端头插进 ±9.75 / ±16.25 柱墩！）
   const dadoPanels = [
-    { x: -24.8, w: 2.1 },
-    { x: -14.8, w: 2.2 },
-    { x: -11.4, w: 2.2 },
-    { x: 10.75, w: 1.45 },
-    { x: 14.8,  w: 2.2 },
-    { x: 24.8,  w: 2.1 },
+    { x: -24.75, w: 1.90 },
+    { x: -14.70, w: 1.66 },
+    { x: -11.95, w: 2.05 },
+    { x: 11.20,  w: 1.15 },
+    { x: 14.70,  w: 1.66 },
+    { x: 24.75,  w: 1.90 },
   ];
   const studGeo = tracker.geo(new THREE.OctahedronGeometry(0.032, 0));
   for (let i = 0; i < dadoPanels.length; i++) {
@@ -702,8 +685,8 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(da.x, -3.48, da.w + 0.92, 0.72, 0.24, { shape: 'rect', y: 0.007 });
   });
 
-  // 东西端大拱门两侧厚重石墩阴影
-  [-26.8, 26.8].forEach((ex) => {
+  // 东西端大拱门两侧厚重石墩阴影（同步外移至 ±28.92）
+  [-28.92, 28.92].forEach((ex) => {
     addContactShadow(ex, -3.25, 1.75, 2.75, 0.38, { shape: 'rect', y: 0.009 });
     addContactShadow(ex, 3.25,  1.75, 2.75, 0.38, { shape: 'rect', y: 0.009 });
   });
@@ -717,12 +700,12 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(basePlanters[i][0], basePlanters[i][1], 2.02, 0.96, 0.36, { shape: 'rect', y: 0.009 });
   }
 
-  // 4 张后壁古典木长凳阴影（与 academy_cloister.js x=-4.90 左窗长凳、x=4.82 右窗缩长长凳精调坐标 100% 同步！）
+  // 4 张后壁古典木长凳阴影（与 academy_cloister.js ±14.55 / -4.72 / 4.82 坐标 100% 同步！）
   [
-    { x: -14.8, z: -2.72, w: 2.32 },
-    { x: -4.90, z: -2.76, w: 1.98 },
-    { x: 4.82,  z: -2.74, w: 1.72 },
-    { x: 14.8,  z: -2.72, w: 2.32 },
+    { x: -14.55, z: -2.72, w: 2.24 },
+    { x: -4.72,  z: -2.74, w: 1.74 },
+    { x: 4.82,   z: -2.74, w: 1.74 },
+    { x: 14.55,  z: -2.72, w: 2.24 },
   ].forEach((b) => {
     addContactShadow(b.x, b.z, b.w, 1.02, 0.38, { shape: 'rect', y: 0.009 });
   });

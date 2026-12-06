@@ -17,10 +17,10 @@
 
 const BACK_WALL_Z = -4.05;
 
-// 与 academy_cloister.js 两扇高处哥特花窗严格对齐（避开课程钟顶檐 y <= 5.19 与公告栏 y <= 3.5）
+// 与 academy_cloister.js 两扇高处哥特花窗严格对齐（抬升至 y = 6.02 彻底避开课程钟顶檐 y <= 4.18 与公告栏 y <= 3.53）
 const HIGH_WINDOWS = [
-  { x: -13.0, y: 5.75, w: 1.82, h: 2.12, side: -1 },
-  { x: 13.0, y: 5.75, w: 1.82, h: 2.12, side: 1 },
+  { x: -13.0, y: 6.02, w: 1.78, h: 1.90, side: -1 },
+  { x: 13.0, y: 6.02, w: 1.78, h: 1.90, side: 1 },
 ];
 
 // 与 academy_cloister.js 两扇真透景落地中庭拱窗对齐

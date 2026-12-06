@@ -269,7 +269,7 @@ function createSilkRibbonTex(THREE, tracker, baseHex, trimHex) {
  * 程序化绘制：「圣阿斯拉历届毕业生刻名白石铭文」高清纹理
  * 清透雪白石底 + 深蓝石刻阴文 + 香槟金细框与八芒冰晶校徽（低自发光绝不过曝）
  */
-function createAlumniRollTabletTexture(THREE, tracker) {
+function createAlumniRollTabletTexture(THREE, tracker, H) {
   const w = 512;
   const h = 640;
   const canvas = makeSafeCanvas(w, h);
@@ -334,63 +334,106 @@ function createAlumniRollTabletTexture(THREE, tracker) {
   ctx.arc(cx, crestY, 5, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#142952';
-  ctx.font = 'bold 28px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText('圣阿斯拉 · 毕业生刻名录', cx, 138);
-
-  ctx.fillStyle = '#3b598a';
-  ctx.font = '14px Georgia, serif';
-  ctx.fillText('ROLL OF GRADUATES · MEMORIAL GROVE', cx, 166);
-
-  ctx.strokeStyle = '#c59e50';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(64, 188);
-  ctx.lineTo(w - 64, 188);
-  ctx.stroke();
-
-  const entries = [
-    { yr: '星历 712 届', name: '安娜·贝尔 · 水系首席', note: '“愿澄澈流水铭记每一次初雪”' },
-    { yr: '星历 719 届', name: '艾诺 · 冰系静室八席', note: '“静默之霜，护佑归途安稳”' },
-    { yr: '星历 726 届', name: '贝阿特丽丝·维斯特利亚', note: '“林间微风常在，长姐静候重逢”' },
-    { yr: '星历 729 届', name: '爱丽丝·维斯特利亚', note: '“莫忘午后暖阳与并肩的笑声”' },
-    { yr: '星历 735 届', name: '致每一位即将启程的学子', note: '“愿你从容行路，亦能悠闲度日”' },
-  ];
-
-  for (let i = 0; i < entries.length; i++) {
-    const e = entries[i];
-    const rowY = 232 + i * 74;
-
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(22, 88, 235, 0.055)' : 'rgba(201, 164, 88, 0.065)';
-    ctx.fillRect(46, rowY - 26, w - 92, 62);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#1658eb';
-    ctx.font = 'bold 16px "Microsoft YaHei", serif';
-    ctx.fillText(`✦ ${e.yr}`, 58, rowY - 8);
-
-    ctx.fillStyle = '#132447';
-    ctx.font = 'bold 18px "Microsoft YaHei", "PingFang SC", serif';
-    ctx.fillText(e.name, 164, rowY - 8);
-
-    ctx.fillStyle = '#475b78';
-    ctx.font = '15px "Microsoft YaHei", serif';
-    ctx.fillText(e.note, 72, rowY + 18);
+  // 顶部《原神》枫丹风异世界花体碑题 + 三星饰线（零汉字零年份）
+  const drawMiniStar = (sx, sy, rOut, rIn, fillCol) => {
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 - Math.PI * 0.5;
+      const r = i % 2 === 0 ? rOut : rIn;
+      const px = sx + Math.cos(a) * r;
+      const py = sy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fillCol;
+    ctx.fill();
+  };
+  if (typeof H?.drawFantasyScript === 'function') {
+    H.drawFantasyScript(ctx, cx, 134, 340, {
+      size: 22,
+      color: '#142952',
+      accentColor: '#c59e50',
+      align: 'center',
+      seed: 3501,
+      density: 0.78,
+      withFlourish: true,
+    });
+    H.drawFantasyScript(ctx, cx, 160, 280, {
+      size: 12,
+      color: '#3b598a',
+      accentColor: '#c59e50',
+      align: 'center',
+      seed: 3507,
+      density: 0.74,
+    });
+  } else {
+    drawMiniStar(cx - 108, 134, 12, 5, '#c59e50');
+    drawMiniStar(cx, 134, 16, 6, '#1658eb');
+    drawMiniStar(cx + 108, 134, 12, 5, '#c59e50');
   }
 
-  ctx.textAlign = 'center';
+  ctx.strokeStyle = '#c59e50';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(64, 180);
+  ctx.lineTo(w - 64, 180);
+  ctx.stroke();
+
+  // 中央五排枫丹风石刻异世界花体名录 + 左侧星徽（零汉字/英文字母）
+  for (let i = 0; i < 5; i++) {
+    const rowY = 228 + i * 70;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(22, 88, 235, 0.05)' : 'rgba(201, 164, 88, 0.06)';
+    ctx.fillRect(52, rowY - 24, w - 104, 52);
+
+    // 左侧菱形星徽
+    drawMiniStar(76, rowY, 9, 4, i % 2 === 0 ? '#1658eb' : '#c59e50');
+    if (typeof H?.drawFantasyScript === 'function') {
+      H.drawFantasyScript(ctx, 98, rowY - 8, w - 168, {
+        size: 14,
+        color: '#142952',
+        accentColor: '#1658eb',
+        align: 'left',
+        seed: 3520 + i * 23,
+        density: 0.80,
+      });
+      H.drawFantasyScript(ctx, 108, rowY + 13, w - 196, {
+        size: 11,
+        color: '#475b78',
+        accentColor: '#c59e50',
+        align: 'left',
+        seed: 3570 + i * 29,
+        density: 0.72,
+      });
+    } else {
+      ctx.strokeStyle = 'rgba(42, 74, 132, 0.42)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(118, rowY - 4);
+      ctx.lineTo(w - 92, rowY - 4);
+      ctx.stroke();
+    }
+  }
+
   ctx.strokeStyle = 'rgba(22, 88, 235, 0.35)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(96, 586);
-  ctx.lineTo(w - 96, 586);
+  ctx.moveTo(96, 576);
+  ctx.lineTo(w - 96, 576);
   ctx.stroke();
-
-  ctx.fillStyle = '#29487a';
-  ctx.font = '14px "Microsoft YaHei", serif';
-  ctx.fillText('霜花常青 · 纪念林白石堂立', cx, 606);
+  if (typeof H?.drawFantasyScript === 'function') {
+    H.drawFantasyScript(ctx, cx, 600, 260, {
+      size: 13,
+      color: '#29487a',
+      accentColor: '#c59e50',
+      align: 'center',
+      seed: 3699,
+      density: 0.76,
+      withFlourish: true,
+    });
+  } else {
+    drawMiniStar(cx, 598, 12, 5, '#c59e50');
+  }
 
   const rollTex = createCanvasTex(THREE, tracker, canvas);
   if (rollTex) rollTex.anisotropy = 16;
@@ -398,9 +441,9 @@ function createAlumniRollTabletTexture(THREE, tracker) {
 }
 
 /**
- * 程序化绘制：「毕业生林间手记」皇家蓝烫金皮革封面贴图
+ * 程序化绘制：「毕业生林间手记」皇家蓝烫金皮革封面贴图（原神/枫丹风异世界烫金花体，零文字）
  */
-function createGraduateDiaryCoverTexture(THREE, tracker) {
+function createGraduateDiaryCoverTexture(THREE, tracker, H) {
   const w = 256;
   const h = 320;
   const canvas = makeSafeCanvas(w, h);
@@ -444,19 +487,40 @@ function createGraduateDiaryCoverTexture(THREE, tracker) {
   ctx.lineTo(cx, cy + 24);
   ctx.stroke();
 
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fef3c7';
-  ctx.font = 'bold 24px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText('纪念林手记', cx, 208);
-
-  ctx.fillStyle = '#bae6fd';
-  ctx.font = '13px Georgia, serif';
-  ctx.fillText('NOTES OF SAINT ASRA', cx, 240);
-
-  ctx.fillStyle = '#e5c16b';
-  ctx.font = '12px "Microsoft YaHei", serif';
-  ctx.fillText('白桦林径 · 毕业生寄语', cx, 272);
+  // 下方烫金枫丹风异世界花体书封（零汉字/英文字母）
+  if (typeof H?.drawFantasyScript === 'function') {
+    H.drawFantasyScript(ctx, cx, 206, 178, {
+      size: 18,
+      color: '#fef3c7',
+      accentColor: '#e5c16b',
+      align: 'center',
+      seed: 3711,
+      density: 0.78,
+      withFlourish: true,
+    });
+    H.drawFantasyScript(ctx, cx, 240, 156, {
+      size: 11,
+      color: '#bae6fd',
+      accentColor: '#e5c16b',
+      align: 'center',
+      seed: 3723,
+      density: 0.74,
+    });
+    H.drawFantasyScript(ctx, cx, 268, 134, {
+      size: 10,
+      color: '#e5c16b',
+      align: 'center',
+      seed: 3735,
+      density: 0.68,
+    });
+  } else {
+    ctx.strokeStyle = '#e5c16b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(52, 206);
+    ctx.lineTo(w - 52, 206);
+    ctx.stroke();
+  }
 
   const rollTex = createCanvasTex(THREE, tracker, canvas);
   if (rollTex) rollTex.anisotropy = 16;
@@ -942,7 +1006,7 @@ function buildWhiteStoneAlumniMonument(THREE, tracker, H, worldTex, mats, flower
   });
   ornateFrame.position.set(0, 1.46, 0.175);
 
-  const rollTex = createAlumniRollTabletTexture(THREE, tracker);
+  const rollTex = createAlumniRollTabletTexture(THREE, tracker, H);
   let tabletFaceMat = null;
   if (rollTex) {
     tabletFaceMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -1075,29 +1139,73 @@ function buildMemorialBenchAndNotes(THREE, tracker, H, worldTex, mats, flowerAss
   });
   root.add(benchShadow);
 
-  // 倒角雕花雪瓷白石长凳
-  for (const lx of [-0.54, 0.54]) {
-    const foot = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.28, 0.10, 0.54, 0.018), mats.ashlarStone);
-    foot.position.set(lx, 0.05, 0);
+  // 精雕古典欧式卷草狮脚雪瓷白石长凳（ExtrudeGeometry S 形曲线雕花石腿 + 雕花垂边座面 + 香槟金菱花浮雕，告别两块方砖顶平板！）
+  const scrollLegShape = new THREE.Shape();
+  scrollLegShape.moveTo(-0.26, 0.0);
+  scrollLegShape.lineTo(0.26, 0.0);
+  scrollLegShape.quadraticCurveTo(0.28, 0.07, 0.20, 0.11);
+  scrollLegShape.quadraticCurveTo(0.14, 0.20, 0.21, 0.30);
+  scrollLegShape.quadraticCurveTo(0.28, 0.37, 0.24, 0.42);
+  scrollLegShape.lineTo(-0.24, 0.42);
+  scrollLegShape.quadraticCurveTo(-0.28, 0.37, -0.21, 0.30);
+  scrollLegShape.quadraticCurveTo(-0.14, 0.20, -0.20, 0.11);
+  scrollLegShape.quadraticCurveTo(-0.28, 0.07, -0.26, 0.0);
+  scrollLegShape.closePath();
+  const scrollLegGeo = tracker.geo(new THREE.ExtrudeGeometry(scrollLegShape, {
+    depth: 0.14,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.016,
+    bevelSegments: 2,
+    curveSegments: 14,
+  }));
+  scrollLegGeo.translate(0, 0, -0.07);
+  scrollLegGeo.rotateY(Math.PI * 0.5);
+  const legStudGeo = tracker.geo(new THREE.OctahedronGeometry(0.032, 0));
+
+  for (const lx of [-0.56, 0.56]) {
+    const foot = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.28, 0.06, 0.58, 0.014), mats.ashlarStone);
+    foot.position.set(lx, 0.03, 0);
     foot.receiveShadow = true;
-    const pier = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.18, 0.34, 0.44, 0.018), mats.marbleTrim);
-    pier.position.set(lx, 0.27, 0);
+    const pier = new THREE.Mesh(scrollLegGeo, mats.marbleTrim);
+    pier.position.set(lx, 0.04, 0);
     pier.castShadow = true;
-    const goldBand = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.22, 0.032, 0.48)), mats.gold);
-    goldBand.position.set(lx, 0.42, 0);
+    pier.receiveShadow = true;
+    const goldBand = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.19, 0.026, 0.50)), mats.gold);
+    goldBand.position.set(lx, 0.445, 0);
+    // 卷草腿前后精致鎏金圆花饰
+    [-0.23, 0.23].forEach((sz) => {
+      const stud = new THREE.Mesh(legStudGeo, mats.gold);
+      stud.scale.set(0.85, 0.85, 0.55);
+      stud.position.set(lx, 0.34, sz);
+      root.add(stud);
+    });
     root.add(foot, pier, goldBand);
   }
-  const tieBeam = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 0.96, 0.10, 0.16, 0.016), mats.ashlarStone);
-  tieBeam.position.set(0, 0.22, 0);
-  const seatBase = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 1.52, 0.06, 0.54, 0.014), mats.ashlarStone);
-  seatBase.position.y = 0.46;
-  const seatTop = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 1.60, 0.085, 0.60, 0.018), mats.marbleTrim);
-  seatTop.position.y = 0.51;
+  const tieCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.54, 0.18, 0),
+    new THREE.Vector3(-0.24, 0.24, 0),
+    new THREE.Vector3(0.0, 0.26, 0),
+    new THREE.Vector3(0.24, 0.24, 0),
+    new THREE.Vector3(0.54, 0.18, 0),
+  ]);
+  const tieBeam = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(tieCurve, 16, 0.042, 8, false)), mats.ashlarStone);
+  const tieCenterGem = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.045, 0)), mats.gold);
+  tieCenterGem.scale.set(1.2, 0.85, 0.7);
+  tieCenterGem.position.set(0, 0.26, 0.035);
+  const seatBase = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 1.54, 0.055, 0.56, 0.014), mats.ashlarStone);
+  seatBase.position.y = 0.47;
+  const seatTop = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 1.66, 0.080, 0.64, 0.020), mats.marbleTrim);
+  seatTop.position.y = 0.515;
   seatTop.castShadow = true;
   seatTop.receiveShadow = true;
-  const goldTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.56, 0.022, 0.615)), mats.gold);
-  goldTrim.position.y = 0.49;
-  root.add(tieBeam, seatBase, seatTop, goldTrim);
+  const goldTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.60, 0.022, 0.635)), mats.gold);
+  goldTrim.position.y = 0.492;
+  // 座面正前中央香槟金菱花装饰扣
+  const seatFrontGem = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.036, 0)), mats.gold);
+  seatFrontGem.scale.set(1.35, 0.72, 0.45);
+  seatFrontGem.position.set(0, 0.492, 0.322);
+  root.add(tieBeam, tieCenterGem, seatBase, seatTop, goldTrim, seatFrontGem);
 
   // 1. 长凳左端精装毕业生手记书堆
   const seatBookstack = H.createDetailedBookstack(tracker, {
@@ -1119,7 +1227,7 @@ function buildMemorialBenchAndNotes(THREE, tracker, H, worldTex, mats, flowerAss
   diaryRig.position.set(0.14, 0.554, 0.04);
   diaryRig.rotation.y = -0.18;
 
-  const coverTex = createGraduateDiaryCoverTexture(THREE, tracker);
+  const coverTex = createGraduateDiaryCoverTexture(THREE, tracker, H);
   const diaryCoverMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: coverTex ? 0xffffff : 0x1658eb,
     ...(coverTex ? { map: coverTex } : {}),
@@ -1633,12 +1741,12 @@ export function enhanceProps(THREE, ctx, built) {
 
   // ==========================================================================
   // 4. 英雄物品景 ④：4 座雕花复古铸铁纪念林灯柱（strictly withLight: false）
-  //    第 3 座铸铁灯前/左微移至 (1.10, -3.78) 并适度调低杆高至 2.55m、弯臂朝前照明长椅，彻底脱离后方白桦树分枝与绿叶树冠！
+  //    第 3 座铸铁灯右移至 (3.15, -3.65) 彻底告别从长椅 bench1 背后戳出，优雅侧照石径与长椅且脱离树冠！
   // ==========================================================================
   const lampSpecs = [
     { x: -16.15, z: -2.65, ry: -0.45, height: 3.16, style: 'curved' },
     { x: -14.85, z: -2.45, ry: -0.25, height: 3.24, style: 'standing' },
-    { x: 1.10,   z: -3.78, ry: -1.45, height: 2.55, style: 'curved' },
+    { x: 3.15,   z: -3.65, ry: -1.75, height: 2.55, style: 'curved' },
     { x: 16.35,  z: -2.15, ry: -0.62, height: 3.16, style: 'curved' },
   ];
   const lanternPosts = [];
@@ -1743,7 +1851,7 @@ export function enhanceProps(THREE, ctx, built) {
   ];
 
   const monumentLore = [
-    '白石刻名碑打磨得温润素净，借着暮色还能辨认出排在前列的熟悉名字——安娜导师、艾诺老师，以及姐姐贝阿特丽丝与爱丽丝当年留下的那两行刻字。',
+    '白石刻名碑打磨得温润素净，借着暮色还能辨认出排在前列的熟悉名字——安娜导师、霍尔老师，以及姐姐贝阿特丽丝与艾诺学姐留下的那两行刻字。',
     '最末一行刻痕犹新，旁边留出了一小片尚待填满的空白石面：「星历 735 届 · 愿每一位从圣阿斯拉走出去的人，都能从容行路，也能悠闲度日。」',
     '石座两侧的白石花钵里插着清晨新采的白百合，花瓣上仍凝着一点融雪水珠，把刻在石面上的旧年星历映得清清亮亮。',
   ];

@@ -155,7 +155,7 @@ function createFiligreeBrassGear(THREE, tracker, {
 /**
  * 哥特斜角弧形石质飞扶壁（ExtrudeGeometry，彻底消除中景大立面方块感）
  */
-function createFlyingButtress(THREE, tracker, { span = 4.2, rise = 3.1, thickness = 0.44, side = 1, stoneMat, trimMat }) {
+function createFlyingButtress(THREE, tracker, { span = 4.2, rise = 3.1, thickness = 0.44, side = 1, stoneMat, trimMat, withFinial = false }) {
   const g = new THREE.Group();
   const s = side >= 0 ? 1 : -1;
 
@@ -181,14 +181,16 @@ function createFlyingButtress(THREE, tracker, { span = 4.2, rise = 3.1, thicknes
   archMesh.receiveShadow = true;
   g.add(archMesh);
 
-  // 顶部阶梯压顶石饰条与小尖顶
-  const capGeo = tracker.geo(new THREE.BoxGeometry(0.68, 0.16, thickness + 0.14));
-  const cap = new THREE.Mesh(capGeo, trimMat);
-  cap.position.set(s * span * 0.06, 0.68, 0);
-  const fin = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.26, 0.95, 4)), trimMat);
-  fin.rotation.y = Math.PI * 0.25;
-  fin.position.set(s * span * 0.06, 1.24, 0);
-  g.add(cap, fin);
+  // 可选外端小尖顶（默认关闭，彻底杜绝与外翼尖塔互插穿模！）
+  if (withFinial) {
+    const capGeo = tracker.geo(new THREE.BoxGeometry(0.68, 0.16, thickness + 0.14));
+    const cap = new THREE.Mesh(capGeo, trimMat);
+    cap.position.set(s * span * 0.06, 0.68, 0);
+    const fin = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.26, 0.95, 4)), trimMat);
+    fin.rotation.y = Math.PI * 0.25;
+    fin.position.set(s * span * 0.06, 1.24, 0);
+    g.add(cap, fin);
+  }
 
   return g;
 }
@@ -701,19 +703,8 @@ export function enhanceNear(THREE, ctx, built) {
       archGroup.add(flute, plinth, collar, cap);
     });
 
-    // 2 层哥特弧形石质飞扶壁（外侧跃出连接主扶壁与外角尖塔，剪影极其挺拔！）
-    const flyLow = createFlyingButtress(THREE, tracker, {
-      span: 4.15,
-      rise: 2.95,
-      thickness: 0.46,
-      side: -side,
-      stoneMat: mats.ashlarStone,
-      trimMat: mats.marbleTrim,
-    });
-    flyLow.position.set(side * 16.5, 4.2, -5.0);
-    archGroup.add(flyLow);
-
-    // 高位飞扶壁：起脚抬升至实心外墩 wingOuterPier 高位（y = 9.85 > 侧翼彩窗顶 9.70 彻底零穿窗！x = ±17.35 深插外墩 52cm），
+    // 高位哥特飞扶壁（彻底删除冗余切彩窗的 flyLow，并取消外端尖顶 withFinial:false 杜绝与外翼尖塔互插！）：
+    // 起脚抬升至实心外墩 wingOuterPier 高位（y = 9.85 > 侧翼彩窗顶 9.70 彻底零穿窗！x = ±17.35 深插外墩 52cm），
     // span = 6.05 使内端延至 x = ±11.30, y = 12.40 深插主扶壁墩 pier（x ∈ [±7.0, ±11.8]）达 50cm，彻底消灭 35cm 悬空！
     const flyHigh = createFlyingButtress(THREE, tracker, {
       span: 6.05,
@@ -722,6 +713,7 @@ export function enhanceNear(THREE, ctx, built) {
       side: -side,
       stoneMat: mats.ashlarDark,
       trimMat: mats.marbleTrim,
+      withFinial: false,
     });
     flyHigh.position.set(side * 17.35, 9.85, -5.85);
     archGroup.add(flyHigh);
@@ -861,14 +853,14 @@ export function enhanceNear(THREE, ctx, built) {
   pavRightArch.position.set(1.65, 0.05, -0.10);
   pavGroup.add(pavRightArch);
 
-  // 螺旋井口抛光黄铜安全镶边环 + 石亭四角雕花柱头
+  // 螺旋井口抛光黄铜安全镶边环（精准贴合 wellCurb r=1.56 顶面 y=0.285，零半埋嵌套！）+ 石亭四角雕花柱头
   const wellBrassRim = new THREE.Mesh(
-    tracker.geo(new THREE.TorusGeometry(1.48, 0.036, 8, 32, Math.PI * 1.48)),
+    tracker.geo(new THREE.TorusGeometry(1.56, 0.032, 8, 32, Math.PI * 1.45)),
     mats.brassBright
   );
   wellBrassRim.rotation.x = Math.PI * 0.5;
-  wellBrassRim.rotation.z = Math.PI * 0.76;
-  wellBrassRim.position.y = 0.26;
+  wellBrassRim.rotation.z = Math.PI * 0.78;
+  wellBrassRim.position.y = 0.285;
   pavGroup.add(wellBrassRim);
 
   [[-1.65, -1.65], [1.65, -1.65], [-1.65, 1.45], [1.65, 1.45]].forEach(([cx, cz]) => {
@@ -1046,12 +1038,12 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(9.05, -2.68, 3.62, 0.92, 0.40, { shape: 'rect', y: 0.009 });
   //     红金织锦软垫底缘微影（seat top y = 0.46）
   addContactShadow(8.98, -1.85, 1.92, 1.24, 0.28, { shape: 'rect', y: 0.464, color: 0x241612 });
-  //     蜷卧橘猫本尊身下柔和接触阴影（软垫顶面 y = 0.580，阴影贴于 y = 0.584）
-  addContactShadow(8.98, -1.84, 0.94, 0.72, 0.38, { shape: 'oval', y: 0.584, rotY: 0.28, color: 0x2a1410 });
-  //     青瓷猫碗、小鱼干木盒、雪瓷蓝金猫薄荷盆接地软影
-  addContactShadow(7.92, -0.84, 0.50, 0.50, 0.34, { shape: 'oval', y: 0.205, color: 0x22304a });
-  addContactShadow(7.47, -1.11, 0.46, 0.36, 0.34, { shape: 'rect', y: 0.205, rotY: 0.32, color: 0x22304a });
-  addContactShadow(10.22, -2.08, 0.48, 0.48, 0.34, { shape: 'oval', y: 0.464, color: 0x22304a });
+  //     蜷卧橘猫本尊身下柔和接触阴影（同步比例 0.58，软垫顶面 y = 0.580，阴影贴于 y = 0.584）
+  addContactShadow(8.98, -1.84, 0.54, 0.42, 0.38, { shape: 'oval', y: 0.584, rotY: 0.28, color: 0x2a1410 });
+  //     青瓷猫碗（缩放 0.65）、小鱼干木盒（新位 8.49,-0.83）、雪瓷蓝金猫薄荷盆（精准同步 10.07,-1.43 消除 67cm 错位！）接地软影
+  addContactShadow(7.92, -0.84, 0.34, 0.34, 0.34, { shape: 'oval', y: 0.205, color: 0x22304a });
+  addContactShadow(8.49, -0.83, 0.44, 0.34, 0.34, { shape: 'rect', y: 0.205, rotY: 0.14, color: 0x22304a });
+  addContactShadow(10.07, -1.43, 0.44, 0.44, 0.34, { shape: 'oval', y: 0.464, color: 0x22304a });
 
   // =========================================================================
   // 帧更新：零每帧 GC 分配

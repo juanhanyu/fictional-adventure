@@ -556,14 +556,33 @@ export function enhanceNear(THREE, ctx, built) {
     star.scale.set(0.85, 1.15, 0.45);
     midGroup.add(crestBack, crestRing, crescent, star);
 
-    // 窗台下方雕花托台线脚与香槟金细条
-    const sillCorbelL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.24, 0.34, 0.24)), mats.creamTrim);
-    sillCorbelL.position.set(wx - 1.65, 1.38, -4.88);
-    const sillCorbelR = sillCorbelL.clone();
-    sillCorbelR.position.x = wx + 1.65;
+    // 窗台下方精雕巴洛克涡卷托架（ExtrudeGeometry 柔弧雕花牛腿，告别素盒方砖！）与香槟金细条
+    const corbelShape = new THREE.Shape();
+    corbelShape.moveTo(0, 0);
+    corbelShape.lineTo(0.24, 0);
+    corbelShape.quadraticCurveTo(0.22, -0.14, 0.15, -0.22);
+    corbelShape.quadraticCurveTo(0.11, -0.32, 0.04, -0.34);
+    corbelShape.lineTo(0, -0.34);
+    corbelShape.closePath();
+    const corbelGeo = tracker.geo(new THREE.ExtrudeGeometry(corbelShape, {
+      depth: 0.18,
+      bevelEnabled: true,
+      bevelThickness: 0.014,
+      bevelSize: 0.012,
+      bevelSegments: 2,
+      curveSegments: 14,
+    }));
+    corbelGeo.translate(0, 0, -0.09);
+    corbelGeo.rotateY(-Math.PI * 0.5);
+    const sillCorbelL = new THREE.Mesh(corbelGeo, mats.creamTrim);
+    sillCorbelL.position.set(wx - 1.65, 1.52, -4.98);
+    const sillCorbelR = new THREE.Mesh(corbelGeo, mats.creamTrim);
+    sillCorbelR.position.set(wx + 1.65, 1.52, -4.98);
     const sillApron = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(3.86, 0.08, 0.18)), mats.marbleRelief);
     sillApron.position.set(wx, 1.48, -4.87);
-    midGroup.add(sillCorbelL, sillCorbelR, sillApron);
+    const sillGoldLine = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(3.82, 0.024, 0.195)), mats.softGold);
+    sillGoldLine.position.set(wx, 1.435, -4.86);
+    midGroup.add(sillCorbelL, sillCorbelR, sillApron, sillGoldLine);
   }
 
   // 2b. 后墙三跨实墙段浅浮雕盲拱石肋（已无损隐藏 nursery.js 上墙矩形框，绝无弧拱切方框！）
@@ -726,27 +745,27 @@ export function enhanceNear(THREE, ctx, built) {
   // （已移除高反光 clearcoat 地面圆片，彻底杜绝星云圆毯死白过曝与软件渲染多余重绘）
 
   // 3d. 全量既有家具、壁柱、拱柱与绒毯精准接触阴影（分层 Y 值杜绝被绒毯吞没）
-  // 中央星云圆毯上表面 y = 0.036 => 接触阴影置于 y = 0.042
-  addContactShadow(-2.38, -2.95, 1.96, 1.24, 0.24, { shape: 'oval', y: 0.041 });   // 皇室摇篮底部柔和环境遮蔽软影
-  addContactShadow(-2.38, -3.47, 1.76, 0.22, 0.36, { shape: 'oval', y: 0.042 });   // 后侧精雕天鹅卷摇轨精准咬地影
-  addContactShadow(-2.38, -2.43, 1.76, 0.22, 0.38, { shape: 'oval', y: 0.042 });   // 前侧精雕天鹅卷摇轨精准咬地影
-  addContactShadow(-3.16, -3.71, 0.78, 0.78, 0.38, { shape: 'oval', y: 0.042 });   // 雕花大理石华盖立柱底座影
-  addContactShadow(-3.68, -2.55, 0.90, 0.90, 0.36, { shape: 'oval', y: 0.042 });   // 藤编小玩具篮
-  addContactShadow(0.9, -2.6, 1.44, 1.44, 0.36, { shape: 'oval', y: 0.042 });      // 黄铜星月音乐盒圆几
+  // 中央星云圆毯上表面 y = 0.036 => 接触阴影置于 y = 0.042（同步 0.88× 摇篮、外移藤篮与新家具坐标）
+  addContactShadow(-2.38, -2.95, 1.74, 1.12, 0.24, { shape: 'oval', y: 0.041 });   // 皇室摇篮底部柔和环境遮蔽软影
+  addContactShadow(-2.38, -3.41, 1.56, 0.20, 0.36, { shape: 'oval', y: 0.042 });   // 后侧精雕天鹅卷摇轨精准咬地影
+  addContactShadow(-2.38, -2.49, 1.56, 0.20, 0.38, { shape: 'oval', y: 0.042 });   // 前侧精雕天鹅卷摇轨精准咬地影
+  addContactShadow(-3.07, -3.62, 0.70, 0.70, 0.38, { shape: 'oval', y: 0.042 });   // 雕花大理石华盖立柱底座影
+  addContactShadow(-4.05, -2.45, 0.88, 0.88, 0.36, { shape: 'oval', y: 0.042 });   // 藤编小玩具篮（外移脱碰）
+  addContactShadow(0.9, -2.6, 1.38, 1.38, 0.36, { shape: 'oval', y: 0.042 });      // 黄铜星月音乐盒圆几
   addContactShadow(3.6, -1.8, 1.26, 1.26, 0.36, { shape: 'oval', y: 0.042 });      // 魔力实验簇绒软坐垫
   addContactShadow(4.44, -2.36, 0.56, 0.56, 0.34, { shape: 'oval', y: 0.042 });    // 青瓷试水碗
 
-  // 左侧粉绒椭圆毯上表面 y = 0.026 => 接触阴影置于 y = 0.032
-  addContactShadow(-7.00, -2.55, 1.44, 1.52, 0.36, { shape: 'oval', y: 0.032, rotY: 0.46 }); // 索菲亚哺乳摇椅
-  addContactShadow(-5.83, -2.85, 1.52, 1.52, 0.38, { shape: 'oval', y: 0.032 });             // 手札圆茶几
+  // 左侧粉绒椭圆毯上表面 y = 0.026 => 接触阴影置于 y = 0.032（同步摇椅与右移圆茶几）
+  addContactShadow(-7.19, -2.51, 1.34, 1.42, 0.36, { shape: 'oval', y: 0.032, rotY: 0.48 }); // 索菲亚哺乳摇椅
+  addContactShadow(-5.57, -2.85, 1.36, 1.36, 0.38, { shape: 'oval', y: 0.032 });             // 手札圆茶几
 
-  // 右侧游戏垫上表面 y = 0.032 => 接触阴影置于 y = 0.038
-  addContactShadow(7.05, -2.25, 1.12, 1.12, 0.36, { shape: 'oval', y: 0.038 });    // 毛绒大白兔
-  addContactShadow(8.80, -2.45, 2.12, 1.48, 0.38, { shape: 'rect', y: 0.038 });    // 彩色字母积木矮桌
+  // 右侧游戏垫上表面 y = 0.032 => 接触阴影置于 y = 0.038（同步 0.56× 比例大白兔）
+  addContactShadow(7.05, -2.25, 0.74, 0.74, 0.36, { shape: 'oval', y: 0.038 });    // 毛绒大白兔
+  addContactShadow(8.80, -2.45, 2.02, 1.38, 0.38, { shape: 'rect', y: 0.038 });    // 彩色字母积木矮桌
 
   // 裸橡木地板家具与 NPC 贴地阴影（y = 0.008）
-  addContactShadow(10.6, -4.45, 3.76, 1.24, 0.42, { shape: 'rect', y: 0.009 });              // 绘本童话矮柜
-  addContactShadow(-10.8, -4.45, 3.04, 1.20, 0.42, { shape: 'rect', y: 0.009 });             // 左侧婴儿衣柜
+  addContactShadow(10.6, -4.45, 3.60, 1.16, 0.42, { shape: 'rect', y: 0.009 });              // 绘本童话矮柜
+  addContactShadow(-10.8, -4.45, 2.94, 1.14, 0.42, { shape: 'rect', y: 0.009 });             // 左侧梳妆五斗柜
   addContactShadow(9.6, 0.85, 1.05, 0.48, 0.30, { shape: 'oval', y: 0.008, color: 0x2a201b }); // 幼年爱丽丝贴地暖影
 
   // 3e. 希尔维亚双靴温润贴地接触阴影（实时跟随 playerX/playerZ 并自动匹配星云圆毯/辅毯/橡木地板表层高度）

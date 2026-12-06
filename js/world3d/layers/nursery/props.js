@@ -24,7 +24,7 @@ const CHIME_NOTES = [
 
 const STORYBOOK_NOTES = [
   '摊开的《北境童话集》停在“雪原萤尾羊”那一页，书角留着淡淡的洋甘菊香——母亲念完睡前故事后，总会把铜书签压在星图边。',
-  '旁边的绘本空白处，还画着几笔稚嫩的水滴与银莲花，大概是两位姐姐闲来无事凑在矮几边悄悄添上的涂鸦。',
+  '旁边的绘本空白处，还画着几笔稚嫩的水滴与银莲花，大概是姐姐贝阿特丽丝闲来无事凑在矮几边悄悄添上的涂鸦。',
   '雪瓷小壶里的蜂蜜牛奶仍带着温热。翻两页插画、抿一口甜奶，外头哪怕飘着大雪，这间屋子也暖得让人不想挪步。',
 ];
 
@@ -176,11 +176,75 @@ export function enhanceProps(THREE, ctx, built) {
     g.strokeStyle = borderHex;
     g.lineWidth = 9;
     g.strokeRect(8, 8, 112, 112);
+
+    // 纯矢量童趣木积木图案（八芒星/新月/雪晶/五瓣花/爱心/王冠，严格零字母零 fillText）
+    const code = String(symbol || '0').charCodeAt(0) % 6;
     g.fillStyle = fgHex;
-    g.font = 'bold 58px Georgia, serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(symbol, 64, 67);
+    g.strokeStyle = fgHex;
+    g.lineWidth = 5;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    if (code === 0) {
+      g.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 - Math.PI * 0.5;
+        const r = i % 2 === 0 ? 30 : 11;
+        if (i === 0) g.moveTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+        else g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+      }
+      g.closePath();
+      g.fill();
+    } else if (code === 1) {
+      g.beginPath();
+      g.arc(64, 64, 26, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = bgHex;
+      g.beginPath();
+      g.arc(75, 56, 20, 0, Math.PI * 2);
+      g.fill();
+    } else if (code === 2) {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(64, 64);
+        g.lineTo(64 + Math.cos(a) * 28, 64 + Math.sin(a) * 28);
+        g.stroke();
+      }
+      g.beginPath();
+      g.arc(64, 64, 7, 0, Math.PI * 2);
+      g.fill();
+    } else if (code === 3) {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 - Math.PI * 0.5;
+        g.beginPath();
+        g.arc(64 + Math.cos(a) * 15, 64 + Math.sin(a) * 15, 11, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = borderHex;
+      g.beginPath();
+      g.arc(64, 64, 8, 0, Math.PI * 2);
+      g.fill();
+    } else if (code === 4) {
+      g.beginPath();
+      g.moveTo(64, 88);
+      g.bezierCurveTo(34, 68, 32, 42, 49, 40);
+      g.bezierCurveTo(58, 39, 64, 48, 64, 52);
+      g.bezierCurveTo(64, 48, 70, 39, 79, 40);
+      g.bezierCurveTo(96, 42, 94, 68, 64, 88);
+      g.closePath();
+      g.fill();
+    } else {
+      g.beginPath();
+      g.moveTo(35, 82);
+      g.lineTo(39, 48);
+      g.lineTo(52, 62);
+      g.lineTo(64, 42);
+      g.lineTo(76, 62);
+      g.lineTo(89, 48);
+      g.lineTo(93, 82);
+      g.closePath();
+      g.fill();
+    }
     const tex = new THREE.CanvasTexture(c);
     if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
@@ -545,16 +609,7 @@ export function enhanceProps(THREE, ctx, built) {
         return;
       }
 
-      // (b) 绘本矮柜顶部粗糙低模花瓶+十二面体圆球花束（x ≈ 9.48, y ∈ [2.32, 3.18], z ≈ -4.45）
-      if (
-        Math.abs(tmpW.x - 9.48) < 0.25 &&
-        tmpW.y >= 2.32 && tmpW.y <= 3.18 &&
-        Math.abs(tmpW.z - (-4.45)) < 0.25 &&
-        (gType === 'DodecahedronGeometry' || gType === 'CylinderGeometry')
-      ) {
-        hideTemporarily(obj);
-        return;
-      }
+      // (b) 绘本矮柜顶部已升级为真 3D 多瓣玫瑰雕塑花束，不再隐藏原花瓶！
 
       // (c) 三盏吊灯上的硬质圆锥烛火（ConeGeometry r≈0.045 h≈0.14, y > 5.4）
       if (
@@ -633,8 +688,8 @@ export function enhanceProps(THREE, ctx, built) {
   careTableGroup.name = 'nursery_hero_care_low_table';
   careTableGroup.position.set(-1.68, 0.036, 2.34);
 
-  const tblW = 1.56;
-  const tblD = 0.68;
+  const tblW = 1.82;
+  const tblD = 0.76;
   const tblH = 0.56;
   const tblBevel = 0.014;
 
@@ -676,7 +731,7 @@ export function enhanceProps(THREE, ctx, built) {
   const collarSmallGeo = tracker.geo(new THREE.TorusGeometry(0.036, 0.006, 6, 14));
   collarSmallGeo.rotateX(Math.PI * 0.5);
 
-  for (const [lx, lz] of [[-0.48, -0.20], [0.48, -0.20], [-0.48, 0.20], [0.48, 0.20]]) {
+  for (const [lx, lz] of [[-0.58, -0.23], [0.58, -0.23], [-0.58, 0.23], [0.58, 0.23]]) {
     const leg = new THREE.Mesh(lowLegGeo, mats.creamLacquer);
     leg.position.set(lx, 0, lz);
     leg.castShadow = true;
@@ -762,9 +817,9 @@ export function enhanceProps(THREE, ctx, built) {
 
   const tableSurfaceY = tblH + 0.002;
 
-  // 几面左侧：爱丽丝备好的温热蜂蜜牛奶与雪瓷银金茶具组（放大至 0.68 比例饱满精致）
+  // 几面左侧：爱丽丝备好的温热蜂蜜牛奶与雪瓷银金茶具组（按 0.98 真实比例饱满呈现！）
   const nurseryTeaSet = H.createTeaServiceSet(tracker, {
-    scale: 0.68,
+    scale: 0.98,
     includeStand: true,
     cups: 2,
     laceDoily: true,
@@ -776,23 +831,23 @@ export function enhanceProps(THREE, ctx, built) {
   nurseryTeaSet.position.set(-0.22, tableSurfaceY, 0.02);
   careTableGroup.add(nurseryTeaSet);
 
-  // 几面中右侧：《北境童话集》与魔法启蒙翻开绘本（H.createDetailedBookstack）
+  // 几面中右侧：《北境童话集》与魔法启蒙翻开绘本（leaning: 0 严密稳放，与 0.98 茶具组留足净空）
   const fairyBooks = H.createDetailedBookstack(tracker, {
     count: 3,
     openBook: true,
     openLayout: 'beside',
     bookmark: true,
-    leaning: 1,
+    leaning: 0,
     scale: 0.58,
     seed: 14,
     withShadow: true,
   });
-  fairyBooks.position.set(0.32, tableSurfaceY, 0.03);
+  fairyBooks.position.set(0.50, tableSurfaceY, 0.03);
   careTableGroup.add(fairyBooks);
 
   // 几面远左角：曲面真花瓣雪瓷白玫瑰小花瓶
   const tableBudVase = createNurseryPorcelainVase({ scale: 0.62, seed: 88, blueAccent: false });
-  tableBudVase.position.set(-0.62, tableSurfaceY, -0.10);
+  tableBudVase.position.set(-0.74, tableSurfaceY, -0.08);
   careTableGroup.add(tableBudVase);
 
   // 翻看童话绘本交互时的暖金柔光精灵
@@ -1035,9 +1090,14 @@ export function enhanceProps(THREE, ctx, built) {
     y: 0.008,
   }));
 
+  // 摇马滚摆枢轴精准锚定地面接触点 y=0.004，内部 horsePivot 下移 -0.083m 令弧脚全程贴地零悬空零穿地！
+  const horseRockPivot = new THREE.Group();
+  horseRockPivot.position.set(0, 0.004, 0);
+  rockingHorseRoot.add(horseRockPivot);
+
   const horsePivot = new THREE.Group();
-  horsePivot.position.set(0, 0.015, 0);
-  rockingHorseRoot.add(horsePivot);
+  horsePivot.position.set(0, -0.083, 0);
+  horseRockPivot.add(horsePivot);
 
   // 双弧形倒角雪松滑轨（ExtrudeGeometry 实心厚木滑轨，精准贴地不穿模）
   const skidShape = new THREE.Shape();
@@ -1555,39 +1615,55 @@ export function enhanceProps(THREE, ctx, built) {
     group.add(cg);
   }
 
-  // 6b. 左侧衣柜台面纪念小首饰盒与银摇铃（-10.12, 1.76, -4.34，避开叠被与圆镜）
+  // 6b. 左侧梳妆五斗柜台面纪念小首饰盒与银摇铃（同步校准新台面 y=1.06m，置于 -10.04, 1.06, -4.30 彻底避开香水瓶零穿模！）
   {
     const keepsakeGroup = new THREE.Group();
-    keepsakeGroup.position.set(-10.12, 1.76, -4.34);
-    const boxBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32, 0.12, 0.22)), mats.porcelain);
-    boxBody.position.y = 0.06;
-    const boxLid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.34, 0.036, 0.24)), mats.creamLacquer);
-    boxLid.position.y = 0.135;
-    const clasp = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.024, 0)), mats.gold);
-    clasp.position.set(0, 0.11, 0.12);
-    const bellCup = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.048, 0.085, 12)), mats.silverRim);
-    bellCup.position.set(0.28, 0.044, 0.06);
-    const bellHandle = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.012, 0.016, 0.075, 8)), mats.gold);
-    bellHandle.position.set(0.28, 0.115, 0.06);
+    keepsakeGroup.name = 'nursery_vanity_keepsake_casket';
+    keepsakeGroup.position.set(-10.04, 1.06, -4.30);
+    const casketFootGeo = tracker.geo(new THREE.SphereGeometry(0.016, 8, 6));
+    for (const [fx, fz] of [[-0.13, -0.08], [0.13, -0.08], [-0.13, 0.08], [0.13, 0.08]]) {
+      const cf = new THREE.Mesh(casketFootGeo, mats.gold);
+      cf.position.set(fx, 0.012, fz);
+      keepsakeGroup.add(cf);
+    }
+    const boxBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.30, 0.105, 0.20)), mats.porcelain);
+    boxBody.position.y = 0.068;
+    const boxGoldTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.312, 0.016, 0.212)), mats.gold);
+    boxGoldTrim.position.y = 0.118;
+    const lidGeo = tracker.geo(new THREE.CylinderGeometry(0.102, 0.102, 0.31, 14, 1, false, 0, Math.PI));
+    lidGeo.rotateZ(Math.PI * 0.5);
+    const boxLid = new THREE.Mesh(lidGeo, mats.creamLacquer);
+    boxLid.scale.set(1.0, 0.42, 1.0);
+    boxLid.position.y = 0.122;
+    const clasp = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.020, 0)), mats.gold);
+    clasp.position.set(0, 0.115, 0.11);
+    const bellCup = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.044, 0.078, 14)), mats.silverRim);
+    bellCup.position.set(0.26, 0.040, 0.05);
+    const bellHandle = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.011, 0.015, 0.072, 10)), mats.gold);
+    bellHandle.position.set(0.26, 0.108, 0.05);
+    const bellTop = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.016, 8, 8)), mats.gold);
+    bellTop.position.set(0.26, 0.148, 0.05);
     keepsakeGroup.add(
       boxBody,
+      boxGoldTrim,
       boxLid,
       clasp,
       bellCup,
       bellHandle,
-      H.createContactShadowDecal(tracker, { w: 0.68, d: 0.38, opacity: 0.28, y: 0.004 })
+      bellTop,
+      H.createContactShadowDecal(tracker, { w: 0.64, d: 0.34, opacity: 0.28, y: 0.004 })
     );
     group.add(keepsakeGroup);
   }
 
-  // 6c. 摇马与矮几旁散落的柔彩星月木积木（带自定义符号贴图与落地接触阴影）
+  // 6c. 摇马与矮几旁散落的柔彩星月木积木（统一校准为 0.11m 真实婴童积木尺度，且外移最右块避开护理矮几！）
   const extraBlockDefs = [
     { x: -3.52, y: 0.0, z: 2.18, ry: 0.32, sym: '★', bg: '#e0f2fe', bd: '#93c5fd', fg: '#1d4ed8' },
-    { x: -3.28, y: 0.0, z: 2.04, ry: -0.45, sym: '☾', bg: '#fef9e7', bd: '#e8c776', fg: '#b4832b' },
-    { x: -3.40, y: 0.18, z: 2.11, ry: 0.12, sym: '❄', bg: '#f1f5fe', bd: '#bfdbfe', fg: '#2563eb' },
-    { x: -0.92, y: 0.036, z: 2.52, ry: 0.58, sym: '✦', bg: '#eef6ff', bd: '#e8c776', fg: '#3b82f6' },
+    { x: -3.34, y: 0.0, z: 2.06, ry: -0.45, sym: '☾', bg: '#fef9e7', bd: '#e8c776', fg: '#b4832b' },
+    { x: -3.43, y: 0.11, z: 2.12, ry: 0.12, sym: '❄', bg: '#f1f5fe', bd: '#bfdbfe', fg: '#2563eb' },
+    { x: -0.72, y: 0.036, z: 2.68, ry: 0.58, sym: '✦', bg: '#eef6ff', bd: '#e8c776', fg: '#3b82f6' },
   ];
-  const smallBlockGeo = tracker.geo(new THREE.BoxGeometry(0.18, 0.18, 0.18));
+  const smallBlockGeo = tracker.geo(new THREE.BoxGeometry(0.11, 0.11, 0.11));
   for (let i = 0; i < extraBlockDefs.length; i++) {
     const bd = extraBlockDefs[i];
     const tex = makeNurseryBlockTex(bd.sym, bd.bg, bd.bd, bd.fg);
@@ -1597,12 +1673,12 @@ export function enhanceProps(THREE, ctx, built) {
       roughness: 0.58,
     }));
     const mesh = new THREE.Mesh(smallBlockGeo, bMat);
-    mesh.position.set(bd.x, bd.y + 0.09, bd.z);
+    mesh.position.set(bd.x, bd.y + 0.055, bd.z);
     mesh.rotation.y = bd.ry;
     mesh.castShadow = true;
     group.add(mesh);
     if (bd.y < 0.05) {
-      const sh = H.createContactShadowDecal(tracker, { w: 0.28, d: 0.28, opacity: 0.28, y: bd.y + 0.006 });
+      const sh = H.createContactShadowDecal(tracker, { w: 0.20, d: 0.20, opacity: 0.28, y: bd.y + 0.006 });
       sh.position.set(bd.x, bd.y + 0.006, bd.z);
       group.add(sh);
     }
@@ -1804,8 +1880,8 @@ export function enhanceProps(THREE, ctx, built) {
       cf.haloMat.opacity = Math.min(0.75, (0.28 + dusk * 0.22 + night * 0.30) * fPulse);
     }
 
-    // 8c. 雕花雪松摇马柔和摇摆
-    horsePivot.rotation.z = Math.sin(elapsed * 1.18 + 0.6) * (0.042 + wind * 0.015);
+    // 8c. 雕花雪松摇马柔和摇摆（围绕地面接触枢轴滚摆，零悬空零穿地！）
+    horseRockPivot.rotation.z = Math.sin(elapsed * 1.18 + 0.6) * (0.042 + wind * 0.015);
 
     // 8d. 冰晶八音盒星空挂铃缓转、阻尼摆动与星辉爆发衰减
     const targetSpin = 0.36 + wind * 0.32;

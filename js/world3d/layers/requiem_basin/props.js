@@ -190,7 +190,7 @@ function createChiseledStoneTextures(THREE, tracker) {
 /**
  * 绘制精装烫金古籍手记翻开双页插画贴图（羊皮纸纹 + 烫金花体首字母 + 手写北境手札墨迹）
  */
-function createManuscriptPageTex(THREE, tracker, isRightPage = false) {
+function createManuscriptPageTex(THREE, tracker, isRightPage = false, H = null) {
   const c = makeSafeCanvas(256, 320);
   if (!c) return null;
   const ctx = c.getContext('2d');
@@ -214,33 +214,25 @@ function createManuscriptPageTex(THREE, tracker, isRightPage = false) {
   ctx.strokeRect(24, 24, 208, 272);
 
   if (!isRightPage) {
-    // 左页：烫金深蓝首字母方饰 + 手写行文
-    ctx.fillStyle = '#1f3664';
-    ctx.fillRect(34, 38, 44, 44);
-    ctx.strokeStyle = '#d4af5a';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(34, 38, 44, 44);
-    ctx.fillStyle = '#f3d98b';
-    ctx.font = 'bold 28px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('S', 56, 61);
-
-    ctx.strokeStyle = 'rgba(40, 48, 66, 0.72)';
-    ctx.lineWidth = 2.0;
-    for (let r = 0; r < 14; r++) {
-      const y = 46 + r * 17;
-      const startX = r < 3 ? 88 : 36;
-      const endX = r === 13 ? 168 : 216 - ((r * 19) % 24);
-      ctx.beginPath();
-      ctx.moveTo(startX, y);
-      for (let x = startX + 12; x < endX; x += 14) {
-        ctx.lineTo(x, y + Math.sin(x * 0.35 + r * 1.7) * 1.4);
-      }
-      ctx.stroke();
+    // 左页：枫丹/提瓦特风烫金深蓝星徽方饰 + 异世界花体行文（零英文字母）
+    if (H && typeof H.drawFantasyGlyphBlock === 'function') {
+      H.drawFantasyGlyphBlock(ctx, 34, 38, 186, 244, {
+        size: 11,
+        lineHeight: 19,
+        lines: 11,
+        color: 'rgba(40, 48, 66, 0.78)',
+        titleColor: '#1f3664',
+        accentColor: '#d4af5a',
+        crestBg: '#1f3664',
+        seed: 9601,
+        withHeader: false,
+        withDivider: false,
+        withInitialCrest: true,
+        withWaxSeal: false,
+      });
     }
   } else {
-    // 右页：北境冰百合素描图谱 + 日期铭记
+    // 右页：北境冰百合素描图谱 + 提瓦特花体手记
     const cx = 128;
     const cy = 104;
     ctx.strokeStyle = 'rgba(44, 72, 118, 0.62)';
@@ -258,17 +250,19 @@ function createManuscriptPageTex(THREE, tracker, isRightPage = false) {
       ctx.stroke();
     }
 
-    ctx.strokeStyle = 'rgba(40, 48, 66, 0.68)';
-    ctx.lineWidth = 1.9;
-    for (let r = 0; r < 7; r++) {
-      const y = 176 + r * 16;
-      const endX = r === 6 ? 156 : 212 - ((r * 23) % 28);
-      ctx.beginPath();
-      ctx.moveTo(38, y);
-      for (let x = 50; x < endX; x += 14) {
-        ctx.lineTo(x, y + Math.cos(x * 0.28 + r * 2.1) * 1.3);
-      }
-      ctx.stroke();
+    if (H && typeof H.drawFantasyGlyphBlock === 'function') {
+      H.drawFantasyGlyphBlock(ctx, 36, 170, 184, 112, {
+        size: 10,
+        lineHeight: 17,
+        lines: 5,
+        color: 'rgba(40, 48, 66, 0.74)',
+        accentColor: '#b48a3e',
+        seed: 9602,
+        withHeader: false,
+        withDivider: false,
+        withWaxSeal: true,
+        sealColor: '#264a84',
+      });
     }
   }
 
@@ -304,7 +298,7 @@ function createPageEdgesTex(THREE, tracker) {
 /**
  * 绘制手刻雪瓷白石安魂诗碑 CanvasTexture（含安全 document 检查，由 tracker.tex 管理）
  */
-function createRequiemVerseTex(THREE, tracker) {
+function createRequiemVerseTex(THREE, tracker, H = null) {
   const c = makeSafeCanvas(384, 512);
   if (!c) return null;
   const ctx = c.getContext('2d');
@@ -366,39 +360,37 @@ function createRequiemVerseTex(THREE, tracker) {
   ctx.arc(cx, cy, 7.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // 手刻碑文标题与克制终章铭句
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#18305a';
-  ctx.font = 'bold 24px "Microsoft YaHei", "PingFang SC", Georgia, serif';
-  ctx.fillText('安 魂 铭 碑', 192, 162);
-
-  ctx.fillStyle = '#4e6a92';
-  ctx.font = 'italic 13px Georgia, serif';
-  ctx.fillText('— SOL-HELIODOR · THAW OF HELA —', 192, 188);
+  // 提瓦特/枫丹风纯矢量异世界花体安魂碑铭（深皇家蓝 + 香槟金星菱分隔线，零汉字/英文字母）
+  if (H && typeof H.drawFantasyScript === 'function') {
+    H.drawFantasyScript(ctx, 192, 162, 268, {
+      size: 22, color: '#18305a', accentColor: '#c5a04a', align: 'center', seed: 9701, density: 0.76, withFlourish: true,
+    });
+    H.drawFantasyScript(ctx, 192, 189, 232, {
+      size: 11, color: '#4e6a92', accentColor: '#b48c3a', align: 'center', seed: 9702, density: 0.74, withFlourish: true,
+    });
+  }
 
   ctx.strokeStyle = 'rgba(182, 142, 58, 0.65)';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(64, 210);
-  ctx.lineTo(320, 210);
+  ctx.moveTo(64, 212);
+  ctx.lineTo(320, 212);
   ctx.stroke();
 
-  const verses = [
-    '风雪已歇于群山之北，',
-    '长夜尽处，冰镜初明。',
-    '谨以温茶一盏、冬花一束，',
-    '致曾钉枪守土的诸位姓名。',
-    '愿寒渊静默，故人安眠，',
-    '来日晴雪，归途犹暖。',
-  ];
-  ctx.fillStyle = '#243a5e';
-  ctx.font = '18px "Microsoft YaHei", "PingFang SC", serif';
-  for (let i = 0; i < verses.length; i++) {
-    ctx.fillText(verses[i], 192, 248 + i * 32);
+  if (H && typeof H.drawFantasyScript === 'function') {
+    for (let i = 0; i < 6; i++) {
+      H.drawFantasyScript(ctx, 192, 246 + i * 32, 276, {
+        size: 16,
+        color: '#243a5e',
+        accentColor: '#b48c3a',
+        align: 'center',
+        seed: 9710 + i * 29,
+        density: i === 5 ? 0.66 : 0.80,
+      });
+    }
   }
 
-  // 底部极细白花枝线描与北境历铭落款
+  // 底部极细白花枝分隔线与北境星铭落款
   ctx.strokeStyle = 'rgba(42, 86, 164, 0.35)';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -406,9 +398,11 @@ function createRequiemVerseTex(THREE, tracker) {
   ctx.lineTo(288, 444);
   ctx.stroke();
 
-  ctx.fillStyle = '#4a648a';
-  ctx.font = '14px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText('赫兰北境 · 初晴晨记', 192, 468);
+  if (H && typeof H.drawFantasyScript === 'function') {
+    H.drawFantasyScript(ctx, 192, 468, 212, {
+      size: 12, color: '#4a648a', accentColor: '#c5a04a', align: 'center', seed: 9799, density: 0.74, withFlourish: true,
+    });
+  }
 
   const tex = new THREE.CanvasTexture(c);
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
@@ -581,12 +575,17 @@ export function enhanceProps(THREE, ctx, built) {
     metalness: 0.05,
   }));
 
+  // P1 必清零项：为风雪积雪裙边挂载法线/凹凸与粗糙度 PBR 细节，彻底淘汰光滑哑光压扁圆球！
   const driftSnowMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x9eb8d6,
+    map: chiseledStoneTex.map,
+    bumpMap: chiseledStoneTex.bumpMap || ashlarBump,
+    bumpScale: 0.018,
+    roughnessMap: chiseledStoneTex.roughnessMap || marbleRough,
+    color: 0xaec6e2,
     emissive: new THREE.Color(0x10223e),
     emissiveIntensity: 0.11,
-    roughness: 0.82,
-    metalness: 0.02,
+    roughness: 0.80,
+    metalness: 0.03,
   }));
 
   // 温润冷瓷（仅用于茶具/花瓶/铭碑石龛，控曝防过白）
@@ -950,21 +949,63 @@ export function enhanceProps(THREE, ctx, built) {
   altarPlinth.receiveShadow = true;
   teaAltarGroup.add(altarPlinth);
 
-  // 桌脚四周贴地风雪积堆（自然融接石桌底座与冰原雪地，增强写实重量感）
-  const legDriftGeo = tracker.geo(new THREE.SphereGeometry(0.28, 10, 7));
-  [
-    [-0.96, 0.04, 0.22, 1.45, 0.28, 0.92],
-    [-0.70, 0.04, -0.26, 1.35, 0.26, 0.85],
-    [0.94,  0.04, 0.20, 1.40, 0.27, 0.90],
-    [0.68,  0.04, -0.24, 1.30, 0.25, 0.84],
-    [0.0,   0.03, 0.30, 1.85, 0.22, 0.65],
-  ].forEach(([sx, sy, sz, scx, scy, scz]) => {
-    const dr = new THREE.Mesh(legDriftGeo, driftSnowMat);
-    dr.position.set(sx, sy, sz);
-    dr.scale.set(scx, scy, scz);
-    dr.receiveShadow = true;
-    teaAltarGroup.add(dr);
-  });
+  // P1 穿模清零：彻底删除 5 个切穿石腿的压扁圆球，改用沿石底台外沿 (inner rx=1.01, rz=0.35 -> outer rx=1.42, rz=0.66)
+  // 贴地环绕的带法线/凹凸纹理有机起伏薄雪片裙边，零切穿石基与哥特石腿！
+  const buildOuterSnowSkirtGeo = () => {
+    const segU = 40;
+    const segV = 5;
+    const cols = segU + 1;
+    const rows = segV + 1;
+    const pos = new Float32Array(cols * rows * 3);
+    const uv = new Float32Array(cols * rows * 2);
+    const idx = [];
+    for (let iv = 0; iv <= segV; iv++) {
+      const v = iv / segV; // 0 = 紧贴石基外缘, 1 = 外沿平顺化入雪原 y=0
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        const a = u * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        // 超椭圆圆角矩形外轮廓，严格包在八角石底台 (pw=0.98, pd=0.32) 外侧，绝不侵入石基与石腿！
+        const sgnX = Math.sign(ca);
+        const sgnZ = Math.sign(sa);
+        const pxIn = sgnX * Math.pow(Math.abs(ca), 0.55) * 1.01;
+        const pzIn = sgnZ * Math.pow(Math.abs(sa), 0.55) * 0.35;
+        const driftWave = 1.0 + 0.16 * Math.sin(a * 3.0 + 0.7) + 0.09 * Math.cos(a * 5.0 - 0.4);
+        const outDist = (0.34 + 0.14 * Math.abs(ca)) * driftWave;
+        const x = pxIn + ca * outDist * v;
+        const z = pzIn + sa * outDist * 0.78 * v;
+        const ripple = 0.008 * Math.sin(a * 7.0 + v * 4.0) * (1.0 - v);
+        // 内缘微微攀附石基底角 (0.055m)，向外平滑过渡至 0.004m 贴地融入雪原
+        const h = (1.0 - v) * (1.0 - v) * (0.052 + 0.016 * Math.sin(a * 4.0 + 1.1)) + Math.max(0, ripple) + 0.004;
+        const k = iv * cols + iu;
+        pos[k * 3] = x;
+        pos[k * 3 + 1] = h;
+        pos[k * 3 + 2] = z;
+        uv[k * 2] = u * 4.0;
+        uv[k * 2 + 1] = v;
+      }
+    }
+    for (let iv = 0; iv < segV; iv++) {
+      for (let iu = 0; iu < segU; iu++) {
+        const a = iv * cols + iu;
+        const b = a + 1;
+        const c = (iv + 1) * cols + iu;
+        const d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    const g = tracker.geo(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  };
+  const tableOuterSnowSkirt = new THREE.Mesh(buildOuterSnowSkirtGeo(), driftSnowMat);
+  tableOuterSnowSkirt.name = 'tea_table_outer_snow_skirt';
+  tableOuterSnowSkirt.receiveShadow = true;
+  teaAltarGroup.add(tableOuterSnowSkirt);
 
   // 2) 两座雕塑 S 形哥特卷涡凿面石腿（Curved Volute Legs + 侧肋凸雕）
   const voluteLegShape = new THREE.Shape();
@@ -1071,15 +1112,29 @@ export function enhanceProps(THREE, ctx, built) {
   const goldMolding = new THREE.Mesh(goldMoldingGeo, champagneGoldMat);
   teaAltarGroup.add(goldMolding);
 
-  // 桌面局部薄霜积雪角饰（不干扰四件套摆放区）
-  const cornerFrostGeo = tracker.geo(new THREE.SphereGeometry(0.14, 8, 6));
+  // 桌面后角薄霜风吹微雪片（贴面薄起伏片，告别光滑圆球！）
+  const cornerFrostGeo = tracker.geo(new THREE.PlaneGeometry(0.26, 0.16, 6, 4));
+  cornerFrostGeo.rotateX(-Math.PI * 0.5);
+  {
+    const cfPos = cornerFrostGeo.attributes.position;
+    for (let i = 0; i < cfPos.count; i++) {
+      const fx = cfPos.getX(i) / 0.13;
+      const fz = cfPos.getZ(i) / 0.08;
+      const r2 = fx * fx + fz * fz;
+      const h = Math.max(0.002, Math.exp(-r2 * 1.65) * (0.016 + 0.004 * Math.sin(fx * 5.0 + fz * 4.0)));
+      cfPos.setY(i, h);
+    }
+    cfPos.needsUpdate = true;
+    cornerFrostGeo.computeVertexNormals();
+  }
   [
-    [-0.89, 0.728, -0.24, 1.15, 0.14, 0.78],
-    [0.88,  0.728, -0.23, 1.10, 0.14, 0.74],
-  ].forEach(([fx, fy, fz, scx, scy, scz]) => {
+    [-0.86, 0.730, -0.22, 0.18],
+    [0.85,  0.730, -0.21, -0.22],
+  ].forEach(([fx, fy, fz, ry]) => {
     const cf = new THREE.Mesh(cornerFrostGeo, driftSnowMat);
     cf.position.set(fx, fy, fz);
-    cf.scale.set(scx, scy, scz);
+    cf.rotation.y = ry;
+    cf.receiveShadow = true;
     teaAltarGroup.add(cf);
   });
 
@@ -1162,8 +1217,8 @@ export function enhanceProps(THREE, ctx, built) {
     emissiveIntensity: 0.10,
     roughness: 0.86,
   }));
-  const leftPageTex = createManuscriptPageTex(THREE, tracker, false);
-  const rightPageTex = createManuscriptPageTex(THREE, tracker, true);
+  const leftPageTex = createManuscriptPageTex(THREE, tracker, false, H);
+  const rightPageTex = createManuscriptPageTex(THREE, tracker, true, H);
   const leftPageMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: leftPageTex,
     color: 0xd8d0be,
@@ -1592,7 +1647,7 @@ export function enhanceProps(THREE, ctx, built) {
   pavilionGroup.add(nicheFrame);
 
   // 嵌入哥特石龛内的手刻寒石安魂铭碑浮雕面（控曝防夜间刺白）
-  const verseTex = createRequiemVerseTex(THREE, tracker);
+  const verseTex = createRequiemVerseTex(THREE, tracker, H);
   const steleFaceMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: verseTex,
     color: 0xd0deee,
@@ -1605,20 +1660,43 @@ export function enhanceProps(THREE, ctx, built) {
   steleFace.position.set(0, 1.16, 0.132);
   pavilionGroup.add(steleFace);
 
-  // 碑顶暗金星芒尖饰 + 碑前接地凿面石读经托
+  // 碑顶暗金星芒尖饰 + 两侧哥特雕花护肩尖塔 + 碑前精雕车床雪石古籍读经台（高度精准 ~0.84m，告别素圆柱！）
   const steleFinial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.085, 0)), champagneGoldMat);
   steleFinial.scale.set(0.72, 1.48, 0.72);
   steleFinial.position.set(0, 2.46, 0);
-  const lecternPed = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.11, 0.16, 0.72, 8)), weatheredStoneMat);
-  lecternPed.position.set(0, 0.36, 0.42);
+  for (const sx of [-0.49, 0.49]) {
+    const sidePil = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.048, 0.056, 1.30, 8)), weatheredStoneMat);
+    sidePil.position.set(sx, 0.96, 0.06);
+    const sideSpire = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.068, 0.24, 6)), carvedMarbleMat);
+    sideSpire.position.set(sx, 1.72, 0.06);
+    pavilionGroup.add(sidePil, sideSpire);
+  }
+  const lecPedProfile = [
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.22, 0.0),
+    new THREE.Vector2(0.21, 0.08),
+    new THREE.Vector2(0.14, 0.16),
+    new THREE.Vector2(0.105, 0.64),
+    new THREE.Vector2(0.155, 0.72),
+    new THREE.Vector2(0.17, 0.78),
+    new THREE.Vector2(0.002, 0.78),
+  ];
+  const lecternPed = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(lecPedProfile, 14)), weatheredStoneMat);
+  lecternPed.position.set(0, 0.0, 0.46);
   lecternPed.castShadow = true;
   lecternPed.receiveShadow = true;
-  const lecternSlope = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.56, 0.04, 0.36)), carvedMarbleMat);
-  lecternSlope.position.set(0, 0.74, 0.44);
-  lecternSlope.rotation.x = 0.38;
+  const lecternCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.15, 0.014, 6, 18)), champagneGoldMat);
+  lecternCollar.rotation.x = Math.PI * 0.5;
+  lecternCollar.position.set(0, 0.74, 0.46);
+  const lecternSlope = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.58, 0.036, 0.38)), carvedMarbleMat);
+  lecternSlope.position.set(0, 0.82, 0.48);
+  lecternSlope.rotation.x = 0.36;
   lecternSlope.castShadow = true;
   lecternSlope.receiveShadow = true;
-  pavilionGroup.add(steleFinial, lecternPed, lecternSlope);
+  const lecternLip = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.58, 0.028, 0.032)), champagneGoldMat);
+  lecternLip.position.set(0, 0.768, 0.652);
+  lecternLip.rotation.x = 0.36;
+  pavilionGroup.add(steleFinial, lecternPed, lecternCollar, lecternSlope, lecternLip);
 
   [-0.46, 0.46].forEach((fx, fi) => {
     const pavFlowers = H.createLayeredFoliageCluster(tracker, {

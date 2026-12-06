@@ -4,7 +4,7 @@
  *
  * 严格遵循零 import、纯 LF、零新增 PointLight、零每帧 GC 与 headless Node 安全退化铁律：
  *   - R5 英雄级核心细致物品景：
- *       1) 仓促逃亡行囊遗迹组（-5.75, -1.68）：倒伏雪松断木、半埋马鞍棕缝线皮行囊、威斯特利亚银质斗篷扣、
+ *       1) 仓促逃亡行囊遗迹组（-5.75, -1.68）：倒伏雪松断木、半埋马鞍棕缝线皮行囊、维斯特利亚银质斗篷扣、
  *          倾倒微亮黄铜防风提灯（withLight: false，残焰颤动 + 雪面暖晕）、火漆折地图、匆忙捆扎的账簿契据；
  *       2) 风雪界碑与倾斜守夜灯柱（-11.80, -2.18）：退让至北侧雪径边缘（彻底清出主角正面视线），
  *          定制 ExtrudeGeometry 哥特斜角刻字里程界碑 + 贴檐垂雪帽 + 微倾 H.createCarvedLanternPost；
@@ -48,9 +48,9 @@ function sampleGroundY(wx, wz) {
 }
 
 /**
- * P1-4：绘制 768x1024 超高清风化刻字里程界碑贴图：「威斯特利亚公爵领 · 往北境官道」
+ * P1-4：绘制 768x1024 超高清风化刻字里程界碑贴图：「维斯特利亚公爵领 · 往北境官道」
  */
-function createMilestoneInscriptionTex(THREE, tracker) {
+function createMilestoneInscriptionTex(THREE, tracker, helpers = null) {
   const W = 768;
   const H = 1024;
   const c = makeSafeCanvas(W, H);
@@ -98,7 +98,7 @@ function createMilestoneInscriptionTex(THREE, tracker) {
   ctx.lineWidth = 4;
   ctx.strokeRect(54, 58, W - 108, H - 116);
 
-  // 顶部威斯特利亚八芒冰晶纹章深浮雕
+  // 顶部维斯特利亚八芒冰晶纹章深浮雕
   const cx = W * 0.5;
   const cy = 206;
   ctx.strokeStyle = 'rgba(14, 22, 38, 0.82)';
@@ -135,38 +135,72 @@ function createMilestoneInscriptionTex(THREE, tracker) {
   ctx.lineWidth = 4;
   ctx.stroke();
 
-  // 石刻深槽暗影 + 清晰雪霜嵌字：「威斯特利亚公爵领」「往北境官道」
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  // 石刻深槽暗影 + 提瓦特/枫丹风纯矢量石刻花体铭文与双线石箭标（零中英文/数字）
+  if (typeof helpers?.drawFantasyScript === 'function') {
+    const drawChiseledFantasy = (cy, maxW, { size, seed, density = 0.76, withFlourish = true }) => {
+      const lw = Math.max(4.0, size * 0.12);
+      helpers.drawFantasyScript(ctx, cx - 3, cy - 3, maxW, {
+        size,
+        color: 'rgba(10, 16, 30, 0.92)',
+        accentColor: 'rgba(10, 16, 30, 0.92)',
+        align: 'center',
+        seed,
+        density,
+        weight: lw + 2.4,
+        withFlourish,
+      });
+      helpers.drawFantasyScript(ctx, cx + 2, cy + 3, maxW, {
+        size,
+        color: 'rgba(10, 16, 30, 0.85)',
+        accentColor: 'rgba(10, 16, 30, 0.85)',
+        align: 'center',
+        seed,
+        density,
+        weight: lw + 1.6,
+        withFlourish,
+      });
+      helpers.drawFantasyScript(ctx, cx, cy, maxW, {
+        size,
+        color: '#f2f8ff',
+        accentColor: '#bae0ff',
+        align: 'center',
+        seed,
+        density,
+        weight: lw,
+        withFlourish,
+      });
+    };
 
-  function drawChiseledText(text, x, y, font) {
-    ctx.font = font;
-    ctx.fillStyle = 'rgba(10, 16, 30, 0.92)';
-    ctx.fillText(text, x - 3, y - 3);
-    ctx.fillText(text, x + 2, y + 3);
-    ctx.fillStyle = '#f2f8ff';
-    ctx.fillText(text, x, y);
+    // 上段：公爵领界碑主铭文
+    drawChiseledFantasy(392, 560, { size: 50, seed: 7743, density: 0.76, withFlourish: true });
+
+    // 中横石刻分隔线
+    ctx.strokeStyle = 'rgba(18, 26, 42, 0.78)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(104, 466);
+    ctx.lineTo(W - 104, 466);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.65)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(104, 470);
+    ctx.lineTo(W - 104, 470);
+    ctx.stroke();
+
+    // 中段：主副两行北境官道古铭
+    drawChiseledFantasy(568, 540, { size: 56, seed: 7789, density: 0.72, withFlourish: true });
+    drawChiseledFantasy(668, 520, { size: 32, seed: 7823, density: 0.74, withFlourish: true });
+  } else {
+    ctx.strokeStyle = '#e6f2ff';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(118, 412);
+    ctx.quadraticCurveTo(cx, 330, W - 118, 412);
+    ctx.stroke();
   }
 
-  drawChiseledText('威斯特利亚公爵领', cx, 392, 'bold 62px "Microsoft YaHei", "PingFang SC", Georgia, serif');
-
-  ctx.strokeStyle = 'rgba(18, 26, 42, 0.75)';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(104, 466);
-  ctx.lineTo(W - 104, 466);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(224, 242, 254, 0.65)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(104, 470);
-  ctx.lineTo(W - 104, 470);
-  ctx.stroke();
-
-  drawChiseledText('往北境官道', cx, 570, 'bold 70px "Microsoft YaHei", "PingFang SC", Georgia, serif');
-  drawChiseledText('NORTHERN HIGHWAY →', cx, 672, 'bold 34px Georgia, serif');
-
-  // 指向东侧官道的深凿双线石箭标
+  // 指向东侧官道的深凿双线纯几何石箭标
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = 'rgba(10, 16, 30, 0.85)';
@@ -189,7 +223,29 @@ function createMilestoneInscriptionTex(THREE, tracker) {
   ctx.lineTo(496, 838);
   ctx.stroke();
 
-  drawChiseledText('距澄岚驿 · 十二里', cx, 896, 'bold 38px "Microsoft YaHei", "PingFang SC", serif');
+  // 底部里程花体古铭（替代原里程文字）
+  if (typeof helpers?.drawFantasyScript === 'function') {
+    helpers.drawFantasyScript(ctx, cx - 2.5, 893.5, 500, {
+      size: 34,
+      color: 'rgba(10, 16, 30, 0.90)',
+      accentColor: 'rgba(10, 16, 30, 0.90)',
+      align: 'center',
+      seed: 7877,
+      density: 0.68,
+      weight: 5.5,
+      withFlourish: true,
+    });
+    helpers.drawFantasyScript(ctx, cx, 896, 500, {
+      size: 34,
+      color: '#e8f4ff',
+      accentColor: '#bae0ff',
+      align: 'center',
+      seed: 7877,
+      density: 0.68,
+      weight: 4.0,
+      withFlourish: true,
+    });
+  }
 
   // 顶部积雪挂霜覆盖与石缝雪痕
   const frostTop = ctx.createLinearGradient(0, 0, 0, 136);
@@ -209,7 +265,7 @@ function createMilestoneInscriptionTex(THREE, tracker) {
 /**
  * P0-4 #5：绘制带绯红火漆蜡封的高精羊皮纸逃亡信笺贴图（512x384）
  */
-function createWaxSealedLetterTex(THREE, tracker, variant = 0) {
+function createWaxSealedLetterTex(THREE, tracker, variant = 0, helpers = null) {
   const c = makeSafeCanvas(512, 384);
   if (!c) return null;
   const ctx = c.getContext('2d');
@@ -247,19 +303,35 @@ function createWaxSealedLetterTex(THREE, tracker, variant = 0) {
   ctx.lineTo(512, 192);
   ctx.stroke();
 
-  // 手写墨水字行
-  ctx.strokeStyle = 'rgba(38, 28, 22, 0.76)';
-  ctx.lineWidth = 3.2;
-  ctx.lineCap = 'round';
-  for (let row = 0; row < 6; row++) {
-    const ry = 76 + row * 40;
-    const xEnd = row === 5 ? 290 : (360 + (row % 2) * 58);
-    ctx.beginPath();
-    ctx.moveTo(58, ry);
-    for (let x = 78; x < xEnd; x += 26) {
-      ctx.quadraticCurveTo(x - 10, ry + (rng() - 0.5) * 9, x, ry + (rng() - 0.5) * 4);
+  // 枫丹贵族信笺提瓦特风手写花体段落（零中英文/数字，保留右下大绯红火漆章）
+  if (typeof helpers?.drawFantasyGlyphBlock === 'function') {
+    helpers.drawFantasyGlyphBlock(ctx, 50, 46, 396, 274, {
+      size: 16,
+      lineHeight: 32,
+      lines: 6,
+      color: 'rgba(38, 28, 22, 0.84)',
+      titleColor: '#1e3562',
+      accentColor: '#b58d42',
+      seed: variant === 0 ? 9431 : 9829,
+      withHeader: true,
+      withDivider: true,
+      withInitialCrest: true,
+      withWaxSeal: false,
+    });
+  } else {
+    ctx.strokeStyle = 'rgba(38, 28, 22, 0.76)';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    for (let row = 0; row < 6; row++) {
+      const ry = 76 + row * 40;
+      const xEnd = row === 5 ? 290 : (360 + (row % 2) * 58);
+      ctx.beginPath();
+      ctx.moveTo(58, ry);
+      for (let x = 78; x < xEnd; x += 26) {
+        ctx.quadraticCurveTo(x - 10, ry + (rng() - 0.5) * 9, x, ry + (rng() - 0.5) * 4);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
   }
 
   // 醒目绯红火漆蜡封章（立体高光与浮雕环）
@@ -374,7 +446,7 @@ function createEscapeMapTex(THREE, tracker) {
   ctx.arc(322, 74, 16, 0, Math.PI * 2);
   ctx.stroke();
 
-  // 右下角裂开的绯红威斯特利亚火漆印
+  // 右下角裂开的绯红维斯特利亚火漆印
   ctx.fillStyle = '#991b1b';
   ctx.beginPath();
   ctx.arc(324, 206, 24, 0, Math.PI * 2);
@@ -631,6 +703,116 @@ function createSplitTreeStumpGeo(THREE, seed = 7.3) {
   return geo;
 }
 
+/**
+ * 构建带凹凸树皮纵沟置换、粗细渐细与锯齿裂茬断面的雕塑倒伏枯松干（彻底取代光滑裸圆柱！）
+ */
+function createSculptedFallenLogGeo(THREE, len = 1.85, rTop = 0.135, rBot = 0.195, seed = 17.3) {
+  const hSegs = 18;
+  const rSegs = 16;
+  const ringVerts = rSegs + 1;
+  const positions = new Float32Array(((hSegs + 1) * ringVerts + 2) * 3);
+  const uvs = new Float32Array(((hSegs + 1) * ringVerts + 2) * 2);
+  const indices = [];
+
+  for (let i = 0; i <= hSegs; i++) {
+    const t = i / hSegs; // 0 = 根端(-len/2), 1 = 断梢端(+len/2)
+    const baseY = (t - 0.5) * len;
+    const baseR = rBot * (1 - t) + rTop * t;
+    // 轻微自然弯弓 + 根端板根微胀
+    const bendX = Math.sin(t * Math.PI) * 0.045;
+    const bendZ = Math.cos(t * Math.PI * 1.15 + seed) * 0.025;
+    const rootFlare = t < 0.18 ? (1.0 - t / 0.18) * 0.14 : 0;
+
+    for (let j = 0; j <= rSegs; j++) {
+      const u = j / rSegs;
+      const theta = u * Math.PI * 2;
+      const ridge = Math.sin(theta * 7.0 + t * 2.8 + seed) * 0.085
+        + Math.cos(theta * 11.0 - t * 4.2 + seed * 1.7) * 0.045;
+      const knot = Math.exp(-Math.pow(t - 0.62, 2) * 55) * Math.exp(-Math.pow(Math.sin(theta - 0.9), 2) * 14) * 0.16;
+      const rad = Math.max(0.05, baseR * (1.0 + ridge + rootFlare * (0.4 + 0.6 * Math.cos(theta * 5.0 + seed)) + knot));
+
+      // 两端锯齿状自然劈裂断茬边缘
+      let endJagged = 0;
+      if (i === 0) {
+        endJagged = -(0.03 + 0.045 * Math.sin(theta * 3.0 + seed) + 0.025 * Math.cos(theta * 5.0 - seed));
+      } else if (i === hSegs) {
+        endJagged = 0.04 + 0.065 * Math.sin(theta * 3.0 + seed * 1.4) + 0.035 * Math.cos(theta * 7.0 + seed);
+      }
+
+      const vi = i * ringVerts + j;
+      positions[vi * 3] = bendX + Math.cos(theta) * rad;
+      positions[vi * 3 + 1] = baseY + endJagged;
+      positions[vi * 3 + 2] = bendZ + Math.sin(theta) * rad;
+      uvs[vi * 2] = u * 2.0;
+      uvs[vi * 2 + 1] = t * 3.2;
+    }
+  }
+
+  for (let i = 0; i < hSegs; i++) {
+    for (let j = 0; j < rSegs; j++) {
+      const a = i * ringVerts + j;
+      const b = (i + 1) * ringVerts + j;
+      const c = (i + 1) * ringVerts + (j + 1);
+      const d = i * ringVerts + (j + 1);
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  // 两端略凹陷的断裂心材封口
+  const botCenter = (hSegs + 1) * ringVerts;
+  const topCenter = botCenter + 1;
+  positions[botCenter * 3] = 0;
+  positions[botCenter * 3 + 1] = -len * 0.5 - 0.015;
+  positions[botCenter * 3 + 2] = 0;
+  uvs[botCenter * 2] = 0.5;
+  uvs[botCenter * 2 + 1] = 0.5;
+
+  positions[topCenter * 3] = 0;
+  positions[topCenter * 3 + 1] = len * 0.5 + 0.02;
+  positions[topCenter * 3 + 2] = 0;
+  uvs[topCenter * 2] = 0.5;
+  uvs[topCenter * 2 + 1] = 0.5;
+
+  const topStart = hSegs * ringVerts;
+  for (let j = 0; j < rSegs; j++) {
+    indices.push(botCenter, j, j + 1);
+    indices.push(topStart + j, topCenter, topStart + j + 1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createChamferedPlinthGeo(THREE, w, h, d, bevel = 0.024) {
+  const b = Math.min(bevel, w * 0.22, h * 0.22, d * 0.22);
+  const iw = Math.max(0.01, w - b * 2);
+  const ih = Math.max(0.01, h - b * 2);
+  const id = Math.max(0.01, d - b * 2);
+  const hw = iw * 0.5;
+  const hh = ih * 0.5;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, -hh);
+  shape.lineTo(hw, -hh);
+  shape.lineTo(hw, hh);
+  shape.lineTo(-hw, hh);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: id,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
+    curveSegments: 4,
+  });
+  geo.translate(0, 0, -id * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function enhanceProps(THREE, ctx, built) {
   const { H, worldTex } = ctx || {};
   if (!THREE || !H) {
@@ -776,7 +958,7 @@ export function enhanceProps(THREE, ctx, built) {
 
   /* ==========================================================================
    * 【一】R5 英雄景 1：仓促逃亡行囊遗迹组（x: -5.75, z: -1.68）
-   *   倒伏雪松旁半埋雪中的皮质行囊、威斯特利亚银质斗篷扣、倾倒微亮黄铜防风提灯(withLight: false)、
+   *   倒伏雪松旁半埋雪中的皮质行囊、维斯特利亚银质斗篷扣、倾倒微亮黄铜防风提灯(withLight: false)、
    *   散开一角的火漆折地图、匆忙捆扎的账簿契据（H.createDetailedBookstack）
    * ========================================================================== */
   const satchelGroup = new THREE.Group();
@@ -787,19 +969,42 @@ export function enhanceProps(THREE, ctx, built) {
 
   satchelGroup.add(H.createContactShadowDecal(tracker, { w: 2.85, d: 2.05, opacity: 0.46, y: 0.016 }));
 
-  // 1. 倒伏雪松残干（后移至 z = -0.78，与前方皮箱拉开 > 0.62m 清晰净空，100% 零互插！）
+  // 1. 精雕凹凸树皮倒伏雪松残干（缩至 1.85m + 树皮纵沟置换 + 两端锯齿木心裂茬 + 短残枝节，彻底告别光滑裸圆柱并远离西侧灌木零穿插！）
   const logGroup = new THREE.Group();
-  logGroup.position.set(-0.24, 0.19, -0.78);
+  logGroup.position.set(-0.18, 0.185, -0.78);
   logGroup.rotation.set(0.05, 0.22, Math.PI * 0.48);
-  const logBody = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.17, 0.22, 2.28, 10)), darkBarkMat);
+  const logBody = new THREE.Mesh(tracker.geo(createSculptedFallenLogGeo(THREE, 1.85, 0.132, 0.192, 17.3)), darkBarkMat);
   logBody.castShadow = true;
   logBody.receiveShadow = true;
-  const logSnow = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.145, 0.185, 1.98, 7, 1, false, -0.9, 1.8)), snowMat);
-  logSnow.position.set(-0.06, 0, 0.03);
-  logGroup.add(logBody, logSnow);
+  // 断梢与根端外露的浅棕劈裂心材锯齿木茬
+  for (let s = 0; s < 3; s++) {
+    const shLen = 0.14 + s * 0.045;
+    const topShard = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.028, shLen, 5)), splinterWoodMat);
+    topShard.position.set((s - 1) * 0.042, 0.94 + shLen * 0.28, (s === 1 ? 0.04 : -0.03));
+    topShard.rotation.set((s - 1) * 0.14, s * 1.1, (s - 1) * 0.16);
+    logGroup.add(topShard);
+  }
+  for (let s = 0; s < 2; s++) {
+    const botShard = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.032, 0.15 + s * 0.04, 5)), splinterWoodMat);
+    botShard.position.set((s === 0 ? -0.04 : 0.045), -0.95, (s === 0 ? 0.035 : -0.04));
+    botShard.rotation.set(Math.PI + (s === 0 ? 0.12 : -0.14), s * 1.5, 0.15);
+    logGroup.add(botShard);
+  }
+  // 一截斜生断裂的残枝短节（增加真实枯木轮廓细节）
+  const stubBranch = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.026, 0.054, 0.36, 7)), darkBarkMat);
+  stubBranch.position.set(0.11, 0.22, 0.14);
+  stubBranch.rotation.set(0.75, 0.25, -0.58);
+  const stubTip = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.022, 0.10, 5)), splinterWoodMat);
+  stubTip.position.set(0.19, 0.34, 0.25);
+  stubTip.rotation.set(0.75, 0.25, -0.58);
+  // 贴附枯木向风上侧的柔和起伏薄雪带
+  const logSnow = new THREE.Mesh(tracker.geo(createWindDriftSnowGeo(THREE, 1.54, 0.26, 0.068, 41.2)), snowMat);
+  logSnow.rotation.z = -Math.PI * 0.5;
+  logSnow.position.set(-0.155, -0.02, 0.015);
+  logGroup.add(logBody, stubBranch, stubTip, logSnow);
   satchelGroup.add(logGroup);
 
-  // 2. 半埋积雪的皮质逃亡行囊（前移至 z = 0.22，彻底远离后方横置黑梁零互插！）
+  // 2. 半埋积雪的皮质逃亡行囊（增加做旧黄铜护角铆钉、侧口袋与搭扣精雕，前移至 z = 0.22 彻底远离枯木！）
   const bagGroup = new THREE.Group();
   bagGroup.position.set(-0.34, 0.015, 0.22);
   bagGroup.rotation.set(0.08, 0.40, -0.14);
@@ -825,17 +1030,30 @@ export function enhanceProps(THREE, ctx, built) {
   const bagBody = new THREE.Mesh(bagGeo, leatherMat);
   bagBody.castShadow = true;
 
-  // 敞开半掀的皮质翻盖与双道皮扣带
-  const bagFlap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.60, 0.032, 0.30)), leatherDarkMat);
+  // 敞开半掀的倒角皮质翻盖、双道皮扣带、侧方小副袋与做旧黄铜包角
+  const bagFlap = new THREE.Mesh(tracker.geo(createChamferedPlinthGeo(THREE, 0.60, 0.036, 0.30, 0.010)), leatherDarkMat);
   bagFlap.position.set(0, 0.44, 0.08);
   bagFlap.rotation.x = 0.52;
+  const bagHandle = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.075, 0.013, 6, 14, Math.PI)), leatherDarkMat);
+  bagHandle.position.set(0, 0.45, -0.02);
+  bagGroup.add(bagHandle);
   for (const sx of [-0.16, 0.16]) {
     const strap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.048, 0.32, 0.022)), leatherDarkMat);
     strap.position.set(sx, 0.22, 0.145);
     const buckle = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.028, 0.007, 6, 12)), brassMat);
     buckle.position.set(sx, 0.18, 0.16);
-    bagGroup.add(strap, buckle);
+    const tongue = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.005, 0.005, 0.034, 5)), brassMat);
+    tongue.position.set(sx, 0.18, 0.165);
+    const cornerStud = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.014, 6, 5)), brassMat);
+    cornerStud.position.set(sx * 1.85, 0.075, 0.142);
+    bagGroup.add(strap, buckle, tongue, cornerStud);
   }
+  const sidePouch = new THREE.Mesh(tracker.geo(createChamferedPlinthGeo(THREE, 0.08, 0.20, 0.16, 0.014)), leatherDarkMat);
+  sidePouch.position.set(0.34, 0.18, 0);
+  const sideBuckle = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.018, 0.005, 5, 10)), brassMat);
+  sideBuckle.rotation.y = Math.PI * 0.5;
+  sideBuckle.position.set(0.382, 0.19, 0);
+  bagGroup.add(sidePouch, sideBuckle);
   // 贴地铺展于雪面的皮肩带（挂在 satchelGroup 地面坐标系中，100% 紧贴雪面零悬浮！）
   const strapCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.60, 0.28, 0.12),
@@ -853,7 +1071,7 @@ export function enhanceProps(THREE, ctx, built) {
   bagGroup.add(bagBody, bagFlap);
   satchelGroup.add(bagGroup, shoulderStrap, bagSnowPile);
 
-  // 3. 滑落雪面的威斯特利亚银质斗篷扣（八角银徽 + 平滑蛋面蓝宝石珐琅芯 + 冷银微闪）
+  // 3. 滑落雪面的维斯特利亚银质斗篷扣（八角银徽 + 平滑蛋面蓝宝石珐琅芯 + 冷银微闪）
   const claspGroup = new THREE.Group();
   claspGroup.position.set(0.32, 0.036, 0.56);
   claspGroup.rotation.set(0.10, -0.35, 0.06);
@@ -962,8 +1180,8 @@ export function enhanceProps(THREE, ctx, built) {
     roughness: 0.42,
     metalness: 0.08,
   }));
-  const letterTexA = createWaxSealedLetterTex(THREE, tracker, 0);
-  const letterTexB = createWaxSealedLetterTex(THREE, tracker, 1);
+  const letterTexA = createWaxSealedLetterTex(THREE, tracker, 0, H);
+  const letterTexB = createWaxSealedLetterTex(THREE, tracker, 1, H);
   const heroLetters = [
     { wx: -5.32, wz: -0.96, w: 0.38, d: 0.28, ry: 0.46, tex: letterTexA, sealOff: [0.10, 0.075], seed: 3.1 },
     { wx: -4.92, wz: -0.98, w: 0.36, d: 0.27, ry: -0.62, tex: letterTexB, sealOff: [0.09, 0.068], seed: 7.4 },
@@ -1020,11 +1238,22 @@ export function enhanceProps(THREE, ctx, built) {
 
   milestoneGroup.add(H.createContactShadowDecal(tracker, { w: 1.55, d: 1.25, opacity: 0.46, y: 0.014, shape: 'rect' }));
 
-  // 阶梯风化基座
-  const steleBase1 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.96, 0.22, 0.62)), stoneMat);
+  // 精雕倒角双层风化基座 + 碑侧哥特小壁柱线脚
+  const steleBase1 = new THREE.Mesh(tracker.geo(createChamferedPlinthGeo(THREE, 0.96, 0.22, 0.62, 0.028)), stoneMat);
   steleBase1.position.y = 0.11;
-  const steleBase2 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.80, 0.16, 0.48)), stoneMat);
+  steleBase1.castShadow = true;
+  steleBase1.receiveShadow = true;
+  const steleBase2 = new THREE.Mesh(tracker.geo(createChamferedPlinthGeo(THREE, 0.80, 0.16, 0.48, 0.024)), stoneMat);
   steleBase2.position.y = 0.29;
+  steleBase2.castShadow = true;
+  steleBase2.receiveShadow = true;
+  for (const side of [-1, 1]) {
+    const sideCol = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.038, 0.90, 8)), stoneMat);
+    sideCol.position.set(side * 0.355, 0.82, 0);
+    const sideCap = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.048, 0.034, 0.06, 8)), stoneMat);
+    sideCap.position.set(side * 0.355, 1.29, 0);
+    milestoneGroup.add(sideCol, sideCap);
+  }
   milestoneGroup.add(steleBase1, steleBase2);
 
   // 定制 ExtrudeGeometry 哥特尖顶风化界碑石身
@@ -1050,8 +1279,8 @@ export function enhanceProps(THREE, ctx, built) {
   steleBody.receiveShadow = true;
   milestoneGroup.add(steleBody);
 
-  // 高清 CanvasTexture 石刻铭文面（「威斯特利亚公爵领 · 往北境官道」）
-  const mileTex = createMilestoneInscriptionTex(THREE, tracker);
+  // 高清 CanvasTexture 石刻铭文面（「维斯特利亚公爵领 · 往北境官道」）
+  const mileTex = createMilestoneInscriptionTex(THREE, tracker, H);
   const milePlateMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: mileTex,
     bumpMap: bumpAshlar,
@@ -1134,8 +1363,8 @@ export function enhanceProps(THREE, ctx, built) {
     watchLanterns.push({ post, poolMat, baseTiltZ: tiltZ, phase: x * 0.37, tag });
   }
 
-  // P0-1：主界碑旁北侧守夜灯柱 (-12.65, -2.32) + 东侧北境官道入口呼应守夜灯柱 (16.10, -1.68)
-  addWatchmanLanternPost(-12.65, -2.32, -0.25, -0.09, 2.55, 'mile');
+  // P0-1：主界碑旁西侧守夜灯柱西移至 (-13.50, -2.26) 彻底避开界碑 (-11.80, -2.18) 顶部压切与底座投影 + 东侧北境官道入口呼应守夜灯柱 (16.10, -1.68)
+  addWatchmanLanternPost(-13.50, -2.26, -0.32, -0.09, 2.55, 'mile');
   addWatchmanLanternPost(16.10, -1.68, -2.55, 0.10, 2.75, 'east');
 
   /* ==========================================================================
@@ -1217,7 +1446,7 @@ export function enhanceProps(THREE, ctx, built) {
   }));
   const coachPanel = new THREE.Group();
   coachPanel.name = 'broken_carriage_door_panel';
-  coachPanel.position.set(-0.98, 0.075, 0.34);
+  coachPanel.position.set(-1.10, 0.075, 0.38);
   coachPanel.rotation.set(0.14, 0.38, -0.15);
 
   // 1. 4 块真实独立分离的参差断裂皇家蓝漆木条（清晰拼缝间距 0.014m + 断裂端参差长短）
@@ -1482,11 +1711,11 @@ export function enhanceProps(THREE, ctx, built) {
   twigInst.instanceMatrix.needsUpdate = true;
   group.add(twigInst);
 
-  // R6 道具旁低矮覆雪冷杉灌丛点缀（原 [-4.68, 2.55] 移至北侧新界碑旁 [-11.05, -2.42]）
+  // R6 道具旁低矮覆雪冷杉灌丛点缀（与倒伏枯松干、北境界碑及断轮树桩保持 >= 0.72m 清晰净距，零穿模！）
   [
-    [-6.65, -2.05, 1.32, 0.82, 701],
-    [-11.05, -2.42, 1.24, 0.78, 702],
-    [3.55, 2.45, 1.28, 0.80, 703],
+    [-7.55, -2.25, 1.24, 0.80, 701],
+    [-10.25, -2.72, 1.22, 0.76, 702],
+    [4.95, 2.82, 1.24, 0.78, 703],
   ].forEach(([bx, bz, bw, bh, sd]) => {
     const b = H.createLayeredFoliageCluster(tracker, {
       variant: 'bush',
@@ -1520,13 +1749,13 @@ export function enhanceProps(THREE, ctx, built) {
   };
 
   const satchelLines = [
-    '半埋在积雪里的皮行囊没来得及系紧，敞开的夹层滚出几册捆得匆忙的领地契据。旁边落着一枚磨亮的威斯特利亚银扣，扣背还沾着一点没来得及擦净的炉灰。',
+    '半埋在积雪里的皮行囊没来得及系紧，敞开的夹层滚出几册捆得匆忙的领地契据。旁边落着一枚磨亮的维斯特利亚银扣，扣背还沾着一点没来得及擦净的炉灰。',
     '倒在雪里的黄铜风灯只剩一点将熄未熄的灯芯。大概是有人匆忙换马时绊到了树根，连捡起斗篷扣的半息工夫都没敢耽搁。',
     '折开一角的羊皮地图上，通往北境官道的驿站被炭笔急急圈了两道。火漆压得歪斜，却把每一处能避开大路追骑的岔口都标了出来。',
   ];
 
   const milestoneLines = [
-    '指尖扫去石槽里的冻雪，「威斯特利亚公爵领 · 往北境官道」的刻字在远火微光里显出轮廓。往常坐马车出远门时，这块界碑总是在打盹间一晃而过。',
+    '指尖扫去石槽里的冻雪，「维斯特利亚公爵领 · 往北境官道」的刻字在远火微光里显出轮廓。往常坐马车出远门时，这块界碑总是在打盹间一晃而过。',
     '碑顶结了一排细长冰凌，在夜风里被远处火光映得发红。跨过这条界线，身后便不再是能安心喝茶看书的领地，而是一路向北的漫长冬途。',
     '倾斜的铁艺灯柱在暴雪里咯吱作响，灯罩结着薄霜却仍稳稳亮着微光。希尔维亚把领口拢紧了些：「至少风雪还没把北上的路彻底封死。」',
   ];
@@ -1670,7 +1899,7 @@ export function enhanceProps(THREE, ctx, built) {
       iceBurstBlueMat.opacity = 0;
     }
 
-    // 3. 倒地黄铜风灯残焰颤动（严控玻璃 emissiveIntensity <= 0.86 防过曝）+ 威斯特利亚银扣微闪
+    // 3. 倒地黄铜风灯残焰颤动（严控玻璃 emissiveIntensity <= 0.86 防过曝）+ 维斯特利亚银扣微闪
     const wickJitter = 0.80 + 0.12 * Math.sin(elapsed * 12.6) + 0.08 * Math.cos(elapsed * 21.3);
     const warmBase = 0.56 + night * 0.28 + dusk * 0.12 + satchelBoost * 0.20;
     tlGlassMat.emissiveIntensity = Math.min(0.86, 0.74 * warmBase * wickJitter);

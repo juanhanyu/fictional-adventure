@@ -207,19 +207,25 @@ export function enhanceNear(THREE, ctx, built) {
     shaft.castShadow = true;
     fg.add(plinthLow, plinthTop, brassCollar, shaft);
 
-    // 顶部三层叠涩斗拱（Dougong）+ 向内侧微探的古建飞檐角（抬高至 y >= 5.08，释放中央大匾净空）
+    // 顶部三层精雕斗拱（大斗 + 瓜子栱 + 散斗 + 承檐枋，告别光面叠方块！）
     const inward = sideSign; // +1 向右（左柱向内），-1 向左（右柱向内）
-    const douSpecs = [
-      [0, 5.08, 0, 0.54, 0.14, 0.54],
-      [inward * 0.18, 5.26, 0, 0.84, 0.13, 0.46],
-      [inward * 0.36, 5.44, 0, 1.14, 0.13, 0.42],
-    ];
-    for (let i = 0; i < douSpecs.length; i++) {
-      const [dx, dy, dz, dw, dh, dd] = douSpecs[i];
-      const blk = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(dw, dh, dd)), walnutMat);
-      blk.position.set(dx, dy, dz);
-      fg.add(blk);
-    }
+    const douLower = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.32, 0.24, 0.14, 8)), walnutMat);
+    douLower.position.set(0, 5.08, 0);
+    douLower.rotation.y = Math.PI / 8;
+    const gongMid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.92, 0.11, 0.30)), honeyCedarMat);
+    gongMid.position.set(inward * 0.18, 5.24, 0);
+    const shengGeo = tracker.geo(new THREE.CylinderGeometry(0.11, 0.085, 0.085, 4));
+    [-0.22, 0.18, 0.56].forEach((ox) => {
+      const sh = new THREE.Mesh(shengGeo, walnutMat);
+      sh.rotation.y = Math.PI * 0.25;
+      sh.position.set(inward * ox, 5.33, 0);
+      fg.add(sh);
+    });
+    const gongTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.18, 0.12, 0.36)), walnutMat);
+    gongTop.position.set(inward * 0.36, 5.44, 0);
+    const brassEndCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.03, 0.12, 0.38)), antiqueBrassMat);
+    brassEndCap.position.set(inward * 0.96, 5.44, 0);
+    fg.add(douLower, gongMid, gongTop, brassEndCap);
 
     // 飞檐挑角与檐顶薄雪
     const eaveSlope = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.62, 0.14, 1.08)), slateTileMat);
@@ -421,29 +427,29 @@ export function enhanceNear(THREE, ctx, built) {
   // (a) 堂前「霁馆」神龛东方平额大方框（净宽 6.58m，高 5.18m，完全环抱「静水映霜」立轴与「霁馆」金匾，绝零遮挡！）
   addOrientalTimberFrame({ x: 0, y: 0.02, z: -4.64, ry: 0, width: 6.58, height: 5.18, postSize: 0.24 });
 
-  // (b) 4 处东西出口木门廊东方内嵌木构门框（内缩净宽 1.48m、顶高 2.97m < 原生过梁底 3.07m、退至 x=±16.26，彻底避开门头屋檐/招牌/挑臂/原生立柱！）
-  addOrientalTimberFrame({ x: -16.26, y: 0.02, z: 0.9, ry: Math.PI * 0.5, width: 1.48, height: 2.84, postSize: 0.10 });
-  addOrientalTimberFrame({ x: -16.26, y: 0.02, z: -1.6, ry: Math.PI * 0.5, width: 1.48, height: 2.84, postSize: 0.10 });
-  addOrientalTimberFrame({ x: 16.26, y: 0.02, z: -1.4, ry: -Math.PI * 0.5, width: 1.48, height: 2.84, postSize: 0.10 });
-  addOrientalTimberFrame({ x: 16.26, y: 0.02, z: 1.5, ry: -Math.PI * 0.5, width: 1.48, height: 2.84, postSize: 0.10 });
+  // (b) 4 处东西出口木门廊外贴墙东方额枋框（净宽 2.38m、高 3.24m、紧贴侧墙 x=±16.46，彻底避开原生门柱础/过梁/门扇开启弧线，零穿模！）
+  addOrientalTimberFrame({ x: -16.46, y: 0.02, z: 0.9, ry: Math.PI * 0.5, width: 2.38, height: 3.24, postSize: 0.09 });
+  addOrientalTimberFrame({ x: -16.46, y: 0.02, z: -1.6, ry: Math.PI * 0.5, width: 2.38, height: 3.24, postSize: 0.09 });
+  addOrientalTimberFrame({ x: 16.46, y: 0.02, z: -1.4, ry: -Math.PI * 0.5, width: 2.38, height: 3.24, postSize: 0.09 });
+  addOrientalTimberFrame({ x: 16.46, y: 0.02, z: 1.5, ry: -Math.PI * 0.5, width: 2.38, height: 3.24, postSize: 0.09 });
 
-  // 2. 前后廊柱雕花斗托、石础鎏金箍与后檐细密木格栅栏间（InstancedMesh 高效合批）
+  // 2. 前后廊柱外挑精雕斗拱承托与柱础鎏金箍（严密坐落于柱头外挑净空区，绝不与原生立柱/铁箍/雀替穿插！）
   const pillarXs = [-16.3, -12.6, -9.2, -3.55, 3.55, 8.5, 12.6, 16.3];
   const corbelTransforms = [];
   const ringTransforms = [];
 
   for (let i = 0; i < pillarXs.length; i++) {
     const px = pillarXs[i];
-    // 后廊柱斗托与柱础鎏金箍
-    corbelTransforms.push({ x: px, y: 5.20, z: -5.35, sx: 0.92, sy: 0.20, sz: 0.52 });
-    corbelTransforms.push({ x: px, y: 4.98, z: -5.35, sx: 0.62, sy: 0.16, sz: 0.48 });
-    ringTransforms.push({ x: px, y: 0.28, z: -5.35 });
+    // 后廊柱向厅内净空外挑的二级精雕栱臂与散斗（坐落于屋坡与柱帽下方净空 y=4.90/4.80，彻底零穿模！）
+    corbelTransforms.push({ x: px, y: 4.90, z: -4.92, sx: 0.36, sy: 0.095, sz: 0.28 });
+    corbelTransforms.push({ x: px, y: 4.80, z: -4.96, sx: 0.22, sy: 0.085, sz: 0.22 });
+    ringTransforms.push({ x: px, y: 0.38, z: -5.35 });
 
-    // 前廊柱（仅 |px| >= 8.4，随前檐同步抬高对齐至 y = 5.95）
+    // 前廊柱（仅 |px| >= 8.4，向厅内净空外挑至 y=5.32/5.22, z=3.14，严格位于过梁底 5.41 下方，零穿模！）
     if (Math.abs(px) >= 8.4) {
-      corbelTransforms.push({ x: px, y: 5.98, z: 3.55, sx: 0.92, sy: 0.20, sz: 0.52 });
-      corbelTransforms.push({ x: px, y: 5.76, z: 3.55, sx: 0.62, sy: 0.16, sz: 0.48 });
-      ringTransforms.push({ x: px, y: 0.20, z: 3.55 });
+      corbelTransforms.push({ x: px, y: 5.32, z: 3.12, sx: 0.36, sy: 0.095, sz: 0.28 });
+      corbelTransforms.push({ x: px, y: 5.22, z: 3.16, sx: 0.22, sy: 0.085, sz: 0.22 });
+      ringTransforms.push({ x: px, y: 0.30, z: 3.55 });
     }
   }
 
@@ -464,7 +470,9 @@ export function enhanceNear(THREE, ctx, built) {
     return inst;
   }
 
-  buildInstanced(new THREE.BoxGeometry(1, 1, 1), walnutMat, corbelTransforms, (o, it) => {
+  const douBlockGeo = new THREE.CylinderGeometry(0.58, 0.44, 1.0, 4);
+  douBlockGeo.rotateY(Math.PI * 0.25);
+  buildInstanced(douBlockGeo, walnutMat, corbelTransforms, (o, it) => {
     o.position.set(it.x, it.y, it.z);
     o.scale.set(it.sx, it.sy, it.sz);
   });
@@ -914,9 +922,9 @@ export function enhanceNear(THREE, ctx, built) {
   // 右侧水缸与浴房隔间
   addShadow(7.90, floorY, -3.55, 1.24, 1.24, 0.44, 'oval');
   addShadow(10.60, floorY, -4.35, 4.45, 2.25, 0.42, 'rect');
-  // 既有 4 座庭院石灯笼阴影（后院 2 座动态按 sampleSnowY 贴雪）
-  addShadow(-5.0, sampleSnowY(-5.0, -7.80) + 0.012, -7.80, 1.35, 1.35, 0.40, 'oval');
-  addShadow(7.2, sampleSnowY(7.2, -9.20) + 0.012, -9.20, 1.40, 1.40, 0.40, 'oval');
+  // 既有 4 座庭院石灯笼阴影（后院 2 座与 jikan.js 新坐标 100% 同步贴雪）
+  addShadow(-4.15, sampleSnowY(-4.15, -7.75) + 0.012, -7.75, 1.32, 1.32, 0.40, 'oval');
+  addShadow(5.65, sampleSnowY(5.65, -8.85) + 0.012, -8.85, 1.36, 1.36, 0.40, 'oval');
   addShadow(-12.4, -0.165, 4.35, 1.32, 1.32, 0.40, 'oval');
   addShadow(11.2, -0.165, 4.15, 1.32, 1.32, 0.40, 'oval');
 
@@ -962,9 +970,11 @@ export function enhanceNear(THREE, ctx, built) {
     const night = safeEnv.nightFactor || 0;
     const flash = safeEnv.lightningFlash || 0;
 
-    // 1. 前景檐角暖灯呼吸
-    eaveGlowMat.emissiveIntensity =
-      0.72 + dusk * 0.78 + night * 1.15 + flash * 0.65 + Math.sin(elapsed * 2.8) * 0.10;
+    // 1. 前景檐角暖灯呼吸（防过曝限幅 <= 1.25）
+    eaveGlowMat.emissiveIntensity = Math.min(
+      1.25,
+      0.66 + dusk * 0.28 + night * 0.36 + flash * 0.22 + Math.sin(elapsed * 2.8) * 0.06
+    );
 
     // 2. 前景寒梅花枝轻颤
     for (let i = 0; i < foliageAnimators.length; i++) {

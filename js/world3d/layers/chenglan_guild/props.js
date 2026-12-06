@@ -69,8 +69,8 @@ const QUEST_RACK_CARDS = [
   },
 ];
 
-/** 1024×1024 超清急件与散工悬赏小黑板/木架贴图（高辨识度粗体字、火漆压纸微影与玛莎红章） */
-function createQuestRackBoardTex(THREE, tracker) {
+/** 1024×1024 超清急件与散工悬赏木架贴图（提瓦特/枫丹风异世界花体委托卡、火漆压纸微影与纯几何印章，零汉字/英文字母） */
+function createQuestRackBoardTex(THREE, tracker, H) {
   const c = makeSafeCanvas(1024, 1024);
   if (!c) return null;
   const g = c.getContext('2d');
@@ -95,17 +95,23 @@ function createQuestRackBoardTex(THREE, tracker) {
   g.lineWidth = 12;
   g.strokeRect(18, 18, 988, 988);
 
-  // 顶栏木刻铭文
+  // 顶栏深木鎏金装饰星菱带（零汉字/文字）
   g.fillStyle = '#20120a';
   g.fillRect(42, 34, 940, 88);
   g.strokeStyle = '#d8ad56';
   g.lineWidth = 4;
   g.strokeRect(42, 34, 940, 88);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = '#fef08a';
-  g.font = 'bold 46px "Noto Serif SC", "Microsoft YaHei", Georgia, serif';
-  g.fillText('✦ 澄岚支部 · 今日急件与散工榜 ✦', 512, 78);
+  if (H && typeof H.drawFantasyScript === 'function') {
+    H.drawFantasyScript(g, 512, 78, 760, {
+      size: 32,
+      color: '#fef08a',
+      accentColor: '#d8ad56',
+      align: 'center',
+      seed: 8810,
+      density: 0.72,
+      withFlourish: true,
+    });
+  }
 
   for (let i = 0; i < QUEST_RACK_CARDS.length; i++) {
     const cd = QUEST_RACK_CARDS[i];
@@ -122,33 +128,55 @@ function createQuestRackBoardTex(THREE, tracker) {
     g.lineWidth = 4;
     g.strokeRect(-cd.w * 0.5 + 8, -cd.h * 0.5 + 8, cd.w - 16, cd.h - 16);
 
-    // 标题色带
+    // 标题色带：提瓦特/枫丹风纯矢量异世界花体铭文
     g.fillStyle = cd.band;
     g.fillRect(-cd.w * 0.5 + 18, -cd.h * 0.5 + 24, cd.w - 36, 62);
-    g.fillStyle = '#fffbeb';
-    g.textAlign = 'center';
-    g.font = 'bold 38px "Noto Serif SC", "Microsoft YaHei", Georgia, serif';
-    g.fillText(cd.title, 0, -cd.h * 0.5 + 56);
-
-    // 清晰大号正文条款
-    g.fillStyle = '#24140a';
-    g.textAlign = 'left';
-    g.font = 'bold 30px "Microsoft YaHei", sans-serif';
-    for (let l = 0; l < cd.lines.length; l++) {
-      g.fillText(cd.lines[l], -cd.w * 0.5 + 28, -46 + l * 50);
+    if (H && typeof H.drawFantasyScript === 'function') {
+      H.drawFantasyScript(g, 0, -cd.h * 0.5 + 55, cd.w - 72, {
+        size: 24,
+        color: '#fffbeb',
+        accentColor: '#fde68a',
+        align: 'center',
+        seed: 8820 + i * 37,
+        density: 0.80,
+        withFlourish: true,
+      });
     }
 
-    // 玛莎斜盖木章
+    // 委托条款花体段落块
+    if (H && typeof H.drawFantasyGlyphBlock === 'function') {
+      H.drawFantasyGlyphBlock(g, -cd.w * 0.5 + 26, -cd.h * 0.5 + 104, cd.w - 52, cd.h - 196, {
+        size: 18,
+        lineHeight: 34,
+        lines: Math.max(3, (cd.lines && cd.lines.length) || 3),
+        color: '#24140a',
+        titleColor: cd.band,
+        accentColor: '#b4833e',
+        seed: 8850 + i * 53,
+        withHeader: false,
+        withDivider: false,
+        withInitialCrest: true,
+        withWaxSeal: false,
+      });
+    }
+
+    // 纯几何朱红核准印框（零汉字）
     g.save();
     g.translate(-52, cd.h * 0.5 - 52);
     g.rotate(-0.10);
     g.strokeStyle = 'rgba(153, 27, 27, 0.80)';
     g.lineWidth = 3.5;
-    g.strokeRect(-90, -24, 180, 48);
-    g.fillStyle = 'rgba(153, 27, 27, 0.88)';
-    g.textAlign = 'center';
-    g.font = 'bold 26px "Microsoft YaHei", serif';
-    g.fillText(cd.stamp, 0, 2);
+    g.strokeRect(-86, -22, 172, 44);
+    if (H && typeof H.drawFantasyScript === 'function') {
+      H.drawFantasyScript(g, 0, 0, 144, {
+        size: 16,
+        color: 'rgba(153, 27, 27, 0.88)',
+        accentColor: 'rgba(153, 27, 27, 0.88)',
+        align: 'center',
+        seed: 8890 + i * 19,
+        density: 0.78,
+      });
+    }
     g.restore();
 
     // 右下角仅留极微妙的 3D 火漆压纸软影（彻底去除 2D 实心彩圆，告别双糖豆重影！）
@@ -547,31 +575,18 @@ export function enhanceProps(THREE, ctx, built) {
     g.moveTo(22, 52); g.lineTo(w * 0.5 - 22, 52);
     g.moveTo(w * 0.5 + 22, 52); g.lineTo(w - 22, 52);
     g.stroke();
-    g.fillStyle = '#2d1a0d';
-    g.font = 'bold 17px Georgia, serif';
-    g.fillText('Chenglan Guild · Bounty Log', 26, 40);
-    g.fillText('North Forest Tally', w * 0.5 + 26, 40);
-    g.strokeStyle = '#342012';
-    g.lineWidth = 2;
-    for (let r = 0; r < 10; r++) {
-      const y = 78 + r * 26;
-      g.beginPath(); g.moveTo(26, y);
-      for (let s = 0; s < 10; s++) g.lineTo(36 + s * 16, y + Math.sin(r * 2.3 + s * 1.5) * 3.2);
-      g.stroke();
-      g.fillRect(w * 0.5 - 48, y - 3, 22, 4);
-      if (r < 8) {
-        g.beginPath(); g.moveTo(w * 0.5 + 26, y);
-        for (let s = 0; s < 9; s++) g.lineTo(w * 0.5 + 36 + s * 16, y + Math.cos(r * 1.9 + s * 1.7) * 3.0);
-        g.stroke();
-      }
+    if (H && typeof H.drawFantasyScript === 'function') {
+      H.drawFantasyScript(g, 26, 38, w * 0.5 - 52, { size: 14, color: '#2d1a0d', accentColor: '#8a1c24', seed: 551, density: 0.80 });
+      H.drawFantasyScript(g, w * 0.5 + 26, 38, w * 0.5 - 52, { size: 14, color: '#2d1a0d', accentColor: '#8a1c24', seed: 552, density: 0.80 });
     }
-    g.strokeStyle = 'rgba(148,28,36,0.84)';
-    g.lineWidth = 3;
-    g.beginPath(); g.arc(w - 64, h - 62, 22, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = 'rgba(148,28,36,0.84)';
-    g.font = 'bold 15px serif';
-    g.textAlign = 'center';
-    g.fillText('玛莎', w - 64, h - 57);
+    if (H && typeof H.drawFantasyGlyphBlock === 'function') {
+      H.drawFantasyGlyphBlock(g, 26, 66, w * 0.5 - 54, h - 98, {
+        size: 11, lineHeight: 24, lines: 10, color: '#342012', accentColor: '#8b633a', seed: 560, withHeader: false, withDivider: false,
+      });
+      H.drawFantasyGlyphBlock(g, w * 0.5 + 26, 66, w * 0.5 - 54, h - 134, {
+        size: 11, lineHeight: 24, lines: 8, color: '#342012', accentColor: '#8b633a', seed: 570, withHeader: false, withDivider: false, withWaxSeal: true, sealColor: '#941c24',
+      });
+    }
   });
 
   const mats = {
@@ -1280,12 +1295,12 @@ export function enhanceProps(THREE, ctx, built) {
 
   // =========================================================================
   // 3. R5 英雄级招牌物 ②：1024×1024 超清急件小黑板委托架 + 悬垂铜铃 + 精工三剑挂剑架 + 荣誉画框
-  //    向左平移 0.14m 至 (1.30, 0, -3.74) 并收窄多级倒角花岗岩石座，确保右石座与玛莎柜台净距 >= 0.08m 零挤压！
+  //    Ultra-3A 清零穿模：前移至 (1.12, 0, -2.55) 呈微斜 L 型迎客角，彻底脱离玛莎接待前台左折翼 (>= 40cm) 与悬赏主板 (>= 85cm)！
   // =========================================================================
   const questRackGroup = new THREE.Group();
   questRackGroup.name = 'guild_hero_quest_rack';
-  questRackGroup.position.set(1.30, 0, -3.64);
-  questRackGroup.rotation.y = -0.05;
+  questRackGroup.position.set(1.12, 0, -2.55);
+  questRackGroup.rotation.y = -0.14;
   group.add(questRackGroup);
 
   // 整体柔和底座影 + 左右石座独立紧贴接触 AO
@@ -1423,92 +1438,18 @@ export function enhanceProps(THREE, ctx, built) {
     questRackGroup.add(stile);
   });
 
-  // GPT 二次元动漫风悬赏告示板面（sign_market_board 4:3 精确 1.36×1.02）+ 顶额精雕透明橡木牌（plaque_medieval_town 2:1 1.28×0.64）
-  const marketBoardTex = worldTex && typeof worldTex.heraldryTexture === 'function'
-    ? worldTex.heraldryTexture('sign_market_board')
-    : null;
-  if (marketBoardTex) {
-    marketBoardTex.wrapS = THREE.ClampToEdgeWrapping;
-    marketBoardTex.wrapT = THREE.ClampToEdgeWrapping;
-    marketBoardTex.repeat.set(1, 1);
-    marketBoardTex.offset.set(0, 0);
-    marketBoardTex.anisotropy = Math.max(marketBoardTex.anisotropy || 1, 8);
-  }
+  // 悬赏委托木架板面（提瓦特/枫丹风异世界花体急件卡片；遵循全域零门牌规范，已移除顶部《澄岚急件·散工榜》门牌与商会告示底图）
   const questRackFace = new THREE.Mesh(
     tracker.geo(new THREE.PlaneGeometry(1.36, 1.02)),
     tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: marketBoardTex || createQuestRackBoardTex(THREE, tracker),
-      normalMap: (marketBoardTex && marketBoardTex.userData && marketBoardTex.userData.normalMap) || null,
-      normalScale: new THREE.Vector2(0.32, 0.32),
-      roughnessMap: (marketBoardTex && marketBoardTex.userData && marketBoardTex.userData.roughnessMap) || null,
-      roughness: 0.62,
+      map: createQuestRackBoardTex(THREE, tracker, H),
+      roughness: 0.64,
       metalness: 0.05,
     }))
   );
   questRackFace.position.set(0, 1.66, 0.058);
   questRackGroup.add(questRackFace);
-
-  const rackPlaqueTex = worldTex && typeof worldTex.heraldryTexture === 'function'
-    ? worldTex.heraldryTexture('plaque_medieval_town')
-    : null;
-  if (rackPlaqueTex) {
-    rackPlaqueTex.wrapS = THREE.ClampToEdgeWrapping;
-    rackPlaqueTex.wrapT = THREE.ClampToEdgeWrapping;
-    rackPlaqueTex.repeat.set(1, 1);
-    rackPlaqueTex.offset.set(0, 0);
-    rackPlaqueTex.anisotropy = Math.max(rackPlaqueTex.anisotropy || 1, 8);
-    const rackPlaqueMesh = new THREE.Mesh(
-      tracker.geo(new THREE.PlaneGeometry(1.28, 0.64)),
-      tracker.mat(new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: rackPlaqueTex,
-        normalMap: (rackPlaqueTex.userData && rackPlaqueTex.userData.normalMap) || null,
-        normalScale: new THREE.Vector2(0.36, 0.36),
-        roughness: 0.44,
-        metalness: 0.14,
-        transparent: true,
-        alphaTest: 0.14,
-      }))
-    );
-    rackPlaqueMesh.position.set(0, 2.50, 0.064);
-    questRackGroup.add(rackPlaqueMesh);
-
-    const rc = makeSafeCanvas(1024, 512);
-    if (rc) {
-      const rctx = rc.getContext && rc.getContext('2d');
-      if (rctx) {
-        rctx.clearRect(0, 0, 1024, 512);
-        rctx.textAlign = 'center';
-        rctx.textBaseline = 'middle';
-        rctx.font = '700 62px "Noto Serif SC", "Microsoft YaHei", Georgia, serif';
-        rctx.fillStyle = 'rgba(10, 5, 2, 0.88)';
-        rctx.fillText('澄岚急件 · 散工榜', 515, 277, 680);
-        rctx.fillStyle = '#fef3c7';
-        rctx.fillText('澄岚急件 · 散工榜', 512, 274, 680);
-      }
-      const rackTitleTex = tracker.tex(new THREE.CanvasTexture(rc));
-      rackTitleTex.wrapS = THREE.ClampToEdgeWrapping;
-      rackTitleTex.wrapT = THREE.ClampToEdgeWrapping;
-      if ('SRGBColorSpace' in THREE) rackTitleTex.colorSpace = THREE.SRGBColorSpace;
-      rackTitleTex.anisotropy = 8;
-      rackTitleTex.needsUpdate = true;
-      const rackTitleMesh = new THREE.Mesh(
-        tracker.geo(new THREE.PlaneGeometry(1.28, 0.64)),
-        tracker.mat(new THREE.MeshBasicMaterial({
-          map: rackTitleTex,
-          transparent: true,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        }))
-      );
-      rackTitleMesh.position.set(0, 2.50, 0.076);
-      rackTitleMesh.renderOrder = 2;
-      questRackGroup.add(rackTitleMesh);
-    }
-  }
 
   // 右上角悬垂锻铁钩与接单小铜铃（[E] 交互时轻晃鸣响）
   const rackHook = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32, 0.04, 0.04)), mats.forgedIron);
@@ -1664,12 +1605,12 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 4. R5 英雄级招牌物 ③：酒杯账本橡木圆桌组（(1.85, 0, 2.75)，hero/props 近景黄金焦位！）
+  // 4. R5 英雄级招牌物 ③：酒杯账本橡木圆桌组（Ultra-3A 精修：南移至 (1.85, 0, 3.05) 脱离红毯滚边，桌面精准校准至 0.750m，圆凳 0.44m！）
   //    圆桌四岔脚 & 矮凳脚贴地核心接触 AO + 锤打陶釉酒壶与厚沿灰蓝釉马克杯 + 零互插烫金皮纹古籍书堆与手写账本
   // =========================================================================
   const heroTableGroup = new THREE.Group();
   heroTableGroup.name = 'guild_hero_ledger_round_table';
-  heroTableGroup.position.set(1.85, 0, 2.75);
+  heroTableGroup.position.set(1.85, 0, 3.05);
   group.add(heroTableGroup);
 
   heroTableGroup.add(H.createContactShadowDecal(tracker, {
@@ -1688,17 +1629,17 @@ export function enhanceProps(THREE, ctx, built) {
     color: 0x0f0804,
   }));
 
-  // 车床旋削粗橡木桌腿 + 四岔脚撑 + 黄铜踏脚环 + 厚橡木包铁圆桌面 (top y = 0.785)
+  // 车床旋削粗橡木桌腿 + 四岔脚撑 + 黄铜踏脚环 + 厚橡木包铁圆桌面 (top y = 0.750)
   const pedProfile = [
     new THREE.Vector2(0.002, 0.0),
     new THREE.Vector2(0.24, 0.0),
     new THREE.Vector2(0.20, 0.06),
     new THREE.Vector2(0.11, 0.14),
-    new THREE.Vector2(0.082, 0.28),
-    new THREE.Vector2(0.125, 0.42),
-    new THREE.Vector2(0.088, 0.58),
-    new THREE.Vector2(0.18, 0.72),
-    new THREE.Vector2(0.002, 0.74),
+    new THREE.Vector2(0.082, 0.27),
+    new THREE.Vector2(0.125, 0.40),
+    new THREE.Vector2(0.088, 0.55),
+    new THREE.Vector2(0.18, 0.69),
+    new THREE.Vector2(0.002, 0.708),
   ];
   const pedMesh = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(pedProfile, 18)), mats.darkOak);
   pedMesh.castShadow = true;
@@ -1755,18 +1696,18 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   const tabletop = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.60, 0.58, 0.065, 28)), mats.warmOak);
-  tabletop.position.y = 0.752;
+  tabletop.position.y = 0.718;
   tabletop.castShadow = true;
   tabletop.receiveShadow = true;
   const tableRimIron = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.602, 0.015, 8, 32)), mats.forgedIron);
   tableRimIron.rotation.x = Math.PI * 0.5;
-  tableRimIron.position.y = 0.756;
+  tableRimIron.position.y = 0.722;
   heroTableGroup.add(footRing, pedCollar, tabletop, tableRimIron);
 
-  const tableSurfaceY = 0.785;
+  const tableSurfaceY = 0.750;
 
-  // 两侧车床木腿圆凳（榫卯木横档 + 每条凳脚独立点状核心接触 AO + 踏脚铁环）
-  const stoolLegGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.028, 0.45, 8));
+  // 两侧车床木腿圆凳（Ultra-3A 比例校准：座高精确 0.44m + 榫卯木横档 + 贴地核心 AO）
+  const stoolLegGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.028, 0.415, 8));
   const stoolSeatGeo = tracker.geo(new THREE.CylinderGeometry(0.215, 0.195, 0.052, 18));
   const stoolRungGeo = tracker.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.295, 8));
   const stoolRingGeo = tracker.geo(new THREE.TorusGeometry(0.142, 0.009, 6, 18));
@@ -1780,7 +1721,7 @@ export function enhanceProps(THREE, ctx, built) {
     for (let i = 0; i < 4; i++) {
       const a = legAngs[i];
       const leg = new THREE.Mesh(stoolLegGeo, mats.darkOak);
-      leg.position.set(Math.cos(a) * 0.135, 0.222, Math.sin(a) * 0.135);
+      leg.position.set(Math.cos(a) * 0.135, 0.205, Math.sin(a) * 0.135);
       leg.rotation.z = Math.cos(a) * 0.095;
       leg.rotation.x = -Math.sin(a) * 0.095;
       // 凳脚触地点独立紧实 AO 影
@@ -1795,29 +1736,29 @@ export function enhanceProps(THREE, ctx, built) {
       legAo.position.set(Math.cos(a) * 0.156, 0.010, Math.sin(a) * 0.156);
       sg.add(leg, legAo);
     }
-    // 4 根精准榫接木横档（南北低档 y=0.145，东西高档 y=0.205，严密穿接相邻两腿！）
+    // 4 根精准榫接木横档（南北低档 y=0.135，东西高档 y=0.192，严密穿接相邻两腿！）
     [-0.102, 0.102].forEach((oz) => {
       const rungX = new THREE.Mesh(stoolRungGeo, mats.warmOak);
       rungX.rotation.z = Math.PI * 0.5;
       rungX.scale.y = 0.76;
-      rungX.position.set(0, 0.145, oz);
+      rungX.position.set(0, 0.135, oz);
       sg.add(rungX);
     });
     [-0.098, 0.098].forEach((ox) => {
       const rungZ = new THREE.Mesh(stoolRungGeo, mats.warmOak);
       rungZ.rotation.x = Math.PI * 0.5;
       rungZ.scale.y = 0.74;
-      rungZ.position.set(ox, 0.205, 0);
+      rungZ.position.set(ox, 0.192, 0);
       sg.add(rungZ);
     });
     const seat = new THREE.Mesh(stoolSeatGeo, mats.warmOak);
-    seat.position.y = 0.456;
+    seat.position.y = 0.415;
     seat.castShadow = true;
     const seatTrim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.206, 0.008, 6, 20)), mats.darkOak);
     seatTrim.rotation.x = Math.PI * 0.5;
-    seatTrim.position.y = 0.434;
+    seatTrim.position.y = 0.394;
     const rung = new THREE.Mesh(stoolRingGeo, mats.forgedIron);
-    rung.position.y = 0.175;
+    rung.position.y = 0.162;
     sg.add(seat, seatTrim, rung);
     return sg;
   }
@@ -2151,9 +2092,9 @@ export function enhanceProps(THREE, ctx, built) {
   heroQuillGroup.add(qShaft, qNib, vanePivot);
   heroTableGroup.add(inkBottle, inkLip, heroQuillGroup);
 
-  // 玛莎待客热茶点心盘（H.createTeaServiceSet，暖瓷琥珀金配色，适度收尺绝不与账本/马克杯碰边！）
+  // 玛莎待客热茶点心盘（Ultra-3A 比例校准：scale 由 0.48 升至 0.95 贴合真实餐具尺度，雅致坐落圆桌右前象限！）
   const marthaTeaSet = H.createTeaServiceSet(tracker, {
-    scale: 0.48,
+    scale: 0.95,
     includeStand: true,
     cups: 2,
     laceDoily: true,
@@ -2162,7 +2103,7 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xd8ad56,
     accentBlue: 0x1b4798,
   });
-  marthaTeaSet.position.set(0.22, tableSurfaceY, 0.18);
+  marthaTeaSet.position.set(0.24, tableSurfaceY, 0.21);
   marthaTeaSet.rotation.y = -0.32;
   heroTableGroup.add(marthaTeaSet);
 
@@ -2308,10 +2249,10 @@ export function enhanceProps(THREE, ctx, built) {
   ];
   const candStemGeo = tracker.geo(new THREE.LatheGeometry(candStemPts, 14));
   const lowCandelabraSpots = [
-    // 左烛台置于壁炉右前与公告板左前开阔区（彻底避开柴火堆与吧台夹缝！）
-    { x: -4.32, z: -3.22, ry: 0.28 },
-    // 右烛台置于玛莎前台右翼外侧开阔区（距所有橡木酒桶净空 >= 0.95m！）
-    { x: 7.75, z: -4.28, ry: -0.26 },
+    // 左烛台置于壁炉右前与公告板左前开阔区（同步长桌 0 迁位后保持 >= 70cm 净空！）
+    { x: -4.22, z: -2.75, ry: 0.28 },
+    // 右烛台彻底移出玛莎前台右折翼至开阔净空位 (8.42, -4.32)（距前台右翼 >= 16cm、距展示桌 >= 1.1m！）
+    { x: 8.42, z: -4.32, ry: -0.26 },
   ];
   for (let i = 0; i < lowCandelabraSpots.length; i++) {
     const cs = lowCandelabraSpots[i];
@@ -2401,14 +2342,25 @@ export function enhanceProps(THREE, ctx, built) {
       });
     }
     if (withSack) {
-      // 桶侧斜靠绑绳麻布粮袋（破除复制粘贴单调感）
-      const sack = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.24, 12, 10)), mats.burlapSack);
-      sack.scale.set(0.95, 1.35, 0.78);
-      sack.position.set(-0.34, 0.28, 0.16);
-      sack.rotation.z = -0.26;
-      const sackTie = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.085, 0.014, 6, 12)), mats.hempRope);
+      // Ultra-3A 桶侧斜靠有机束口褶皱麻布粮袋（底面严稳贴地 y = 0 零下陷地板！）
+      const barrelSackGeo = tracker.geo(new THREE.LatheGeometry([
+        new THREE.Vector2(0.002, 0.0),
+        new THREE.Vector2(0.18, 0.0),
+        new THREE.Vector2(0.24, 0.08),
+        new THREE.Vector2(0.245, 0.22),
+        new THREE.Vector2(0.20, 0.36),
+        new THREE.Vector2(0.11, 0.46),
+        new THREE.Vector2(0.075, 0.51),
+        new THREE.Vector2(0.12, 0.58),
+        new THREE.Vector2(0.09, 0.60),
+        new THREE.Vector2(0.002, 0.52),
+      ], 16));
+      const sack = new THREE.Mesh(barrelSackGeo, mats.burlapSack);
+      sack.position.set(-0.38, 0.032, 0.16);
+      sack.rotation.z = -0.14;
+      const sackTie = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.082, 0.014, 6, 12)), mats.hempRope);
       sackTie.rotation.x = Math.PI * 0.5;
-      sackTie.position.set(-0.40, 0.52, 0.16);
+      sackTie.position.set(-0.45, 0.53, 0.16);
       bg.add(sack, sackTie);
     }
     if (withLidCloth) {
@@ -2422,13 +2374,13 @@ export function enhanceProps(THREE, ctx, built) {
     return bg;
   }
 
-  // 墙角差异化橡木酒桶组：原堵在东侧双开木门正前 [7.25..9.9] 的 2 只立桶挪至东柱外侧墙角 (10.12, -5.12) 与 (11.18, -5.22)，彻底腾空通透门洞！
+  // Ultra-3A 清零穿模：吧台左侧 3 只木桶移出吧台柜体至 (-13.18, -3.55 / -2.72)，东角 2 只移出 x=10.4 主立柱石础至北林地图墙下 (12.15 / 13.02, -5.05)！
   group.add(
-    buildOakBarrel(-12.45, -3.72, 1.00, { woodVariant: 0, hoopStyle: 'iron',       rotY: 0.4,  tiltZ: 0.015, withRope: true }),
-    buildOakBarrel(-11.72, -3.98, 0.92, { woodVariant: 1, hoopStyle: 'bronze_mix', rotY: -0.7, tiltX: 0.018, withSack: true }),
-    buildOakBarrel(-12.12, -3.86, 0.62, { addShadow: false, y: 0.92, woodVariant: 2, hoopStyle: 'copper_mid', rotY: 1.1 }),
-    buildOakBarrel(10.12, -5.12,  0.94, { woodVariant: 2, hoopStyle: 'bronze_mix', rotY: 0.85, tiltZ: -0.022, withRope: true }),
-    buildOakBarrel(11.18, -5.22,  0.84, { woodVariant: 1, hoopStyle: 'copper_mid', rotY: -1.1, tiltX: -0.016, withSack: true }),
+    buildOakBarrel(-13.18, -3.55, 1.00, { woodVariant: 0, hoopStyle: 'iron',       rotY: 0.4,  tiltZ: 0.010, withRope: true }),
+    buildOakBarrel(-13.18, -2.72, 0.92, { woodVariant: 1, hoopStyle: 'bronze_mix', rotY: -0.7, tiltX: 0.010, withSack: true }),
+    buildOakBarrel(-13.18, -3.14, 0.62, { addShadow: false, y: 0.92, woodVariant: 2, hoopStyle: 'copper_mid', rotY: 1.1 }),
+    buildOakBarrel(12.15, -5.05,  0.94, { woodVariant: 2, hoopStyle: 'bronze_mix', rotY: 0.85, tiltZ: -0.012, withRope: true }),
+    buildOakBarrel(13.02, -5.05,  0.84, { woodVariant: 1, hoopStyle: 'copper_mid', rotY: -1.1, tiltX: -0.010, withSack: true }),
     buildOakBarrel(-8.55, 3.18,   0.96, { woodVariant: 0, hoopStyle: 'iron',       rotY: 0.25, withLidCloth: true })
   );
   // 西南角橡木桶顶放一只陶釉锡杯作烟火点缀
@@ -2609,7 +2561,7 @@ export function enhanceProps(THREE, ctx, built) {
           scheduleEvent(0.22, () => playSfx('bell'));
         }
         if (typeof triggerAtmospherePulse === 'function') {
-          triggerAtmospherePulse({ color: 0xf6c96e, intensity: 4.0, x: 1.05, y: 2.1, z: -3.45 });
+          triggerAtmospherePulse({ color: 0xf6c96e, intensity: 4.0, x: 1.12, y: 2.1, z: -2.55 });
         }
         if (typeof notify === 'function') notify(msg, 4800);
       },
@@ -2631,7 +2583,7 @@ export function enhanceProps(THREE, ctx, built) {
           scheduleEvent(0.25, () => playSfx('chime'));
         }
         if (typeof triggerAtmospherePulse === 'function') {
-          triggerAtmospherePulse({ color: 0xffd584, intensity: 3.8, x: 1.85, y: 1.25, z: 2.75 });
+          triggerAtmospherePulse({ color: 0xffd584, intensity: 3.8, x: 1.85, y: 1.25, z: 3.05 });
         }
         if (typeof notify === 'function') notify(msg, 4800);
       },

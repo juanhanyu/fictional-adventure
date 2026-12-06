@@ -965,6 +965,58 @@ export function enhanceNear(THREE, ctx, built) {
     midFacadeGroup.add(hood, hoodGold);
   });
 
+  // 2e. 二层高窗古典雪瓷鎏金花瓶栏杆廊台（Triforium Balustrades，精准落位于 5 扇高窗窗台下沿，严避壁柱、挂旗与中央花园拱顶！）
+  {
+    const triforiumGroup = new THREE.Group();
+    triforiumGroup.name = 'hallway_near_triforium_balustrades';
+    const balusterGeo = tracker.geo(bakeStoneAO(new THREE.LatheGeometry([
+      new THREE.Vector2(0.002, 0.0),
+      new THREE.Vector2(0.044, 0.0),
+      new THREE.Vector2(0.042, 0.03),
+      new THREE.Vector2(0.024, 0.065),
+      new THREE.Vector2(0.046, 0.145),
+      new THREE.Vector2(0.022, 0.235),
+      new THREE.Vector2(0.036, 0.285),
+      new THREE.Vector2(0.044, 0.31),
+      new THREE.Vector2(0.002, 0.31),
+    ], 12), { bottomBand: 0.25, bottomStrength: 0.18, topBand: 0.20, topStrength: 0.15, maxDarken: 0.22 }));
+
+    const triforiumBays = [
+      { x: -18.2, w: 2.38, baseY: 4.74, h: 0.34, count: 9 },
+      { x: -8.6,  w: 2.46, baseY: 4.74, h: 0.34, count: 9 },
+      { x: 1.4,   w: 2.72, baseY: 5.38, h: 0.44, count: 11 }, // 中央皇家高窗挑台（位于花园大拱顶 5.22 之上、高窗底 5.94 之下！）
+      { x: 11.4,  w: 2.46, baseY: 4.74, h: 0.34, count: 9 },
+      { x: 19.6,  w: 2.32, baseY: 4.74, h: 0.34, count: 9 },
+    ];
+    triforiumBays.forEach((bay) => {
+      const bz = -3.26;
+      const sillBase = new THREE.Mesh(createBeveledSlabGeo(bay.w + 0.18, 0.065, 0.24, 0.012, 2), mats.marblePlinth);
+      sillBase.position.set(bay.x, bay.baseY + 0.032, bz);
+      const railTop = new THREE.Mesh(createBeveledSlabGeo(bay.w + 0.22, 0.058, 0.26, 0.014, 2), mats.carvedStoneRelief);
+      railTop.position.set(bay.x, bay.baseY + bay.h + 0.028, bz);
+      const railGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(bay.w + 0.24, 0.018, 0.27)), mats.champagneGold);
+      railGold.position.set(bay.x, bay.baseY + bay.h + 0.062, bz);
+      triforiumGroup.add(sillBase, railTop, railGold);
+      // 两侧雕花端墩
+      [-bay.w * 0.5, bay.w * 0.5].forEach((ox) => {
+        const post = new THREE.Mesh(createBeveledSlabGeo(0.14, bay.h, 0.20, 0.012, 2), mats.marbleRelief);
+        post.position.set(bay.x + ox, bay.baseY + bay.h * 0.5 + 0.02, bz);
+        triforiumGroup.add(post);
+      });
+      // 中间车削花瓶石栏杆柱
+      const span = bay.w - 0.30;
+      const scaleY = Math.max(0.75, (bay.h - 0.04) / 0.31);
+      for (let bi = 0; bi < bay.count; bi++) {
+        const bx = bay.x - span * 0.5 + (bi / Math.max(1, bay.count - 1)) * span;
+        const bal = new THREE.Mesh(balusterGeo, mats.marbleRelief);
+        bal.scale.set(0.92, scaleY, 0.92);
+        bal.position.set(bx, bay.baseY + 0.055, bz);
+        triforiumGroup.add(bal);
+      }
+    });
+    midFacadeGroup.add(triforiumGroup);
+  }
+
   // =========================================================================
   // 3. 维斯特利亚公爵长廊极简深皇家蓝丝绒挂毯（全面改用 H.createHeraldicBannerMesh + GPT 精绘 banner_vesteria_hallway，零粗大横条纹！）
   // =========================================================================
@@ -1037,20 +1089,20 @@ export function enhanceNear(THREE, ctx, built) {
   // 公爵府图书室双级大理石门槛接地定向阴影
   addContactShadow(-8.6, -2.96, 2.92, 0.72, 0.24, { shape: 'rect', y: 0.008, renderOrder: 2 });
 
-  // 4b. 中央花园大拱门科林斯双石柱、雕槽冰霜百合花钵（-0.88 / +3.26）与石门阶定向接触阴影
+  // 4b. 中央花园大拱门科林斯双石柱、雕槽冰霜百合花钵（精确同步 ux=±2.35, z=0.75 -> 世界 x=-0.95/+3.75, z=-2.57）与石门阶定向接触阴影
   addContactShadow(-0.16, -3.08, 1.12, 1.12, 0.28, { shape: 'oval', y: 0.010, renderOrder: 3 });
   addContactShadow(2.96, -3.08, 1.12, 1.12, 0.28, { shape: 'oval', y: 0.010, renderOrder: 3 });
-  addContactShadow(-0.88, -2.66, 1.02, 1.08, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
-  addContactShadow(-0.88, -2.76, 0.74, 0.74, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
-  addContactShadow(3.26, -2.66, 1.02, 1.08, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
-  addContactShadow(3.26, -2.76, 0.74, 0.74, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
+  addContactShadow(-0.95, -2.50, 0.96, 1.02, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
+  addContactShadow(-0.95, -2.57, 0.72, 0.72, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
+  addContactShadow(3.75, -2.50, 0.96, 1.02, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
+  addContactShadow(3.75, -2.57, 0.72, 0.72, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
   addContactShadow(1.4, -2.88, 3.96, 1.04, 0.22, { shape: 'rect', y: 0.008, renderOrder: 2 });
 
-  // 4c. 4 尊雕塑骑士底座双层柔和定向 Contact AO 阴影（与 hallway.js 精确同步：西前景骑士 z=2.22，东翼 heroKnight x=7.55, z=-2.35！）
+  // 4c. 4 尊雕塑骑士底座双层柔和定向 Contact AO 阴影（与 hallway.js 精确同步：西前景骑士 (-5.20,2.24)，东翼 heroKnight (8.05,-2.15)！）
   const knightSpecs = [
     { x: -23.2, z: -2.35, rotY: 0.42 },
-    { x: -3.65, z: 2.22, rotY: 0.52 },
-    { x: 7.55, z: -2.35, rotY: -0.34 },
+    { x: -5.20, z: 2.24, rotY: 0.44 },
+    { x: 8.05, z: -2.15, rotY: -0.34 },
     { x: 18.1, z: -2.35, rotY: -0.42 },
   ];
   knightSpecs.forEach((kn) => {
@@ -1058,17 +1110,17 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(kn.x, kn.z, 1.00, 1.00, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
   });
 
-  // 4d. 5 张肖像边桌、5 尊圣火盆、2 张长凳与 3 处机关立柱柔和定向接地阴影
+  // 4d. 5 张巴洛克雕花肖像玄关桌、5 尊圣火盆、2 张路易十五长凳与 3 处机关立柱柔和定向接地阴影
   [-21.4, -11.1, -6.1, 8.9, 13.7].forEach((tx) => {
-    addContactShadow(tx, -2.82, 1.72, 0.96, 0.24, { shape: 'oval', y: 0.010, renderOrder: 3 });
+    addContactShadow(tx, -2.84, 1.56, 0.84, 0.24, { shape: 'oval', y: 0.010, renderOrder: 3 });
   });
 
   [
     { x: -1.1, z: 2.28, s: 1.0 },
-    { x: -15.2, z: -2.62, s: 0.85 },
+    { x: -15.12, z: -2.16, s: 0.85 },
     { x: -7.22, z: -2.08, s: 0.85 },
     { x: 8.25, z: 2.28, s: 0.85 },
-    { x: 14.8, z: -2.62, s: 0.85 },
+    { x: 14.74, z: -2.16, s: 0.85 },
   ].forEach((br) => {
     // 平滑正圆径向羽化接地影（零锯齿多边形假影）
     addContactShadow(br.x, br.z + 0.04, 1.24 * br.s, 1.24 * br.s, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
@@ -1076,7 +1128,7 @@ export function enhanceNear(THREE, ctx, built) {
   });
 
   [-21.0, 14.2].forEach((bx) => {
-    addContactShadow(bx, 2.48, 2.54, 1.10, 0.24, { shape: 'oval', y: 0.010, renderOrder: 3 });
+    addContactShadow(bx, 2.46, 2.34, 0.96, 0.24, { shape: 'oval', y: 0.010, renderOrder: 3 });
   });
 
   addContactShadow(-10.15, 1.66, 1.00, 1.04, 0.26, { shape: 'oval', y: 0.010, renderOrder: 3 });

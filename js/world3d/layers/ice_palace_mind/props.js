@@ -49,7 +49,7 @@ function makeRng(seed) {
 /**
  * 程序化绘制：意识空间「七峰星穹与记忆星图」高精画布纹理（嵌入霜镜鎏金画框）
  */
-function createMindStarChartTexture(THREE, tracker) {
+function createMindStarChartTexture(THREE, tracker, H) {
   const w = 512;
   const h = 384;
   const canvas = makeSafeCanvas(w, h);
@@ -176,12 +176,26 @@ function createMindStarChartTexture(THREE, tracker) {
     ctx.fill();
   }
 
-  // 底部古典铭文题签
-  ctx.fillStyle = '#fef3c7';
-  ctx.font = 'bold 16px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('七峰极光星图 · 意识冰宫纪略', cx, 352);
+  // 底部《原神》枫丹风香槟金异世界花体星图题签（零文字）
+  if (typeof H?.drawFantasyScript === 'function') {
+    H.drawFantasyScript(ctx, cx, 352, 340, {
+      size: 16,
+      color: '#fef3c7',
+      accentColor: '#7dd3fc',
+      align: 'center',
+      seed: 5601,
+      density: 0.78,
+      withFlourish: true,
+      glowColor: 'rgba(125, 211, 252, 0.45)',
+    });
+  } else {
+    ctx.strokeStyle = 'rgba(229, 193, 107, 0.72)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx - 146, 352);
+    ctx.lineTo(cx + 146, 352);
+    ctx.stroke();
+  }
 
   return registerCanvasTex(THREE, tracker, canvas);
 }
@@ -1055,25 +1069,25 @@ function buildStarChartEasel(THREE, tracker, H, mats) {
   shadow.renderOrder = 3;
   root.add(shadow);
 
-  // 精雕雪瓷香槟金三脚落地画架（严格三角架汇交几何：三脚稳踏 y=0 地面金蹄座，三腿顶端精确汇交于顶铰 apex 并稳托 topCrown）
-  const easelApex = new THREE.Vector3(0, 2.52, -0.05);
-  const leftFootPos = new THREE.Vector3(-0.68, 0.02, 0.152);
-  const rightFootPos = new THREE.Vector3(0.68, 0.02, 0.152);
-  const backFootPos = new THREE.Vector3(0, 0.02, -0.88);
+  // 精雕雪瓷香槟金三脚落地画架（严格校准对标 1.65m 希尔维亚：顶铰 2.02m、画心平视高 1.38m，加装横撑与防滑金链！）
+  const easelApex = new THREE.Vector3(0, 2.02, -0.05);
+  const leftFootPos = new THREE.Vector3(-0.52, 0.02, 0.13);
+  const rightFootPos = new THREE.Vector3(0.52, 0.02, 0.13);
+  const backFootPos = new THREE.Vector3(0, 0.02, -0.68);
   const easelUp = new THREE.Vector3(0, 1, 0);
-  const footShoeGeo = tracker.geo(new THREE.CylinderGeometry(0.050, 0.058, 0.048, 16));
+  const footShoeGeo = tracker.geo(new THREE.CylinderGeometry(0.044, 0.052, 0.044, 16));
 
   function buildEaselLeg(footPos, topPos) {
     const dir = new THREE.Vector3().subVectors(topPos, footPos);
     const len = dir.length();
     const leg = new THREE.Mesh(
-      tracker.geo(new THREE.CylinderGeometry(0.036, 0.046, len, 16)),
+      tracker.geo(new THREE.CylinderGeometry(0.030, 0.040, len, 16)),
       mats.porcelainMarble
     );
     leg.position.copy(footPos).addScaledVector(dir, 0.5);
     leg.quaternion.setFromUnitVectors(easelUp, dir.clone().normalize());
     const shoe = new THREE.Mesh(footShoeGeo, mats.gold);
-    shoe.position.set(footPos.x, 0.024, footPos.z);
+    shoe.position.set(footPos.x, 0.022, footPos.z);
     root.add(shoe);
     return leg;
   }
@@ -1082,41 +1096,48 @@ function buildStarChartEasel(THREE, tracker, H, mats) {
   const rightLeg = buildEaselLeg(rightFootPos, easelApex);
   const backLeg = buildEaselLeg(backFootPos, easelApex);
 
-  const topHinge = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.068, 16, 12)), mats.gold);
+  const crossBar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.018, 0.018, 0.84, 12)), mats.gold);
+  crossBar.rotation.z = Math.PI * 0.5;
+  crossBar.position.set(0, 0.42, 0.095);
+  const rearStay = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 10)), mats.gold);
+  rearStay.rotation.x = Math.PI * 0.5;
+  rearStay.position.set(0, 0.42, -0.22);
+
+  const topHinge = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.058, 16, 12)), mats.gold);
   topHinge.position.copy(easelApex);
-  const topHingeRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.064, 0.014, 8, 20)), mats.gold);
+  const topHingeRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.054, 0.012, 8, 20)), mats.gold);
   topHingeRing.rotation.x = Math.PI * 0.5;
-  topHingeRing.position.set(easelApex.x, easelApex.y - 0.032, easelApex.z);
+  topHingeRing.position.set(easelApex.x, easelApex.y - 0.028, easelApex.z);
 
-  const ledge = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.66, 0.08, 0.20)), mats.porcelainMarble);
-  ledge.position.set(0, 1.05, 0.14);
-  const ledgeGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.70, 0.025, 0.22)), mats.gold);
-  ledgeGold.position.set(0, 1.09, 0.14);
-  const topCrown = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.11, 0)), mats.gold);
-  topCrown.scale.set(0.85, 1.55, 0.85);
-  topCrown.position.set(easelApex.x, easelApex.y + 0.19, easelApex.z);
+  const ledge = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.26, 0.068, 0.16)), mats.porcelainMarble);
+  ledge.position.set(0, 0.88, 0.11);
+  const ledgeGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.30, 0.022, 0.18)), mats.gold);
+  ledgeGold.position.set(0, 0.916, 0.11);
+  const topCrown = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.088, 0)), mats.gold);
+  topCrown.scale.set(0.85, 1.50, 0.85);
+  topCrown.position.set(easelApex.x, easelApex.y + 0.15, easelApex.z);
 
-  root.add(leftLeg, rightLeg, backLeg, topHinge, topHingeRing, ledge, ledgeGold, topCrown);
+  root.add(leftLeg, rightLeg, backLeg, crossBar, rearStay, topHinge, topHingeRing, ledge, ledgeGold, topCrown);
 
-  // 核心复用：H.createOrnateFramePainting（严设 withPointLight: false）
+  // 核心复用：H.createOrnateFramePainting（1.18m × 0.94m 贵族画框，中心 1.38m 平视尺幅，严设 withPointLight: false）
   const ornateFrame = H.createOrnateFramePainting(tracker, {
-    width: 1.56,
-    height: 1.24,
-    frameWidth: 0.10,
+    width: 1.18,
+    height: 0.94,
+    frameWidth: 0.085,
     subject: 'starry',
     seed: 77,
     frameColor: 0xf3dca0,
     withLightBar: true,
     withPointLight: false,
   });
-  ornateFrame.position.set(0, 1.72, 0.08);
+  ornateFrame.position.set(0, 1.39, 0.065);
   ornateFrame.rotation.x = -0.08;
   if (ornateFrame.lampMat) {
     ornateFrame.lampMat.emissiveIntensity = Math.min(1.45, ornateFrame.lampMat.emissiveIntensity);
   }
 
   // 嵌入定制意识星图 CanvasTexture（无 DOM 环境时优雅保留画框基底星空画）
-  const chartTex = createMindStarChartTexture(THREE, tracker);
+  const chartTex = createMindStarChartTexture(THREE, tracker, H);
   let chartFaceMat = null;
   if (chartTex) {
     chartFaceMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -1130,7 +1151,7 @@ function buildStarChartEasel(THREE, tracker, H, mats) {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }));
-    const chartPlane = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(1.26, 0.94)), chartFaceMat);
+    const chartPlane = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.96, 0.72)), chartFaceMat);
     chartPlane.position.z = 0.036;
     ornateFrame.add(chartPlane);
   }
@@ -1373,13 +1394,13 @@ export function enhanceProps(THREE, ctx, built) {
   };
 
   // ==========================================================================
-  // 1. R5 英雄级物品景 ①：四座封存记忆的冰晶礼器展台（统一神圣冰心冷调，微缩怀表/冰莲/星冠/圣剑配香槟金托座）
+  // 1. R5 英雄级物品景 ①：四座封存记忆的冰晶礼器展台（均匀铺展于 z = -3.95，与北缘莲灯 z = -2.38 净距 >= 1.57m，彻底零穿模零拥挤！）
   // ==========================================================================
   const amberSpecs = [
     {
       kind: 'locust',
-      x: -7.4,
-      z: -3.55,
+      x: -8.55,
+      z: -3.95,
       auraColor: 0xd8b66e,
       ringColor: 0xd8b66e,
       phase: 0.0,
@@ -1387,8 +1408,8 @@ export function enhanceProps(THREE, ctx, built) {
     },
     {
       kind: 'cradle',
-      x: -5.2,
-      z: -3.25,
+      x: -5.65,
+      z: -3.95,
       auraColor: 0xdceeff,
       ringColor: 0x7fe2ff,
       phase: 1.55,
@@ -1396,8 +1417,8 @@ export function enhanceProps(THREE, ctx, built) {
     },
     {
       kind: 'crest',
-      x: 5.3,
-      z: -3.25,
+      x: 6.05,
+      z: -3.95,
       auraColor: 0x4c75f5,
       ringColor: 0xd8b66e,
       phase: 3.10,
@@ -1405,8 +1426,8 @@ export function enhanceProps(THREE, ctx, built) {
     },
     {
       kind: 'sword',
-      x: 7.5,
-      z: -3.55,
+      x: 8.95,
+      z: -3.95,
       auraColor: 0x7fe2ff,
       ringColor: 0x7fe2ff,
       phase: 4.65,
@@ -1429,15 +1450,15 @@ export function enhanceProps(THREE, ctx, built) {
   group.add(astrolabe.group);
 
   // ==========================================================================
-  // 3. R5 英雄级物品景 ③：冰廊尽头记忆书卷展台 + 霜镜意识星图画框
+  // 3. R5 英雄级物品景 ③：冰廊尽头记忆书卷展台 + 霜镜意识星图画框（间距拉开至 2.22m，清爽从容零拥挤！）
   // ==========================================================================
   const scrollLectern = buildGalleryScrollLectern(THREE, tracker, H, worldTex, mats);
-  scrollLectern.group.position.set(-14.05, 0, -1.75);
+  scrollLectern.group.position.set(-13.65, 0, -1.65);
   scrollLectern.group.rotation.y = 0.22;
   group.add(scrollLectern.group);
 
   const starChartEasel = buildStarChartEasel(THREE, tracker, H, mats);
-  starChartEasel.group.position.set(-14.85, 0, -2.60);
+  starChartEasel.group.position.set(-15.25, 0, -3.20);
   starChartEasel.group.rotation.y = 0.30;
   group.add(starChartEasel.group);
 

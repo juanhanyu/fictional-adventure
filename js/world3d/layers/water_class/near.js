@@ -572,28 +572,28 @@ export function enhanceNear(THREE, ctx, built) {
   buildWoodBrassRingBalustrade(-6.58, -6.22, -9.64, -3.40, 'water_class_balustrade_left_main');
   buildWoodBrassRingBalustrade(-11.45, -3.52, -15.10, -3.52, 'water_class_balustrade_left_wing');
 
-  // 右翼对称木框黄铜圆环护栏（精确补齐于右侧阶梯与星穹图书馆拱门右缘 x=9.04 之间，保持拱门 100% 畅通）
-  buildWoodBrassRingBalustrade(9.40, -6.38, 12.60, -3.72, 'water_class_balustrade_right_main');
-  buildWoodBrassRingBalustrade(9.26, -3.58, 9.40, -6.38, 'water_class_balustrade_right_arch_edge');
+  // 右翼对称木框黄铜圆环护栏（右拱缘起点退至 (9.32,-3.72)，与星穹图书馆拱门及明渠矮护墙双侧留足净距零穿模）
+  buildWoodBrassRingBalustrade(9.46, -6.38, 12.60, -3.72, 'water_class_balustrade_right_main');
+  buildWoodBrassRingBalustrade(9.32, -3.72, 9.46, -6.38, 'water_class_balustrade_right_arch_edge');
 
-  // 右侧下沉明渠后方矮护墙立面大理石水纹浮雕框与青铜玫瑰钉（严格贴合 z = -3.42 新矮护墙正面 z = -3.30）
-  const parapetPanelXs = [9.9, 11.8, 13.7, 15.4];
+  // 右侧下沉明渠后方矮护墙立面大理石水纹浮雕框与青铜玫瑰钉（严格避让 x=11.25 / 14.05 两座狮首吐水口与图书馆拱门）
+  const parapetPanelXs = [9.98, 12.65, 15.32];
   const rosetteGeo = tracker.geo(new THREE.CylinderGeometry(0.052, 0.06, 0.032, 8));
   rosetteGeo.rotateX(Math.PI * 0.5);
   for (let i = 0; i < parapetPanelXs.length; i++) {
     const px = parapetPanelXs[i];
-    const pFrame = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.36, 0.68, 0.045)), mats.marblePlinth);
-    pFrame.position.set(px, 0.62, -3.285);
-    const pSlab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.18, 0.52, 0.056)), mats.marbleRelief);
-    pSlab.position.set(px, 0.62, -3.278);
+    const pFrame = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.16, 0.64, 0.045)), mats.marblePlinth);
+    pFrame.position.set(px, 0.60, -3.285);
+    const pSlab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.98, 0.48, 0.056)), mats.marbleRelief);
+    pSlab.position.set(px, 0.60, -3.278);
     const pRos = new THREE.Mesh(rosetteGeo, mats.champagneGold);
-    pRos.position.set(px, 0.62, -3.246);
+    pRos.position.set(px, 0.60, -3.246);
     facadeGroup.add(pFrame, pSlab, pRos);
   }
 
   // =========================================================================
   // 3. R6 圣阿斯拉水系与校徽 GPT 纹章挂旗（H.createHeraldicBannerMesh · banner_asra_water + banner_asra_grand）
-  //    严格遵循 1:2 / 2:3 原始比例零拉伸，精准落于空墙段（避让 6 扇高窗、中央黑板与 x=±10.8 描金油画）
+  //    严格遵循 1:2 / 2:3 原始比例零拉伸，全员避让高窗、壁柱与壁灯（零穿模净距 >= 0.25m）
   // =========================================================================
   const bannerGroup = new THREE.Group();
   bannerGroup.name = 'water_class_near_banners';
@@ -601,15 +601,15 @@ export function enhanceNear(THREE, ctx, built) {
 
   const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
   const bannerSpecs = [
-    // 后墙空段四幅水系与总院纹章挂旗（后墙正面 z = -10.60，旗面 z = -10.48 使 14cm 托臂锚入墙内 2cm 零浮空，褶皱零穿墙！）
-    { x: -18.2, y: 5.55, z: -10.48, rotY: 0, key: 'banner_asra_water', w: 1.12, h: 2.24, hem: 'swallowtail', pleats: 3, fold: 0.064, phase: 0.4, draft: 0.62 },
-    { x: -6.42, y: 5.65, z: -10.48, rotY: 0, key: 'banner_asra_water', w: 0.78, h: 1.56, hem: 'swallowtail', pleats: 3, fold: 0.056, phase: 1.4, draft: 0.62 },
-    { x:  6.42, y: 5.65, z: -10.48, rotY: 0, key: 'banner_asra_grand', w: 0.90, h: 1.36, hem: 'straight',    pleats: 3, fold: 0.056, phase: 2.4, draft: 0.62 },
-    { x:  18.2, y: 5.55, z: -10.48, rotY: 0, key: 'banner_asra_grand', w: 1.36, h: 2.04, hem: 'straight',    pleats: 3, fold: 0.064, phase: 3.4, draft: 0.62 },
-    // 左右侧墙通廊学院主徽与水系挂旗（精准避让左右双开门）
-    { x: -16.82, y: 4.85, z: -4.4, rotY: Math.PI * 0.5,  key: 'banner_asra_grand', w: 1.44, h: 2.16, hem: 'straight',    pleats: 4, fold: 0.072, phase: 0.9, draft: 0.45 },
-    { x:  16.82, y: 4.85, z: -4.4, rotY: -Math.PI * 0.5, key: 'banner_asra_water', w: 1.24, h: 2.48, hem: 'swallowtail', pleats: 4, fold: 0.072, phase: 2.9, draft: 0.45 },
-    // 前景双联石柱高处学院水系与总院纹章吊旗（rotY = Math.PI 翻正托臂指向 +Z 拱背，z = frontArchZ - 0.39 牢锚入拱背 frontArchZ - 0.27 深 2cm）
+    // 后墙外侧空段（x=±18.75 远离 ±16.40 壁柱）+ 后墙内侧挂旗精确收束至 w=0.64, h=1.28, x=±6.28 彻底脱离大窗框与主柱
+    { x: -18.75, y: 5.55, z: -10.48, rotY: 0, key: 'banner_asra_water', w: 1.08, h: 2.16, hem: 'swallowtail', pleats: 3, fold: 0.060, phase: 0.4, draft: 0.62 },
+    { x:  -6.28, y: 5.65, z: -10.48, rotY: 0, key: 'banner_asra_water', w: 0.64, h: 1.28, hem: 'swallowtail', pleats: 3, fold: 0.048, phase: 1.4, draft: 0.62 },
+    { x:   6.28, y: 5.65, z: -10.48, rotY: 0, key: 'banner_asra_grand', w: 0.64, h: 1.28, hem: 'straight',    pleats: 3, fold: 0.048, phase: 2.4, draft: 0.62 },
+    { x:  18.75, y: 5.55, z: -10.48, rotY: 0, key: 'banner_asra_grand', w: 1.28, h: 1.92, hem: 'straight',    pleats: 3, fold: 0.060, phase: 3.4, draft: 0.62 },
+    // 左右侧墙中后段空石壁（z = -7.2, x = ±16.58，彻底脱离 z=-4.4 束柱 13.5cm 穿插）
+    { x: -16.58, y: 5.05, z: -7.2, rotY: Math.PI * 0.5,  key: 'banner_asra_grand', w: 1.28, h: 1.92, hem: 'straight',    pleats: 4, fold: 0.064, phase: 0.9, draft: 0.45 },
+    { x:  16.58, y: 5.05, z: -7.2, rotY: -Math.PI * 0.5, key: 'banner_asra_water', w: 1.08, h: 2.16, hem: 'swallowtail', pleats: 4, fold: 0.064, phase: 2.9, draft: 0.45 },
+    // 前景双联石柱高处学院水系与总院纹章吊旗（rotY = Math.PI 翻正托臂指向 +Z 拱背，z = frontArchZ - 0.39 牢锚入拱背）
     { x: -5.82, y: 6.65, z: frontArchZ - 0.39, rotY: Math.PI, key: 'banner_asra_water', w: 0.76, h: 1.52, hem: 'swallowtail', pleats: 3, fold: 0.054, phase: 1.8, draft: 0.62 },
     { x:  5.82, y: 6.65, z: frontArchZ - 0.39, rotY: Math.PI, key: 'banner_asra_grand', w: 0.88, h: 1.32, hem: 'straight',    pleats: 3, fold: 0.054, phase: 3.8, draft: 0.62 },
   ];
@@ -705,17 +705,17 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(3.4, -2.96, 1.38, 1.38, 0.46, { shape: 'oval', y: 0.009 });
   addContactShadow(-10.15, -2.72, 2.28, 1.38, 0.44, { shape: 'rect', y: 0.009, rotY: 0.14 });
 
-  // 5c. 星穹图书馆通廊哥特拱柱与台阶接触阴影
-  addContactShadow(7.4 - 1.45, -3.25, 0.96, 1.15, 0.44, { shape: 'rect', y: 0.009 });
-  addContactShadow(7.4 + 1.45, -3.25, 0.96, 1.15, 0.44, { shape: 'rect', y: 0.009 });
-  addContactShadow(7.4, -3.02, 3.0, 1.05, 0.34, { shape: 'rect', y: 0.007 });
+  // 5c. 星穹图书馆通廊哥特拱柱与台阶接触阴影（同步 x = 7.25）
+  addContactShadow(7.25 - 1.42, -3.25, 0.96, 1.15, 0.44, { shape: 'rect', y: 0.009 });
+  addContactShadow(7.25 + 1.42, -3.25, 0.96, 1.15, 0.44, { shape: 'rect', y: 0.009 });
+  addContactShadow(7.25, -3.02, 2.96, 1.05, 0.34, { shape: 'rect', y: 0.007 });
 
-  // 5d. 右侧前景下沉明渠与矮护墙、两侧木门门槛及右侧寒霜冰晶簇
+  // 5d. 右侧前景下沉明渠与矮护墙、两侧木门门槛（z=0.30）及右侧寒霜冰晶簇（16.05, -1.68 / 1.76）
   addContactShadow(12.75, -2.84, 7.35, 1.42, 0.40, { shape: 'rect', y: 0.008 });
-  addContactShadow(-16.55, 0.6, 1.15, 4.65, 0.36, { shape: 'rect', y: 0.008 });
-  addContactShadow(16.55, 0.6, 1.15, 4.65, 0.36, { shape: 'rect', y: 0.008 });
-  addContactShadow(16.35, -1.15, 1.12, 1.12, 0.42, { shape: 'oval', y: 0.009 });
-  addContactShadow(16.35, 2.35, 1.12, 1.12, 0.42, { shape: 'oval', y: 0.009 });
+  addContactShadow(-16.55, 0.30, 1.15, 3.65, 0.36, { shape: 'rect', y: 0.008 });
+  addContactShadow(16.55, 0.30, 1.15, 3.65, 0.36, { shape: 'rect', y: 0.008 });
+  addContactShadow(16.05, -1.68, 1.04, 1.04, 0.42, { shape: 'oval', y: 0.009 });
+  addContactShadow(16.05, 1.76, 1.04, 1.04, 0.42, { shape: 'oval', y: 0.009 });
 
   // 5e. （左右两翼八字阶梯看台、全部 12 张课桌与 24 把立体靠背椅已在 water_class.js 内部精准内嵌本地接触阴影，零错位！）
 

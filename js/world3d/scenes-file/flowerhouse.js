@@ -3,7 +3,7 @@
 /**
  * flowerhouse.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉魔法大学 · 北极铃兰温室花坊 (Saint Asra · Arctic Bellflower Conservatory)
+ * 阿斯拉魔法大学 · 北极铃兰温室花坊 (Asra · Arctic Bellflower Conservatory)
  *
  * Ultra-Detailed HD-2D Victorian Cast-Iron & Glass Conservatory
  * 5-Pass Artisan Build: 精制 → 再精细化 → 高质量化 → 创意化 → 检查
@@ -46,223 +46,453 @@ function setSrgb(THREE, tex) {
  * ============================================================================ */
 function createConservatoryPavingTextures(THREE, tracker) {
   const sz = 1024;
+  const gridN = 8; // 8x8 = 64 unique alternating flagstones per repeat (minimal tiling repetition)
+  const tile = sz / gridN; // 128px per stone tile
+  const grout = 3; // 6px recessed dark stone mortar seam (~4.7% of tile width)
+  const rx = 6.0;
+  const ry = 2.5; // 58/(6*8)=1.208m x 24/(2.5*8)=1.200m -> true 1:1 square conservatory flagstones
+
   const c = document.createElement('canvas');
   c.width = sz; c.height = sz;
   const ctx = c.getContext('2d');
 
-  const rc = document.createElement('canvas');
-  rc.width = sz; rc.height = sz;
-  const rctx = rc.getContext('2d');
-
   const rng = makeRng(20260417);
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * (3 - 2 * t);
+  };
+  const hash2i = (ix, iy, seed) => {
+    let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(seed, 1442695041);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const makePeriodicNoise = (px, py, seed) => {
+    const stride = px + 1;
+    const tbl = new Float32Array(stride * (py + 1));
+    for (let y = 0; y < py; y++) {
+      for (let x = 0; x < px; x++) tbl[y * stride + x] = hash2i(x, y, seed);
+      tbl[y * stride + px] = tbl[y * stride];
+    }
+    for (let x = 0; x <= px; x++) tbl[py * stride + x] = tbl[x];
+    const mx = px - 1;
+    const my = py - 1;
+    return (u, v) => {
+      const fx0 = u * px;
+      const fy0 = v * py;
+      const ix0 = Math.floor(fx0);
+      const iy0 = Math.floor(fy0);
+      const fx = fx0 - ix0;
+      const fy = fy0 - iy0;
+      const sx = fx * fx * (3 - 2 * fx);
+      const sy = fy * fy * (3 - 2 * fy);
+      const idx = (iy0 & my) * stride + (ix0 & mx);
+      const a = tbl[idx] + (tbl[idx + 1] - tbl[idx]) * sx;
+      const b = tbl[idx + stride] + (tbl[idx + stride + 1] - tbl[idx + stride]) * sx;
+      return a + (b - a) * sy;
+    };
+  };
 
-  // Ultra-fine light silver-gray marble grout base (#c2d0de)
-  ctx.fillStyle = '#c2d0de';
-  ctx.fillRect(0, 0, sz, sz);
-  rctx.fillStyle = '#a4a4a4';
-  rctx.fillRect(0, 0, sz, sz);
+  // Precompute deterministic per-tile properties shared pixel-for-pixel across Diffuse, Normal & Roughness
+  const totalTiles = gridN * gridN;
+  const tileLum = new Float32Array(totalTiles);
+  const tileTemp = new Float32Array(totalTiles);
+  const tileElev = new Float32Array(totalTiles);
+  const tileTiltX = new Float32Array(totalTiles);
+  const tileTiltY = new Float32Array(totalTiles);
+  const tileWear = new Float32Array(totalTiles);
+  for (let i = 0; i < totalTiles; i++) {
+    // +/- 8% per-tile random luminance variation + subtle warm/cool mineral temperature shift
+    tileLum[i] = 0.92 + rng() * 0.16;
+    tileTemp[i] = (rng() - 0.5) * 9.0;
+    tileElev[i] = (rng() - 0.5) * 0.084;
+    tileTiltX[i] = (rng() - 0.5) * 0.072;
+    tileTiltY[i] = (rng() - 0.5) * 0.072;
+    tileWear[i] = (rng() - 0.5) * 0.088;
+  }
 
-  // Natural fractal mineral clouding + broken hairline capillary veins (zero repeating toothpaste ribbons!)
-  function drawNaturalMarble(x, y, size, palette) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, size, size);
-    ctx.clip();
+  // Deep recessed slate-stone mortar base with fine sandy mineral grout grit (zero washed-out bright seams!)
+  if (ctx) {
+    ctx.fillStyle = '#475765';
+    ctx.fillRect(0, 0, sz, sz);
+    for (let g = 0; g < 1800; g++) {
+      const gx0 = rng() * sz;
+      const gy0 = rng() * sz;
+      ctx.fillStyle = g % 3 === 0
+        ? 'rgba(52, 65, 76, 0.55)'
+        : (g % 3 === 1 ? 'rgba(92, 108, 122, 0.42)' : 'rgba(62, 82, 84, 0.36)');
+      ctx.fillRect(gx0, gy0, 1.5 + rng() * 2.2, 1.5 + rng() * 2.2);
+    }
 
-    // 1. Multi-octave soft mineral cloud drift washes (varied scales & aspect ratios per tile)
-    for (let m = 0; m < 16; m++) {
-      const mx = x + rng() * size;
-      const my = y + rng() * size;
-      const rx = size * (0.14 + rng() * 0.34);
-      const ry = size * (0.08 + rng() * 0.22);
-      const rot = rng() * Math.PI;
+    // Natural fractal mineral clouding, broken capillary veins & tactile stone grain micro-flecks
+    const drawNaturalStone = (x, y, size, palette) => {
       ctx.save();
-      ctx.translate(mx, my);
-      ctx.rotate(rot);
-      ctx.scale(rx, ry);
-      const mg = ctx.createRadialGradient(0, 0, 0.08, 0, 0, 1.0);
-      const cloudCol = palette.clouds[m % palette.clouds.length];
-      mg.addColorStop(0.0, cloudCol);
-      mg.addColorStop(0.65, cloudCol.replace(/[\d.]+\)$/, '0.04)'));
-      mg.addColorStop(1.0, 'rgba(255,255,255,0)');
-      ctx.fillStyle = mg;
       ctx.beginPath();
-      ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.rect(x, y, size, size);
+      ctx.clip();
+
+      // 1. Multi-octave soft mineral cloud drift washes (varied scales & aspect ratios per tile)
+      for (let m = 0; m < 11; m++) {
+        const mx = x + rng() * size;
+        const my = y + rng() * size;
+        const radX = size * (0.15 + rng() * 0.32);
+        const radY = size * (0.09 + rng() * 0.22);
+        const rot = rng() * Math.PI;
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(rot);
+        ctx.scale(radX, radY);
+        const mg = ctx.createRadialGradient(0, 0, 0.08, 0, 0, 1.0);
+        const cloudCol = palette.clouds[m % palette.clouds.length];
+        mg.addColorStop(0.0, cloudCol);
+        mg.addColorStop(0.65, cloudCol.replace(/[\d.]+\)$/, '0.035)'));
+        mg.addColorStop(1.0, 'rgba(255,255,255,0)');
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 2. Broken organic hairline capillary mineral veins (jittered random-walk micro-segments)
+      const veinCount = 3 + Math.floor(rng() * 3);
+      for (let v = 0; v < veinCount; v++) {
+        const col = palette.veins[v % palette.veins.length];
+        let vx = x + rng() * size;
+        let vy = y + rng() * size;
+        let heading = rng() * Math.PI * 2;
+        const steps = 10 + Math.floor(rng() * 10);
+        const stepLen = 5.5 + rng() * 6.5;
+
+        for (let s = 0; s < steps; s++) {
+          heading += (rng() - 0.5) * 0.68;
+          const nx = vx + Math.cos(heading) * stepLen;
+          const ny = vy + Math.sin(heading) * stepLen;
+          if (rng() > 0.24) {
+            ctx.strokeStyle = col.soft;
+            ctx.lineWidth = 1.3 + rng() * 1.6;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(vx, vy);
+            ctx.lineTo(nx, ny);
+            ctx.stroke();
+
+            ctx.strokeStyle = col.crisp;
+            ctx.lineWidth = 0.4 + rng() * 0.7;
+            ctx.beginPath();
+            ctx.moveTo(vx + (rng() - 0.5) * 1.2, vy + (rng() - 0.5) * 1.2);
+            ctx.lineTo(nx + (rng() - 0.5) * 1.2, ny + (rng() - 0.5) * 1.2);
+            ctx.stroke();
+          }
+          if (rng() > 0.80) {
+            const fa = heading + (rng() > 0.5 ? 0.55 : -0.55) + (rng() - 0.5) * 0.3;
+            const flen = 4.5 + rng() * 9.0;
+            ctx.strokeStyle = col.crisp;
+            ctx.lineWidth = 0.4 + rng() * 0.45;
+            ctx.beginPath();
+            ctx.moveTo(nx, ny);
+            ctx.lineTo(nx + Math.cos(fa) * flen, ny + Math.sin(fa) * flen);
+            ctx.stroke();
+          }
+          vx = nx;
+          vy = ny;
+        }
+      }
+
+      // 3. Tactile granular limestone/marble mineral micro-speckles & subtle dark quartz pits
+      for (let f = 0; f < 46; f++) {
+        const fx = x + rng() * size;
+        const fy = y + rng() * size;
+        const fs = 0.9 + rng() * 1.6;
+        ctx.fillStyle = f % 3 === 0 ? palette.darkGrit : palette.fleck;
+        ctx.fillRect(fx, fy, fs, fs);
+      }
+
+      // 4. Recessed perimeter stone-joint AO darkening (deepens stone edges softly toward dark mortar)
+      const aoDepth = 8;
+      const topAO = ctx.createLinearGradient(0, y, 0, y + aoDepth);
+      topAO.addColorStop(0, 'rgba(34, 46, 58, 0.34)');
+      topAO.addColorStop(1, 'rgba(34, 46, 58, 0.0)');
+      ctx.fillStyle = topAO;
+      ctx.fillRect(x, y, size, aoDepth);
+
+      const botAO = ctx.createLinearGradient(0, y + size, 0, y + size - aoDepth);
+      botAO.addColorStop(0, 'rgba(26, 36, 46, 0.40)');
+      botAO.addColorStop(1, 'rgba(26, 36, 46, 0.0)');
+      ctx.fillStyle = botAO;
+      ctx.fillRect(x, y + size - aoDepth, size, aoDepth);
+
+      const leftAO = ctx.createLinearGradient(x, 0, x + aoDepth, 0);
+      leftAO.addColorStop(0, 'rgba(34, 46, 58, 0.32)');
+      leftAO.addColorStop(1, 'rgba(34, 46, 58, 0.0)');
+      ctx.fillStyle = leftAO;
+      ctx.fillRect(x, y, aoDepth, size);
+
+      const rightAO = ctx.createLinearGradient(x + size, 0, x + size - aoDepth, 0);
+      rightAO.addColorStop(0, 'rgba(26, 36, 46, 0.38)');
+      rightAO.addColorStop(1, 'rgba(26, 36, 46, 0.0)');
+      ctx.fillStyle = rightAO;
+      ctx.fillRect(x + size - aoDepth, y, aoDepth, size);
+
       ctx.restore();
-    }
+    };
 
-    // 2. Broken organic hairline capillary mineral veins (jittered random-walk micro-segments with natural gaps & forks)
-    const veinCount = 5 + Math.floor(rng() * 4);
-    for (let v = 0; v < veinCount; v++) {
-      const col = palette.veins[v % palette.veins.length];
-      let vx = x + rng() * size;
-      let vy = y + rng() * size;
-      let heading = rng() * Math.PI * 2;
-      const steps = 14 + Math.floor(rng() * 14);
-      const stepLen = 8 + rng() * 9;
+    const whitePalette = {
+      clouds: [
+        'rgba(188, 204, 222, 0.22)',
+        'rgba(238, 246, 252, 0.20)',
+        'rgba(176, 194, 212, 0.18)',
+        'rgba(210, 202, 186, 0.14)',
+      ],
+      veins: [
+        { soft: 'rgba(138, 158, 182, 0.09)', crisp: 'rgba(116, 140, 166, 0.21)' },
+        { soft: 'rgba(162, 178, 196, 0.08)', crisp: 'rgba(142, 162, 184, 0.18)' },
+        { soft: 'rgba(182, 170, 142, 0.08)', crisp: 'rgba(164, 148, 118, 0.16)' },
+      ],
+      fleck: 'rgba(248, 252, 255, 0.24)',
+      darkGrit: 'rgba(104, 122, 140, 0.20)',
+    };
+    const jadePalette = {
+      clouds: [
+        'rgba(86, 146, 152, 0.22)',
+        'rgba(34, 78, 84, 0.22)',
+        'rgba(124, 178, 184, 0.15)',
+        'rgba(56, 110, 118, 0.19)',
+      ],
+      veins: [
+        { soft: 'rgba(142, 196, 202, 0.09)', crisp: 'rgba(184, 222, 228, 0.21)' },
+        { soft: 'rgba(28, 68, 74, 0.12)', crisp: 'rgba(20, 50, 56, 0.24)' },
+        { soft: 'rgba(196, 218, 226, 0.08)', crisp: 'rgba(214, 232, 238, 0.18)' },
+      ],
+      fleck: 'rgba(202, 232, 236, 0.17)',
+      darkGrit: 'rgba(22, 48, 54, 0.26)',
+    };
 
-      // Subtle discontinuous whisper-soft mineral feather along fracture path
-      for (let s = 0; s < steps; s++) {
-        heading += (rng() - 0.5) * 0.68;
-        const nx = vx + Math.cos(heading) * stepLen;
-        const ny = vy + Math.sin(heading) * stepLen;
-        // Natural discontinuity breaks (skip ~22% of segments so veins fade & resume organically)
-        if (rng() > 0.22) {
-          ctx.strokeStyle = col.soft;
-          ctx.lineWidth = 1.6 + rng() * 2.2;
-          ctx.lineCap = 'round';
+    for (let gy = 0; gy < gridN; gy++) {
+      for (let gx = 0; gx < gridN; gx++) {
+        const idx = gy * gridN + gx;
+        const x = gx * tile + grout;
+        const y = gy * tile + grout;
+        const tw = tile - grout * 2;
+        const isSnowMarble = (gx + gy) % 2 === 0;
+        const lm = tileLum[idx];
+        const tmp = tileTemp[idx];
+
+        if (isSnowMarble) {
+          const r0 = clamp(Math.round(216 * lm + tmp * 0.72), 192, 240);
+          const g0 = clamp(Math.round(224 * lm + tmp * 0.18), 198, 242);
+          const b0 = clamp(Math.round(232 * lm - tmp * 0.65), 206, 245);
+          const grad = ctx.createLinearGradient(x, y, x + tw, y + tw);
+          grad.addColorStop(0.0, `rgb(${clamp(r0 + 4, 188, 242)}, ${clamp(g0 + 4, 194, 244)}, ${clamp(b0 + 4, 202, 246)})`);
+          grad.addColorStop(0.55, `rgb(${r0}, ${g0}, ${b0})`);
+          grad.addColorStop(1.0, `rgb(${clamp(r0 - 6, 182, 238)}, ${clamp(g0 - 5, 188, 240)}, ${clamp(b0 - 4, 196, 242)})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, y, tw, tw);
+
+          drawNaturalStone(x, y, tw, whitePalette);
+
+          // Dressed top-left bevel catchlight & crisp stone inset framing
+          ctx.strokeStyle = 'rgba(246, 251, 255, 0.34)';
+          ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.moveTo(vx, vy);
-          ctx.lineTo(nx, ny);
+          ctx.moveTo(x + 2, y + tw - 2);
+          ctx.lineTo(x + 2, y + 2);
+          ctx.lineTo(x + tw - 2, y + 2);
           ctx.stroke();
+          ctx.strokeStyle = 'rgba(138, 156, 176, 0.22)';
+          ctx.lineWidth = 0.9;
+          ctx.strokeRect(x + 9, y + 9, tw - 18, tw - 18);
+        } else {
+          const r0 = clamp(Math.round(54 * lm + tmp * 0.48), 42, 72);
+          const g0 = clamp(Math.round(100 * lm + tmp * 0.22), 82, 122);
+          const b0 = clamp(Math.round(106 * lm - tmp * 0.45), 88, 128);
+          const grad = ctx.createLinearGradient(x, y, x + tw, y + tw);
+          grad.addColorStop(0.0, `rgb(${clamp(r0 + 6, 38, 82)}, ${clamp(g0 + 8, 78, 130)}, ${clamp(b0 + 9, 84, 136)})`);
+          grad.addColorStop(0.52, `rgb(${r0}, ${g0}, ${b0})`);
+          grad.addColorStop(1.0, `rgb(${clamp(r0 - 6, 32, 70)}, ${clamp(g0 - 8, 70, 116)}, ${clamp(b0 - 6, 76, 122)})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, y, tw, tw);
 
-          ctx.strokeStyle = col.crisp;
-          ctx.lineWidth = 0.45 + rng() * 0.85;
+          drawNaturalStone(x, y, tw, jadePalette);
+
+          ctx.strokeStyle = 'rgba(206, 232, 240, 0.24)';
+          ctx.lineWidth = 1.1;
           ctx.beginPath();
-          ctx.moveTo(vx + (rng() - 0.5) * 1.5, vy + (rng() - 0.5) * 1.5);
-          ctx.lineTo(nx + (rng() - 0.5) * 1.5, ny + (rng() - 0.5) * 1.5);
+          ctx.moveTo(x + 2, y + tw - 2);
+          ctx.lineTo(x + 2, y + 2);
+          ctx.lineTo(x + tw - 2, y + 2);
           ctx.stroke();
+          ctx.strokeStyle = 'rgba(202, 188, 144, 0.18)';
+          ctx.lineWidth = 0.9;
+          ctx.strokeRect(x + 10, y + 10, tw - 20, tw - 20);
         }
-        // Occasional fine secondary capillary fork
-        if (rng() > 0.78) {
-          const fa = heading + (rng() > 0.5 ? 0.55 : -0.55) + (rng() - 0.5) * 0.3;
-          const flen = 6 + rng() * 14;
-          ctx.strokeStyle = col.crisp;
-          ctx.lineWidth = 0.45 + rng() * 0.5;
-          ctx.beginPath();
-          ctx.moveTo(nx, ny);
-          ctx.lineTo(nx + Math.cos(fa) * flen, ny + Math.sin(fa) * flen);
-          ctx.stroke();
-        }
-        vx = nx;
-        vy = ny;
-      }
-    }
-
-    // 3. Delicate crystalline mineral micro-flecks
-    for (let f = 0; f < 22; f++) {
-      ctx.fillStyle = palette.fleck;
-      ctx.fillRect(x + rng() * size, y + rng() * size, 1.2 + rng() * 1.5, 1.2 + rng() * 1.5);
-    }
-    ctx.restore();
-  }
-
-  // Alternating Snow-Porcelain White Marble & Peacock-Jade / Ice-Teal Natural Marble Tiles
-  const tile = 256;
-  const grout = 2;
-  const whitePalette = {
-    clouds: [
-      'rgba(206, 220, 236, 0.20)',
-      'rgba(246, 251, 255, 0.24)',
-      'rgba(196, 212, 228, 0.16)',
-      'rgba(222, 214, 198, 0.12)',
-    ],
-    veins: [
-      { soft: 'rgba(154, 174, 196, 0.08)', crisp: 'rgba(132, 156, 180, 0.19)' },
-      { soft: 'rgba(176, 190, 206, 0.07)', crisp: 'rgba(156, 174, 194, 0.16)' },
-      { soft: 'rgba(196, 184, 156, 0.07)', crisp: 'rgba(178, 162, 128, 0.14)' },
-    ],
-    fleck: 'rgba(255, 255, 255, 0.26)',
-  };
-  const jadePalette = {
-    clouds: [
-      'rgba(92, 152, 158, 0.22)',
-      'rgba(40, 86, 92, 0.20)',
-      'rgba(132, 188, 192, 0.14)',
-      'rgba(62, 118, 124, 0.18)',
-    ],
-    veins: [
-      { soft: 'rgba(148, 202, 208, 0.09)', crisp: 'rgba(192, 228, 234, 0.20)' },
-      { soft: 'rgba(34, 76, 82, 0.11)', crisp: 'rgba(24, 58, 64, 0.22)' },
-      { soft: 'rgba(208, 228, 236, 0.08)', crisp: 'rgba(224, 240, 246, 0.18)' },
-    ],
-    fleck: 'rgba(210, 238, 242, 0.16)',
-  };
-
-  for (let gy = 0; gy < 4; gy++) {
-    for (let gx = 0; gx < 4; gx++) {
-      const x = gx * tile + grout;
-      const y = gy * tile + grout;
-      const tw = tile - grout * 2;
-      const isSnowMarble = (gx + gy) % 2 === 0;
-
-      if (isSnowMarble) {
-        const baseLum = 230 + Math.floor((rng() - 0.5) * 10);
-        const grad = ctx.createLinearGradient(x, y, x + tw, y + tw);
-        grad.addColorStop(0, `rgb(${baseLum - 2}, ${baseLum + 2}, ${Math.min(248, baseLum + 7)})`);
-        grad.addColorStop(0.55, `rgb(${baseLum - 6}, ${baseLum - 1}, ${Math.min(246, baseLum + 5)})`);
-        grad.addColorStop(1, `rgb(${baseLum - 3}, ${baseLum + 1}, ${Math.min(247, baseLum + 6)})`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(x, y, tw, tw);
-
-        drawNaturalMarble(x, y, tw, whitePalette);
-
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
-        ctx.lineWidth = 1.4;
-        ctx.strokeRect(x + 2, y + 2, tw - 4, tw - 4);
-        ctx.strokeStyle = 'rgba(182, 198, 216, 0.20)';
-        ctx.lineWidth = 1.0;
-        ctx.strokeRect(x + 12, y + 12, tw - 24, tw - 24);
-
-        const rv = 132 + Math.floor(rng() * 28);
-        rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
-        rctx.fillRect(x, y, tw, tw);
-      } else {
-        const shift = Math.floor((rng() - 0.5) * 14);
-        const r0 = 56 + Math.floor(shift * 0.4);
-        const g0 = 104 + shift;
-        const b0 = 108 + shift;
-        const grad = ctx.createLinearGradient(x, y, x + tw, y + tw);
-        grad.addColorStop(0, `rgb(${r0 + 5}, ${g0 + 9}, ${b0 + 10})`);
-        grad.addColorStop(0.5, `rgb(${r0}, ${g0}, ${b0 + 3})`);
-        grad.addColorStop(1, `rgb(${r0 - 5}, ${g0 - 7}, ${b0 - 4})`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(x, y, tw, tw);
-
-        drawNaturalMarble(x, y, tw, jadePalette);
-
-        ctx.strokeStyle = 'rgba(218, 236, 244, 0.20)';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(x + 2, y + 2, tw - 4, tw - 4);
-        ctx.strokeStyle = 'rgba(212, 198, 152, 0.18)';
-        ctx.lineWidth = 1.0;
-        ctx.strokeRect(x + 13, y + 13, tw - 26, tw - 26);
-
-        const rv = 120 + Math.floor(rng() * 28);
-        rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
-        rctx.fillRect(x, y, tw, tw);
       }
     }
   }
 
-  // Subtle satin honed-marble micro-roughness variation (no glossy slippery puddles!)
-  for (let i = 0; i < 10; i++) {
-    const px = rng() * sz;
-    const py = rng() * sz;
-    const pr = 80 + rng() * 140;
-    const g = rctx.createRadialGradient(px, py, 8, px, py, pr);
-    g.addColorStop(0, 'rgba(118,118,118,0.22)');
-    g.addColorStop(1, 'rgba(148,148,148,0)');
-    rctx.fillStyle = g;
-    rctx.beginPath();
-    rctx.arc(px, py, pr, 0, Math.PI * 2);
-    rctx.fill();
+  // Pixel-aligned 512x512 Heightfield -> 3x3 Sobel NormalMap + Granular Stone RoughnessMap (pure JS DataTexture)
+  const nSz = 512;
+  const invN = 1.0 / nSz;
+  const hGrid = new Float32Array(nSz * nSz);
+  const rGrid = new Float32Array(nSz * nSz);
+
+  const nChip = makePeriodicNoise(64, 64, 9103);
+  const nGrainA = makePeriodicNoise(32, 32, 9221);
+  const nGrainB = makePeriodicNoise(64, 64, 9349);
+  const nMacro = makePeriodicNoise(8, 8, 9461);
+  const nPitMask = makePeriodicNoise(16, 16, 9587);
+  const nPitCell = makePeriodicNoise(128, 128, 9719);
+
+  const groutHalf = grout / tile; // 3/128 = 0.0234375 exact match to diffuse mortar seam
+  const bevelW = 0.056;
+  const cornerR = 0.044;
+
+  for (let y = 0; y < nSz; y++) {
+    const v = y * invN;
+    const vScaled = v * gridN;
+    const gy = Math.floor(vScaled) & (gridN - 1);
+    const lv = vScaled - Math.floor(vScaled);
+    const rowOff = y * nSz;
+
+    for (let x = 0; x < nSz; x++) {
+      const u = x * invN;
+      const uScaled = u * gridN;
+      const gx = Math.floor(uScaled) & (gridN - 1);
+      const lu = uScaled - Math.floor(uScaled);
+      const tid = gy * gridN + gx;
+
+      // Exact rounded-corner distance to stone boundary + subtle hand-dressed edge micro-chipping
+      const distX = lu < 0.5 ? lu : 1.0 - lu;
+      const distY = lv < 0.5 ? lv : 1.0 - lv;
+      const cx = cornerR - distX;
+      const cy = cornerR - distY;
+      const edgeDist = cx > 0 && cy > 0
+        ? cornerR - Math.sqrt(cx * cx + cy * cy)
+        : (distX < distY ? distX : distY);
+
+      const chip = (nChip(u, v) - 0.5) * 0.011;
+      const gEdge = groutHalf + chip;
+      const slabMask = smoothstep(gEdge, gEdge + bevelW, edgeDist);
+      const bevelProfile = Math.sqrt(slabMask);
+
+      const medGrain = nGrainA(u, v) * 0.62 + nGrainB(u, v) * 0.38;
+      const fineGrit = hash2i(x, y, 9833);
+      const macroWear = nMacro(u, v);
+
+      // Subtle scattered mineral micro-pitting on stone face (genuine honed flagstone texture)
+      const pitZone = smoothstep(0.46, 0.78, nPitMask(u, v));
+      const pitRaw = nPitCell(u, v);
+      const pitDepth = pitZone * (pitRaw < 0.20 ? (0.20 - pitRaw) * 5.0 : 0.0);
+
+      // Recessed deep stone mortar groove vs raised individually seated/tilted stone flagstone
+      const mortarH = 0.12 + (medGrain - 0.5) * 0.05 + fineGrit * 0.04;
+      const crownH = 0.78
+        + tileElev[tid]
+        + (lu - 0.5) * tileTiltX[tid]
+        + (lv - 0.5) * tileTiltY[tid]
+        + (medGrain - 0.5) * 0.052
+        + (fineGrit - 0.5) * 0.022
+        - pitDepth * 0.095;
+      hGrid[rowOff + x] = clamp01(lerp(mortarH, crownH, bevelProfile));
+
+      // High-contrast granular roughness:
+      //   Deep recessed grout: ~0.94 (0.93..0.96 dead matte)
+      //   Honed stone face: 0.62..0.84 (gentle foot-worn crown ~0.62..0.70, granular stone & pits ~0.74..0.84)
+      const dxC = lu - 0.5;
+      const dyC = lv - 0.5;
+      const centerWear = Math.exp(-(dxC * dxC + dyC * dyC) * 5.2);
+      const faceBase = 0.735 + tileWear[tid] - centerWear * 0.058 + (macroWear - 0.5) * 0.05;
+      const faceGranular = faceBase + (medGrain - 0.5) * 0.12 + (fineGrit - 0.5) * 0.048 + pitDepth * 0.11;
+      const clampedFaceR = clamp(faceGranular, 0.62, 0.84);
+      const bevelEdgeR = lerp(0.88, clampedFaceR, slabMask);
+      const mortarR = clamp(0.935 + (medGrain - 0.5) * 0.03 + fineGrit * 0.02, 0.925, 0.965);
+      const groutFactor = smoothstep(gEdge * 0.65, gEdge + bevelW * 0.52, edgeDist);
+      rGrid[rowOff + x] = lerp(mortarR, bevelEdgeR, groutFactor);
+    }
+  }
+
+  // Pack 3x3 periodic Sobel NormalMap + RoughnessMap into DataTextures (outY = nSz - 1 - y matches CanvasTexture flipY=true)
+  const normBytes = new Uint8Array(nSz * nSz * 4);
+  const roughBytes = new Uint8Array(nSz * nSz * 4);
+  const sobelScale = 0.82;
+  const nMask = nSz - 1;
+
+  for (let y = 0; y < nSz; y++) {
+    const ym = (y - 1) & nMask;
+    const yp = (y + 1) & nMask;
+    const rowM = ym * nSz;
+    const rowC = y * nSz;
+    const rowP = yp * nSz;
+    const outRow = (nSz - 1 - y) * nSz;
+
+    for (let x = 0; x < nSz; x++) {
+      const xm = (x - 1) & nMask;
+      const xp = (x + 1) & nMask;
+
+      const tl = hGrid[rowM + xm];
+      const tm = hGrid[rowM + x];
+      const tr = hGrid[rowM + xp];
+      const ml = hGrid[rowC + xm];
+      const mr = hGrid[rowC + xp];
+      const bl = hGrid[rowP + xm];
+      const bm = hGrid[rowP + x];
+      const br = hGrid[rowP + xp];
+
+      const gx = (tr + 2 * mr + br) - (tl + 2 * ml + bl);
+      const gy = (bl + 2 * bm + br) - (tl + 2 * tm + tr);
+      let nx = -gx * sobelScale;
+      let ny = gy * sobelScale;
+      let nz = 1.0;
+      const invLen = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+      nx *= invLen;
+      ny *= invLen;
+      nz *= invLen;
+
+      const p = (outRow + x) << 2;
+      normBytes[p] = clamp((nx * 127.5 + 127.5 + 0.5) | 0, 0, 255);
+      normBytes[p + 1] = clamp((ny * 127.5 + 127.5 + 0.5) | 0, 0, 255);
+      normBytes[p + 2] = clamp((nz * 127.5 + 127.5 + 0.5) | 0, 0, 255);
+      normBytes[p + 3] = 255;
+
+      const rb = clamp((rGrid[rowC + x] * 255 + 0.5) | 0, 0, 255);
+      roughBytes[p] = rb;
+      roughBytes[p + 1] = rb;
+      roughBytes[p + 2] = rb;
+      roughBytes[p + 3] = 255;
+    }
   }
 
   const map = tracker.tex(setSrgb(THREE, new THREE.CanvasTexture(c)));
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(7.5, 3.75);
+  map.repeat.set(rx, ry);
   map.anisotropy = 8;
 
-  const roughnessMap = tracker.tex(new THREE.CanvasTexture(rc));
+  const normalMap = tracker.tex(new THREE.DataTexture(normBytes, nSz, nSz, THREE.RGBAFormat));
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(rx, ry);
+  normalMap.minFilter = THREE.LinearMipmapLinearFilter;
+  normalMap.magFilter = THREE.LinearFilter;
+  normalMap.generateMipmaps = true;
+  normalMap.anisotropy = 8;
+  if ('NoColorSpace' in THREE) normalMap.colorSpace = THREE.NoColorSpace;
+  normalMap.needsUpdate = true;
+
+  const roughnessMap = tracker.tex(new THREE.DataTexture(roughBytes, nSz, nSz, THREE.RGBAFormat));
   roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(7.5, 3.75);
+  roughnessMap.repeat.set(rx, ry);
+  roughnessMap.minFilter = THREE.LinearMipmapLinearFilter;
+  roughnessMap.magFilter = THREE.LinearFilter;
+  roughnessMap.generateMipmaps = true;
   roughnessMap.anisotropy = 8;
+  if ('NoColorSpace' in THREE) roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.needsUpdate = true;
 
-  return { map, roughnessMap };
+  return { map, normalMap, roughnessMap };
 }
 
 function createVictorianFiligreeTexture(THREE, tracker) {
@@ -1566,7 +1796,7 @@ function createFernFrondGeo(THREE, tracker) {
 }
 
 /* ============================================================================
- * Main Scene Builder: 圣阿斯拉 · 北极铃兰温室花坊
+ * Main Scene Builder: 阿斯拉 · 北极铃兰温室花坊
  * ============================================================================ */
 function buildScene(THREE, ctx) {
   const { worldTex, H, meta } = ctx;
@@ -1664,7 +1894,7 @@ function buildScene(THREE, ctx) {
           }
         }
 
-        // Distant Saint Asra Academy spires & misty botanical garden canopy skyline
+        // Distant Asra Academy spires & misty botanical garden canopy skyline
         float treesFar = 0.17 + 0.038 * sin(az * 7.2) + 0.024 * cos(az * 14.5) + 0.014 * sin(az * 24.0);
         float spire1 = exp(-pow((az + 0.52) * 11.0, 2.0)) * 0.17;
         float spire2 = exp(-pow((az - 0.58) * 10.5, 2.0)) * 0.19;
@@ -1849,16 +2079,17 @@ function buildScene(THREE, ctx) {
     metalness: 0.05,
   }));
 
-  // 1C. Conservatory Ground & Snow-Porcelain × Peacock-Jade Marble Mosaic Floor (wide x ∈ [-28, 28], z ∈ [-15, 7])
+  // 1C. Conservatory Ground & Snow-Porcelain × Peacock-Jade Tactile Stone Mosaic Floor (wide x ∈ [-28, 28], z ∈ [-15, 7])
   const pavingTex = createConservatoryPavingTextures(THREE, tracker);
-  const floorNorm = resolveNormalTex(null, 'marble', 9.5, 4.75);
   const floorMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xf4f8fc,
+    color: 0xffffff,
     map: pavingTex.map,
+    normalMap: pavingTex.normalMap,
+    normalScale: new THREE.Vector2(0.76, 0.76),
     roughnessMap: pavingTex.roughnessMap,
-    ...(floorNorm ? { normalMap: floorNorm, normalScale: new THREE.Vector2(0.14, 0.14) } : {}),
-    roughness: 0.64,
-    metalness: 0.04,
+    roughness: 1.0,
+    metalness: 0.02,
+    envMapIntensity: 0.72,
   }));
   const mainFloor = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(58, 24)), floorMat);
   mainFloor.rotation.x = -Math.PI * 0.5;
@@ -2616,6 +2847,15 @@ function buildScene(THREE, ctx) {
     parent.add(frontRail, backRail, leftRail, rightRail);
   }
 
+  // R9 P2-F3: Satin champagne-gold cornice fillet material (bright warm satin so stone flowerbed trim gleams gracefully, zero dark reflection!)
+  const bedGoldFilletMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xe8cc84,
+    emissive: new THREE.Color(0x5c4616),
+    emissiveIntensity: 0.14,
+    roughness: 0.30,
+    metalness: 0.50,
+  }));
+
   function buildTerracedFlowerbedWing(side) {
     const wg = new THREE.Group();
     const tiers = [
@@ -2625,7 +2865,7 @@ function buildScene(THREE, ctx) {
     ];
     tiers.forEach((tr) => {
       const cx = side * tr.xOff;
-      // Beveled ashlar planter body + molded base plinth + HOLLOW 4-rail stone coping frame + recessed humus soil (top = tr.h + 0.08, 3cm below coping rim tr.h + 0.11!)
+      // Beveled ashlar planter body + molded base plinth + HOLLOW 4-rail stone coping frame + satin champagne-gold cornice fillet + recessed humus soil
       const plinth = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, tr.w + 0.16, 0.12, tr.d + 0.16, 0.028), carvedCopingMat);
       plinth.position.set(cx, 0.06, tr.z);
       const wall = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, tr.w, tr.h, tr.d, 0.04), whiteStoneMat);
@@ -2633,25 +2873,30 @@ function buildScene(THREE, ctx) {
       wall.receiveShadow = true;
       wall.castShadow = true;
       addHollowCopingFrame(wg, cx, tr.h + 0.04, tr.z, tr.w + 0.24, tr.d + 0.24, 0.14, 0.22);
+      const frontFillet = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(tr.w + 0.10, 0.018, 0.032)), bedGoldFilletMat);
+      frontFillet.position.set(cx, tr.h - 0.032, tr.z + tr.d * 0.5 + 0.024);
       const soil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(tr.w - 0.14, 0.10, tr.d - 0.14)), soilMat);
       soil.position.set(cx, tr.h + 0.03, tr.z);
       soil.receiveShadow = true;
-      wg.add(plinth, wall, soil);
+      wg.add(plinth, wall, frontFillet, soil);
     });
 
-    // Ornate beveled corner piers crowned with sculpted Lathe Medici Stone Urns
+    // Ornate beveled corner piers crowned with sculpted Lathe Medici Stone Urns + subtle gold collar under cap
     const pierXs = [side * 3.25, side * 13.95];
+    const urnPierGoldGeo = tracker.geo(new THREE.BoxGeometry(0.71, 0.024, 0.71));
     pierXs.forEach((px) => {
       const pBase = new THREE.Mesh(urnPierBaseGeo, carvedCopingMat);
       pBase.position.set(px, 0.07, -3.15);
       const pier = new THREE.Mesh(urnPierGeo, whiteStoneMat);
       pier.position.set(px, 0.50, -3.15);
+      const pGold = new THREE.Mesh(urnPierGoldGeo, bedGoldFilletMat);
+      pGold.position.set(px, 0.89, -3.15);
       const pCap = new THREE.Mesh(urnPierCapGeo, carvedCopingMat);
       pCap.position.set(px, 0.96, -3.15);
       const urn = new THREE.Mesh(mediciUrnGeo, carvedCopingMat);
       urn.position.set(px, 1.02, -3.15);
       urn.castShadow = true;
-      wg.add(pBase, pier, pCap, urn);
+      wg.add(pBase, pier, pGold, pCap, urn);
     });
 
     group.add(wg);
@@ -2699,15 +2944,31 @@ function buildScene(THREE, ctx) {
   rearSoil.position.set(0, 0.99, -9.4);
   rearSoil.receiveShadow = true;
   group.add(rearTier1, rearTier1Rim, rearTier1Soil, rearTier2, rearSoil);
-  // Carved snow-porcelain pilasters on rearTier2 facade (P2-2: removed dark-reflecting brass circular medallions so stone facade stays pristine!)
+  // Carved snow-porcelain pilasters + recessed dado panels + satin gold cornice fillet on rearTier2 facade
   const rearPilGeo = tracker.geo(new THREE.BoxGeometry(0.18, 0.80, 0.06));
-  const rearPilCapGeo = tracker.geo(new THREE.BoxGeometry(0.22, 0.04, 0.08));
+  const rearPilCapGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.045, 0.088));
+  const rearPilBaseGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.065, 0.088));
+  const rearDadoOuterGeo = tracker.geo(new THREE.BoxGeometry(1.42, 0.54, 0.024));
+  const rearDadoInnerGeo = tracker.geo(new THREE.BoxGeometry(1.26, 0.40, 0.034));
+  const rearFillet = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.68, 0.020, 0.036)), bedGoldFilletMat);
+  rearFillet.position.set(0, 0.915, -8.128);
+  group.add(rearFillet);
   for (let p = -2; p <= 2; p++) {
     const pil = new THREE.Mesh(rearPilGeo, carvedCopingMat);
     pil.position.set(p * 1.95, 0.48, -8.135);
     const cap = new THREE.Mesh(rearPilCapGeo, carvedCopingMat);
-    cap.position.set(p * 1.95, 0.86, -8.128);
-    group.add(pil, cap);
+    cap.position.set(p * 1.95, 0.865, -8.128);
+    const pBase = new THREE.Mesh(rearPilBaseGeo, carvedCopingMat);
+    pBase.position.set(p * 1.95, 0.09, -8.128);
+    group.add(pil, cap, pBase);
+    if (p < 2) {
+      const bayX = (p + 0.5) * 1.95;
+      const dOut = new THREE.Mesh(rearDadoOuterGeo, carvedCopingMat);
+      dOut.position.set(bayX, 0.48, -8.144);
+      const dIn = new THREE.Mesh(rearDadoInnerGeo, whiteStoneMat);
+      dIn.position.set(bayX, 0.48, -8.136);
+      group.add(dOut, dIn);
+    }
   }
 
   // Lush multi-layered organic botanical bed groundcover (banishes flat dark-green pool-table slabs!)
@@ -2962,11 +3223,11 @@ function buildScene(THREE, ctx) {
   // Carefully curated 46-cluster layout across all 3 tiers + rear crescent + 4 carved stone corner urns
   // P0-3: Retracted 0.22–0.28m inward from stone retaining walls; P1-2: Corner urn bellflowers elevated to true urn rim y=1.76!
   const bellflowerCoords = [
-    // Left Tier 1 (soil top = 0.50; safe z ∈ [-4.62, -3.82], broken rhythm)
-    [-3.95, 0.50, -3.84, 1.04], [-4.72, 0.50, -4.32, 0.96], [-5.58, 0.50, -3.88, 1.06],
-    [-6.45, 0.50, -4.48, 0.98], [-7.28, 0.50, -3.92, 0.94], [-8.32, 0.50, -4.52, 1.02],
-    [-9.35, 0.50, -4.02, 0.98], [-10.58, 0.50, -4.46, 0.94], [-11.72, 0.50, -3.96, 1.00],
-    [-12.82, 0.50, -4.38, 0.92],
+    // Left Tier 1 (soil top = 0.50; safe z ∈ [-4.62, -3.82], R9: clear of relocated rose arbor footings at ±11.45/±5.85 ±1.15!)
+    [-3.95, 0.50, -3.84, 1.04], [-5.18, 0.50, -3.86, 0.96], [-5.88, 0.50, -4.46, 1.06],
+    [-6.45, 0.50, -3.88, 0.98], [-7.55, 0.50, -3.96, 0.94], [-8.42, 0.50, -4.52, 1.02],
+    [-9.35, 0.50, -4.02, 0.98], [-11.40, 0.50, -3.96, 0.96], [-12.05, 0.50, -4.54, 0.98],
+    [-13.25, 0.50, -4.36, 0.92],
     // Left Tier 2 (soil top = 0.94; safe z ∈ [-7.05, -6.28])
     [-4.45, 0.94, -6.32, 1.04], [-5.78, 0.94, -6.92, 0.98], [-7.18, 0.94, -6.38, 1.06],
     [-8.75, 0.94, -6.98, 1.00], [-10.35, 0.94, -6.42, 1.02], [-11.88, 0.94, -6.90, 0.96],
@@ -2976,10 +3237,10 @@ function buildScene(THREE, ctx) {
     // Central Rear Crescent behind Fountain (rearSoil top = 1.04; safe z ∈ [-9.58, -8.98])
     [-2.85, 1.04, -9.08, 1.04], [-1.35, 1.04, -9.48, 1.10], [0.05, 1.04, -9.02, 1.12],
     [1.48, 1.04, -9.45, 1.08], [2.95, 1.04, -9.06, 1.04],
-    // Right Tier 1 (soil top = 0.50; asymmetric vs left, safe z ∈ [-4.62, -3.82])
-    [4.05, 0.50, -3.92, 1.02], [4.95, 0.50, -4.38, 0.98], [5.85, 0.50, -3.84, 1.06],
-    [6.82, 0.50, -4.44, 0.96], [7.78, 0.50, -3.96, 1.00], [9.02, 0.50, -4.50, 0.94],
-    [10.32, 0.50, -3.92, 1.02], [11.65, 0.50, -4.42, 0.96], [12.78, 0.50, -4.04, 0.92],
+    // Right Tier 1 (soil top = 0.50; asymmetric vs left, R9: clear of relocated rose arbor footings!)
+    [4.05, 0.50, -3.92, 1.02], [5.45, 0.50, -3.92, 0.98], [6.28, 0.50, -4.54, 1.04],
+    [7.68, 0.50, -3.96, 0.98], [8.52, 0.50, -4.46, 1.00], [9.58, 0.50, -3.98, 0.96],
+    [11.38, 0.50, -3.94, 1.00], [11.95, 0.50, -4.54, 0.96], [13.22, 0.50, -4.42, 0.92],
     // Right Tier 2 (soil top = 0.94; asymmetric vs left, safe z ∈ [-7.05, -6.28])
     [4.62, 0.94, -6.38, 1.04], [6.25, 0.94, -6.94, 1.00], [7.98, 0.94, -6.34, 1.06],
     [9.72, 0.94, -6.92, 1.00], [11.45, 0.94, -6.44, 1.02],
@@ -3725,11 +3986,11 @@ function buildScene(THREE, ctx) {
     return ag;
   }
 
-  // P0-3: Positioned cleanly inside Tier 1 away from stone coping lip (zero coping intersection!)
-  buildRoseHydrangeaArbor(-12.2, -3.85, 0.08);
-  buildRoseHydrangeaArbor(-5.1, -3.82, 0.05);
-  const rightMidArbor = buildRoseHydrangeaArbor(4.8, -3.82, -0.05);
-  buildRoseHydrangeaArbor(12.2, -3.85, -0.08);
+  // R9 P0-F1: All 4 rose arbors centered cleanly inside Tier 1 soil beds (z=-4.35, x=±5.85/±11.45), clearing all 4 Medici corner urns & bouquets by >= 0.45m!
+  buildRoseHydrangeaArbor(-11.45, -4.35, 0.05);
+  buildRoseHydrangeaArbor(-5.85, -4.35, 0.04);
+  const rightMidArbor = buildRoseHydrangeaArbor(5.85, -4.35, -0.04);
+  buildRoseHydrangeaArbor(11.45, -4.35, -0.05);
 
   // P2-1 + P0 Fix: Translucent Ice-Crystal White Rose Bushes across Tier 1 & Tier 2
   // (Each blossom rooted cleanly into soil via tapered green stem + calyx cup + basal foliage cushion — ZERO floating roses!)
@@ -4749,29 +5010,29 @@ function buildScene(THREE, ctx) {
     });
   }
 
-  // 2F. Sculpted Victorian Snow-Porcelain Wrought-Iron Florist Stand (x: -8.6, z: -2.2) — Replaces 6-plank blocky brown table & yellow plastic can!
+  // 2F. Sculpted Victorian Snow-Porcelain Wrought-Iron Florist Stand (R9 P1-F3: ergonomically calibrated to 0.84m tabletop for 1.65m protagonist & nudged forward to z=-2.08!)
   const benchWorkGroup = new THREE.Group();
-  benchWorkGroup.position.set(-8.6, 0, -2.2);
+  benchWorkGroup.position.set(-8.6, 0, -2.08);
 
   // Beveled snow-porcelain marble tabletop + champagne-gold edging band + openwork lower iron filigree shelf
   const tableTop = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 2.38, 0.075, 0.98, 0.028), carvedCopingMat);
-  tableTop.position.y = 0.99;
+  tableTop.position.y = 0.80;
   tableTop.castShadow = true;
   tableTop.receiveShadow = true;
   const tableGoldTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.41, 0.018, 1.01)), brassMat);
-  tableGoldTrim.position.y = 0.96;
+  tableGoldTrim.position.y = 0.77;
   const tableApron = new THREE.Mesh(createBeveledBoxGeo(THREE, tracker, 2.22, 0.095, 0.84, 0.018), whiteIronTrimMat);
-  tableApron.position.y = 0.91;
+  tableApron.position.y = 0.72;
 
   // Lower wrought-iron scrollwork slatted shelf
   const lowerFrameF = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.04, 0.032, 0.032)), whiteIronMat);
-  lowerFrameF.position.set(0, 0.32, 0.34);
+  lowerFrameF.position.set(0, 0.26, 0.34);
   const lowerFrameB = lowerFrameF.clone();
   lowerFrameB.position.z = -0.34;
   benchWorkGroup.add(tableTop, tableGoldTrim, tableApron, lowerFrameF, lowerFrameB);
   for (let sl = -0.92; sl <= 0.93; sl += 0.185) {
     const slat = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.022, 0.016, 0.68)), whiteIronTrimMat);
-    slat.position.set(sl, 0.32, 0);
+    slat.position.set(sl, 0.26, 0);
     benchWorkGroup.add(slat);
   }
 
@@ -4781,9 +5042,9 @@ function buildScene(THREE, ctx) {
     const sz = lz < 0 ? -1 : 1;
     const legCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(lx + sx * 0.05, 0.0, lz + sz * 0.04),
-      new THREE.Vector3(lx - sx * 0.03, 0.32, lz - sz * 0.02),
-      new THREE.Vector3(lx + sx * 0.04, 0.68, lz + sz * 0.03),
-      new THREE.Vector3(lx, 0.95, lz),
+      new THREE.Vector3(lx - sx * 0.03, 0.26, lz - sz * 0.02),
+      new THREE.Vector3(lx + sx * 0.04, 0.56, lz + sz * 0.03),
+      new THREE.Vector3(lx, 0.76, lz),
     ]);
     const legMesh = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(legCurve, 14, 0.028, 8, false)), whiteIronMat);
     legMesh.castShadow = true;
@@ -4791,7 +5052,7 @@ function buildScene(THREE, ctx) {
     ferrule.position.set(lx + sx * 0.05, 0.03, lz + sz * 0.04);
     const kneeCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.034, 0.008, 6, 14)), brassMat);
     kneeCollar.rotation.x = Math.PI * 0.5;
-    kneeCollar.position.set(lx + sx * 0.02, 0.82, lz + sz * 0.02);
+    kneeCollar.position.set(lx + sx * 0.02, 0.66, lz + sz * 0.02);
     benchWorkGroup.add(legMesh, ferrule, kneeCollar);
   });
 
@@ -4805,7 +5066,7 @@ function buildScene(THREE, ctx) {
   }));
   const linenTop = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(1.62, 1.01)), linenMat);
   linenTop.rotation.x = -Math.PI * 0.5;
-  linenTop.position.set(-0.08, 1.032, 0);
+  linenTop.position.set(-0.08, 0.842, 0);
   // Sculpted soft-pleated scalloped lace valance cloth with smooth edge rollover & wavy bottom hem
   const laceDropGeo = tracker.geo(new THREE.PlaneGeometry(1.62, 0.27, 40, 8));
   {
@@ -4826,9 +5087,9 @@ function buildScene(THREE, ctx) {
     laceDropGeo.computeVertexNormals();
   }
   const linenDropF = new THREE.Mesh(laceDropGeo, linenMat);
-  linenDropF.position.set(-0.08, 0.898, 0.506);
+  linenDropF.position.set(-0.08, 0.708, 0.506);
   const linenDropB = new THREE.Mesh(laceDropGeo, linenMat);
-  linenDropB.position.set(-0.08, 0.898, -0.506);
+  linenDropB.position.set(-0.08, 0.708, -0.506);
   linenDropB.rotation.y = Math.PI;
   benchWorkGroup.add(linenTop, linenDropF, linenDropB);
 
@@ -4838,7 +5099,7 @@ function buildScene(THREE, ctx) {
     roughness: 0.78,
   }));
   const ledger = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.54, 0.032, 0.38)), ledgerMat);
-  ledger.position.set(-0.74, 1.052, 0.12);
+  ledger.position.set(-0.74, 0.862, 0.12);
   ledger.rotation.y = 0.14;
   benchWorkGroup.add(ledger);
 
@@ -4854,25 +5115,25 @@ function buildScene(THREE, ctx) {
   ], 14));
   [-0.72, -0.36, 0.62].forEach((px, pi) => {
     const pot = new THREE.Mesh(shelfPotGeo, pi === 1 ? carvedCopingMat : terraMat);
-    pot.position.set(px, 0.33, pi === 1 ? -0.08 : 0.06);
+    pot.position.set(px, 0.27, pi === 1 ? -0.08 : 0.06);
     benchWorkGroup.add(pot);
   });
 
   // Pruning Shears & Satin Silver-Blue Ribbon Spool
   const steelMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xd0dae6, roughness: 0.26, metalness: 0.88 }));
   const shear1 = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.28, 0.014, 0.032)), steelMat);
-  shear1.position.set(-0.34, 1.046, 0.28);
+  shear1.position.set(-0.34, 0.856, 0.28);
   shear1.rotation.y = 0.42;
   const shear2 = shear1.clone();
   shear2.rotation.y = 0.05;
   const ribbonMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.34, metalness: 0.18 }));
   const spool = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.065, 0.065, 0.095, 14)), ribbonMat);
-  spool.position.set(-0.46, 1.082, -0.20);
+  spool.position.set(-0.46, 0.892, -0.20);
   benchWorkGroup.add(shear1, shear2, spool);
 
   // Delicate Glazed Snow-Porcelain Floral Dew Carafe & Gilded Tray (replaces duplicate copper watering can; Aino's table keeps the unique copper can!)
   const carafeGroup = new THREE.Group();
-  carafeGroup.position.set(0.72, 1.03, 0.04);
+  carafeGroup.position.set(0.72, 0.84, 0.04);
   const trayMesh = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.18, 0.16, 0.016, 20)), brassMat);
   trayMesh.position.y = 0.008;
   const carafeGeo = tracker.geo(new THREE.LatheGeometry([
@@ -4930,15 +5191,15 @@ function buildScene(THREE, ctx) {
   weldLatheSeamNormals(vaseGeo, vasePts.length, 24);
   vaseGeo.rotateY(Math.PI);
   const vase = new THREE.Mesh(tracker.geo(vaseGeo), porcelainMat);
-  vase.position.set(0.12, 1.03, -0.02);
+  vase.position.set(0.12, 0.84, -0.02);
   const vaseGoldRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.122, 0.008, 8, 22)), brassMat);
   vaseGoldRim.rotation.x = Math.PI * 0.5;
-  vaseGoldRim.position.set(0.12, 1.525, -0.02);
+  vaseGoldRim.position.set(0.12, 1.335, -0.02);
   benchWorkGroup.add(vase, vaseGoldRim);
 
   // Full lush Arctic Bellflower Bouquet inside the porcelain vase (starts visibly blooming at scale 0.78!)
   const bouquetGroup = new THREE.Group();
-  bouquetGroup.position.set(0.12, 1.48, -0.02);
+  bouquetGroup.position.set(0.12, 1.29, -0.02);
   const bouquetBellMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0xf6fbff,
     emissive: 0x7fd4ff,
@@ -5000,7 +5261,7 @@ function buildScene(THREE, ctx) {
   // Fresh cut unarranged bellflower sprigs lying beside vase on the lace linen
   for (let f = 0; f < 2; f++) {
     const cutStem = new THREE.Mesh(bfGeos.stemGeo, bfStemMat);
-    cutStem.position.set(-0.22 + f * 0.14, 1.055, -0.18 + f * 0.12);
+    cutStem.position.set(-0.22 + f * 0.14, 0.865, -0.18 + f * 0.12);
     cutStem.rotation.set(Math.PI * 0.46, 0.6 + f * 0.4, 0);
     cutStem.scale.setScalar(0.45);
     benchWorkGroup.add(cutStem);
@@ -5008,18 +5269,18 @@ function buildScene(THREE, ctx) {
 
   group.add(benchWorkGroup);
 
-  // 2G. Warm Ivory-Wood & Mist-Blue Cast-Iron Vine-Crest Conservatory Bench (x: 8.8, z: -2.0) + Frosted Lotus Pendant Lamps
+  // 2G. Warm Ivory-Wood & Mist-Blue Cast-Iron Vine-Crest Conservatory Bench (R9 P1/P2: uniform 0.92x ergonomic 0.46m seat height + crisp ivory lacquer slats without dark-wood multiply!)
   const vineBenchWrap = new THREE.Group();
   vineBenchWrap.position.set(8.8, 0, -2.0);
   vineBenchWrap.rotation.y = -0.12;
+  vineBenchWrap.scale.setScalar(0.92);
 
   const baseBench = H.createWoodenBench(tracker, { scale: 1.08 });
-  // Distinct two-tone aristocratic finish: warm ivory wood slats + mist-blue cast-iron scrollwork + champagne-gold bolts (zero white-on-white!)
+  // Distinct two-tone aristocratic finish: clean warm-ivory painted oak slats + mist-blue cast-iron scrollwork + champagne-gold bolts
   const benchIvoryWoodMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xf2e7d6,
-    map: woodBase?.map || null,
-    ...(woodNorm ? { normalMap: woodNorm, normalScale: new THREE.Vector2(0.32, 0.32) } : {}),
-    roughness: 0.54,
+    color: 0xf4ece0,
+    ...(woodNorm ? { normalMap: woodNorm, normalScale: new THREE.Vector2(0.30, 0.30) } : {}),
+    roughness: 0.48,
     metalness: 0.02,
   }));
   const benchMistIronMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -5328,11 +5589,11 @@ function buildScene(THREE, ctx) {
   leftLampGroup.add(leftRod, leftShade, leftGlobe, leftLampLight);
   group.add(leftLampGroup);
 
-  // 2H. Flanking Snow-White European Doorway Lamps (recolored to snow-iron & cleanly anchored by side portals — zero headless floating lamp at hero left edge!)
-  const lampL = H.createWroughtIronLamp(tracker, { height: 3.85, doubleHead: false, color: 0xffe0a0, withLight: false });
-  lampL.group.position.set(-14.8, 0, -1.75);
-  const lampR = H.createWroughtIronLamp(tracker, { height: 3.85, doubleHead: false, color: 0xffe0a0, withLight: false });
-  lampR.group.position.set(14.8, 0, -1.75);
+  // 2H. Flanking Snow-White European Doorway Lamps (R9 P0-F2: moved inward to ±14.32, z=-2.02 & calibrated height 3.55m, clearing both arched glass doors by >= 0.27m!)
+  const lampL = H.createWroughtIronLamp(tracker, { height: 3.55, doubleHead: false, color: 0xffe0a0, withLight: false });
+  lampL.group.position.set(-14.32, 0, -2.02);
+  const lampR = H.createWroughtIronLamp(tracker, { height: 3.55, doubleHead: false, color: 0xffe0a0, withLight: false });
+  lampR.group.position.set(14.32, 0, -2.02);
   [lampL.group, lampR.group].forEach((lg) => {
     lg.traverse((ch) => {
       if (ch.isMesh && ch.material && ch.material.color && ch.material.color.r < 0.2 && ch.material.color.b < 0.3) {
@@ -5778,11 +6039,11 @@ function buildScene(THREE, ctx) {
   addHotspotMarker(1.95, -0.95, 0xfde68a);
   addHotspotMarker(-8.6, -0.9, 0xa5f3fc);
   addHotspotMarker(8.8, -0.9, 0xfef08a);
-  addHotspotMarker(4.8, -1.6, 0xe0f2fe);
+  addHotspotMarker(5.85, -1.6, 0xe0f2fe);
 
   const bouquetNotes = [
     '你剪去多余叶梗，用银蓝丝带系好一束凝着薄霜的北极铃兰——清冽花香拂散了所有疲惫。',
-    '你轻倾紫铜洒水壶为瓷瓶续上冰露，新绽的铃兰花铃轻轻晃动，像是想送给远方的姐姐们。',
+    '你轻倾紫铜洒水壶为瓷瓶续上冰露，新绽的铃兰花铃轻轻晃动，像是想送给远方的姐姐与妹妹。',
     '你整理好瓶中晶莹的铃兰花束，在花签上悄悄写下：「愿今年冬天也能在温室里悠闲晒太阳」。',
   ];
 
@@ -5898,7 +6159,7 @@ function buildScene(THREE, ctx) {
       id: 'rose_windchime',
       label: '轻摇白玫瑰花架风铃',
       prompt: '按 [E] 轻摇白玫瑰花架上的玻璃风铃',
-      x: 4.8,
+      x: 5.85,
       z: -1.6,
       radius: 2.15,
       onInteract(actCtx) {
@@ -5906,9 +6167,9 @@ function buildScene(THREE, ctx) {
         // Shower 24 fluttering white rose petals from the arbor!
         rosePetals.forEach((pt) => {
           pt.active = true;
-          pt.x = 4.8 + (Math.random() - 0.5) * 1.8;
+          pt.x = 5.85 + (Math.random() - 0.5) * 1.8;
           pt.y = 3.9 + Math.random() * 0.9;
-          pt.z = -3.1 + (Math.random() - 0.5) * 0.8;
+          pt.z = -3.7 + (Math.random() - 0.5) * 0.8;
           pt.vx = (Math.random() - 0.5) * 0.7;
           pt.vy = -0.35 - Math.random() * 0.45;
           pt.vz = 0.25 + Math.random() * 0.55;
@@ -6224,7 +6485,7 @@ function buildScene(THREE, ctx) {
     if (fxState.wateringTimer > 0) {
       fxState.wateringTimer = Math.max(0, fxState.wateringTimer - dt);
       const p = Math.sin(Math.min(1, fxState.wateringTimer / 2.6) * Math.PI);
-      carafeGroup.position.y = 1.03 + p * 0.36;
+      carafeGroup.position.y = 0.84 + p * 0.36;
       carafeGroup.position.x = 0.72 - p * 0.26;
       carafeGroup.rotation.z = p * 0.42;
       dropMat.opacity = p * 0.82;
@@ -6235,12 +6496,12 @@ function buildScene(THREE, ctx) {
         dr.mesh.visible = p > 0.15;
         dr.mesh.position.set(
           0.12 + Math.cos(da) * (0.14 + ft * 0.10),
-          1.56 + ft * 0.36,
+          1.37 + ft * 0.36,
           -0.02 + Math.sin(da) * (0.14 + ft * 0.10)
         );
       }
     } else {
-      carafeGroup.position.set(0.72, 1.03, 0.04);
+      carafeGroup.position.set(0.72, 0.84, 0.04);
       carafeGroup.rotation.z = 0;
       dropMat.opacity = 0;
       for (let d = 0; d < pourDrops.length; d++) pourDrops[d].mesh.visible = false;
@@ -7097,10 +7358,10 @@ function enhanceNear(THREE, ctx, built) {
   //    （坐标严格同步基底避开石沿的新位置；彻底移除旧版垂直矩形绿贴图屏风！）
   // ===========================================================================
   const arborPosSpecs = [
-    { x: -12.2, z: -3.85, rotY: 0.08, seed: 31 },
-    { x: -5.1,  z: -3.82, rotY: 0.05, seed: 47 },
-    { x: 4.8,   z: -3.82, rotY: -0.05, seed: 63 },
-    { x: 12.2,  z: -3.85, rotY: -0.08, seed: 79 },
+    { x: -11.45, z: -4.35, rotY: 0.05, seed: 31 },
+    { x: -5.85,  z: -4.35, rotY: 0.04, seed: 47 },
+    { x: 5.85,   z: -4.35, rotY: -0.04, seed: 63 },
+    { x: 11.45,  z: -4.35, rotY: -0.05, seed: 79 },
   ];
   const arborBellGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.004, 0.0),
@@ -7127,10 +7388,10 @@ function enhanceNear(THREE, ctx, built) {
     ag.position.set(ap.x, 0, ap.z);
     ag.rotation.y = ap.rotY;
 
-    // 沿半圆拱线错落垂挂 8 串精致冰白铃兰小花铃（避开 x=4.8 拱顶中央风铃区）
+    // 沿半圆拱线错落垂挂 8 串精致冰白铃兰小花铃（避开 x=5.85 拱顶中央风铃区）
     for (let b = 0; b < 8; b++) {
       const u = 0.12 + (b / 7) * 0.76;
-      if (ap.x === 4.8 && u > 0.38 && u < 0.62) continue;
+      if (ap.x === 5.85 && u > 0.38 && u < 0.62) continue;
       const ang = Math.PI * u;
       const ax = Math.cos(ang) * 1.18;
       const ay = 3.58 + Math.sin(ang) * 1.18;
@@ -7465,14 +7726,19 @@ function enhanceNear(THREE, ctx, built) {
 
   // (已移除与基底 scrollBracketGeo 重叠的第二套细丝卷草撑架，统一由基底加粗实心锻铁卷草承担穹顶肋撑)
 
-  // 2b. 花圃矮墙唯一非重叠欧式雪瓷雕花壁柱（P2-2: 清除高金属圆饼防白石立面反射出暗褐色小圆孔杂点！）
+  // 2b. 花圃矮墙唯一非重叠欧式雪瓷雕花壁柱 + R9 P2-F3 柱间凹框浮雕石板与雕花柱基（告别平白水泥花坛墙！）
   const wingTiers = [
     { w: 10.6, h: 0.42, d: 2.35, z: -4.15, xOff: 8.6 },
     { w: 10.2, h: 0.86, d: 2.45, z: -6.55, xOff: 8.8 },
   ];
   const bedPilasterGeo0 = tracker.geo(new THREE.BoxGeometry(0.18, 0.34, 0.06));
   const bedPilasterGeo1 = tracker.geo(new THREE.BoxGeometry(0.18, 0.72, 0.06));
-  const bedPilCapGeo = tracker.geo(new THREE.BoxGeometry(0.22, 0.036, 0.082));
+  const bedPilCapGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.042, 0.088));
+  const bedPilBaseGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.056, 0.088));
+  const bedDadoOut0 = tracker.geo(new THREE.BoxGeometry(1.56, 0.22, 0.022));
+  const bedDadoIn0 = tracker.geo(new THREE.BoxGeometry(1.40, 0.14, 0.032));
+  const bedDadoOut1 = tracker.geo(new THREE.BoxGeometry(1.56, 0.54, 0.022));
+  const bedDadoIn1 = tracker.geo(new THREE.BoxGeometry(1.40, 0.40, 0.032));
   const pierReliefOuterGeo = tracker.geo(new THREE.BoxGeometry(0.38, 0.48, 0.016));
   const pierReliefInnerGeo = tracker.geo(new THREE.BoxGeometry(0.28, 0.38, 0.024));
 
@@ -7482,13 +7748,25 @@ function enhanceNear(THREE, ctx, built) {
       const cx = side * tr.xOff;
       const frontZ = tr.z + tr.d * 0.5 + 0.026;
       const pilGeo = t === 0 ? bedPilasterGeo0 : bedPilasterGeo1;
+      const dadoOutGeo = t === 0 ? bedDadoOut0 : bedDadoOut1;
+      const dadoInGeo = t === 0 ? bedDadoIn0 : bedDadoIn1;
       for (let p = -2; p <= 2; p++) {
         const px = cx + p * 2.12;
         const pil = new THREE.Mesh(pilGeo, mats.marbleCoping);
         pil.position.set(px, tr.h * 0.5, frontZ);
         const cap = new THREE.Mesh(bedPilCapGeo, mats.seamlessPorcelain);
-        cap.position.set(px, tr.h - 0.04, frontZ + 0.008);
-        midArchGroup.add(pil, cap);
+        cap.position.set(px, tr.h - 0.042, frontZ + 0.008);
+        const pBase = new THREE.Mesh(bedPilBaseGeo, mats.seamlessPorcelain);
+        pBase.position.set(px, 0.14, frontZ + 0.008);
+        midArchGroup.add(pil, cap, pBase);
+        if (p < 2) {
+          const bayX = cx + (p + 0.5) * 2.12;
+          const dOut = new THREE.Mesh(dadoOutGeo, mats.fluteRecess);
+          dOut.position.set(bayX, tr.h * 0.52, frontZ - 0.012);
+          const dIn = new THREE.Mesh(dadoInGeo, mats.seamlessPorcelain);
+          dIn.position.set(bayX, tr.h * 0.52, frontZ - 0.006);
+          midArchGroup.add(dOut, dIn);
+        }
       }
     }
 
@@ -7511,13 +7789,13 @@ function enhanceNear(THREE, ctx, built) {
   addContactShadow(0.0, -3.2, 6.32, 6.32, 0.11, { shape: 'oval', y: 0.007 });
   addContactShadow(2.17, -1.56, 0.48, 0.48, 0.12, { shape: 'oval', y: 0.068 });
 
-  // 3b. 左侧雪瓷花艺台与右侧藤蔓长椅（均含实体 castShadow，贴花压至 0.11 防叠死黑）
-  addContactShadow(-8.6, -2.2, 2.55, 1.24, 0.11, { shape: 'rect', y: 0.009 });
-  addContactShadow(8.8, -2.0, 2.48, 1.08, 0.11, { shape: 'rect', y: 0.009, rotY: -0.12 });
+  // 3b. 左侧雪瓷花艺台（同步前移 z=-2.08）与右侧藤蔓长椅（均含实体 castShadow，贴花压至 0.11 防叠死黑）
+  addContactShadow(-8.6, -2.08, 2.55, 1.24, 0.11, { shape: 'rect', y: 0.009 });
+  addContactShadow(8.8, -2.0, 2.28, 1.00, 0.11, { shape: 'rect', y: 0.009, rotY: -0.12 });
 
-  // 3c. 门廊雪瓷落地灯 (±14.8, -1.75) 与 4 座花圃转角石柱墩
-  addContactShadow(-14.8, -1.75, 0.98, 0.98, 0.12, { shape: 'oval', y: 0.009 });
-  addContactShadow(14.8, -1.75, 0.98, 0.98, 0.12, { shape: 'oval', y: 0.009 });
+  // 3c. 门廊雪瓷落地灯（R9 P0-F2：同步内移 ±14.32, -2.02 远离拱门！）与 4 座花圃转角石柱墩
+  addContactShadow(-14.32, -2.02, 0.92, 0.92, 0.12, { shape: 'oval', y: 0.009 });
+  addContactShadow(14.32, -2.02, 0.92, 0.92, 0.12, { shape: 'oval', y: 0.009 });
   [[-3.25, -3.15], [-13.95, -3.15], [3.25, -3.15], [13.95, -3.15]].forEach(([px, pz]) => {
     addContactShadow(px, pz, 0.96, 0.96, 0.11, { shape: 'rect', y: 0.009 });
   });
@@ -7870,11 +8148,11 @@ function enhanceNear(THREE, ctx, built) {
     return handle;
   }
 
-  // 左右远角彻底非对称布局（左侧主高在内后、右侧极高在外后，高度与前伸层次迥异，全部安全退让 Tier 3 白石挡墙 z <= -8.45！）
+  // 左右远角彻底非对称布局（R9 P0-F3：左角灌木微外移至 x∈[-13.42,-12.38]，彻底清零与 Tier 3 铃兰 (-11.55,-9.32) 穿模！）
   const leftCornerShrub = buildAsymmetricFrostShrubCluster('left', [
-    { x: -12.42, y: 1.40, z: -9.58, r: 0.72, h: 1.46, blooms: 10, bloomScale: 1.08 },
-    { x: -11.35, y: 1.40, z: -9.06, r: 0.56, h: 0.88, blooms: 7,  bloomScale: 0.92 },
-    { x: -13.18, y: 1.40, z: -9.24, r: 0.60, h: 1.14, blooms: 8,  bloomScale: 0.98 },
+    { x: -12.88, y: 1.40, z: -9.62, r: 0.68, h: 1.46, blooms: 10, bloomScale: 1.08 },
+    { x: -12.44, y: 1.40, z: -9.06, r: 0.44, h: 0.88, blooms: 7,  bloomScale: 0.92 },
+    { x: -13.42, y: 1.40, z: -9.24, r: 0.54, h: 1.14, blooms: 8,  bloomScale: 0.98 },
   ], 443);
   const rightCornerShrub = buildAsymmetricFrostShrubCluster('right', [
     { x:  13.06, y: 1.40, z: -9.62, r: 0.76, h: 1.62, blooms: 12, bloomScale: 1.12 },
@@ -9341,16 +9619,23 @@ function enhanceProps(THREE, ctx) {
       side: THREE.DoubleSide,
     })),
     walnutWood: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x6f4a2e,
+      color: 0x875f3e,
       map: walnutMap,
-      roughness: 0.56,
+      roughness: 0.50,
       metalness: 0.05,
     })),
     walnutDark: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x4e321e,
+      color: 0x5c3c24,
       map: walnutMap,
-      roughness: 0.62,
+      roughness: 0.56,
       metalness: 0.06,
+    })),
+    ivoryLacquer: tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0xf4eee4,
+      roughness: 0.34,
+      metalness: 0.03,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.24,
     })),
     burnishedCopper: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0xc2764f,
@@ -9542,12 +9827,12 @@ function enhanceProps(THREE, ctx) {
   }
 
   // ===========================================================================
-  // 1. 英雄道具 A：右侧前廊「玉瓷雕花发光北极铃兰花台」（x: 2.45, z: 1.82）
-  //    精工 16 边微卷口铃兰 + 平行叶脉细叶 + 柔润苔藓垫 + 柔和轻透冷蓝 AO 阴影
+  // 1. 英雄道具 A：右侧前廊「玉瓷雕花发光北极铃兰花台」（R9 P1-F1：按 1.65m 主角比例缩放至 0.72 倍并微移 (3.05, 2.02)，盆口 0.83m / 花冠 1.26m 告别巨型花盆失真！）
   // ===========================================================================
   const bellflowerPedestal = new THREE.Group();
   bellflowerPedestal.name = 'hero_arctic_bellflower_pedestal';
-  bellflowerPedestal.position.set(2.45, 0, 1.82);
+  bellflowerPedestal.position.set(3.05, 0, 2.02);
+  bellflowerPedestal.scale.setScalar(0.72);
 
   bellflowerPedestal.add(
     H.createContactShadowDecal(tracker, { w: 1.24, d: 1.24, opacity: 0.11, y: 0.009, color: 0x24384e })
@@ -9840,60 +10125,173 @@ function enhanceProps(THREE, ctx) {
     H.createContactShadowDecal(tracker, { w: 2.28, d: 1.18, opacity: 0.11, shape: 'rect', y: 0.009, color: 0x24384e })
   );
 
-  // 2a. 胡桃木雕花车制四足与大理石嵌板台面 + 下层置物架
-  const tableW = 2.02;
-  const tableD = 0.88;
+  // 2a. R9 P2-F1 枫丹皇家植物学工作台：圆角倒角 ExtrudeGeometry 蜜糖胡桃木台面 + 雪瓷大理石嵌面 + 香槟金嵌丝边框 + 双面真凹框抽屉与黄铜圆环拉手 + 象牙白车削柱腿与卷草托臂 + 护栏格栅下层架！
+  const tableW = 1.94;
+  const tableD = 0.84;
   const tableH = 0.80;
 
+  function makeBeveledTableShapeGeo(w, d, depth, bevel, cr = 0.08) {
+    const hw = w * 0.5;
+    const hd = d * 0.5;
+    const r = Math.min(cr, hw * 0.45, hd * 0.45);
+    const sh = new THREE.Shape();
+    sh.moveTo(-hw + r, -hd);
+    sh.lineTo(hw - r, -hd);
+    sh.quadraticCurveTo(hw, -hd, hw, -hd + r);
+    sh.lineTo(hw, hd - r);
+    sh.quadraticCurveTo(hw, hd, hw - r, hd);
+    sh.lineTo(-hw + r, hd);
+    sh.quadraticCurveTo(-hw, hd, -hw, hd - r);
+    sh.lineTo(-hw, -hd + r);
+    sh.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
+    const g = tracker.geo(new THREE.ExtrudeGeometry(sh, {
+      depth,
+      bevelEnabled: bevel > 0,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelSegments: 2,
+      curveSegments: 8,
+    }));
+    g.rotateX(Math.PI * 0.5);
+    return g;
+  }
+
   const topFrame = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(tableW, 0.056, tableD)),
+    makeBeveledTableShapeGeo(tableW - 0.028, tableD - 0.028, 0.038, 0.014, 0.075),
     mats.walnutWood
   );
-  topFrame.position.y = tableH - 0.028;
+  topFrame.position.y = tableH - 0.010;
   topFrame.castShadow = true;
   topFrame.receiveShadow = true;
 
+  const topGoldInlay = new THREE.Mesh(
+    makeBeveledTableShapeGeo(tableW - 0.095, tableD - 0.095, 0.008, 0.003, 0.052),
+    mats.champagneGold
+  );
+  topGoldInlay.position.y = tableH + 0.004;
+
   const topMarble = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(tableW - 0.10, 0.016, tableD - 0.10)),
+    makeBeveledTableShapeGeo(tableW - 0.125, tableD - 0.125, 0.010, 0.003, 0.046),
     mats.porcelainGlaze
   );
-  topMarble.position.y = tableH + 0.002;
+  topMarble.position.y = tableH + 0.006;
   topMarble.receiveShadow = true;
 
+  // 象牙白漆雕花围裙箱体 + 上下香槟金线脚压边
   const apron = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(tableW - 0.18, 0.084, tableD - 0.16)),
-    mats.walnutDark
+    makeBeveledTableShapeGeo(tableW - 0.19, tableD - 0.17, 0.105, 0.008, 0.042),
+    mats.ivoryLacquer
   );
-  apron.position.y = tableH - 0.098;
+  apron.position.y = tableH - 0.048;
+  const apronBotBead = new THREE.Mesh(
+    makeBeveledTableShapeGeo(tableW - 0.165, tableD - 0.145, 0.012, 0.003, 0.046),
+    mats.champagneGold
+  );
+  apronBotBead.position.y = tableH - 0.156;
+  ainoTable.add(topFrame, topGoldInlay, topMarble, apron, apronBotBead);
 
+  // 前后双面各 2 只真凹框雕花抽屉（胡桃木抽面 + 香槟金细嵌框 + 椭圆形鎏金盾牌底片 + 垂坠黄铜圆环拉手）
+  const drawerFaceGeo = tracker.geo(new THREE.BoxGeometry(0.62, 0.078, 0.016));
+  const drawerGoldFrameGeo = tracker.geo(new THREE.BoxGeometry(0.65, 0.088, 0.010));
+  const drawerEscutcheonGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, 0.008, 14));
+  drawerEscutcheonGeo.rotateX(Math.PI * 0.5);
+  const drawerPullRingGeo = tracker.geo(new THREE.TorusGeometry(0.018, 0.0042, 8, 16));
+  [-1, 1].forEach((zDir) => {
+    const faceZ = zDir * (tableD * 0.5 - 0.082);
+    [-0.43, 0.43].forEach((dx) => {
+      const dGold = new THREE.Mesh(drawerGoldFrameGeo, mats.champagneGold);
+      dGold.position.set(dx, tableH - 0.100, faceZ + zDir * 0.003);
+      const dFace = new THREE.Mesh(drawerFaceGeo, mats.walnutWood);
+      dFace.position.set(dx, tableH - 0.100, faceZ + zDir * 0.008);
+      const esc = new THREE.Mesh(drawerEscutcheonGeo, mats.champagneGold);
+      esc.scale.set(1.45, 0.78, 1.0);
+      esc.position.set(dx, tableH - 0.100, faceZ + zDir * 0.018);
+      const pull = new THREE.Mesh(drawerPullRingGeo, mats.champagneGold);
+      pull.position.set(dx, tableH - 0.114, faceZ + zDir * 0.024);
+      pull.rotation.x = zDir * 0.24;
+      ainoTable.add(dGold, dFace, esc, pull);
+    });
+  });
+
+  // 下层象牙白边框 + 蜜糖胡桃木透风格栅置物架 + 香槟金微型护栏杆
   const lowerShelf = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(tableW - 0.24, 0.028, tableD - 0.22)),
-    mats.walnutWood
+    makeBeveledTableShapeGeo(tableW - 0.24, tableD - 0.22, 0.024, 0.005, 0.036),
+    mats.ivoryLacquer
   );
-  lowerShelf.position.y = 0.22;
+  lowerShelf.position.y = 0.232;
   lowerShelf.receiveShadow = true;
+  ainoTable.add(lowerShelf);
+  for (let sl = -0.70; sl <= 0.71; sl += 0.14) {
+    const slat = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.086, 0.008, tableD - 0.30)), mats.walnutWood);
+    slat.position.set(sl, 0.236, 0);
+    ainoTable.add(slat);
+  }
+  // 四周优雅香槟金护栏细杆与立柱（环护下层 4 盆迷你育苗）
+  const galW = tableW - 0.28;
+  const galD = tableD - 0.26;
+  const galBarFB = tracker.geo(new THREE.CylinderGeometry(0.0055, 0.0055, galW, 8));
+  galBarFB.rotateZ(Math.PI * 0.5);
+  const galBarLR = tracker.geo(new THREE.CylinderGeometry(0.0055, 0.0055, galD, 8));
+  galBarLR.rotateX(Math.PI * 0.5);
+  const galPostGeo = tracker.geo(new THREE.CylinderGeometry(0.007, 0.008, 0.056, 8));
+  [-galD * 0.5, galD * 0.5].forEach((gz) => {
+    const bar = new THREE.Mesh(galBarFB, mats.champagneGold);
+    bar.position.set(0, 0.282, gz);
+    ainoTable.add(bar);
+  });
+  [-galW * 0.5, galW * 0.5].forEach((gx) => {
+    const bar = new THREE.Mesh(galBarLR, mats.champagneGold);
+    bar.position.set(gx, 0.282, 0);
+    ainoTable.add(bar);
+  });
+  [[-galW * 0.5, -galD * 0.5], [galW * 0.5, -galD * 0.5], [-galW * 0.5, galD * 0.5], [galW * 0.5, galD * 0.5], [0, -galD * 0.5], [0, galD * 0.5]].forEach(([px, pz]) => {
+    const gp = new THREE.Mesh(galPostGeo, mats.champagneGold);
+    gp.position.set(px, 0.258, pz);
+    ainoTable.add(gp);
+  });
 
-  ainoTable.add(topFrame, topMarble, apron, lowerShelf);
-
+  // 四条枫丹象牙白漆精雕宝瓶车花桌腿 + 香槟金铜脚套 + 雕花卷草角托臂
   const legGeo = tracker.geo(new THREE.LatheGeometry([
-    new THREE.Vector2(0.026, 0.0),
-    new THREE.Vector2(0.032, 0.05),
-    new THREE.Vector2(0.024, 0.12),
-    new THREE.Vector2(0.034, 0.23),
-    new THREE.Vector2(0.028, 0.34),
-    new THREE.Vector2(0.032, 0.56),
-    new THREE.Vector2(0.042, 0.64),
-    new THREE.Vector2(0.038, 0.76),
-  ], 12));
-  const collarRingGeo = tracker.geo(new THREE.TorusGeometry(0.041, 0.006, 6, 14));
-  [[-0.88, -0.32], [0.88, -0.32], [-0.88, 0.32], [0.88, 0.32]].forEach(([lx, lz]) => {
-    const leg = new THREE.Mesh(legGeo, mats.walnutWood);
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.025, 0.0),
+    new THREE.Vector2(0.030, 0.055),
+    new THREE.Vector2(0.021, 0.13),
+    new THREE.Vector2(0.036, 0.23),
+    new THREE.Vector2(0.025, 0.34),
+    new THREE.Vector2(0.031, 0.50),
+    new THREE.Vector2(0.044, 0.60),
+    new THREE.Vector2(0.035, 0.68),
+    new THREE.Vector2(0.042, 0.76),
+  ], 18));
+  const sabotGeo = tracker.geo(new THREE.CylinderGeometry(0.031, 0.027, 0.068, 14));
+  const collarRingGeo = tracker.geo(new THREE.TorusGeometry(0.042, 0.0065, 8, 18));
+  const cornerScrollGeo = tracker.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.52, 0),
+    new THREE.Vector3(0.072, 0.56, 0),
+    new THREE.Vector3(0.115, 0.63, 0),
+    new THREE.Vector3(0.142, 0.64, 0),
+  ]), 12, 0.0085, 6, false));
+  const legCapBlockGeo = tracker.geo(new THREE.BoxGeometry(0.088, 0.115, 0.088));
+
+  [[-0.84, -0.30], [0.84, -0.30], [-0.84, 0.30], [0.84, 0.30]].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(legGeo, mats.ivoryLacquer);
     leg.position.set(lx, 0, lz);
     leg.castShadow = true;
-    const col = new THREE.Mesh(collarRingGeo, mats.champagneGold);
-    col.rotation.x = Math.PI * 0.5;
-    col.position.set(lx, 0.64, lz);
-    ainoTable.add(leg, col);
+    const capBlock = new THREE.Mesh(legCapBlockGeo, mats.walnutWood);
+    capBlock.position.set(lx, tableH - 0.100, lz);
+    const sabot = new THREE.Mesh(sabotGeo, mats.champagneGold);
+    sabot.position.set(lx, 0.034, lz);
+    const colA = new THREE.Mesh(collarRingGeo, mats.champagneGold);
+    colA.rotation.x = Math.PI * 0.5;
+    colA.position.set(lx, 0.60, lz);
+    const colB = new THREE.Mesh(collarRingGeo, mats.champagneGold);
+    colB.rotation.x = Math.PI * 0.5;
+    colB.scale.setScalar(0.86);
+    colB.position.set(lx, 0.23, lz);
+    const scrollX = new THREE.Mesh(cornerScrollGeo, mats.champagneGold);
+    scrollX.position.set(lx, 0, lz);
+    scrollX.rotation.y = lx < 0 ? 0 : Math.PI;
+    ainoTable.add(leg, capBlock, sabot, colA, colB, scrollX);
   });
 
   // 2b. 温润米白亚麻波浪垂坠蕾丝桌巾（圆润过桌沿折角 + 立体软褶 + 48 段波形几何清晰扇贝蕾丝边！）
@@ -9934,10 +10332,11 @@ function enhanceProps(THREE, ctx) {
 
   const surfaceY = tableH + 0.015;
 
-  // 2c. 精致紫铜长嘴洒水壶（稳妥内收至 x=-0.68 坐实桌角内侧，与右侧玻璃标本罩净距 >= 0.45m 零穿插！）
+  // 2c. 精致紫铜长嘴洒水壶（R9 P1-F2：缩放至 0.84 倍并顺转壶嘴向桌内前侧，彻底杜绝壶嘴探出桌左沿！）
   const copperCan = new THREE.Group();
-  copperCan.position.set(-0.68, surfaceY, 0.06);
-  copperCan.rotation.y = -Math.PI + 0.62;
+  copperCan.position.set(-0.62, surfaceY, 0.06);
+  copperCan.rotation.y = -Math.PI + 1.05;
+  copperCan.scale.setScalar(0.84);
 
   const canBodyGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0.0),
@@ -10111,7 +10510,7 @@ function enhanceProps(THREE, ctx) {
     goldColor: 0xe2c47c,
     accentBlue: 0x1658eb,
   });
-  conservatoryTea.position.set(0.72, surfaceY, -0.04);
+  conservatoryTea.position.set(0.68, surfaceY, -0.04);
   conservatoryTea.rotation.y = 0.22;
   ainoTable.add(conservatoryTea);
 
@@ -10134,7 +10533,7 @@ function enhanceProps(THREE, ctx) {
   for (let i = 0; i < seedlingSpecs.length; i++) {
     const sp = seedlingSpecs[i];
     const pg = new THREE.Group();
-    pg.position.set(sp.x, 0.234, sp.z);
+    pg.position.set(sp.x, 0.240, sp.z);
     pg.scale.setScalar(sp.sc);
     pg.add(new THREE.Mesh(seedlingPotGeo, mats.terracotta));
     const pSoil = new THREE.Mesh(seedlingSoilGeo, mats.dampSoil);
@@ -10537,8 +10936,8 @@ function enhanceProps(THREE, ctx) {
       id: 'arctic_bellflower_pedestal',
       label: '轻嗅玉瓷台上的北极铃兰',
       prompt: '按 [E] 轻嗅成簇发光的北极铃兰花台',
-      x: 2.45,
-      z: 0.72,
+      x: 2.85,
+      z: 0.95,
       radius: 1.65,
       markerColor: 0xbae6fd,
       onInteract(api) {
@@ -10550,7 +10949,7 @@ function enhanceProps(THREE, ctx) {
           api.playSfx('chime');
         }
         if (api && typeof api.triggerAtmospherePulse === 'function') {
-          api.triggerAtmospherePulse({ color: 0xbaf2ff, intensity: 4.4, x: 2.45, y: 1.45, z: 1.82 });
+          api.triggerAtmospherePulse({ color: 0xbaf2ff, intensity: 4.4, x: 3.05, y: 1.15, z: 2.02 });
         }
         if (api && typeof api.notify === 'function') {
           api.notify(msg, 4800);

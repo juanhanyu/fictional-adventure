@@ -39,7 +39,7 @@ function setSrgb(THREE, tex) {
  * 2048x1024 深海蓝晶石水系魔导黑板（底图 + 独立 Additive 发光符文层）
  * 手绘水元素流体动力学法阵、波浪微分方程曲线、魔力循环环路与古典魔导标注
  */
-function createWaterBlackboardTextures(THREE, tracker) {
+function createWaterBlackboardTextures(THREE, tracker, H) {
   if (typeof document === 'undefined' || !document.createElement) {
     return { baseTex: null, glowTex: null };
   }
@@ -219,21 +219,41 @@ function createWaterBlackboardTextures(THREE, tracker) {
   drawMagicCircle(ctx, 'rgba(219,234,254,0.82)', 'rgba(125,211,252,0.52)', false);
   drawMagicCircle(gctx, '#7dd3fc', '#38bdf8', true);
 
-  // --- 左侧面板：波浪微分方程与驻波谐振曲线（标题严格位于 y = 96，零重叠） ---
+  const hasFantasyScript = Boolean(H && typeof H.drawFantasyScript === 'function');
+  const drawChalkFantasy = (c, x, y, maxW, opts) => {
+    if (hasFantasyScript) {
+      H.drawFantasyScript(c, x, y, maxW, opts);
+      return;
+    }
+    c.save();
+    c.strokeStyle = opts.color || '#bae6fd';
+    c.lineWidth = Math.max(1.4, (opts.size || 14) * 0.11);
+    const sx = opts.align === 'center' ? x - maxW * 0.4 : x;
+    const ex = opts.align === 'center' ? x + maxW * 0.4 : x + maxW * 0.8;
+    c.beginPath();
+    c.moveTo(sx, y);
+    c.lineTo(ex, y);
+    c.stroke();
+    c.restore();
+  };
+
+  // --- 左侧面板：波浪微分方程与驻波谐振曲线（纯提瓦特/枫丹风矢量魔导花体公式，零汉字/拉丁字） ---
   const drawLeftPanel = (c, colMain, colAccent, glowMode) => {
     c.save();
+    const glow = glowMode ? '#38bdf8' : undefined;
     if (glowMode) {
       c.shadowColor = '#38bdf8';
       c.shadowBlur = 9;
     }
-    c.fillStyle = colMain;
-    c.font = 'bold 17px Georgia, serif';
-    c.fillText('I. LEX FLUIDA · 流体谐振波方程', 48, 96);
-
-    c.font = 'italic 15px Georgia, serif';
-    c.fillStyle = colAccent;
-    c.fillText('∂²Ψ/∂t² = c²∇²Ψ − γ·∂Ψ/∂t + μ·Φ(r)', 50, 128);
-    c.fillText('∇ · v = 0   |   ∮ v·dl = Γ_mana', 50, 154);
+    drawChalkFantasy(c, 48, 92, 266, {
+      size: 17, color: colMain, accentColor: '#fef08a', align: 'left', seed: 1101, density: 0.86, glowColor: glow,
+    });
+    drawChalkFantasy(c, 50, 124, 262, {
+      size: 13.5, color: colAccent, accentColor: colMain, align: 'left', seed: 1102, density: 0.90, glowColor: glow,
+    });
+    drawChalkFantasy(c, 50, 150, 246, {
+      size: 13, color: colAccent, accentColor: colMain, align: 'left', seed: 1103, density: 0.84, glowColor: glow,
+    });
 
     // 坐标系与双相位干涉波
     c.strokeStyle = colMain;
@@ -266,10 +286,10 @@ function createWaterBlackboardTextures(THREE, tracker) {
     }
     c.stroke();
 
-    // 下方层流 → 旋涡流线图
-    c.font = '14px Georgia, serif';
-    c.fillStyle = colMain;
-    c.fillText('LAMINAR → VORTEX → BLADE', 54, 360);
+    // 下方层流 → 旋涡流线图 + 枫丹异世界花体标注
+    drawChalkFantasy(c, 54, 356, 244, {
+      size: 13.5, color: colMain, accentColor: '#fef08a', align: 'left', seed: 1104, density: 0.82, glowColor: glow,
+    });
     c.strokeStyle = colAccent;
     c.lineWidth = 1.8;
     for (let row = 0; row < 4; row++) {
@@ -288,24 +308,25 @@ function createWaterBlackboardTextures(THREE, tracker) {
   drawLeftPanel(ctx, 'rgba(226,242,255,0.88)', 'rgba(125,211,252,0.85)', false);
   drawLeftPanel(gctx, '#93c5fd', '#38bdf8', true);
 
-  // --- 右侧面板：三态塑形转化与魔力循环环路（标题严格 y = 96，三态文字全居圆外零撞线） ---
+  // --- 右侧面板：三态塑形转化与魔力循环环路（纯提瓦特/枫丹风异世界魔导花体，零汉字/拉丁字） ---
   const drawRightPanel = (c, colMain, colAccent, glowMode) => {
     c.save();
+    const glow = glowMode ? '#38bdf8' : undefined;
     if (glowMode) {
       c.shadowColor = '#38bdf8';
       c.shadowBlur = 9;
     }
-    c.fillStyle = colMain;
-    c.font = 'bold 17px Georgia, serif';
-    c.fillText('II. AQUA MORPHA · 三态塑形', 696, 96);
+    drawChalkFantasy(c, 696, 92, 268, {
+      size: 17, color: colMain, accentColor: '#fef08a', align: 'left', seed: 1201, density: 0.84, glowColor: glow,
+    });
 
-    // 三态三角魔力循环环（圆心 838, 226，半径 62；三处标签严格偏移在圆周外侧）
+    // 三态三角魔力循环环（圆心 838, 226，半径 62；三处节点配异世界魔导短铭）
     const rcx = 838;
     const rcy = 226;
     const nodes = [
-      { x: rcx, y: rcy - 56, lx: rcx, ly: 146, tag: 'SPHERA · 水球' },
-      { x: rcx - 56, y: rcy + 36, lx: rcx - 72, ly: 318, tag: 'ANULUS · 水环' },
-      { x: rcx + 56, y: rcy + 36, lx: rcx + 72, ly: 318, tag: 'LAMINA · 水刃' },
+      { x: rcx, y: rcy - 56, lx: rcx, ly: 146, seed: 1211 },
+      { x: rcx - 56, y: rcy + 36, lx: rcx - 72, ly: 318, seed: 1212 },
+      { x: rcx + 56, y: rcy + 36, lx: rcx + 72, ly: 318, seed: 1213 },
     ];
     c.strokeStyle = colAccent;
     c.lineWidth = 1.9;
@@ -328,38 +349,45 @@ function createWaterBlackboardTextures(THREE, tracker) {
       c.strokeStyle = colMain;
       c.lineWidth = 1.8;
       c.stroke();
-      c.fillStyle = colMain;
-      c.font = 'bold 13px Georgia, serif';
-      c.textAlign = 'center';
-      c.fillText(n.tag, n.lx, n.ly);
+      drawChalkFantasy(c, n.lx, n.ly, 114, {
+        size: 12.5, color: colMain, accentColor: '#fef08a', align: 'center', seed: n.seed, density: 0.82, glowColor: glow,
+      });
     });
-    c.textAlign = 'left';
 
-    // 底部导师板书要点
-    c.font = '15px Georgia, serif';
-    c.fillStyle = colAccent;
-    c.fillText('• 表面张力收敛角 θ = 60°', 702, 358);
-    c.fillText('• 虹彩折射率 n_aqua ≈ 1.333', 702, 386);
-    c.fillText('• 音叉共振基频 f₀ = 432 Hz', 702, 414);
-    c.fillStyle = glowMode ? '#e0f2fe' : 'rgba(253,230,138,0.84)';
-    c.font = 'italic 14px Georgia, serif';
-    c.fillText('— Prof. Anna Bell · St. Asra', 718, 452);
+    // 底部导师板书要点与花体落款
+    [356, 384, 412].forEach((ly, idx) => {
+      c.fillStyle = '#fef08a';
+      c.beginPath();
+      c.arc(704, ly, 2.8, 0, Math.PI * 2);
+      c.fill();
+      drawChalkFantasy(c, 716, ly, 246 - idx * 10, {
+        size: 13.5, color: colAccent, accentColor: colMain, align: 'left', seed: 1220 + idx * 7, density: 0.85, glowColor: glow,
+      });
+    });
+    drawChalkFantasy(c, 842, 450, 210, {
+      size: 13.5,
+      color: glowMode ? '#e0f2fe' : 'rgba(253,230,138,0.88)',
+      accentColor: '#fef08a',
+      align: 'center',
+      seed: 1299,
+      density: 0.78,
+      withFlourish: true,
+      glowColor: glow,
+    });
     c.restore();
   };
 
   drawRightPanel(ctx, 'rgba(226,242,255,0.88)', 'rgba(125,211,252,0.85)', false);
   drawRightPanel(gctx, '#93c5fd', '#38bdf8', true);
 
-  // 顶部专属题铭带（y = 46，严格与下方正文隔离零重叠）
-  const drawTitle = (c, col) => {
-    c.fillStyle = col;
-    c.font = 'bold 19px Georgia, serif';
-    c.textAlign = 'center';
-    c.fillText('✦  AQUA HARMONIA · SAINT ASRA HYDRO-MAGIC  ✦', cx, 46);
-    c.textAlign = 'left';
+  // 顶部专属题铭带（枫丹菱星花饰 + 提瓦特花体题铭，零汉字/拉丁字）
+  const drawTitle = (c, col, glow) => {
+    drawChalkFantasy(c, cx, 46, 520, {
+      size: 19, color: col, accentColor: '#fef08a', align: 'center', seed: 1008, density: 0.78, withFlourish: true, glowColor: glow,
+    });
   };
-  drawTitle(ctx, 'rgba(254,243,199,0.9)');
-  drawTitle(gctx, '#bae6fd');
+  drawTitle(ctx, 'rgba(254,243,199,0.92)');
+  drawTitle(gctx, '#bae6fd', '#38bdf8');
 
   const baseTex = setSrgb(THREE, tracker.tex(new THREE.CanvasTexture(baseCanvas)));
   baseTex.anisotropy = 4;
@@ -369,9 +397,9 @@ function createWaterBlackboardTextures(THREE, tracker) {
 }
 
 /**
- * 512x256 诺艾儿靠窗草稿本双页（工整水魔力公式 + 可爱涂鸦批注）
+ * 512x256 诺艾儿靠窗草稿本双页（提瓦特/枫丹风异世界魔导花体笔记 + 收敛螺旋 + 笑脸水滴涂鸦）
  */
-function createNoelleNotebookTexture(THREE, tracker) {
+function createNoelleNotebookTexture(THREE, tracker, H) {
   if (typeof document === 'undefined' || !document.createElement) return null;
   const w = 512;
   const h = 256;
@@ -402,16 +430,22 @@ function createNoelleNotebookTexture(THREE, tracker) {
     ctx.stroke();
   }
 
-  // 左页：工整水系精算笔记
-  ctx.fillStyle = '#1e3a8a';
-  ctx.font = 'bold 15px Georgia, serif';
-  ctx.fillText('Noelle · 水魔力收敛草稿', 24, 28);
-  ctx.font = '12px Georgia, serif';
-  ctx.fillStyle = '#1d4ed8';
-  ctx.fillText('1) 球态半径 r₀ = 0.82m', 24, 52);
-  ctx.fillText('2) 涡环角动量 L = I·ω', 24, 72);
-  ctx.fillText('3) 冰水相变临界 ΔT → 0', 24, 92);
-  ctx.fillText('收敛点 P* = (0.618, 1.414)', 24, 112);
+  // 左页：工整水系提瓦特花体手记（H.drawFantasyGlyphBlock）
+  if (H && typeof H.drawFantasyGlyphBlock === 'function') {
+    H.drawFantasyGlyphBlock(ctx, 22, 16, 208, 108, {
+      size: 11,
+      lineHeight: 20,
+      lines: 4,
+      color: '#1d4ed8',
+      titleColor: '#1e3a8a',
+      accentColor: '#3b82f6',
+      seed: 31201,
+      withHeader: true,
+      withDivider: false,
+      withInitialCrest: false,
+      withWaxSeal: false,
+    });
+  }
 
   // 左页底部小型收敛螺旋图
   ctx.strokeStyle = '#2563eb';
@@ -427,15 +461,22 @@ function createNoelleNotebookTexture(THREE, tracker) {
   }
   ctx.stroke();
 
-  // 右页：给希尔维亚的批注 + 可爱水滴涂鸦
-  ctx.fillStyle = '#1e3a8a';
-  ctx.font = 'bold 14px Georgia, serif';
-  ctx.fillText('※ 希尔维亚的冰纹参考', 274, 28);
-  ctx.font = '12px Georgia, serif';
-  ctx.fillStyle = '#0369a1';
-  ctx.fillText('水刃展开时折射角更锐利！', 274, 52);
-  ctx.fillText('下课一起去图书馆复盘吧 ★', 274, 72);
-  ctx.fillText('（别忘了带红茶曲奇～）', 274, 92);
+  // 右页：给希尔维亚的枫丹风花体批注 + 可爱水滴涂鸦
+  if (H && typeof H.drawFantasyGlyphBlock === 'function') {
+    H.drawFantasyGlyphBlock(ctx, 274, 16, 208, 96, {
+      size: 11,
+      lineHeight: 20,
+      lines: 3,
+      color: '#0369a1',
+      titleColor: '#1e3a8a',
+      accentColor: '#c89e4b',
+      seed: 31202,
+      withHeader: true,
+      withDivider: false,
+      withInitialCrest: false,
+      withWaxSeal: false,
+    });
+  }
 
   // 可爱笑脸水滴涂鸦
   const dx = 390;
@@ -465,197 +506,6 @@ function createNoelleNotebookTexture(THREE, tracker) {
   const tex = setSrgb(THREE, tracker.tex(new THREE.CanvasTexture(c)));
   tex.anisotropy = 4;
   return tex;
-}
-
-/**
- * 圣阿斯拉学院 · 水/冰/图书馆通用 GPT 透明 RGBA 浮雕门牌构造器（H.createHeraldicPlaqueMesh · 2:1 RGBA 镂空）
- */
-const WATER_SCENE_PLAQUE_LAYOUTS = {
-  plaque_asra_water:   { titleY: 0.535, subY: 0.675, singleY: 0.580, maxW: 0.66, titlePx: 72, subPx: 29 },
-  plaque_asra_ice:     { titleY: 0.475, subY: 0.615, singleY: 0.515, maxW: 0.68, titlePx: 70, subPx: 28 },
-  plaque_asra_library: { titleY: 0.545, subY: 0.678, singleY: 0.590, maxW: 0.68, titlePx: 70, subPx: 28 },
-};
-
-function buildAcademyReliefPlaque(THREE, tracker, H, {
-  textureKey = 'plaque_asra_water',
-  frameStyle = 'gold',
-  width = 1.80,
-  height = 0.90,
-  depth = 0.048,
-  roughness = 0.40,
-  metalness = 0.14,
-  title = '水魔法教室',
-  subtitle = 'SCHOLA AQUAE · ST. ASRA',
-  titleColor = '#fff4cf',
-  subtitleColor = '#c8ecff',
-} = {}) {
-  if (!H || typeof H.createHeraldicPlaqueMesh !== 'function') {
-    return new THREE.Group();
-  }
-  const plaque = H.createHeraldicPlaqueMesh(tracker, {
-    textureKey,
-    width,
-    height,
-    depth,
-    title: '',
-    subtitle: '',
-    labelPlate: false,
-    frameStyle,
-    mounting: 'wall',
-  });
-  for (let i = 0; i < plaque.children.length; i++) {
-    const ch = plaque.children[i];
-    if (ch !== plaque.plateMesh && ch !== plaque.textMesh) {
-      ch.visible = false;
-    }
-  }
-  if (plaque.plateMesh) {
-    const safeW = Math.max(0.32, Number(width) || 1.80);
-    const safeH = Math.max(0.22, Number(height) || 0.90);
-    const fw = Math.min(safeW, safeH) * 0.095;
-    const innerW = Math.max(0.10, safeW * 0.5 - fw) * 2.02;
-    const innerH = Math.max(0.08, safeH * 0.5 - fw) * 2.02;
-    plaque.plateMesh.scale.set(width / innerW, height / innerH, 1);
-    plaque.plateMesh.position.z = 0.022;
-    const pm = plaque.plateMesh.material;
-    if (pm) {
-      pm.transparent = true;
-      pm.alphaTest = 0.16;
-      pm.depthWrite = true;
-      pm.roughness = roughness;
-      pm.metalness = metalness;
-      pm.emissive = new THREE.Color(0x2563eb);
-      if (pm.map) {
-        pm.emissiveMap = pm.map;
-        pm.map.anisotropy = Math.max(pm.map.anisotropy || 1, 12);
-        pm.map.needsUpdate = true;
-      }
-      pm.emissiveIntensity = 0.13;
-      pm.needsUpdate = true;
-      if (pm.map) {
-        const shadowMat = tracker.mat(new THREE.MeshBasicMaterial({
-          map: pm.map,
-          color: 0x000000,
-          transparent: true,
-          opacity: 0.24,
-          alphaTest: 0.16,
-          depthWrite: false,
-        }));
-        const shadowMesh = new THREE.Mesh(plaque.plateMesh.geometry, shadowMat);
-        shadowMesh.scale.copy(plaque.plateMesh.scale);
-        shadowMesh.position.set(0.016, -0.020, 0.006);
-        shadowMesh.renderOrder = 1;
-        plaque.add(shadowMesh);
-      }
-    }
-  }
-  if ((title || subtitle) && typeof document !== 'undefined' && document.createElement) {
-    const tc = document.createElement('canvas');
-    tc.width = 1024;
-    tc.height = 512;
-    const ctx = tc.getContext && tc.getContext('2d');
-    if (ctx) {
-      ctx.clearRect(0, 0, 1024, 512);
-      const layout = WATER_SCENE_PLAQUE_LAYOUTS[textureKey] || WATER_SCENE_PLAQUE_LAYOUTS.plaque_asra_water;
-      const cx = 512;
-      const maxTextW = 1024 * layout.maxW;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round';
-      if (title) {
-        const ty = 512 * (subtitle ? layout.titleY : layout.singleY);
-        ctx.font = `700 ${layout.titlePx}px "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif`;
-        ctx.save();
-        ctx.shadowColor = 'rgba(3, 8, 22, 0.95)';
-        ctx.shadowBlur = 10;
-        ctx.shadowOffsetY = 3;
-        ctx.lineWidth = 6.0;
-        ctx.strokeStyle = 'rgba(4, 10, 28, 0.94)';
-        ctx.strokeText(title, cx, ty, maxTextW);
-        ctx.fillStyle = titleColor;
-        ctx.fillText(title, cx, ty, maxTextW);
-        ctx.restore();
-      }
-      if (subtitle) {
-        const sy = 512 * layout.subY;
-        ctx.font = `700 ${layout.subPx}px "Cinzel", "Georgia", serif`;
-        ctx.save();
-        ctx.shadowColor = 'rgba(3, 8, 22, 0.92)';
-        ctx.shadowBlur = 6;
-        ctx.shadowOffsetY = 2;
-        ctx.lineWidth = 3.5;
-        ctx.strokeStyle = 'rgba(4, 10, 28, 0.88)';
-        ctx.strokeText(subtitle, cx, sy, maxTextW * 0.92);
-        ctx.fillStyle = subtitleColor;
-        ctx.fillText(subtitle, cx, sy, maxTextW * 0.92);
-        ctx.restore();
-      }
-      const textTex = setSrgb(THREE, tracker.tex(new THREE.CanvasTexture(tc)));
-      textTex.wrapS = THREE.ClampToEdgeWrapping;
-      textTex.wrapT = THREE.ClampToEdgeWrapping;
-      textTex.anisotropy = 12;
-      textTex.needsUpdate = true;
-      const textMat = tracker.mat(new THREE.MeshBasicMaterial({
-        map: textTex,
-        transparent: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      }));
-      const overlay = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(width, height)), textMat);
-      overlay.position.z = 0.036;
-      overlay.renderOrder = 4;
-      plaque.add(overlay);
-    }
-  }
-  return plaque;
-}
-
-/**
- * 圣阿斯拉学院 · 水魔法教室 GPT 浮雕门牌（H.createHeraldicPlaqueMesh · plaque_asra_water 2:1 RGBA 镂空）
- */
-function buildWaterReliefPlaque(THREE, tracker, H, opts = {}) {
-  return buildAcademyReliefPlaque(THREE, tracker, H, {
-    textureKey: 'plaque_asra_water',
-    frameStyle: 'gold',
-    depth: 0.048,
-    roughness: 0.40,
-    metalness: 0.14,
-    title: '水魔法教室',
-    subtitle: 'SCHOLA AQUAE · ST. ASRA',
-    titleColor: '#fae6b1',
-    subtitleColor: '#c8ecff',
-    // 精准居中对准 plaque_asra_water 中央深蓝珐琅铭板（x: 50%, y: 58.5%）
-    centerY: 224,
-    bandW: 530,
-    titleOffset: 22,
-    subtitleOffset: 32,
-    ...opts,
-  });
-}
-
-/**
- * 圣阿斯拉学院 · 冰魔法教室 GPT 浮雕门牌（H.createHeraldicPlaqueMesh · plaque_asra_ice 2:1 RGBA 镂空）
- */
-function buildIceReliefPlaque(THREE, tracker, H, opts = {}) {
-  return buildAcademyReliefPlaque(THREE, tracker, H, {
-    textureKey: 'plaque_asra_ice',
-    frameStyle: 'stone',
-    depth: 0.046,
-    roughness: 0.36,
-    metalness: 0.18,
-    title: '冰魔法教室',
-    subtitle: 'SCHOLA GLACIEI · ST. ASRA',
-    titleColor: '#eef8ff',
-    subtitleColor: '#bae6fd',
-    // 精准居中对准 plaque_asra_ice 中央深蓝珐琅铭板（x: 50%, y: 51.5%）
-    centerY: 198,
-    bandW: 560,
-    titleOffset: 20,
-    subtitleOffset: 28,
-    ...opts,
-  });
 }
 
 /**
@@ -1456,18 +1306,7 @@ function buildScene(THREE, ctx) {
   });
   group.add(roseCrest.group);
 
-  // 西翼主视口荣衔匾：水魔法教室 GPT 鎏金雪瓷水莲浮雕牌（位于西翼双窗无柱石壁画龛上方 y=7.05，严避黑板/窗框/油画/NPC）
-  const heroWaterPlaque = buildWaterReliefPlaque(THREE, tracker, H, {
-    width: 1.52,
-    height: 0.76,
-    title: '水魔法教室',
-    subtitle: 'SCHOLA AQUAE · ST. ASRA',
-  });
-  heroWaterPlaque.name = 'water_class_hero_wall_plaque';
-  heroWaterPlaque.position.set(-10.8, 7.05, -10.44);
-  group.add(heroWaterPlaque);
-
-  // --- 1.3 三向精准建筑门廊（对应 academy_cloister / library / ice_class） ---
+  // --- 1.3 三向精准建筑门廊（对应 academy_cloister / library / ice_class，已彻底移除全部门牌/墙匾） ---
 
   // 辅助：构建精雕石花饰壁座 + S 曲黄铜灯臂 + 刻面水晶灯笼壁灯（支持按墙面法向正确旋转）
   const wallSconces = [];
@@ -1575,30 +1414,32 @@ function buildScene(THREE, ctx) {
   // (1) 左侧：雪瓷哥特双开橡木教室大门 → academy_cloister (x = -14.6, z = 0.6)
   {
     const leftDoorGroup = new THREE.Group();
-    leftDoorGroup.position.set(-16.9, 0, 0.6);
+    leftDoorGroup.position.set(-16.9, 0, 0.30);
     leftDoorGroup.rotation.y = Math.PI * 0.5;
 
-    // 侧门雪瓷门墙与尖拱门框
-    const surround = tracker.mesh(new THREE.BoxGeometry(4.4, 6.2, 0.55), marbleMat);
+    // 侧门雪瓷门墙与尖拱门框（收窄至 3.36m 宽，距 z=2.8 侧柱留足 21cm 净距，杜绝穿柱）
+    const surround = tracker.mesh(new THREE.BoxGeometry(3.36, 6.2, 0.52), marbleMat);
     surround.position.set(0, 3.1, -0.22);
-    const doorArch = tracker.mesh(new THREE.TorusGeometry(1.52, 0.2, 10, 24, Math.PI), stoneTrimMat);
+    const doorCrown = tracker.mesh(new THREE.BoxGeometry(3.52, 0.16, 0.60), stoneTrimMat);
+    doorCrown.position.set(0, 6.22, -0.22);
+    const doorArch = tracker.mesh(new THREE.TorusGeometry(1.44, 0.18, 10, 24, Math.PI), stoneTrimMat);
     doorArch.position.set(0, 3.55, 0.14);
-    leftDoorGroup.add(surround, doorArch);
+    leftDoorGroup.add(surround, doorCrown, doorArch);
 
     // 双开温润橡木门扇（带深木凹凸框与黄铜门环）
-    [-0.68, 0.68].forEach((dx) => {
-      const leaf = tracker.mesh(new THREE.BoxGeometry(1.3, 3.6, 0.16), oakWoodMat);
+    [-0.66, 0.66].forEach((dx) => {
+      const leaf = tracker.mesh(new THREE.BoxGeometry(1.26, 3.6, 0.16), oakWoodMat);
       leaf.position.set(dx, 1.8, 0.08);
-      const panelT = tracker.mesh(new THREE.BoxGeometry(0.92, 1.25, 0.06), darkOakMat);
+      const panelT = tracker.mesh(new THREE.BoxGeometry(0.90, 1.25, 0.06), darkOakMat);
       panelT.position.set(dx, 2.55, 0.16);
-      const panelB = tracker.mesh(new THREE.BoxGeometry(0.92, 1.15, 0.06), darkOakMat);
+      const panelB = tracker.mesh(new THREE.BoxGeometry(0.90, 1.15, 0.06), darkOakMat);
       panelB.position.set(dx, 1.0, 0.16);
-      const ring = tracker.mesh(new THREE.TorusGeometry(0.09, 0.022, 8, 14), brassMat);
+      const ring = tracker.mesh(new THREE.TorusGeometry(0.085, 0.02, 8, 14), brassMat);
       ring.position.set(dx > 0 ? 0.14 : -0.14, 1.65, 0.21);
       leftDoorGroup.add(leaf, panelT, panelB, ring);
     });
 
-    // 上方蓝紫大教堂半圆透光气窗（严控自发光 <= 0.55 并接入昼夜调制）+ 水魔法教室 GPT 鎏金浮雕门额牌（2:1 零拉伸）
+    // 上方蓝紫大教堂半圆透光气窗（严控自发光 <= 0.55 并接入昼夜调制）
     const transomMat = tracker.mat(new THREE.MeshStandardMaterial({
       map: worldTex.stainedGlass('stained_lancet_cathedral_violet'),
       emissiveMap: worldTex.stainedGlass('stained_lancet_cathedral_violet'),
@@ -1614,22 +1455,14 @@ function buildScene(THREE, ctx) {
       scale: 0.94,
       max: 0.52,
     });
-    const transom = tracker.mesh(new THREE.CircleGeometry(1.35, 22, 0, Math.PI), transomMat);
+    const transom = tracker.mesh(new THREE.CircleGeometry(1.30, 22, 0, Math.PI), transomMat);
     transom.position.set(0, 3.6, 0.1);
-    const doorWaterPlaque = buildWaterReliefPlaque(THREE, tracker, H, {
-      width: 1.86,
-      height: 0.93,
-      title: '水魔法教室',
-      subtitle: 'SCHOLA AQUAE · ST. ASRA',
-    });
-    doorWaterPlaque.name = 'water_class_cloister_door_plaque';
-    doorWaterPlaque.position.set(0, 5.735, 0.14);
-    leftDoorGroup.add(transom, doorWaterPlaque);
+    leftDoorGroup.add(transom);
     group.add(leftDoorGroup);
 
-    // 左侧门套正面位于世界 x = -16.845，壁灯退贴门套并由锻铁托臂稳固锚定（彻底消除 29.5cm 悬空）
-    buildWallSconce(-16.85, 3.15, -1.15, 0xffd27d, true, Math.PI * 0.5);
-    buildWallSconce(-16.85, 3.15, 2.35, 0xffd27d, false, Math.PI * 0.5);
+    // 侧门两侧暖金壁灯：落于门框外侧空墙（z = -1.72 / +2.02），严格避让门框与 z=2.8 侧壁柱
+    buildWallSconce(-16.92, 3.15, -1.72, 0xffd27d, true, Math.PI * 0.5);
+    buildWallSconce(-16.92, 3.15, 2.02, 0xffd27d, false, Math.PI * 0.5);
   }
 
   // (2) 讲台右侧后方：星穹图书馆哥特尖拱通廊 → library (x = 7.4, z = -2.0)
@@ -1668,14 +1501,15 @@ function buildScene(THREE, ctx) {
   let libraryAstrolabe = null;
   {
     const libArchGroup = new THREE.Group();
-    libArchGroup.position.set(7.4, 0, -3.25);
+    // 略西移至 x=7.25，与右侧阶梯护栏 (x=9.36) 及明渠护墙浮雕板留出 18cm+ 净距
+    libArchGroup.position.set(7.25, 0, -3.25);
 
-    // 精雕斜角哥特尖拱门廊（H.createExtrudedGothicArch，自带雕花柱础、起拱柱头与拱心石）
+    // 精雕斜角哥特尖拱门廊（抬升 +0.05m 消除柱础穿地 -0.05m）
     const libArch = H.createExtrudedGothicArch(tracker, {
-      width: 2.55,
-      height: 5.05,
-      frameWidth: 0.36,
-      depth: 0.56,
+      width: 2.52,
+      height: 5.02,
+      frameWidth: 0.35,
+      depth: 0.54,
       springRatio: 0.64,
       color: 0xe6eff9,
       accentColor: 0xe6c87a,
@@ -1683,21 +1517,36 @@ function buildScene(THREE, ctx) {
       pillarBases: true,
       withShadow: false,
     });
+    libArch.position.y = 0.05;
     libArchGroup.add(libArch);
 
+    // 左右精细附壁小圆柱与黄铜柱环（强化哥特门廊层次感，告别单薄素白拱圈）
+    [-1.26, 1.26].forEach((sx) => {
+      const colShaft = tracker.mesh(new THREE.CylinderGeometry(0.068, 0.078, 3.05, 12), stoneTrimMat);
+      colShaft.position.set(sx, 1.68, 0.26);
+      const colBase = tracker.mesh(new THREE.CylinderGeometry(0.098, 0.115, 0.16, 12), marbleMat);
+      colBase.position.set(sx, 0.16, 0.26);
+      const colCap = tracker.mesh(new THREE.CylinderGeometry(0.115, 0.075, 0.14, 12), brassMat);
+      colCap.position.set(sx, 3.24, 0.26);
+      const colBand = tracker.mesh(new THREE.TorusGeometry(0.082, 0.014, 6, 16), brassMat);
+      colBand.rotation.x = Math.PI * 0.5;
+      colBand.position.set(sx, 1.65, 0.26);
+      libArchGroup.add(colShaft, colBase, colCap, colBand);
+    });
+
     // 雪瓷大理石阶梯门槛 + 黄铜踏步防滑边
-    const step1 = tracker.mesh(new THREE.BoxGeometry(2.68, 0.1, 0.74), marbleMat);
+    const step1 = tracker.mesh(new THREE.BoxGeometry(2.64, 0.1, 0.72), marbleMat);
     step1.position.set(0, 0.05, 0.16);
     step1.receiveShadow = true;
-    const stepBrass = tracker.mesh(new THREE.BoxGeometry(2.7, 0.02, 0.04), brassMat);
-    stepBrass.position.set(0, 0.102, 0.52);
+    const stepBrass = tracker.mesh(new THREE.BoxGeometry(2.66, 0.02, 0.04), brassMat);
+    stepBrass.position.set(0, 0.102, 0.51);
     libArchGroup.add(step1, stepBrass);
 
     // 精准贴合尖拱内廓的轻柔星穹薄光帘（零矩形四角穿出拱框）
     const veilShape = new THREE.Shape();
-    const vHw = 1.24;
-    const vSpringY = 3.22;
-    const vApexY = 4.58;
+    const vHw = 1.22;
+    const vSpringY = 3.24;
+    const vApexY = 4.60;
     const vRise = vApexY - vSpringY;
     veilShape.moveTo(-vHw, 0.1);
     veilShape.lineTo(-vHw, vSpringY);
@@ -1716,41 +1565,35 @@ function buildScene(THREE, ctx) {
     veil.position.set(0, 0, 0);
     libArchGroup.add(veil);
 
-    // 拱顶实体黄铜吊座与垂杆（严丝合缝锚入拱顶内心 y = 4.64，杜绝天球仪悬空）
-    const rodAnchor = tracker.mesh(new THREE.CylinderGeometry(0.068, 0.044, 0.09, 12), brassMat);
-    rodAnchor.position.set(0, 4.63, 0.02);
-    const suspendRod = tracker.mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.68, 8), brassMat);
-    suspendRod.position.set(0, 4.30, 0.02);
+    // 拱顶实体黄铜吊座与垂杆（严丝合缝锚入拱顶内心 y = 4.66，杜绝天球仪悬空）
+    const rodAnchor = tracker.mesh(new THREE.CylinderGeometry(0.072, 0.046, 0.10, 12), brassMat);
+    rodAnchor.position.set(0, 4.65, 0.02);
+    const suspendRod = tracker.mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.64, 8), brassMat);
+    suspendRod.position.set(0, 4.34, 0.02);
     const rodLoop = tracker.mesh(new THREE.TorusGeometry(0.042, 0.012, 6, 14), brassMat);
-    rodLoop.position.set(0, 3.96, 0.02);
+    rodLoop.position.set(0, 4.00, 0.02);
     libArchGroup.add(rodAnchor, suspendRod, rodLoop);
 
-    // 吊杆下端衔接迷你黄铜天球星仪吊饰（顶缘 y = 3.96 紧扣挂环）
+    // 吊杆下端衔接精细三环黄铜天球星仪吊饰
     libraryAstrolabe = new THREE.Group();
-    libraryAstrolabe.position.set(0, 3.66, 0.02);
-    const r1 = tracker.mesh(new THREE.TorusGeometry(0.28, 0.02, 8, 22), brassMat);
-    const r2 = tracker.mesh(new THREE.TorusGeometry(0.21, 0.016, 8, 20), brassMat);
+    libraryAstrolabe.position.set(0, 3.68, 0.02);
+    const r1 = tracker.mesh(new THREE.TorusGeometry(0.28, 0.018, 8, 24), brassMat);
+    const r2 = tracker.mesh(new THREE.TorusGeometry(0.22, 0.015, 8, 22), brassMat);
     r2.rotation.x = Math.PI * 0.42;
+    const r3 = tracker.mesh(new THREE.TorusGeometry(0.16, 0.012, 8, 20), frostSilverMat);
+    r3.rotation.y = Math.PI * 0.35;
+    r3.rotation.x = -Math.PI * 0.25;
+    const axisPin = tracker.mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.56, 8), brassMat);
+    axisPin.rotation.z = 0.38;
     const starCore = tracker.mesh(
-      new THREE.OctahedronGeometry(0.08, 0),
-      tracker.mat(new THREE.MeshBasicMaterial({ color: 0xfde68a }))
+      new THREE.OctahedronGeometry(0.075, 0),
+      tracker.mat(new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.55, roughness: 0.18, metalness: 0.45 }))
     );
-    libraryAstrolabe.add(r1, r2, starCore);
+    const bottomDrop = tracker.mesh(new THREE.OctahedronGeometry(0.045, 0), lapisMat);
+    bottomDrop.scale.set(0.7, 1.55, 0.7);
+    bottomDrop.position.y = -0.34;
+    libraryAstrolabe.add(r1, r2, r3, axisPin, starCore, bottomDrop);
     libArchGroup.add(libraryAstrolabe);
-
-    // 图书馆连廊哥特尖拱上方透明 RGBA 精雕门牌（plaque_asra_library，严避下方悬挂天球仪！）
-    const libArchPlaque = buildAcademyReliefPlaque(THREE, tracker, H, {
-      textureKey: 'plaque_asra_library',
-      width: 1.72,
-      height: 0.86,
-      title: '星穹图书馆',
-      subtitle: 'BIBLIOTHECA ASRA',
-      titleColor: '#fff4cf',
-      subtitleColor: '#bae6fd',
-    });
-    libArchPlaque.name = 'water_class_library_arch_plaque';
-    libArchPlaque.position.set(0, 5.50, 0.30);
-    libArchGroup.add(libArchPlaque);
 
     group.add(libArchGroup);
   }
@@ -1759,14 +1602,16 @@ function buildScene(THREE, ctx) {
   const frostCrystalsRight = [];
   {
     const rightDoorGroup = new THREE.Group();
-    rightDoorGroup.position.set(16.9, 0, 0.6);
+    rightDoorGroup.position.set(16.9, 0, 0.30);
     rightDoorGroup.rotation.y = -Math.PI * 0.5;
 
-    const surround = tracker.mesh(new THREE.BoxGeometry(4.4, 6.2, 0.55), marbleMat);
+    const surround = tracker.mesh(new THREE.BoxGeometry(3.36, 6.2, 0.52), marbleMat);
     surround.position.set(0, 3.1, -0.22);
-    const archRim = tracker.mesh(new THREE.TorusGeometry(1.52, 0.2, 10, 24, Math.PI), frostSilverMat);
+    const doorCrown = tracker.mesh(new THREE.BoxGeometry(3.52, 0.16, 0.60), stoneTrimMat);
+    doorCrown.position.set(0, 6.22, -0.22);
+    const archRim = tracker.mesh(new THREE.TorusGeometry(1.44, 0.18, 10, 24, Math.PI), frostSilverMat);
     archRim.position.set(0, 3.55, 0.14);
-    rightDoorGroup.add(surround, archRim);
+    rightDoorGroup.add(surround, doorCrown, archRim);
 
     // 寒霜镶银双扇门（冰青浅雪瓷底 + 银色霜花几何棱线）
     const frostDoorMat = tracker.mat(new THREE.MeshPhysicalMaterial({
@@ -1777,16 +1622,16 @@ function buildScene(THREE, ctx) {
       metalness: 0.28,
       clearcoat: 0.72,
     }));
-    [-0.68, 0.68].forEach((dx) => {
-      const leaf = tracker.mesh(new THREE.BoxGeometry(1.3, 3.6, 0.16), frostDoorMat);
+    [-0.66, 0.66].forEach((dx) => {
+      const leaf = tracker.mesh(new THREE.BoxGeometry(1.26, 3.6, 0.16), frostDoorMat);
       leaf.position.set(dx, 1.8, 0.08);
       // 银丝霜菱镶框
-      const silverFrame = tracker.mesh(new THREE.BoxGeometry(0.96, 2.75, 0.05), frostSilverMat);
+      const silverFrame = tracker.mesh(new THREE.BoxGeometry(0.92, 2.75, 0.05), frostSilverMat);
       silverFrame.position.set(dx, 1.85, 0.16);
-      const innerFrost = tracker.mesh(new THREE.BoxGeometry(0.8, 2.58, 0.06), frostDoorMat);
+      const innerFrost = tracker.mesh(new THREE.BoxGeometry(0.76, 2.58, 0.06), frostDoorMat);
       innerFrost.position.set(dx, 1.85, 0.175);
       // 门把冰晶
-      const handle = tracker.mesh(new THREE.OctahedronGeometry(0.085, 0), frostSilverMat);
+      const handle = tracker.mesh(new THREE.OctahedronGeometry(0.08, 0), frostSilverMat);
       handle.position.set(dx > 0 ? 0.14 : -0.14, 1.65, 0.24);
       rightDoorGroup.add(leaf, silverFrame, innerFrost, handle);
     });
@@ -1799,7 +1644,7 @@ function buildScene(THREE, ctx) {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
-    const frostLeak = tracker.mesh(new THREE.PlaneGeometry(2.7, 0.42), frostLeakMat);
+    const frostLeak = tracker.mesh(new THREE.PlaneGeometry(2.6, 0.42), frostLeakMat);
     frostLeak.rotation.x = -Math.PI * 0.5;
     frostLeak.position.set(0, 0.035, 0.42);
 
@@ -1818,29 +1663,21 @@ function buildScene(THREE, ctx) {
       scale: 1.0,
       max: 0.55,
     });
-    const frostTransom = tracker.mesh(new THREE.CircleGeometry(1.34, 22, 0, Math.PI), frostTransomMat);
+    const frostTransom = tracker.mesh(new THREE.CircleGeometry(1.30, 22, 0, Math.PI), frostTransomMat);
     frostTransom.position.set(0, 3.6, 0.1);
-    const doorIcePlaque = buildIceReliefPlaque(THREE, tracker, H, {
-      width: 1.86,
-      height: 0.93,
-      title: '冰魔法教室',
-      subtitle: 'SCHOLA GLACIEI · ST. ASRA',
-    });
-    doorIcePlaque.name = 'water_class_ice_door_plaque';
-    doorIcePlaque.position.set(0, 5.735, 0.14);
-    rightDoorGroup.add(frostLeak, frostTransom, doorIcePlaque);
+    rightDoorGroup.add(frostLeak, frostTransom);
     group.add(rightDoorGroup);
 
-    // 门侧双寒晶簇与冷光壁灯
-    [-1.15, 2.35].forEach((cz) => {
-      const cc = H.createCrystalCluster(tracker, { scale: 0.55, color: 0xbae6fd, emissive: 0x0284c7 });
-      cc.group.position.set(16.35, 0.05, cz);
+    // 门侧双寒晶簇（移至 x = 16.05、z = -1.68 / +1.76，彻底脱离门套与侧柱零穿模且稳坐地面）
+    [-1.68, 1.76].forEach((cz) => {
+      const cc = H.createCrystalCluster(tracker, { scale: 0.50, color: 0xbae6fd, emissive: 0x0284c7 });
+      cc.group.position.set(16.05, 0.02, cz);
       group.add(cc.group);
       frostCrystalsRight.push(cc);
     });
-    // 右侧门套正面位于世界 x = +16.845，壁灯退贴门套并由锻铁托臂稳固锚定（彻底消除 29.5cm 悬空）
-    buildWallSconce(16.85, 3.15, -1.15, 0x93c5fd, true, -Math.PI * 0.5);
-    buildWallSconce(16.85, 3.15, 2.35, 0x93c5fd, false, -Math.PI * 0.5);
+    // 右侧壁灯落于门框外侧空墙（z = -1.72 / +2.02），严格避让门框与 z=2.8 侧壁柱
+    buildWallSconce(16.92, 3.15, -1.72, 0x93c5fd, true, -Math.PI * 0.5);
+    buildWallSconce(16.92, 3.15, 2.02, 0x93c5fd, false, -Math.PI * 0.5);
   }
 
   // 彻底隐藏全部地面发光传送/交互圆环（保留 100% 传送门与 [E] 交互热点功能，彻底杜绝出生位/走道发光圆环）
@@ -2002,7 +1839,7 @@ function buildScene(THREE, ctx) {
   });
 
   // --- 2.1 蓝晶水纹魔导黑板（后墙中央 x: 0, z: -10.24，y: 2.6..6.7） ---
-  const { baseTex: bbBaseTex, glowTex: bbGlowTex } = createWaterBlackboardTextures(THREE, tracker);
+  const { baseTex: bbBaseTex, glowTex: bbGlowTex } = createWaterBlackboardTextures(THREE, tracker, H);
   const blackboardGroup = new THREE.Group();
   blackboardGroup.position.set(0, 4.65, -10.24);
 
@@ -2070,7 +1907,7 @@ function buildScene(THREE, ctx) {
     lecternGroup.name = 'water_class_mentor_lectern';
     lecternGroup.position.set(0, 0, -7.85);
 
-    // 一级八角雪瓷大理石导师示范踏台（y = 0.12，两侧顺滑香槟金收边）
+    // 一级八角雪瓷大理石导师示范踏台（y = 0.12，双层倒角收边）
     const lectPlinth = tracker.mesh(new THREE.CylinderGeometry(1.32, 1.44, 0.12, 8), marbleMat);
     lectPlinth.position.y = 0.06;
     lectPlinth.rotation.y = Math.PI / 8;
@@ -2079,43 +1916,100 @@ function buildScene(THREE, ctx) {
     lectPlinthGold.rotation.x = Math.PI * 0.5;
     lectPlinthGold.position.y = 0.124;
 
-    // 雕花胡桃木与雪瓷镶嵌讲台主体（面向南侧学生与演示池）
-    const lectFoot = tracker.mesh(new THREE.BoxGeometry(0.92, 0.10, 0.62), darkOakMat);
-    lectFoot.position.y = 0.17;
-    const lectBody = tracker.mesh(new THREE.BoxGeometry(0.76, 0.86, 0.48), carvedWalnutMat);
-    lectBody.position.y = 0.64;
+    // 3A 枫丹学院精雕胡桃木与雪瓷镶嵌讲台（倒角底台 + 四角凹槽附壁柱 + 哥特尖拱青金石浮雕框 + 雕花牛腿托 + 斜置倒角书案）
+    const lectFootLower = tracker.mesh(new THREE.BoxGeometry(1.02, 0.07, 0.68), darkOakMat);
+    lectFootLower.position.y = 0.155;
+    const lectFootUpper = tracker.mesh(new THREE.BoxGeometry(0.92, 0.06, 0.60), marbleMat);
+    lectFootUpper.position.y = 0.215;
+    const lectFootBrass = tracker.mesh(new THREE.BoxGeometry(0.94, 0.018, 0.62), brassMat);
+    lectFootBrass.position.y = 0.246;
+    const lectBody = tracker.mesh(new THREE.BoxGeometry(0.80, 0.86, 0.48), carvedWalnutMat);
+    lectBody.position.y = 0.68;
     lectBody.castShadow = true;
     lectBody.receiveShadow = true;
-    const lectFrontPanel = tracker.mesh(new THREE.BoxGeometry(0.56, 0.56, 0.04), lapisMat);
-    lectFrontPanel.position.set(0, 0.64, 0.24);
-    const lectFrontCrest = tracker.mesh(new THREE.OctahedronGeometry(0.095, 0), brassMat);
+    const lectNeckMolding = tracker.mesh(new THREE.BoxGeometry(0.94, 0.065, 0.58), darkOakMat);
+    lectNeckMolding.position.y = 1.11;
+    const lectNeckBrass = tracker.mesh(new THREE.BoxGeometry(0.96, 0.02, 0.60), brassMat);
+    lectNeckBrass.position.y = 1.076;
+
+    // 四角车削胡桃木附壁小柱 + 黄铜柱座与柱头
+    const lectCornerPostGeo = tracker.geo(new THREE.CylinderGeometry(0.034, 0.040, 0.82, 10));
+    const lectCornerCapGeo = tracker.geo(new THREE.CylinderGeometry(0.048, 0.036, 0.055, 10));
+    [[-0.39, -0.23], [0.39, -0.23], [-0.39, 0.23], [0.39, 0.23]].forEach(([px, pz]) => {
+      const cp = new THREE.Mesh(lectCornerPostGeo, darkOakMat);
+      cp.position.set(px, 0.67, pz);
+      const cb = new THREE.Mesh(lectCornerCapGeo, brassMat);
+      cb.position.set(px, 0.28, pz);
+      const ct = new THREE.Mesh(lectCornerCapGeo, brassMat);
+      ct.position.set(px, 1.06, pz);
+      lecternGroup.add(cp, cb, ct);
+    });
+    // 两侧雕花黄铜卷涡托架
+    [-0.44, 0.44].forEach((sx) => {
+      const lScroll = tracker.mesh(new THREE.TorusGeometry(0.075, 0.018, 6, 14, Math.PI), brassMat);
+      lScroll.position.set(sx, 1.03, 0.0);
+      lScroll.rotation.z = sx < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      lecternGroup.add(lScroll);
+    });
+
+    // 正面青金石哥特凹框 + 鎏金框边与水滴星仪纹章
+    const lectFrontFrame = tracker.mesh(new THREE.BoxGeometry(0.62, 0.64, 0.045), darkOakMat);
+    lectFrontFrame.position.set(0, 0.68, 0.235);
+    const lectFrontGoldBorder = tracker.mesh(new THREE.BoxGeometry(0.56, 0.58, 0.052), brassMat);
+    lectFrontGoldBorder.position.set(0, 0.68, 0.238);
+    const lectFrontPanel = tracker.mesh(new THREE.BoxGeometry(0.51, 0.53, 0.058), lapisMat);
+    lectFrontPanel.position.set(0, 0.68, 0.242);
+    const lectCrestRing = tracker.mesh(new THREE.TorusGeometry(0.115, 0.013, 6, 20), brassMat);
+    lectCrestRing.position.set(0, 0.69, 0.278);
+    const lectFrontCrest = tracker.mesh(new THREE.OctahedronGeometry(0.085, 0), brassMat);
     lectFrontCrest.scale.set(0.75, 1.35, 0.45);
-    lectFrontCrest.position.set(0, 0.65, 0.275);
-    const lectTopSlab = tracker.mesh(new THREE.BoxGeometry(1.06, 0.07, 0.66), carvedWalnutMat);
-    lectTopSlab.position.y = 1.10;
-    lectTopSlab.rotation.x = 0.18;
+    lectFrontCrest.position.set(0, 0.69, 0.282);
+
+    // 倾斜雕花书案台面 + 四角黄铜护角 + 防滑铜挡书条
+    const lectTopGroup = new THREE.Group();
+    lectTopGroup.position.set(0, 1.18, 0.0);
+    lectTopGroup.rotation.x = 0.16;
+    const lectTopSlab = tracker.mesh(new THREE.BoxGeometry(1.12, 0.058, 0.70), carvedWalnutMat);
     lectTopSlab.castShadow = true;
-    const lectBookStop = tracker.mesh(new THREE.BoxGeometry(0.98, 0.036, 0.036), brassMat);
-    lectBookStop.position.set(0, 1.09, 0.28);
-    // 讲台斜置摊开水系魔导教案
-    const lectBook = tracker.mesh(new THREE.BoxGeometry(0.56, 0.035, 0.36), tracker.mat(new THREE.MeshStandardMaterial({ color: 0x16448c, roughness: 0.62 })));
-    lectBook.position.set(0, 1.145, 0.02);
-    lectBook.rotation.x = 0.18;
-    const lectPage = tracker.mesh(new THREE.BoxGeometry(0.50, 0.025, 0.31), tracker.mat(new THREE.MeshStandardMaterial({ color: 0xfbf5e6, roughness: 0.78 })));
-    lectPage.position.set(0, 1.168, 0.02);
-    lectPage.rotation.x = 0.18;
+    const lectTopBevel = tracker.mesh(new THREE.BoxGeometry(1.16, 0.024, 0.74), darkOakMat);
+    lectTopBevel.position.y = -0.024;
+    const lectTopLeather = tracker.mesh(new THREE.BoxGeometry(0.96, 0.012, 0.54), lapisMat);
+    lectTopLeather.position.y = 0.032;
+    const lectBookStop = tracker.mesh(new THREE.BoxGeometry(1.02, 0.034, 0.032), brassMat);
+    lectBookStop.position.set(0, 0.044, 0.31);
+    [[-0.53, -0.32], [0.53, -0.32], [-0.53, 0.32], [0.53, 0.32]].forEach(([cx, cz]) => {
+      const cc = tracker.mesh(new THREE.BoxGeometry(0.08, 0.068, 0.08), brassMat);
+      cc.position.set(cx, 0, cz);
+      lectTopGroup.add(cc);
+    });
+    // 讲台斜置摊开水系魔导教案 + 皇家蓝丝带书签 + 黄铜墨水瓶
+    const lectBook = tracker.mesh(new THREE.BoxGeometry(0.56, 0.032, 0.38), tracker.mat(new THREE.MeshStandardMaterial({ color: 0x16448c, roughness: 0.62 })));
+    lectBook.position.set(-0.04, 0.052, 0.02);
+    const lectPageL = tracker.mesh(new THREE.BoxGeometry(0.24, 0.024, 0.33), tracker.mat(new THREE.MeshStandardMaterial({ color: 0xfbf5e6, roughness: 0.78 })));
+    lectPageL.position.set(-0.17, 0.072, 0.02);
+    lectPageL.rotation.z = 0.05;
+    const lectPageR = tracker.mesh(new THREE.BoxGeometry(0.24, 0.024, 0.33), tracker.mat(new THREE.MeshStandardMaterial({ color: 0xfbf5e6, roughness: 0.78 })));
+    lectPageR.position.set(0.09, 0.072, 0.02);
+    lectPageR.rotation.z = -0.05;
+    const lectInk = tracker.mesh(new THREE.CylinderGeometry(0.034, 0.040, 0.068, 10), brassMat);
+    lectInk.position.set(0.39, 0.068, -0.14);
+    lectTopGroup.add(lectTopSlab, lectTopBevel, lectTopLeather, lectBookStop, lectBook, lectPageL, lectPageR, lectInk);
 
     lecternGroup.add(
       lectPlinth,
       lectPlinthGold,
-      lectFoot,
+      lectFootLower,
+      lectFootUpper,
+      lectFootBrass,
       lectBody,
+      lectNeckMolding,
+      lectNeckBrass,
+      lectFrontFrame,
+      lectFrontGoldBorder,
       lectFrontPanel,
+      lectCrestRing,
       lectFrontCrest,
-      lectTopSlab,
-      lectBookStop,
-      lectBook,
-      lectPage,
+      lectTopGroup,
       H.createContactShadowDecal(tracker, { w: 3.1, d: 3.1, opacity: 0.36, y: 0.008 })
     );
     group.add(lecternGroup);
@@ -2150,86 +2044,113 @@ function buildScene(THREE, ctx) {
     clearcoat: 0.95,
   }));
 
-  // 共享课桌腿、雕花卷涡支架、立体墨水架几何体
-  const stonePierBaseGeo = tracker.geo(new THREE.BoxGeometry(0.22, 0.11, 0.56));
-  const stonePierShaftGeo = tracker.geo(new THREE.BoxGeometry(0.16, 0.58, 0.46));
-  const stonePierCapGeo = tracker.geo(new THREE.BoxGeometry(0.22, 0.08, 0.52));
-  const scrollBracketGeo = tracker.geo(new THREE.TorusGeometry(0.082, 0.025, 6, 12, Math.PI));
-  const cornerClaspGeo = tracker.geo(new THREE.BoxGeometry(0.11, 0.09, 0.11));
+  // 共享课桌雕花墩腿、卷涡支架、立体墨水架几何体（协调 1.65m 主角尺度：桌面高 y = 0.84m）
+  const stonePierBaseGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.11, 0.58));
+  const stonePierShaftGeo = tracker.geo(new THREE.BoxGeometry(0.16, 0.64, 0.46));
+  const stonePierFluteGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.026, 0.54, 8));
+  const stonePierCapGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.08, 0.54));
+  const scrollBracketGeo = tracker.geo(new THREE.TorusGeometry(0.088, 0.024, 6, 12, Math.PI));
+  const cornerClaspGeo = tracker.geo(new THREE.BoxGeometry(0.11, 0.095, 0.11));
 
-  // 专属立体学院木质靠背椅共享几何体（4 条落地实木腿 + 黄铜脚套 + 四向横撑 + 倒角座面 + 皇家蓝软垫 + 哥特雕花靠背）
-  const chairFrontLegGeo = tracker.geo(new THREE.BoxGeometry(0.044, 0.44, 0.044));
-  const chairBackPostGeo = tracker.geo(new THREE.BoxGeometry(0.046, 0.92, 0.046));
-  const chairFootFerruleGeo = tracker.geo(new THREE.BoxGeometry(0.052, 0.055, 0.052));
-  const chairPostFinialGeo = tracker.geo(new THREE.SphereGeometry(0.032, 8, 8));
-  const chairStretcherXGeo = tracker.geo(new THREE.BoxGeometry(0.36, 0.028, 0.028));
-  const chairStretcherZGeo = tracker.geo(new THREE.BoxGeometry(0.028, 0.028, 0.34));
-  const chairSeatGeo = tracker.geo(new THREE.BoxGeometry(0.46, 0.044, 0.40));
-  const chairCushionGeo = tracker.geo(new THREE.BoxGeometry(0.40, 0.038, 0.34));
-  const chairTopRailGeo = tracker.geo(new THREE.BoxGeometry(0.42, 0.072, 0.042));
-  const chairMidRailGeo = tracker.geo(new THREE.BoxGeometry(0.38, 0.040, 0.034));
-  const chairSplatGeo = tracker.geo(new THREE.BoxGeometry(0.042, 0.28, 0.024));
-  const chairCrestGeo = tracker.geo(new THREE.OctahedronGeometry(0.034, 0));
+  // 3A 枫丹学院车花胡桃木靠背椅共享几何体（LatheGeometry 车花前腿与后立柱 + 黄铜靴套 + 四向车削横撑 + 倒角座面 + 皇家蓝软垫 + 哥特拱形雕花靠背）
+  const chairFrontLegGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.024, 0.0),
+    new THREE.Vector2(0.027, 0.05),
+    new THREE.Vector2(0.018, 0.11),
+    new THREE.Vector2(0.024, 0.20),
+    new THREE.Vector2(0.030, 0.25),
+    new THREE.Vector2(0.021, 0.31),
+    new THREE.Vector2(0.027, 0.46),
+    new THREE.Vector2(0.002, 0.46),
+  ], 10));
+  const chairBackPostGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.025, 0.0),
+    new THREE.Vector2(0.028, 0.055),
+    new THREE.Vector2(0.020, 0.16),
+    new THREE.Vector2(0.028, 0.46),
+    new THREE.Vector2(0.024, 0.72),
+    new THREE.Vector2(0.028, 0.89),
+    new THREE.Vector2(0.022, 0.96),
+    new THREE.Vector2(0.002, 0.96),
+  ], 10));
+  const chairFootFerruleGeo = tracker.geo(new THREE.CylinderGeometry(0.027, 0.029, 0.058, 10));
+  const chairPostFinialGeo = tracker.geo(new THREE.SphereGeometry(0.030, 8, 8));
+  const chairStretcherXGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.38, 8));
+  chairStretcherXGeo.rotateZ(Math.PI * 0.5);
+  const chairStretcherZGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.36, 8));
+  chairStretcherZGeo.rotateX(Math.PI * 0.5);
+  const chairSeatGeo = tracker.geo(new THREE.BoxGeometry(0.48, 0.044, 0.42));
+  const chairSeatTrimGeo = tracker.geo(new THREE.BoxGeometry(0.50, 0.018, 0.44));
+  const chairCushionGeo = tracker.geo(new THREE.BoxGeometry(0.42, 0.040, 0.36));
+  const chairArchRailGeo = tracker.geo(new THREE.TorusGeometry(0.19, 0.024, 7, 16, Math.PI));
+  const chairMidRailGeo = tracker.geo(new THREE.BoxGeometry(0.39, 0.038, 0.032));
+  const chairSplatGeo = tracker.geo(new THREE.CylinderGeometry(0.016, 0.020, 0.31, 8));
+  const chairCrestGeo = tracker.geo(new THREE.OctahedronGeometry(0.036, 0));
 
   function buildAcademicWoodenChair() {
     const cg = new THREE.Group();
     cg.userData.isStudentChair = true;
 
-    // 4 条实木落地椅腿（前双腿 y∈[0,0.44]，后双贯通立柱 y∈[0,0.92]，严丝合缝落地零悬空）
-    [-0.19, 0.19].forEach((lx) => {
+    // 4 条车削胡桃木落地椅腿（前双腿 y∈[0,0.46]，后双贯通立柱 y∈[0,0.96]，严丝合缝落地零悬空）
+    [-0.195, 0.195].forEach((lx) => {
       const fLeg = new THREE.Mesh(chairFrontLegGeo, carvedWalnutMat);
-      fLeg.position.set(lx, 0.22, -0.17);
+      fLeg.position.set(lx, 0.0, -0.175);
       fLeg.castShadow = true;
       const fFoot = new THREE.Mesh(chairFootFerruleGeo, brassMat);
-      fFoot.position.set(lx, 0.028, -0.17);
+      fFoot.position.set(lx, 0.029, -0.175);
 
       const bPost = new THREE.Mesh(chairBackPostGeo, darkOakMat);
-      bPost.position.set(lx, 0.46, 0.18);
+      bPost.position.set(lx, 0.0, 0.185);
       bPost.castShadow = true;
       const bFoot = new THREE.Mesh(chairFootFerruleGeo, brassMat);
-      bFoot.position.set(lx, 0.028, 0.18);
+      bFoot.position.set(lx, 0.029, 0.185);
       const bFin = new THREE.Mesh(chairPostFinialGeo, brassMat);
-      bFin.position.set(lx, 0.94, 0.18);
+      bFin.position.set(lx, 0.985, 0.185);
 
-      // 左右侧向实木横撑
+      // 左右侧向车削横撑
       const sZ = new THREE.Mesh(chairStretcherZGeo, darkOakMat);
-      sZ.position.set(lx, 0.16, 0.005);
+      sZ.position.set(lx, 0.17, 0.005);
       cg.add(fLeg, fFoot, bPost, bFoot, bFin, sZ);
     });
 
-    // 前后横向实木横撑
+    // 前后横向车削横撑
     const sFront = new THREE.Mesh(chairStretcherXGeo, darkOakMat);
-    sFront.position.set(0, 0.16, -0.17);
+    sFront.position.set(0, 0.17, -0.175);
     const sBack = new THREE.Mesh(chairStretcherXGeo, darkOakMat);
-    sBack.position.set(0, 0.16, 0.18);
+    sBack.position.set(0, 0.17, 0.185);
 
-    // 实木座板 + 皇家蓝绒布软垫
+    // 倒角实木座板 + 皇家蓝绒布软垫
     const seat = new THREE.Mesh(chairSeatGeo, carvedWalnutMat);
-    seat.position.set(0, 0.44, 0.005);
+    seat.position.set(0, 0.465, 0.005);
     seat.castShadow = true;
     seat.receiveShadow = true;
+    const seatTrim = new THREE.Mesh(chairSeatTrimGeo, darkOakMat);
+    seatTrim.position.set(0, 0.442, 0.005);
     const cushion = new THREE.Mesh(chairCushionGeo, cushionBlueMat);
-    cushion.position.set(0, 0.478, 0.005);
+    cushion.position.set(0, 0.504, 0.005);
 
-    // 立体学院哥特靠背（位于本地 +Z = +0.18，确保学生就座后稳稳面向本地 -Z 课桌、黑板与演示池！）
-    const topRail = new THREE.Mesh(chairTopRailGeo, carvedWalnutMat);
-    topRail.position.set(0, 0.875, 0.18);
-    topRail.castShadow = true;
+    // 立体学院哥特拱形靠背（位于本地 +Z = +0.185，面向本地 -Z 课桌、黑板与演示池）
+    const archRail = new THREE.Mesh(chairArchRailGeo, carvedWalnutMat);
+    archRail.scale.set(1.0, 0.62, 1.0);
+    archRail.position.set(0, 0.86, 0.185);
+    archRail.castShadow = true;
     const midRail = new THREE.Mesh(chairMidRailGeo, darkOakMat);
-    midRail.position.set(0, 0.56, 0.18);
+    midRail.position.set(0, 0.585, 0.185);
     [-0.105, 0, 0.105].forEach((sx) => {
       const splat = new THREE.Mesh(chairSplatGeo, oakWoodMat);
-      splat.position.set(sx, 0.72, 0.18);
+      splat.position.set(sx, 0.75, 0.185);
       cg.add(splat);
     });
     const crest = new THREE.Mesh(chairCrestGeo, brassMat);
     crest.scale.set(0.85, 1.35, 0.45);
-    crest.position.set(0, 0.72, 0.205);
+    crest.position.set(0, 0.76, 0.208);
 
     // 椅底精准接触阴影（紧贴本层阶梯台面 y = 0.006）
-    const cShadow = H.createContactShadowDecal(tracker, { w: 0.62, d: 0.56, opacity: 0.34, y: 0.006 });
+    const cShadow = H.createContactShadowDecal(tracker, { w: 0.64, d: 0.58, opacity: 0.34, y: 0.006 });
 
-    cg.add(sFront, sBack, seat, cushion, topRail, midRail, crest, cShadow);
+    cg.add(sFront, sBack, seat, seatTrim, cushion, archRail, midRail, crest, cShadow);
     return cg;
   }
 
@@ -2251,7 +2172,7 @@ function buildScene(THREE, ctx) {
   const inkCapGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.024, 0.024, 8));
 
   /**
-   * 精工双人学院阶梯课桌 + 2 把独立立体木质靠背椅
+   * 精工双人学院阶梯课桌 + 2 把独立立体车花木质靠背椅（桌面高 y = 0.84m，与 1.65m 主角比例和谐）
    * 本地坐标系：学生入座于 +Z 侧，100% 面向本地 -Z（前挡板与置书护栏位于 -Z）
    */
   function buildStudentDeskUnit(width, seedIdx) {
@@ -2265,41 +2186,41 @@ function buildScene(THREE, ctx) {
     };
 
     // 1. 立体雕花双层木台面（底层胡桃托框 + 上层斜切浮雕台面 + 黄铜包铁护角 + 前沿 -Z 置书挡栏）
-    const subTop = tracker.mesh(new THREE.BoxGeometry(width - 0.08, 0.052, 0.56), darkOakMat);
-    subTop.position.set(0, 0.725, 0);
+    const subTop = tracker.mesh(new THREE.BoxGeometry(width - 0.08, 0.054, 0.56), darkOakMat);
+    subTop.position.set(0, 0.785, 0);
     const top = tracker.mesh(new THREE.BoxGeometry(width + 0.04, 0.065, 0.64), carvedWalnutMat);
-    top.position.set(0, 0.78, 0);
+    top.position.set(0, 0.84, 0);
     top.castShadow = true;
     top.receiveShadow = true;
     const topInset = tracker.mesh(new THREE.BoxGeometry(width - 0.16, 0.016, 0.46), oakWoodMat);
-    topInset.position.set(0, 0.815, 0.02);
+    topInset.position.set(0, 0.875, 0.02);
     topInset.receiveShadow = true;
 
     // 面向讲台/黑板侧（本地 -Z）置书挡檐 + 黄铜防滑细护栏
-    const frontLip = tracker.mesh(new THREE.BoxGeometry(width - 0.04, 0.07, 0.05), darkOakMat);
-    frontLip.position.set(0, 0.838, -0.285);
+    const frontLip = tracker.mesh(new THREE.BoxGeometry(width - 0.04, 0.072, 0.05), darkOakMat);
+    frontLip.position.set(0, 0.898, -0.285);
     const rail = tracker.mesh(new THREE.BoxGeometry(width - 0.14, 0.024, 0.024), brassMat);
-    rail.position.set(0, 0.89, -0.285);
+    rail.position.set(0, 0.95, -0.285);
     dg.add(subTop, top, topInset, frontLip, rail);
 
     // 四角黄铜包铁护角
     [[-width * 0.49, -0.29], [width * 0.49, -0.29], [-width * 0.49, 0.29], [width * 0.49, 0.29]].forEach(([cx, cz]) => {
       const clasp = new THREE.Mesh(cornerClaspGeo, brassMat);
-      clasp.position.set(cx, 0.775, cz);
+      clasp.position.set(cx, 0.835, cz);
       dg.add(clasp);
     });
 
     // 2. 温润雕花胡桃木前挡板（位于面向讲台/黑板侧本地 -Z = -0.23）+ 雪瓷顶压条 + 复古黄铜细腰线
-    const walnutApron = tracker.mesh(new THREE.BoxGeometry(width - 0.16, 0.62, 0.11), carvedWalnutMat);
-    walnutApron.position.set(0, 0.36, -0.23);
+    const walnutApron = tracker.mesh(new THREE.BoxGeometry(width - 0.16, 0.68, 0.11), carvedWalnutMat);
+    walnutApron.position.set(0, 0.39, -0.23);
     walnutApron.castShadow = true;
     walnutApron.receiveShadow = true;
     const apronCap = tracker.mesh(new THREE.BoxGeometry(width - 0.10, 0.048, 0.145), marbleMat);
-    apronCap.position.set(0, 0.682, -0.23);
+    apronCap.position.set(0, 0.742, -0.23);
     const apronPlinth = tracker.mesh(new THREE.BoxGeometry(width - 0.08, 0.095, 0.16), darkOakMat);
     apronPlinth.position.set(0, 0.048, -0.23);
     const apronBrassBead = tracker.mesh(new THREE.BoxGeometry(width - 0.22, 0.024, 0.13), brassMat);
-    apronBrassBead.position.set(0, 0.59, -0.23);
+    apronBrassBead.position.set(0, 0.64, -0.23);
     dg.add(walnutApron, apronCap, apronPlinth, apronBrassBead);
 
     // 雕花胡桃木正面凹框嵌板（2 格）
@@ -2307,62 +2228,66 @@ function buildScene(THREE, ctx) {
     const panelSpan = (width - 0.38) / panelCnt;
     for (let p = 0; p < panelCnt; p++) {
       const px = -((panelCnt - 1) * 0.5) * panelSpan + p * panelSpan;
-      const pFrame = tracker.mesh(new THREE.BoxGeometry(panelSpan - 0.10, 0.34, 0.036), darkOakMat);
-      pFrame.position.set(px, 0.34, -0.29);
-      const pCore = tracker.mesh(new THREE.BoxGeometry(panelSpan - 0.18, 0.24, 0.042), oakWoodMat);
-      pCore.position.set(px, 0.34, -0.296);
-      const pTrim = tracker.mesh(new THREE.BoxGeometry(panelSpan - 0.26, 0.020, 0.046), marbleMat);
-      pTrim.position.set(px, 0.485, -0.296);
+      const pFrame = tracker.mesh(new THREE.BoxGeometry(panelSpan - 0.10, 0.38, 0.036), darkOakMat);
+      pFrame.position.set(px, 0.37, -0.29);
+      const pCore = tracker.mesh(new THREE.BoxGeometry(panelSpan - 0.18, 0.28, 0.042), oakWoodMat);
+      pCore.position.set(px, 0.37, -0.296);
+      const pTrim = tracker.mesh(new THREE.BoxGeometry(panelSpan - 0.26, 0.020, 0.046), brassMat);
+      pTrim.position.set(px, 0.525, -0.296);
       dg.add(pFrame, pCore, pTrim);
     }
 
-    // 3. 左右雕花胡桃木墩腿 + 雪瓷顶帽 + 卷涡牛腿托 + 黄铜踏脚横杆
+    // 3. 左右雕花胡桃木凹槽墩腿 + 雪瓷顶帽 + 卷涡牛腿托 + 黄铜踏脚横杆
     [-width * 0.43, width * 0.43].forEach((lx) => {
       const pBase = new THREE.Mesh(stonePierBaseGeo, darkOakMat);
       pBase.position.set(lx, 0.055, 0);
       const pShaft = new THREE.Mesh(stonePierShaftGeo, carvedWalnutMat);
-      pShaft.position.set(lx, 0.40, 0);
+      pShaft.position.set(lx, 0.43, 0);
       pShaft.castShadow = true;
+      const pFluteF = new THREE.Mesh(stonePierFluteGeo, darkOakMat);
+      pFluteF.position.set(lx, 0.43, 0.21);
+      const pFluteB = new THREE.Mesh(stonePierFluteGeo, darkOakMat);
+      pFluteB.position.set(lx, 0.43, -0.21);
       const pCap = new THREE.Mesh(stonePierCapGeo, marbleMat);
-      pCap.position.set(lx, 0.70, 0);
-      const scroll = new THREE.Mesh(scrollBracketGeo, darkOakMat);
-      scroll.position.set(lx, 0.65, 0.22);
+      pCap.position.set(lx, 0.76, 0);
+      const scroll = new THREE.Mesh(scrollBracketGeo, brassMat);
+      scroll.position.set(lx, 0.70, 0.22);
       scroll.rotation.y = Math.PI * 0.5;
-      dg.add(pBase, pShaft, pCap, scroll);
+      dg.add(pBase, pShaft, pFluteF, pFluteB, pCap, scroll);
     });
     const footBar = tracker.mesh(new THREE.CylinderGeometry(0.02, 0.02, width - 0.22, 8), brassMat);
     footBar.rotation.z = Math.PI * 0.5;
-    footBar.position.set(0, 0.16, 0.06);
+    footBar.position.set(0, 0.17, 0.06);
     dg.add(footBar);
 
     // 课桌底座接触阴影
     dg.add(H.createContactShadowDecal(tracker, { w: width + 0.16, d: 0.84, opacity: 0.36, y: 0.006, shape: 'rect' }));
 
-    // 4. 配套 2 把完整立体独立学院木质靠背椅（位于 +Z 侧，100% 面向本地 -Z 课桌/黑板/演示池）
+    // 4. 配套 2 把完整立体独立学院车花木质靠背椅（位于 +Z 侧，100% 面向本地 -Z 课桌/黑板/演示池）
     seats.forEach((sx, si) => {
       const chair = buildAcademicWoodenChair();
-      chair.position.set(sx, 0, 0.51);
+      chair.position.set(sx, 0, 0.52);
       // 极轻微自然生活偏角（±3.5°）打破克隆僵硬感，绝不穿模
       chair.rotation.y = ((seedIdx + si) % 2 === 0 ? 1 : -1) * 0.05;
       dg.add(chair);
     });
 
-    // 5. 桌面魔导实验小道具群 + 专属立体黄铜墨水架（朝向就座学生：书本靠 +Z，墨水架与烧杯靠 -Z）
+    // 5. 桌面魔导实验小道具群 + 专属立体黄铜墨水架（随桌面同步抬升至 y = 0.882m）
     seats.forEach((sx, si) => {
       const k = seedIdx * 7 + si * 3;
       const bCov = new THREE.Mesh(bookCoverGeo, bookCoverMats[k % bookCoverMats.length]);
-      bCov.position.set(sx - 0.11, 0.835, 0.04);
+      bCov.position.set(sx - 0.11, 0.895, 0.04);
       bCov.rotation.y = ((k % 5) - 2) * 0.05;
       const pL = new THREE.Mesh(bookPageGeo, sharedPageMat);
-      pL.position.set(sx - 0.20, 0.858, 0.04);
+      pL.position.set(sx - 0.20, 0.918, 0.04);
       pL.rotation.z = 0.07;
       const pR = new THREE.Mesh(bookPageGeo, sharedPageMat);
-      pR.position.set(sx - 0.02, 0.858, 0.04);
+      pR.position.set(sx - 0.02, 0.918, 0.04);
       pR.rotation.z = -0.07;
       dg.add(bCov, pL, pR);
 
       const inkStand = new THREE.Group();
-      inkStand.position.set(sx + 0.19, 0.822, -0.14);
+      inkStand.position.set(sx + 0.19, 0.882, -0.14);
       const trayRim = new THREE.Mesh(inkTrayRimGeo, brassMat);
       trayRim.position.y = 0.009;
       const trayBase = new THREE.Mesh(inkTrayBaseGeo, darkOakMat);
@@ -2409,9 +2334,9 @@ function buildScene(THREE, ctx) {
 
       const isCyl = (k % 2) === 0;
       const vessel = new THREE.Mesh(isCyl ? cylinderGeo : beakerGeo, sharedGlassMat);
-      vessel.position.set(sx + 0.28, 0.822 + (isCyl ? 0.155 : 0.10), 0.10);
+      vessel.position.set(sx + 0.28, 0.882 + (isCyl ? 0.155 : 0.10), 0.10);
       const liquid = new THREE.Mesh(isCyl ? cylinderLiqGeo : liquidGeo, liqMat);
-      liquid.position.set(sx + 0.28, 0.822 + (isCyl ? 0.105 : 0.065), 0.10);
+      liquid.position.set(sx + 0.28, 0.882 + (isCyl ? 0.105 : 0.065), 0.10);
       dg.add(liquid, vessel);
     });
 
@@ -2608,27 +2533,32 @@ function buildScene(THREE, ctx) {
 
   function buildBrassLionSpout(x, y, z, rotY) {
     const lg = new THREE.Group();
-    const plaque = tracker.mesh(new THREE.CylinderGeometry(0.26, 0.30, 0.11, 8), brassMat);
+    const backDisc = tracker.mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.06, 12), stoneTrimMat);
+    backDisc.rotation.x = Math.PI * 0.5;
+    const plaque = tracker.mesh(new THREE.CylinderGeometry(0.20, 0.23, 0.09, 12), brassMat);
     plaque.rotation.x = Math.PI * 0.5;
-    const mane = tracker.mesh(new THREE.TorusGeometry(0.19, 0.06, 6, 10), brassMat);
-    mane.position.z = 0.08;
-    const snout = tracker.mesh(new THREE.CylinderGeometry(0.056, 0.095, 0.22, 8), brassMat);
+    plaque.position.z = 0.03;
+    const mane = tracker.mesh(new THREE.TorusGeometry(0.155, 0.048, 8, 16), brassMat);
+    mane.position.z = 0.085;
+    const snout = tracker.mesh(new THREE.CylinderGeometry(0.048, 0.084, 0.21, 10), brassMat);
     snout.rotation.x = Math.PI * 0.55;
-    snout.position.set(0, -0.04, 0.17);
-    const stream = tracker.mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.78, 8), spoutStreamMat);
-    stream.position.set(0, -0.41, 0.36);
+    snout.position.set(0, -0.035, 0.16);
+    const spoutLip = tracker.mesh(new THREE.TorusGeometry(0.050, 0.012, 6, 14), brassMat);
+    spoutLip.position.set(0, -0.07, 0.255);
+    const stream = tracker.mesh(new THREE.CylinderGeometry(0.026, 0.052, 0.64, 8), spoutStreamMat);
+    stream.position.set(0, -0.36, 0.34);
     stream.rotation.x = -0.34;
-    lg.add(plaque, mane, snout, stream);
+    lg.add(backDisc, plaque, mane, snout, spoutLip, stream);
     lg.position.set(x, y, z);
     lg.rotation.y = rotY;
     group.add(lg);
     spoutStreams.push(stream);
   }
 
-  // 后墙 4 座 + 右侧前护墙 2 座黄铜狮首吐水口（精准倾泻入下沉清澈明渠）
-  [-11.0, -5.0, 5.0, 11.0].forEach((sx) => buildBrassLionSpout(sx, 0.92, -10.36, 0));
-  buildBrassLionSpout(10.85, 0.88, -3.30, 0);
-  buildBrassLionSpout(14.35, 0.88, -3.30, 0);
+  // 后墙 4 座（避让 ±5.4 主柱，移至 ±4.25）+ 右侧前护墙 2 座黄铜狮首吐水口（y=0.72 避让 y=1.12 护墙青金石饰带，z=-3.26 紧贴护墙正面）
+  [-11.0, -4.15, 4.15, 11.0].forEach((sx) => buildBrassLionSpout(sx, 0.92, -10.36, 0));
+  buildBrassLionSpout(11.25, 0.72, -3.26, 0);
+  buildBrassLionSpout(14.05, 0.72, -3.26, 0);
 
   // 沿明渠石沿端角点缀微光蓝晶石簇（严格坐落于 y = 0.19 雪瓷渠沿上，零悬浮）
   [
@@ -2783,18 +2713,31 @@ function buildScene(THREE, ctx) {
   carvedBasin.receiveShadow = true;
   poolGroup.add(carvedBasin);
 
-  // 池腹 12 道立体雪瓷雕花竖棱（古典莲瓣肋雕）+ 底部浮雕贝壳珠饰
-  const basinRibGeo = tracker.geo(new THREE.CylinderGeometry(0.042, 0.062, 0.46, 8));
-  const basinBeadGeo = tracker.geo(new THREE.SphereGeometry(0.052, 8, 8));
+  // 池腹 12 道贴合曲线的雪瓷莲瓣竖棱 + 鎏金卷涡浮雕扣（彻底替换粗糙外挑小棍）
+  const basinRibGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.056, 0.0),
+    new THREE.Vector2(0.048, 0.09),
+    new THREE.Vector2(0.036, 0.24),
+    new THREE.Vector2(0.044, 0.38),
+    new THREE.Vector2(0.032, 0.46),
+    new THREE.Vector2(0.002, 0.48),
+  ], 10));
+  const basinBeadGeo = tracker.geo(new THREE.TorusGeometry(0.042, 0.011, 6, 14));
+  const basinCabochonGeo = tracker.geo(new THREE.SphereGeometry(0.034, 8, 8));
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     const rib = new THREE.Mesh(basinRibGeo, stoneTrimMat);
-    rib.position.set(Math.cos(a) * 1.28, 0.42, Math.sin(a) * 1.28);
-    rib.rotation.z = -Math.cos(a) * 0.12;
-    rib.rotation.x = Math.sin(a) * 0.12;
+    rib.position.set(Math.cos(a) * 1.24, 0.18, Math.sin(a) * 1.24);
+    rib.scale.set(0.85, 1.0, 0.85);
     const bead = new THREE.Mesh(basinBeadGeo, brassMat);
-    bead.position.set(Math.cos(a) * 1.32, 0.21, Math.sin(a) * 1.32);
-    poolGroup.add(rib, bead);
+    bead.position.set(Math.cos(a) * 1.30, 0.42, Math.sin(a) * 1.30);
+    bead.rotation.y = -a + Math.PI * 0.5;
+    const cab = new THREE.Mesh(basinCabochonGeo, lapisMat);
+    cab.scale.set(0.7, 0.9, 0.5);
+    cab.position.set(Math.cos(a) * 1.31, 0.42, Math.sin(a) * 1.31);
+    cab.rotation.y = -a + Math.PI * 0.5;
+    poolGroup.add(rib, bead, cab);
   }
 
   // 2. 蓝金符文铜边（程序化青金石鎏金符文带 + 上下双抛光黄铜圆环 + 8 枚托举共振水纹棱晶）
@@ -2884,42 +2827,61 @@ function buildScene(THREE, ctx) {
     depthWrite: false,
   }));
 
-  const valveFootGeo = tracker.geo(new THREE.CylinderGeometry(0.11, 0.15, 0.22, 10));
-  const valveWheelGeo = tracker.geo(new THREE.TorusGeometry(0.085, 0.016, 6, 14));
-  const pipeCollarGeo = tracker.geo(new THREE.TorusGeometry(0.075, 0.015, 8, 18));
-  const pipeSleeveGeo = tracker.geo(new THREE.CylinderGeometry(0.072, 0.072, 0.048, 14, 1, true));
+  const valveFootGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.095, 0.0),
+    new THREE.Vector2(0.088, 0.03),
+    new THREE.Vector2(0.068, 0.075),
+    new THREE.Vector2(0.082, 0.11),
+    new THREE.Vector2(0.062, 0.14),
+    new THREE.Vector2(0.002, 0.14),
+  ], 16));
+  const pierPilasterGeo = tracker.geo(new THREE.BoxGeometry(0.18, 0.68, 0.18));
+  const pierCapGeo = tracker.geo(new THREE.BoxGeometry(0.22, 0.07, 0.22));
+  const valveWheelGeo = tracker.geo(new THREE.TorusGeometry(0.064, 0.011, 6, 16));
+  const pipeCollarGeo = tracker.geo(new THREE.TorusGeometry(0.064, 0.013, 8, 18));
+  const pipeSleeveGeo = tracker.geo(new THREE.CylinderGeometry(0.060, 0.060, 0.044, 14, 1, true));
   pipeSleeveGeo.rotateX(Math.PI * 0.5);
   const zAxisVec = new THREE.Vector3(0, 0, 1);
 
   for (let i = 0; i < 4; i++) {
-    // 45°/135°/225°/315° 对角布局，正面观感完全通透绝不遮挡悬浮水球！
+    // 45°/135°/225°/315° 对角布局：稳坐雪瓷台基内缘 r=1.30（严丝合缝贴合池身，零悬挑穿入环形明渠水体！）
     const a = Math.PI * 0.25 + (i / 4) * Math.PI * 2;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
 
-    // 池边黄铜导水泵座与旋阀小手轮
+    const pierGroup = new THREE.Group();
+    pierGroup.position.set(ca * 1.30, 0, sa * 1.30);
+    pierGroup.rotation.y = -a;
+    const pierShaft = new THREE.Mesh(pierPilasterGeo, marbleMat);
+    pierShaft.position.y = 0.44;
+    const pierCap = new THREE.Mesh(pierCapGeo, stoneTrimMat);
+    pierCap.position.y = 0.79;
+    const pierBand = tracker.mesh(new THREE.BoxGeometry(0.20, 0.028, 0.20), brassMat);
+    pierBand.position.y = 0.44;
     const pumpFoot = new THREE.Mesh(valveFootGeo, brassMat);
-    pumpFoot.position.set(ca * 1.44, 0.76, sa * 1.44);
-    const pumpStem = tracker.mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.7, 10), stoneTrimMat);
-    pumpStem.position.set(ca * 1.44, 0.36, sa * 1.44);
+    pumpFoot.position.y = 0.825;
     const valveWheel = new THREE.Mesh(valveWheelGeo, brassMat);
-    valveWheel.position.set(ca * 1.56, 0.78, sa * 1.56);
-    valveWheel.rotation.y = -a + Math.PI * 0.5;
-    poolGroup.add(pumpStem, pumpFoot, valveWheel);
+    valveWheel.position.set(0.115, 0.88, 0);
+    valveWheel.rotation.y = Math.PI * 0.5;
+    const valveSpoke = tracker.mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 6), brassMat);
+    valveSpoke.position.set(0.115, 0.88, 0);
+    pierGroup.add(pierShaft, pierCap, pierBand, pumpFoot, valveWheel, valveSpoke);
+    poolGroup.add(pierGroup);
 
-    // 优雅拱形玻璃导水管曲线
+    // 优雅拱形玻璃导水管曲线（自雕花池壁黄铜法兰座 r=1.30 流畅穹升汇入顶心星仪冠环）
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(ca * 1.44, 0.84, sa * 1.44),
-      new THREE.Vector3(ca * 1.66, 1.88, sa * 1.66),
-      new THREE.Vector3(ca * 1.32, 3.08, sa * 1.32),
+      new THREE.Vector3(ca * 1.30, 0.94, sa * 1.30),
+      new THREE.Vector3(ca * 1.56, 1.94, sa * 1.56),
+      new THREE.Vector3(ca * 1.24, 3.08, sa * 1.24),
       new THREE.Vector3(ca * 0.46, 3.58, sa * 0.46),
     ]);
-    const outerPipe = tracker.mesh(new THREE.TubeGeometry(curve, 26, 0.066, 10, false), archGlassPipeMat);
-    const innerLiquid = tracker.mesh(new THREE.TubeGeometry(curve, 26, 0.034, 8, false), conduitFlowMat);
+    const outerPipe = tracker.mesh(new THREE.TubeGeometry(curve, 28, 0.056, 12, false), archGlassPipeMat);
+    const innerLiquid = tracker.mesh(new THREE.TubeGeometry(curve, 28, 0.028, 8, false), conduitFlowMat);
     poolGroup.add(innerLiquid, outerPipe);
 
     // 沿玻璃导水管精确按切线法向套设 4 道黄铜法兰卡箍环（zAxisVec → tan 严密贴合零歪斜）
-    [0.18, 0.45, 0.72, 0.92].forEach((t) => {
+    [0.16, 0.44, 0.72, 0.93].forEach((t) => {
       const pt = curve.getPointAt(t);
       const tan = curve.getTangentAt(t).normalize();
       const collarGroup = new THREE.Group();
@@ -2933,20 +2895,34 @@ function buildScene(THREE, ctx) {
     });
   }
 
-  // 顶心星仪集水冠环（汇聚四道拱形导水管并向水球垂落星辉水滴棱镜）
+  // 顶心枫丹星仪集水冠环（四道雕花卷涡支架 + 双层星仪环 + 冰晶滴坠）
   const hydroCrown = new THREE.Group();
   hydroCrown.position.set(0, 3.58, 0);
-  const crownOuterRing = tracker.mesh(new THREE.TorusGeometry(0.48, 0.042, 10, 32), brassMat);
+  const crownOuterRing = tracker.mesh(new THREE.TorusGeometry(0.48, 0.036, 10, 36), brassMat);
   crownOuterRing.rotation.x = Math.PI * 0.5;
-  const crownInnerRing = tracker.mesh(new THREE.TorusGeometry(0.32, 0.025, 8, 24), frostSilverMat);
+  const crownBeadRing = tracker.mesh(new THREE.TorusGeometry(0.48, 0.014, 6, 36), frostSilverMat);
+  crownBeadRing.rotation.x = Math.PI * 0.5;
+  crownBeadRing.position.y = 0.042;
+  const crownInnerRing = tracker.mesh(new THREE.TorusGeometry(0.30, 0.022, 8, 28), frostSilverMat);
   crownInnerRing.rotation.x = Math.PI * 0.5;
-  const crownSpire = tracker.mesh(new THREE.OctahedronGeometry(0.14, 0), frostSilverMat);
-  crownSpire.scale.set(0.75, 1.8, 0.75);
+  for (let s = 0; s < 4; s++) {
+    const sa = Math.PI * 0.25 + (s / 4) * Math.PI * 2;
+    const spoke = tracker.mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.46, 8), brassMat);
+    spoke.rotation.z = Math.PI * 0.5;
+    spoke.rotation.y = -sa;
+    spoke.position.set(Math.cos(sa) * 0.24, 0, Math.sin(sa) * 0.24);
+    const crownScroll = tracker.mesh(new THREE.TorusGeometry(0.095, 0.014, 6, 14, Math.PI), brassMat);
+    crownScroll.position.set(Math.cos(sa) * 0.36, 0.06, Math.sin(sa) * 0.36);
+    crownScroll.rotation.y = -sa;
+    hydroCrown.add(spoke, crownScroll);
+  }
+  const crownSpire = tracker.mesh(new THREE.OctahedronGeometry(0.125, 0), frostSilverMat);
+  crownSpire.scale.set(0.72, 1.9, 0.72);
   crownSpire.position.y = 0.24;
-  const crownDrop = tracker.mesh(new THREE.OctahedronGeometry(0.11, 0), poolRuneMats[0]);
+  const crownDrop = tracker.mesh(new THREE.OctahedronGeometry(0.095, 0), poolRuneMats[0]);
   crownDrop.scale.set(0.7, 1.65, 0.7);
-  crownDrop.position.y = -0.22;
-  hydroCrown.add(crownOuterRing, crownInnerRing, crownSpire, crownDrop);
+  crownDrop.position.y = -0.21;
+  hydroCrown.add(crownOuterRing, crownBeadRing, crownInnerRing, crownSpire, crownDrop);
   poolGroup.add(hydroCrown);
 
   // 4. 池底蓝晶底座与 H.createWaterPlane 圆形 3A 水面（严密嵌入 LatheGeometry 内壁，零漏缝）
@@ -3366,53 +3342,105 @@ function buildScene(THREE, ctx) {
   consoleGroup.add(cPlinthBot, cPlinthTop, cPedestal, cWaistLapis, cTableSlab, cRimBrass, cDial, cDialRing, consoleCrystal, consoleRing);
   group.add(consoleGroup);
 
-  // --- 地标③：靠窗诺艾儿的魔力精算草稿本课桌 (x: -10.15, z: -2.72，为左翼八字阶梯留足宽敞过道) ---
+  // --- 地标③：靠窗诺艾儿的魔力精算草稿本课桌 (x: -10.15, z: -2.72，3A 枫丹雕花胡桃木书案 + 车花桌腿 + 配套靠背椅) ---
   const noelleDeskGroup = new THREE.Group();
   noelleDeskGroup.position.set(-10.15, 0, -2.72);
   noelleDeskGroup.rotation.y = 0.14;
 
-  const ndTop = tracker.mesh(new THREE.BoxGeometry(1.75, 0.08, 0.88), oakWoodMat);
-  ndTop.position.y = 0.8;
+  const ndTop = tracker.mesh(new THREE.BoxGeometry(1.78, 0.068, 0.90), carvedWalnutMat);
+  ndTop.position.y = 0.855;
   ndTop.castShadow = true;
-  const ndDrawer = tracker.mesh(new THREE.BoxGeometry(1.48, 0.22, 0.72), darkOakMat);
-  ndDrawer.position.y = 0.65;
-  noelleDeskGroup.add(ndTop, ndDrawer);
-  [
-    [-0.76, -0.34],
-    [0.76, -0.34],
-    [-0.76, 0.34],
-    [0.76, 0.34],
-  ].forEach(([lx, lz]) => {
-    const leg = tracker.mesh(new THREE.BoxGeometry(0.09, 0.78, 0.09), darkOakMat);
-    leg.position.set(lx, 0.39, lz);
-    noelleDeskGroup.add(leg);
+  ndTop.receiveShadow = true;
+  const ndTopLip = tracker.mesh(new THREE.BoxGeometry(1.82, 0.026, 0.94), darkOakMat);
+  ndTopLip.position.y = 0.822;
+  const ndBlotter = tracker.mesh(new THREE.BoxGeometry(1.36, 0.012, 0.62), lapisMat);
+  ndBlotter.position.y = 0.892;
+  const ndDrawer = tracker.mesh(new THREE.BoxGeometry(1.52, 0.20, 0.74), darkOakMat);
+  ndDrawer.position.y = 0.715;
+  const ndDrawerTrim = tracker.mesh(new THREE.BoxGeometry(1.54, 0.018, 0.76), brassMat);
+  ndDrawerTrim.position.y = 0.618;
+  noelleDeskGroup.add(ndTop, ndTopLip, ndBlotter, ndDrawer, ndDrawerTrim);
+
+  // 桌角黄铜包角护铁 + 抽屉双面雕花嵌板与黄铜拉环
+  [[-0.87, -0.43], [0.87, -0.43], [-0.87, 0.43], [0.87, 0.43]].forEach(([cx, cz]) => {
+    const clasp = tracker.mesh(new THREE.BoxGeometry(0.10, 0.08, 0.10), brassMat);
+    clasp.position.set(cx, 0.848, cz);
+    noelleDeskGroup.add(clasp);
+  });
+  [-0.42, 0.42].forEach((dx) => {
+    const dp = tracker.mesh(new THREE.BoxGeometry(0.62, 0.13, 0.024), oakWoodMat);
+    dp.position.set(dx, 0.715, 0.375);
+    const pull = tracker.mesh(new THREE.TorusGeometry(0.028, 0.008, 6, 14), brassMat);
+    pull.position.set(dx, 0.715, 0.398);
+    noelleDeskGroup.add(dp, pull);
   });
 
-  // 摊开的精细草稿本（带翻页动画右页）
-  const nbTex = createNoelleNotebookTexture(THREE, tracker);
+  // 4 根车削胡桃木桌腿 + 黄铜靴套 + H 型车削拉档横撑
+  const ndLegGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.036, 0.0),
+    new THREE.Vector2(0.042, 0.055),
+    new THREE.Vector2(0.028, 0.12),
+    new THREE.Vector2(0.038, 0.28),
+    new THREE.Vector2(0.046, 0.34),
+    new THREE.Vector2(0.032, 0.41),
+    new THREE.Vector2(0.042, 0.68),
+    new THREE.Vector2(0.048, 0.81),
+    new THREE.Vector2(0.002, 0.81),
+  ], 12));
+  const ndSabotGeo = tracker.geo(new THREE.CylinderGeometry(0.041, 0.044, 0.065, 12));
+  [[-0.76, -0.34], [0.76, -0.34], [-0.76, 0.34], [0.76, 0.34]].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(ndLegGeo, carvedWalnutMat);
+    leg.position.set(lx, 0.0, lz);
+    leg.castShadow = true;
+    const sabot = new THREE.Mesh(ndSabotGeo, brassMat);
+    sabot.position.set(lx, 0.033, lz);
+    noelleDeskGroup.add(leg, sabot);
+  });
+  [-0.76, 0.76].forEach((lx) => {
+    const sideStr = tracker.mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.68, 8), darkOakMat);
+    sideStr.rotation.x = Math.PI * 0.5;
+    sideStr.position.set(lx, 0.20, 0);
+    noelleDeskGroup.add(sideStr);
+  });
+  const midStr = tracker.mesh(new THREE.CylinderGeometry(0.020, 0.020, 1.52, 8), brassMat);
+  midStr.rotation.z = Math.PI * 0.5;
+  midStr.position.set(0, 0.20, -0.14);
+  noelleDeskGroup.add(midStr);
+
+  // 配套斜摆学院车花靠背椅（位于书案前侧自然稍偏，避让诺艾儿站位 -11.4, -0.9）
+  const noelleChair = buildAcademicWoodenChair();
+  noelleChair.position.set(0.18, 0, 0.62);
+  noelleChair.rotation.y = -0.22;
+  noelleDeskGroup.add(noelleChair);
+
+  // 摊开的精细草稿本（0.68 真实写实比例 + 带翻页动画右页，稳坐 y = 0.898m 桌面）
+  const nbTex = createNoelleNotebookTexture(THREE, tracker, H);
   const nbMat = tracker.mat(new THREE.MeshStandardMaterial({ map: nbTex, roughness: 0.72 }));
-  const nbCover = tracker.mesh(new THREE.BoxGeometry(0.76, 0.03, 0.48), bookCoverMats[0]);
-  nbCover.position.set(-0.08, 0.855, 0.05);
-  const nbPages = tracker.mesh(new THREE.PlaneGeometry(0.7, 0.42), nbMat);
+  const nbCover = tracker.mesh(new THREE.BoxGeometry(0.52, 0.022, 0.33), bookCoverMats[0]);
+  nbCover.position.set(-0.08, 0.909, 0.05);
+  const nbPages = tracker.mesh(new THREE.PlaneGeometry(0.48, 0.29), nbMat);
   nbPages.rotation.x = -Math.PI * 0.5;
-  nbPages.position.set(-0.08, 0.875, 0.05);
+  nbPages.position.set(-0.08, 0.923, 0.05);
 
   const flipPivot = new THREE.Group();
-  flipPivot.position.set(-0.08, 0.878, 0.05);
-  const flipPage = tracker.mesh(new THREE.PlaneGeometry(0.34, 0.41), sharedPageMat);
+  flipPivot.position.set(-0.08, 0.926, 0.05);
+  const flipPage = tracker.mesh(new THREE.PlaneGeometry(0.23, 0.28), sharedPageMat);
   flipPage.rotation.x = -Math.PI * 0.5;
-  flipPage.position.x = 0.17;
+  flipPage.position.x = 0.115;
   flipPivot.add(flipPage);
 
-  // 黄铜怀表 + 蓝水晶镇纸 + 银羽毛笔
-  const watchBody = tracker.mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.035, 16), brassMat);
-  watchBody.position.set(0.48, 0.86, 0.14);
+  // 黄铜怀表（0.45 写实怀表尺度 r=4.1cm）+ 蓝水晶镇纸（0.55 写实尺度 r=5.6cm）+ 银羽毛笔
+  const watchBody = tracker.mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.016, 16), brassMat);
+  watchBody.position.set(0.44, 0.906, 0.14);
   const watchFace = tracker.mesh(
-    new THREE.CircleGeometry(0.072, 16),
+    new THREE.CircleGeometry(0.034, 16),
     tracker.mat(new THREE.MeshStandardMaterial({ map: worldTex.clockFace(), roughness: 0.3 }))
   );
   watchFace.rotation.x = -Math.PI * 0.5;
-  watchFace.position.set(0.48, 0.88, 0.14);
+  watchFace.position.set(0.44, 0.916, 0.14);
+  const watchCrown = tracker.mesh(new THREE.TorusGeometry(0.012, 0.003, 6, 12), brassMat);
+  watchCrown.position.set(0.44, 0.908, 0.092);
 
   const paperweightMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0x7dd3fc,
@@ -3423,16 +3451,16 @@ function buildScene(THREE, ctx) {
     transparent: true,
     opacity: 0.88,
   }));
-  const paperweight = tracker.mesh(new THREE.OctahedronGeometry(0.11, 0), paperweightMat);
-  paperweight.position.set(-0.56, 0.92, -0.14);
+  const paperweight = tracker.mesh(new THREE.OctahedronGeometry(0.056, 0), paperweightMat);
+  paperweight.position.set(-0.52, 0.946, -0.14);
 
   const ndInk = new THREE.Mesh(inkGeo, inkBottleMat);
-  ndInk.position.set(0.54, 0.895, -0.18);
+  ndInk.position.set(0.52, 0.940, -0.18);
   const ndQuill = new THREE.Mesh(quillGeo, quillMat);
-  ndQuill.position.set(0.58, 1.04, -0.18);
+  ndQuill.position.set(0.56, 1.075, -0.18);
   ndQuill.rotation.set(0.14, 0, -0.32);
 
-  noelleDeskGroup.add(nbCover, nbPages, flipPivot, watchBody, watchFace, paperweight, ndInk, ndQuill);
+  noelleDeskGroup.add(nbCover, nbPages, flipPivot, watchBody, watchFace, watchCrown, paperweight, ndInk, ndQuill);
   group.add(noelleDeskGroup);
 
   // 智慧金蓝光尘（阅读草稿本时向上飘起）
@@ -3456,7 +3484,7 @@ function buildScene(THREE, ctx) {
       phase: i * 0.9,
     });
   }
-  wisdomInst.position.set(-10.15, 0.95, -2.72);
+  wisdomInst.position.set(-10.15, 1.02, -2.72);
   group.add(wisdomInst);
 
   // --- 地标④：导水槽轻拨飞溅水花粒子群 (x: 9.8, z: -2.82) ---
@@ -3484,7 +3512,7 @@ function buildScene(THREE, ctx) {
   splashInst.position.set(9.8, 0.42, -2.82);
   group.add(splashInst);
 
-  // --- 地标⑤：安娜·贝尔导师的共振音叉台 (x: 3.4, z: -2.96，多阶胡桃木与雪瓷车削音叉柱 + 薄壁水晶圣杯 + 绒面铜托架小锤) ---
+  // --- 地标⑤：安娜·贝尔导师的共振音叉台 (x: 3.4, z: -2.96，精工声学比例音叉 + 亥姆霍兹共鸣木箱 + 薄壁水晶圣杯 + 绒面铜托架小锤) ---
   const forkGroup = new THREE.Group();
   forkGroup.position.set(3.4, 0, -2.96);
 
@@ -3540,22 +3568,22 @@ function buildScene(THREE, ctx) {
   fkTrayRim.rotation.x = Math.PI * 0.5;
   fkTrayRim.position.y = 1.066;
 
-  // 薄壁高脚水晶共鸣圣杯（LatheGeometry 纤薄晶壁 + 鎏金杯沿 + 内部液面）
+  // 薄壁高脚水晶共鸣圣杯（0.55 写实高脚圣杯比例：高 ~0.19m，与声学音叉和谐呼应）
   const chaliceProfile = [
     new THREE.Vector2(0.002, 0.0),
-    new THREE.Vector2(0.095, 0.0),
-    new THREE.Vector2(0.088, 0.016),
-    new THREE.Vector2(0.024, 0.036),
-    new THREE.Vector2(0.018, 0.11),
-    new THREE.Vector2(0.034, 0.135),
-    new THREE.Vector2(0.118, 0.175),
-    new THREE.Vector2(0.162, 0.265),
-    new THREE.Vector2(0.172, 0.335),
-    new THREE.Vector2(0.160, 0.338),
-    new THREE.Vector2(0.148, 0.265),
-    new THREE.Vector2(0.104, 0.185),
-    new THREE.Vector2(0.022, 0.152),
-    new THREE.Vector2(0.002, 0.152),
+    new THREE.Vector2(0.052, 0.0),
+    new THREE.Vector2(0.048, 0.009),
+    new THREE.Vector2(0.013, 0.020),
+    new THREE.Vector2(0.010, 0.062),
+    new THREE.Vector2(0.018, 0.076),
+    new THREE.Vector2(0.066, 0.100),
+    new THREE.Vector2(0.088, 0.148),
+    new THREE.Vector2(0.094, 0.188),
+    new THREE.Vector2(0.087, 0.190),
+    new THREE.Vector2(0.080, 0.148),
+    new THREE.Vector2(0.058, 0.104),
+    new THREE.Vector2(0.012, 0.086),
+    new THREE.Vector2(0.002, 0.086),
   ];
   const chaliceGlassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0xe6f7ff,
@@ -3569,12 +3597,12 @@ function buildScene(THREE, ctx) {
     side: THREE.DoubleSide,
   }));
   const fkBowl = tracker.mesh(new THREE.LatheGeometry(chaliceProfile, 28), chaliceGlassMat);
-  fkBowl.position.set(0.16, 1.056, 0.03);
-  const fkBowlRim = tracker.mesh(new THREE.TorusGeometry(0.166, 0.006, 6, 28), brassMat);
+  fkBowl.position.set(0.16, 1.056, 0.02);
+  const fkBowlRim = tracker.mesh(new THREE.TorusGeometry(0.091, 0.0042, 6, 28), brassMat);
   fkBowlRim.rotation.x = Math.PI * 0.5;
-  fkBowlRim.position.set(0.16, 1.392, 0.03);
+  fkBowlRim.position.set(0.16, 1.245, 0.02);
   const fkWater = tracker.mesh(
-    new THREE.CylinderGeometry(0.142, 0.092, 0.11, 24),
+    new THREE.CylinderGeometry(0.076, 0.048, 0.062, 24),
     tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0x38bdf8,
       emissive: 0x0ea5e9,
@@ -3585,68 +3613,97 @@ function buildScene(THREE, ctx) {
       opacity: 0.78,
     }))
   );
-  fkWater.position.set(0.16, 1.28, 0.03);
+  fkWater.position.set(0.16, 1.182, 0.02);
 
-  // 胡桃木共鸣音箱底座 + 黄铜音叉双臂
-  const fkResBox = tracker.mesh(new THREE.BoxGeometry(0.24, 0.068, 0.17), darkOakMat);
-  fkResBox.position.set(-0.14, 1.09, -0.02);
-  const fkResTrim = tracker.mesh(new THREE.BoxGeometry(0.255, 0.014, 0.185), brassMat);
-  fkResTrim.position.set(-0.14, 1.124, -0.02);
+  // 精雕胡桃木亥姆霍兹共鸣音箱（带底脚、正面声孔黑腔、黄铜角扣与车削音叉座）
+  const fkResGroup = new THREE.Group();
+  fkResGroup.position.set(-0.15, 1.056, -0.02);
+  const fkResBox = tracker.mesh(new THREE.BoxGeometry(0.24, 0.088, 0.16), carvedWalnutMat);
+  fkResBox.position.y = 0.052;
+  const fkResTop = tracker.mesh(new THREE.BoxGeometry(0.252, 0.014, 0.172), darkOakMat);
+  fkResTop.position.y = 0.100;
+  const fkResTrim = tracker.mesh(new THREE.BoxGeometry(0.256, 0.012, 0.176), brassMat);
+  fkResTrim.position.y = 0.012;
+  const fkSoundHole = tracker.mesh(
+    new THREE.BoxGeometry(0.14, 0.048, 0.016),
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0x160f0b, roughness: 0.9 }))
+  );
+  fkSoundHole.position.set(0, 0.052, 0.076);
+  const fkSoundTrim = tracker.mesh(new THREE.BoxGeometry(0.156, 0.062, 0.008), brassMat);
+  fkSoundTrim.position.set(0, 0.052, 0.078);
+  [[-0.118, -0.078], [0.118, -0.078], [-0.118, 0.078], [0.118, 0.078]].forEach(([fx, fz]) => {
+    const fFoot = tracker.mesh(new THREE.CylinderGeometry(0.014, 0.010, 0.016, 8), brassMat);
+    fFoot.position.set(fx, 0.008, fz);
+    const fCorner = tracker.mesh(new THREE.BoxGeometry(0.024, 0.092, 0.024), brassMat);
+    fCorner.position.set(fx, 0.054, fz);
+    fkResGroup.add(fFoot, fCorner);
+  });
+  const fkSocket = tracker.mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.028, 12), brassMat);
+  fkSocket.position.y = 0.116;
+  fkResGroup.add(fkResBox, fkResTop, fkResTrim, fkSoundTrim, fkSoundHole, fkSocket);
 
+  // 真实纤巧声学比例黄铜共振音叉（总高 ~0.37m，彻底消除“巨型铁叉”失调比例！）
   const forkRig = new THREE.Group();
-  forkRig.position.set(-0.14, 1.128, -0.02);
-  const fkStem = tracker.mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.22, 10), brassMat);
-  fkStem.position.y = 0.11;
-  const fkU = tracker.mesh(new THREE.TorusGeometry(0.105, 0.022, 8, 18, Math.PI), brassMat);
+  forkRig.position.set(-0.15, 1.182, -0.02);
+  const fkStem = tracker.mesh(new THREE.CylinderGeometry(0.013, 0.018, 0.095, 12), brassMat);
+  fkStem.position.y = 0.048;
+  const fkStemCollar = tracker.mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 14), frostSilverMat);
+  fkStemCollar.rotation.x = Math.PI * 0.5;
+  fkStemCollar.position.y = 0.088;
+  const fkU = tracker.mesh(new THREE.TorusGeometry(0.058, 0.0125, 8, 22, Math.PI), brassMat);
   fkU.rotation.z = Math.PI;
-  fkU.position.y = 0.30;
-  const prongL = tracker.mesh(new THREE.CylinderGeometry(0.021, 0.023, 0.46, 10), brassMat);
-  prongL.position.set(-0.105, 0.52, 0);
+  fkU.position.y = 0.148;
+  const prongL = tracker.mesh(new THREE.BoxGeometry(0.018, 0.24, 0.022), brassMat);
+  prongL.position.set(-0.058, 0.268, 0);
   const prongR = prongL.clone();
-  prongR.position.x = 0.105;
-  forkRig.add(fkStem, fkU, prongL, prongR);
+  prongR.position.x = 0.058;
+  const prongTipL = tracker.mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.018, 8), frostSilverMat);
+  prongTipL.position.set(-0.058, 0.392, 0);
+  const prongTipR = prongTipL.clone();
+  prongTipR.position.x = 0.058;
+  forkRig.add(fkStem, fkStemCollar, fkU, prongL, prongR, prongTipL, prongTipR);
 
   // 桌面固定绒面黄铜音锤托架（双立叉 + 皇家蓝天鹅绒衬垫，静置时稳托敲击小锤零悬空！）
   const cradleGroup = new THREE.Group();
   cradleGroup.position.set(0, 1.056, 0.22);
   [-0.25, -0.03].forEach((cx) => {
-    const cFoot = tracker.mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.014, 10), brassMat);
+    const cFoot = tracker.mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.014, 10), brassMat);
     cFoot.position.set(cx, 0.007, 0);
-    const cPost = tracker.mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.052, 8), brassMat);
-    cPost.position.set(cx, 0.036, 0);
-    const cU = tracker.mesh(new THREE.TorusGeometry(0.026, 0.007, 6, 12, Math.PI), brassMat);
+    const cPost = tracker.mesh(new THREE.CylinderGeometry(0.010, 0.012, 0.048, 8), brassMat);
+    cPost.position.set(cx, 0.034, 0);
+    const cU = tracker.mesh(new THREE.TorusGeometry(0.024, 0.0065, 6, 12, Math.PI), brassMat);
     cU.rotation.y = Math.PI * 0.5;
     cU.rotation.z = Math.PI;
-    cU.position.set(cx, 0.072, 0);
-    const cVelvet = tracker.mesh(new THREE.TorusGeometry(0.022, 0.006, 6, 12, Math.PI), cushionBlueMat);
+    cU.position.set(cx, 0.068, 0);
+    const cVelvet = tracker.mesh(new THREE.TorusGeometry(0.020, 0.0055, 6, 12, Math.PI), cushionBlueMat);
     cVelvet.rotation.y = Math.PI * 0.5;
     cVelvet.rotation.z = Math.PI;
-    cVelvet.position.set(cx, 0.074, 0);
+    cVelvet.position.set(cx, 0.070, 0);
     cradleGroup.add(cFoot, cPost, cU, cVelvet);
   });
-  const cradleBar = tracker.mesh(new THREE.BoxGeometry(0.24, 0.012, 0.028), brassMat);
+  const cradleBar = tracker.mesh(new THREE.BoxGeometry(0.24, 0.012, 0.026), brassMat);
   cradleBar.position.set(-0.14, 0.008, 0);
   cradleGroup.add(cradleBar);
 
-  // 敲击小锤（静置时稳卧于绒面黄铜托架之上 y = 1.135, z = 0.22；交互时优雅扬起敲击后回落归位）
-  const MALLET_REST_POS = new THREE.Vector3(-0.29, 1.135, 0.22);
-  const MALLET_STRIKE_POS = new THREE.Vector3(-0.37, 1.56, 0.04);
+  // 敲击小锤（静置时稳卧于绒面黄铜托架之上 y = 1.132, z = 0.22；交互时优雅扬起精准轻敲音叉臂！）
+  const MALLET_REST_POS = new THREE.Vector3(-0.29, 1.132, 0.22);
+  const MALLET_STRIKE_POS = new THREE.Vector3(-0.34, 1.44, 0.02);
   const malletPivot = new THREE.Group();
   malletPivot.position.copy(MALLET_REST_POS);
-  const mStick = tracker.mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.30, 8), darkOakMat);
+  const mStick = tracker.mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.27, 8), darkOakMat);
   mStick.rotation.z = -Math.PI * 0.5;
-  mStick.position.set(0.15, 0, 0);
-  const mCollar = tracker.mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.026, 8), brassMat);
+  mStick.position.set(0.135, 0, 0);
+  const mCollar = tracker.mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.022, 8), brassMat);
   mCollar.rotation.z = -Math.PI * 0.5;
-  mCollar.position.set(0.275, 0, 0);
-  const mHead = tracker.mesh(new THREE.SphereGeometry(0.036, 10, 10), brassMat);
-  mHead.position.set(0.305, 0, 0);
-  const mFelt = tracker.mesh(new THREE.TorusGeometry(0.032, 0.008, 6, 14), sharedPageMat);
+  mCollar.position.set(0.248, 0, 0);
+  const mHead = tracker.mesh(new THREE.SphereGeometry(0.028, 10, 10), brassMat);
+  mHead.position.set(0.274, 0, 0);
+  const mFelt = tracker.mesh(new THREE.TorusGeometry(0.025, 0.007, 6, 14), sharedPageMat);
   mFelt.rotation.y = Math.PI * 0.5;
-  mFelt.position.set(0.305, 0, 0);
+  mFelt.position.set(0.274, 0, 0);
   malletPivot.add(mStick, mCollar, mHead, mFelt);
 
-  // 3 圈扩散共振金青音波环
+  // 3 圈扩散共振金青音波环（精准对齐新音叉尖端高度 y = 1.46）
   const sonicRings = [];
   for (let i = 0; i < 3; i++) {
     const sMat = tracker.mat(new THREE.MeshBasicMaterial({
@@ -3657,13 +3714,13 @@ function buildScene(THREE, ctx) {
       depthWrite: false,
       side: THREE.DoubleSide,
     }));
-    const sMesh = tracker.mesh(new THREE.TorusGeometry(0.3, 0.02, 8, 28), sMat);
-    sMesh.position.set(-0.14, 1.62, -0.02);
+    const sMesh = tracker.mesh(new THREE.TorusGeometry(0.26, 0.016, 8, 28), sMat);
+    sMesh.position.set(-0.15, 1.46, -0.02);
     forkGroup.add(sMesh);
     sonicRings.push({ mesh: sMesh, mat: sMat, offset: i * 0.22 });
   }
 
-  forkGroup.add(fkPlinthBot, fkPlinthTop, fkBase, fkTray, fkTrayRim, fkWater, fkBowl, fkBowlRim, fkResBox, fkResTrim, forkRig, cradleGroup, malletPivot);
+  forkGroup.add(fkPlinthBot, fkPlinthTop, fkBase, fkTray, fkTrayRim, fkWater, fkBowl, fkBowlRim, fkResGroup, forkRig, cradleGroup, malletPivot);
   group.add(forkGroup);
 
   // --- 极轻柔通透冰蓝水珠微粒 / 柔和圆形水光微尘（彻底替换尖刺星芒，零六角雪花） ---
@@ -5946,28 +6003,28 @@ function enhanceNear(THREE, ctx, built) {
   buildWoodBrassRingBalustrade(-6.58, -6.22, -9.64, -3.40, 'water_class_balustrade_left_main');
   buildWoodBrassRingBalustrade(-11.45, -3.52, -15.10, -3.52, 'water_class_balustrade_left_wing');
 
-  // 右翼对称木框黄铜圆环护栏（精确补齐于右侧阶梯与星穹图书馆拱门右缘 x=9.04 之间，保持拱门 100% 畅通）
-  buildWoodBrassRingBalustrade(9.40, -6.38, 12.60, -3.72, 'water_class_balustrade_right_main');
-  buildWoodBrassRingBalustrade(9.26, -3.58, 9.40, -6.38, 'water_class_balustrade_right_arch_edge');
+  // 右翼对称木框黄铜圆环护栏（右拱缘起点退至 (9.32,-3.72)，与星穹图书馆拱门及明渠矮护墙双侧留足净距零穿模）
+  buildWoodBrassRingBalustrade(9.46, -6.38, 12.60, -3.72, 'water_class_balustrade_right_main');
+  buildWoodBrassRingBalustrade(9.32, -3.72, 9.46, -6.38, 'water_class_balustrade_right_arch_edge');
 
-  // 右侧下沉明渠后方矮护墙立面大理石水纹浮雕框与青铜玫瑰钉（严格贴合 z = -3.42 新矮护墙正面 z = -3.30）
-  const parapetPanelXs = [9.9, 11.8, 13.7, 15.4];
+  // 右侧下沉明渠后方矮护墙立面大理石水纹浮雕框与青铜玫瑰钉（严格避让 x=11.25 / 14.05 两座狮首吐水口与图书馆拱门）
+  const parapetPanelXs = [9.98, 12.65, 15.32];
   const rosetteGeo = tracker.geo(new THREE.CylinderGeometry(0.052, 0.06, 0.032, 8));
   rosetteGeo.rotateX(Math.PI * 0.5);
   for (let i = 0; i < parapetPanelXs.length; i++) {
     const px = parapetPanelXs[i];
-    const pFrame = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.36, 0.68, 0.045)), mats.marblePlinth);
-    pFrame.position.set(px, 0.62, -3.285);
-    const pSlab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.18, 0.52, 0.056)), mats.marbleRelief);
-    pSlab.position.set(px, 0.62, -3.278);
+    const pFrame = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.16, 0.64, 0.045)), mats.marblePlinth);
+    pFrame.position.set(px, 0.60, -3.285);
+    const pSlab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.98, 0.48, 0.056)), mats.marbleRelief);
+    pSlab.position.set(px, 0.60, -3.278);
     const pRos = new THREE.Mesh(rosetteGeo, mats.champagneGold);
-    pRos.position.set(px, 0.62, -3.246);
+    pRos.position.set(px, 0.60, -3.246);
     facadeGroup.add(pFrame, pSlab, pRos);
   }
 
   // =========================================================================
   // 3. R6 圣阿斯拉水系与校徽 GPT 纹章挂旗（H.createHeraldicBannerMesh · banner_asra_water + banner_asra_grand）
-  //    严格遵循 1:2 / 2:3 原始比例零拉伸，精准落于空墙段（避让 6 扇高窗、中央黑板与 x=±10.8 描金油画）
+  //    严格遵循 1:2 / 2:3 原始比例零拉伸，全员避让高窗、壁柱与壁灯（零穿模净距 >= 0.25m）
   // =========================================================================
   const bannerGroup = new THREE.Group();
   bannerGroup.name = 'water_class_near_banners';
@@ -5975,15 +6032,15 @@ function enhanceNear(THREE, ctx, built) {
 
   const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
   const bannerSpecs = [
-    // 后墙空段四幅水系与总院纹章挂旗（后墙正面 z = -10.60，旗面 z = -10.48 使 14cm 托臂锚入墙内 2cm 零浮空，褶皱零穿墙！）
-    { x: -18.2, y: 5.55, z: -10.48, rotY: 0, key: 'banner_asra_water', w: 1.12, h: 2.24, hem: 'swallowtail', pleats: 3, fold: 0.064, phase: 0.4, draft: 0.62 },
-    { x: -6.42, y: 5.65, z: -10.48, rotY: 0, key: 'banner_asra_water', w: 0.78, h: 1.56, hem: 'swallowtail', pleats: 3, fold: 0.056, phase: 1.4, draft: 0.62 },
-    { x:  6.42, y: 5.65, z: -10.48, rotY: 0, key: 'banner_asra_grand', w: 0.90, h: 1.36, hem: 'straight',    pleats: 3, fold: 0.056, phase: 2.4, draft: 0.62 },
-    { x:  18.2, y: 5.55, z: -10.48, rotY: 0, key: 'banner_asra_grand', w: 1.36, h: 2.04, hem: 'straight',    pleats: 3, fold: 0.064, phase: 3.4, draft: 0.62 },
-    // 左右侧墙通廊学院主徽与水系挂旗（精准避让左右双开门）
-    { x: -16.82, y: 4.85, z: -4.4, rotY: Math.PI * 0.5,  key: 'banner_asra_grand', w: 1.44, h: 2.16, hem: 'straight',    pleats: 4, fold: 0.072, phase: 0.9, draft: 0.45 },
-    { x:  16.82, y: 4.85, z: -4.4, rotY: -Math.PI * 0.5, key: 'banner_asra_water', w: 1.24, h: 2.48, hem: 'swallowtail', pleats: 4, fold: 0.072, phase: 2.9, draft: 0.45 },
-    // 前景双联石柱高处学院水系与总院纹章吊旗（rotY = Math.PI 翻正托臂指向 +Z 拱背，z = frontArchZ - 0.39 牢锚入拱背 frontArchZ - 0.27 深 2cm）
+    // 后墙外侧空段（x=±18.75 远离 ±16.40 壁柱）+ 后墙内侧挂旗精确收束至 w=0.64, h=1.28, x=±6.28 彻底脱离大窗框与主柱
+    { x: -18.75, y: 5.55, z: -10.48, rotY: 0, key: 'banner_asra_water', w: 1.08, h: 2.16, hem: 'swallowtail', pleats: 3, fold: 0.060, phase: 0.4, draft: 0.62 },
+    { x:  -6.28, y: 5.65, z: -10.48, rotY: 0, key: 'banner_asra_water', w: 0.64, h: 1.28, hem: 'swallowtail', pleats: 3, fold: 0.048, phase: 1.4, draft: 0.62 },
+    { x:   6.28, y: 5.65, z: -10.48, rotY: 0, key: 'banner_asra_grand', w: 0.64, h: 1.28, hem: 'straight',    pleats: 3, fold: 0.048, phase: 2.4, draft: 0.62 },
+    { x:  18.75, y: 5.55, z: -10.48, rotY: 0, key: 'banner_asra_grand', w: 1.28, h: 1.92, hem: 'straight',    pleats: 3, fold: 0.060, phase: 3.4, draft: 0.62 },
+    // 左右侧墙中后段空石壁（z = -7.2, x = ±16.58，彻底脱离 z=-4.4 束柱 13.5cm 穿插）
+    { x: -16.58, y: 5.05, z: -7.2, rotY: Math.PI * 0.5,  key: 'banner_asra_grand', w: 1.28, h: 1.92, hem: 'straight',    pleats: 4, fold: 0.064, phase: 0.9, draft: 0.45 },
+    { x:  16.58, y: 5.05, z: -7.2, rotY: -Math.PI * 0.5, key: 'banner_asra_water', w: 1.08, h: 2.16, hem: 'swallowtail', pleats: 4, fold: 0.064, phase: 2.9, draft: 0.45 },
+    // 前景双联石柱高处学院水系与总院纹章吊旗（rotY = Math.PI 翻正托臂指向 +Z 拱背，z = frontArchZ - 0.39 牢锚入拱背）
     { x: -5.82, y: 6.65, z: frontArchZ - 0.39, rotY: Math.PI, key: 'banner_asra_water', w: 0.76, h: 1.52, hem: 'swallowtail', pleats: 3, fold: 0.054, phase: 1.8, draft: 0.62 },
     { x:  5.82, y: 6.65, z: frontArchZ - 0.39, rotY: Math.PI, key: 'banner_asra_grand', w: 0.88, h: 1.32, hem: 'straight',    pleats: 3, fold: 0.054, phase: 3.8, draft: 0.62 },
   ];
@@ -6079,17 +6136,17 @@ function enhanceNear(THREE, ctx, built) {
   addContactShadow(3.4, -2.96, 1.38, 1.38, 0.46, { shape: 'oval', y: 0.009 });
   addContactShadow(-10.15, -2.72, 2.28, 1.38, 0.44, { shape: 'rect', y: 0.009, rotY: 0.14 });
 
-  // 5c. 星穹图书馆通廊哥特拱柱与台阶接触阴影
-  addContactShadow(7.4 - 1.45, -3.25, 0.96, 1.15, 0.44, { shape: 'rect', y: 0.009 });
-  addContactShadow(7.4 + 1.45, -3.25, 0.96, 1.15, 0.44, { shape: 'rect', y: 0.009 });
-  addContactShadow(7.4, -3.02, 3.0, 1.05, 0.34, { shape: 'rect', y: 0.007 });
+  // 5c. 星穹图书馆通廊哥特拱柱与台阶接触阴影（同步 x = 7.25）
+  addContactShadow(7.25 - 1.42, -3.25, 0.96, 1.15, 0.44, { shape: 'rect', y: 0.009 });
+  addContactShadow(7.25 + 1.42, -3.25, 0.96, 1.15, 0.44, { shape: 'rect', y: 0.009 });
+  addContactShadow(7.25, -3.02, 2.96, 1.05, 0.34, { shape: 'rect', y: 0.007 });
 
-  // 5d. 右侧前景下沉明渠与矮护墙、两侧木门门槛及右侧寒霜冰晶簇
+  // 5d. 右侧前景下沉明渠与矮护墙、两侧木门门槛（z=0.30）及右侧寒霜冰晶簇（16.05, -1.68 / 1.76）
   addContactShadow(12.75, -2.84, 7.35, 1.42, 0.40, { shape: 'rect', y: 0.008 });
-  addContactShadow(-16.55, 0.6, 1.15, 4.65, 0.36, { shape: 'rect', y: 0.008 });
-  addContactShadow(16.55, 0.6, 1.15, 4.65, 0.36, { shape: 'rect', y: 0.008 });
-  addContactShadow(16.35, -1.15, 1.12, 1.12, 0.42, { shape: 'oval', y: 0.009 });
-  addContactShadow(16.35, 2.35, 1.12, 1.12, 0.42, { shape: 'oval', y: 0.009 });
+  addContactShadow(-16.55, 0.30, 1.15, 3.65, 0.36, { shape: 'rect', y: 0.008 });
+  addContactShadow(16.55, 0.30, 1.15, 3.65, 0.36, { shape: 'rect', y: 0.008 });
+  addContactShadow(16.05, -1.68, 1.04, 1.04, 0.42, { shape: 'oval', y: 0.009 });
+  addContactShadow(16.05, 1.76, 1.04, 1.04, 0.42, { shape: 'oval', y: 0.009 });
 
   // 5e. （左右两翼八字阶梯看台、全部 12 张课桌与 24 把立体靠背椅已在 water_class.js 内部精准内嵌本地接触阴影，零错位！）
 
@@ -6208,7 +6265,7 @@ return { "enhanceNear": enhanceNear };
 'use strict';
 /**
  * js/world3d/layers/water_class/props.js
- * Squad S6 细致物品景与原著微交互层 — 圣阿斯拉 · 水系魔导教室（water_class）
+ * Squad S6 细致物品景与原著微交互层 — 阿斯拉 · 水系魔导教室（water_class）
  *
  * 严格零 import 约束：仅导出 enhanceProps(THREE, ctx, built)，完全通过 ctx.H / ctx.worldTex 协作。
  * 核心层次（R5 + R6 + R7 + R8）：
@@ -6290,91 +6347,6 @@ function enhanceProps(THREE, ctx, built) {
     if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     return tracker.tex(tex);
-  }
-
-  function buildEaselWaterPlaque(title, subtitle, width = 0.78, height = 0.39) {
-    if (typeof H.createHeraldicPlaqueMesh !== 'function') return new THREE.Group();
-    const plaque = H.createHeraldicPlaqueMesh(tracker, {
-      textureKey: 'plaque_asra_water',
-      width,
-      height,
-      depth: 0.036,
-      title: '',
-      subtitle: '',
-      labelPlate: false,
-      frameStyle: 'gold',
-      mounting: 'wall',
-    });
-    for (let i = 0; i < plaque.children.length; i++) {
-      const ch = plaque.children[i];
-      if (ch !== plaque.plateMesh && ch !== plaque.textMesh) {
-        ch.visible = false;
-      }
-    }
-    if (plaque.plateMesh) {
-      const safeW = Math.max(0.32, Number(width) || 0.78);
-      const safeH = Math.max(0.22, Number(height) || 0.39);
-      const fw = Math.min(safeW, safeH) * 0.095;
-      const innerW = Math.max(0.10, safeW * 0.5 - fw) * 2.02;
-      const innerH = Math.max(0.08, safeH * 0.5 - fw) * 2.02;
-      plaque.plateMesh.scale.set(width / innerW, height / innerH, 1);
-      plaque.plateMesh.position.z = 0.014;
-      const pm = plaque.plateMesh.material;
-      if (pm) {
-        pm.transparent = true;
-        pm.alphaTest = 0.14;
-        pm.roughness = 0.40;
-        pm.metalness = 0.14;
-        pm.needsUpdate = true;
-      }
-    }
-    if ((title || subtitle) && typeof document !== 'undefined' && document.createElement) {
-      const tc = document.createElement('canvas');
-      tc.width = 640;
-      tc.height = 320;
-      const g = tc.getContext && tc.getContext('2d');
-      if (g) {
-        g.clearRect(0, 0, 640, 320);
-        const cx = 320;
-        const cy = 188;
-        const bandW = 440;
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        if (title) {
-          g.font = '700 42px "Noto Serif SC", "Microsoft YaHei", serif';
-          g.fillStyle = 'rgba(4, 12, 30, 0.86)';
-          g.fillText(title, cx + 2, cy - (subtitle ? 18 : 0) + 2, bandW * 0.92);
-          g.fillStyle = '#fae6b1';
-          g.fillText(title, cx, cy - (subtitle ? 18 : 0), bandW * 0.92);
-        }
-        if (subtitle) {
-          g.font = '600 18px "Cinzel", Georgia, serif';
-          g.fillStyle = 'rgba(4, 12, 30, 0.78)';
-          g.fillText(subtitle, cx + 1.5, cy + 26 + 1.5, bandW * 0.90);
-          g.fillStyle = '#bae6fd';
-          g.fillText(subtitle, cx, cy + 26, bandW * 0.90);
-        }
-        const tex = tracker.tex(new THREE.CanvasTexture(tc));
-        tex.wrapS = THREE.ClampToEdgeWrapping;
-        tex.wrapT = THREE.ClampToEdgeWrapping;
-        if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 4;
-        tex.needsUpdate = true;
-        const tMat = tracker.mat(new THREE.MeshBasicMaterial({
-          map: tex,
-          transparent: true,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        }));
-        const overlay = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(width, height)), tMat);
-        overlay.position.z = 0.022;
-        overlay.renderOrder = 2;
-        plaque.add(overlay);
-      }
-    }
-    return plaque;
   }
 
   // =========================================================================
@@ -6745,34 +6717,38 @@ function enhanceProps(THREE, ctx, built) {
   trayUnderFlange.position.set(0, -0.02, 0);
   labWing.add(trayUnderFlange);
 
-  const trayDisc = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.22, 0.026, 18)), mats.walnut);
-  const trayRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.235, 0.01, 6, 24)), mats.gold);
+  const trayDisc = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.27, 0.245, 0.028, 20)), mats.walnut);
+  const trayRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.264, 0.011, 6, 28)), mats.gold);
   trayRim.rotation.x = Math.PI * 0.5;
-  trayRim.position.y = 0.016;
+  trayRim.position.y = 0.017;
   labWing.add(trayDisc, trayRim);
 
-  // 迷你胡桃木+黄铜 5 孔试管架
+  // 精雕胡桃木+黄铜 5 孔试管架（紧凑置中于托盘内缘 r<=0.21，四角嵌黄铜扣与车削立柱）
   const rackGroup = new THREE.Group();
-  rackGroup.position.set(-0.03, 0.015, -0.05);
-  const rBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.28, 0.016, 0.075)), mats.walnutTrim);
-  rBase.position.y = 0.008;
-  const rTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.28, 0.014, 0.068)), mats.walnutTrim);
+  rackGroup.position.set(-0.01, 0.015, -0.068);
+  const rBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.255, 0.018, 0.072)), mats.walnutTrim);
+  rBase.position.y = 0.009;
+  const rMid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.245, 0.010, 0.062)), mats.walnut);
+  rMid.position.y = 0.072;
+  const rTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.255, 0.015, 0.068)), mats.walnutTrim);
   rTop.position.y = 0.135;
-  [-0.125, 0.125].forEach((rx) => {
-    const post = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.008, 0.009, 0.13, 8)), mats.gold);
-    post.position.set(rx, 0.072, 0);
-    rackGroup.add(post);
+  [-0.114, 0.114].forEach((rx) => {
+    const post = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.008, 0.010, 0.138, 10)), mats.gold);
+    post.position.set(rx, 0.074, 0);
+    const fin = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.012, 8, 8)), mats.gold);
+    fin.position.set(rx, 0.148, 0);
+    rackGroup.add(post, fin);
   });
-  rackGroup.add(rBase, rTop);
+  rackGroup.add(rBase, rMid, rTop);
 
-  const tubeGlassGeo = tracker.geo(new THREE.CylinderGeometry(0.016, 0.015, 0.205, 10));
-  const tubeLipGeo = tracker.geo(new THREE.TorusGeometry(0.017, 0.003, 6, 12));
-  const tubeCorkGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.012, 0.024, 8));
+  const tubeGlassGeo = tracker.geo(new THREE.CylinderGeometry(0.015, 0.014, 0.195, 10));
+  const tubeLipGeo = tracker.geo(new THREE.TorusGeometry(0.016, 0.003, 6, 12));
+  const tubeCorkGeo = tracker.geo(new THREE.CylinderGeometry(0.013, 0.011, 0.022, 8));
   const reagentCols = [0x38bdf8, 0x0ea5e9, 0x7dd3fc, 0x2563eb, 0x99f6e4];
   const reagentMats = [];
   for (let i = 0; i < 5; i++) {
-    const tx = -0.092 + i * 0.046;
-    const liqH = 0.085 + (i % 3) * 0.026;
+    const tx = -0.084 + i * 0.042;
+    const liqH = 0.080 + (i % 3) * 0.024;
     const rMat = tracker.mat(new THREE.MeshStandardMaterial({
       color: reagentCols[i],
       emissive: new THREE.Color(reagentCols[i]),
@@ -6782,43 +6758,46 @@ function enhanceProps(THREE, ctx, built) {
       opacity: 0.88,
     }));
     reagentMats.push(rMat);
-    const liq = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.012, 0.012, liqH, 8)), rMat);
+    const liq = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, liqH, 8)), rMat);
     liq.position.set(tx, 0.022 + liqH * 0.5, 0);
     const glass = new THREE.Mesh(tubeGlassGeo, mats.crystalGlass);
-    glass.position.set(tx, 0.12, 0);
+    glass.position.set(tx, 0.116, 0);
     const lip = new THREE.Mesh(tubeLipGeo, mats.silver);
     lip.rotation.x = Math.PI * 0.5;
-    lip.position.set(tx, 0.222, 0);
+    lip.position.set(tx, 0.214, 0);
     const cork = new THREE.Mesh(tubeCorkGeo, mats.cork);
-    cork.position.set(tx, 0.232, 0);
+    cork.position.set(tx, 0.224, 0);
     rackGroup.add(liq, glass, lip, cork);
   }
   labWing.add(rackGroup);
 
-  // 2 支精工车削玻璃滴管（LatheGeometry 锥尖玻璃管 + 琥珀胶头），置于雪瓷浅碟之上
-  const dish = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.095, 0.072, 0.014, 16)), mats.snowMarble);
-  dish.position.set(0.03, 0.02, 0.085);
-  labWing.add(dish);
+  // 2 支精工车削玻璃滴管（LatheGeometry 锥尖玻璃管 + 琥珀胶头），严密卧于雪瓷浅碟与托盘内缘之中
+  const dish = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.095, 0.072, 0.014, 18)), mats.snowMarble);
+  dish.position.set(0.01, 0.021, 0.082);
+  const dishRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.094, 0.004, 6, 20)), mats.gold);
+  dishRim.rotation.x = Math.PI * 0.5;
+  dishRim.position.set(0.01, 0.028, 0.082);
+  labWing.add(dish, dishRim);
 
   const pipetteGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0.0),
-    new THREE.Vector2(0.005, 0.035),
-    new THREE.Vector2(0.010, 0.065),
-    new THREE.Vector2(0.010, 0.145),
-    new THREE.Vector2(0.014, 0.155),
-    new THREE.Vector2(0.008, 0.16),
+    new THREE.Vector2(0.005, 0.032),
+    new THREE.Vector2(0.009, 0.060),
+    new THREE.Vector2(0.009, 0.130),
+    new THREE.Vector2(0.013, 0.140),
+    new THREE.Vector2(0.007, 0.145),
   ], 10));
-  const bulbGeo = tracker.geo(new THREE.SphereGeometry(0.016, 8, 8));
+  const bulbGeo = tracker.geo(new THREE.SphereGeometry(0.014, 8, 8));
   for (let p = 0; p < 2; p++) {
     const pg = new THREE.Group();
     const shaft = new THREE.Mesh(pipetteGeo, mats.crystalGlass);
     const bulb = new THREE.Mesh(bulbGeo, mats.amberBulb);
     bulb.scale.set(0.95, 1.45, 0.95);
-    bulb.position.y = 0.172;
+    bulb.position.y = 0.156;
     pg.add(shaft, bulb);
     pg.rotation.z = Math.PI * 0.5;
-    pg.rotation.y = p === 0 ? 0.18 : -0.14;
-    pg.position.set(0.095, 0.036, 0.065 + p * 0.038);
+    pg.rotation.y = p === 0 ? 0.14 : -0.10;
+    pg.position.set(0.082, 0.036, 0.064 + p * 0.034);
     labWing.add(pg);
   }
   heroBasinGroup.add(labWing);
@@ -6902,9 +6881,10 @@ function enhanceProps(THREE, ctx, built) {
       });
     });
 
-    // 4 根车削胡桃木桌腿 + 鎏金箍环
+    // 4 根车削胡桃木桌腿 + 鎏金箍环 + 黄铜脚套（粗壮和谐比例）
     const legTopY = height - topThick - bevel - 0.018;
     const legScaleY = legTopY / 0.75;
+    const sabotGeo = tracker.geo(new THREE.CylinderGeometry(0.039, 0.044, 0.062, 12));
     [
       [-hw + 0.32, -depth * 0.31],
       [hw - 0.32, -depth * 0.31],
@@ -6913,13 +6893,17 @@ function enhanceProps(THREE, ctx, built) {
     ].forEach(([lx, lz]) => {
       const leg = new THREE.Mesh(turnedLegGeo, mats.walnut);
       leg.position.set(lx, 0, lz);
-      leg.scale.set(1, legScaleY, 1);
+      leg.scale.set(1.12, legScaleY, 1.12);
       leg.castShadow = true;
+      const sabot = new THREE.Mesh(sabotGeo, mats.gold);
+      sabot.position.set(lx, 0.031, lz);
       const c1 = new THREE.Mesh(legRingGeo, mats.gold);
-      c1.position.set(lx, 0.055 * legScaleY, lz);
+      c1.position.set(lx, 0.065 * legScaleY, lz);
+      c1.scale.setScalar(1.12);
       const c2 = new THREE.Mesh(legRingGeo, mats.gold);
       c2.position.set(lx, 0.63 * legScaleY, lz);
-      tg.add(leg, c1, c2);
+      c2.scale.setScalar(1.12);
+      tg.add(leg, sabot, c1, c2);
     });
 
     // 桌底精确接触阴影
@@ -6933,7 +6917,8 @@ function enhanceProps(THREE, ctx, built) {
     return { group: tg, surfaceY: height + 0.002 };
   }
 
-  const studyTable = createCarvedStudyTable({ width: 1.58, depth: 0.68, height: 0.80 });
+  // 协调 1.65m 主角身高的标准学院阅读/实验几高度（0.86m，稍拓台宽以优雅容纳 0.95 写实茶具与手稿）
+  const studyTable = createCarvedStudyTable({ width: 1.72, depth: 0.74, height: 0.86 });
   studyTable.group.position.set(1.82, 0, 2.98);
   studyTable.group.rotation.y = -0.18;
 
@@ -6944,16 +6929,16 @@ function enhanceProps(THREE, ctx, built) {
     openLayout: 'beside',
     bookmark: true,
     leaning: 1,
-    scale: 0.6,
+    scale: 0.58,
     seed: 14,
     withShadow: true,
   });
-  annaBooks.position.set(-0.34, studyTable.surfaceY, 0.02);
+  annaBooks.position.set(-0.52, studyTable.surfaceY, 0.04);
   studyTable.group.add(annaBooks);
 
-  // 右侧：课间雪瓷薄荷红茶具与三层点心架（H.createTeaServiceSet）
+  // 右侧：课间雪瓷薄荷红茶具与三层点心架（升至 0.95 真实写实茶具尺度，杜绝微缩过家家感）
   const mintTeaSet = H.createTeaServiceSet(tracker, {
-    scale: 0.56,
+    scale: 0.95,
     includeStand: true,
     cups: 2,
     laceDoily: true,
@@ -6962,22 +6947,22 @@ function enhanceProps(THREE, ctx, built) {
     goldColor: 0xdce7f5,
     accentBlue: 0x1658eb,
   });
-  mintTeaSet.position.set(0.36, studyTable.surfaceY, 0.03);
+  mintTeaSet.position.set(0.38, studyTable.surfaceY, 0.03);
   studyTable.group.add(mintTeaSet);
 
-  // 桌角后沿：青花雪瓷薄荷试液瓶（LatheGeometry + 接触阴影）
+  // 桌角后沿：青花雪瓷薄荷试液瓶（LatheGeometry + 接触阴影，净避手稿与茶具）
   const flaskGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0),
-    new THREE.Vector2(0.056, 0),
-    new THREE.Vector2(0.052, 0.018),
-    new THREE.Vector2(0.072, 0.085),
-    new THREE.Vector2(0.064, 0.145),
-    new THREE.Vector2(0.028, 0.185),
-    new THREE.Vector2(0.036, 0.215),
-    new THREE.Vector2(0.026, 0.222),
+    new THREE.Vector2(0.052, 0),
+    new THREE.Vector2(0.048, 0.016),
+    new THREE.Vector2(0.066, 0.080),
+    new THREE.Vector2(0.058, 0.135),
+    new THREE.Vector2(0.026, 0.172),
+    new THREE.Vector2(0.034, 0.200),
+    new THREE.Vector2(0.024, 0.208),
   ], 20));
   const flaskGroup = new THREE.Group();
-  flaskGroup.position.set(0.02, studyTable.surfaceY, -0.2);
+  flaskGroup.position.set(-0.04, studyTable.surfaceY, -0.25);
   flaskGroup.add(new THREE.Mesh(flaskGeo, mats.porcelainFlask));
   const flaskStop = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.026, 0)), mats.waterOrb);
   flaskStop.position.y = 0.242;
@@ -7019,13 +7004,13 @@ function enhanceProps(THREE, ctx, built) {
 
   // =========================================================================
   // 3. R5 描金框水系先贤/潮汐图谱油画（H.createOrnateFramePainting）
-  //    ① 左前展示角地面雕花胡桃木画架（-7.15, 0, -2.58，略微外移斜置 26°，不再紧堵第一排阶梯护栏）
-  //    ②–③ 后墙双窗间空石壁（x = -10.8, +10.8, y = 5.05, z = -10.56）对称挂画
+  //    ① 左前展示角地面雕花胡桃木画架（-6.55, 0, -2.28，后腿彻底脱离左翼阶梯看台 >= 26cm 零穿模）
+  //    ②–③ 后墙双窗间空石壁（x = -10.8, +10.8, y = 5.05, z = -10.56）对称挂画（宽 0.86m 严密避让两侧高窗框）
   //    所有画作 withPointLight: false（保持总新增 PointLight <= 2，顶灯条仍带自发光与暖光晕）
   // =========================================================================
   const hydroEasel = new THREE.Group();
-  hydroEasel.position.set(-7.15, 0, -2.58);
-  hydroEasel.rotation.y = 0.46;
+  hydroEasel.position.set(-6.55, 0, -2.28);
+  hydroEasel.rotation.y = 0.42;
 
   hydroEasel.add(H.createContactShadowDecal(tracker, {
     w: 1.54,
@@ -7057,10 +7042,12 @@ function enhanceProps(THREE, ctx, built) {
   ledge.position.set(0, 0.94, 0.072);
   const ledgePad = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.24, 0.018, 0.11)), mats.velvetBlue);
   ledgePad.position.set(0, 0.985, 0.072);
-  const easelPlaque = buildEaselWaterPlaque('潮汐谐振图谱', 'TIDAL HARMONICS · ST. ASRA', 0.78, 0.39);
-  easelPlaque.name = 'water_class_easel_heraldic_plaque';
-  easelPlaque.position.set(0, 0.72, 0.088);
-  easelFrame.add(eBar, eCrown, eFin, ledge, ledgePad, easelPlaque);
+  [-0.66, 0.66].forEach((cx) => {
+    const ledgeCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.055, 0.082, 0.18)), mats.gold);
+    ledgeCap.position.set(cx, 0.94, 0.072);
+    easelFrame.add(ledgeCap);
+  });
+  easelFrame.add(eBar, eCrown, eFin, ledge, ledgePad);
 
   // 后支腿：精确铰接于画框背部 (0, 2.24, -0.28) 并向后下方 (-z) 伸展至 (0, 0.02, -0.92)，彻底远离油画正面零穿刺
   const backHinge = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.11, 0.08, 0.08)), mats.gold);
@@ -7092,10 +7079,10 @@ function enhanceProps(THREE, ctx, built) {
 
   const allPaintings = [easelPainting];
   const paintingLampMats = [];
-  // 后墙双幅油画精确居于双窗间无柱完整石壁画龛（±10.8 柱已移除，宽度严控 1.04m 零撞窗框，z=-10.56 贴墙）
+  // 后墙双幅油画精确居于双窗间无柱完整石壁画龛（宽度收束至 0.84m，左右与 ±8.4 / ±13.2 高窗外框保留 16cm+ 净距，零撞窗框！）
   const wallPaintingDefs = [
-    { x: -10.8, y: 5.05, z: -10.56, w: 1.04, h: 1.52, subject: 'seascape', seed: 18 },
-    { x: 10.8, y: 5.05, z: -10.56, w: 1.04, h: 1.52, subject: 'starry', seed: 27 },
+    { x: -10.8, y: 5.05, z: -10.56, w: 0.84, h: 1.38, subject: 'seascape', seed: 18 },
+    { x: 10.8, y: 5.05, z: -10.56, w: 0.84, h: 1.38, subject: 'starry', seed: 27 },
   ];
   for (let i = 0; i < wallPaintingDefs.length; i++) {
     const wp = wallPaintingDefs[i];
@@ -7177,21 +7164,29 @@ function enhanceProps(THREE, ctx, built) {
 
   function createIndoorCrystalCandelabra({ heightScale = 1.0, withLight = false, phase = 0 }) {
     const cg = new THREE.Group();
+    const plinthFoot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.24, 0.27, 0.04, 8)), mats.walnut);
+    plinthFoot.position.y = 0.02;
     const plinth = new THREE.Mesh(candPlinthGeo, mats.snowMarble);
-    plinth.position.y = 0.072;
+    plinth.position.y = 0.105;
     plinth.castShadow = true;
+    const plinthGold = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.22, 0.010, 6, 24)), mats.gold);
+    plinthGold.rotation.x = Math.PI * 0.5;
+    plinthGold.position.y = 0.115;
     const stem = new THREE.Mesh(candStemGeo, mats.snowMarble);
+    stem.position.y = 0.04;
     stem.castShadow = true;
-    const lapisNode = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.062, 0.062, 0.065, 16)), mats.lapis);
-    lapisNode.position.y = 0.70;
+    const lapisNode = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.064, 0.064, 0.072, 16)), mats.lapis);
+    lapisNode.position.y = 0.74;
+    const c0 = new THREE.Mesh(candCollarGeo, mats.gold);
+    c0.position.y = 0.70;
     const c1 = new THREE.Mesh(candCollarGeo, mats.gold);
-    c1.position.y = 0.74;
+    c1.position.y = 0.78;
     const c2 = new THREE.Mesh(candCollarGeo, mats.gold);
-    c2.position.y = 1.38;
+    c2.position.y = 1.42;
     const topCrown = new THREE.Mesh(candFinialGeo, mats.waterOrb);
-    topCrown.scale.set(0.75, 1.55, 0.75);
-    topCrown.position.y = 1.56;
-    cg.add(plinth, stem, lapisNode, c1, c2, topCrown);
+    topCrown.scale.set(0.78, 1.65, 0.78);
+    topCrown.position.y = 1.61;
+    cg.add(plinthFoot, plinth, plinthGold, stem, lapisNode, c0, c1, c2, topCrown);
 
     const flameMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0xfff5d4 }));
     const haloMat = tracker.mat(new THREE.SpriteMaterial({
@@ -7203,14 +7198,19 @@ function enhanceProps(THREE, ctx, built) {
       depthWrite: false,
     }));
 
+    const dropGeo = tracker.geo(new THREE.OctahedronGeometry(0.018, 0));
     const flames = [];
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2 + 0.4;
       const br = new THREE.Group();
       br.rotation.y = a;
+      br.position.y = 0.04;
       const arm = new THREE.Mesh(candArmGeo, mats.gold);
       const bob = new THREE.Mesh(candBobecheGeo, mats.gold);
       bob.position.set(0.22, 1.50, 0);
+      const drop = new THREE.Mesh(dropGeo, mats.waterOrb);
+      drop.scale.set(0.65, 1.65, 0.65);
+      drop.position.set(0.22, 1.455, 0);
       const wax = new THREE.Mesh(candWaxGeo, candWaxMat);
       wax.position.set(0.22, 1.565, 0);
       const fl = new THREE.Mesh(candFlameGeo, flameMat);
@@ -7221,25 +7221,25 @@ function enhanceProps(THREE, ctx, built) {
       const rim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.063, 0.005, 6, 16)), mats.gold);
       rim.rotation.x = Math.PI * 0.5;
       rim.position.set(0.22, 1.695, 0);
-      br.add(arm, bob, wax, fl, shade, rim);
+      br.add(arm, bob, drop, wax, fl, shade, rim);
       cg.add(br);
       flames.push(fl);
     }
 
     const halo = new THREE.Sprite(haloMat);
-    halo.position.set(0, 1.62, 0);
+    halo.position.set(0, 1.66, 0);
     halo.scale.set(1.15, 1.05, 1);
     cg.add(halo);
 
     let pt = null;
     if (withLight) {
       pt = new THREE.PointLight(0xffe2a8, 1.1, 6.8, 1.7);
-      pt.position.set(0, 1.68, 0);
+      pt.position.set(0, 1.72, 0);
       cg.add(pt);
     }
 
     if (heightScale !== 1.0) cg.scale.setScalar(heightScale);
-    cg.add(H.createContactShadowDecal(tracker, { w: 0.66, d: 0.66, opacity: 0.40, y: 0.008 }));
+    cg.add(H.createContactShadowDecal(tracker, { w: 0.70, d: 0.70, opacity: 0.40, y: 0.008 }));
 
     return {
       group: cg,
@@ -7256,10 +7256,10 @@ function enhanceProps(THREE, ctx, built) {
   }
 
   const candelabraSpecs = [
-    { x: -13.6, z: 3.12, scale: 0.96, withLight: false },
-    { x: -4.55, z: 3.12, scale: 1.02, withLight: !isSoftware },
-    { x: 4.55, z: 3.12, scale: 1.02, withLight: !isSoftware },
-    { x: 13.6, z: 3.12, scale: 0.96, withLight: false },
+    { x: -13.6, z: 3.12, scale: 1.02, withLight: false },
+    { x: -4.55, z: 3.12, scale: 1.08, withLight: !isSoftware },
+    { x: 4.55, z: 3.12, scale: 1.08, withLight: !isSoftware },
+    { x: 13.6, z: 3.12, scale: 1.02, withLight: false },
   ];
   const indoorCandelabras = [];
   for (let i = 0; i < candelabraSpecs.length; i++) {

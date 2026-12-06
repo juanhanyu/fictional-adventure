@@ -1003,8 +1003,8 @@ export function enhanceNear(THREE, ctx, built) {
     }
   });
 
-  // 2.4 前景晚风冰丝银纱帷幔（精确移至外扩哥特内柱 x = ±6.52 内侧净空位 x = ±5.88, z = 3.44，柱壁与褶皱净距 >= 0.14m 零穿模！）
-  const curtainZ = 3.44;
+  // 2.4 前景晚风冰丝银纱帷幔（R9 P0：内移至 x = ±5.66, z = 3.40 并收幅 0.68，与外扩哥特内柱石壁保留 >= 0.18m 清晰空气净距零穿模！）
+  const curtainZ = 3.40;
   const wallBracketGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0.0),
     new THREE.Vector2(0.095, 0.0),
@@ -1069,12 +1069,12 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   [-1, 1].forEach((side, idx) => {
-    const curtainX = side * 5.88;
+    const curtainX = side * 5.66;
     const pillarInnerFaceX = side * 6.19;
     const pillarInnerFaceZ = 3.52;
     const curtain = H.createDrapedFabricBanner(tracker, {
       style: 'curtain',
-      width: 0.74,
+      width: 0.68,
       height: 4.80,
       primaryColor: '#3668bd',
       accentColor: '#f0d58c',
@@ -1098,12 +1098,12 @@ export function enhanceNear(THREE, ctx, built) {
     }
 
     // 编织香槟金双股底边滚边与 7 枚蓬松簇状丝绸流苏
-    curtain.add(buildWovenBraidAndTassels(0.72, -2.40, 7, 0.028));
+    curtain.add(buildWovenBraidAndTassels(0.66, -2.40, 7, 0.028));
 
     fgGroup.add(curtain);
     swayingFabrics.push({ handle: curtain, phase: 0.9 + idx * 2.1, windScale: 0.72 });
 
-    // 贴柱鎏金壁装悬挑帘杆托（精准铆接于外扩哥特内柱内侧石壁 x = ±6.19，向内悬挑托起整幅蓝帷幔，零穿柱零悬空！）
+    // 贴柱鎏金壁装悬挑帘杆托（精准铆接于外扩哥特内柱内侧石壁 x = ±6.19，向内悬挑 0.92m 托起内移帷幔，零穿柱零悬空！）
     const topMount = new THREE.Group();
     topMount.position.set(pillarInnerFaceX, 5.42, pillarInnerFaceZ);
     topMount.rotation.y = -side * fgArchAngle;
@@ -1112,31 +1112,31 @@ export function enhanceNear(THREE, ctx, built) {
     const rosette = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.072, 0)), mats.champagneGold);
     rosette.scale.set(0.55, 1.15, 1.15);
     rosette.position.set(-side * 0.015, 0, 0);
-    // 悬挑香槟金细帘杆 + 末端鎏金宝珠顶饰（自柱内壁向外延伸 0.74m 完整承托外移至 x=±5.88 的帷幔上沿）
-    const cantileverRod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.74, 12)), mats.champagneGold);
+    // 悬挑香槟金细帘杆 + 末端鎏金宝珠顶饰（自柱内壁向外延伸 0.92m 完整承托内移至 x=±5.66 的帷幔上沿）
+    const cantileverRod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.92, 12)), mats.champagneGold);
     cantileverRod.rotation.z = Math.PI * 0.5;
-    cantileverRod.position.set(-side * 0.38, 0.0, 0);
+    cantileverRod.position.set(-side * 0.46, 0.0, 0);
     const rodFinial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.048, 0)), mats.champagneGold);
     rodFinial.scale.set(1.25, 0.88, 0.88);
-    rodFinial.position.set(-side * 0.77, 0.0, 0);
+    rodFinial.position.set(-side * 0.93, 0.0, 0);
     topMount.add(bracket, rosette, cantileverRod, rodFinial);
     fgGroup.add(topMount);
 
     // 束腰香槟金丝绳环与紧贴内柱侧壁的壁挂拉扣（精确对齐 downT = 0.62 束腰位 y = 2.42）
-    const tie = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.24, 0.022, 8, 18)), mats.brightGoldFringe);
+    const tie = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.22, 0.022, 8, 18)), mats.brightGoldFringe);
     tie.rotation.x = Math.PI * 0.5;
-    tie.scale.set(1.12, 0.54, 1.0);
+    tie.scale.set(1.10, 0.54, 1.0);
     tie.position.set(curtainX, 2.42, curtainZ + 0.03);
     const tieHook = new THREE.Mesh(wallBracketGeo, mats.champagneGold);
     tieHook.scale.setScalar(0.68);
     tieHook.rotation.z = side * Math.PI * 0.5;
     tieHook.position.set(pillarInnerFaceX, 2.42, pillarInnerFaceZ);
     const tieCord = new THREE.Mesh(
-      tracker.geo(new THREE.CylinderGeometry(0.010, 0.010, 0.30, 8)),
+      tracker.geo(new THREE.CylinderGeometry(0.010, 0.010, 0.52, 8)),
       mats.brightGoldFringe
     );
     tieCord.rotation.z = Math.PI * 0.5;
-    tieCord.position.set(side * 6.04, 2.42, (curtainZ + pillarInnerFaceZ) * 0.5);
+    tieCord.position.set(side * 5.93, 2.42, (curtainZ + pillarInnerFaceZ) * 0.5);
     fgGroup.add(tie, tieHook, tieCord);
 
     // 上角拱肩后侧斜挂皇家蓝冰纱垂幔（精准贴合 fgArch 内背石面 + 香槟金横杆与双石壁托臂铆接入拱，零浮空零穿柱！）
@@ -1286,12 +1286,12 @@ export function enhanceNear(THREE, ctx, built) {
     fg.add(stepTrim, stepGold);
   }
 
-  // 3.3 宝瓶石栏 8 座对称方墩 PBR 大理石浮雕柱帽、基座线脚、鎏金星徽（严格同步移除 px = 0 中轴青花汤锅！）
+  // 3.3 宝瓶石栏 8 座对称方墩 PBR 大理石浮雕柱帽、基座线脚、鎏金星徽（R9 同步校准至 1.14m 柱帽顶面零浮空！）
   const pierXs = [-15.6, -12, -8, -4, 4, 8, 12, 15.6];
-  const pierCollarGeo = tracker.geo(new THREE.BoxGeometry(0.68, 0.16, 0.68));
-  const pierCrownGeo = tracker.geo(new THREE.BoxGeometry(0.72, 0.09, 0.72));
-  const pierGoldBandGeo = tracker.geo(new THREE.BoxGeometry(0.60, 0.045, 0.60));
-  const pierBossGeo = tracker.geo(new THREE.OctahedronGeometry(0.085, 0));
+  const pierCollarGeo = tracker.geo(new THREE.BoxGeometry(0.70, 0.16, 0.70));
+  const pierCrownGeo = tracker.geo(new THREE.BoxGeometry(0.74, 0.06, 0.74));
+  const pierGoldBandGeo = tracker.geo(new THREE.BoxGeometry(0.62, 0.040, 0.62));
+  const pierBossGeo = tracker.geo(new THREE.OctahedronGeometry(0.078, 0));
 
   for (let i = 0; i < pierXs.length; i++) {
     const px = pierXs[i];
@@ -1299,22 +1299,22 @@ export function enhanceNear(THREE, ctx, built) {
     const baseCollar = new THREE.Mesh(pierCollarGeo, mats.marblePlinth);
     baseCollar.position.set(px, 0.08, -3.1);
     const crown = new THREE.Mesh(pierCrownGeo, mats.marbleRelief);
-    crown.position.set(px, 1.24, -3.1);
+    crown.position.set(px, 1.115, -3.1);
     const goldBand = new THREE.Mesh(pierGoldBandGeo, mats.champagneGold);
-    goldBand.position.set(px, 1.11, -3.1);
+    goldBand.position.set(px, 1.028, -3.1);
     const boss = new THREE.Mesh(pierBossGeo, mats.champagneGold);
     boss.scale.set(1.0, 1.0, 0.35);
-    boss.position.set(px, 0.64, -2.81);
+    boss.position.set(px, 0.61, -2.81);
     midGroup.add(baseCollar, crown, goldBand, boss);
 
-    // 仅在外翼 ±15.6 / ±12.0 花瓮顶部叠加立体常春藤与月光玫瑰（彻底清除 alpha-card frostBloom 纸片云！）
+    // 仅在外翼 ±15.6 / ±12.0 花瓮顶部叠加立体常春藤与月光玫瑰（同步 1.14m 柱帽高度零浮空！）
     if (isUrnPier) {
-      addSculptedMoonRoses(midGroup, px, 1.90, -3.1, 4, 0.20, 511 + i * 17, null, 0.64);
+      addSculptedMoonRoses(midGroup, px, 1.76, -3.1, 4, 0.20, 511 + i * 17, null, 0.64);
     } else {
-      // ±4.0 / ±8.0 修长雪瓷花蕾柱顶饰底座镶金颈环
+      // ±4.0 / ±8.0 修长雪瓷花蕾柱顶饰底座镶金颈环（同步 1.18m）
       const finialRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.145, 0.015, 8, 20)), mats.champagneGold);
       finialRing.rotation.x = Math.PI * 0.5;
-      finialRing.position.set(px, 1.32, -3.1);
+      finialRing.position.set(px, 1.18, -3.1);
       midGroup.add(finialRing);
     }
   }

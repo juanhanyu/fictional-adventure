@@ -51,9 +51,9 @@ function createCanvasTex(THREE, tracker, canvas) {
 }
 
 /**
- * 程序化绘制：高清晰高对比现代中学夏日课表与值日公告栏 CanvasTexture（1024×768）
+ * 程序化绘制：高清晰《原神》枫丹风异世界花体夏日课表与便签公告栏 CanvasTexture（1024×768，零汉字/英文字母）
  */
-function createSummerTimetableTexture(THREE, tracker) {
+function createSummerTimetableTexture(THREE, tracker, H) {
   const w = 1024;
   const h = 768;
   const canvas = makeSafeCanvas(w, h);
@@ -71,7 +71,7 @@ function createSummerTimetableTexture(THREE, tracker) {
     ctx.fillRect(px, py, 5, 3);
   }
 
-  // 左侧主白纸：高二（三）班夏日课表（高对比大字排版）
+  // 左侧主白纸：枫丹风花体夏日课表（零汉字）
   ctx.fillStyle = 'rgba(42, 26, 12, 0.18)';
   ctx.fillRect(42, 46, 588, 686);
   ctx.fillStyle = '#fffdf7';
@@ -80,14 +80,20 @@ function createSummerTimetableTexture(THREE, tracker) {
   ctx.lineWidth = 3;
   ctx.strokeRect(34, 36, 588, 686);
 
-  // 顶部深蓝校园标题横条
+  // 顶部深蓝校园标题横条 + 居中花体题眉
   ctx.fillStyle = '#1e3a5f';
   ctx.fillRect(48, 50, 560, 78);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 38px "Microsoft YaHei", "PingFang SC", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('高二（三）班 · 夏日课表', 328, 90);
+  if (typeof H?.drawFantasyScript === 'function') {
+    H.drawFantasyScript(ctx, 328, 89, 440, {
+      size: 26,
+      color: '#ffffff',
+      accentColor: '#f5d07a',
+      align: 'center',
+      seed: 6101,
+      density: 0.78,
+      withFlourish: true,
+    });
+  }
 
   // 表格线
   ctx.strokeStyle = '#64748b';
@@ -106,41 +112,48 @@ function createSummerTimetableTexture(THREE, tracker) {
     ctx.stroke();
   });
 
-  // 表头淡蓝底色
+  // 表头淡蓝底色 + 异世界花体列头
   ctx.fillStyle = 'rgba(219, 234, 254, 0.72)';
   ctx.fillRect(54, 154, 548, 76);
-
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 28px "Microsoft YaHei", sans-serif';
-  ctx.fillText('节次', 95, 192);
-  ctx.fillText('周三', 216, 192);
-  ctx.fillText('周四', 372, 192);
-  ctx.fillText('周五', 526, 192);
-
-  const rows = [
-    ['一', '语文', '外语', '语文'],
-    ['二', '数学', '数学', '几何'],
-    ['三', '物理', '历史', '外语'],
-    ['四', '历史', '地理', '历史'],
-    ['五', '自习', '体活', '值日'],
-  ];
-  ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 26px "Microsoft YaHei", sans-serif';
-  for (let i = 0; i < rows.length; i++) {
-    const ry = 272 + i * 80;
-    ctx.fillText(rows[i][0], 95, ry);
-    ctx.fillText(rows[i][1], 216, ry);
-    ctx.fillText(rows[i][2], 372, ry);
-    ctx.fillStyle = i === 4 ? '#b91c1c' : '#1e293b';
-    ctx.fillText(rows[i][3], 526, ry);
-    ctx.fillStyle = '#1e293b';
+  const colXs = [95, 216, 372, 526];
+  const colWs = [58, 118, 118, 118];
+  if (typeof H?.drawFantasyScript === 'function') {
+    for (let c = 0; c < 4; c++) {
+      H.drawFantasyScript(ctx, colXs[c], 192, colWs[c], {
+        size: 18,
+        color: '#0f172a',
+        accentColor: '#1d4ed8',
+        align: 'center',
+        seed: 6120 + c * 11,
+        density: 0.72,
+      });
+    }
+    for (let r = 0; r < 5; r++) {
+      const ry = 272 + r * 80;
+      for (let c = 0; c < 4; c++) {
+        const isLastCell = r === 4 && c === 3;
+        H.drawFantasyScript(ctx, colXs[c], ry, colWs[c] * 0.92, {
+          size: c === 0 ? 15 : 17,
+          color: isLastCell ? '#b91c1c' : '#1e293b',
+          accentColor: isLastCell ? '#dc2626' : '#334155',
+          align: 'center',
+          seed: 6200 + r * 31 + c * 13,
+          density: c === 0 ? 0.56 : 0.76,
+        });
+      }
+    }
+    // 底部备注花体行
+    H.drawFantasyScript(ctx, 56, 678, 520, {
+      size: 16,
+      color: '#334155',
+      accentColor: '#1e3a5f',
+      align: 'left',
+      seed: 6399,
+      density: 0.80,
+    });
   }
-  ctx.fillStyle = '#334155';
-  ctx.font = 'bold 23px "Microsoft YaHei", sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('注：五月放学延迟十五分钟，离室关窗。', 54, 678);
 
-  // 右上淡绿卡片：周五值日安排
+  // 右上淡绿卡片：枫丹风花体便签（带红图钉与槐叶小画）
   ctx.fillStyle = 'rgba(42, 26, 12, 0.16)';
   ctx.fillRect(662, 56, 332, 336);
   ctx.fillStyle = '#f0fdf4';
@@ -155,22 +168,21 @@ function createSummerTimetableTexture(THREE, tracker) {
   ctx.arc(820, 72, 12, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#14532d';
-  ctx.font = 'bold 32px "Microsoft YaHei", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('周五值日安排', 820, 126);
+  if (typeof H?.drawFantasyGlyphBlock === 'function') {
+    H.drawFantasyGlyphBlock(ctx, 680, 112, 280, 246, {
+      size: 18,
+      lineHeight: 42,
+      lines: 4,
+      color: '#1e293b',
+      titleColor: '#14532d',
+      accentColor: '#16a34a',
+      seed: 6410,
+      withHeader: true,
+      withDivider: true,
+    });
+  }
 
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#1e293b';
-  ctx.font = 'bold 25px "Microsoft YaHei", sans-serif';
-  ctx.fillText('• 擦黑板：林晚', 682, 188);
-  ctx.fillText('• 窗台浇花：周宁', 682, 240);
-  ctx.fillText('• 锁推拉窗：值日长', 682, 292);
-  ctx.fillStyle = '#15803d';
-  ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
-  ctx.fillText('窗外白槐花开了', 688, 346);
-
-  // 右下暖黄便签：气象提醒
+  // 右下暖黄便签：傍晚雨夜花体小记（带蓝图钉与小蜡封）
   ctx.fillStyle = 'rgba(42, 26, 12, 0.16)';
   ctx.fillRect(662, 424, 332, 304);
   ctx.fillStyle = '#fef9c3';
@@ -183,17 +195,21 @@ function createSummerTimetableTexture(THREE, tracker) {
   ctx.arc(820, 440, 11, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#713f12';
-  ctx.font = 'bold 30px "Microsoft YaHei", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('傍晚小记', 820, 492);
-  ctx.font = 'bold 25px "Microsoft YaHei", sans-serif';
-  ctx.fillStyle = '#1e293b';
-  ctx.fillText('晚间多阵雨，回家', 820, 552);
-  ctx.fillText('过青槐通记得带伞', 820, 598);
-  ctx.fillStyle = '#3f6212';
-  ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
-  ctx.fillText('—— 五月下旬', 820, 666);
+  if (typeof H?.drawFantasyGlyphBlock === 'function') {
+    H.drawFantasyGlyphBlock(ctx, 680, 474, 280, 224, {
+      size: 18,
+      lineHeight: 40,
+      lines: 3,
+      color: '#1e293b',
+      titleColor: '#713f12',
+      accentColor: '#ca8a04',
+      seed: 6510,
+      withHeader: true,
+      withDivider: true,
+      withWaxSeal: true,
+      sealColor: '#1e40af',
+    });
+  }
 
   return createCanvasTex(THREE, tracker, canvas);
 }
@@ -239,9 +255,9 @@ function createLocustPetalTex(THREE, tracker) {
 }
 
 /**
- * 程序化绘制：现代高中摊开横格笔记本页面纹理（蓝墨手写笔记 + 雨滴微晕，贴合雨夜十字路口）
+ * 程序化绘制：现代高中摊开横格笔记本页面纹理（枫丹风蓝墨异世界花体笔记 + 雨滴微晕）
  */
-function createOpenNoteSpreadTex(THREE, tracker) {
+function createOpenNoteSpreadTex(THREE, tracker, H) {
   const w = 512;
   const h = 320;
   const canvas = makeSafeCanvas(w, h);
@@ -270,26 +286,40 @@ function createOpenNoteSpreadTex(THREE, tracker) {
     c.stroke();
   }
 
-  // 蓝黑圆珠笔手写笔记与微湿晕痕
-  c.strokeStyle = 'rgba(28, 56, 118, 0.72)';
-  c.lineWidth = 2.0;
-  for (let r = 0; r < 9; r++) {
-    const y = 34 + r * 22;
-    c.beginPath();
-    c.moveTo(28, y);
-    for (let x = 34; x < w * 0.43 - (r % 3) * 24; x += 12) {
-      c.lineTo(x, y + Math.sin(x * 0.38 + r) * 2.1);
+  // 蓝黑圆珠笔异世界花体手写笔记（零汉字/英文字母）
+  if (typeof H?.drawFantasyGlyphBlock === 'function') {
+    H.drawFantasyGlyphBlock(c, 26, 28, w * 0.40, h - 54, {
+      size: 12,
+      lineHeight: 22,
+      lines: 8,
+      color: 'rgba(28, 56, 118, 0.76)',
+      titleColor: 'rgba(20, 42, 98, 0.88)',
+      accentColor: '#64748b',
+      seed: 6601,
+      withHeader: true,
+      withDivider: true,
+    });
+    H.drawFantasyGlyphBlock(c, w * 0.56, 28, w * 0.38, h * 0.54, {
+      size: 12,
+      lineHeight: 22,
+      lines: 5,
+      color: 'rgba(28, 56, 118, 0.72)',
+      accentColor: '#64748b',
+      seed: 6611,
+      withHeader: false,
+    });
+  } else {
+    c.strokeStyle = 'rgba(28, 56, 118, 0.72)';
+    c.lineWidth = 2.0;
+    for (let r = 0; r < 9; r++) {
+      const y = 34 + r * 22;
+      c.beginPath();
+      c.moveTo(28, y);
+      for (let x = 34; x < w * 0.43 - (r % 3) * 24; x += 12) {
+        c.lineTo(x, y + Math.sin(x * 0.38 + r) * 2.1);
+      }
+      c.stroke();
     }
-    c.stroke();
-  }
-  for (let r = 0; r < 6; r++) {
-    const y = 34 + r * 22;
-    c.beginPath();
-    c.moveTo(w * 0.56, y);
-    for (let x = w * 0.57; x < w - 34 - (r % 2) * 32; x += 12) {
-      c.lineTo(x, y + Math.cos(x * 0.32 + r) * 2.1);
-    }
-    c.stroke();
   }
   // 雨滴微湿灰渍
   const damp = c.createRadialGradient(w * 0.76, h * 0.70, 6, w * 0.76, h * 0.70, 52);
@@ -540,7 +570,7 @@ function buildCurbsideSatchelEnsemble(THREE, tracker, H, worldTex, mats) {
   }
   spPos.needsUpdate = true;
   spreadGeo.computeVertexNormals();
-  const openSpreadTex = createOpenNoteSpreadTex(THREE, tracker);
+  const openSpreadTex = createOpenNoteSpreadTex(THREE, tracker, H);
   const spreadMesh = new THREE.Mesh(
     spreadGeo,
     tracker.mat(new THREE.MeshStandardMaterial({
@@ -915,21 +945,45 @@ function buildClassroomTimetableStand(THREE, tracker, H, mats) {
   shelf.position.set(0, 0.97, 0.11);
   const crossLow = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.82, 0.044, 0.044)), birchMat);
   crossLow.position.set(0, 0.36, 0.11);
-  // 搁架上的粉笔盒与木直尺
+  // 顶铰黄铜合页 + 左右金属防滑限位拉杆（加强 A 字公告木架结构真实感）
+  [-0.34, 0.34].forEach((hx) => {
+    const hingePin = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.09, 10)), mats.brassBuckle);
+    hingePin.rotation.z = Math.PI * 0.5;
+    hingePin.position.set(hx, 1.78, -0.025);
+    const stayBar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.014, 0.022, 0.50)), brushedAlumMat);
+    stayBar.position.set(hx, 0.58, -0.14);
+    root.add(hingePin, stayBar);
+  });
+  // 搁架上的粉笔盒、木直尺、磁性黑板擦与 3 支彩色粉笔
   const chalkBox = new THREE.Mesh(
     tracker.geo(new THREE.BoxGeometry(0.15, 0.055, 0.095)),
     tracker.mat(new THREE.MeshStandardMaterial({ color: 0xe6dec8, roughness: 0.85 }))
   );
   chalkBox.position.set(-0.28, 1.02, 0.12);
+  const eraser = new THREE.Mesh(
+    tracker.geo(new THREE.BoxGeometry(0.13, 0.036, 0.048)),
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0x3b485b, roughness: 0.72 }))
+  );
+  eraser.position.set(-0.08, 1.01, 0.13);
+  [0xfef9c3, 0xfecdd3, 0xbfdbfe].forEach((chHex, ci) => {
+    const ch = new THREE.Mesh(
+      tracker.geo(new THREE.CylinderGeometry(0.006, 0.006, 0.068, 6)),
+      tracker.mat(new THREE.MeshStandardMaterial({ color: chHex, roughness: 0.90 }))
+    );
+    ch.rotation.z = Math.PI * 0.5;
+    ch.rotation.y = (ci - 1) * 0.12;
+    ch.position.set(-0.14 + ci * 0.05, 0.998, 0.155);
+    root.add(ch);
+  });
   const ruler = new THREE.Mesh(
     tracker.geo(new THREE.BoxGeometry(0.40, 0.012, 0.040)),
     tracker.mat(new THREE.MeshStandardMaterial({ color: 0xd4a462, roughness: 0.65 }))
   );
-  ruler.position.set(0.16, 0.998, 0.12);
+  ruler.position.set(0.18, 0.998, 0.12);
   ruler.rotation.y = 0.08;
-  root.add(backCross, shelf, crossLow, chalkBox, ruler);
+  root.add(backCross, shelf, crossLow, chalkBox, eraser, ruler);
 
-  // 清爽现代铝合金包边 + 原木内框中学公告栏
+  // 清爽现代铝合金包边 + 四角防撞护角 + 原木内框中学公告栏
   const boardGroup = new THREE.Group();
   boardGroup.position.set(0, 1.44, 0.03);
   boardGroup.rotation.x = -0.09;
@@ -940,9 +994,10 @@ function buildClassroomTimetableStand(THREE, tracker, H, mats) {
   const backing = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(boardW, boardH, 0.036)), darkCorkBackMat);
   boardGroup.add(backing);
 
-  // 四边拉丝铝合金细框 + 四角连接护角
+  // 四边拉丝铝合金细框 + 四角金属连接护角
   const railHGeo = tracker.geo(new THREE.BoxGeometry(boardW + 0.05, 0.032, 0.052));
   const railVGeo = tracker.geo(new THREE.BoxGeometry(0.032, boardH + 0.05, 0.052));
+  const cornerGeo = tracker.geo(new THREE.BoxGeometry(0.048, 0.048, 0.058));
   const topRail = new THREE.Mesh(railHGeo, brushedAlumMat);
   topRail.position.set(0, boardH * 0.5 + 0.014, 0.004);
   const botRail = new THREE.Mesh(railHGeo, brushedAlumMat);
@@ -951,9 +1006,14 @@ function buildClassroomTimetableStand(THREE, tracker, H, mats) {
   leftRail.position.set(-boardW * 0.5 - 0.014, 0, 0.004);
   const rightRail = new THREE.Mesh(railVGeo, brushedAlumMat);
   rightRail.position.set(boardW * 0.5 + 0.014, 0, 0.004);
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => {
+    const corner = new THREE.Mesh(cornerGeo, mats.brassBuckle);
+    corner.position.set(sx * (boardW * 0.5 + 0.014), sy * (boardH * 0.5 + 0.014), 0.005);
+    boardGroup.add(corner);
+  });
   boardGroup.add(topRail, botRail, leftRail, rightRail);
 
-  const timetableTex = createSummerTimetableTexture(THREE, tracker);
+  const timetableTex = createSummerTimetableTexture(THREE, tracker, H);
   let boardFaceMat = null;
   if (timetableTex) {
     boardFaceMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -969,16 +1029,6 @@ function buildClassroomTimetableStand(THREE, tracker, H, mats) {
     boardGroup.add(face);
   }
 
-  // 侧边悬挂的简约原木「值日生」小牌（交互时轻摆）
-  const tagPivot = new THREE.Group();
-  tagPivot.position.set(0.55, 1.44, 0.05);
-  const tagCord = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.004, 0.004, 0.09, 5)), mats.brassBuckle);
-  tagCord.position.y = -0.045;
-  const tagPlate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.085, 0.17, 0.014)), birchMat);
-  tagPlate.position.y = -0.16;
-  tagPivot.add(tagCord, tagPlate);
-  root.add(tagPivot);
-
   let inspectPulse = 0;
 
   return {
@@ -989,12 +1039,10 @@ function buildClassroomTimetableStand(THREE, tracker, H, mats) {
     update(dt, elapsed, env) {
       inspectPulse = Math.max(0, inspectPulse - dt * 0.72);
       const duskF = (env && env.duskFactor) || 0.25;
-      const wind = (env && typeof env.windStrength === 'number') ? env.windStrength : 0.25;
 
       if (boardFaceMat) {
         boardFaceMat.emissiveIntensity = 0.12 + duskF * 0.10 + inspectPulse * 0.34;
       }
-      tagPivot.rotation.z = Math.sin(elapsed * 2.5) * (0.04 + wind * 0.06 + inspectPulse * 0.26);
     },
   };
 }
@@ -1182,10 +1230,10 @@ export function enhanceProps(THREE, ctx, built) {
   };
 
   // ==========================================================================
-  // 1. R5 英雄级器物①：路缘遗落的深蓝帆布书包与精准分离平放课本（x = 3.15, z = -2.68，紧贴沥青路面零陷地零穿模、全员避让排水沟）
+  // 1. R5 英雄级器物①：路缘遗落的深蓝帆布书包与精准分离平放课本（x = 2.95, z = -2.58，留足距斑马线左缘 >= 0.20m 与排水沟净空，零陷地零穿模！）
   // ==========================================================================
   const satchelEnsemble = buildCurbsideSatchelEnsemble(THREE, tracker, H, worldTex, mats);
-  satchelEnsemble.group.position.set(3.15, 0.001, -2.68);
+  satchelEnsemble.group.position.set(2.95, 0.001, -2.58);
   group.add(satchelEnsemble.group);
 
   // ==========================================================================
@@ -1201,11 +1249,11 @@ export function enhanceProps(THREE, ctx, built) {
   group.add(timetableStand.group);
 
   // ==========================================================================
-  // 3. R5 英雄级器物③：现代日式极简铝合金 LED 路灯与人行照明矮柱（P1-2：原 x=1.95 细杆精准移至巷口 x=4.55, z=-5.85，100% 避让「青槐珈琲 · BAKERY」招牌文字与「青槐夜街」！）
+  // 3. R5 英雄级器物③：现代日式极简铝合金 LED 路灯与人行照明矮柱（cornerLanternSpecs[1] 东移至 (20.15, 0.18, -4.78)，距花坛右缘 72cm、东树池 89cm，100% 根治扎穿花坛！）
   // ==========================================================================
   const cornerLanternSpecs = [
     { x: 4.55, y: 0.18, z: -5.85, ry: -Math.PI * 0.5, height: 3.55, isBollard: false },
-    { x: 18.05, y: 0.18, z: -4.78, ry: -Math.PI * 0.5, height: 3.85, isBollard: false },
+    { x: 20.15, y: 0.18, z: -4.78, ry: -Math.PI * 0.5, height: 3.85, isBollard: false },
     { x: 10.05, y: 0.18, z: -4.58, ry: 0.0, height: 0.86, isBollard: true },
   ];
   const cornerLanterns = cornerLanternSpecs.map((sp, idx) => {
@@ -1278,8 +1326,9 @@ export function enhanceProps(THREE, ctx, built) {
     bushes.push(cl);
   }
 
-  // 4.4 右侧街角湿润水泥花坛灌丛（x = 18.65, z = -4.45，位于自动贩卖机与电线杆外侧）
+  // 4.4 右侧街角精雕湿润水洗石花坛灌丛（x = 18.65, z = -4.45，带基座踢脚、倒角压顶与立面凹缝饰线，与东移后的 LED 路灯 20.15 保持 72cm 净距零穿模！）
   const streetPlanter = new THREE.Group();
+  streetPlanter.name = 'prologue_street_corner_planter';
   streetPlanter.position.set(18.65, 0.18, -4.45);
   const planterShadow = H.createContactShadowDecal(tracker, {
     w: 1.82,
@@ -1289,10 +1338,28 @@ export function enhanceProps(THREE, ctx, built) {
     color: 0x060b14,
     shape: 'rect',
   });
-  const planterBox = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.48, 0.42, 0.84)), mats.planterConcrete);
-  planterBox.position.y = 0.21;
-  const planterRim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.56, 0.07, 0.92)), mats.planterConcrete);
-  planterRim.position.y = 0.43;
+  const planterTrimMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    roughness: 0.64,
+    metalness: 0.10,
+  }));
+  const planterPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.54, 0.07, 0.90)), planterTrimMat);
+  planterPlinth.position.y = 0.035;
+  const planterBox = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.46, 0.34, 0.82)), mats.planterConcrete);
+  planterBox.position.y = 0.24;
+  // 正面两道现代建筑凹缝饰条与深暗培土顶面
+  [-0.44, 0.44].forEach((px) => {
+    const seam = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.024, 0.30, 0.84)), planterTrimMat);
+    seam.position.set(px, 0.24, 0);
+    streetPlanter.add(seam);
+  });
+  const planterSoil = new THREE.Mesh(
+    tracker.geo(new THREE.BoxGeometry(1.36, 0.04, 0.72)),
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0x26211c, roughness: 0.96 }))
+  );
+  planterSoil.position.y = 0.41;
+  const planterRim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.56, 0.068, 0.92)), planterTrimMat);
+  planterRim.position.y = 0.435;
   const streetHedge = H.createLayeredFoliageCluster(tracker, {
     variant: 'bush',
     style: 'oak',
@@ -1306,7 +1373,7 @@ export function enhanceProps(THREE, ctx, built) {
     withShadow: false,
   });
   streetHedge.position.y = 0.42;
-  streetPlanter.add(planterShadow, planterBox, planterRim, streetHedge);
+  streetPlanter.add(planterShadow, planterPlinth, planterBox, planterSoil, planterRim, streetHedge);
   group.add(streetPlanter);
   bushes.push(streetHedge);
 

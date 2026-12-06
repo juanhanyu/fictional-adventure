@@ -10,7 +10,7 @@
  *        + 抛光金属小勺 + 2 座立体胡桃木雕价目立牌（彻底告别黏土圆锥与牙签纸片！）；
  *   3. 英雄道具组 C【精致羊皮卷轴与精装典籍书案】（x: +2.82, z: +2.46）：
  *      - 去“白保龄球瓶”感：做旧羊皮纹理卷轴 + 木轴芯棒 + 丝带火漆蜡封 + 立体烫金筋带精装典籍叠堆；
- *   4. 侧置斜放 1024px 高清羊皮纸鎏金行情立牌（移至东侧柱旁 x: +7.55, z: -2.25，100% 彻底解放暗红发 NPC 诺艾尔！）；
+ *   4. 侧置斜放 1024px 高清羊皮纸鎏金行情立牌（移至东侧柱旁 x: +7.55, z: -2.25，100% 彻底解放暗红发 NPC 诺艾儿！）；
  *   5. 彻底删除喷泉前、炼金柜旁、告示牌旁 3 根冗余黑路灯杆（仅保留远西段 1 根独立雕花灯柱）；
  *      彻底清理地上散乱硬白纸片与平贴红叶贴纸；100% 保留 3 处克制轻小说 [E] 微交互。
  */
@@ -202,67 +202,8 @@ function createAgedParchmentTex(THREE, tracker) {
   return tracker.tex(tex);
 }
 
-/** 贴图⑤：放大清晰粗体大字木雕价目立牌 640×420 CanvasTexture（1080p 远景亦可一望即读！） */
-function createSpicePriceTagTex(THREE, tracker, { name, origin, price, accentHex = '#9a3412' }) {
-  const w = 640;
-  const h = 420;
-  const c = makeSafeCanvas(w, h);
-  if (!c) return null;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.fillStyle = '#3d2414';
-  ctx.fillRect(0, 0, w, h);
-  const pg = ctx.createLinearGradient(0, 0, w, h);
-  pg.addColorStop(0, '#fdf6e4');
-  pg.addColorStop(1, '#f0deb8');
-  ctx.fillStyle = pg;
-  ctx.fillRect(16, 16, w - 32, h - 32);
-
-  // 单层典雅镶金直框 + 四角黄铜圆铆钉（绝不嵌套双圆框）
-  ctx.strokeStyle = accentHex;
-  ctx.lineWidth = 8;
-  ctx.strokeRect(28, 28, w - 56, h - 56);
-  [[48, 48], [w - 48, 48], [48, h - 48], [w - 48, h - 48]].forEach(([x, y]) => {
-    ctx.fillStyle = '#c89b3c';
-    ctx.beginPath();
-    ctx.arc(x, y, 8, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#1b0f06';
-  ctx.font = 'bold 90px "Microsoft YaHei", "PingFang SC", Georgia, serif';
-  ctx.fillText(name, w * 0.5, 134);
-
-  // 1px/3px 清晰鎏金分隔线
-  ctx.strokeStyle = '#c89e42';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.moveTo(86, 214);
-  ctx.lineTo(w - 86, 214);
-  ctx.stroke();
-
-  if (origin) {
-    ctx.fillStyle = '#573f2c';
-    ctx.font = 'bold 34px "Microsoft YaHei", "PingFang SC", serif';
-    ctx.fillText(origin, w * 0.5, 258);
-  }
-
-  ctx.fillStyle = accentHex;
-  ctx.font = 'bold 72px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText(price, w * 0.5, origin ? 332 : 306);
-
-  const tex = new THREE.CanvasTexture(c);
-  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tracker.tex(tex);
-}
-
-/** 贴图⑥：高清摊开的《王都魔导材料旬报》羊皮卷 768×512 CanvasTexture */
-function createScrollLedgerTex(THREE, tracker) {
+/** 贴图⑥：高清摊开的星霜魔导图谱与枫丹风花体手记羊皮卷 768×512 CanvasTexture（零文字，调用 H.drawFantasyGlyphBlock） */
+function createScrollLedgerTex(THREE, tracker, H) {
   const c = makeSafeCanvas(768, 512);
   if (!c) return null;
   const ctx = c.getContext('2d');
@@ -283,195 +224,64 @@ function createScrollLedgerTex(THREE, tracker) {
   ctx.strokeRect(36, 36, 696, 440);
 
   // 左侧八芒冰晶结构图谱
-  const cx = 184;
+  const cx = 186;
   const cy = 256;
   ctx.strokeStyle = '#1658eb';
   ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.arc(cx, cy, 92, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 96, 0, Math.PI * 2);
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(cx, cy, 68, 0, Math.PI * 2);
   ctx.stroke();
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const len = i % 2 === 0 ? 88 : 54;
+    const len = i % 2 === 0 ? 90 : 54;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len);
     ctx.stroke();
   }
 
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#291a0e';
-  ctx.font = 'bold 38px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText('王都魔导材料旬报', 324, 108);
-
-  ctx.strokeStyle = 'rgba(139, 98, 57, 0.55)';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(324, 144);
-  ctx.lineTo(696, 144);
-  ctx.stroke();
-
-  ctx.font = '26px "Microsoft YaHei", "PingFang SC", serif';
-  const rows = [
-    ['三阶冰晶溶露', '12 银'],
-    ['导魔银丝（卷）', '8 银'],
-    ['北境霜薄荷', '6 银'],
-    ['防潮羊皮符纸', '3 银'],
-  ];
-  rows.forEach(([k, v], i) => {
-    const y = 196 + i * 56;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#3f2c1b';
-    ctx.fillText(k, 324, y);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#1e40af';
-    ctx.fillText(v, 692, y);
-  });
-
-  ctx.fillStyle = '#991b1b';
-  ctx.beginPath();
-  ctx.arc(652, 424, 30, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#fde68a';
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  // 右侧：提瓦特/枫丹风异世界花体魔导材料手记 + 首字星辉框 + 菱星分割线 + 绯红蜡封章
+  if (typeof H?.drawFantasyGlyphBlock === 'function') {
+    H.drawFantasyGlyphBlock(ctx, 326, 74, 378, 372, {
+      size: 18,
+      lineHeight: 36,
+      lines: 5,
+      color: '#3f2c1b',
+      titleColor: '#1e3a8a',
+      accentColor: '#c9a145',
+      seed: 3307,
+      withHeader: true,
+      withDivider: true,
+      withInitialCrest: true,
+      crestBg: '#1658eb',
+      withWaxSeal: true,
+      sealColor: '#991b1b',
+    });
+  } else {
+    ctx.strokeStyle = 'rgba(139, 98, 57, 0.50)';
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 4; i++) {
+      const y = 180 + i * 44;
+      ctx.beginPath();
+      ctx.moveTo(340, y);
+      ctx.quadraticCurveTo(468, y - 5, 640, y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#991b1b';
+    ctx.beginPath();
+    ctx.arc(652, 424, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
 
   const tex = new THREE.CanvasTexture(c);
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tracker.tex(tex);
-}
-
-/** 贴图⑦：1024×1360 超清羊皮纸鎏金王都商会行情立牌 CanvasTexture（精简清晰 4 行粗体大字，主镜远看一望即读！） */
-function createGuildRegistryPlaqueTex(THREE, tracker) {
-  const w = 1024;
-  const h = 1360;
-  const c = makeSafeCanvas(w, h);
-  if (!c) return null;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-
-  // 皇家深蓝丝绒抬头 + 温润做旧羊皮纸主栏
-  const headH = 384;
-  const headG = ctx.createLinearGradient(0, 0, 0, headH);
-  headG.addColorStop(0, '#0e245c');
-  headG.addColorStop(1, '#184299');
-  ctx.fillStyle = headG;
-  ctx.fillRect(0, 0, w, headH);
-
-  const bodyG = ctx.createLinearGradient(0, headH, w, h);
-  bodyG.addColorStop(0, '#fbf4e2');
-  bodyG.addColorStop(0.55, '#f4e6c7');
-  bodyG.addColorStop(1, '#e8d4a6');
-  ctx.fillStyle = bodyG;
-  ctx.fillRect(0, headH, w, h - headH);
-
-  // 细腻羊皮纸古韵肌理
-  for (let i = 0; i < 48; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(176, 142, 86, 0.055)' : 'rgba(255, 252, 240, 0.14)';
-    ctx.beginPath();
-    ctx.ellipse((i * 173) % w, headH + 40 + ((i * 127) % (h - headH - 80)), 62, 24, (i % 5) * 0.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 外层香槟鎏金直框与细分隔线（零圆框套圆框！）
-  ctx.strokeStyle = '#e5c16b';
-  ctx.lineWidth = 18;
-  ctx.strokeRect(24, 24, w - 48, h - 48);
-  ctx.strokeStyle = '#c89e42';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(48, 48, w - 96, h - 96);
-
-  // 顶部皇家商会纤细金丝天平纹章
-  const cx = w * 0.5;
-  const cy = 152;
-  ctx.strokeStyle = '#f8e094';
-  ctx.fillStyle = '#f8e094';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - 64);
-  ctx.lineTo(cx, cy + 66);
-  ctx.moveTo(cx - 98, cy - 26);
-  ctx.quadraticCurveTo(cx, cy - 52, cx + 98, cy - 26);
-  ctx.stroke();
-  ctx.fillRect(cx - 48, cy + 58, 96, 12);
-  [-90, 90].forEach((ox) => {
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(cx + ox, cy - 26);
-    ctx.lineTo(cx + ox - 28, cy + 28);
-    ctx.moveTo(cx + ox, cy - 26);
-    ctx.lineTo(cx + ox + 28, cy + 28);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx + ox - 34, cy + 28);
-    ctx.lineTo(cx + ox + 34, cy + 28);
-    ctx.lineTo(cx + ox + 22, cy + 40);
-    ctx.lineTo(cx + ox - 22, cy + 40);
-    ctx.closePath();
-    ctx.fill();
-  });
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff9df';
-  ctx.font = 'bold 78px "Microsoft YaHei", "PingFang SC", Georgia, serif';
-  ctx.fillText('王都商会 · 晨市行情', cx, 304);
-
-  // 简洁醒目的 4 行高对比大字行情（字号 64-68px，1080p 英雄远景亦可一望即读！）
-  const entries = [
-    ['极北苍晶原矿', '18 银'],
-    ['星露冰系溶露', '12 银'],
-    ['导魔银丝(卷)', '8 银'],
-    ['北境霜薄荷叶', '6 银'],
-  ];
-  entries.forEach(([label, price], i) => {
-    const rowY = 502 + i * 176;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(22, 88, 235, 0.09)' : 'rgba(202, 162, 74, 0.10)';
-    ctx.fillRect(72, rowY - 64, w - 144, 128);
-
-    ctx.textAlign = 'left';
-    ctx.font = 'bold 64px "Microsoft YaHei", "PingFang SC", serif';
-    ctx.fillStyle = '#170d06';
-    ctx.fillText(label, 98, rowY);
-
-    ctx.textAlign = 'right';
-    ctx.font = 'bold 68px "Microsoft YaHei", "PingFang SC", serif';
-    ctx.fillStyle = '#0f44c8';
-    ctx.fillText(price, w - 98, rowY);
-
-    if (i < entries.length - 1) {
-      ctx.strokeStyle = 'rgba(184, 140, 48, 0.64)';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(92, rowY + 88);
-      ctx.lineTo(w - 92, rowY + 88);
-      ctx.stroke();
-    }
-  });
-
-  // 底部清晰落款与皇家火漆印章
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#3b2816';
-  ctx.font = 'bold 38px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText('王都中央商会 · 晨时核准', 98, 1228);
-
-  ctx.fillStyle = '#991b1b';
-  ctx.beginPath();
-  ctx.arc(w - 144, 1222, 46, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#fde68a';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-
-  const tex = new THREE.CanvasTexture(c);
-  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tracker.tex(tex);
 }
@@ -926,8 +736,8 @@ export function enhanceProps(THREE, ctx, built) {
     H.createContactShadowDecal(tracker, { w: 2.28, d: 1.38, opacity: 0.44, shape: 'rect' })
   );
 
-  // 1. 完整精致的四腿车木矮摊桌 + 垂褶雪瓷蓝金棉麻桌布（高 0.56m，优雅不挡后方喷泉！）
-  const spiceTableH = 0.56;
+  // 1. 完整精致的四腿车木摊桌 + 垂褶雪瓷蓝金棉麻桌布（精校桌面高 0.74m 契合 1.65m 主角比例并与右侧卷轴桌对称，且丝毫不遮挡左侧喷泉！）
+  const spiceTableH = 0.70;
   const spTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.78, 0.052, 0.92)), honeyOakMat);
   spTop.position.set(0, spiceTableH, 0);
   spTop.castShadow = true;
@@ -1256,60 +1066,11 @@ export function enhanceProps(THREE, ctx, built) {
     spiceGroup.add(bg);
   });
 
-  // 2 座放大清晰粗体大字胡桃木雕价目立牌（实木托座 + 鎏金雕框 + 640×420 清晰粗体大字，远景清晰可读！）
-  const priceTagPivots = [];
-  const woodPlaqueSpecs = [
-    {
-      x: 0.24, z: 0.27, ry: -0.16,
-      tag: { name: '极北苍晶', origin: '甲等魔晶碎矿', price: '8 银 / 勺', accentHex: '#1248c8' },
-    },
-    {
-      x: 0.70, z: 0.24, ry: -0.24,
-      tag: { name: '霜薄荷·番红', origin: '晨卸异域干花', price: '6 银起', accentHex: '#9a3412' },
-    },
-  ];
-  woodPlaqueSpecs.forEach((wp, wi) => {
-    const pg = new THREE.Group();
-    pg.position.set(wp.x, tableY, wp.z);
-    pg.rotation.y = wp.ry;
-
-    // 实木梯形雕花立牌底座
-    const standBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.41, 0.040, 0.14)), walnutMat);
-    standBase.position.y = 0.020;
-    const standGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.42, 0.012, 0.146)), brassMat);
-    standGold.position.y = 0.042;
-    pg.add(standBase, standGold);
-
-    // 放大后的立体斜置胡桃木雕画框 + 清晰粗体双面价牌
-    const boardPivot = new THREE.Group();
-    boardPivot.position.set(0, 0.188, 0.0);
-    boardPivot.rotation.x = -0.24;
-    const frameBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.40, 0.275, 0.028)), walnutMat);
-    const frameGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.416, 0.288, 0.015)), brassMat);
-    const tagTex = createSpicePriceTagTex(THREE, tracker, wp.tag);
-    const tagFaceMat = tracker.mat(new THREE.MeshStandardMaterial({
-      map: tagTex,
-      emissiveMap: tagTex,
-      emissive: new THREE.Color(0xfff1d2),
-      emissiveIntensity: 0.08,
-      roughness: 0.52,
-      metalness: 0.04,
-    }));
-    const faceF = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.365, 0.242)), tagFaceMat);
-    faceF.position.z = 0.016;
-    const faceB = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.365, 0.242)), tagFaceMat);
-    faceB.rotation.y = Math.PI;
-    faceB.position.z = -0.016;
-    boardPivot.add(frameBody, frameGold, faceF, faceB);
-    pg.add(boardPivot);
-
-    spiceGroup.add(pg);
-    priceTagPivots.push({ pivot: boardPivot, phase: wi * 1.4 });
-  });
+  // 前景香料篮木雕价目立牌已按全局无字无牌规范移除（保留全部香料筐、碎晶、金属小勺与 [E] 交互）
 
   /* ==========================================================================
    * 【三】英雄道具组 C：精致羊皮卷轴与精装典籍书案（x: +2.36, z: +2.46, ry: -0.22）
-   *   紧凑精巧（宽 1.54m，与诺艾尔双靴拉开 +60px 黄金留白并与西侧香料摊对称！），卷轴带木轴丝带蜡封与烫金书脊！
+   *   紧凑精巧（宽 1.54m，与诺艾儿双靴拉开 +60px 黄金留白并与西侧香料摊对称！），卷轴带木轴丝带蜡封与烫金书脊！
    * ========================================================================== */
   const scrollTableGroup = new THREE.Group();
   scrollTableGroup.name = 'market_hero_scroll_stall';
@@ -1405,7 +1166,7 @@ export function enhanceProps(THREE, ctx, built) {
   scrollTableGroup.add(scrollRack);
 
   // 3. 摊开的高清《王都魔导材料旬报》羊皮卷 + 黄铜镇纸
-  const ledgerTex = createScrollLedgerTex(THREE, tracker);
+  const ledgerTex = createScrollLedgerTex(THREE, tracker, H);
   const ledgerMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: ledgerTex,
     emissiveMap: ledgerTex,
@@ -1485,103 +1246,14 @@ export function enhanceProps(THREE, ctx, built) {
   });
   scrollTableGroup.add(bookStackGroup);
 
-  // 5. 魔导卷轴摊前缘专属 GPT 彩绘金框挂牌（sign_scroll_shop，稳固嵌装于前裙档与下层架之间，绝不挡视线与 NPC！）
-  let scrollSignMat = null;
-  if (typeof H.createHeraldicPlaqueMesh === 'function') {
-    const cleatGeo = tracker.geo(new THREE.BoxGeometry(0.042, 0.44, 0.036));
-    [-0.24, 0.24].forEach((cx) => {
-      const cleat = new THREE.Mesh(cleatGeo, walnutMat);
-      cleat.position.set(cx, 0.42, 0.345);
-      scrollTableGroup.add(cleat);
-    });
-    const scrollSignPlaque = H.createHeraldicPlaqueMesh(tracker, {
-      textureKey: 'sign_scroll_shop',
-      width: 0.715,
-      height: 0.48,
-      depth: 0.038,
-      frameStyle: 'gold',
-      mounting: 'wall',
-      labelPlate: false,
-    });
-    scrollSignPlaque.name = 'market_sign_scroll_shop';
-    scrollSignPlaque.position.set(0, 0.43, 0.388);
-    scrollSignPlaque.rotation.x = -0.10;
-    scrollTableGroup.add(scrollSignPlaque);
-    const sMat = scrollSignPlaque.plateMesh && scrollSignPlaque.plateMesh.material;
-    if (sMat) {
-      if (sMat.color) sMat.color.setHex(0xf4f5f8);
-      sMat.roughness = 0.56;
-      sMat.metalness = 0.08;
-      const sTex = scrollSignPlaque.artTex || sMat.map || null;
-      if (sTex) {
-        sMat.emissiveMap = sTex;
-        sMat.emissive = new THREE.Color(0xffe4b5);
-        sMat.emissiveIntensity = 0.0;
-      }
-      scrollSignMat = sMat;
-    }
-  }
-
-  /* ==========================================================================
-   * 【四】超清 4 行易读羊皮纸鎏金行情立牌（移至开阔东侧广场 x: +7.50, z: -0.45, ry: -0.22）
-   *   与诺艾尔 (4.90, 1.05) 拉开 +61px 黄金留白、与红枫树池 (7.92, -4.92) 及炼金摊 (11.75, -3.35) 零遮挡！
-   * ========================================================================== */
-  const guildEaselGroup = new THREE.Group();
-  guildEaselGroup.name = 'market_guild_easel';
-  guildEaselGroup.position.set(7.50, 0, -0.45);
-  guildEaselGroup.rotation.y = -0.22;
-  group.add(guildEaselGroup);
-
-  guildEaselGroup.add(
-    H.createContactShadowDecal(tracker, { w: 1.28, d: 0.88, opacity: 0.44, shape: 'rect' })
-  );
-
-  // 优雅胡桃木鎏金小立牌架（高 1.62m、宽 0.98m，前后四脚稳固带黄铜脚套零扎地，清晰挺拔易读！）
-  [-0.43, 0.43].forEach((px) => {
-    const legF = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.025, 0.030, 1.58, 8)), walnutMat);
-    legF.position.set(px, 0.79, 0.08);
-    legF.rotation.x = -0.09;
-    legF.castShadow = true;
-    const legB = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.023, 0.028, 1.48, 8)), walnutMat);
-    legB.position.set(px, 0.75, -0.19);
-    legB.rotation.x = 0.20;
-    const footGoldF = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.034, 0.038, 0.048, 10)), brassMat);
-    footGoldF.position.set(px, 0.024, 0.15);
-    const footGoldB = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.046, 10)), brassMat);
-    footGoldB.position.set(px, 0.023, -0.34);
-    const finial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.044, 0)), brassMat);
-    finial.position.set(px, 1.62, 0.01);
-    guildEaselGroup.add(legF, legB, footGoldF, footGoldB, finial);
-  });
-
-  const boardTilt = new THREE.Group();
-  boardTilt.position.set(0, 0.99, 0.05);
-  boardTilt.rotation.x = -0.09;
-
-  const easelBacking = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.98, 1.22, 0.044)), walnutMat);
-  const easelTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.02, 1.26, 0.028)), brassMat);
-  const plaqueTex = createGuildRegistryPlaqueTex(THREE, tracker);
-  const plaqueMat = tracker.mat(new THREE.MeshStandardMaterial({
-    map: plaqueTex,
-    emissiveMap: plaqueTex,
-    emissive: new THREE.Color(0xffe7aa),
-    emissiveIntensity: 0.07,
-    roughness: 0.56,
-  }));
-  const plaqueFront = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.90, 1.14)), plaqueMat);
-  plaqueFront.position.z = 0.025;
-  const plaqueBack = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.90, 1.14)), plaqueMat);
-  plaqueBack.rotation.y = Math.PI;
-  plaqueBack.position.z = -0.025;
-  boardTilt.add(easelBacking, easelTrim, plaqueFront, plaqueBack);
-  guildEaselGroup.add(boardTilt);
+  // 卷轴桌前缘招牌框与东侧王都商会带字支架行情立牌（未绑定独立 [E] 交互）均已按全局无字无招牌规范彻底移除
 
   /* ==========================================================================
    * 【五】精简市集雕花灯柱（彻底删除喷泉前、炼金柜旁、告示牌旁 3 根冗余黑杆！仅留远西 1 座）
    *       + 3 座街角雪瓷花槽 + 东段市集小景
    * ========================================================================== */
   const carvedLanternSpecs = [
-    { x: -14.85, z: 2.75, style: 'standing', height: 3.15, ry: 0.0, tag: 'west' },
+    { x: -14.85, z: 2.75, style: 'standing', height: 2.75, ry: 0.0, tag: 'west' },
   ];
 
   const carvedLanterns = [];
@@ -1593,7 +1265,7 @@ export function enhanceProps(THREE, ctx, built) {
     const post = H.createCarvedLanternPost(tracker, {
       height: spec.height,
       style: spec.style,
-      color: 0xffca6e,
+      color: 0xf2c068,
       ironColor: 0x1c2330,
       goldTrim: true,
       withLight: false,
@@ -1602,6 +1274,12 @@ export function enhanceProps(THREE, ctx, built) {
     });
     post.position.set(spec.x, 0, spec.z);
     post.rotation.y = spec.ry;
+    post.traverse((ch) => {
+      if (ch && ch.isMesh && ch.material && ch.material.isMeshBasicMaterial) {
+        ch.material.toneMapped = true;
+        ch.material.color.setHex(0xfff1c4);
+      }
+    });
     group.add(post);
 
     const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
@@ -1723,14 +1401,35 @@ export function enhanceProps(THREE, ctx, built) {
     pg.position.set(x, baseY, z);
     pg.rotation.y = ry;
 
-    const base = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.36, 0.34, 0.46)), porcelainMat);
-    base.position.y = 0.17;
+    // 精雕古典枫丹风雪瓷花槽（阶梯底脚 + 角壁柱 + 凹面浮雕框板与鎏金星花 + 双阶倒角压顶檐口，告别光面大方盒！）
+    const plinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.46, 0.065, 0.52)), porcelainMat);
+    plinth.position.y = 0.032;
+    plinth.receiveShadow = true;
+    const base = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.34, 0.28, 0.44)), porcelainMat);
+    base.position.y = 0.20;
     base.castShadow = true;
     base.receiveShadow = true;
-    const rim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.48, 0.06, 0.54)), porcelainMat);
-    rim.position.y = 0.36;
-    const goldBand = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.40, 0.030, 0.49)), brassMat);
-    goldBand.position.y = 0.20;
+    const rimSub = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.42, 0.030, 0.50)), brassMat);
+    rimSub.position.y = 0.34;
+    const rim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.50, 0.055, 0.56)), porcelainMat);
+    rim.position.y = 0.375;
+    const goldBand = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.39, 0.024, 0.48)), brassMat);
+    goldBand.position.y = 0.072;
+    [-0.64, 0.0, 0.64].forEach((px) => {
+      const pil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.085, 0.28, 0.48)), porcelainMat);
+      pil.position.set(px, 0.20, 0);
+      pg.add(pil);
+    });
+    [-0.32, 0.32].forEach((px) => {
+      [-0.225, 0.225].forEach((pz) => {
+        const panel = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.16, 0.022)), royalVelvetMat);
+        panel.position.set(px, 0.20, pz);
+        const ros = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.030, 0)), brassMat);
+        ros.position.set(px, 0.20, pz + (pz > 0 ? 0.016 : -0.016));
+        pg.add(panel, ros);
+      });
+    });
+    pg.add(plinth, rimSub);
 
     // 填满槽口 100% 的起伏松软暗褐培养土丘（零空洞、零平盖！）
     const soilGeo = tracker.geo(new THREE.BoxGeometry(1.32, 0.09, 0.42, 10, 1, 4));
@@ -1974,15 +1673,35 @@ export function enhanceProps(THREE, ctx, built) {
 
   addPorcelainPlanterTrough(-8.15, -5.45, 0.0, 'frostBloom', 'ivy', 81, 0.12);
   addPorcelainPlanterTrough(9.15, 2.58, -0.06, 'rose', 'ivy', 97, 0);
-  addPorcelainPlanterTrough(-16.15, 2.58, 0.05, 'rose', 'ivy', 113, 0);
+  addPorcelainPlanterTrough(-16.55, 2.58, 0.05, 'rose', 'ivy', 113, 0);
 
-  // 东段商道补充生活小景（香料麻袋与精雕羊皮卷货箱）
+  // 东段商道补充生活小景（香料麻袋与精雕木框板条羊皮卷货箱，告别裸立方体！）
   const eastCrateVignette = new THREE.Group();
   eastCrateVignette.position.set(15.35, 0, 2.52);
   eastCrateVignette.rotation.y = -0.18;
-  const ecBox = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.76, 0.44, 0.54)), walnutMat);
-  ecBox.position.y = 0.22;
-  ecBox.castShadow = true;
+  const ecCore = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.70, 0.40, 0.48)), walnutMat);
+  ecCore.position.y = 0.22;
+  ecCore.castShadow = true;
+  ecCore.receiveShadow = true;
+  const ecLid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.78, 0.036, 0.56)), honeyOakMat);
+  ecLid.position.y = 0.435;
+  ecLid.receiveShadow = true;
+  [[-0.35, -0.24], [0.35, -0.24], [-0.35, 0.24], [0.35, 0.24]].forEach(([px, pz]) => {
+    const post = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.055, 0.42, 0.055)), honeyOakMat);
+    post.position.set(px, 0.21, pz);
+    const strap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.066, 0.030, 0.066)), bronzeMat);
+    strap.position.set(px, 0.11, pz);
+    const strapT = strap.clone();
+    strapT.position.y = 0.35;
+    eastCrateVignette.add(post, strap, strapT);
+  });
+  [-0.25, 0.25].forEach((fz) => {
+    [0.12, 0.24, 0.36].forEach((sy) => {
+      const slat = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.72, 0.045, 0.020)), honeyOakMat);
+      slat.position.set(0, sy, fz);
+      eastCrateVignette.add(slat);
+    });
+  });
   const ecSack = new THREE.Mesh(sackGeo, burlapMat);
   ecSack.position.set(0.62, 0.0, 0.04);
   ecSack.scale.setScalar(1.05);
@@ -1997,9 +1716,10 @@ export function enhanceProps(THREE, ctx, built) {
   ecSpice.position.set(0.62, 0.21, 0.04);
   const ecScroll = createDetailedScroll(0.42, 0.034, ribbonBlueMat);
   ecScroll.rotation.z = Math.PI * 0.5;
-  ecScroll.position.set(0, 0.475, 0);
+  ecScroll.position.set(0, 0.486, 0);
   eastCrateVignette.add(
-    ecBox,
+    ecCore,
+    ecLid,
     ecSack,
     ecSpice,
     ecScroll,
@@ -2014,8 +1734,8 @@ export function enhanceProps(THREE, ctx, built) {
     // 沿南侧道牙石缝自然点缀的柔和淡灰细石粒
     { x: -8.6, z: 2.98, opts: { type: 'pebbles', count: 16, width: 9.2, depth: 0.36, scale: 0.66, color: 0x8a97ab, seed: 511 } },
     { x: 9.4, z: 2.98, opts: { type: 'pebbles', count: 16, width: 9.2, depth: 0.36, scale: 0.66, color: 0x8a97ab, seed: 513 } },
-    // 星辉喷泉外缘极细微的轻盈花瓣
-    { x: -4.15, z: -1.78, opts: { type: 'petals', count: 12, radius: 1.25, scale: 0.78, seed: 521 } },
+    // 星辉喷泉外缘极细微的轻盈花瓣（同步喷泉新坐标）
+    { x: -4.00, z: -1.55, opts: { type: 'petals', count: 12, radius: 1.25, scale: 0.78, seed: 521 } },
   ];
 
   for (let i = 0; i < scatterSpecs.length; i++) {
@@ -2053,7 +1773,7 @@ export function enhanceProps(THREE, ctx, built) {
   const spiceLines = [
     '编织藤筐里堆满细碎的极北苍晶与番红花丝，晨风里飘来一阵淡淡辛香。木雕价牌刻得方方正正，摊主倒是讲究人。',
     '最靠边那筐浅蓝色的干叶标着「北境霜薄荷」。凑近一闻，凉意顺着鼻尖直冲脑门——用来配热红茶或者醒神点心，比学院的苦药水讨喜多了。',
-    '小金属勺斜倚在番红花与碎晶之间，掌柜给路过的女仆舀了一小撮试香。……悄悄买半袋霜薄荷寄回威斯特利亚，厨房大概会高兴吧。',
+    '小金属勺斜倚在番红花与碎晶之间，掌柜给路过的女仆舀了一小撮试香。……悄悄买半袋霜薄荷寄回维斯特利亚，厨房大概会高兴吧。',
     '桌布角熨得服服帖帖，麻袋口卷得很仔细，生怕清晨的水汽打湿干花。王都的早市总是这样，还没到正午便飘满暖香。',
   ];
 
@@ -2213,24 +1933,22 @@ export function enhanceProps(THREE, ctx, built) {
     const nightWarm = 0.24 + dusk * 0.66 + night * 1.02;
     for (let i = 0; i < elixirVialMats.length; i++) {
       const ev = elixirVialMats[i];
-      ev.mat.emissiveIntensity = 0.48 + nightWarm * 0.56 + apoBoost * 1.15
-        + 0.14 * Math.sin(elapsed * 2.8 + ev.phase);
+      ev.mat.emissiveIntensity = Math.min(
+        1.38,
+        0.46 + nightWarm * 0.42 + apoBoost * 0.65 + 0.10 * Math.sin(elapsed * 2.8 + ev.phase)
+      );
     }
 
-    for (let i = 0; i < priceTagPivots.length; i++) {
-      const tp = priceTagPivots[i];
-      tp.pivot.rotation.z = Math.sin(elapsed * 5.5 + tp.phase) * 0.03 * spiceBoost;
-    }
     ledgerMat.emissiveIntensity = 0.08 + nightWarm * 0.16 + scrollBoost * 0.50;
-    plaqueMat.emissiveIntensity = 0.07 + nightWarm * 0.14 + scrollBoost * 0.40;
-    if (scrollSignMat) {
-      const isDay = dusk < 0.2 && night < 0.2;
-      scrollSignMat.emissiveIntensity = (isDay ? 0.0 : (dusk * 0.14 + night * 0.24)) + scrollBoost * 0.22;
-    }
 
     for (let i = 0; i < carvedLanterns.length; i++) {
       const cl = carvedLanterns[i];
       cl.post.update(elapsed, safeEnv);
+      cl.post.traverse((ch) => {
+        if (ch.isMesh && ch.material && typeof ch.material.emissiveIntensity === 'number' && ch.material.emissiveIntensity > 1.35) {
+          ch.material.emissiveIntensity = 1.35;
+        }
+      });
       const breath = 0.88 + 0.12 * Math.sin(elapsed * 4.5 + cl.phase);
       cl.poolMat.opacity = Math.min(
         0.52,
@@ -2283,7 +2001,6 @@ export function enhanceProps(THREE, ctx, built) {
     scatterClusters.length = 0;
     interactMarkers.length = 0;
     elixirVialMats.length = 0;
-    priceTagPivots.length = 0;
     carvedLanterns.length = 0;
     if (group.parent) group.parent.remove(group);
     tracker.dispose();

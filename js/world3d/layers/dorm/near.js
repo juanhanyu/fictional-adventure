@@ -649,7 +649,7 @@ export function enhanceNear(THREE, ctx, built) {
   mantelFrontGoldLine.position.set(7.4, 2.36, -2.268);
   archGroup.add(mantelDentilInst, mantelFrontGoldLine);
 
-  // 左侧 312 号宿舍主门斜角哥特门券套（外扩内净宽至 2.32m、总高 5.52m，完整包覆 doorFrame 并彻底让出「312」门牌 plaque_dorm_312！）
+  // 左侧宿舍主门斜角哥特门券套（外扩内净宽至 2.32m、总高 5.52m，完整包覆 doorFrame）
   const leftDoorArch = H.createExtrudedGothicArch(tracker, {
     width: 2.32,
     height: 5.52,
@@ -964,7 +964,7 @@ export function enhanceNear(THREE, ctx, built) {
   }));
 
   const bedsideRugGroup = new THREE.Group();
-  bedsideRugGroup.position.set(-7.15, 0.012, -0.50);
+  bedsideRugGroup.position.set(-7.26, 0.012, -0.50);
   const brOuter = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(1.18, 1.20, 0.016, 32)), mats.snowCyanFabric);
   brOuter.scale.set(1.18, 1.0, 0.68);
   brOuter.receiveShadow = true;
@@ -980,38 +980,38 @@ export function enhanceNear(THREE, ctx, built) {
   bedsideRugGroup.add(brOuter, brWovenTop, brGold);
   floorGroup.add(bedsideRugGroup);
 
-  // 4.4 全场所有床脚、书桌、椅子、衣柜/衣帽架、书架、壁炉、皮箱、前景家具接触阴影
+  // 4.4 全场所有床脚、书桌、椅子、衣柜/衣帽架、书架、壁炉、皮箱、前景家具接触阴影（与校准后坐标 100% 同步！）
   const shadowSpecs = [
-    // 雕花四柱床主体 + 2 根前床柱压地阴影（随四柱床同步前移 +0.28m）
-    { x: -7.30, z: -2.10, w: 3.18, d: 2.94, op: 0.46, y: 0.009, shape: 'rect' },
-    { x: -8.62, z: -0.88, w: 0.46, d: 0.46, op: 0.42, y: 0.011, shape: 'oval' },
-    { x: -5.98, z: -0.88, w: 0.46, d: 0.46, op: 0.42, y: 0.011, shape: 'oval' },
-    // 床畔复古行李皮箱
-    { x: -9.65, z: -2.75, w: 1.76, d: 0.96, op: 0.44, y: 0.009, shape: 'rect', rotY: 0.25 },
-    // 床头柜（梦境沙漏座）
-    { x: -5.25, z: -2.72, w: 1.42, d: 1.14, op: 0.44, y: 0.009, shape: 'rect' },
+    // 雕花四柱床主体 + 2 根前床柱压地阴影（同步 bedGroup x = -7.42, z = -2.08, bedW = 2.48, bedL = 2.36）
+    { x: -7.42, z: -2.08, w: 3.00, d: 2.82, op: 0.46, y: 0.009, shape: 'rect' },
+    { x: -8.66, z: -0.90, w: 0.42, d: 0.42, op: 0.42, y: 0.011, shape: 'oval' },
+    { x: -6.18, z: -0.90, w: 0.42, d: 0.42, op: 0.42, y: 0.011, shape: 'oval' },
+    // 床畔拱盖复古行李皮箱（同步 x = -9.60, z = -2.72）
+    { x: -9.60, z: -2.72, w: 1.38, d: 0.82, op: 0.44, y: 0.009, shape: 'rect', rotY: 0.18 },
+    // 床头柜（同步 x = -5.06, z = -2.76, 紧凑 0.78×0.58）
+    { x: -5.06, z: -2.76, w: 1.08, d: 0.86, op: 0.44, y: 0.009, shape: 'rect' },
     // 双人橡木书桌整底 + 左右抽屉墩加深阴影
-    { x: -2.20, z: -2.88, w: 4.02, d: 1.56, op: 0.44, y: 0.009, shape: 'rect' },
-    { x: -3.52, z: -2.88, w: 1.04, d: 1.38, op: 0.42, y: 0.010, shape: 'rect' },
-    { x: -0.88, z: -2.88, w: 1.04, d: 1.38, op: 0.42, y: 0.010, shape: 'rect' },
-    // 两把橡木书椅（右椅同步前移 +0.08m 至 z = -2.08，与 buildDeskChair 四腿独立脚底 AO 柔和衔接）
-    { x: -2.92, z: -2.20, w: 0.96, d: 0.94, op: 0.26, y: 0.008, shape: 'oval' },
-    { x: -1.36, z: -2.08, w: 0.96, d: 0.94, op: 0.26, y: 0.008, shape: 'oval' },
+    { x: -2.20, z: -2.88, w: 4.00, d: 1.52, op: 0.44, y: 0.009, shape: 'rect' },
+    { x: -3.53, z: -2.88, w: 1.00, d: 1.34, op: 0.42, y: 0.010, shape: 'rect' },
+    { x: -0.87, z: -2.88, w: 1.00, d: 1.34, op: 0.42, y: 0.010, shape: 'rect' },
+    // 两把橡木书椅（同步收拢于双柜墩净空内 x = -2.76 / -1.62）
+    { x: -2.76, z: -2.16, w: 0.86, d: 0.84, op: 0.26, y: 0.008, shape: 'oval' },
+    { x: -1.62, z: -2.04, w: 0.86, d: 0.84, op: 0.26, y: 0.008, shape: 'oval' },
     // 飘窗底座前缘压地阴影
     { x: 2.60,  z: -3.44, w: 5.15, d: 0.95, op: 0.40, y: 0.009, shape: 'rect' },
-    // 衣帽架底座
-    { x: 5.26,  z: -2.85, w: 1.12, d: 1.12, op: 0.44, y: 0.010, shape: 'oval' },
+    // 衣帽架底座（同步外移至 x = 5.68, z = -2.25，零窗帘/壁炉穿模！）
+    { x: 5.68,  z: -2.25, w: 0.86, d: 0.86, op: 0.44, y: 0.010, shape: 'oval' },
     // 雪白雕刻壁炉与炉前护网
     { x: 7.40,  z: -2.88, w: 3.35, d: 1.42, op: 0.46, y: 0.009, shape: 'rect' },
     // 高大橡木书架（同步 dorm.js 外移 +0.08m 至 x = 10.43 与微收宽至 2.30m）
     { x: 10.43, z: -3.12, w: 2.74, d: 1.16, op: 0.46, y: 0.009, shape: 'rect' },
-    // 基底前景扶手椅、毛线篮、右圆边几
-    { x: -9.60, z: 3.15,  w: 1.62, d: 1.52, op: 0.44, y: 0.009, shape: 'oval' },
-    { x: -8.35, z: 3.25,  w: 0.88, d: 0.88, op: 0.38, y: 0.009, shape: 'oval' },
-    { x: 9.55,  z: 3.12,  w: 1.18, d: 1.18, op: 0.42, y: 0.009, shape: 'oval' },
-    // 中央软毯外圈柔和贴地阴影 + 床边小地毯贴地阴影（同步 +0.28m）
+    // 基底前景翼背扶手椅、编织毛线篮、右三足圆边几
+    { x: -9.55, z: 3.12,  w: 1.32, d: 1.24, op: 0.44, y: 0.009, shape: 'oval' },
+    { x: -8.38, z: 3.22,  w: 0.82, d: 0.82, op: 0.38, y: 0.009, shape: 'oval' },
+    { x: 9.55,  z: 3.12,  w: 1.06, d: 1.06, op: 0.42, y: 0.009, shape: 'oval' },
+    // 中央软毯外圈柔和贴地阴影 + 床边小地毯贴地阴影
     { x: rugCx, z: rugCz, w: rugW + 0.56, d: rugD + 0.48, op: 0.24, y: 0.006, shape: 'rect' },
-    { x: -7.15, z: -0.50, w: 2.95, d: 1.75, op: 0.24, y: 0.007, shape: 'oval' },
+    { x: -7.26, z: -0.50, w: 2.95, d: 1.75, op: 0.24, y: 0.007, shape: 'oval' },
   ];
   for (let i = 0; i < shadowSpecs.length; i++) {
     const s = shadowSpecs[i];
@@ -1146,7 +1146,7 @@ export function enhanceNear(THREE, ctx, built) {
     const px = Number.isFinite(env.playerX) ? env.playerX : 0.6;
     const pz = Number.isFinite(env.playerZ) ? env.playerZ : 0.7;
     const onMainRug = Math.abs(px - rugCx) < rugW * 0.5 && Math.abs(pz - rugCz) < rugD * 0.5;
-    const onBedsideRug = Math.hypot((px + 7.15) / 1.4, (pz + 0.50) / 0.85) < 1.0;
+    const onBedsideRug = Math.hypot((px + 7.26) / 1.4, (pz + 0.50) / 0.85) < 1.0;
     playerShadowRig.position.set(px, onMainRug ? 0.036 : (onBedsideRug ? 0.030 : 0.011), pz - 0.075);
     if (playerShadowMat) {
       playerShadowMat.opacity = Math.min(0.72, 0.56 + sunF * 0.10 + duskF * 0.04);

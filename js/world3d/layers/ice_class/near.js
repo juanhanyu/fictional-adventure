@@ -469,12 +469,12 @@ export function enhanceNear(THREE, ctx, built) {
     facadeGroup.add(st);
   });
 
-  // 2f. 左右侧廊屏风石墙（x = ±15.65）雪瓷护墙线条与基座托条（消除硬方块侧墙感）
+  // 2f. 左右侧廊屏风石墙（x = ±15.65）雪瓷护墙线条与基座托条（同步新侧墙宽度，零穿插侧门框与顶檐！）
   const sideButtressTrims = [
-    { x: -15.4, z: -3.35, d: 1.34 },
-    { x: -15.4, z: 2.95, d: 1.08 },
-    { x: 15.4, z: -1.95, d: 2.08 },
-    { x: 15.4, z: 2.45, d: 1.46 },
+    { x: -15.4, z: -3.54, d: 1.24 },
+    { x: -15.4, z: 2.88, d: 0.94 },
+    { x: 15.4, z: -2.02, d: 2.02 },
+    { x: 15.4, z: 2.48, d: 1.38 },
   ];
   sideButtressTrims.forEach((sb) => {
     const sideDir = sb.x < 0 ? 1 : -1;
@@ -484,15 +484,15 @@ export function enhanceNear(THREE, ctx, built) {
     );
     panel.position.set(sb.x + sideDir * 0.01, 1.45, sb.z);
     const plinth = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(0.18, 0.22, sb.d + 0.06)),
+      tracker.geo(new THREE.BoxGeometry(0.18, 0.22, sb.d)),
       mats.marblePlinth
     );
     plinth.position.set(sb.x + sideDir * 0.04, 0.11, sb.z);
     const capTrim = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(0.22, 0.08, sb.d + 0.12)),
+      tracker.geo(new THREE.BoxGeometry(0.20, 0.08, sb.d)),
       mats.brushedSilver
     );
-    capTrim.position.set(sb.x + sideDir * 0.04, 5.06, sb.z);
+    capTrim.position.set(sb.x + sideDir * 0.04, 4.96, sb.z);
     facadeGroup.add(panel, plinth, capTrim);
   });
 
@@ -506,9 +506,9 @@ export function enhanceNear(THREE, ctx, built) {
 
   const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
   const bannerSpecs = [
-    // 左右侧廊实墙挂旗（面向教室中央，完美避让左右 3 处侧门）
-    { x: -15.26, y: 3.42, z: -3.35, rotY: Math.PI * 0.5,  key: 'banner_asra_ice',   w: 1.06, h: 2.12, hem: 'pointed',  pleats: 4, fold: 0.064, phase: 0.9, draft: 0.36 },
-    { x:  15.26, y: 3.42, z: -1.95, rotY: -Math.PI * 0.5, key: 'banner_asra_grand', w: 1.34, h: 2.02, hem: 'straight', pleats: 4, fold: 0.068, phase: 2.1, draft: 0.36 },
+    // 左右侧廊实墙挂旗（西侧收束至 w=0.76, h=1.52 并北移至 z=-3.68，彻底脱离左回廊石拱门零穿模！）
+    { x: -15.26, y: 3.42, z: -3.68, rotY: Math.PI * 0.5,  key: 'banner_asra_ice',   w: 0.76, h: 1.52, hem: 'pointed',  pleats: 4, fold: 0.056, phase: 0.9, draft: 0.36 },
+    { x:  15.26, y: 3.42, z: -2.02, rotY: -Math.PI * 0.5, key: 'banner_asra_grand', w: 1.24, h: 1.86, hem: 'straight', pleats: 4, fold: 0.064, phase: 2.1, draft: 0.36 },
     // 前景外双联石柱高处仪仗冰霜与总院旗（rotY = Math.PI 翻正托臂指向 +Z 拱背，z = frontArchZ - 0.38 牢锚入拱背 frontArchZ - 0.26 深 2cm）
     { x: -16.38, y: 6.38, z: frontArchZ - 0.38, rotY: Math.PI, key: 'banner_asra_grand', w: 0.96, h: 1.44, hem: 'straight', pleats: 3, fold: 0.056, phase: 1.1, draft: 0.55 },
     { x:  16.38, y: 6.38, z: frontArchZ - 0.38, rotY: Math.PI, key: 'banner_asra_ice',   w: 0.80, h: 1.60, hem: 'pointed',  pleats: 3, fold: 0.056, phase: 3.2, draft: 0.55 },
@@ -570,10 +570,9 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(-4.60, -9.85, 2.04, 1.56, 0.46, { shape: 'rect', y: 0.008 });
   addContactShadow(-4.60, -9.85, 1.44, 0.98, 0.30, { shape: 'rect', y: 0.01 });
 
-  // ③ 寒冰棱镜仪 (2.05, -3.25，彻底脱离蓝地毯 1.25 边界)、西翼共鸣门龛 (-11.2, -3.25)、右侧测温水晶柱 (10.6, -3.0)
-  //    （生根之冰罗盘地徽已改为 h=0.012m 齐平地砖嵌花，无需巨大灰块阴影）
-  addContactShadow(2.05, -3.25, 1.52, 1.52, 0.44, { shape: 'oval', y: 0.009 });
-  addContactShadow(2.05, -3.25, 1.34, 1.34, 0.34, { shape: 'oval', y: 0.0095 });
+  // ③ 寒冰棱镜仪 (1.92, -2.42，彻底脱离右前课桌椅与蓝地毯边界)、西翼共鸣门龛 (-11.2, -3.25)、右侧测温水晶柱 (10.6, -3.0)
+  addContactShadow(1.92, -2.42, 1.38, 1.38, 0.44, { shape: 'oval', y: 0.009 });
+  addContactShadow(1.92, -2.42, 1.18, 1.18, 0.34, { shape: 'oval', y: 0.0095 });
   addContactShadow(-11.2, -3.25, 3.05, 1.05, 0.42, { shape: 'rect', y: 0.009, rotY: 0.26 });
   addContactShadow(10.6, -3.0, 1.72, 1.72, 0.44, { shape: 'oval', y: 0.009 });
 
@@ -586,12 +585,12 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(segX, -11.24, 6.8, 0.62, 0.3, { shape: 'rect', y: 0.007 });
   }
 
-  // ⑤ 6 处墙角霜晶簇底座接触阴影
+  // ⑤ 6 处墙角霜晶簇底座接触阴影（同步内收坐标，避让窗下冰霜地垫）
   [
-    [-14.6, -10.2, 1.85],
-    [14.6, -10.2, 1.9],
-    [-14.8, 2.35, 1.28],
-    [14.8, 2.25, 1.36],
+    [-13.85, -10.05, 1.80],
+    [13.85, -10.05, 1.85],
+    [-14.65, 2.35, 1.24],
+    [14.65, 2.25, 1.32],
     [-19.8, -9.8, 2.15],
     [19.8, -9.8, 2.15],
   ].forEach(([cx, cz, sz]) => {
@@ -601,8 +600,8 @@ export function enhanceNear(THREE, ctx, built) {
   // ⑥ 左右两侧书架、4 处侧门与扶壁墙根、前景石柱与长毯两侧细微咬地影
   addContactShadow(-23.0, -6.2, 1.35, 3.25, 0.44, { shape: 'rect', y: 0.008 });
   addContactShadow(23.0, -6.2, 1.35, 3.25, 0.44, { shape: 'rect', y: 0.008 });
-  addContactShadow(-15.25, 1.2, 0.92, 2.65, 0.36, { shape: 'rect', y: 0.008 });
-  addContactShadow(-15.25, -1.4, 0.92, 2.65, 0.36, { shape: 'rect', y: 0.008 });
+  addContactShadow(-15.25, 1.2, 0.92, 2.50, 0.36, { shape: 'rect', y: 0.008 });
+  addContactShadow(-15.25, -1.52, 0.92, 2.50, 0.36, { shape: 'rect', y: 0.008 });
   addContactShadow(15.25, 0.4, 0.92, 2.75, 0.36, { shape: 'rect', y: 0.008 });
   [-21.4, -16.38, -5.46, 5.46, 16.38, 21.4].forEach((px) => {
     addContactShadow(px, frontArchZ, 1.76, 1.24, 0.44, { shape: 'rect', y: 0.008 });

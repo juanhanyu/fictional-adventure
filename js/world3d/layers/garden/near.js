@@ -1246,16 +1246,18 @@ export function enhanceNear(THREE, ctx, built) {
   addBaroqueRoseArchWing(-21.8, fgEdgeZ + 1.40, 0.42, { width: 2.25, height: 5.85, hasLantern: false, seed: 301 });
   addBaroqueRoseArchWing(21.8, fgEdgeZ + 1.40, -0.42, { width: 2.25, height: 5.85, hasLantern: false, seed: 401 });
 
-  // 2. 分段雕花白石/深青铁艺前景低栏（内端收至 ±8.55，与左右前景玫瑰拱门底座留出清晰净空！）
+  // 2. 分段精雕雪瓷石础/深青锻铁鎏金前景矮栏（R9 升级：阶梯石墩、凹框线脚、车床鎏金顶饰、0.98m 标准护栏比例与玫瑰拱净空！）
   const lowRailBays = [
     [-10.25, -8.55],
     [8.55, 10.25],
   ];
   const curbTransforms = [];
+  const curbStepTransforms = [];
   const barTransforms = [];
   const picketTransforms = [];
   const finialTransforms = [];
   const scrollTransforms = [];
+  const rosetteTransforms = [];
   const postTransforms = [];
 
   const fgRailZ = 5.15;
@@ -1264,24 +1266,31 @@ export function enhanceNear(THREE, ctx, built) {
     const len = x1 - x0;
     const mid = (x0 + x1) * 0.5;
 
-    curbTransforms.push({ x: mid, y: 0.14, z: fgRailZ, sx: len + 0.16, sy: 0.28, sz: 0.30 });
-    barTransforms.push({ x: mid, y: 0.78, z: fgRailZ, sx: len, sy: 0.048, sz: 0.06 });
-    barTransforms.push({ x: mid, y: 0.34, z: fgRailZ, sx: len, sy: 0.040, sz: 0.052 });
-    postTransforms.push({ x: x0, y: 0.46, z: fgRailZ });
-    postTransforms.push({ x: x1, y: 0.46, z: fgRailZ });
+    curbStepTransforms.push({ x: mid, y: 0.055, z: fgRailZ, sx: len + 0.24, sy: 0.11, sz: 0.38 });
+    curbTransforms.push({ x: mid, y: 0.19, z: fgRailZ, sx: len + 0.12, sy: 0.18, sz: 0.30 });
+    barTransforms.push({ x: mid, y: 0.94, z: fgRailZ, sx: len, sy: 0.048, sz: 0.06 });
+    barTransforms.push({ x: mid, y: 0.78, z: fgRailZ, sx: len, sy: 0.036, sz: 0.048 });
+    barTransforms.push({ x: mid, y: 0.38, z: fgRailZ, sx: len, sy: 0.040, sz: 0.052 });
+    postTransforms.push({ x: x0, y: 0, z: fgRailZ });
+    postTransforms.push({ x: x1, y: 0, z: fgRailZ });
 
-    const pickets = Math.max(5, Math.round(len / 0.36));
+    const pickets = Math.max(5, Math.round(len / 0.34));
     const step = (len - 0.22) / Math.max(1, pickets - 1);
     for (let i = 0; i < pickets; i++) {
       const px = x0 + 0.11 + i * step;
-      picketTransforms.push({ x: px, y: 0.56, z: fgRailZ });
-      finialTransforms.push({ x: px, y: 0.86, z: fgRailZ });
+      picketTransforms.push({ x: px, y: 0.66, z: fgRailZ });
+      finialTransforms.push({ x: px, y: 1.02, z: fgRailZ });
       if (i < pickets - 1) {
-        scrollTransforms.push({ x: px + step * 0.5, y: 0.56, z: fgRailZ });
+        scrollTransforms.push({ x: px + step * 0.5, y: 0.58, z: fgRailZ });
+        rosetteTransforms.push({ x: px + step * 0.5, y: 0.58, z: fgRailZ });
       }
     }
   }
 
+  buildInstanced(fgGroup, new THREE.BoxGeometry(1, 1, 1), stoneTrimMat, curbStepTransforms, (o, it) => {
+    o.position.set(it.x, it.y, it.z);
+    o.scale.set(it.sx, it.sy, it.sz);
+  });
   buildInstanced(fgGroup, new THREE.BoxGeometry(1, 1, 1), porcelainMat, curbTransforms, (o, it) => {
     o.position.set(it.x, it.y, it.z);
     o.scale.set(it.sx, it.sy, it.sz);
@@ -1290,17 +1299,53 @@ export function enhanceNear(THREE, ctx, built) {
     o.position.set(it.x, it.y, it.z);
     o.scale.set(it.sx, it.sy, it.sz);
   });
-  buildInstanced(fgGroup, new THREE.CylinderGeometry(0.015, 0.017, 0.46, 6), ironMat, picketTransforms, (o, it) => {
+  buildInstanced(fgGroup, new THREE.CylinderGeometry(0.015, 0.017, 0.56, 6), ironMat, picketTransforms, (o, it) => {
     o.position.set(it.x, it.y, it.z);
   });
-  buildInstanced(fgGroup, new THREE.ConeGeometry(0.032, 0.11, 5), goldMat, finialTransforms, (o, it) => {
+  const nearSpearGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.022, 0.0),
+    new THREE.Vector2(0.036, 0.036),
+    new THREE.Vector2(0.018, 0.082),
+    new THREE.Vector2(0.002, 0.125),
+  ], 10);
+  buildInstanced(fgGroup, nearSpearGeo, goldMat, finialTransforms, (o, it) => {
+    o.position.set(it.x, it.y - 0.055, it.z);
+  });
+  buildInstanced(fgGroup, new THREE.TorusGeometry(0.11, 0.015, 7, 16), ironMat, scrollTransforms, (o, it) => {
     o.position.set(it.x, it.y, it.z);
   });
-  buildInstanced(fgGroup, new THREE.TorusGeometry(0.11, 0.015, 6, 12), ironMat, scrollTransforms, (o, it) => {
+  buildInstanced(fgGroup, new THREE.OctahedronGeometry(0.028, 0), goldMat, rosetteTransforms, (o, it) => {
     o.position.set(it.x, it.y, it.z);
   });
-  buildInstanced(fgGroup, new THREE.BoxGeometry(0.32, 0.92, 0.32), stoneTrimMat, postTransforms, (o, it) => {
-    o.position.set(it.x, it.y, it.z);
+  // 多级雕花雪瓷柱墩（阶梯底座 + 凹框柱身 + 鎏金领环 + 倒角柱帽 + 车床鎏金顶饰）
+  const fgPostFinialGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.11, 0.0),
+    new THREE.Vector2(0.095, 0.035),
+    new THREE.Vector2(0.062, 0.075),
+    new THREE.Vector2(0.098, 0.14),
+    new THREE.Vector2(0.078, 0.20),
+    new THREE.Vector2(0.028, 0.27),
+    new THREE.Vector2(0.002, 0.31),
+  ], 16);
+  buildInstanced(fgGroup, new THREE.BoxGeometry(0.42, 0.14, 0.42), stoneTrimMat, postTransforms, (o, it) => {
+    o.position.set(it.x, 0.07, it.z);
+  });
+  buildInstanced(fgGroup, new THREE.BoxGeometry(0.34, 0.80, 0.34), porcelainMat, postTransforms, (o, it) => {
+    o.position.set(it.x, 0.54, it.z);
+  });
+  buildInstanced(fgGroup, new THREE.BoxGeometry(0.20, 0.52, 0.36), stoneTrimMat, postTransforms, (o, it) => {
+    o.position.set(it.x, 0.54, it.z);
+  });
+  buildInstanced(fgGroup, new THREE.BoxGeometry(0.37, 0.028, 0.37), goldMat, postTransforms, (o, it) => {
+    o.position.set(it.x, 0.94, it.z);
+  });
+  buildInstanced(fgGroup, new THREE.BoxGeometry(0.42, 0.08, 0.42), porcelainMat, postTransforms, (o, it) => {
+    o.position.set(it.x, 0.99, it.z);
+  });
+  buildInstanced(fgGroup, fgPostFinialGeo, goldMat, postTransforms, (o, it) => {
+    o.position.set(it.x, 1.03, it.z);
   });
 
   // 3. R8 P0-2：左上/右上实心分叉枝干 + 严锚定 3D 弯叶与多层卷瓣白/粉玫瑰（彻底告别浮空交叉纸片！）
@@ -1538,8 +1583,8 @@ export function enhanceNear(THREE, ctx, built) {
   [
     { x: -9.90, z: 6.10, palette: [0xfff6f2, 0xf7b2c4, 0xe86c8b] },
     { x: 9.90,  z: 6.10, palette: [0xfff5f0, 0xf5a3b8, 0xd83b62] },
-    { x: -8.15, z: 4.12, palette: [0xfff6f2, 0xb8dcff, 0xf5a8be] },
-    { x: 8.15,  z: 4.12, palette: [0xfff5f0, 0xf7b2c4, 0xdf587b] },
+    { x: -9.55, z: 4.18, palette: [0xfff6f2, 0xb8dcff, 0xf5a8be] },
+    { x: 9.55,  z: 4.18, palette: [0xfff5f0, 0xf7b2c4, 0xdf587b] },
   ].forEach((fb, idx) => {
     const shrub = buildNearLushRoseShrub(fb.x, fb.z, fb.palette, 5117 + idx * 23);
     fgGroup.add(shrub);
@@ -1741,28 +1786,58 @@ export function enhanceNear(THREE, ctx, built) {
   plazaGoldInlay.receiveShadow = true;
   midGroup.add(plazaTrimRing, plazaGoldInlay);
 
-  // 前景 3 处椭圆雪瓷花坛石边框（R8 P0-2：1 号后移收敛至 cz=4.14,rx=2.95,rz=0.66，远离镜头最底缘发糊带且与 garden.js 严丝合缝！）
+  // 前景 3 处椭圆雪瓷阶梯倒角花坛缘石 + 香槟金嵌边细线（R9 升级：告别单根粗环管，阶梯基石+圆弧压顶+鎏金细饰+四向雕花角扣！）
+  const kerbRosetteGeo = tracker.geo(new THREE.OctahedronGeometry(0.042, 0));
   [
-    { cx: 1.95,  cz: 4.14, rx: 2.95, rz: 0.66, segs: 56 },
-    { cx: 10.7,  cz: 4.15, rx: 1.55, rz: 0.62, segs: 40 },
-    { cx: -12.6, cz: 4.12, rx: 2.38, rz: 0.66, segs: 44 },
+    { cx: 1.95,  cz: 4.14, rx: 2.95, rz: 0.66, segs: 64 },
+    { cx: 10.7,  cz: 4.15, rx: 1.55, rz: 0.62, segs: 48 },
+    { cx: -12.6, cz: 4.12, rx: 2.38, rz: 0.66, segs: 56 },
   ].forEach((ed) => {
-    const rimMesh = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(1.0, 0.082, 10, ed.segs)), porcelainMat);
-    rimMesh.rotation.x = Math.PI * 0.5;
-    rimMesh.scale.set(ed.rx, ed.rz, 1.0);
-    rimMesh.position.set(ed.cx, 0.072, ed.cz);
-    rimMesh.receiveShadow = true;
+    const outerStep = new THREE.Mesh(
+      tracker.geo(new THREE.LatheGeometry([
+        new THREE.Vector2(1.06, 0.000),
+        new THREE.Vector2(1.05, 0.055),
+        new THREE.Vector2(1.02, 0.088),
+        new THREE.Vector2(1.00, 0.135),
+        new THREE.Vector2(0.96, 0.145),
+        new THREE.Vector2(0.92, 0.125),
+        new THREE.Vector2(0.91, 0.000),
+      ], ed.segs)),
+      porcelainMat
+    );
+    outerStep.scale.set(ed.rx, 1.0, ed.rz);
+    outerStep.position.set(ed.cx, 0.002, ed.cz);
+    outerStep.receiveShadow = true;
+
+    const goldInlay = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.985, 0.013, 8, ed.segs)), goldMat);
+    goldInlay.rotation.x = Math.PI * 0.5;
+    goldInlay.scale.set(ed.rx, ed.rz, 1.0);
+    goldInlay.position.set(ed.cx, 0.146, ed.cz);
+
+    const innerLip = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.935, 0.022, 8, ed.segs)), stoneTrimMat);
+    innerLip.rotation.x = Math.PI * 0.5;
+    innerLip.scale.set(ed.rx, ed.rz, 1.0);
+    innerLip.position.set(ed.cx, 0.132, ed.cz);
+
+    // 四象限香槟金雕花压角扣饰
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dz]) => {
+      const ros = new THREE.Mesh(kerbRosetteGeo, goldMat);
+      ros.scale.set(1.15, 0.55, 1.15);
+      ros.position.set(ed.cx + dx * ed.rx * 0.985, 0.155, ed.cz + dz * ed.rz * 0.985);
+      midGroup.add(ros);
+    });
+
     // 花坛缘石外侧极柔和草地接触 AO 环
     const bedAO = H.createContactShadowDecal(tracker, {
-      width: ed.rx * 2.18,
-      depth: ed.rz * 2.28,
+      width: ed.rx * 2.24,
+      depth: ed.rz * 2.34,
       opacity: 0.24,
       y: 0.006,
       color: 0x1e382a,
       shape: 'oval',
     });
     bedAO.position.set(ed.cx, 0.006, ed.cz);
-    midGroup.add(rimMesh, bedAO);
+    midGroup.add(outerStep, goldInlay, innerLip, bedAO);
   });
 
   // 3. 全场冷灰蓝羽化椭圆接触阴影贴花（精准贴合各建筑/石板/草坪高度，彻底去悬浮！）

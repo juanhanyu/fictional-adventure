@@ -478,9 +478,9 @@ export function enhanceNear(THREE, ctx, built) {
   const urbanTrimGroup = new THREE.Group();
   midGroup.add(urbanTrimGroup);
 
-  // 路缘花岗岩压顶条（严格跳过斑马线无障碍低坡段 x ∈ [4.8, 9.0]，零悬空滑板砖！）
+  // 路缘花岗岩压顶条（严格跳过斑马线全宽无障碍低坡段 x ∈ [4.8, 9.95]，零悬空滑板砖！）
   for (let cx = 2.0; cx <= 21.4; cx += 1.54) {
-    if (cx + 0.74 > 4.75 && cx - 0.74 < 9.10) continue;
+    if (cx + 0.74 > 4.75 && cx - 0.74 < 9.95) continue;
     const coping = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.42, 0.028, 0.18)), mats.wetGranite);
     coping.position.set(cx, 0.214, -3.42);
     urbanTrimGroup.add(coping);
@@ -531,11 +531,13 @@ export function enhanceNear(THREE, ctx, built) {
     contactShadows.push({ decal: bSh, baseOp: 0.36 });
   }
 
-  // 24H 便利店门面金属门槛踢脚板与铝合金装饰壁柱（严格避开 7.12/15.68 侧墩、7.32/10.62/12.18/15.48 竖梃与 7.60/10.10/12.70/15.20 雨棚托架，零穿模零共面）
-  const storeKickplate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.04, 0.14, 0.05)), mats.darkSteel);
-  storeKickplate.position.set(11.4, 0.25, -5.365);
-  urbanTrimGroup.add(storeKickplate);
-  [7.46, 10.42, 12.38, 15.34].forEach((sx) => {
+  // 24H 便利店门面左右橱窗踢脚板（彻底让出中央自动玻璃门通道，不再堵门！）与外包装饰壁柱（严离铝合金竖梃 7.34/10.36/12.44/15.46，零穿模零共面）
+  [8.88, 13.92].forEach((kx) => {
+    const storeKickplate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.74, 0.14, 0.05)), mats.darkSteel);
+    storeKickplate.position.set(kx, 0.25, -5.365);
+    urbanTrimGroup.add(storeKickplate);
+  });
+  [7.16, 10.26, 12.54, 15.64].forEach((sx) => {
     const pil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.10, 2.80, 0.08)), mats.gunmetal);
     pil.position.set(sx, 1.72, -5.345);
     urbanTrimGroup.add(pil);
@@ -736,13 +738,13 @@ export function enhanceNear(THREE, ctx, built) {
     { x: -16.20, z: 4.35, w: 1.10, d: 1.10, op: 0.32, y: 0.010, color: 0x0b2038, shape: 'oval' },
     // --- 右半段：人行道红绿灯柱与控制箱、便利店门面、伞架、自动贩卖机、邮筒、电线杆、护栏、前缘警示柱 ---
     { x: 5.80, z: -4.10, w: 1.10, d: 1.10, op: 0.46, y: 0.188, color: coolAo, shape: 'oval' },
-    { x: 5.18, z: -4.14, w: 1.05, d: 0.82, op: 0.44, y: 0.188, color: coolAo, shape: 'rect' },
+    { x: 4.96, z: -4.14, w: 1.05, d: 0.82, op: 0.44, y: 0.188, color: coolAo, shape: 'rect' },
     { x: 11.40, z: -5.36, w: 9.00, d: 0.90, op: 0.40, y: 0.187, color: coolAo, shape: 'rect' },
     { x: 9.52, z: -5.18, w: 0.68, d: 0.48, op: 0.36, y: 0.188, color: coolAo, shape: 'rect' },
-    { x: 16.25, z: -5.65, w: 1.55, d: 1.22, op: 0.44, y: 0.188, color: coolAo, shape: 'rect' },
+    { x: 16.46, z: -5.82, w: 1.48, d: 1.12, op: 0.44, y: 0.188, color: coolAo, shape: 'rect' },
     { x: 3.25, z: -4.85, w: 0.88, d: 0.88, op: 0.42, y: 0.188, color: coolAo, shape: 'oval' },
     { x: 1.25, z: -4.65, w: 0.95, d: 0.95, op: 0.44, y: 0.188, color: coolAo, shape: 'oval' },
-    { x: 17.40, z: -5.10, w: 0.95, d: 0.95, op: 0.44, y: 0.188, color: coolAo, shape: 'oval' },
+    { x: 17.52, z: -5.12, w: 0.95, d: 0.95, op: 0.44, y: 0.188, color: coolAo, shape: 'oval' },
     { x: 3.48, z: -3.56, w: 3.25, d: 0.48, op: 0.32, y: 0.187, color: coolAo, shape: 'rect' },
     { x: 15.85, z: -3.56, w: 4.50, d: 0.48, op: 0.32, y: 0.187, color: coolAo, shape: 'rect' },
     { x: 2.65, z: 4.35, w: 0.92, d: 0.72, op: 0.28, y: 0.010, color: coolAo, shape: 'oval' },

@@ -1,6 +1,6 @@
 /**
  * js/world3d/layers/library/props.js
- * 圣阿斯拉 · 星穹藏书图书馆（library）英雄级细致物品景、生活烟火气与原著微交互层
+ * 阿斯拉 · 星穹藏书图书馆（library）英雄级细致物品景、生活烟火气与原著微交互层
  *
  * 严格零外部模块引入：完全通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次（R5 + R6 + R7 + R8 + 实机纠偏）：
@@ -29,7 +29,7 @@ const DUO_MOUNTAIN_NOTES = [
 const STELLAR_MANUSCRIPT_NOTES = [
   '琥珀台灯暖烘烘地照着半空慢悠悠打转的羊皮纸：上面是某位前辈抄录的星轨与魔力潮汐对照表，字迹清秀得很，页尾还小小抱怨了一句“午后阳光太暖，抄到第三行就犯困了”——真让人有共鸣啊。',
   '指尖轻轻接住一张滑过星轨地球仪的漂浮手稿：淡蓝墨迹勾勒着水冰双系在静室里的魔力回流轨迹。趁现在没人打扰，把这份思路悄悄记下来，下次实操课就能早早收工回去睡午觉了。',
-  '琥珀琉璃灯罩下的星轨铜环滴答转过半圈，几页手稿仿佛察觉到熟悉的冰系魔力，温顺地绕着指尖飘了一圈又落回书案——圣阿斯拉的旧书堆里，总是藏着这种安静又温柔的小惊喜。',
+  '琥珀琉璃灯罩下的星轨铜环滴答转过半圈，几页手稿仿佛察觉到熟悉的冰系魔力，温顺地绕着指尖飘了一圈又落回书案——阿斯拉的旧书堆里，总是藏着这种安静又温柔的小惊喜。',
 ];
 
 export function enhanceProps(THREE, ctx, built) {
@@ -168,17 +168,22 @@ export function enhanceProps(THREE, ctx, built) {
     g.lineWidth = 2;
     g.strokeRect(27, 27, w - 54, h - 54);
 
-    // 顶栏皇家蓝魔导首字饰框 + 清晰星轨阵图插画
+    // 顶栏皇家蓝八芒星徽饰框 + 清晰星轨阵图插画（零字母）
     g.fillStyle = '#1b3f8a';
     g.fillRect(42, 46, 62, 62);
     g.strokeStyle = '#d4a64a';
     g.lineWidth = 3;
     g.strokeRect(42, 46, 62, 62);
     g.fillStyle = '#f8e6b8';
-    g.font = 'bold 42px Georgia, serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('S', 73, 79);
+    g.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const rr = i % 2 === 0 ? 22 : 8.5;
+      const aa = (i / 16) * Math.PI * 2 - Math.PI * 0.5;
+      if (i === 0) g.moveTo(73 + Math.cos(aa) * rr, 77 + Math.sin(aa) * rr);
+      else g.lineTo(73 + Math.cos(aa) * rr, 77 + Math.sin(aa) * rr);
+    }
+    g.closePath();
+    g.fill();
 
     // 右上星轨魔导阵图（清晰深蓝与暗棕墨线）
     const dcx = 264;
@@ -200,37 +205,44 @@ export function enhanceProps(THREE, ctx, built) {
     }
     g.stroke();
 
-    // 首字旁 3 行暗棕标题小字
-    g.strokeStyle = 'rgba(54, 32, 16, 0.88)';
-    g.lineCap = 'round';
-    for (let r = 0; r < 3; r++) {
-      const y = 58 + r * 22;
-      g.lineWidth = r === 0 ? 6 : 4.2;
-      g.beginPath();
-      g.moveTo(118, y);
-      g.bezierCurveTo(145, y - 3, 175, y + 4, 196 - r * 8, y - 1);
-      g.stroke();
-    }
-
-    // 清晰可辨的暗棕魔导手写正文（12 行波浪笔锋墨迹 + 段落空隙与朱批批注）
-    for (let row = 0; row < 12; row++) {
-      const y = 194 + row * 22 + (row >= 6 ? 12 : 0);
-      const isBlueNote = row === 0 || row === 6;
-      g.strokeStyle = isBlueNote ? 'rgba(24, 62, 146, 0.86)' : 'rgba(52, 31, 15, 0.86)';
-      g.lineWidth = isBlueNote ? 5.2 : 4.4;
-      const lineEnd = w - 46 - (row === 5 || row === 11 ? 92 : (row % 3) * 24);
-      g.beginPath();
-      let x = 44;
-      g.moveTo(x, y);
-      while (x < lineEnd) {
-        const seg = 16 + rnd() * 14;
-        const nx = Math.min(lineEnd, x + seg);
-        const dy = (rnd() - 0.5) * 5.2;
-        g.quadraticCurveTo((x + nx) * 0.5, y + dy, nx, y + (rnd() - 0.5) * 2.4);
-        x = nx + (rnd() > 0.72 ? 8 : 0);
-        if (x < lineEnd && rnd() > 0.72) g.moveTo(x, y);
+    // 首字星徽旁与正文区：提瓦特/枫丹风异世界魔导花体抄本（零汉字/拉丁字）
+    if (H && typeof H.drawFantasyScript === 'function') {
+      for (let r = 0; r < 3; r++) {
+        H.drawFantasyScript(g, 116, 56 + r * 22, 82, {
+          size: r === 0 ? 15 : 12,
+          color: r === 0 ? '#1b3f8a' : 'rgba(54, 32, 16, 0.88)',
+          accentColor: '#c89e4b',
+          align: 'left',
+          seed: 5501 + r * 13,
+          density: 0.86,
+        });
       }
-      g.stroke();
+      if (typeof H.drawFantasyGlyphBlock === 'function') {
+        H.drawFantasyGlyphBlock(g, 42, 182, w - 84, h - 224, {
+          size: 13.5,
+          lineHeight: 24,
+          lines: 10,
+          color: 'rgba(52, 31, 15, 0.88)',
+          titleColor: 'rgba(24, 62, 146, 0.90)',
+          accentColor: '#c89e4b',
+          seed: 5520,
+          withHeader: true,
+          withDivider: true,
+          withInitialCrest: false,
+          withWaxSeal: true,
+          sealColor: '#1b3f8a',
+        });
+      }
+    } else {
+      g.strokeStyle = 'rgba(52, 31, 15, 0.86)';
+      g.lineWidth = 4.2;
+      for (let row = 0; row < 10; row++) {
+        const y = 194 + row * 24;
+        g.beginPath();
+        g.moveTo(44, y);
+        g.lineTo(w - 54 - (row % 3) * 24, y);
+        g.stroke();
+      }
     }
 
     // 右下角朱红火漆印章
@@ -696,19 +708,23 @@ export function enhanceProps(THREE, ctx, built) {
       dg.add(pull);
     }
 
-    // 4 根车削胡桃木桌腿与底层联撑搁板
+    // 4 根饱满车削胡桃木桌腿 + 黄铜足套 + 底层联撑搁板
     const legTopY = height - topThick - bevel - 0.02;
     const scaleY = legTopY / 0.72;
     const lx = width * 0.5 - 0.18;
     const lz = depth * 0.5 - 0.14;
+    const sabotGeo = tracker.geo(new THREE.CylinderGeometry(0.042, 0.046, 0.060, 12));
     [[-lx, -lz], [lx, -lz], [-lx, lz], [lx, lz]].forEach(([x, z]) => {
       const leg = new THREE.Mesh(deskLegGeo, mats.walnut);
       leg.position.set(x, 0, z);
-      leg.scale.set(1, scaleY, 1);
+      leg.scale.set(1.12, scaleY, 1.12);
       leg.castShadow = true;
+      const sabot = new THREE.Mesh(sabotGeo, mats.brass);
+      sabot.position.set(x, 0.030, z);
       const ring = new THREE.Mesh(legRingGeo, mats.brass);
       ring.position.set(x, 0.34 * scaleY, z);
-      dg.add(leg, ring);
+      ring.scale.setScalar(1.12);
+      dg.add(leg, sabot, ring);
     });
 
     const lowShelf = new THREE.Mesh(
@@ -731,7 +747,7 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 英雄组件④：轮式黄铜橡木借阅推书车（4 只多辐条车轮 + 弯曲推杆 + 双层书槽）
+  // 英雄组件④：轮式黄铜橡木借阅推书车（4 只多辐条车轮 + 弯曲推杆 + 双层黄铜护栏书槽）
   // =========================================================================
   const wheelRimGeo = tracker.geo(new THREE.TorusGeometry(0.115, 0.018, 8, 18));
   const wheelTireGeo = tracker.geo(new THREE.TorusGeometry(0.132, 0.01, 6, 18));
@@ -768,7 +784,7 @@ export function enhanceProps(THREE, ctx, built) {
       tg.add(wg);
     }
 
-    // 推车双层胡桃木承板、侧围栏与黄铜推扶手
+    // 推车双层胡桃木承板、黄铜侧护栏杆与细栏柱（托护典籍告别平板块感）
     const deckLow = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.12, 0.045, 0.58)), mats.walnut);
     deckLow.position.y = 0.26;
     const deckTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.12, 0.045, 0.58)), mats.walnut);
@@ -776,6 +792,23 @@ export function enhanceProps(THREE, ctx, built) {
     const midDivider = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.04, 0.18, 0.032)), mats.walnutTrim);
     midDivider.position.set(0, 0.83, 0);
     tg.add(deckLow, deckTop, midDivider);
+
+    // 双层前后黄铜细护栏（稳托上/下层古籍）
+    const railBarGeo = tracker.geo(new THREE.CylinderGeometry(0.0085, 0.0085, 1.04, 8));
+    railBarGeo.rotateZ(Math.PI * 0.5);
+    const railPinGeo = tracker.geo(new THREE.CylinderGeometry(0.006, 0.006, 0.088, 6));
+    [0.36, 0.82].forEach((ry) => {
+      [-0.275, 0.275].forEach((rz) => {
+        const bar = new THREE.Mesh(railBarGeo, mats.brass);
+        bar.position.set(0, ry, rz);
+        tg.add(bar);
+        [-0.32, 0, 0.32].forEach((px) => {
+          const pin = new THREE.Mesh(railPinGeo, mats.brass);
+          pin.position.set(px, ry - 0.044, rz);
+          tg.add(pin);
+        });
+      });
+    });
 
     // 四角雕花立柱与前后防护端板
     [[-0.53, -0.26], [0.53, -0.26], [-0.53, 0.26], [0.53, 0.26]].forEach(([px, pz]) => {
@@ -863,16 +896,16 @@ export function enhanceProps(THREE, ctx, built) {
   //    黄金右前构图位，与左侧绿罩桌 (-3.6, -2.25) 呼应，内含 PointLight #1
   // =========================================================================
   const stellarDesk = createCarvedLibraryDesk({
-    width: 2.38,
-    depth: 0.92,
-    height: 0.78,
+    width: 2.46,
+    depth: 0.96,
+    height: 0.86,
     velvetMat: mats.royalVelvet,
   });
   stellarDesk.group.position.set(3.55, 0, -2.28);
 
   // 左：悬停星轨地球仪
-  const heroGlobe = createHoveringCelestialGlobe({ scale: 1.06 });
-  heroGlobe.group.position.set(-0.76, stellarDesk.surfaceY, -0.04);
+  const heroGlobe = createHoveringCelestialGlobe({ scale: 1.04 });
+  heroGlobe.group.position.set(-0.88, stellarDesk.surfaceY, -0.04);
   stellarDesk.group.add(heroGlobe.group);
 
   // 中：高低错落古籍书山（含翻开古籍、铜书签与斜倚典籍）
@@ -882,28 +915,28 @@ export function enhanceProps(THREE, ctx, built) {
     openLayout: 'beside',
     bookmark: true,
     leaning: 2,
-    scale: 0.64,
+    scale: 0.60,
     seed: 21,
     withShadow: true,
   });
-  stellarBooks.position.set(-0.14, stellarDesk.surfaceY, 0.05);
+  stellarBooks.position.set(-0.30, stellarDesk.surfaceY, 0.10);
   stellarDesk.group.add(stellarBooks);
 
   // 右：定制琥珀琉璃黄铜阅读台灯（PointLight #1，软渲染时自动关闭）
   const stellarLamp = createAmberBrassDeskLamp({
     withLight: !isSoftware,
-    scale: 1.08,
+    scale: 0.96,
     phase: 0.6,
   });
   stellarLamp.group.name = 'library_stellar_orange_desk_lamp';
   stellarLamp.group.userData = { isRightOrangeDeskLamp: true };
-  stellarLamp.group.position.set(0.68, stellarDesk.surfaceY, -0.14);
+  stellarLamp.group.position.set(0.36, stellarDesk.surfaceY, -0.28);
   stellarLamp.group.rotation.y = -0.35;
   stellarDesk.group.add(stellarLamp.group);
 
-  // 右前：安静自习雪瓷银边红茶组（含袅袅热气）
+  // 右前：安静自习雪瓷银边红茶组（含袅袅热气，按 1.65m 主角比例校正至 0.95，与台灯/书山彻底零叠压）
   const stellarTea = H.createTeaServiceSet(tracker, {
-    scale: 0.56,
+    scale: 0.95,
     includeStand: false,
     cups: 1,
     laceDoily: true,
@@ -912,7 +945,7 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xe3be67,
     accentBlue: 0x1658eb,
   });
-  stellarTea.position.set(0.86, stellarDesk.surfaceY, 0.16);
+  stellarTea.position.set(0.94, stellarDesk.surfaceY, 0.16);
   stellarDesk.group.add(stellarTea);
 
   // 书案互动星蓝柔光晕
@@ -940,9 +973,9 @@ export function enhanceProps(THREE, ctx, built) {
   //    紧邻希尔维亚与诺艾儿的双人据点桌，营造极有生活气的悠闲阅读角
   // =========================================================================
   const mountainDesk = createCarvedLibraryDesk({
-    width: 1.58,
-    depth: 0.82,
-    height: 0.68,
+    width: 1.92,
+    depth: 0.90,
+    height: 0.82,
     velvetMat: mats.iceVelvet,
   });
   mountainDesk.group.position.set(-14.35, 0, -2.35);
@@ -953,15 +986,15 @@ export function enhanceProps(THREE, ctx, built) {
     openLayout: 'beside',
     bookmark: true,
     leaning: 2,
-    scale: 0.66,
+    scale: 0.52,
     seed: 37,
     withShadow: true,
   });
-  duoMainStack.position.set(-0.28, mountainDesk.surfaceY, 0.04);
+  duoMainStack.position.set(-0.62, mountainDesk.surfaceY, 0.10);
   mountainDesk.group.add(duoMainStack);
 
   const duoTeaSet = H.createTeaServiceSet(tracker, {
-    scale: 0.56,
+    scale: 0.96,
     includeStand: true,
     cups: 2,
     laceDoily: true,
@@ -970,29 +1003,29 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xe3be67,
     accentBlue: 0x1658eb,
   });
-  duoTeaSet.position.set(0.38, mountainDesk.surfaceY, 0.08);
+  duoTeaSet.position.set(0.52, mountainDesk.surfaceY, 0.08);
   mountainDesk.group.add(duoTeaSet);
 
   const duoCornerLamp = createAmberBrassDeskLamp({
     withLight: false,
-    scale: 0.92,
+    scale: 0.86,
     phase: 2.1,
   });
-  duoCornerLamp.group.position.set(0.54, mountainDesk.surfaceY, -0.2);
+  duoCornerLamp.group.position.set(-0.04, mountainDesk.surfaceY, -0.24);
   duoCornerLamp.group.rotation.y = -0.45;
   mountainDesk.group.add(duoCornerLamp.group);
 
-  // 桌角地面落地古籍书山（自带接触阴影，与桌面书山形成高低错落）
+  // 桌角地面落地古籍书山（自带接触阴影，避让左侧落地阅读灯 (-16.05,-2.55) 与桌沿）
   const floorBookStack = H.createDetailedBookstack(tracker, {
     count: 4,
     openBook: false,
     bookmark: false,
     leaning: 1,
-    scale: 0.84,
+    scale: 0.70,
     seed: 53,
     withShadow: true,
   });
-  floorBookStack.position.set(-0.98, 0, 0.16);
+  floorBookStack.position.set(-1.26, 0, 0.36);
   mountainDesk.group.add(floorBookStack);
 
   // 杂书书山互动暖金柔光晕
@@ -1018,34 +1051,34 @@ export function enhanceProps(THREE, ctx, built) {
   // =========================================================================
   // 3. 2 辆轮式借阅推书车 + 既有 3 张阅读长桌精雕古籍书山/茶具/琥珀台灯增补
   // =========================================================================
-  // 推书车 A：左前黄金特写位（props / hero 机位皆清晰，避开中央通道与出生点）
-  const trolleyA = createBookReturnTrolley({ scale: 1.0, seed: 14, withLantern: true });
+  // 推书车 A：左前黄金特写位（props / hero 机位皆清晰，避开中央通道与出生点，按 1.65m 主角校准高度）
+  const trolleyA = createBookReturnTrolley({ scale: 0.88, seed: 14, withLantern: true });
   trolleyA.position.set(-1.85, 0, 2.28);
   trolleyA.rotation.y = 0.28;
   group.add(trolleyA);
 
   // 推书车 B：右翼禁书展柜与借阅钟台之间
-  const trolleyB = createBookReturnTrolley({ scale: 0.96, seed: 29, withLantern: true });
+  const trolleyB = createBookReturnTrolley({ scale: 0.86, seed: 29, withLantern: true });
   trolleyB.position.set(10.85, 0, -2.25);
   trolleyB.rotation.y = -0.34;
   group.add(trolleyB);
 
-  // 为既有 3 张阅读长桌增补错落书山、红茶组与琥珀台灯（严密避让既有灯具与书堆）
+  // 为既有 3 张阅读长桌增补错落书山、红茶组与琥珀台灯（同步抬升桌高 0.925/0.885 并严密避让既有绿罩台灯与翻开典籍）
   const tableWestBooks = H.createDetailedBookstack(tracker, {
     count: 5,
     openBook: true,
     openLayout: 'top',
     bookmark: true,
     leaning: 1,
-    scale: 0.64,
+    scale: 0.54,
     seed: 61,
     withShadow: true,
   });
-  tableWestBooks.position.set(-14.15, 0.87, -6.65);
+  tableWestBooks.position.set(-14.22, 0.925, -7.12);
   group.add(tableWestBooks);
 
   const tableWestTea = H.createTeaServiceSet(tracker, {
-    scale: 0.54,
+    scale: 0.98,
     includeStand: false,
     cups: 2,
     laceDoily: true,
@@ -1054,7 +1087,7 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xe3be67,
     accentBlue: 0x1658eb,
   });
-  tableWestTea.position.set(-11.08, 0.87, -6.96);
+  tableWestTea.position.set(-13.08, 0.925, -7.12);
   group.add(tableWestTea);
 
   const tableEastBooks = H.createDetailedBookstack(tracker, {
@@ -1063,15 +1096,15 @@ export function enhanceProps(THREE, ctx, built) {
     openLayout: 'beside',
     bookmark: true,
     leaning: 1,
-    scale: 0.66,
+    scale: 0.54,
     seed: 73,
     withShadow: true,
   });
-  tableEastBooks.position.set(2.48, 0.87, -6.48);
+  tableEastBooks.position.set(2.46, 0.925, -6.96);
   group.add(tableEastBooks);
 
   const tableEastAmber = createAmberBrassDeskLamp({ withLight: false, scale: 0.92, phase: 3.4 });
-  tableEastAmber.group.position.set(5.96, 0.87, -6.78);
+  tableEastAmber.group.position.set(5.96, 0.925, -6.22);
   group.add(tableEastAmber.group);
 
   const frontLeftBooks = H.createDetailedBookstack(tracker, {
@@ -1079,11 +1112,11 @@ export function enhanceProps(THREE, ctx, built) {
     openBook: false,
     bookmark: false,
     leaning: 1,
-    scale: 0.56,
+    scale: 0.48,
     seed: 83,
     withShadow: true,
   });
-  frontLeftBooks.position.set(-4.84, 0.805, -2.16);
+  frontLeftBooks.position.set(-4.88, 0.885, -2.44);
   group.add(frontLeftBooks);
 
   updaters.push((dt, elapsed) => {
@@ -1097,7 +1130,7 @@ export function enhanceProps(THREE, ctx, built) {
   //    全部严格挂于 1 层安全空墙（y = 2.65，避开 sideZs=[-9.8,-6.8,-4.1] 书架、两侧门廊与 y=4.95 二层楼板）
   // =========================================================================
   const paintingSpecs = [
-    { x: -23.16, y: 2.65, z: 3.60, rotY: Math.PI * 0.5, w: 1.36, h: 1.18, subject: 'starry', seed: 11 },
+    { x: -23.16, y: 2.65, z: 3.52, rotY: Math.PI * 0.5, w: 0.84, h: 1.16, subject: 'starry', seed: 11 },
     { x: 23.16, y: 2.65, z: -0.42, rotY: -Math.PI * 0.5, w: 1.24, h: 1.14, subject: 'alpine', seed: 1 },
     { x: 23.16, y: 2.65, z: 3.45, rotY: -Math.PI * 0.5, w: 1.44, h: 1.20, subject: 'estate', seed: 29 },
     { x: 23.16, y: 2.65, z: -1.94, rotY: -Math.PI * 0.5, w: 1.24, h: 1.58, subject: 'portrait', seed: 33 },
@@ -1264,7 +1297,7 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   const parlorLampSpecs = [
-    { x: -15.55, z: -2.45, withLight: !isSoftware }, // PointLight #2
+    { x: -16.05, z: -2.55, withLight: !isSoftware }, // PointLight #2（左移彻底脱离靠墙据点书山与地面书堆）
     { x: 6.12, z: -2.35, withLight: false }, // 同步右移以与右移后的青瓷盆景(5.46,-2.72)及右侧禁书展柜(7.8,-2.8)均保留清晰间距
     { x: -7.85, z: 2.42, withLight: false },
     { x: 9.15, z: 2.42, withLight: false },
@@ -1296,8 +1329,8 @@ export function enhanceProps(THREE, ctx, built) {
   const planterSpecs = [
     { x: 21.75, z: -0.35, scale: 1.0, seed: 101 },
     { x: 21.75, z: 2.52, scale: 1.04, seed: 113 },
-    { x: -13.15, z: -3.55, scale: 0.92, seed: 127 },
-    // 右侧研读圆角桌旁青瓷盆栽向右微移 +0.33m（5.13 -> 5.46），确保左叶彻底脱离深木桌右沿(4.756)并与落地灯(6.12)留出清晰间距
+    { x: -13.65, z: -4.05, scale: 0.92, seed: 127 }, // 外移脱离落地灯(-16.05)及阅读角桌沿，留出清晰走廊净距
+    // 右侧研读圆角桌旁青瓷盆栽向右微移 +0.33m（5.13 -> 5.46），确保左叶彻底脱离深木桌右沿(4.796)并与落地灯(6.12)留出清晰间距
     { x: 5.46, z: -2.72, scale: 0.9, seed: 139 },
   ];
   const ivyPlanters = [];
@@ -1333,7 +1366,7 @@ export function enhanceProps(THREE, ctx, built) {
       variant: 'vine',
       style: 'ivy',
       width: 0.48,
-      height: 0.52,
+      height: 0.38,
       depth: 0.22,
       layers: 4,
       color: 0x4d8267,
@@ -1341,7 +1374,7 @@ export function enhanceProps(THREE, ctx, built) {
       withShadow: false,
       seed: ps.seed + 7,
     });
-    ivyTrail.position.set(0, 0.46, 0.21);
+    ivyTrail.position.set(0, 0.48, 0.20);
 
     // 逐层强化叶面明暗梯度：受光顶层温润微亮、底叶沉稳压暗，避免一团死黑且杜绝荧光草绿
     let bushLayerIdx = 0;
@@ -1382,9 +1415,9 @@ export function enhanceProps(THREE, ctx, built) {
   // 4 处长桌旁与书阶散落的古旧羊皮手抄书笺（赋予高清暗棕魔导手写贴图 + 微卷弧度，告别素白纸片）
   const scatterSpecs = [
     { x: 1.88, z: -2.18, type: 'papers', w: 0.78, d: 0.48, count: 6, seed: 211, y: 0.015 },
-    { x: -13.38, z: -2.02, type: 'letters', w: 0.68, d: 0.38, count: 5, seed: 223, y: 0.015 },
-    { x: -0.12, z: 2.38, type: 'papers', w: 0.92, d: 0.42, count: 6, seed: 239, y: 0.015 },
-    { x: 14.88, z: -2.42, type: 'letters', w: 0.76, d: 0.56, count: 6, seed: 251, y: 0.015 },
+    { x: -12.95, z: -1.85, type: 'letters', w: 0.68, d: 0.38, count: 5, seed: 223, y: 0.015 },
+    { x: -2.55, z: 2.15, type: 'papers', w: 0.92, d: 0.42, count: 6, seed: 239, y: 0.015 },
+    { x: 14.55, z: -1.65, type: 'letters', w: 0.76, d: 0.56, count: 6, seed: 251, y: 0.015 },
   ];
   const paperScatters = [];
   for (let i = 0; i < scatterSpecs.length; i++) {
@@ -1580,13 +1613,13 @@ export function enhanceProps(THREE, ctx, built) {
       phase: (i / 6) * Math.PI * 2,
     });
   }
-  // 4 张环绕据点杂书书山 (-14.58, -2.35) 轻轻起落（同样彻底脱离桌角暖灯）
+  // 4 张环绕据点杂书书山 (-14.58, -2.35) 轻轻起落（同步抬升基高至 1.74..2.00m，彻底脱离抬高后的桌角暖灯）
   for (let i = 0; i < 4; i++) {
     addFloatingSheet({
       zone: 'mountain',
       cx: -14.58,
       cz: -2.35,
-      baseY: 1.44 + (i % 2) * 0.28,
+      baseY: 1.74 + (i % 2) * 0.26,
       orbitR: 0.30 + (i % 2) * 0.16,
       orbitSpeed: (0.38 + i * 0.07) * (i % 2 === 0 ? 1 : -1),
       bobAmp: 0.09 + (i % 2) * 0.03,

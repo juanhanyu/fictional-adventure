@@ -477,7 +477,7 @@ export function enhanceNear(THREE, ctx, built) {
   buildHangingIronLantern(-11.1, 5.22, frontZ, 0, 3.6);
   buildHangingIronLantern(11.1, 5.22, frontZ, 0, 5.0);
 
-  // 前景下沿立柱角低矮橡木围栏与半掩酒桶角影（紧贴 ±7.4 与 ±14.8 柱脚外侧，中央 14.8m 净空！）
+  // 前景下沿立柱角低矮橡木围栏与精雕铆钉锻铁箍橡木角桶（紧贴 ±7.4 与 ±14.8 柱脚外侧，中央 14.8m 净空！）
   const barrelProfile = [
     new THREE.Vector2(0.002, 0.0),
     new THREE.Vector2(0.28, 0.0),
@@ -486,11 +486,13 @@ export function enhanceNear(THREE, ctx, built) {
     new THREE.Vector2(0.35, 0.62),
     new THREE.Vector2(0.29, 0.78),
     new THREE.Vector2(0.26, 0.80),
-    new THREE.Vector2(0.002, 0.76),
+    new THREE.Vector2(0.25, 0.765),
+    new THREE.Vector2(0.002, 0.765),
   ];
-  const fgBarrelGeo = tracker.geo(new THREE.LatheGeometry(barrelProfile, 16));
-  const fgHoopGeo = tracker.geo(new THREE.TorusGeometry(0.356, 0.018, 6, 18));
+  const fgBarrelGeo = tracker.geo(new THREE.LatheGeometry(barrelProfile, 20));
+  const fgHoopGeo = tracker.geo(new THREE.TorusGeometry(0.356, 0.016, 6, 20));
   fgHoopGeo.rotateX(Math.PI * 0.5);
+  const fgRivetGeo = tracker.geo(new THREE.SphereGeometry(0.009, 6, 5));
 
   // 4 段低矮橡木角栏杆：以实际立柱中心 fgPierXs = [-14.8, -7.4, 7.4, 14.8] 与 z = frontZ 为基准精算起止坐标，
   // 靠柱端稳固榫入石柱础侧面（半宽 0.342），外端实接落地望柱，中央 14.8m 净空不变！
@@ -528,19 +530,26 @@ export function enhanceNear(THREE, ctx, built) {
     balB.position.set(cs.dir * 0.18, 0.31, 0);
     cg.add(railTop, railMid, balPost, wallClamp, balA, balB);
 
-    // 靠栏前侧的弧腹橡木角桶（LatheGeometry + 双铁箍，严密贴地 y=0、离立柱石础与角栏均留 >= 7cm 净空零穿模！）
+    // 靠栏前侧的弧腹铆钉橡木角桶（LatheGeometry + 三道铆钉铁/铜箍，严密贴地 y=0、离立柱石础与角栏均留 >= 7cm 净空零穿模！）
     const bLocalX = cs.dir * 0.10;
     const bLocalZ = 0.48;
     const barrel = new THREE.Mesh(fgBarrelGeo, mats.warmOakCarved);
     barrel.position.set(bLocalX, 0, bLocalZ);
     barrel.scale.setScalar(0.92);
-    const h1 = new THREE.Mesh(fgHoopGeo, mats.forgedIron);
-    h1.position.set(bLocalX, 0.20, bLocalZ);
-    h1.scale.setScalar(0.90);
-    const h2 = new THREE.Mesh(fgHoopGeo, mats.forgedIron);
-    h2.position.set(bLocalX, 0.54, bLocalZ);
-    h2.scale.setScalar(0.91);
-    cg.add(barrel, h1, h2);
+    cg.add(barrel);
+    [[0.16, 0.88, mats.forgedIron], [0.38, 0.96, mats.champagneGold], [0.58, 0.89, mats.forgedIron]].forEach(([hy, hs, hm], hi) => {
+      const hp = new THREE.Mesh(fgHoopGeo, hm);
+      hp.position.set(bLocalX, hy, bLocalZ);
+      hp.scale.setScalar(hs);
+      cg.add(hp);
+      const hr = 0.356 * hs + 0.012;
+      for (let rv = 0; rv < 6; rv++) {
+        const ra = (rv / 6) * Math.PI * 2 + hi * 0.5;
+        const rvt = new THREE.Mesh(fgRivetGeo, mats.champagneGold);
+        rvt.position.set(bLocalX + Math.cos(ra) * hr, hy, bLocalZ + Math.sin(ra) * hr);
+        cg.add(rvt);
+      }
+    });
 
     fgGroup.add(cg);
     addContactShadow(railCenterX + bLocalX, frontZ + bLocalZ, 0.96, 0.96, 0.44, { shape: 'oval', y: 0.009 });
@@ -749,17 +758,17 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   // 全场景家具、餐桌、长凳、吧台、壁炉座、酒桶、立柱接触阴影贴片（彻底去悬浮！）
-  // (a) 中央壁炉座、防火石板、柴垛、火钳架
+  // (a) 中央壁炉座、防火石板、柴垛、火钳架（与新火钳位 (-2.62, -2.50) 100% 同步）
   addContactShadow(-0.6, -2.62, 4.95, 2.25, 0.46, { shape: 'rect', y: 0.008 });
   addContactShadow(2.12, -3.05, 1.25, 0.98, 0.44, { shape: 'rect', y: 0.009 });
-  addContactShadow(-2.92, -2.80, 0.68, 0.68, 0.38, { shape: 'oval', y: 0.009 });
+  addContactShadow(-2.62, -2.50, 0.62, 0.62, 0.38, { shape: 'oval', y: 0.009 });
 
-  // (b) 作战图下战情木案几 (-3.88, -2.95)
-  addContactShadow(-3.88, -2.95, 2.38, 1.28, 0.44, { shape: 'rect', y: 0.009 });
+  // (b) 作战图下战情木案几（与左移后 mapDesk 中心 (-4.11, -2.95) 同步）
+  addContactShadow(-4.11, -2.95, 2.12, 1.18, 0.44, { shape: 'rect', y: 0.009 });
 
   // (c) 长吧台底座、内收后酒架、3 张微错落高脚吧台凳
   addContactShadow(6.4, -1.58, 5.75, 1.48, 0.48, { shape: 'rect', y: 0.009 });
-  addContactShadow(6.06, -3.32, 4.40, 0.95, 0.40, { shape: 'rect', y: 0.008 });
+  addContactShadow(6.14, -3.32, 4.24, 0.95, 0.40, { shape: 'rect', y: 0.008 });
   [[4.98, -0.62], [6.48, -0.74], [7.78, -0.58]].forEach(([sx, sz]) => {
     addContactShadow(sx, sz, 0.86, 0.86, 0.42, { shape: 'oval', y: 0.009 });
   });
@@ -780,12 +789,12 @@ export function enhanceNear(THREE, ctx, built) {
     });
   });
 
-  // (f) 原场景前景角落木桶、雪地皮靴、后墙 8 根原木立柱、两侧前收口柱
+  // (f) 原场景前景角落木桶、雪地皮靴、后墙 8 根原木立柱（5.15 -> 3.78 同步！）、两侧前收口柱
   [-14.30, 14.30].forEach((kx) => {
     addContactShadow(kx, 2.50, 1.15, 1.15, 0.44, { shape: 'oval', y: 0.009 });
   });
   addContactShadow(-10.56, -3.14, 0.72, 0.56, 0.34, { shape: 'oval', y: 0.009 });
-  [-14.8, -10.5, -5.25, -2.55, 1.35, 5.15, 11.4, 14.8].forEach((px) => {
+  [-14.8, -10.5, -5.25, -2.55, 1.35, 3.78, 11.4, 14.8].forEach((px) => {
     addContactShadow(px, backZ + 0.42, 0.90, 0.84, 0.50, { shape: 'rect', y: 0.008 });
   });
   [-15.23, 15.23].forEach((ex) => {

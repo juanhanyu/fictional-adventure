@@ -9,7 +9,7 @@
  *    左右高悬澄岚水镇官方徽旗（H.createHeraldicBannerMesh · banner_chenglan_town）+ 上缘木梁斜角框。
  * 2. R3 中景木梁立面、高窗、玛莎柜台后拱门与壁炉烟囱解积木化：
  *    结合 worldTex.bumps / roughness（ashlar / walnut / iron）打造厚重斜角石木拱框、锻铁铆钉饰带、
- *    柜台后壁核心冒险者公会主徽浮雕牌（H.createHeraldicPlaqueMesh · crest_adventurer_guild）、
+ *    柜台后壁哥特拱门框与全部官方刺绣挂旗（banner_chenglan_town / banner_royal_capital）、
  *    二层木栏及东西侧壁官方徽旗/公会主徽交错垂旗（H.createHeraldicBannerMesh）与厚重高窗帷幕。
  * 3. R4 橡木地板微湿反光与全场景接触阴影扎根：
  *    3 处克制低透地板抛光/微湿酒水与雨雪鞋印薄镜（H.createWetPuddleMirror，严避出口与中心走道）；
@@ -569,87 +569,8 @@ export function enhanceNear(THREE, ctx, built) {
   // 后端贴紧后墙 z = -5.92，前端 z = -5.70 严密埋入拱门纵深 [-5.76, -5.48] 内部，任何角度零缝隙
   tympanumMesh.position.set(4.8, 0, -5.92);
 
-  // 柜台后壁核心「冒险者公会」GPT 二次元有字大招牌（sign_adventurer_guild，严格 3:2 比例 1.26×0.84 坐实拱心正中！）
-  const counterGuildCrest = H.createHeraldicPlaqueMesh(tracker, {
-    textureKey: 'sign_adventurer_guild',
-    width: 1.26,
-    height: 0.84,
-    depth: 0.068,
-    frameStyle: 'gold',
-    frameColor: 0xd8ad56,
-    mounting: 'wall',
-    title: '',
-    subtitle: '',
-  });
-  counterGuildCrest.position.set(4.8, 3.66, -5.66);
-
-  // 废除茶杯细铁丝耳：改为紧贴牌匾左右两侧的厚重对称巴洛克浮雕木/金托座（零悬空、饱满浮雕体量）
-  const baroqueWoodMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x4a2d1b,
-    map: oakPlankBase,
-    bumpMap: walnutBump,
-    bumpScale: 0.020,
-    roughnessMap: walnutRough,
-    roughness: 0.66,
-    metalness: 0.08,
-    vertexColors: true,
-  }));
-  const baroqueGoldMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xd8ad56,
-    roughness: 0.30,
-    metalness: 0.86,
-    vertexColors: true,
-  }));
-  function buildBaroqueCorbelGeo(side) {
-    const sh = new THREE.Shape();
-    // 紧贴主徽边缘 x=0 向外优雅舒展 0.21m 的厚重巴洛克卷肩轮廓
-    sh.moveTo(0, 0.30);
-    sh.lineTo(side * 0.075, 0.30);
-    sh.bezierCurveTo(side * 0.145, 0.28, side * 0.205, 0.21, side * 0.195, 0.11);
-    sh.bezierCurveTo(side * 0.185, 0.03, side * 0.225, -0.02, side * 0.205, -0.10);
-    sh.bezierCurveTo(side * 0.180, -0.20, side * 0.115, -0.27, side * 0.055, -0.30);
-    sh.lineTo(0, -0.30);
-    sh.closePath();
-    const g = tracker.geo(new THREE.ExtrudeGeometry(sh, {
-      depth: 0.064,
-      bevelEnabled: true,
-      bevelThickness: 0.014,
-      bevelSize: 0.012,
-      bevelSegments: 2,
-      curveSegments: 16,
-    }));
-    g.translate(0, 0, -0.032);
-    if (typeof H.applyVerticalCavityAO === 'function') {
-      H.applyVerticalCavityAO(g, {
-        shadowColor: 0x22130a,
-        bottomStrength: 0.20,
-        downwardStrength: 0.22,
-      });
-    }
-    return g;
-  }
-  const baroqueAccentGeo = tracker.geo(new THREE.OctahedronGeometry(0.058, 0));
-  baroqueAccentGeo.scale(0.68, 1.38, 0.40);
-  if (typeof H.applyVerticalCavityAO === 'function') {
-    H.applyVerticalCavityAO(baroqueAccentGeo, { shadowColor: 0x4b3518, bottomStrength: 0.14, downwardStrength: 0.18 });
-  }
-  const baroqueStudGeo = tracker.geo(new THREE.SphereGeometry(0.026, 8, 8));
-  [-1, 1].forEach((side) => {
-    const corbelGrp = new THREE.Group();
-    corbelGrp.position.set(4.8 + side * 0.622, 3.66, -5.685);
-    const woodBracket = new THREE.Mesh(buildBaroqueCorbelGeo(side), baroqueWoodMat);
-    const goldInlay = new THREE.Mesh(baroqueAccentGeo, baroqueGoldMat);
-    goldInlay.position.set(side * 0.092, 0.01, 0.044);
-    const goldBar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.030, 0.56, 0.072)), baroqueGoldMat);
-    goldBar.position.set(side * 0.016, 0, 0.008);
-    const topStud = new THREE.Mesh(baroqueStudGeo, baroqueGoldMat);
-    topStud.position.set(side * 0.095, 0.20, 0.040);
-    const botStud = new THREE.Mesh(baroqueStudGeo, baroqueGoldMat);
-    botStud.position.set(side * 0.088, -0.19, 0.040);
-    corbelGrp.add(woodBracket, goldInlay, goldBar, topStud, botStud);
-    midGroup.add(corbelGrp);
-  });
-  midGroup.add(counterBackArch, tympanumMesh, counterGuildCrest);
+  // 柜台后壁拱门上方：遵循全域零门匾/招牌规范，已移除《冒险者公会》牌匾及左右配套托座（100% 保留哥特木拱门框与全部挂旗）
+  midGroup.add(counterBackArch, tympanumMesh);
 
   // 2c. 粗石大壁炉烟囱立面解积木化（x = -6.4；彻底移除引发白线 Z-fighting 的大理石盲拱与杂乱金细条，改用严密贴合的暖石壁柱框与厚橡木炉台梁！）
   const mantelBeam = new THREE.Mesh(
@@ -733,7 +654,7 @@ export function enhanceNear(THREE, ctx, built) {
   // 二层额板 fascia 位于 y ∈ [4.91, 5.05], 前表面 z=-4.02 -> 统一抬升挂杆中心至 y=4.962、内收至 z=-3.93（挂臂 0.10m 严密锚入额板 -4.03），零浮空！
   const mezzBannerSpecs = [
     { x: -15.4, y: 4.23, z: -3.93, key: 'banner_chenglan_town', w: 0.70, h: 1.40, fold: 0.040, phase: 0.7 },
-    { x: -10.4, y: 4.31, z: -3.93, key: 'banner_royal_capital', w: 0.62, h: 1.24, fold: 0.038, phase: 1.8 },
+    { x: -12.8, y: 4.31, z: -3.93, key: 'banner_royal_capital', w: 0.62, h: 1.24, fold: 0.038, phase: 1.8 },
     { x: 0.66,  y: 4.33, z: -3.93, key: 'banner_chenglan_town', w: 0.60, h: 1.20, fold: 0.038, phase: 2.9 },
     { x: 10.4,  y: 4.31, z: -3.93, key: 'banner_royal_capital', w: 0.62, h: 1.24, fold: 0.038, phase: 4.0 },
     { x: 15.4,  y: 4.23, z: -3.93, key: 'banner_chenglan_town', w: 0.70, h: 1.40, fold: 0.040, phase: 5.1 },
@@ -865,11 +786,11 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(kx, -5.15, 1.24, 1.32, 0.44, { shape: 'rect' });
   });
 
-  // 4f. 3 套既有粗木长桌与 6 条长条凳
+  // 4f. 3 套既有粗木长桌与 6 条长条凳（同步 Ultra-3A 净空迁位，零穿壁炉石台与前景柱础！）
   const existingTables = [
-    { x: -6.3, z: -3.25, rotY: 0.04, scale: 0.92 },
-    { x: -3.6, z: 4.35, rotY: -0.05, scale: 1.0 },
-    { x: 6.4, z: 4.35, rotY: 0.06, scale: 1.0 },
+    { x: -6.3, z: -2.65, rotY: 0.04, scale: 0.96 },
+    { x: -3.55, z: 3.85, rotY: -0.05, scale: 1.0 },
+    { x: 6.35, z: 3.85, rotY: 0.06, scale: 1.0 },
   ];
   for (let i = 0; i < existingTables.length; i++) {
     const tc = existingTables[i];
@@ -889,7 +810,7 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(-14.6, -3.55, 0.96, 0.96, 0.42, { shape: 'oval' });
   addContactShadow(14.85, -3.55, 2.48, 0.92, 0.44, { shape: 'rect', rotY: -0.35 });
   const existingSupplies = [
-    { x: -13.0, z: -4.82, s: 1.0 },
+    { x: -13.35, z: -4.82, s: 1.0 },
     { x: 16.05, z: -4.75, s: 0.88 },
     { x: 14.5, z: 3.48, s: 0.85 },
     { x: -13.4, z: 3.68, s: 0.9 },

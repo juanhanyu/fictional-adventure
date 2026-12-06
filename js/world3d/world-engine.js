@@ -39,6 +39,27 @@ export const INSPECT_CAMERA_PRESETS = Object.freeze(['hero', 'near', 'props', 'f
 
 const WINDOWLESS_INTERIOR_SCENES = Object.freeze(new Set(['cellar', 'secret']));
 
+const CAM_MIN_PITCH = (6 * Math.PI) / 180;
+const CAM_MAX_PITCH = (62 * Math.PI) / 180;
+const CAM_MAX_YAW = Math.PI;
+const CAM_MIN_ZOOM = 0.28;
+const CAM_MAX_ZOOM = 2.2;
+const CAM_MIN_FLOOR_Y = 0.45;
+const CAM_DAMP_RATE = 10.5;
+
+const FEATURED_SCENE_IDS = Object.freeze([
+  'town',
+  'star_festival_plaza',
+  'chenglan_town',
+  'garden',
+  'market',
+  'capital_belltower',
+  'academy_gate',
+  'beach',
+  'clocktower',
+  'ice_palace_mind',
+]);
+
 /**
  * Explicit registry of scene IDs that ship optional 3-layer refinement plugins
  * under ./layers/<id>/{far,near,props}.js.
@@ -207,6 +228,266 @@ function createWorldTiltShiftShader(width, height) {
 }
 
 /* ============================================================================
+ * Procedural Dynamic Wet Ground Puddles & Concentric Raindrop Ripples (GLSL)
+ * Lightweight exterior ground overlay (y = 0.012, polygonOffset, zero transmission):
+ * - Low-frequency FBM + cobblestone seam noise forms organic puddle islands
+ * - Fresnel sky / sunset / cold-moon / elongated warm streetlamp reflections
+ * - Dual-layer expanding concentric raindrop ripples driven by uTime & uRain
+ * - Soft dark damp rim halo + automatic 0-cost sleep when puddleLevel <= 0.005
+ * ============================================================================ */
+function createDynamicWetPuddleOverlay(THREE, { width = 44, depth = 18, y = 0.012, centerX = 0, centerZ = 0 } = {}) {
+  const geo = new THREE.PlaneGeometry(width, depth, 1, 1);
+  geo.rotateX(-Math.PI * 0.5);
+
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+    uniforms: {
+      uTime: { value: 0 },
+      uPuddleLevel: { value: 0 },
+      uRainIntensity: { value: 0 },
+      uDuskFactor: { value: 0 },
+      uNightFactor: { value: 0 },
+      uLightningFlash: { value: 0 },
+      uSkyTopCol: { value: new THREE.Color(0x3b7be0) },
+      uSkyHorCol: { value: new THREE.Color(0xdce8f8) },
+      uLampCol: { value: new THREE.Color(0xffc36e) },
+      uMoonCol: { value: new THREE.Color(0x8ec5ff) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uPuddleLevel;
+      uniform float uRainIntensity;
+      uniform float uDuskFactor;
+      uniform float uNightFactor;
+      uniform float uLightningFlash;
+      uniform vec3 uSkyTopCol;
+      uniform vec3 uSkyHorCol;
+      uniform vec3 uLampCol;
+      uniform vec3 uMoonCol;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      vec2 hash22(vec2 p) {
+        float n = sin(dot(p, vec2(127.1, 311.7))) * 43758.5453;
+        return fract(vec2(n, n * 1.2154));
+      }
+
+      float valueNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      float fbm3(vec2 p) {
+        float v = 0.0;
+        float a = 0.52;
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        for (int i = 0; i < 3; i++) {
+          v += a * valueNoise(p);
+          p = rot * p * 2.04 + vec2(13.7, 9.2);
+          a *= 0.48;
+        }
+        return v;
+      }
+
+      // Concentric expanding raindrop ripple layer -> returns (gradX, gradZ, ringCrest)
+      vec3 rippleLayer(vec2 wp, float scale, float speed, float time) {
+        vec2 p = wp * scale;
+        vec2 cell = floor(p);
+        vec2 f = fract(p);
+        vec2 grad = vec2(0.0);
+        float crest = 0.0;
+
+        for (int oy = -1; oy <= 1; oy++) {
+          for (int ox = -1; ox <= 1; ox++) {
+            vec2 nb = cell + vec2(float(ox), float(oy));
+            vec2 rnd = hash22(nb);
+            float cycle = fract(time * speed + rnd.x * 3.7 + rnd.y * 5.3);
+            vec2 center = vec2(float(ox), float(oy)) + 0.18 + rnd * 0.64;
+            vec2 diff = f - center;
+            float dist = length(diff);
+            float radius = cycle * 0.88;
+            float band = dist - radius;
+            float env = exp(-abs(band) * 18.0) * (1.0 - cycle) * (1.0 - cycle) * smoothstep(0.02, 0.14, cycle);
+            float wave = sin(band * 36.0) * env;
+            vec2 dir = diff / max(dist, 0.001);
+            grad += dir * wave;
+            crest += max(0.0, cos(band * 36.0)) * env;
+          }
+        }
+        return vec3(grad, crest);
+      }
+
+      void main() {
+        float level = clamp(uPuddleLevel, 0.0, 1.0);
+        if (level < 0.005) discard;
+
+        // Soft fade at overlay edges so no rectangular boundary is ever visible
+        float edgeX = smoothstep(0.0, 0.10, vUv.x) * smoothstep(0.0, 0.10, 1.0 - vUv.x);
+        float edgeZ = smoothstep(0.0, 0.14, vUv.y) * smoothstep(0.0, 0.14, 1.0 - vUv.y);
+        float edgeFade = edgeX * edgeZ;
+        if (edgeFade < 0.004) discard;
+
+        vec2 wp = vWorldPos.xz;
+
+        // Organic low-frequency FBM puddle basin + subtle cobblestone mortar seam affinity
+        float macro = fbm3(wp * 0.165 + vec2(3.1, -2.4));
+        float detail = fbm3(wp * 0.44 + vec2(-6.7, 4.9));
+        vec2 brickUv = wp * vec2(0.92, 1.38);
+        brickUv.x += mod(floor(brickUv.y), 2.0) * 0.5;
+        vec2 bf = abs(fract(brickUv) - 0.5);
+        float seam = smoothstep(0.41, 0.49, max(bf.x, bf.y));
+        float basin = macro * 0.72 + detail * 0.28 + seam * 0.085;
+
+        float thresh = mix(0.75, 0.36, level);
+        float puddleCore = smoothstep(thresh, thresh + 0.13, basin);
+        float wetRim = smoothstep(thresh - 0.13, thresh + 0.02, basin) * (1.0 - puddleCore * 0.88);
+        if (puddleCore + wetRim < 0.005) discard;
+
+        // Expanding concentric raindrop ripples + subtle wind micro-wave
+        float rippleAmt = mix(0.18, 1.0, clamp(uRainIntensity * 1.15, 0.0, 1.0));
+        vec3 ripA = rippleLayer(wp, 0.78, 0.62, uTime);
+        vec3 ripB = rippleLayer(wp + vec2(4.7, -2.9), 1.32, 0.84, uTime * 1.12 + 1.9);
+        vec2 windWave = vec2(
+          sin(wp.x * 1.9 + uTime * 1.3) * 0.018,
+          cos(wp.y * 2.2 - uTime * 1.1) * 0.018
+        );
+        vec2 ripGrad = (ripA.xy * 0.095 + ripB.xy * 0.068) * rippleAmt + windWave;
+        float ripCrest = clamp((ripA.z * 0.65 + ripB.z * 0.55) * rippleAmt, 0.0, 1.0);
+
+        vec3 N = normalize(vec3(ripGrad.x, 1.0, ripGrad.y));
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float ndotv = clamp(dot(N, V), 0.0, 1.0);
+        float fresnel = 0.12 + 0.88 * pow(1.0 - ndotv, 3.4);
+
+        // Sky / Sunset / Cold-Moon gradient reflection
+        float skyMix = clamp(pow(1.0 - ndotv, 1.35) + ripGrad.y * 0.85, 0.0, 1.0);
+        vec3 reflCol = mix(uSkyTopCol, uSkyHorCol, skyMix);
+        float warmGlow = clamp(max(uDuskFactor * 0.90, uNightFactor * 0.95), 0.0, 1.0);
+
+        // Elongated anisotropic warm streetlamp & window reflection columns along walkway
+        float wobX = wp.x + ripGrad.x * 4.2 + sin(wp.y * 2.6 + uTime * 2.0) * 0.12;
+        float lampCell = abs(fract((wobX + 3.4) / 6.8) - 0.5) * 6.8;
+        float lampColA = exp(-lampCell * lampCell * 2.6) * smoothstep(-8.5, 5.0, wp.y);
+        float lampCellB = abs(fract((wobX - 1.1) / 4.5) - 0.5) * 4.5;
+        float lampColB = exp(-lampCellB * lampCellB * 4.4) * smoothstep(-6.0, 4.0, wp.y);
+        float streakBreak = 0.68 + 0.32 * sin(wp.y * 5.2 + ripGrad.y * 22.0 - uTime * 2.6);
+        float lampMask = clamp((lampColA * 0.92 + lampColB * 0.45) * streakBreak, 0.0, 1.2);
+        reflCol += uLampCol * lampMask * (0.14 + warmGlow * 0.62);
+
+        // Cool moonlight / ice-crystal cyan streak at night & subtle dawn sky shimmer
+        float moonCell = abs(fract((wobX + 0.6) / 11.0) - 0.5) * 11.0;
+        float moonStreak = exp(-moonCell * moonCell * 1.4) * (0.45 + 0.55 * streakBreak);
+        reflCol += uMoonCol * moonStreak * (uNightFactor * 0.34 + (1.0 - warmGlow) * 0.14);
+
+        // Lightning reflection pulse during storms (clamped to avoid bloom blowout)
+        reflCol += vec3(0.68, 0.82, 1.0) * clamp(uLightningFlash, 0.0, 1.0) * 0.48;
+
+        // Crisp delicate snow-porcelain ripple crest highlight
+        reflCol += mix(vec3(0.76, 0.88, 1.0), uLampCol, warmGlow * 0.35) * ripCrest * (0.16 + 0.22 * fresnel);
+
+        // Guard against overexposure / whiteout
+        reflCol = min(reflCol, vec3(1.16));
+
+        // Combine dark damp stone rim halo + mirror puddle core
+        vec3 wetRimCol = mix(vec3(0.04, 0.06, 0.11), uSkyTopCol * 0.26, 0.35);
+        vec3 coreBase = mix(vec3(0.05, 0.08, 0.14), reflCol, clamp(0.32 + fresnel * 0.68, 0.0, 1.0));
+
+        float rimAlpha = wetRim * level * edgeFade * 0.34;
+        float coreAlpha = puddleCore * level * edgeFade * clamp(0.34 + fresnel * 0.48 + ripCrest * 0.08, 0.0, 0.84);
+        float finalAlpha = clamp(max(coreAlpha, rimAlpha), 0.0, 0.86);
+        vec3 finalCol = mix(wetRimCol, coreBase, smoothstep(0.05, 0.65, puddleCore));
+
+        gl_FragColor = vec4(finalCol, finalAlpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = '__world3d_dynamic_puddles__';
+  mesh.position.set(centerX, y, centerZ);
+  mesh.renderOrder = 2;
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+
+  const tmpSkyTop = new THREE.Color();
+  const tmpSkyHor = new THREE.Color();
+  const colDawnTop = new THREE.Color(0x3a7be0);
+  const colDawnHor = new THREE.Color(0xdce9f8);
+  const colDuskTop = new THREE.Color(0x2b346e);
+  const colDuskHor = new THREE.Color(0xee9458);
+  const colNightTop = new THREE.Color(0x132046);
+  const colNightHor = new THREE.Color(0x4c78b8);
+
+  return {
+    mesh,
+    update(elapsed, env, puddleLevel) {
+      const lvl = THREE.MathUtils.clamp(Number(puddleLevel) || 0, 0, 1);
+      mesh.visible = lvl > 0.005;
+      if (!mesh.visible) return;
+
+      const u = mat.uniforms;
+      const dusk = env ? THREE.MathUtils.clamp(env.duskFactor || 0, 0, 1) : 0;
+      const night = env ? THREE.MathUtils.clamp(env.nightFactor || 0, 0, 1) : 0;
+      const rain = env ? THREE.MathUtils.clamp(env.rainIntensity || 0, 0, 1) : 0;
+      const flash = env ? THREE.MathUtils.clamp(env.lightningFlash || 0, 0, 1) : 0;
+
+      tmpSkyTop.copy(colDawnTop);
+      tmpSkyHor.copy(colDawnHor);
+      if (dusk > 0.01) {
+        tmpSkyTop.lerp(colDuskTop, dusk);
+        tmpSkyHor.lerp(colDuskHor, dusk);
+      }
+      if (night > 0.01) {
+        tmpSkyTop.lerp(colNightTop, night);
+        tmpSkyHor.lerp(colNightHor, night);
+      }
+
+      u.uTime.value = elapsed;
+      u.uPuddleLevel.value = lvl;
+      u.uRainIntensity.value = rain;
+      u.uDuskFactor.value = dusk;
+      u.uNightFactor.value = night;
+      u.uLightningFlash.value = flash;
+      u.uSkyTopCol.value.copy(tmpSkyTop);
+      u.uSkyHorCol.value.copy(tmpSkyHor);
+    },
+    dispose() {
+      if (mesh.parent) mesh.parent.remove(mesh);
+      try { geo.dispose(); } catch (_) {}
+      try { mat.dispose(); } catch (_) {}
+    },
+  };
+}
+
+/* ============================================================================
  * Procedural WebAudio SFX Synthesizer (Zero external audio files needed)
  * ============================================================================ */
 function createWorldAudio() {
@@ -301,6 +582,647 @@ function createWorldAudio() {
     playSfx,
     setMuted(v) { muted = !!v; },
     isMuted: () => muted,
+    dispose() {
+      if (ctx) {
+        try {
+          if (typeof ctx.close === 'function' && ctx.state !== 'closed') {
+            const cp = ctx.close();
+            if (cp && typeof cp.catch === 'function') cp.catch(() => {});
+          }
+        } catch (_) {}
+        ctx = null;
+      }
+    },
+  };
+}
+
+/* ============================================================================
+ * Official 27-Track OST Registry & Dual-Protocol Crossfade BGM Engine
+ * Zero external dependencies · Works natively under both http:// and file://
+ * ============================================================================ */
+const WORLD_BGM_VOL_STORAGE_KEY = 'ojousama_world3d_bgm_vol_v1';
+const WORLD_BGM_MUTE_STORAGE_KEY = 'ojousama_world3d_bgm_muted_v1';
+const WORLD_BGM_DEFAULT_VOLUME = 0.55;
+const WORLD_BGM_CROSSFADE_MS = 750;
+
+export const WORLD_BGM_TRACKS = Object.freeze([
+  Object.freeze({ key: 'title_overture', file: 'Title - Main Theme.mp3', title: '雪晶序曲', scene: '主界面 · 奇幻开篇', gain: 0.98 }),
+  Object.freeze({ key: 'peaceful1', file: 'Peaceful 1.mp3', title: '晨光圆舞 I', scene: '第一章 · 宅邸清晨日常', gain: 1.0 }),
+  Object.freeze({ key: 'peaceful2', file: 'Peaceful 2.mp3', title: '公爵午后 II', scene: '宅邸午后 · 霁馆烟火', gain: 1.0 }),
+  Object.freeze({ key: 'cheerful1', file: 'Cheerful 1.mp3', title: '阳光集市 I', scene: '集市小镇 · 花园 · 海滨', gain: 0.96 }),
+  Object.freeze({ key: 'cheerful2', file: 'Cheerful 2.mp3', title: '庭院嬉游 II', scene: '三姐妹午后 · 澄岚公会', gain: 1.0 }),
+  Object.freeze({ key: 'academy1', file: 'Magical Academy 1.mp3', title: '阿斯拉钟塔 I', scene: '魔法学院 · 教室 · 图书馆', gain: 0.72 }),
+  Object.freeze({ key: 'academy2', file: 'Magical Academy 2.mp3', title: '星穹书库 II', scene: '学院走廊 · 课间日常', gain: 0.72 }),
+  Object.freeze({ key: 'relax1', file: 'Peaceful & Relaxing 1.mp3', title: '雪夜壁炉 I', scene: '宿舍夜谈 · 篝火休憩', gain: 1.0 }),
+  Object.freeze({ key: 'relax2', file: 'Peaceful & Relaxing 2.mp3', title: '霜月静思 II', scene: '雪夜露台 · 星祭 · 花坊', gain: 0.88 }),
+  Object.freeze({ key: 'sacred1', file: 'Sacred 1.mp3', title: '贵族纹章 I', scene: '大礼堂 · 勇者之赐 · 仪典', gain: 1.0 }),
+  Object.freeze({ key: 'sacred2', file: 'Sacred 2.mp3', title: '冰晶宫殿 II', scene: '礼拜堂 · 觉醒 · 七座山', gain: 1.0 }),
+  Object.freeze({ key: 'emotional1', file: 'Emotional 1.mp3', title: '霜月挽歌', scene: '离巢告别 · 冰融 · 双轨终幕', gain: 1.0 }),
+  Object.freeze({ key: 'romantic', file: 'Romantic.mp3', title: '炉火余韵', scene: '海与贝壳 · 黄昏谈心 · 求婚', gain: 1.0 }),
+  Object.freeze({ key: 'northern_frontier', file: 'Travel - Northern Frontier.mp3', title: '北境远行', scene: '北风堡 · 赫兰雪原与冻土孤旅', gain: 0.90 }),
+  Object.freeze({ key: 'starry_flight', file: 'Story - Starry Flight.mp3', title: '星河乘风', scene: '萤尾羊星河 · 乘风飞翔', gain: 0.92 }),
+  Object.freeze({ key: 'sad1', file: 'Melancholic & Sad 1.mp3', title: '寒夜哀歌', scene: '政变火夜 · 悲剧哀悼', gain: 0.94 }),
+  Object.freeze({ key: 'suspense1', file: 'Suspense - Investigation.mp3', title: '冰晶复调', scene: '血案推理 · 寒夜推演盘', gain: 0.98 }),
+  Object.freeze({ key: 'upset', file: 'Upset.mp3', title: '上锁书房', scene: '暗潮对峙 · 地下酒窖 · 冰封峡谷', gain: 1.0 }),
+  Object.freeze({ key: 'comedy_medium', file: 'Comical_medium-speed.mp3', title: '微服谐趣', scene: '微服私访 · 轻快诙谐', gain: 0.98 }),
+  Object.freeze({ key: 'comedy_fast', file: 'Comical_fast-speed.mp3', title: '追风闹剧', scene: '高速搞笑 · 追逐彩蛋', gain: 0.98 }),
+  Object.freeze({ key: 'duel1', file: 'Battle - Sparring Duel.mp3', title: '学院剑舞 I', scene: '姐妹切磋 · 学院比试战', gain: 0.98 }),
+  Object.freeze({ key: 'duel2', file: 'Battle - Arena Lobby.mp3', title: '演武晴锋 II', scene: '演武大厅 · 贵族试手', gain: 0.98 }),
+  Object.freeze({ key: 'battle1', file: 'Battle & Tension 1.mp3', title: '锋刃交错 I', scene: '魔兽遭遇 · 血案死斗 · 突围战', gain: 0.58 }),
+  Object.freeze({ key: 'battle2', file: 'Battle & Tension 2.mp3', title: '霜原决意 II', scene: '强敌二阶段 · 宿命死斗', gain: 1.0 }),
+  Object.freeze({ key: 'boss_windgod', file: 'Battle - Wind God Trial.mp3', title: '风神试剑', scene: '列强试炼 · 风神一阶段专属', gain: 1.0 }),
+  Object.freeze({ key: 'boss_finale', file: 'Battle - Dragon Finale.mp3', title: '破冰终章', scene: '风神二阶段 · 终章斩龙史诗', gain: 0.95 }),
+  Object.freeze({ key: 'victory1', file: 'Battle - Victory March.mp3', title: '凯旋乐章', scene: '战斗胜利 · 战术制胜与演武凯旋', gain: 1.0 }),
+]);
+
+const WORLD_BGM_MAP = Object.freeze(
+  WORLD_BGM_TRACKS.reduce((acc, item) => {
+    acc[item.key] = item;
+    return acc;
+  }, Object.create(null))
+);
+
+export const WORLD_BGM_GROUPS = Object.freeze({
+  title: Object.freeze(['title_overture']),
+  peaceful: Object.freeze(['peaceful1', 'peaceful2']),
+  cheerful: Object.freeze(['cheerful1', 'cheerful2']),
+  cheerful_market: Object.freeze(['cheerful1']),
+  cheerful_noble: Object.freeze(['cheerful2']),
+  academy: Object.freeze(['academy1', 'academy2']),
+  relax: Object.freeze(['relax1', 'relax2']),
+  sacred: Object.freeze(['sacred1', 'sacred2']),
+  emotional: Object.freeze(['emotional1']),
+  romantic: Object.freeze(['romantic']),
+  journey: Object.freeze(['northern_frontier']),
+  northern_frontier: Object.freeze(['northern_frontier']),
+  flight: Object.freeze(['starry_flight']),
+  starry_flight: Object.freeze(['starry_flight']),
+  sad: Object.freeze(['sad1']),
+  suspense: Object.freeze(['suspense1']),
+  upset: Object.freeze(['upset']),
+  comedy_medium: Object.freeze(['comedy_medium']),
+  comedy_fast: Object.freeze(['comedy_fast']),
+  comedy: Object.freeze(['comedy_medium', 'comedy_fast']),
+  duel: Object.freeze(['duel1', 'duel2']),
+  battle: Object.freeze(['battle1', 'battle2']),
+  wind_god: Object.freeze(['boss_windgod']),
+  finale_boss: Object.freeze(['boss_finale']),
+  boss: Object.freeze(['boss_windgod', 'boss_finale']),
+  victory: Object.freeze(['victory1']),
+});
+
+export function resolveWorldBgmTrack(keyOrGroup) {
+  const raw = String(keyOrGroup || '').trim();
+  if (!raw) return null;
+  if (WORLD_BGM_MAP[raw]) return WORLD_BGM_MAP[raw];
+  const group = WORLD_BGM_GROUPS[raw];
+  if (group && group.length > 0 && WORLD_BGM_MAP[group[0]]) {
+    return WORLD_BGM_MAP[group[0]];
+  }
+  const lower = raw.toLowerCase();
+  if (WORLD_BGM_MAP[lower]) return WORLD_BGM_MAP[lower];
+  const lowerGroup = WORLD_BGM_GROUPS[lower];
+  if (lowerGroup && lowerGroup.length > 0 && WORLD_BGM_MAP[lowerGroup[0]]) {
+    return WORLD_BGM_MAP[lowerGroup[0]];
+  }
+  const stripped = raw.replace(/^Music[\\/]/i, '').toLowerCase();
+  for (let i = 0; i < WORLD_BGM_TRACKS.length; i++) {
+    if (WORLD_BGM_TRACKS[i].file.toLowerCase() === stripped) {
+      return WORLD_BGM_TRACKS[i];
+    }
+  }
+  return null;
+}
+
+export function buildWorldBgmUrl(file) {
+  const clean = String(file || '').replace(/^Music[\\/]/i, '').trim();
+  if (!clean) return '';
+  const rel = 'Music/' + encodeURIComponent(clean);
+  if (typeof document !== 'undefined' && document.baseURI) {
+    try {
+      return new URL(rel, document.baseURI).href;
+    } catch (_) {}
+  }
+  return rel;
+}
+
+function createWorldBgmPlayer({ onStateChange } = {}) {
+  const readStoredVolume = () => {
+    try {
+      if (typeof localStorage === 'undefined') return WORLD_BGM_DEFAULT_VOLUME;
+      const raw = localStorage.getItem(WORLD_BGM_VOL_STORAGE_KEY);
+      if (raw === null || raw === '') return WORLD_BGM_DEFAULT_VOLUME;
+      const num = parseFloat(raw);
+      return Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : WORLD_BGM_DEFAULT_VOLUME;
+    } catch (_) {
+      return WORLD_BGM_DEFAULT_VOLUME;
+    }
+  };
+  const readStoredMuted = () => {
+    try {
+      if (typeof localStorage === 'undefined') return false;
+      return localStorage.getItem(WORLD_BGM_MUTE_STORAGE_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
+  };
+
+  let volume = readStoredVolume();
+  let muted = readStoredMuted();
+  let currentTrack = null;
+  let activeAudio = null;
+  let fadingAudios = new Set();
+  let isPlaying = false;
+  let needsUnlock = false;
+  let hostDelegated = false;
+  let hostTouched = false;
+  let unlockBound = false;
+  let playSeq = 0;
+
+  const notifyChange = () => {
+    if (typeof onStateChange === 'function') {
+      try { onStateChange(getState()); } catch (_) {}
+    }
+  };
+
+  const clamp01 = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+  };
+
+  const effectiveVolume = (track) => {
+    if (muted) return 0;
+    const gain = track && Number.isFinite(track.gain) ? track.gain : 1.0;
+    return clamp01(volume * gain);
+  };
+
+  const isStandaloneDoc = () => {
+    try {
+      return typeof document !== 'undefined' &&
+        document.documentElement &&
+        document.documentElement.hasAttribute('data-world3d-standalone');
+    } catch (_) {
+      return false;
+    }
+  };
+
+  const detectHostAudio = () => {
+    if (typeof window === 'undefined') return false;
+    if (typeof window.bgmPlayForLocation === 'function' || typeof window.playBgm === 'function') {
+      return true;
+    }
+    if (isStandaloneDoc()) return false;
+    return typeof window.bgmPlayType === 'function' || typeof window.bgmPlay === 'function';
+  };
+
+  const cancelFade = (el) => {
+    if (!el) return;
+    if (el._w3dFadeRaf) {
+      try { cancelAnimationFrame(el._w3dFadeRaf); } catch (_) {}
+      el._w3dFadeRaf = 0;
+    }
+    if (el._w3dFadeIv) {
+      try { clearInterval(el._w3dFadeIv); } catch (_) {}
+      el._w3dFadeIv = null;
+    }
+  };
+
+  const destroyAudio = (el) => {
+    if (!el) return;
+    cancelFade(el);
+    fadingAudios.delete(el);
+    try { el.pause(); } catch (_) {}
+    try { el.removeAttribute('src'); } catch (_) {}
+    try { el.load(); } catch (_) {}
+  };
+
+  const fadeAudio = (el, targetVol, durationMs, onDone) => {
+    if (!el) {
+      if (onDone) onDone();
+      return;
+    }
+    cancelFade(el);
+    const dst = clamp01(targetVol);
+    const dur = Math.max(0, Number(durationMs) || 0);
+    if (dur <= 0 || typeof el.volume !== 'number') {
+      try { el.volume = dst; } catch (_) {}
+      if (onDone) onDone();
+      return;
+    }
+    const startVol = Number.isFinite(el.volume) ? clamp01(el.volume) : 0;
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const useRaf = typeof requestAnimationFrame === 'function' && (typeof document === 'undefined' || !document.hidden);
+
+    const step = () => {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const t = Math.min(1, Math.max(0, (now - t0) / dur));
+      // Smooth cosine curve avoids audible clicks on crossfade transitions
+      const eased = 0.5 - 0.5 * Math.cos(t * Math.PI);
+      const nextVol = t >= 1 ? dst : clamp01(startVol + (dst - startVol) * eased);
+      try { el.volume = nextVol; } catch (_) {}
+      if (t >= 1) {
+        cancelFade(el);
+        if (onDone) onDone();
+        return true;
+      }
+      return false;
+    };
+
+    if (useRaf) {
+      const tick = () => {
+        if (!step()) {
+          el._w3dFadeRaf = requestAnimationFrame(tick);
+        }
+      };
+      el._w3dFadeRaf = requestAnimationFrame(tick);
+    } else {
+      el._w3dFadeIv = setInterval(() => {
+        step();
+      }, 24);
+    }
+  };
+
+  const stopAllLocal = (fadeOutMs = 0) => {
+    playSeq++;
+    const cur = activeAudio;
+    activeAudio = null;
+    isPlaying = false;
+    needsUnlock = false;
+    unbindGlobalUnlock();
+
+    if (fadeOutMs <= 0) {
+      if (cur) destroyAudio(cur);
+      for (const oldEl of Array.from(fadingAudios)) {
+        destroyAudio(oldEl);
+      }
+      fadingAudios.clear();
+      return;
+    }
+    if (cur) {
+      fadingAudios.add(cur);
+      fadeAudio(cur, 0, fadeOutMs, () => destroyAudio(cur));
+    }
+    for (const oldEl of Array.from(fadingAudios)) {
+      if (oldEl === cur) continue;
+      fadeAudio(oldEl, 0, Math.min(fadeOutMs, 240), () => destroyAudio(oldEl));
+    }
+  };
+
+  const onGlobalUnlockGesture = (ev) => {
+    if (!needsUnlock || muted || hostDelegated) {
+      unbindGlobalUnlock();
+      return;
+    }
+    // Let dedicated BGM toggle/step controls and the N hotkey handle unlock directly without double-toggling
+    if (ev && ev.type === 'keydown' && String(ev.key || '').toLowerCase() === 'n') {
+      return;
+    }
+    if (
+      ev &&
+      ev.target &&
+      typeof ev.target.closest === 'function' &&
+      ev.target.closest('[data-w3d-bgm="toggle"], [data-w3d-bgm="prev"], [data-w3d-bgm="next"]')
+    ) {
+      return;
+    }
+    unlockAndResume();
+  };
+
+  const bindGlobalUnlock = () => {
+    if (unlockBound || typeof window === 'undefined') return;
+    unlockBound = true;
+    window.addEventListener('pointerdown', onGlobalUnlockGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onGlobalUnlockGesture, { capture: true, passive: true });
+  };
+
+  const unbindGlobalUnlock = () => {
+    if (!unlockBound || typeof window === 'undefined') return;
+    unlockBound = false;
+    window.removeEventListener('pointerdown', onGlobalUnlockGesture, { capture: true });
+    window.removeEventListener('keydown', onGlobalUnlockGesture, { capture: true });
+  };
+
+  const startLocalTrack = (track, { fadeMs = WORLD_BGM_CROSSFADE_MS, force = false } = {}) => {
+    if (!track) return false;
+    const sameTrack = currentTrack && currentTrack.key === track.key;
+    if (!force && sameTrack && activeAudio && !activeAudio.paused && !needsUnlock && !muted) {
+      // Seamless continuation when adjacent scenes share the same BGM
+      const targetVol = effectiveVolume(track);
+      if (!activeAudio._w3dFadeRaf && !activeAudio._w3dFadeIv && Math.abs((activeAudio.volume || 0) - targetVol) > 0.01) {
+        fadeAudio(activeAudio, targetVol, 220);
+      }
+      isPlaying = true;
+      notifyChange();
+      return true;
+    }
+
+    currentTrack = track;
+
+    if (muted) {
+      stopAllLocal(fadeMs > 0 ? Math.min(260, fadeMs) : 0);
+      notifyChange();
+      return true;
+    }
+
+    // Headless Node / jsdom fallback without Web Audio/HTMLAudioElement
+    if (typeof Audio === 'undefined') {
+      isPlaying = false;
+      needsUnlock = false;
+      notifyChange();
+      return true;
+    }
+
+    const seq = ++playSeq;
+    const prevAudio = activeAudio;
+    const url = buildWorldBgmUrl(track.file);
+    const nextAudio = new Audio();
+    nextAudio.src = url;
+    nextAudio.loop = true;
+    nextAudio.preload = 'auto';
+    try { nextAudio.volume = 0; } catch (_) {}
+
+    nextAudio.addEventListener('error', () => {
+      if (seq !== playSeq) return;
+      console.warn(`[WorldStage3D] BGM failed to load: ${track.file} (${url})`);
+      if (activeAudio === nextAudio) {
+        isPlaying = false;
+        notifyChange();
+      }
+    });
+
+    // Cap simultaneous fading-out tracks before tracking prevAudio to avoid buildup on rapid hopping
+    if (fadingAudios.size >= 2) {
+      for (const stale of Array.from(fadingAudios)) {
+        destroyAudio(stale);
+      }
+    }
+
+    activeAudio = nextAudio;
+    // Track prevAudio immediately so stopAllLocal/dispose/rapid switches can never orphan it
+    if (prevAudio && prevAudio !== nextAudio) {
+      fadingAudios.add(prevAudio);
+    }
+
+    const onPlaySuccess = () => {
+      if (seq !== playSeq || activeAudio !== nextAudio) {
+        destroyAudio(nextAudio);
+        return;
+      }
+      needsUnlock = false;
+      isPlaying = !muted;
+      unbindGlobalUnlock();
+
+      const targetVol = effectiveVolume(track);
+      fadeAudio(nextAudio, targetVol, fadeMs);
+
+      if (prevAudio && prevAudio !== nextAudio) {
+        if (fadeMs > 0 && !prevAudio.paused) {
+          fadeAudio(prevAudio, 0, fadeMs, () => destroyAudio(prevAudio));
+        } else {
+          destroyAudio(prevAudio);
+        }
+      }
+      notifyChange();
+    };
+
+    const onPlayBlocked = (err) => {
+      if (seq !== playSeq || activeAudio !== nextAudio) {
+        destroyAudio(nextAudio);
+        return;
+      }
+      if (err && err.name === 'AbortError') return;
+      if (prevAudio && prevAudio !== nextAudio) {
+        destroyAudio(prevAudio);
+      }
+      isPlaying = false;
+      needsUnlock = true;
+      bindGlobalUnlock();
+      notifyChange();
+    };
+
+    try {
+      const p = nextAudio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(onPlaySuccess, onPlayBlocked);
+      } else {
+        onPlaySuccess();
+      }
+    } catch (err) {
+      onPlayBlocked(err);
+    }
+
+    notifyChange();
+    return true;
+  };
+
+  const unlockAndResume = () => {
+    if (muted || hostDelegated) return false;
+    if (!currentTrack) return false;
+    if (typeof Audio === 'undefined') return false;
+
+    const track = currentTrack;
+    if (activeAudio) {
+      const el = activeAudio;
+      const seq = playSeq;
+      try {
+        el.volume = 0;
+        const p = el.play();
+        const finish = () => {
+          if (seq !== playSeq || activeAudio !== el) return;
+          needsUnlock = false;
+          isPlaying = !muted;
+          unbindGlobalUnlock();
+          fadeAudio(el, effectiveVolume(track), WORLD_BGM_CROSSFADE_MS);
+          notifyChange();
+        };
+        if (p && typeof p.then === 'function') {
+          p.then(finish, () => {
+            if (seq === playSeq) {
+              needsUnlock = true;
+              bindGlobalUnlock();
+              notifyChange();
+            }
+          });
+        } else {
+          finish();
+        }
+        return true;
+      } catch (_) {
+        return startLocalTrack(track, { fadeMs: WORLD_BGM_CROSSFADE_MS, force: true });
+      }
+    }
+    return startLocalTrack(track, { fadeMs: WORLD_BGM_CROSSFADE_MS, force: true });
+  };
+
+  const delegateToHost = (track, { sceneId = null, force = false } = {}) => {
+    if (!track || typeof window === 'undefined') return false;
+    hostDelegated = true;
+    hostTouched = true;
+    if (activeAudio || fadingAudios.size > 0) {
+      stopAllLocal(0);
+    }
+    currentTrack = track;
+    needsUnlock = false;
+    try {
+      if (typeof window.isMuted === 'function') {
+        muted = !!window.isMuted();
+      }
+      if (typeof window.bgmGetVolume === 'function') {
+        const hv = window.bgmGetVolume();
+        if (Number.isFinite(hv)) volume = clamp01(hv);
+      }
+    } catch (_) {}
+
+    try {
+      if (!force && sceneId && typeof window.bgmPlayForLocation === 'function') {
+        window.bgmPlayForLocation(sceneId, track.key);
+      } else if (typeof window.playBgm === 'function') {
+        window.playBgm(track.key, { force });
+      } else if (force && typeof window.bgmPlay === 'function') {
+        window.bgmPlay(track.key, { fade: true, fadeOutMs: WORLD_BGM_CROSSFADE_MS, fadeInMs: WORLD_BGM_CROSSFADE_MS });
+      } else if (typeof window.bgmPlayType === 'function') {
+        window.bgmPlayType(track.key, { force, fadeOutMs: WORLD_BGM_CROSSFADE_MS, fadeInMs: WORLD_BGM_CROSSFADE_MS });
+      } else if (typeof window.bgmPlay === 'function') {
+        window.bgmPlay(track.key, { fade: true, fadeOutMs: WORLD_BGM_CROSSFADE_MS, fadeInMs: WORLD_BGM_CROSSFADE_MS });
+      }
+    } catch (_) {}
+
+    isPlaying = !muted;
+    notifyChange();
+    return true;
+  };
+
+  const playTrack = (keyOrGroup, { sceneId = null, fadeMs = WORLD_BGM_CROSSFADE_MS, force = false, userSelected = false } = {}) => {
+    const track = resolveWorldBgmTrack(keyOrGroup);
+    if (!track) return false;
+    if (userSelected && muted) {
+      muted = false;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem(WORLD_BGM_MUTE_STORAGE_KEY, '0'); } catch (_) {}
+      if (detectHostAudio() && typeof window.bgmSetMuted === 'function') {
+        try { window.bgmSetMuted(false); } catch (_) {}
+      }
+    }
+    if (detectHostAudio()) {
+      return delegateToHost(track, { sceneId, force: force || userSelected });
+    }
+    hostDelegated = false;
+    return startLocalTrack(track, { fadeMs, force });
+  };
+
+  const setVolume = (nextVol) => {
+    volume = clamp01(nextVol);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(WORLD_BGM_VOL_STORAGE_KEY, String(Number(volume.toFixed(3))));
+      }
+    } catch (_) {}
+
+    if (volume > 0.005 && muted) {
+      muted = false;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem(WORLD_BGM_MUTE_STORAGE_KEY, '0'); } catch (_) {}
+      if (hostDelegated && typeof window !== 'undefined' && typeof window.bgmSetMuted === 'function') {
+        try { window.bgmSetMuted(false); } catch (_) {}
+      }
+    }
+
+    if (hostDelegated && typeof window !== 'undefined' && typeof window.bgmSetVolume === 'function') {
+      try { window.bgmSetVolume(volume); } catch (_) {}
+    } else if (activeAudio && currentTrack) {
+      cancelFade(activeAudio);
+      try { activeAudio.volume = effectiveVolume(currentTrack); } catch (_) {}
+      if (!muted && (activeAudio.paused || needsUnlock)) {
+        unlockAndResume();
+      }
+    } else if (!muted && currentTrack && !hostDelegated) {
+      startLocalTrack(currentTrack, { fadeMs: 360, force: true });
+    }
+
+    notifyChange();
+    return volume;
+  };
+
+  const setMuted = (nextMuted) => {
+    const m = !!nextMuted;
+    muted = m;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(WORLD_BGM_MUTE_STORAGE_KEY, m ? '1' : '0');
+      }
+    } catch (_) {}
+
+    if (hostDelegated && typeof window !== 'undefined') {
+      if (typeof window.bgmSetMuted === 'function') {
+        try { window.bgmSetMuted(m); } catch (_) {}
+      }
+      isPlaying = !m;
+      notifyChange();
+      return muted;
+    }
+
+    if (m) {
+      stopAllLocal(260);
+    } else if (currentTrack) {
+      startLocalTrack(currentTrack, { fadeMs: 420, force: true });
+    }
+    notifyChange();
+    return muted;
+  };
+
+  const stepTrack = (delta = 1) => {
+    const len = WORLD_BGM_TRACKS.length;
+    const curIdx = currentTrack ? WORLD_BGM_TRACKS.findIndex((t) => t.key === currentTrack.key) : -1;
+    const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + len) % len;
+    const nextTrack = WORLD_BGM_TRACKS[nextIdx];
+    playTrack(nextTrack.key, { force: true, userSelected: true });
+    return nextTrack;
+  };
+
+  const stopForExit = ({ restoreHost = true } = {}) => {
+    if (hostDelegated) {
+      if (restoreHost && hostTouched && typeof window !== 'undefined' && typeof window.bgmRestoreContext === 'function') {
+        try { window.bgmRestoreContext(); } catch (_) {}
+      }
+      hostTouched = false;
+      return;
+    }
+    stopAllLocal(360);
+    notifyChange();
+  };
+
+  const dispose = () => {
+    stopAllLocal(0);
+    unbindGlobalUnlock();
+    currentTrack = null;
+    hostDelegated = false;
+    hostTouched = false;
+  };
+
+  const getState = () => ({
+    key: currentTrack ? currentTrack.key : null,
+    file: currentTrack ? currentTrack.file : null,
+    title: currentTrack ? currentTrack.title : '',
+    scene: currentTrack ? currentTrack.scene : '',
+    url: currentTrack ? buildWorldBgmUrl(currentTrack.file) : '',
+    volume: Number(volume.toFixed(3)),
+    muted,
+    isPlaying: !muted && isPlaying,
+    needsUnlock: !muted && !hostDelegated && needsUnlock,
+    hostDelegated,
+    trackCount: WORLD_BGM_TRACKS.length,
+  });
+
+  return {
+    playTrack,
+    unlockAndResume,
+    stepTrack,
+    setVolume,
+    setMuted,
+    stopForExit,
+    dispose,
+    getState,
+    isMuted: () => muted,
+    getVolume: () => volume,
+    needsUnlock: () => !muted && !hostDelegated && needsUnlock,
   };
 }
 
@@ -330,6 +1252,14 @@ class WorldStage3DController {
     this.tiltShiftStrength = 1.0;
     this.player = null;
     this.audio = createWorldAudio();
+    this.bgm = createWorldBgmPlayer({
+      onStateChange: () => {
+        this.musicEnabled = !this.bgm.isMuted();
+        this.audio.setMuted(!this.musicEnabled);
+        this._syncBgmUI();
+      },
+    });
+    this._eventCleanups = [];
 
     this.currentSceneId = null;
     this.currentBuild = null;
@@ -341,6 +1271,8 @@ class WorldStage3DController {
     this.cinemaShaftUpdaters = [];
     this.cinemaDisposers = [];
     this._hasWetGroundOverlay = false;
+    this.puddleOverride = null; // null (follow weather) | 0..1 manual preview override
+    this._activePuddleLevel = 0;
     this._registeredLayerMap = new Map();
     if (LAYER_MANIFEST && typeof LAYER_MANIFEST === 'object') {
       for (const [sceneId, layers] of Object.entries(LAYER_MANIFEST)) {
@@ -355,17 +1287,58 @@ class WorldStage3DController {
     this.activeRegionTab = 'manor';
 
     this.keys = Object.create(null);
+    this._eConsumedByInteract = false;
     this.playerPos = new THREE.Vector3(0, 0, 0.6);
     this.walkBounds = { minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 };
     this.camCfg = { height: 4.9, dist: 14.4, fov: 36, lookY: 2.1, minX: -12, maxX: 12 };
     this.inspectPreset = 'hero';
     this.camX = 0;
+    this._activeCamX = 0;
+    this._activeLookX = 0;
     this.stepTimer = 0;
+
+    // Interactive cinema camera controller (orbit / pan / zoom / free-cam with smooth exponential damping)
+    this.camCtrl = {
+      mode: 'follow', // 'follow' | 'free'
+      yaw: 0,
+      targetYaw: 0,
+      pitchOffset: 0,
+      targetPitchOffset: 0,
+      zoom: 1.0,
+      targetZoom: 1.0,
+      panX: 0,
+      panY: 0,
+      panZ: 0,
+      targetPanX: 0,
+      targetPanY: 0,
+      targetPanZ: 0,
+      freeAnchorX: 0,
+      freeAnchorZ: 0,
+      basePitch: 0.19,
+      baseDist: 14.4,
+      dragMode: 'none', // 'none' | 'orbit' | 'pan'
+      pointerId: null,
+      lastClientX: 0,
+      lastClientY: 0,
+      movedPx: 0,
+      activePointers: new Map(),
+      lastPinchDist: 0,
+      lastPinchMidX: 0,
+      lastPinchMidY: 0,
+      capsuleCollapsed: false,
+      dockCollapsed: false,
+    };
+    this._camHudZoomLabel = '1.0x';
+    this._tmpCamForward = new THREE.Vector3();
+    this._tmpCamRight = new THREE.Vector3();
+    this._tmpCamUp = new THREE.Vector3(0, 1, 0);
+    this._tmpActorPos = new THREE.Vector3();
 
     this.activePrompt = null; // { type: 'portal'|'interactable'|'npc', item }
     this.hudEl = null;
     this.uiHidden = false;
-    this.musicEnabled = true;
+    this.musicEnabled = !this.bgm.isMuted();
+    this.audio.setMuted(!this.musicEnabled);
     this.userOverrodeEnv = false;
     this.transitioning = false;
     this.loadingScene = false;
@@ -614,12 +1587,325 @@ class WorldStage3DController {
     const norm = String(preset || 'hero').toLowerCase().trim();
     const valid = INSPECT_CAMERA_PRESETS.includes(norm) ? norm : 'hero';
     this.inspectPreset = valid;
+    this.resetCamera({ snap: true, keepMode: false, silent: true });
     this._syncTiltShiftPreset();
     if (this.camera) {
       this._applyCameraPose(0, true);
     }
     this._requestImmediateRender();
     return this.inspectPreset;
+  }
+
+  _isCameraNeutral() {
+    const c = this.camCtrl;
+    if (!c) return true;
+    return (
+      c.mode === 'follow' &&
+      Math.abs(c.yaw) < 1e-5 &&
+      Math.abs(c.targetYaw) < 1e-5 &&
+      Math.abs(c.pitchOffset) < 1e-5 &&
+      Math.abs(c.targetPitchOffset) < 1e-5 &&
+      Math.abs(c.zoom - 1.0) < 1e-4 &&
+      Math.abs(c.targetZoom - 1.0) < 1e-4 &&
+      Math.abs(c.panX) < 1e-5 &&
+      Math.abs(c.targetPanX) < 1e-5 &&
+      Math.abs(c.panY) < 1e-5 &&
+      Math.abs(c.targetPanY) < 1e-5 &&
+      Math.abs(c.panZ) < 1e-5 &&
+      Math.abs(c.targetPanZ) < 1e-5
+    );
+  }
+
+  _isCameraSettling() {
+    const c = this.camCtrl;
+    if (!c) return false;
+    return (
+      Math.abs(c.yaw - c.targetYaw) > 1e-4 ||
+      Math.abs(c.pitchOffset - c.targetPitchOffset) > 1e-4 ||
+      Math.abs(c.zoom - c.targetZoom) > 1e-4 ||
+      Math.abs(c.panX - c.targetPanX) > 1e-4 ||
+      Math.abs(c.panY - c.targetPanY) > 1e-4 ||
+      Math.abs(c.panZ - c.targetPanZ) > 1e-4
+    );
+  }
+
+  _clampPitchTarget() {
+    const c = this.camCtrl;
+    if (!c) return;
+    const minOff = CAM_MIN_PITCH - c.basePitch;
+    const maxOff = CAM_MAX_PITCH - c.basePitch;
+    c.targetPitchOffset = THREE.MathUtils.clamp(c.targetPitchOffset, minOff, maxOff);
+  }
+
+  _clampPanTargets() {
+    const c = this.camCtrl;
+    if (!c) return;
+    const wb = this.walkBounds || { minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 };
+    const cfg = this.camCfg || { lookY: 2.1 };
+    const anchorX = c.mode === 'free' ? c.freeAnchorX : this.camX;
+    const minWorldX = Math.min(wb.minX - 18, -34);
+    const maxWorldX = Math.max(wb.maxX + 18, 34);
+    const minWorldZ = Math.min(wb.minZ - 26, -34);
+    const maxWorldZ = Math.max(wb.maxZ + 14, 18);
+
+    c.targetPanX = THREE.MathUtils.clamp(c.targetPanX, minWorldX - anchorX, maxWorldX - anchorX);
+    c.targetPanZ = THREE.MathUtils.clamp(c.targetPanZ, minWorldZ, maxWorldZ);
+    const minPanY = -(Math.max(0.25, cfg.lookY) - 0.25);
+    const maxPanY = 12.0;
+    c.targetPanY = THREE.MathUtils.clamp(c.targetPanY, minPanY, maxPanY);
+  }
+
+  _endCanvasDrag() {
+    const c = this.camCtrl;
+    if (!c) return;
+    c.dragMode = 'none';
+    c.pointerId = null;
+    c.activePointers.clear();
+    c.lastPinchDist = 0;
+    if (this.canvas) {
+      this.canvas.classList.remove('is-orbiting', 'is-panning');
+    }
+  }
+
+  resetCamera({ snap = false, keepMode = false, silent = false } = {}) {
+    const c = this.camCtrl;
+    if (!c) return;
+    if (!keepMode) {
+      c.mode = 'follow';
+    }
+    c.targetYaw = 0;
+    c.targetPitchOffset = 0;
+    c.targetZoom = 1.0;
+    c.targetPanX = 0;
+    c.targetPanY = 0;
+    c.targetPanZ = 0;
+    if (snap) {
+      c.yaw = 0;
+      c.pitchOffset = 0;
+      c.zoom = 1.0;
+      c.panX = 0;
+      c.panY = 0;
+      c.panZ = 0;
+      this._endCanvasDrag();
+    }
+    this._syncCameraCapsuleUI();
+    this._requestImmediateRender();
+    if (!silent && this.mode === 'explorer') {
+      this.notify('视角已复位至默认跟随机位', 1800);
+    }
+  }
+
+  setCameraMode(mode = 'follow', { silent = false } = {}) {
+    const c = this.camCtrl;
+    if (!c) return 'follow';
+    const next = mode === 'free' ? 'free' : 'follow';
+    if (next === c.mode) {
+      this._syncCameraCapsuleUI();
+      return c.mode;
+    }
+    if (next === 'free') {
+      c.freeAnchorX = this.camX;
+      c.freeAnchorZ = this.playerPos ? this.playerPos.z : 0;
+      c.mode = 'free';
+      if (!silent && this.mode === 'explorer') {
+        this.notify('自由实景漫游：WASD 飞行平移 · Space/Ctrl 升降 · 左键旋转 · 滚轮缩放 · C 切回跟随', 3200);
+      }
+    } else {
+      // Smoothly return focal point from free-cam world offset back to Sylvia
+      const deltaX = c.freeAnchorX - this.camX;
+      c.panX += deltaX;
+      c.targetPanX = 0;
+      c.targetPanY = 0;
+      c.targetPanZ = 0;
+      c.mode = 'follow';
+      if (!silent && this.mode === 'explorer') {
+        this.notify('跟随漫步模式：WASD 控制希尔维亚行走 · 左键旋转 · 右键平移 · 滚轮缩放', 2600);
+      }
+    }
+    this._syncCameraCapsuleUI();
+    this._requestImmediateRender();
+    return c.mode;
+  }
+
+  toggleCameraMode() {
+    const next = this.camCtrl && this.camCtrl.mode === 'free' ? 'follow' : 'free';
+    return this.setCameraMode(next);
+  }
+
+  setCameraZoom(scale = 1.0, { pitchDeg = null, pitchOffset = null, snap = false } = {}) {
+    const c = this.camCtrl;
+    if (!c) return 1.0;
+    const clamped = THREE.MathUtils.clamp(Number(scale) || 1.0, CAM_MIN_ZOOM, CAM_MAX_ZOOM);
+    c.targetZoom = clamped;
+    if (typeof pitchDeg === 'number' && Number.isFinite(pitchDeg)) {
+      const targetRad = THREE.MathUtils.clamp((pitchDeg * Math.PI) / 180, CAM_MIN_PITCH, CAM_MAX_PITCH);
+      c.targetPitchOffset = targetRad - c.basePitch;
+      this._clampPitchTarget();
+    } else if (typeof pitchOffset === 'number' && Number.isFinite(pitchOffset)) {
+      c.targetPitchOffset = pitchOffset;
+      if (Math.abs(pitchOffset) > 1e-5) this._clampPitchTarget();
+    }
+    if (snap) {
+      c.zoom = c.targetZoom;
+      c.pitchOffset = c.targetPitchOffset;
+    }
+    this._syncCameraCapsuleUI();
+    this._requestImmediateRender();
+    return c.targetZoom;
+  }
+
+  getCameraState() {
+    const c = this.camCtrl;
+    return {
+      mode: c.mode,
+      yaw: c.yaw,
+      pitchOffset: c.pitchOffset,
+      zoom: c.zoom,
+      pan: [c.panX, c.panY, c.panZ],
+      neutral: this._isCameraNeutral(),
+    };
+  }
+
+  setPuddleOverride(value = null) {
+    if (value === null || value === undefined || value === 'auto') {
+      this.puddleOverride = null;
+    } else if (typeof value === 'boolean') {
+      this.puddleOverride = value ? 0.85 : 0;
+    } else {
+      const n = Number(value);
+      this.puddleOverride = Number.isFinite(n) ? THREE.MathUtils.clamp(n, 0, 1) : null;
+    }
+    this._syncControlStates();
+    this._syncCameraCapsuleUI();
+    this._requestImmediateRender();
+    return this.puddleOverride;
+  }
+
+  getPuddleOverride() {
+    return this.puddleOverride;
+  }
+
+  _resolvePuddleLevel(env) {
+    if (this.currentMeta && this.currentMeta.isInterior) return 0;
+    if (this.puddleOverride !== null && Number.isFinite(this.puddleOverride)) {
+      return THREE.MathUtils.clamp(this.puddleOverride, 0, 1);
+    }
+    const envInfo = this.atmosphere && typeof this.atmosphere.getEnvironmentInfo === 'function'
+      ? this.atmosphere.getEnvironmentInfo()
+      : null;
+    if (envInfo && Number.isFinite(envInfo.puddleLevel)) {
+      return THREE.MathUtils.clamp(envInfo.puddleLevel, 0, 1);
+    }
+    if (env && Number.isFinite(env.puddleLevel)) {
+      return THREE.MathUtils.clamp(env.puddleLevel, 0, 1);
+    }
+    const w = (env && env.weather) || (this.atmosphere && this.atmosphere.state && this.atmosphere.state.weatherKey) || 'clear';
+    const rain = env && Number.isFinite(env.rainIntensity) ? env.rainIntensity : 0;
+    if (w === 'storm') return Math.max(0.92, rain);
+    if (w === 'drizzle' || w === 'rain_leaves') return Math.max(0.78, rain * 0.9);
+    if (w === 'fog') return 0.18;
+    return rain > 0.05 ? THREE.MathUtils.clamp(rain * 0.85, 0, 0.92) : 0;
+  }
+
+  _syncCameraCapsuleUI() {
+    if (!this.hudEl || !this.camCtrl) return;
+    const c = this.camCtrl;
+    const zVal = c.targetZoom;
+    const zText = `${zVal.toFixed(zVal < 0.99 ? 2 : 1)}x`;
+    if (zText !== this._camHudZoomLabel) {
+      this._camHudZoomLabel = zText;
+      const badge = this.hudEl.querySelector('[data-w3d="zoom-badge"]');
+      if (badge) badge.textContent = zText;
+    }
+
+    const modeBtn = this.hudEl.querySelector('[data-w3d-cam="mode"]');
+    if (modeBtn) {
+      const isFree = c.mode === 'free';
+      modeBtn.textContent = isFree ? '自由视角 (C)' : '跟随希尔维亚 (C)';
+      modeBtn.classList.toggle('is-active', isFree);
+      modeBtn.classList.toggle('is-free-mode', isFree);
+    }
+
+    const closeBtn = this.hudEl.querySelector('[data-w3d-cam="closeup"]');
+    const defBtn = this.hudEl.querySelector('[data-w3d-cam="default"]');
+    const overBtn = this.hudEl.querySelector('[data-w3d-cam="overview"]');
+    if (closeBtn) closeBtn.classList.toggle('is-active', zVal <= 0.58);
+    if (defBtn) defBtn.classList.toggle('is-active', zVal > 0.58 && zVal < 1.45);
+    if (overBtn) overBtn.classList.toggle('is-active', zVal >= 1.45);
+
+    const puddleBtn = this.hudEl.querySelector('[data-w3d-cam="puddle"]');
+    if (puddleBtn) {
+      const isInt = !!(this.currentMeta && this.currentMeta.isInterior);
+      const effLvl = this._resolvePuddleLevel(null);
+      const isOn = !isInt && effLvl > 0.05;
+      if (isInt) {
+        puddleBtn.textContent = '地面积水: 室内';
+      } else if (this.puddleOverride !== null) {
+        puddleBtn.textContent = this.puddleOverride > 0.05 ? '地面积水: 开' : '地面积水: 关';
+      } else {
+        puddleBtn.textContent = isOn ? '地面积水: 自动(开)' : '地面积水: 自动';
+      }
+      puddleBtn.classList.toggle('is-active', isOn);
+      puddleBtn.disabled = isInt;
+    }
+
+    if (this.atmosphere && this.atmosphere.state) {
+      const st = this.atmosphere.state;
+      this.hudEl.querySelectorAll('[data-w3d-qweather]').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.w3dQweather === st.weatherKey);
+      });
+      this.hudEl.querySelectorAll('[data-w3d-qtime]').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.w3dQtime === st.timeKey);
+      });
+    }
+
+    const moveTip = this.hudEl.querySelector('[data-w3d="move-tip"]');
+    if (moveTip) {
+      moveTip.textContent = c.mode === 'free' ? 'WASD 飞行 · Space/Ctrl 升降' : 'WASD 行走';
+    }
+    const dockMoveHint = this.hudEl.querySelector('[data-w3d="dock-move-hint"]');
+    if (dockMoveHint) {
+      dockMoveHint.textContent = c.mode === 'free' ? 'WASD 飞行 · Space/Ctrl 升降' : 'WASD 行走 · Shift 奔跑';
+    }
+
+    const capsule = this.hudEl.querySelector('[data-w3d="cam-capsule"]');
+    if (capsule) {
+      capsule.classList.toggle('is-collapsed', !!c.capsuleCollapsed);
+      const toggleBtn = capsule.querySelector('[data-w3d-cam="collapse"]');
+      if (toggleBtn) toggleBtn.setAttribute('aria-expanded', c.capsuleCollapsed ? 'false' : 'true');
+    }
+  }
+
+  _syncSpriteBillboards() {
+    if (!this.camera) return;
+    const neutral = this._isCameraNeutral();
+    const camX = this.camera.position.x;
+    const camZ = this.camera.position.z;
+
+    const alignActor = (actor) => {
+      if (!actor || !actor.group) return;
+      const g = actor.group;
+      let targetRotY = 0;
+      if (!neutral && this.mode === 'explorer') {
+        const dx = camX - g.position.x;
+        const dz = camZ - g.position.z;
+        if (dx * dx + dz * dz > 1e-4) {
+          targetRotY = Math.atan2(dx, dz);
+        }
+      }
+      for (let i = 0; i < g.children.length; i++) {
+        const ch = g.children[i];
+        // Only rotate upright sprite body & reflection planes (never ground shadows or footstep particles)
+        if (ch && ch.isMesh && !ch.isInstancedMesh && ch.geometry && ch.geometry.type === 'PlaneGeometry' && Math.abs(ch.position.y) > 0.12) {
+          ch.rotation.y = targetRotY;
+        }
+      }
+    };
+
+    if (this.player) alignActor(this.player);
+    for (let i = 0; i < this.npcActors.length; i++) {
+      alignActor(this.npcActors[i].actor);
+    }
   }
 
   registerEnhancedScene(sceneId, layers = ['far', 'near', 'props']) {
@@ -675,7 +1961,7 @@ class WorldStage3DController {
         <div class="w3d-loc-meta" data-w3d="meta"></div>
       </div>
 
-      <!-- Top-Right Atmosphere & Weather Director Bar (Matching Reference Video!) -->
+      <!-- Top-Right Atmosphere, BGM & Camera Director Stack -->
       <div class="w3d-controls">
         <div class="w3d-ctrl-row">
           <button type="button" class="w3d-btn" data-w3d-time="dawn">1 清晨</button>
@@ -684,10 +1970,27 @@ class WorldStage3DController {
           <span class="w3d-sep"></span>
           <button type="button" class="w3d-btn" data-w3d-act="moon">月相: 满月</button>
           <button type="button" class="w3d-btn" data-w3d-act="autocycle">自动昼夜: 关</button>
-          <button type="button" class="w3d-btn" data-w3d-act="music">音乐: 开</button>
           <button type="button" class="w3d-btn" data-w3d-act="outfit">服饰: 银发</button>
           <button type="button" class="w3d-btn" data-w3d-act="hideui">隐藏 UI</button>
           <button type="button" class="w3d-btn w3d-btn-exit" data-w3d-act="exit">返回游戏</button>
+        </div>
+        <!-- Official 27-Track OST BGM Control Capsule (Auto-hides with H) -->
+        <div class="w3d-bgm-bar" data-w3d="bgm-bar">
+          <button type="button" class="w3d-bgm-toggle" data-w3d-act="music" data-w3d-bgm="toggle" aria-label="播放或静音官方原声音乐 (快捷键 N)">
+            <span class="w3d-bgm-note" aria-hidden="true">♪</span>
+            <span class="w3d-bgm-title" data-w3d="bgm-title">点击开启原声音乐</span>
+          </button>
+          <span class="w3d-sep"></span>
+          <button type="button" class="w3d-bgm-step" data-w3d-bgm="prev" aria-label="上一首官方原声">◂</button>
+          <button type="button" class="w3d-bgm-step" data-w3d-bgm="next" aria-label="下一首官方原声">▸</button>
+          <span class="w3d-sep"></span>
+          <label class="w3d-bgm-vol-wrap" aria-label="原声音乐音量">
+            <svg class="w3d-bgm-vol-svg" viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3,7.2 6.6,7.2 10.2,4.2 10.2,13.8 6.6,10.8 3,10.8"/><path d="M12.6 6.4a3.6 3.6 0 010 5.2"/><path d="M14.7 4.4a6.4 6.4 0 010 9.2"/></svg>
+            <input type="range" class="w3d-bgm-vol" data-w3d-bgm="volume" min="0" max="100" step="1" value="55" aria-label="调节原声音乐音量"/>
+            <span class="w3d-bgm-vol-val" data-w3d="bgm-vol-val">55%</span>
+          </label>
+          <span class="w3d-sep"></span>
+          <select class="w3d-bgm-select" data-w3d-bgm="select" aria-label="选择 27 首官方原声音乐试听"></select>
         </div>
         <div class="w3d-ctrl-row w3d-weather-row">
           <span class="w3d-tag">✦ 天气 (F1-F5)</span>
@@ -696,6 +1999,41 @@ class WorldStage3DController {
           <button type="button" class="w3d-btn" data-w3d-weather="fog">大雾</button>
           <button type="button" class="w3d-btn" data-w3d-weather="rain_leaves">细雨+落叶</button>
           <button type="button" class="w3d-btn" data-w3d-weather="storm">暴风雨+落叶</button>
+        </div>
+        <!-- Collapsible Real-Time Cinema Camera Capsule -->
+        <div class="w3d-cam-capsule" data-w3d="cam-capsule">
+          <div class="w3d-cam-capsule-bar">
+            <button type="button" class="w3d-cam-toggle" data-w3d-cam="collapse" title="展开或折叠实景相机操控胶囊" aria-expanded="true">
+              <span class="w3d-cam-icon" aria-hidden="true">◈</span>
+              <span class="w3d-cam-title">实景相机</span>
+              <span class="w3d-cam-zoom-badge" data-w3d="zoom-badge">1.0x</span>
+              <span class="w3d-cam-chevron" aria-hidden="true">▴</span>
+            </button>
+            <div class="w3d-cam-actions" data-w3d="cam-actions">
+              <span class="w3d-sep"></span>
+              <button type="button" class="w3d-cam-btn" data-w3d-cam="mode" title="切换跟随希尔维亚漫步 / 自由实景漫游 (快捷键 C)">跟随希尔维亚 (C)</button>
+              <span class="w3d-sep"></span>
+              <button type="button" class="w3d-cam-btn" data-w3d-cam="closeup" title="拉近特写检视材质细节 (0.42x)">拉近特写</button>
+              <button type="button" class="w3d-cam-btn is-active" data-w3d-cam="default" title="默认电影视距 (1.0x)">默认视距</button>
+              <button type="button" class="w3d-cam-btn" data-w3d-cam="overview" title="广角全景鸟瞰总览 (1.85x)">全景鸟瞰</button>
+              <span class="w3d-sep"></span>
+              <button type="button" class="w3d-cam-btn w3d-cam-btn-reset" data-w3d-cam="reset" title="丝滑复位默认跟随视角 (快捷键 R / 双击画布)">复位 (R)</button>
+            </div>
+          </div>
+          <div class="w3d-cam-fx-row" data-w3d="cam-fx-row">
+            <button type="button" class="w3d-fx-btn w3d-fx-puddle" data-w3d-cam="puddle" title="切换地面有机积水倒影与雨滴涟漪 (自动 / 强制开启 / 关闭)">地面积水: 自动</button>
+            <span class="w3d-sep"></span>
+            <button type="button" class="w3d-fx-btn" data-w3d-qweather="clear" title="晴朗澄澈天气">晴</button>
+            <button type="button" class="w3d-fx-btn" data-w3d-qweather="rain_leaves" title="细雨落叶 + 地面积水倒影">细雨+水洼</button>
+            <button type="button" class="w3d-fx-btn" data-w3d-qweather="storm" title="暴风雨 + 落叶 + 强涟漪闪电">雷暴+落叶</button>
+            <span class="w3d-sep"></span>
+            <button type="button" class="w3d-fx-btn" data-w3d-qtime="dawn" title="切换至清晨">清晨</button>
+            <button type="button" class="w3d-fx-btn" data-w3d-qtime="dusk" title="切换至黄昏晚霞">黄昏</button>
+            <button type="button" class="w3d-fx-btn" data-w3d-qtime="night" title="切换至星月夜色">夜晚</button>
+          </div>
+          <div class="w3d-cam-tips" data-w3d="cam-tips">
+            左键拖拽 旋转 <span class="w3d-tip-div">|</span> 右键/Shift拖拽 移动视角 <span class="w3d-tip-div">|</span> 滚轮 放大缩小 <span class="w3d-tip-div">|</span> <span data-w3d="move-tip">WASD 行走</span> <span class="w3d-tip-div">|</span> R 复位
+          </div>
         </div>
       </div>
 
@@ -708,17 +2046,25 @@ class WorldStage3DController {
       <!-- Diegetic [E] Interaction / Portal Prompt Pill -->
       <button type="button" class="w3d-prompt hidden" data-w3d="prompt"></button>
 
-      <!-- Bottom Scenic Navigation Bar (Region Tabs + Quick-Travel to all 45 scenes) -->
-      <div class="w3d-bottom-dock">
-        <div class="w3d-hint-strip">
-          <span>WASD / 方向键 移动</span>
-          <span>Shift 奔跑</span>
-          <span>E 交互 / 切换场景</span>
-          <span>1-3 昼夜</span>
-          <span>F1-F5 天气</span>
-          <span>H 隐藏UI</span>
+      <!-- Bottom Scenic Navigation Bar (Collapsible 45-Scene Quick-Travel Dock) -->
+      <div class="w3d-bottom-dock" data-w3d="bottom-dock">
+        <div class="w3d-dock-top-row">
+          <div class="w3d-hint-strip">
+            <span data-w3d="dock-move-hint">WASD 行走 · Shift 奔跑</span>
+            <span>E 交互 / 切换场景</span>
+            <span>Q/E · +/- 缩放</span>
+            <span>C 自由视角</span>
+            <span>R 复位</span>
+            <span>N 音乐</span>
+            <span>H 隐藏UI</span>
+          </div>
+          <button type="button" class="w3d-dock-toggle" data-w3d-act="toggledock" aria-expanded="true" title="展开或折叠 45 场景快速传送栏">
+            <span class="w3d-dock-toggle-star" aria-hidden="true">✦</span>
+            <span data-w3d="dock-toggle-label">45 场景快速传送</span>
+            <span class="w3d-dock-chevron" aria-hidden="true">▾</span>
+          </button>
         </div>
-        <div class="w3d-nav-shell">
+        <div class="w3d-nav-shell" data-w3d="nav-shell">
           <div class="w3d-region-tabs" data-w3d="regions"></div>
           <button type="button" class="w3d-scroll-arrow" data-w3d-scroll="-260" aria-label="向左滚动场景">‹</button>
           <div class="w3d-scene-pills" data-w3d="scenes"></div>
@@ -733,14 +2079,26 @@ class WorldStage3DController {
     this.container.appendChild(hud);
     this.hudEl = hud;
 
-    // Render region tabs
+    // Render featured shortcut tab + all 5 canonical region tabs (covering all 45 scenes)
     const regBox = hud.querySelector('[data-w3d="regions"]');
+    const featuredBtn = document.createElement('button');
+    featuredBtn.type = 'button';
+    featuredBtn.className = 'w3d-region-btn w3d-region-featured';
+    featuredBtn.dataset.region = 'featured';
+    featuredBtn.innerHTML = '✦ 旗舰精选';
+    featuredBtn.addEventListener('click', () => {
+      this.activeRegionTab = 'featured';
+      this._renderScenePills();
+    });
+    regBox.appendChild(featuredBtn);
+
     WORLD_REGIONS.forEach((r) => {
+      const count = WORLD_SCENE_LIST.filter((s) => s.region === r.id).length;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'w3d-region-btn';
       b.dataset.region = r.id;
-      b.textContent = r.name;
+      b.innerHTML = `${r.name}<span class="w3d-region-count">${count}</span>`;
       b.addEventListener('click', () => {
         this.activeRegionTab = r.id;
         this._renderScenePills();
@@ -776,14 +2134,59 @@ class WorldStage3DController {
       this.atmosphere.setAutoCycle(!this.atmosphere.state.autoCycle);
       this._syncControlStates();
     });
-    hud.querySelector('[data-w3d-act="music"]').addEventListener('click', () => {
-      this.musicEnabled = !this.musicEnabled;
-      this.audio.setMuted(!this.musicEnabled);
-      if (typeof window.bgmSetMuted === 'function') {
-        try { window.bgmSetMuted(!this.musicEnabled); } catch (_) {}
-      }
-      this._syncControlStates();
-    });
+    // Populate all 27 official OST tracks in the selector
+    const bgmSelect = hud.querySelector('[data-w3d-bgm="select"]');
+    if (bgmSelect) {
+      WORLD_BGM_TRACKS.forEach((tr, idx) => {
+        const opt = document.createElement('option');
+        opt.value = tr.key;
+        const num = String(idx + 1).padStart(2, '0');
+        opt.textContent = `${num}. ${tr.title} · ${tr.scene}`;
+        bgmSelect.appendChild(opt);
+      });
+      bgmSelect.addEventListener('change', () => {
+        const key = bgmSelect.value;
+        const tr = resolveWorldBgmTrack(key);
+        if (tr) {
+          this.playBgm(tr.key, { force: true, userSelected: true });
+          this.notify(`♪ 正在试听：《${tr.title}》 — ${tr.scene}`, 2400);
+        }
+        try { bgmSelect.blur(); } catch (_) {}
+      });
+    }
+
+    const bgmToggleBtn = hud.querySelector('[data-w3d-bgm="toggle"]');
+    if (bgmToggleBtn) {
+      bgmToggleBtn.addEventListener('click', () => {
+        this.toggleBgmMuted({ fromButton: true });
+      });
+    }
+    const bgmPrevBtn = hud.querySelector('[data-w3d-bgm="prev"]');
+    if (bgmPrevBtn) {
+      bgmPrevBtn.addEventListener('click', () => {
+        const tr = this.prevBgm();
+        if (tr) this.notify(`♪ 上一首：《${tr.title}》 — ${tr.scene}`, 2200);
+      });
+    }
+    const bgmNextBtn = hud.querySelector('[data-w3d-bgm="next"]');
+    if (bgmNextBtn) {
+      bgmNextBtn.addEventListener('click', () => {
+        const tr = this.nextBgm();
+        if (tr) this.notify(`♪ 下一首：《${tr.title}》 — ${tr.scene}`, 2200);
+      });
+    }
+    const bgmVolInput = hud.querySelector('[data-w3d-bgm="volume"]');
+    if (bgmVolInput) {
+      const onVolChange = () => {
+        const v = Number(bgmVolInput.value) / 100;
+        this.setBgmVolume(v);
+      };
+      bgmVolInput.addEventListener('input', onVolChange);
+      bgmVolInput.addEventListener('change', () => {
+        onVolChange();
+        try { bgmVolInput.blur(); } catch (_) {}
+      });
+    }
     const outfits = [
       { id: 'sylvia_silver', label: '服饰: 银发' },
       { id: 'sylvia_young', label: '服饰: 幼年' },
@@ -811,8 +2214,98 @@ class WorldStage3DController {
       });
     });
 
+    // Wire collapsible cinema camera capsule buttons
+    const camCollapseBtn = hud.querySelector('[data-w3d-cam="collapse"]');
+    if (camCollapseBtn) {
+      camCollapseBtn.addEventListener('click', () => {
+        this.camCtrl.capsuleCollapsed = !this.camCtrl.capsuleCollapsed;
+        this._syncCameraCapsuleUI();
+      });
+    }
+    const camModeBtn = hud.querySelector('[data-w3d-cam="mode"]');
+    if (camModeBtn) {
+      camModeBtn.addEventListener('click', () => this.toggleCameraMode());
+    }
+    const camCloseBtn = hud.querySelector('[data-w3d-cam="closeup"]');
+    if (camCloseBtn) {
+      camCloseBtn.addEventListener('click', () => {
+        this.setCameraZoom(0.42, { pitchDeg: 14 });
+      });
+    }
+    const camDefBtn = hud.querySelector('[data-w3d-cam="default"]');
+    if (camDefBtn) {
+      camDefBtn.addEventListener('click', () => {
+        this.setCameraZoom(1.0, { pitchOffset: 0 });
+      });
+    }
+    const camOverBtn = hud.querySelector('[data-w3d-cam="overview"]');
+    if (camOverBtn) {
+      camOverBtn.addEventListener('click', () => {
+        this.setCameraZoom(1.85, { pitchDeg: 38 });
+      });
+    }
+    const camResetBtn = hud.querySelector('[data-w3d-cam="reset"]');
+    if (camResetBtn) {
+      camResetBtn.addEventListener('click', () => this.resetCamera({ snap: false, keepMode: false, silent: false }));
+    }
+
+    // Wire puddle preview toggle + quick weather/time experience chips
+    const puddleBtn = hud.querySelector('[data-w3d-cam="puddle"]');
+    if (puddleBtn) {
+      puddleBtn.addEventListener('click', () => {
+        if (this.currentMeta && this.currentMeta.isInterior) return;
+        const curLvl = this._resolvePuddleLevel(null);
+        if (this.puddleOverride === null) {
+          // One-click instant visual feedback: if dry -> turn ON (0.85), if already wet -> turn OFF (0)
+          const next = curLvl > 0.15 ? 0 : 0.85;
+          this.setPuddleOverride(next);
+          this.notify(next > 0 ? '地面积水倒影：强制开启预览' : '地面积水倒影：已关闭', 2000);
+        } else if (this.puddleOverride > 0.05) {
+          this.setPuddleOverride(0);
+          this.notify('地面积水倒影：已关闭', 1800);
+        } else {
+          this.setPuddleOverride(null);
+          this.notify('地面积水倒影：恢复随天气自动联动', 2000);
+        }
+      });
+    }
+    hud.querySelectorAll('[data-w3d-qweather]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wKey = btn.dataset.w3dQweather;
+        this.userOverrodeEnv = true;
+        // Let puddles respond naturally when user picks weather preset
+        if (wKey === 'rain_leaves' || wKey === 'storm') {
+          this.puddleOverride = null;
+        }
+        this.atmosphere.setWeather(wKey);
+        this._syncControlStates();
+        this._requestImmediateRender();
+      });
+    });
+    hud.querySelectorAll('[data-w3d-qtime]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.userOverrodeEnv = true;
+        this.atmosphere.setAutoCycle(false);
+        this.atmosphere.setTime(btn.dataset.w3dQtime);
+        this._syncControlStates();
+        this._requestImmediateRender();
+      });
+    });
+
+    // Wire bottom 45-scene teleport dock collapse toggle
+    const dockToggleBtn = hud.querySelector('[data-w3d-act="toggledock"]');
+    if (dockToggleBtn) {
+      dockToggleBtn.addEventListener('click', () => {
+        this.camCtrl.dockCollapsed = !this.camCtrl.dockCollapsed;
+        const dock = hud.querySelector('[data-w3d="bottom-dock"]');
+        if (dock) dock.classList.toggle('is-dock-collapsed', this.camCtrl.dockCollapsed);
+        dockToggleBtn.setAttribute('aria-expanded', this.camCtrl.dockCollapsed ? 'false' : 'true');
+      });
+    }
+
     this._renderScenePills();
     this._syncControlStates();
+    this._syncCameraCapsuleUI();
     this.setMode(this.mode);
   }
 
@@ -826,7 +2319,9 @@ class WorldStage3DController {
     });
     const box = this.hudEl.querySelector('[data-w3d="scenes"]');
     box.innerHTML = '';
-    const list = WORLD_SCENE_LIST.filter((s) => s.region === this.activeRegionTab);
+    const list = this.activeRegionTab === 'featured'
+      ? FEATURED_SCENE_IDS.map((id) => WORLD_SCENES[id]).filter(Boolean)
+      : WORLD_SCENE_LIST.filter((s) => s.region === this.activeRegionTab);
     let currentBtn = null;
     list.forEach((sc) => {
       const b = document.createElement('button');
@@ -834,6 +2329,7 @@ class WorldStage3DController {
       b.className = 'w3d-scene-pill' + (sc.id === this.currentSceneId ? ' is-current' : '');
       b.dataset.sceneId = sc.id;
       const shortName = sc.name.includes('·') ? sc.name.split('·')[1].trim() : sc.name;
+      b.title = `${sc.name} — ${sc.subtitle || ''}`;
       b.innerHTML = `<span class="w3d-pill-dot"></span>${shortName}`;
       b.addEventListener('click', () => {
         this.transitionToScene(sc.id, 'default');
@@ -848,6 +2344,127 @@ class WorldStage3DController {
     }
   }
 
+  _syncBgmUI() {
+    if (!this.hudEl || !this.bgm) return;
+    const st = this.bgm.getState();
+    const bar = this.hudEl.querySelector('[data-w3d="bgm-bar"]');
+    const titleEl = this.hudEl.querySelector('[data-w3d="bgm-title"]');
+    const toggleBtn = this.hudEl.querySelector('[data-w3d-bgm="toggle"]');
+    const volInput = this.hudEl.querySelector('[data-w3d-bgm="volume"]');
+    const volVal = this.hudEl.querySelector('[data-w3d="bgm-vol-val"]');
+    const selectEl = this.hudEl.querySelector('[data-w3d-bgm="select"]');
+
+    if (bar) {
+      bar.classList.toggle('is-needs-unlock', !!st.needsUnlock);
+      bar.classList.toggle('is-playing', !!st.isPlaying);
+      bar.classList.toggle('is-muted', !!st.muted);
+    }
+    if (titleEl) {
+      if (st.muted) {
+        titleEl.textContent = st.title ? `已静音 · ${st.title}` : '音乐已静音';
+      } else if (st.needsUnlock) {
+        titleEl.textContent = '点击开启原声音乐';
+      } else if (st.title) {
+        titleEl.textContent = st.title;
+      } else {
+        titleEl.textContent = '官方原声就绪';
+      }
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', st.muted ? 'false' : 'true');
+    }
+    const pct = Math.round((Number.isFinite(st.volume) ? st.volume : WORLD_BGM_DEFAULT_VOLUME) * 100);
+    if (volInput && document.activeElement !== volInput) {
+      volInput.value = String(pct);
+    }
+    if (volVal) {
+      volVal.textContent = `${pct}%`;
+    }
+    if (selectEl && st.key && selectEl.value !== st.key) {
+      selectEl.value = st.key;
+    }
+  }
+
+  _playSceneBgm(sceneId, bgmKey) {
+    if (!this.bgm || this.mode !== 'explorer') return false;
+    const rawKey = bgmKey || (WORLD_SCENES[sceneId] && WORLD_SCENES[sceneId].bgm) || 'peaceful1';
+    const ok = this.bgm.playTrack(rawKey, { sceneId, fadeMs: WORLD_BGM_CROSSFADE_MS, force: false });
+    this._syncBgmUI();
+    return ok;
+  }
+
+  playBgm(keyOrGroup, opts = {}) {
+    if (!this.bgm) return false;
+    const ok = this.bgm.playTrack(keyOrGroup, opts);
+    this.musicEnabled = !this.bgm.isMuted();
+    this.audio.setMuted(!this.musicEnabled);
+    this._syncBgmUI();
+    return ok;
+  }
+
+  nextBgm() {
+    if (!this.bgm) return null;
+    const tr = this.bgm.stepTrack(1);
+    this.musicEnabled = !this.bgm.isMuted();
+    this.audio.setMuted(!this.musicEnabled);
+    this._syncBgmUI();
+    return tr;
+  }
+
+  prevBgm() {
+    if (!this.bgm) return null;
+    const tr = this.bgm.stepTrack(-1);
+    this.musicEnabled = !this.bgm.isMuted();
+    this.audio.setMuted(!this.musicEnabled);
+    this._syncBgmUI();
+    return tr;
+  }
+
+  setBgmVolume(vol) {
+    if (!this.bgm) return WORLD_BGM_DEFAULT_VOLUME;
+    const res = this.bgm.setVolume(vol);
+    this.musicEnabled = !this.bgm.isMuted();
+    this.audio.setMuted(!this.musicEnabled);
+    this._syncBgmUI();
+    return res;
+  }
+
+  setBgmMuted(muted) {
+    if (!this.bgm) return false;
+    const m = this.bgm.setMuted(muted);
+    this.musicEnabled = !m;
+    this.audio.setMuted(m);
+    if (!m && !this.bgm.getState().key && this.currentMeta && this.currentMeta.bgm) {
+      this._playSceneBgm(this.currentSceneId, this.currentMeta.bgm);
+    }
+    this._syncBgmUI();
+    return m;
+  }
+
+  toggleBgmMuted() {
+    if (!this.bgm) return false;
+    if (this.bgm.needsUnlock()) {
+      this.bgm.unlockAndResume();
+      const st = this.bgm.getState();
+      this._syncBgmUI();
+      if (st.title) this.notify(`♪ 已开启官方原声：《${st.title}》`, 2200);
+      return false;
+    }
+    const nextMuted = !this.bgm.isMuted();
+    this.setBgmMuted(nextMuted);
+    const st = this.bgm.getState();
+    if (nextMuted) {
+      this.notify('♪ 原声音乐已静音（按 N 恢复播放）', 2000);
+    } else if (st.title) {
+      this.notify(`♪ 正在播放：《${st.title}》`, 2200);
+    }
+    return nextMuted;
+  }
+
+  getBgmState() {
+    return this.bgm ? this.bgm.getState() : null;
+  }
+
   _syncControlStates() {
     if (!this.hudEl || !this.atmosphere) return;
     const st = this.atmosphere.state;
@@ -860,7 +2477,8 @@ class WorldStage3DController {
     const mp = MOON_PHASES[st.moonIdx] || MOON_PHASES[0];
     this.hudEl.querySelector('[data-w3d-act="moon"]').textContent = `月相: ${mp.label}`;
     this.hudEl.querySelector('[data-w3d-act="autocycle"]').textContent = `自动昼夜: ${st.autoCycle ? '开' : '关'}`;
-    this.hudEl.querySelector('[data-w3d-act="music"]').textContent = `音乐: ${this.musicEnabled ? '开' : '关'}`;
+    this._syncBgmUI();
+    this._syncCameraCapsuleUI();
   }
 
   setUIHidden(hidden) {
@@ -871,7 +2489,15 @@ class WorldStage3DController {
   }
 
   setMode(mode) {
+    const prevMode = this.mode;
     this.mode = mode === 'explorer' ? 'explorer' : 'backdrop';
+    if (this.mode !== 'explorer') {
+      this._endCanvasDrag();
+      for (const key in this.keys) this.keys[key] = false;
+      if (prevMode === 'explorer' && this.bgm) {
+        this.bgm.stopForExit({ restoreHost: true });
+      }
+    }
     if (this.container) {
       this.container.dataset.mode = this.mode;
     }
@@ -882,6 +2508,10 @@ class WorldStage3DController {
     if (this.player) {
       this.player.group.visible = this.mode === 'explorer';
     }
+    if (this.mode === 'explorer' && prevMode !== 'explorer' && this.currentMeta && this.currentMeta.bgm && !this.loadingScene) {
+      this._playSceneBgm(this.currentSceneId, this.currentMeta.bgm);
+    }
+    this._syncBgmUI();
     this._handleResize();
     this._requestImmediateRender();
   }
@@ -910,9 +2540,217 @@ class WorldStage3DController {
     this._bannerTimer = setTimeout(() => el.classList.add('hidden'), 2100);
   }
 
+  _applyCanvasPanDelta(dx, dy, altKey = false) {
+    if (!this.camera || !this.camCtrl) return;
+    const c = this.camCtrl;
+    this.camera.getWorldDirection(this._tmpCamForward);
+    this._tmpCamForward.y = 0;
+    if (this._tmpCamForward.lengthSq() < 1e-5) {
+      this._tmpCamForward.set(-Math.sin(c.yaw), 0, -Math.cos(c.yaw));
+    } else {
+      this._tmpCamForward.normalize();
+    }
+    this._tmpCamRight.crossVectors(this._tmpCamForward, this._tmpCamUp);
+    if (this._tmpCamRight.lengthSq() < 1e-5) {
+      this._tmpCamRight.set(1, 0, 0);
+    } else {
+      this._tmpCamRight.normalize();
+    }
+
+    const curDist = Math.max(2.2, c.baseDist * c.zoom);
+    const panScale = curDist * 0.00145;
+
+    // Horizontal screen drag translates focal point along camera right axis (grab-the-world feel)
+    c.targetPanX -= this._tmpCamRight.x * dx * panScale;
+    c.targetPanZ -= this._tmpCamRight.z * dx * panScale;
+
+    if (altKey) {
+      // Alt + Pan drag adjusts focal elevation (inspect roofs, stained glass, or ground cobblestones)
+      c.targetPanY += dy * panScale * 0.92;
+    } else {
+      // Vertical drag glides along screen depth (XZ forward); blends gentle elevation when near eye-level
+      const curPitch = THREE.MathUtils.clamp(c.basePitch + c.pitchOffset, CAM_MIN_PITCH, CAM_MAX_PITCH);
+      const lowAngleBlend = THREE.MathUtils.clamp((0.32 - curPitch) / 0.22, 0, 1) * 0.35;
+      const depthGain = 1.15 * (1 - lowAngleBlend * 0.45);
+      c.targetPanX += this._tmpCamForward.x * dy * panScale * depthGain;
+      c.targetPanZ += this._tmpCamForward.z * dy * panScale * depthGain;
+      if (lowAngleBlend > 0.01) {
+        c.targetPanY += dy * panScale * lowAngleBlend;
+      }
+    }
+
+    this._clampPanTargets();
+    this._requestImmediateRender();
+  }
+
+  _unbindEvents() {
+    if (!Array.isArray(this._eventCleanups)) return;
+    for (let i = this._eventCleanups.length - 1; i >= 0; i--) {
+      try { this._eventCleanups[i](); } catch (_) {}
+    }
+    this._eventCleanups = [];
+  }
+
   _bindEvents() {
-    window.addEventListener('resize', () => this._handleResize());
-    window.addEventListener('keydown', (e) => {
+    this._unbindEvents();
+    const on = (target, type, fn, opts) => {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, fn, opts);
+      this._eventCleanups.push(() => {
+        try { target.removeEventListener(type, fn, opts); } catch (_) {}
+      });
+    };
+
+    on(window, 'resize', () => this._handleResize());
+    on(window, 'blur', () => {
+      for (const key in this.keys) this.keys[key] = false;
+      this._eConsumedByInteract = false;
+      this._endCanvasDrag();
+    });
+    on(window, 'pagehide', () => {
+      if (this.bgm) this.bgm.dispose();
+    });
+
+    // Interactive camera mouse / pointer / wheel / touch bindings on WebGL canvas
+    if (this.canvas) {
+      on(this.canvas, 'contextmenu', (e) => {
+        if (this.visible && this.mode === 'explorer') {
+          e.preventDefault();
+        }
+      });
+
+      on(this.canvas, 'pointerdown', (e) => {
+        if (!this.visible || this.mode !== 'explorer') return;
+        const c = this.camCtrl;
+        c.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        // Multi-touch pinch-to-zoom + 2-finger pan
+        if (c.activePointers.size === 2) {
+          const pts = Array.from(c.activePointers.values());
+          c.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          c.lastPinchMidX = (pts[0].x + pts[1].x) * 0.5;
+          c.lastPinchMidY = (pts[0].y + pts[1].y) * 0.5;
+          c.dragMode = 'pinch';
+          this.canvas.classList.remove('is-orbiting', 'is-panning');
+          return;
+        }
+
+        // Left button = Orbit; Right / Middle / Shift+Left = Pan
+        if (e.button === 1) e.preventDefault();
+        if (e.button === 2 || e.button === 1 || (e.button === 0 && e.shiftKey)) {
+          c.dragMode = 'pan';
+          this.canvas.classList.add('is-panning');
+          this.canvas.classList.remove('is-orbiting');
+        } else if (e.button === 0) {
+          c.dragMode = 'orbit';
+          this.canvas.classList.add('is-orbiting');
+          this.canvas.classList.remove('is-panning');
+        } else {
+          return;
+        }
+
+        c.pointerId = e.pointerId;
+        c.lastClientX = e.clientX;
+        c.lastClientY = e.clientY;
+        c.movedPx = 0;
+        try {
+          if (typeof this.canvas.setPointerCapture === 'function') {
+            this.canvas.setPointerCapture(e.pointerId);
+          }
+        } catch (_) {}
+      });
+
+      on(window, 'pointermove', (e) => {
+        if (!this.visible || this.mode !== 'explorer') return;
+        const c = this.camCtrl;
+        if (c.activePointers.has(e.pointerId)) {
+          c.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        if (c.dragMode === 'pinch' && c.activePointers.size >= 2) {
+          const pts = Array.from(c.activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const midX = (pts[0].x + pts[1].x) * 0.5;
+          const midY = (pts[0].y + pts[1].y) * 0.5;
+          if (c.lastPinchDist > 8 && dist > 8) {
+            const ratio = c.lastPinchDist / dist;
+            c.targetZoom = THREE.MathUtils.clamp(c.targetZoom * ratio, CAM_MIN_ZOOM, CAM_MAX_ZOOM);
+            this._syncCameraCapsuleUI();
+          }
+          this._applyCanvasPanDelta(midX - c.lastPinchMidX, midY - c.lastPinchMidY, false);
+          c.lastPinchDist = dist;
+          c.lastPinchMidX = midX;
+          c.lastPinchMidY = midY;
+          this._requestImmediateRender();
+          return;
+        }
+
+        if (c.dragMode === 'none' || c.pointerId !== e.pointerId) return;
+        const dx = e.clientX - c.lastClientX;
+        const dy = e.clientY - c.lastClientY;
+        c.lastClientX = e.clientX;
+        c.lastClientY = e.clientY;
+        c.movedPx += Math.hypot(dx, dy);
+
+        if (c.dragMode === 'orbit') {
+          c.targetYaw = THREE.MathUtils.clamp(c.targetYaw - dx * 0.0052, -CAM_MAX_YAW, CAM_MAX_YAW);
+          c.targetPitchOffset += dy * 0.0042;
+          this._clampPitchTarget();
+          this._requestImmediateRender();
+        } else if (c.dragMode === 'pan') {
+          this._applyCanvasPanDelta(dx, dy, e.altKey);
+        }
+      });
+
+      const onPointerEnd = (e) => {
+        const c = this.camCtrl;
+        if (!c) return;
+        c.activePointers.delete(e.pointerId);
+        if (c.dragMode === 'pinch' && c.activePointers.size < 2) {
+          c.dragMode = 'none';
+          c.lastPinchDist = 0;
+        }
+        if (c.pointerId === e.pointerId) {
+          c.dragMode = 'none';
+          c.pointerId = null;
+          if (this.canvas) {
+            this.canvas.classList.remove('is-orbiting', 'is-panning');
+            try {
+              if (typeof this.canvas.releasePointerCapture === 'function') {
+                this.canvas.releasePointerCapture(e.pointerId);
+              }
+            } catch (_) {}
+          }
+        }
+      };
+      on(window, 'pointerup', onPointerEnd);
+      on(window, 'pointercancel', onPointerEnd);
+
+      on(
+        this.canvas,
+        'wheel',
+        (e) => {
+          if (!this.visible || this.mode !== 'explorer') return;
+          e.preventDefault();
+          const c = this.camCtrl;
+          const delta = THREE.MathUtils.clamp(e.deltaY, -180, 180);
+          const factor = Math.exp(delta * 0.00115);
+          c.targetZoom = THREE.MathUtils.clamp(c.targetZoom * factor, CAM_MIN_ZOOM, CAM_MAX_ZOOM);
+          this._syncCameraCapsuleUI();
+          this._requestImmediateRender();
+        },
+        { passive: false }
+      );
+
+      on(this.canvas, 'dblclick', (e) => {
+        if (!this.visible || this.mode !== 'explorer') return;
+        if (this.camCtrl && this.camCtrl.movedPx > 10) return;
+        e.preventDefault();
+        this.resetCamera({ snap: false, keepMode: false, silent: false });
+      });
+    }
+
+    on(window, 'keydown', (e) => {
       if (!this.visible || this.mode !== 'explorer') return;
       const tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -920,11 +2758,26 @@ class WorldStage3DController {
       const k = e.key.toLowerCase();
       this.keys[k] = true;
 
-      if (k === 'e' || k === 'enter') {
-        if (this.activePrompt) {
+      // Never hijack browser shortcuts like Ctrl+R / Ctrl+C / Cmd+R
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (k === ' ' && this.camCtrl && this.camCtrl.mode === 'free') {
+        e.preventDefault();
+      } else if (k === 'e' || k === 'enter') {
+        if (this.activePrompt && (!this.camCtrl || this.camCtrl.mode === 'follow')) {
           e.preventDefault();
+          if (k === 'e') this._eConsumedByInteract = true;
           this.triggerActivePrompt();
         }
+      } else if (k === 'r') {
+        e.preventDefault();
+        this.resetCamera({ snap: false, keepMode: false, silent: false });
+      } else if (k === 'c') {
+        e.preventDefault();
+        this.toggleCameraMode();
+      } else if (k === 'n') {
+        e.preventDefault();
+        this.toggleBgmMuted();
       } else if (k === '1') {
         this.userOverrodeEnv = true; this.atmosphere.setAutoCycle(false); this.atmosphere.setTime('dawn'); this._syncControlStates(); this._requestImmediateRender();
       } else if (k === '2') {
@@ -940,8 +2793,10 @@ class WorldStage3DController {
       else if (k === 'm') { this.atmosphere.cycleMoon(); this._syncControlStates(); this._requestImmediateRender(); }
       else if (k === 'escape' && this.onExitExplorer) { this.onExitExplorer(); }
     });
-    window.addEventListener('keyup', (e) => {
-      this.keys[e.key.toLowerCase()] = false;
+    on(window, 'keyup', (e) => {
+      const k = e.key.toLowerCase();
+      this.keys[k] = false;
+      if (k === 'e') this._eConsumedByInteract = false;
     });
   }
 
@@ -1114,6 +2969,7 @@ class WorldStage3DController {
     this.cinemaUpdaters = [];
     this.cinemaShaftUpdaters = [];
     this._hasWetGroundOverlay = false;
+    this._activePuddleLevel = 0;
   }
 
   _disposeCurrentLayers() {
@@ -1210,6 +3066,34 @@ class WorldStage3DController {
       }
     } else if (hasExistingWetOverlay) {
       this._hasWetGroundOverlay = true;
+    }
+
+    // 2b. Outdoor scenes (!isInt): mount procedural organic GLSL puddles & raindrop ripples (y = 0.012, zero transmission)
+    if (!isInt) {
+      try {
+        const centerX = (wb.minX + wb.maxX) * 0.5;
+        const centerZ = (wb.minZ + wb.maxZ) * 0.5 + 0.35;
+        const width = Math.max(36, (wb.maxX - wb.minX) + 14);
+        const depth = Math.max(12, (wb.maxZ - wb.minZ) + 8.5);
+        const puddle = createDynamicWetPuddleOverlay(THREE, {
+          width,
+          depth,
+          y: 0.012,
+          centerX,
+          centerZ,
+        });
+        cinemaGroup.add(puddle.mesh);
+        this.cinemaUpdaters.push((elapsed, env) => {
+          const lvl = this._resolvePuddleLevel(env);
+          this._activePuddleLevel = lvl;
+          puddle.update(elapsed, env, lvl);
+        });
+        localDisposers.push(() => puddle.dispose());
+      } catch (err) {
+        console.warn(`[WorldStage3D] Auto dynamic puddles failed on "${sceneId}":`, err);
+      }
+    } else {
+      this._activePuddleLevel = 0;
     }
 
     // 3. Windowed interiors (isInt && not cellar/secret): reinforce up to 3 angled 35° high-window shafts
@@ -1514,6 +3398,9 @@ class WorldStage3DController {
       );
       this.player.group.position.copy(this.playerPos);
       this.camX = THREE.MathUtils.clamp(this.playerPos.x, this.camCfg.minX, this.camCfg.maxX);
+      this._activeCamX = this.camX;
+      this._activeLookX = this.camX;
+      this.resetCamera({ snap: true, keepMode: false, silent: true });
       this._syncTiltShiftPreset();
       this._applyCameraPose(0, true);
       this._updateShadowFollow(0, true);
@@ -1555,9 +3442,9 @@ class WorldStage3DController {
 
       if (showBanner) this._showBanner(`踏入 · ${sceneMeta.name}`);
 
-      // Play matching game BGM in Explorer mode
-      if (this.mode === 'explorer' && this.musicEnabled && meta.bgm && typeof window.bgmPlayType === 'function') {
-        try { window.bgmPlayType(meta.bgm); } catch (_) {}
+      // Play matching official OST BGM in Explorer mode (standalone crossfade or host delegation)
+      if (this.mode === 'explorer') {
+        this._playSceneBgm(resolvedId, sceneMeta.bgm || meta.bgm);
       }
 
       this._requestImmediateRender();
@@ -1616,10 +3503,75 @@ class WorldStage3DController {
     }
   }
 
+  _updateCameraKeyboard(dt) {
+    if (this.mode !== 'explorer' || !this.camCtrl || dt <= 0) return;
+    const c = this.camCtrl;
+
+    // Keyboard fine zoom: Q / - (zoom out), E / + / = (zoom in; E yields to [E] prompt in follow mode)
+    const eZoomAllowed =
+      !!this.keys['e'] &&
+      !this._eConsumedByInteract &&
+      (c.mode === 'free' || !this.activePrompt);
+    const zoomIn = !!(this.keys['+'] || this.keys['='] || eZoomAllowed);
+    const zoomOut = !!(this.keys['-'] || this.keys['_'] || this.keys['q']);
+
+    if (zoomIn !== zoomOut) {
+      const rate = zoomIn ? -1.12 : 1.12;
+      c.targetZoom = THREE.MathUtils.clamp(c.targetZoom * Math.exp(rate * dt), CAM_MIN_ZOOM, CAM_MAX_ZOOM);
+      this._syncCameraCapsuleUI();
+      this._requestImmediateRender();
+    }
+
+    // Free-cam smooth flying navigation via WASD / Arrows + Space/Ctrl (Shift boosts speed)
+    if (c.mode === 'free' && this.camera) {
+      let mx = 0;
+      let mz = 0;
+      let my = 0;
+      if (this.keys['a'] || this.keys['arrowleft']) mx -= 1;
+      if (this.keys['d'] || this.keys['arrowright']) mx += 1;
+      if (this.keys['w'] || this.keys['arrowup']) mz += 1;
+      if (this.keys['s'] || this.keys['arrowdown']) mz -= 1;
+      if (this.keys[' '] || this.keys['pageup']) my += 1;
+      if (this.keys['control'] || this.keys['pagedown']) my -= 1;
+
+      if (mx !== 0 || mz !== 0 || my !== 0) {
+        this.camera.getWorldDirection(this._tmpCamForward);
+        this._tmpCamForward.y = 0;
+        if (this._tmpCamForward.lengthSq() < 1e-5) {
+          this._tmpCamForward.set(-Math.sin(c.yaw), 0, -Math.cos(c.yaw));
+        } else {
+          this._tmpCamForward.normalize();
+        }
+        this._tmpCamRight.crossVectors(this._tmpCamForward, this._tmpCamUp);
+        if (this._tmpCamRight.lengthSq() < 1e-5) {
+          this._tmpCamRight.set(1, 0, 0);
+        } else {
+          this._tmpCamRight.normalize();
+        }
+
+        const horizLen = Math.hypot(mx, mz) || 1;
+        const speedBase = THREE.MathUtils.clamp(c.baseDist * c.zoom * 0.72, 4.4, 16.5);
+        const speed = speedBase * (this.keys['shift'] ? 1.75 : 1.0);
+        if (mx !== 0 || mz !== 0) {
+          const stepX = (this._tmpCamRight.x * mx + this._tmpCamForward.x * mz) / horizLen;
+          const stepZ = (this._tmpCamRight.z * mx + this._tmpCamForward.z * mz) / horizLen;
+          c.targetPanX += stepX * speed * dt;
+          c.targetPanZ += stepZ * speed * dt;
+        }
+        if (my !== 0) {
+          c.targetPanY += my * speed * 0.62 * dt;
+        }
+        this._clampPanTargets();
+        this._requestImmediateRender();
+      }
+    }
+  }
+
   _applyCameraPose(dt, snap = false) {
     if (!this.camera) return;
     const cfg = this.camCfg;
     const preset = this.inspectPreset || 'hero';
+    const c = this.camCtrl;
 
     let targetFov = cfg.fov;
     let posX = 0;
@@ -1630,11 +3582,15 @@ class WorldStage3DController {
     let lookZ = 0;
 
     if (this.mode === 'explorer') {
-      const targetCamX = THREE.MathUtils.clamp(this.playerPos.x, cfg.minX, cfg.maxX);
-      if (snap) {
-        this.camX = targetCamX;
+      if (c && c.mode === 'free') {
+        this.camX = c.freeAnchorX;
       } else {
-        this.camX += (targetCamX - this.camX) * (1 - Math.exp(-dt * 5.2));
+        const targetCamX = THREE.MathUtils.clamp(this.playerPos.x, cfg.minX, cfg.maxX);
+        if (snap) {
+          this.camX = targetCamX;
+        } else {
+          this.camX += (targetCamX - this.camX) * (1 - Math.exp(-dt * 5.2));
+        }
       }
     } else if (preset === 'hero') {
       const swayX = Math.sin(this.elapsed * 0.22) * 1.4;
@@ -1643,7 +3599,9 @@ class WorldStage3DController {
       this.camX = THREE.MathUtils.clamp(0, cfg.minX, cfg.maxX);
     }
 
-    const zBias = this.mode === 'explorer' ? this.playerPos.z : 0;
+    const zBias = this.mode === 'explorer'
+      ? (c && c.mode === 'free' ? c.freeAnchorZ : this.playerPos.z)
+      : 0;
     const custom =
       preset !== 'hero' &&
       this.currentMeta &&
@@ -1697,17 +3655,113 @@ class WorldStage3DController {
       targetFov = cfg.fov;
     }
 
-    if (Math.abs(this.camera.fov - targetFov) > 1e-3) {
-      this.camera.fov = targetFov;
+    const vdx = posX - lookX;
+    const vdy = posY - lookY;
+    const vdz = posZ - lookZ;
+    const baseDist = Math.max(1.0, Math.hypot(vdx, vdy, vdz));
+    const baseYaw = Math.atan2(vdx, vdz);
+    const basePitch = Math.asin(THREE.MathUtils.clamp(vdy / baseDist, -0.96, 0.96));
+    if (c) {
+      c.basePitch = basePitch;
+      c.baseDist = baseDist;
+    }
+
+    let finalPosX = posX;
+    let finalPosY = posY;
+    let finalPosZ = posZ;
+    let finalLookX = lookX;
+    let finalLookY = lookY;
+    let finalLookZ = lookZ;
+    let finalFov = targetFov;
+
+    if (this.mode === 'explorer' && c && !this._isCameraNeutral()) {
+      const alpha = snap ? 1 : (1 - Math.exp(-Math.max(dt, 0) * CAM_DAMP_RATE));
+      const dampVal = (cur, tgt) => {
+        const next = cur + (tgt - cur) * alpha;
+        return Math.abs(tgt - next) < 1e-5 ? tgt : next;
+      };
+      c.yaw = dampVal(c.yaw, c.targetYaw);
+      c.pitchOffset = dampVal(c.pitchOffset, c.targetPitchOffset);
+      c.zoom = dampVal(c.zoom, c.targetZoom);
+      c.panX = dampVal(c.panX, c.targetPanX);
+      c.panY = dampVal(c.panY, c.targetPanY);
+      c.panZ = dampVal(c.panZ, c.targetPanZ);
+
+      const finalYaw = baseYaw + c.yaw;
+      const pitchTouched = Math.abs(c.pitchOffset) > 1e-5 || Math.abs(c.targetPitchOffset) > 1e-5;
+      const finalPitch = pitchTouched
+        ? THREE.MathUtils.clamp(basePitch + c.pitchOffset, CAM_MIN_PITCH, CAM_MAX_PITCH)
+        : basePitch;
+      const finalDist = THREE.MathUtils.clamp(
+        baseDist * c.zoom,
+        1.8,
+        Math.max(48, baseDist * CAM_MAX_ZOOM)
+      );
+
+      const candLookX = lookX + c.panX;
+      const candLookY = Math.max(0.22, lookY + c.panY);
+      const candLookZ = lookZ + c.panZ;
+
+      const horiz = finalDist * Math.cos(finalPitch);
+      let candPosX = candLookX + Math.sin(finalYaw) * horiz;
+      let candPosY = candLookY + Math.sin(finalPitch) * finalDist;
+      let candPosZ = candLookZ + Math.cos(finalYaw) * horiz;
+
+      // Hard floor guardrail: camera never clips beneath ground
+      if (candPosY < CAM_MIN_FLOOR_Y) candPosY = CAM_MIN_FLOOR_Y;
+
+      // Subtle cinematic FOV breathing on extreme close-up / wide overview (0 delta at 1.0x)
+      let fovShift = 0;
+      if (c.zoom < 0.72) {
+        fovShift = -((0.72 - c.zoom) / (0.72 - CAM_MIN_ZOOM)) * 4.0;
+      } else if (c.zoom > 1.25) {
+        fovShift = ((c.zoom - 1.25) / (CAM_MAX_ZOOM - 1.25)) * 5.0;
+      }
+      const candFov = THREE.MathUtils.clamp(targetFov + fovShift, 24, 58);
+
+      if (
+        Number.isFinite(candPosX) &&
+        Number.isFinite(candPosY) &&
+        Number.isFinite(candPosZ) &&
+        Number.isFinite(candLookX) &&
+        Number.isFinite(candLookY) &&
+        Number.isFinite(candLookZ)
+      ) {
+        finalPosX = candPosX;
+        finalPosY = candPosY;
+        finalPosZ = candPosZ;
+        finalLookX = candLookX;
+        finalLookY = candLookY;
+        finalLookZ = candLookZ;
+        finalFov = candFov;
+      }
+
+      // Ease tilt-shift edge blur during close-up material inspection for razor-sharp textures
+      if (this.tiltShiftPass && this.tiltShiftPass.uniforms && this.tiltShiftPass.uniforms.uBlurRadiusPx) {
+        const closeFactor = THREE.MathUtils.clamp((0.72 - c.zoom) / 0.44, 0, 1);
+        this.tiltShiftPass.uniforms.uBlurRadiusPx.value = 2.3 - closeFactor * 1.35;
+      }
+    } else if (this.tiltShiftPass && this.tiltShiftPass.uniforms && this.tiltShiftPass.uniforms.uBlurRadiusPx) {
+      this.tiltShiftPass.uniforms.uBlurRadiusPx.value = 2.3;
+    }
+
+    if (Math.abs(this.camera.fov - finalFov) > 1e-3) {
+      this.camera.fov = finalFov;
       this.camera.updateProjectionMatrix();
     }
-    this.camera.position.set(posX, posY, posZ);
-    this.camera.lookAt(lookX, lookY, lookZ);
+    this.camera.position.set(finalPosX, finalPosY, finalPosZ);
+    this.camera.lookAt(finalLookX, finalLookY, finalLookZ);
+    this._activeCamX = finalPosX;
+    this._activeLookX = finalLookX;
+    this._syncSpriteBillboards();
   }
 
   _updateShadowFollow(dt, snap = false) {
     if (!this.keyLight || !this.atmosphere) return;
-    const anchorX = this.mode === 'explorer' ? this.playerPos.x : this.camX;
+    const isFreeCam = this.mode === 'explorer' && this.camCtrl && this.camCtrl.mode === 'free';
+    const anchorX = this.mode === 'explorer'
+      ? (isFreeCam ? this._activeLookX : this.playerPos.x)
+      : this.camX;
     if (snap) {
       this.shadowCenterX = anchorX;
     } else {
@@ -1725,11 +3779,14 @@ class WorldStage3DController {
 
   _updatePlayerAndProximity(dt, env) {
     if (this.mode !== 'explorer') return;
+    const isFreeCam = !!(this.camCtrl && this.camCtrl.mode === 'free');
     let dx = 0, dz = 0;
-    if (this.keys['a'] || this.keys['arrowleft']) dx -= 1;
-    if (this.keys['d'] || this.keys['arrowright']) dx += 1;
-    if (this.keys['w'] || this.keys['arrowup']) dz -= 1;
-    if (this.keys['s'] || this.keys['arrowdown']) dz += 1;
+    if (!isFreeCam) {
+      if (this.keys['a'] || this.keys['arrowleft']) dx -= 1;
+      if (this.keys['d'] || this.keys['arrowright']) dx += 1;
+      if (this.keys['w'] || this.keys['arrowup']) dz -= 1;
+      if (this.keys['s'] || this.keys['arrowdown']) dz += 1;
+    }
 
     const moving = dx !== 0 || dz !== 0;
     const sprinting = !!(this.keys['shift'] && moving);
@@ -1747,6 +3804,13 @@ class WorldStage3DController {
     }
     this.player.group.position.copy(this.playerPos);
     this.player.update(dt, this.elapsed, { moving, sprinting, env });
+
+    if (isFreeCam) {
+      this.activePrompt = null;
+      const pEl = this.hudEl?.querySelector('[data-w3d="prompt"]');
+      if (pEl) pEl.classList.add('hidden');
+      return;
+    }
 
     // Find closest portal / interactable / NPC
     let best = null;
@@ -1852,11 +3916,12 @@ class WorldStage3DController {
     this.lastTs = ts;
     this.elapsed += dt;
 
-    const env = this.atmosphere.update(dt, this.elapsed, this.camX);
+    const env = this.atmosphere.update(dt, this.elapsed, this._activeCamX);
     env.playerX = this.playerPos.x;
     env.playerZ = this.playerPos.z;
 
     this._updatePlayerAndProximity(dt, env);
+    this._updateCameraKeyboard(dt);
     this._applyCameraPose(dt, false);
     this._updateShadowFollow(dt, false);
 
@@ -1928,6 +3993,99 @@ class WorldStage3DController {
     }
   }
 
+  dispose() {
+    this.loadSeq++;
+    if (this.rafId) {
+      try { cancelAnimationFrame(this.rafId); } catch (_) {}
+      this.rafId = null;
+    }
+    clearTimeout(this._toastTimer);
+    clearTimeout(this._bannerTimer);
+    this._toastTimer = null;
+    this._bannerTimer = null;
+
+    this._unbindEvents();
+    this._endCanvasDrag();
+    for (const key in this.keys) this.keys[key] = false;
+
+    if (this.bgm) {
+      try { this.bgm.dispose(); } catch (_) {}
+    }
+    if (this.audio && typeof this.audio.dispose === 'function') {
+      try { this.audio.dispose(); } catch (_) {}
+    }
+
+    this._disposeCurrentCinema();
+    this._disposeCurrentLayers();
+    if (this.currentBuild) {
+      if (this.scene && this.currentBuild.group) this.scene.remove(this.currentBuild.group);
+      if (typeof this.currentBuild.dispose === 'function') {
+        try { this.currentBuild.dispose(); } catch (_) {}
+      }
+      this.currentBuild = null;
+    }
+    for (const npc of this.npcActors) {
+      if (this.scene && npc.actor && npc.actor.group) this.scene.remove(npc.actor.group);
+      if (npc.actor && typeof npc.actor.dispose === 'function') {
+        try { npc.actor.dispose(); } catch (_) {}
+      }
+    }
+    this.npcActors = [];
+
+    if (this.player) {
+      if (this.scene && this.player.group) this.scene.remove(this.player.group);
+      if (typeof this.player.dispose === 'function') {
+        try { this.player.dispose(); } catch (_) {}
+      }
+      this.player = null;
+    }
+    if (this.atmosphere && typeof this.atmosphere.dispose === 'function') {
+      try { this.atmosphere.dispose(); } catch (_) {}
+    }
+    this.atmosphere = null;
+
+    if (this.composer && typeof this.composer.dispose === 'function') {
+      try { this.composer.dispose(); } catch (_) {}
+    }
+    this.composer = null;
+    this.bloomPass = null;
+    this.tiltShiftPass = null;
+
+    if (this.worldTex && typeof this.worldTex.dispose === 'function') {
+      try { this.worldTex.dispose(); } catch (_) {}
+    }
+    if (this.texLib && typeof this.texLib.dispose === 'function') {
+      try { this.texLib.dispose(); } catch (_) {}
+    }
+    this.worldTex = null;
+    this.texLib = null;
+
+    if (this.renderer) {
+      try { this.renderer.dispose(); } catch (_) {}
+    }
+    if (this.canvas && this.canvas.parentNode) {
+      try { this.canvas.parentNode.removeChild(this.canvas); } catch (_) {}
+    }
+    if (this.hudEl && this.hudEl.parentNode) {
+      try { this.hudEl.parentNode.removeChild(this.hudEl); } catch (_) {}
+    }
+
+    this.renderer = null;
+    this.canvas = null;
+    this.hudEl = null;
+    this.scene = null;
+    this.camera = null;
+    this.keyLight = null;
+    this.currentSceneId = null;
+    this.currentMeta = null;
+    this.activePrompt = null;
+    this.mounted = false;
+    this.visible = false;
+    this.loadingScene = false;
+    this._loadingLayers = false;
+    this.transitioning = false;
+  }
+
   getState() {
     return {
       mounted: this.mounted,
@@ -1941,13 +4099,18 @@ class WorldStage3DController {
       graphValid: validateWorldGraph().ok,
       isSoftware: this.isSoftware,
       inspectCamera: this.inspectPreset,
+      cameraMode: this.camCtrl ? this.camCtrl.mode : 'follow',
+      cameraZoom: this.camCtrl ? Number(this.camCtrl.zoom.toFixed(3)) : 1.0,
       tiltShift: this.tiltShiftStrength,
       layers: this.activeLayers.slice(),
       shadowMapSize: this.keyLight ? this.keyLight.shadow.mapSize.x : 0,
       wetGroundOverlay: this._hasWetGroundOverlay,
+      puddleLevel: Number((this._activePuddleLevel || 0).toFixed(3)),
+      puddleOverride: this.puddleOverride,
       volumetricShaftCount: this.cinemaShaftUpdaters.length,
       pendingTextures: this.getPendingTextureCount(),
       pendingModels: worldModels.getPendingModelCount(),
+      bgm: this.bgm ? this.bgm.getState() : null,
     };
   }
 }
@@ -1956,8 +4119,19 @@ const instance = new WorldStage3DController();
 instance.ENHANCED_LAYER_SCENES = ENHANCED_LAYER_SCENES;
 instance.LAYER_MANIFEST = LAYER_MANIFEST;
 instance.INSPECT_CAMERA_PRESETS = INSPECT_CAMERA_PRESETS;
+instance.WORLD_BGM_TRACKS = WORLD_BGM_TRACKS;
+instance.WORLD_BGM_GROUPS = WORLD_BGM_GROUPS;
+instance.resolveWorldBgmTrack = resolveWorldBgmTrack;
+instance.buildWorldBgmUrl = buildWorldBgmUrl;
 if (typeof window !== 'undefined') {
   window.WorldStage3D = instance;
 }
 export default instance;
-export { WORLD_REGIONS, WORLD_SCENES, WORLD_SCENE_LIST, LAYER_MANIFEST, resolveWorldSceneId, validateWorldGraph };
+export {
+  WORLD_REGIONS,
+  WORLD_SCENES,
+  WORLD_SCENE_LIST,
+  LAYER_MANIFEST,
+  resolveWorldSceneId,
+  validateWorldGraph,
+};

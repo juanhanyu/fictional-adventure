@@ -31,6 +31,19 @@
   z-index: 1;
 }
 
+#world3d-stage[data-mode="explorer"] .w3d-canvas {
+  cursor: grab;
+  touch-action: none;
+}
+
+#world3d-stage[data-mode="explorer"] .w3d-canvas.is-orbiting {
+  cursor: grabbing;
+}
+
+#world3d-stage[data-mode="explorer"] .w3d-canvas.is-panning {
+  cursor: move;
+}
+
 /* HUD Root */
 .w3d-hud {
   position: absolute;
@@ -185,6 +198,384 @@
   color: #fffbeb;
 }
 
+/* Official 27-Track OST BGM Control Capsule (Snow-Porcelain, Royal-Blue, Ice-Cyan & Champagne-Gold) */
+.w3d-bgm-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  background: linear-gradient(135deg, rgba(10, 17, 36, 0.84), rgba(16, 28, 56, 0.72));
+  border: 1px solid rgba(125, 211, 252, 0.34);
+  border-left: 2px solid #7dd3fc;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 20px rgba(4, 10, 24, 0.32);
+  transition: border-color 0.24s ease, box-shadow 0.24s ease, opacity 0.24s ease;
+}
+
+.w3d-bgm-bar.is-needs-unlock {
+  border-color: rgba(253, 230, 138, 0.62);
+  border-left-color: #fde68a;
+  animation: w3d-bgm-unlock-pulse 2.2s ease-in-out infinite;
+}
+
+.w3d-bgm-bar.is-playing {
+  border-color: rgba(125, 211, 252, 0.44);
+  border-left-color: #38bdf8;
+}
+
+.w3d-bgm-bar.is-muted {
+  border-color: rgba(148, 163, 184, 0.28);
+  border-left-color: rgba(148, 163, 184, 0.65);
+}
+
+@keyframes w3d-bgm-unlock-pulse {
+  0%, 100% {
+    box-shadow: 0 4px 16px rgba(22, 88, 235, 0.28), 0 0 0 0 rgba(253, 230, 138, 0.30);
+  }
+  50% {
+    box-shadow: 0 6px 22px rgba(22, 88, 235, 0.42), 0 0 14px rgba(253, 230, 138, 0.42);
+  }
+}
+
+.w3d-bgm-toggle {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #f8fbff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.w3d-bgm-toggle:hover {
+  background: rgba(96, 165, 250, 0.22);
+  color: #ffffff;
+}
+
+.w3d-bgm-note {
+  display: inline-block;
+  color: #7dd3fc;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.w3d-bgm-bar.is-needs-unlock .w3d-bgm-note,
+.w3d-bgm-bar.is-needs-unlock .w3d-bgm-title {
+  color: #fde68a;
+}
+
+.w3d-bgm-bar.is-playing .w3d-bgm-note {
+  color: #7dd3fc;
+  animation: w3d-bgm-note-sway 2.6s ease-in-out infinite;
+}
+
+.w3d-bgm-bar.is-muted .w3d-bgm-note,
+.w3d-bgm-bar.is-muted .w3d-bgm-title {
+  color: rgba(191, 219, 254, 0.56);
+}
+
+@keyframes w3d-bgm-note-sway {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.5px); }
+}
+
+.w3d-bgm-title {
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #f8fbff;
+}
+
+.w3d-bgm-step {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(219, 234, 254, 0.86);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 4px 6px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.w3d-bgm-step:hover {
+  background: rgba(96, 165, 250, 0.22);
+  color: #fde68a;
+}
+
+.w3d-bgm-vol-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+  color: #bae6fd;
+  cursor: pointer;
+}
+
+.w3d-bgm-vol-svg {
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+.w3d-bgm-vol {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 64px;
+  height: 3px;
+  margin: 0;
+  background: rgba(147, 197, 253, 0.30);
+  outline: none;
+  cursor: pointer;
+  accent-color: #7dd3fc;
+}
+
+.w3d-bgm-vol::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  background: #f8fbff;
+  border: 1.5px solid #38bdf8;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.w3d-bgm-vol::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+  background: #fde68a;
+  border-color: #fde68a;
+}
+
+.w3d-bgm-vol::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 0;
+  background: #f8fbff;
+  border: 1.5px solid #38bdf8;
+  cursor: pointer;
+}
+
+.w3d-bgm-vol-val {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 10.5px;
+  color: rgba(191, 219, 254, 0.84);
+  min-width: 28px;
+  text-align: right;
+}
+
+.w3d-bgm-select {
+  appearance: auto;
+  border: none;
+  background: rgba(15, 28, 56, 0.64);
+  color: #e0f2fe;
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 3px 6px;
+  width: 148px;
+  max-width: 168px;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.w3d-bgm-select:hover,
+.w3d-bgm-select:focus-visible {
+  background: rgba(22, 88, 235, 0.42);
+  color: #ffffff;
+}
+
+.w3d-bgm-select option {
+  background: #0c1730;
+  color: #f3f7ff;
+}
+
+/* Collapsible Real-Time Cinema Camera & Atmosphere Capsule */
+.w3d-cam-capsule {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background: linear-gradient(135deg, rgba(10, 17, 36, 0.84), rgba(16, 28, 56, 0.72));
+  border: 1px solid rgba(245, 211, 138, 0.44);
+  border-left: 2px solid #f6d38a;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 22px rgba(4, 10, 24, 0.36);
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+
+.w3d-cam-capsule-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+}
+
+.w3d-cam-toggle {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #f8fbff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.w3d-cam-toggle:hover {
+  background: rgba(246, 211, 138, 0.14);
+  color: #fffbeb;
+}
+
+.w3d-cam-icon {
+  color: #7dd3fc;
+  font-size: 12px;
+}
+
+.w3d-cam-title {
+  color: #fde68a;
+}
+
+.w3d-cam-zoom-badge {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: #bae6fd;
+  background: rgba(22, 88, 235, 0.34);
+  border: 1px solid rgba(125, 211, 252, 0.36);
+  padding: 1px 5px;
+  min-width: 34px;
+  text-align: center;
+}
+
+.w3d-cam-chevron {
+  font-size: 10px;
+  color: rgba(253, 230, 138, 0.85);
+  transition: transform 0.18s ease;
+}
+
+.w3d-cam-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.w3d-cam-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(226, 238, 255, 0.88);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.w3d-cam-btn:hover {
+  background: rgba(96, 165, 250, 0.22);
+  color: #ffffff;
+}
+.w3d-cam-btn.is-active {
+  background: linear-gradient(135deg, #1658eb, #2563eb);
+  color: #ffffff;
+  font-weight: 600;
+}
+.w3d-cam-btn.is-free-mode {
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.88), rgba(22, 88, 235, 0.88));
+  color: #fffbeb;
+  box-shadow: inset 0 -1px 0 #fde68a;
+}
+.w3d-cam-btn-reset {
+  color: #fde68a;
+}
+.w3d-cam-btn-reset:hover {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fffbeb;
+}
+
+.w3d-cam-fx-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 3px 8px 4px;
+  border-top: 1px solid rgba(245, 211, 138, 0.16);
+  background: rgba(7, 13, 28, 0.34);
+}
+
+.w3d-fx-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(214, 232, 255, 0.84);
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.w3d-fx-btn:hover:not(:disabled) {
+  background: rgba(125, 211, 252, 0.20);
+  color: #ffffff;
+}
+.w3d-fx-btn.is-active {
+  background: rgba(22, 88, 235, 0.62);
+  color: #fffbeb;
+  font-weight: 600;
+  box-shadow: inset 0 -1px 0 rgba(253, 230, 138, 0.72);
+}
+.w3d-fx-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.w3d-fx-puddle {
+  color: #bae6fd;
+}
+.w3d-fx-puddle.is-active {
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.84), rgba(29, 78, 216, 0.78));
+  color: #e0f2fe;
+}
+
+.w3d-cam-tips {
+  padding: 3px 10px 4px;
+  border-top: 1px solid rgba(147, 197, 253, 0.15);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: rgba(226, 240, 255, 0.80);
+  text-align: right;
+  white-space: nowrap;
+}
+.w3d-tip-div {
+  color: rgba(246, 211, 138, 0.55);
+  margin: 0 4px;
+}
+
+.w3d-cam-capsule.is-collapsed .w3d-cam-actions,
+.w3d-cam-capsule.is-collapsed .w3d-cam-fx-row,
+.w3d-cam-capsule.is-collapsed .w3d-cam-tips {
+  display: none;
+}
+.w3d-cam-capsule.is-collapsed .w3d-cam-chevron {
+  transform: rotate(180deg);
+}
+
 /* Center Scene Arrival Banner */
 .w3d-banner {
   position: absolute;
@@ -270,14 +661,23 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  pointer-events: auto;
+  pointer-events: none;
   transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.w3d-dock-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
 }
 
 .w3d-hint-strip {
   display: inline-flex;
   align-self: flex-start;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 14px;
   font-size: 11.5px;
   color: rgba(240, 248, 255, 0.94);
   padding: 4px 14px;
@@ -285,6 +685,46 @@
   border-left: 2px solid rgba(147, 197, 253, 0.55);
   backdrop-filter: blur(8px);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  pointer-events: auto;
+}
+
+.w3d-dock-toggle {
+  appearance: none;
+  border: 1px solid rgba(245, 211, 138, 0.42);
+  background: linear-gradient(135deg, rgba(10, 17, 36, 0.84), rgba(18, 30, 58, 0.74));
+  color: #fffbeb;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.w3d-dock-toggle:hover {
+  background: rgba(22, 88, 235, 0.65);
+  border-color: rgba(253, 230, 138, 0.78);
+}
+.w3d-dock-toggle-star {
+  color: #fde68a;
+}
+.w3d-dock-chevron {
+  font-size: 10px;
+  color: #93c5fd;
+  transition: transform 0.18s ease;
+}
+
+.w3d-bottom-dock.is-dock-collapsed .w3d-nav-shell {
+  display: none;
+}
+.w3d-bottom-dock.is-dock-collapsed .w3d-dock-chevron {
+  transform: rotate(180deg);
 }
 
 .w3d-scroll-arrow {
@@ -309,10 +749,11 @@
 .w3d-nav-shell {
   display: flex;
   align-items: stretch;
-  background: rgba(10, 17, 32, 0.82);
-  border-top: 1px solid rgba(147, 197, 253, 0.3);
-  border-bottom: 1px solid rgba(147, 197, 253, 0.18);
+  background: rgba(10, 17, 32, 0.84);
+  border-top: 1px solid rgba(147, 197, 253, 0.32);
+  border-bottom: 1px solid rgba(245, 211, 138, 0.24);
   backdrop-filter: blur(12px);
+  pointer-events: auto;
 }
 
 .w3d-region-tabs {
@@ -325,13 +766,16 @@
   appearance: none;
   border: none;
   background: transparent;
-  color: rgba(191, 219, 254, 0.8);
+  color: rgba(191, 219, 254, 0.82);
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-  padding: 8px 12px;
+  padding: 8px 11px;
   cursor: pointer;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border-bottom: 2px solid transparent;
   transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
@@ -343,6 +787,23 @@
   color: #fffbeb;
   background: linear-gradient(180deg, rgba(22, 88, 235, 0.62), rgba(22, 88, 235, 0.36));
   border-bottom-color: #fde68a;
+}
+.w3d-region-featured {
+  color: #fde68a;
+  border-right: 1px solid rgba(245, 211, 138, 0.24);
+}
+.w3d-region-count {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(147, 197, 253, 0.85);
+  background: rgba(15, 28, 56, 0.72);
+  padding: 0 4px;
+  line-height: 1.45;
+}
+.w3d-region-btn.is-active .w3d-region-count {
+  color: #fde68a;
+  background: rgba(10, 20, 44, 0.56);
 }
 
 .w3d-scene-pills {
@@ -414,4 +875,109 @@ body.world3d-backdrop-on #bg {
 }
 body.world3d-backdrop-on #bg-veil {
   background: linear-gradient(180deg, rgba(12, 20, 38, 0.08) 0%, rgba(12, 20, 38, 0.22) 100%);
+}
+
+/* Standalone World Explorer Boot Veil (Zero-CDN Snow-Porcelain & Royal-Blue Entrance) */
+.w3d-boot-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: radial-gradient(circle at 50% 42%, rgba(22, 58, 146, 0.42), rgba(7, 13, 28, 0.96) 68%), #070d1c;
+  color: #f3f7ff;
+  font-family: "Noto Serif SC", "PingFang SC", "Microsoft YaHei", serif;
+  transition: opacity 0.36s ease;
+  pointer-events: auto;
+}
+.w3d-boot-veil.is-ready {
+  opacity: 0;
+  pointer-events: none;
+}
+.w3d-boot-veil.is-gone {
+  display: none !important;
+}
+.w3d-boot-emblem {
+  width: 38px;
+  height: 38px;
+  border: 1.5px solid rgba(246, 211, 138, 0.82);
+  transform: rotate(45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.36);
+  animation: w3d-boot-pulse 2.2s ease-in-out infinite;
+}
+.w3d-boot-emblem-inner {
+  width: 14px;
+  height: 14px;
+  background: linear-gradient(135deg, #e0f2fe, #38bdf8);
+}
+.w3d-boot-title {
+  margin-top: 4px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #fffbeb;
+  text-shadow: 0 2px 14px rgba(22, 88, 235, 0.55);
+}
+.w3d-boot-sub {
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  color: rgba(191, 219, 254, 0.88);
+}
+@keyframes w3d-boot-pulse {
+  0%, 100% { transform: rotate(45deg) scale(1); opacity: 0.92; }
+  50% { transform: rotate(45deg) scale(1.08); opacity: 1; }
+}
+
+/* Compact Desktop Fit (1280x720) */
+@media (max-width: 1400px) {
+  .w3d-loc-plate {
+    max-width: 360px;
+    padding: 8px 14px 9px;
+  }
+  .w3d-loc-title-row {
+    font-size: 15.5px;
+  }
+  .w3d-btn {
+    font-size: 11.5px;
+    padding: 4px 8px;
+  }
+  .w3d-bgm-toggle {
+    font-size: 11.5px;
+    padding: 3px 6px 3px 4px;
+  }
+  .w3d-bgm-title {
+    max-width: 120px;
+  }
+  .w3d-bgm-vol {
+    width: 50px;
+  }
+  .w3d-bgm-select {
+    font-size: 11px;
+    width: 122px;
+  }
+  .w3d-cam-btn {
+    font-size: 11.5px;
+    padding: 3px 7px;
+  }
+  .w3d-fx-btn {
+    font-size: 11px;
+    padding: 2px 6px;
+  }
+  .w3d-cam-tips {
+    font-size: 10.5px;
+  }
+  .w3d-region-btn {
+    font-size: 11.5px;
+    padding: 7px 9px;
+  }
+  .w3d-scene-pill {
+    font-size: 11.5px;
+    padding: 7px 11px;
+  }
 }

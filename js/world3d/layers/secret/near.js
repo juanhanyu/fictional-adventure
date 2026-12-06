@@ -784,36 +784,36 @@ export function enhanceNear(THREE, ctx, built) {
   // 3c-2. R4 P0-3：仅保留严格紧贴实体石面的 5 株连续 3D 缠绕冰霜藤蔓（石面法向偏移严格 <= 0.014m <= 0.018m！）
   // 已彻底清除：中央拱窗洞内悬空藤、左上蓝旗边缘藤、以及石碑与右方柱黑缝间的全部浮空断枝与硬边剪纸片！
   const surfaceVineSpecs = [
-    // (1) 石碑哥特石框左外拱面（石碑居中 x=-11.08，石框实体前表面 z=-2.61 -> 藤干 z=-2.596，偏移 +0.014m）
+    // (1) 石碑哥特石框左外拱面（微内收至 x ∈ [-11.98, -11.56] 严格远离左侧 14 槽雪瓷石柱，绝不擦碰柱面！）
     {
       pts: [
-        [-11.58, 4.24, -2.596],
-        [-11.87, 4.02, -2.596],
-        [-12.10, 3.66, -2.596],
-        [-12.12, 3.12, -2.596],
-        [-12.11, 2.48, -2.596],
-        [-12.13, 1.92, -2.596],
+        [-11.56, 4.24, -2.596],
+        [-11.82, 4.02, -2.596],
+        [-11.98, 3.66, -2.596],
+        [-11.99, 3.12, -2.596],
+        [-11.98, 2.48, -2.596],
+        [-12.00, 1.92, -2.596],
       ],
       outNormal: [0, 0, 1],
       stemRadius: 0.014,
       leafCount: 22,
-      leafScale: 0.88,
+      leafScale: 0.86,
       seed: 911,
     },
-    // (2) 石碑哥特石框右外拱面（严格对称紧贴实体石框前表面 z=-2.596，绝不触碰右侧空缝或白柱！）
+    // (2) 石碑哥特石框右外拱面（微内收至 x ∈ [-10.60, -10.16] 严格对称贴紧实体石框，绝不擦碰右侧 14 槽雪瓷石柱！）
     {
       pts: [
-        [-10.58, 4.22, -2.596],
-        [-10.29, 4.00, -2.596],
-        [-10.06, 3.64, -2.596],
-        [-10.04, 3.10, -2.596],
-        [-10.05, 2.46, -2.596],
-        [-10.03, 2.02, -2.596],
+        [-10.60, 4.22, -2.596],
+        [-10.34, 4.00, -2.596],
+        [-10.18, 3.64, -2.596],
+        [-10.17, 3.10, -2.596],
+        [-10.18, 2.46, -2.596],
+        [-10.16, 2.02, -2.596],
       ],
       outNormal: [0, 0, 1],
       stemRadius: 0.014,
       leafCount: 20,
-      leafScale: 0.86,
+      leafScale: 0.84,
       seed: 917,
     },
     // (3) 主方柱 x=-9.0 实体前表面中央（方柱实体前表面 x ∈ [-9.26, -8.74], z=-2.64 -> 藤干 z=-2.626，偏移 +0.014m，下端收止于中石箍 y=3.78 上方，彻底远离左侧黑缝！）
@@ -923,9 +923,12 @@ export function enhanceNear(THREE, ctx, built) {
 
     const isBridgeSide = Math.abs(tf.wx) < 4.0;
     const fz = isBridgeSide ? 0 : 0.22;
+    const flameY = (tf.grp && tf.grp.userData && typeof tf.grp.userData.flameBaseY === 'number')
+      ? tf.grp.userData.flameBaseY
+      : 2.86;
 
     const unit = new THREE.Group();
-    unit.position.set(tf.wx, 2.86, tf.wz + fz);
+    unit.position.set(tf.wx, flameY, tf.wz + fz);
 
     // 多面冰晶芯（中央自发光晶核，严控强度防过曝）
     const coreMat = tracker.mat(new THREE.MeshPhysicalMaterial({
@@ -1066,9 +1069,9 @@ export function enhanceNear(THREE, ctx, built) {
   for (let i = 0; i < pilasterXs.length; i++) {
     addShadow(pilasterXs[i], -2.96, 1.38, 1.24, 0.44, 'rect');
   }
-  // 初代公爵密文碑底座 (-11.08, -2.86，与居中石碑严密贴齐) & 应急逃生补给箱区 (9.8, -2.36)
+  // 初代公爵密文碑底座 (-11.08, -2.86) & 应急逃生补给箱区（同步东移至 10.68, -2.24 避离 9.0 柱）
   addShadow(-11.08, -2.86, 2.98, 0.98, 0.46, 'rect');
-  addShadow(9.8,    -2.36, 3.25, 1.50, 0.46, 'rect');
+  addShadow(10.58,  -2.24, 2.15, 1.40, 0.46, 'rect');
   // 桥头 4 座冷青石桥头柱脚阴影（收紧贴合桥墩脚，绝不外溢成黑斑）
   [[-4.22, -1.41], [-4.22, 1.81], [4.82, -1.41], [4.82, 1.81]].forEach(([bx, bz]) => {
     addShadow(bx, bz, 0.72, 0.72, 0.40, 'rect');
@@ -1094,13 +1097,13 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 7. R6 褪色皇家蓝维斯特利亚雪花纹章垂幔（配双支锚墙锻铁水平挑臂与斜撑，彻底消除离墙浮空！）
+   * 7. R6 褪色皇家蓝维斯特利亚雪花纹章垂幔（外侧 0/3 号居中挂于 ±13.5 壁柱前脸 z=-2.38，1/2 号前移至 z=-2.36，彻底清零穿柱与摆动穿墙！）
    * ========================================================================== */
   const bannerSpecs = [
-    { x: -12.82, y: 4.88, z: -2.98, wallZ: -3.10, armHalfSpan: 0.22, w: 0.82, h: 2.35, emblem: 'snowflake' },
-    { x: -4.50,  y: 4.86, z: -2.48, wallZ: -2.64, armHalfSpan: 0.26, w: 0.86, h: 2.65, emblem: 'snowflake' },
-    { x: 4.50,   y: 4.86, z: -2.48, wallZ: -2.64, armHalfSpan: 0.26, w: 0.86, h: 2.65, emblem: 'snowflake' },
-    { x: 12.65,  y: 4.88, z: -2.98, wallZ: -3.10, armHalfSpan: 0.22, w: 0.82, h: 2.35, emblem: 'snowflake' },
+    { x: -13.50, y: 5.36, z: -2.38, wallZ: -2.64, armHalfSpan: 0.24, w: 0.78, h: 1.56, emblem: 'snowflake' },
+    { x: -4.50,  y: 4.92, z: -2.36, wallZ: -2.64, armHalfSpan: 0.26, w: 0.84, h: 2.52, emblem: 'snowflake' },
+    { x: 4.50,   y: 4.92, z: -2.36, wallZ: -2.64, armHalfSpan: 0.26, w: 0.84, h: 2.52, emblem: 'snowflake' },
+    { x: 13.50,  y: 5.36, z: -2.38, wallZ: -2.64, armHalfSpan: 0.24, w: 0.78, h: 1.56, emblem: 'snowflake' },
   ];
   const bannerPlateGeo = tracker.geo(new THREE.BoxGeometry(0.085, 0.24, 0.06));
   const bannerRingGeo = tracker.geo(new THREE.TorusGeometry(0.042, 0.010, 6, 12));

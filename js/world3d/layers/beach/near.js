@@ -791,8 +791,7 @@ export function enhanceNear(THREE, ctx, built) {
         obj.children &&
         obj.children.length === 5 &&
         obj.position &&
-        obj.position.y > 0.005 &&
-        obj.position.y < 0.06
+        Math.abs(obj.position.y) < 0.35
       ) {
         const c0 = obj.children[0];
         const c4 = obj.children[4];
@@ -1285,8 +1284,8 @@ export function enhanceNear(THREE, ctx, built) {
   }));
   porticoGoldRimGeo.translate(0, 0, -0.15);
 
-  const impostBracketGeo = tracker.geo(new THREE.BoxGeometry(0.18, 0.14, 0.30));
-  const impostLowerGeo = tracker.geo(new THREE.BoxGeometry(0.12, 0.10, 0.24));
+  const impostBracketGeo = tracker.geo(new THREE.BoxGeometry(0.22, 0.14, 0.32));
+  const impostLowerGeo = tracker.geo(new THREE.BoxGeometry(0.15, 0.10, 0.26));
   const keystoneGeo = tracker.geo(new THREE.BoxGeometry(0.16, 0.22, 0.34));
 
   for (let i = 0; i < villaPorticoBays.length; i++) {
@@ -1300,12 +1299,12 @@ export function enhanceNear(THREE, ctx, built) {
     const keystone = new THREE.Mesh(keystoneGeo, whiteStoneMat);
     keystone.position.set(0, porticoArchRise - 0.04, 0);
     bayG.add(archMesh, goldRim, keystone);
-    // 左右柱侧雕花起拱耳座（贴合圆柱外侧面 ±1.015，绝不落入柱心！）
+    // 左右柱侧雕花起拱耳座（精确衔贴科林斯柱面 ±1.015，零缝隙零刺入柱心！）
     [-1, 1].forEach((sgn) => {
       const impTop = new THREE.Mesh(impostBracketGeo, whiteStoneMat);
-      impTop.position.set(sgn * 0.92, -0.07, 0);
+      impTop.position.set(sgn * 0.94, -0.07, 0);
       const impBot = new THREE.Mesh(impostLowerGeo, goldAccentMat);
-      impBot.position.set(sgn * 0.95, -0.17, 0);
+      impBot.position.set(sgn * 0.96, -0.17, 0);
       bayG.add(impTop, impBot);
     });
     group.add(bayG);
@@ -1564,12 +1563,11 @@ export function enhanceNear(THREE, ctx, built) {
     addShadow(-14.8 + Math.cos(a) * 1.50, 0.160, -1.35 + Math.sin(a) * 1.50, 0.84, 0.84, 0.34, 'oval');
   }
 
-  // (c) 连贯木栈观景台、衔接连廊、石踏步、旧浮木与西端滨海指路木牌
+  // (c) 连贯木栈观景台、衔接连廊、石踏步与旧浮木（西端指路木牌已移除）
   addShadow(-6.8, sampleCliffY(-6.8, -1.55) + 0.014, -1.55, 3.55, 2.95, 0.42, 'rect');
   addShadow(-9.05, sampleCliffY(-9.05, -1.42) + 0.014, -1.42, 2.55, 1.95, 0.38, 'rect'); // 露台-观景台衔接木栈连廊
   addShadow(-6.8, sampleCliffY(-6.8, -0.26) + 0.068, -0.26, 2.20, 0.72, 0.30, 'rect');
   addShadow(-9.4, sampleCliffY(-9.4, 1.95) + 0.068, 1.95, 1.85, 0.56, 0.16, 'oval');
-  addShadow(-20.4, sampleCliffY(-20.4, -1.65) + 0.014, -1.65, 0.82, 0.82, 0.38, 'oval');
 
   // (d) 崖边观海木长椅、东西双雕花石灯笼、灯塔调频水晶石碑、艾丽丝 NPC（全部按 sampleCliffY 精准贴地）
   addShadow(2.65, sampleCliffY(2.65, -1.95) + 0.014, -1.95, 2.18, 0.96, 0.22, 'oval');
@@ -1600,11 +1598,11 @@ export function enhanceNear(THREE, ctx, built) {
   playerContactShadow.position.set(-1.6, sampleCliffY(-1.6, 0.7) + 0.022, 0.7);
   group.add(playerContactShadow);
 
-  // (e) 悬崖北缘 13 根风化旧木栏柱脚接触阴影（按 sampleCliffY 与 scenes/beach.js 同步对齐）
-  for (let i = 0; i < 13; i++) {
-    const fx = -5.00 + i * 1.38;
-    const fz = -3.22 + Math.sin(i * 0.65) * 0.22;
-    addShadow(fx, sampleCliffY(fx, fz) + 0.014, fz, 0.56, 0.56, 0.34, 'oval');
+  // (e) 悬崖北缘 12 根精工海崖木石栏柱脚接触阴影（按 sampleCliffY 与 scenes/beach.js 同步对齐）
+  for (let i = 0; i < 12; i++) {
+    const fx = -5.00 + i * 1.48;
+    const fz = -3.22 + Math.sin(i * 0.62) * 0.16;
+    addShadow(fx, sampleCliffY(fx, fz) + 0.014, fz, 0.54, 0.54, 0.34, 'oval');
   }
 
   // (f) 既有前景风化海礁与斜风海树底部接触阴影（按 sampleCliffY 精准贴地）

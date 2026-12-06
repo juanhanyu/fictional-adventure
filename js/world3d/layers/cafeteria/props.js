@@ -1,7 +1,7 @@
 /**
  * js/world3d/layers/cafeteria/props.js
  * 《转生千金～到了异世界就要悠闲地生活》
- * 圣阿斯拉 · 学院长厅食堂（cafeteria）— 英雄器物、生活烟火气、低模火焰精修与原著 [E] 微交互层（Props Layer）
+ * 阿斯拉 · 学院长厅食堂（cafeteria）— 英雄器物、生活烟火气、低模火焰精修与原著 [E] 微交互层（Props Layer）
  *
  * 设计契约（严格零 import，纯 LF，只增不减，零新增 PointLight，全器物接触阴影，无 DOM 安全降级）：
  *   1. 1080p 纠偏专项：
@@ -13,7 +13,7 @@
  *      - 「学院招牌热咖喱套餐」× 8 份（LatheGeometry 宽边雪瓷深盘 + 蓬松白饭 + 暖琥珀光泽咖喱酱 + 炖菜香草 + 银匙 + 餐巾 + 蜜桃冰茶杯 + 袅袅热气微粒）；
  *      - 「学院人气提拉米苏与午后红茶组」（多层手指饼/马斯卡彭/可可粉分层蛋糕 + 草莓薄荷 + 玻璃甜点罩 + 双层雪瓷托盘 + H.createTeaServiceSet）；
  *      - 4 盏锻铁暖光柱灯（H.createCarvedLanternPost withLight:false）+ 6 盏垂挂黄铜玻璃吊灯（轻柔微晃，零 PointLight）；
- *      - 取餐口后墙描金画框《圣阿斯拉长厅今日特供菜单》（H.createOrnateFramePainting withPointLight:false + 高清程序化 Canvas）。
+ *      - 取餐口后墙描金画框《阿斯拉长厅今日特供菜单》（H.createOrnateFramePainting withPointLight:false + 高清程序化 Canvas）。
  *   3. R6 次级微细节与食堂烟火气：
  *      - 餐桌雪白/翠绿小花瓶与 5 处窗台香草盆栽（H.createLayeredFoliageCluster）、桌角课本笔记（H.createDetailedBookstack）、
  *        壁柱蓝金分院小旗（H.createDrapedFabricBanner）、取餐台旁藤编法棍餐篮与散落菜单卡片/暖白微瓣（H.createGroundScatterCluster）。
@@ -553,12 +553,22 @@ function buildTiramisuSlice(THREE, tracker, mats, { width = 0.10, depth = 0.12, 
     sg.add(slab);
     curY += lh;
   }
-  // 奶油球 + 鲜红草莓 + 翠绿薄荷双叶
-  const creamDot = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(width * 0.18, 8, 8)), mats.cream);
+  // 奶油旋纹球 + Lathe 饱满心形鲜红草莓与绿萼托（彻底告别倒置尖锥！）+ 翠绿薄荷双叶
+  const creamDot = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(width * 0.18, 10, 8)), mats.cream);
   creamDot.position.set(0, height + width * 0.10, 0);
-  const berry = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(width * 0.19, width * 0.30, 10)), mats.strawberry);
-  berry.rotation.x = Math.PI;
-  berry.position.set(width * 0.06, height + width * 0.24, 0.005);
+  const berryProf = [
+    new THREE.Vector2(0.001, 0.0),
+    new THREE.Vector2(width * 0.13, width * 0.04),
+    new THREE.Vector2(width * 0.18, width * 0.11),
+    new THREE.Vector2(width * 0.15, width * 0.20),
+    new THREE.Vector2(width * 0.08, width * 0.28),
+    new THREE.Vector2(0.001, width * 0.31),
+  ];
+  const berry = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(berryProf, 12)), mats.strawberry);
+  berry.position.set(width * 0.05, height + width * 0.11, 0.005);
+  berry.rotation.z = -0.18;
+  const calyx = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(width * 0.12, width * 0.04, width * 0.03, 5)), mats.freshHerb);
+  calyx.position.set(width * 0.05, height + width * 0.115, 0.005);
   const mintA = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(width * 0.14, 7, 6)), mats.freshHerb);
   mintA.scale.set(1.4, 0.22, 0.72);
   mintA.position.set(-width * 0.14, height + width * 0.15, -0.01);
@@ -566,7 +576,7 @@ function buildTiramisuSlice(THREE, tracker, mats, { width = 0.10, depth = 0.12, 
   const mintB = mintA.clone();
   mintB.position.set(-width * 0.08, height + width * 0.14, 0.018);
   mintB.rotation.set(-0.2, -0.4, 0.25);
-  sg.add(creamDot, berry, mintA, mintB);
+  sg.add(creamDot, berry, calyx, mintA, mintB);
   return sg;
 }
 
@@ -621,9 +631,16 @@ function buildTiramisuShowcase(THREE, tracker, H, mats, { withCloche = true, two
     cy += cl.h;
   }
 
-  // 顶冠奶油花、草莓与翠绿薄荷叶环（紧凑收拢 + 中心主花草莓点缀，彻底消除顶部零散飘点！）
-  const puffGeo = tracker.geo(new THREE.SphereGeometry(0.016, 8, 8));
-  const berryGeo = tracker.geo(new THREE.ConeGeometry(0.016, 0.026, 8));
+  // 顶冠奶油花、Lathe 心形草莓与翠绿薄荷叶环（饱满润泽零尖锥！）
+  const puffGeo = tracker.geo(new THREE.SphereGeometry(0.016, 10, 8));
+  const berryGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.001, 0.0),
+    new THREE.Vector2(0.011, 0.003),
+    new THREE.Vector2(0.015, 0.010),
+    new THREE.Vector2(0.013, 0.018),
+    new THREE.Vector2(0.007, 0.024),
+    new THREE.Vector2(0.001, 0.027),
+  ], 12));
   const leafGeo = tracker.geo(new THREE.SphereGeometry(0.013, 7, 6));
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
@@ -631,8 +648,8 @@ function buildTiramisuShowcase(THREE, tracker, H, mats, { withCloche = true, two
     const puff = new THREE.Mesh(puffGeo, mats.cream);
     puff.position.set(Math.cos(a) * pr, cy + 0.009, Math.sin(a) * pr);
     const berry = new THREE.Mesh(berryGeo, mats.strawberry);
-    berry.rotation.x = Math.PI;
-    berry.position.set(Math.cos(a) * pr, cy + 0.024, Math.sin(a) * pr);
+    berry.position.set(Math.cos(a) * pr, cy + 0.014, Math.sin(a) * pr);
+    berry.rotation.z = Math.sin(a) * 0.18;
     const leaf = new THREE.Mesh(leafGeo, mats.freshHerb);
     leaf.scale.set(1.45, 0.24, 0.72);
     leaf.position.set(Math.cos(a + 0.35) * (pr - 0.014), cy + 0.011, Math.sin(a + 0.35) * (pr - 0.014));
@@ -644,9 +661,8 @@ function buildTiramisuShowcase(THREE, tracker, H, mats, { withCloche = true, two
     centerPuff.scale.setScalar(1.25);
     centerPuff.position.set(0, cy + 0.012, 0);
     const centerBerry = new THREE.Mesh(berryGeo, mats.strawberry);
-    centerBerry.rotation.x = Math.PI;
-    centerBerry.scale.setScalar(1.18);
-    centerBerry.position.set(0, cy + 0.032, 0);
+    centerBerry.scale.setScalar(1.22);
+    centerBerry.position.set(0, cy + 0.018, 0);
     const cLeafA = new THREE.Mesh(leafGeo, mats.freshHerb);
     cLeafA.scale.set(1.55, 0.24, 0.75);
     cLeafA.position.set(-0.018, cy + 0.014, 0.012);
@@ -1020,7 +1036,7 @@ function buildTableHerbFlowerVase(THREE, tracker, H, mats, { seed = 11 } = {}) {
   };
 }
 
-/** 构建精雕哥特山墙腿橡木长餐桌 + 配套雕花长凳 + 圣阿斯拉蓝金桌旗（桌面严格 y = 0.875，彻底脱积木化！） */
+/** 构建精雕哥特山墙腿橡木长餐桌 + 配套雕花长凳 + 阿斯拉蓝金桌旗（桌面严格 y = 0.875，彻底脱积木化！） */
 function buildCozyRefectoryTable(THREE, tracker, H, mats, { length = 2.55, depth = 1.12 } = {}) {
   const tg = new THREE.Group();
 
@@ -1049,7 +1065,7 @@ function buildCozyRefectoryTable(THREE, tracker, H, mats, { length = 2.55, depth
     tg.add(bsh);
   });
 
-  // 1. 倒角厚橡木桌面（顶面严格位于 y = 0.875m，含斜切边线脚与下裙框）
+  // 1. 倒角厚橡木桌面（精准人体工学顶面 y = 0.780m，含斜切边线脚与下裙框）
   const topShape = new THREE.Shape();
   const hw = length * 0.5;
   const hd = depth * 0.5;
@@ -1064,72 +1080,72 @@ function buildCozyRefectoryTable(THREE, tracker, H, mats, { length = 2.55, depth
   topShape.lineTo(-hw, -hd + ch);
   topShape.closePath();
   const topGeo = tracker.geo(new THREE.ExtrudeGeometry(topShape, {
-    depth: 0.072,
+    depth: 0.064,
     bevelEnabled: true,
-    bevelThickness: 0.019,
-    bevelSize: 0.016,
+    bevelThickness: 0.014,
+    bevelSize: 0.015,
     bevelSegments: 2,
   }));
   topGeo.rotateX(-Math.PI * 0.5);
-  // 底面 0.765 + bevel(0.019) + depth(0.072) + bevel(0.019) = 0.875 严格精准！
+  // 底面 0.688 + bevel(0.014) + depth(0.064) + bevel(0.014) = 0.780m 严格精准！
   const top = new THREE.Mesh(topGeo, mats.honeyOak);
-  top.position.y = 0.784;
+  top.position.y = 0.702;
   top.castShadow = true;
   top.receiveShadow = true;
-  const underMold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(length - 0.10, 0.036, depth - 0.10)), mats.darkOak);
-  underMold.position.y = 0.752;
-  const apron = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(length - 0.34, 0.11, depth - 0.26)), mats.darkOak);
-  apron.position.y = 0.695;
+  const underMold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(length - 0.10, 0.032, depth - 0.10)), mats.darkOak);
+  underMold.position.y = 0.672;
+  const apron = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(length - 0.34, 0.10, depth - 0.26)), mats.darkOak);
+  apron.position.y = 0.620;
   tg.add(top, underMold, apron);
 
   // 2. 雕花弧形哥特山墙桌腿（ExtrudeGeometry 束腰弧线 + 中央尖拱镂空 + 阶梯外展爪足）
   const legHalfZ = depth * 0.45;
   const gableShape = new THREE.Shape();
   gableShape.moveTo(-legHalfZ, 0.0);
-  gableShape.lineTo(-legHalfZ, 0.075);
-  gableShape.quadraticCurveTo(-legHalfZ * 0.88, 0.12, -legHalfZ * 0.52, 0.18);
-  gableShape.bezierCurveTo(-legHalfZ * 0.26, 0.30, -legHalfZ * 0.24, 0.48, -legHalfZ * 0.54, 0.62);
-  gableShape.lineTo(-legHalfZ * 0.78, 0.70);
-  gableShape.lineTo(-legHalfZ * 0.78, 0.75);
-  gableShape.lineTo(legHalfZ * 0.78, 0.75);
-  gableShape.lineTo(legHalfZ * 0.78, 0.70);
-  gableShape.lineTo(legHalfZ * 0.54, 0.62);
-  gableShape.bezierCurveTo(legHalfZ * 0.24, 0.48, legHalfZ * 0.26, 0.30, legHalfZ * 0.52, 0.18);
-  gableShape.quadraticCurveTo(legHalfZ * 0.88, 0.12, legHalfZ, 0.075);
+  gableShape.lineTo(-legHalfZ, 0.068);
+  gableShape.quadraticCurveTo(-legHalfZ * 0.88, 0.105, -legHalfZ * 0.52, 0.16);
+  gableShape.bezierCurveTo(-legHalfZ * 0.26, 0.265, -legHalfZ * 0.24, 0.42, -legHalfZ * 0.54, 0.545);
+  gableShape.lineTo(-legHalfZ * 0.78, 0.62);
+  gableShape.lineTo(-legHalfZ * 0.78, 0.67);
+  gableShape.lineTo(legHalfZ * 0.78, 0.67);
+  gableShape.lineTo(legHalfZ * 0.78, 0.62);
+  gableShape.lineTo(legHalfZ * 0.54, 0.545);
+  gableShape.bezierCurveTo(legHalfZ * 0.24, 0.42, legHalfZ * 0.26, 0.265, legHalfZ * 0.52, 0.16);
+  gableShape.quadraticCurveTo(legHalfZ * 0.88, 0.105, legHalfZ, 0.068);
   gableShape.lineTo(legHalfZ, 0.0);
   gableShape.lineTo(legHalfZ * 0.42, 0.0);
-  gableShape.quadraticCurveTo(0, 0.10, -legHalfZ * 0.42, 0.0);
+  gableShape.quadraticCurveTo(0, 0.09, -legHalfZ * 0.42, 0.0);
   gableShape.closePath();
 
   // 山墙桌腿中央哥特尖拱透空饰洞
   const cutout = new THREE.Path();
-  cutout.moveTo(-0.085, 0.27);
-  cutout.lineTo(-0.085, 0.44);
-  cutout.quadraticCurveTo(-0.085, 0.54, 0, 0.585);
-  cutout.quadraticCurveTo(0.085, 0.54, 0.085, 0.44);
-  cutout.lineTo(0.085, 0.27);
+  cutout.moveTo(-0.082, 0.24);
+  cutout.lineTo(-0.082, 0.38);
+  cutout.quadraticCurveTo(-0.082, 0.47, 0, 0.515);
+  cutout.quadraticCurveTo(0.082, 0.47, 0.082, 0.38);
+  cutout.lineTo(0.082, 0.24);
   cutout.closePath();
   gableShape.holes.push(cutout);
 
   const gableLegGeo = tracker.geo(new THREE.ExtrudeGeometry(gableShape, {
-    depth: 0.095,
+    depth: 0.092,
     bevelEnabled: true,
-    bevelThickness: 0.016,
-    bevelSize: 0.012,
+    bevelThickness: 0.015,
+    bevelSize: 0.011,
     bevelSegments: 2,
     curveSegments: 14,
   }));
-  gableLegGeo.translate(0, 0, -0.0475);
+  gableLegGeo.translate(0, 0, -0.046);
   gableLegGeo.rotateY(Math.PI * 0.5);
 
   const kneeBraceCurve = new THREE.CubicBezierCurve3(
-    new THREE.Vector3(0, 0.24, 0),
-    new THREE.Vector3(0.09, 0.48, 0),
-    new THREE.Vector3(0.24, 0.64, 0),
-    new THREE.Vector3(0.42, 0.68, 0)
+    new THREE.Vector3(0, 0.21, 0),
+    new THREE.Vector3(0.09, 0.42, 0),
+    new THREE.Vector3(0.24, 0.56, 0),
+    new THREE.Vector3(0.42, 0.60, 0)
   );
-  const kneeBraceGeo = tracker.geo(new THREE.TubeGeometry(kneeBraceCurve, 12, 0.030, 7, false));
-  const wedgeGeo = tracker.geo(new THREE.BoxGeometry(0.032, 0.13, 0.045));
+  const kneeBraceGeo = tracker.geo(new THREE.TubeGeometry(kneeBraceCurve, 12, 0.028, 7, false));
+  const wedgeGeo = tracker.geo(new THREE.BoxGeometry(0.032, 0.12, 0.045));
 
   const legSpan = length * 0.37;
   [-legSpan, legSpan].forEach((lx) => {
@@ -1139,33 +1155,32 @@ function buildCozyRefectoryTable(THREE, tracker, H, mats, { length = 2.55, depth
     const brace = new THREE.Mesh(kneeBraceGeo, mats.honeyOak);
     brace.position.set(lx, 0.0, 0);
     if (lx > 0) brace.rotation.y = Math.PI;
-    const collar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.16, 0.125, 0.14)), mats.brass);
-    collar.position.set(lx, 0.21, 0);
+    const collar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.15, 0.115, 0.135)), mats.brass);
+    collar.position.set(lx, 0.19, 0);
     const wedge = new THREE.Mesh(wedgeGeo, mats.honeyOak);
-    wedge.position.set(lx + (lx > 0 ? 0.13 : -0.13), 0.21, 0);
+    wedge.position.set(lx + (lx > 0 ? 0.13 : -0.13), 0.19, 0);
     wedge.rotation.z = lx > 0 ? -0.16 : 0.16;
     tg.add(leg, brace, collar, wedge);
   });
 
-  // 贯穿双山墙腿的粗壮实木拉撑横梁（出头榫卯造型）
-  const stretcher = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(length * 0.88, 0.095, 0.105)), mats.darkOak);
-  stretcher.position.y = 0.21;
+  const stretcher = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(length * 0.88, 0.088, 0.10)), mats.darkOak);
+  stretcher.position.y = 0.19;
   tg.add(stretcher);
 
-  // 3. 统一圣阿斯拉皇家蓝金桌旗（含两侧优雅垂坠下摆与金边流苏）
+  // 3. 统一阿斯拉皇家蓝金桌旗（含两侧优雅垂坠下摆与金边流苏，精准贴合 y = 0.780m！）
   const runnerW = 0.34;
   const runnerBorder = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(length + 0.01, runnerW + 0.05)), mats.royalBlue);
   runnerBorder.rotation.x = -Math.PI * 0.5;
-  runnerBorder.position.y = 0.877;
+  runnerBorder.position.y = 0.782;
   const runnerGold = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(length - 0.04, runnerW + 0.015)), mats.gold);
   runnerGold.rotation.x = -Math.PI * 0.5;
-  runnerGold.position.y = 0.878;
+  runnerGold.position.y = 0.783;
   const runner = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(length - 0.08, runnerW - 0.03)), mats.linenNapkin);
   runner.rotation.x = -Math.PI * 0.5;
-  runner.position.y = 0.879;
+  runner.position.y = 0.784;
   tg.add(runnerBorder, runnerGold, runner);
 
-  const dropH = 0.30;
+  const dropH = 0.28;
   const dropW = runnerW + 0.05;
   const dropBlueGeo = tracker.geo(new THREE.PlaneGeometry(dropW, dropH, 12, 10));
   const dPos = dropBlueGeo.attributes.position;
@@ -1174,7 +1189,6 @@ function buildCozyRefectoryTable(THREE, tracker, H, mats, { length = 2.55, depth
     const py = dPos.getY(i);
     const u = px / dropW + 0.5;
     const downT = 0.5 - py / dropH;
-    // 桌沿柔顺弯折过渡 + 自然重力织物褶皱曲线（告别硬纸板折角）
     const rollOut = downT < 0.16 ? -Math.pow(1 - downT / 0.16, 2) * 0.018 : 0;
     const foldWave = Math.sin(u * Math.PI * 3.0 + 0.35) * 0.016 * downT * downT
       + Math.sin(u * Math.PI * 5.0) * 0.004 * downT;
@@ -1194,50 +1208,50 @@ function buildCozyRefectoryTable(THREE, tracker, H, mats, { length = 2.55, depth
   [-1, 1].forEach((side) => {
     const drop = new THREE.Mesh(dropBlueGeo, mats.royalBlue);
     drop.rotation.y = side * Math.PI * 0.5;
-    drop.position.set(side * (length * 0.5 + 0.018), 0.875 - dropH * 0.5, 0);
+    drop.position.set(side * (length * 0.5 + 0.018), 0.780 - dropH * 0.5, 0);
     const fringe = new THREE.Mesh(dropTrimGeo, mats.gold);
-    fringe.position.set(side * (length * 0.5 + 0.018), 0.875 - dropH, 0);
+    fringe.position.set(side * (length * 0.5 + 0.018), 0.780 - dropH, 0);
     if (side < 0) fringe.scale.x = -1;
     tg.add(drop, fringe);
   });
 
-  // 4. 前后配套哥特雕花弧腿橡木长凳（倒角座板 + 弧形山墙凳腿 + 贯穿下横枨）
+  // 4. 前后配套哥特雕花弧腿橡木长凳（座顶精确校准 0.450m）
   const bLegShape = new THREE.Shape();
   bLegShape.moveTo(-0.175, 0);
-  bLegShape.lineTo(-0.175, 0.045);
-  bLegShape.quadraticCurveTo(-0.12, 0.14, -0.095, 0.28);
-  bLegShape.lineTo(-0.145, 0.40);
-  bLegShape.lineTo(0.145, 0.40);
-  bLegShape.lineTo(0.095, 0.28);
-  bLegShape.quadraticCurveTo(0.12, 0.14, 0.175, 0.045);
+  bLegShape.lineTo(-0.175, 0.042);
+  bLegShape.quadraticCurveTo(-0.12, 0.13, -0.095, 0.26);
+  bLegShape.lineTo(-0.145, 0.38);
+  bLegShape.lineTo(0.145, 0.38);
+  bLegShape.lineTo(0.095, 0.26);
+  bLegShape.quadraticCurveTo(0.12, 0.13, 0.175, 0.042);
   bLegShape.lineTo(0.175, 0);
   bLegShape.lineTo(0.085, 0);
-  bLegShape.quadraticCurveTo(0, 0.085, -0.085, 0);
+  bLegShape.quadraticCurveTo(0, 0.08, -0.085, 0);
   bLegShape.closePath();
   const benchLegGeo = tracker.geo(new THREE.ExtrudeGeometry(bLegShape, {
-    depth: 0.068,
+    depth: 0.066,
     bevelEnabled: true,
     bevelThickness: 0.010,
     bevelSize: 0.008,
     bevelSegments: 2,
     curveSegments: 10,
   }));
-  benchLegGeo.translate(0, 0, -0.034);
+  benchLegGeo.translate(0, 0, -0.033);
   benchLegGeo.rotateY(Math.PI * 0.5);
 
-  const bSeatGeo = tracker.geo(new THREE.BoxGeometry(length - 0.20, 0.064, 0.36));
-  const bApronGeo = tracker.geo(new THREE.BoxGeometry(length - 0.36, 0.056, 0.24));
-  const bStretcherGeo = tracker.geo(new THREE.BoxGeometry(length * 0.78, 0.052, 0.060));
+  const bSeatGeo = tracker.geo(new THREE.BoxGeometry(length - 0.20, 0.058, 0.36));
+  const bApronGeo = tracker.geo(new THREE.BoxGeometry(length - 0.36, 0.052, 0.24));
+  const bStretcherGeo = tracker.geo(new THREE.BoxGeometry(length * 0.78, 0.048, 0.058));
 
   [-benchOff, benchOff].forEach((bz) => {
     const seat = new THREE.Mesh(bSeatGeo, mats.honeyOak);
-    seat.position.set(0, 0.448, bz);
+    seat.position.set(0, 0.421, bz);
     seat.castShadow = true;
     seat.receiveShadow = true;
     const seatApron = new THREE.Mesh(bApronGeo, mats.darkOak);
-    seatApron.position.set(0, 0.392, bz);
+    seatApron.position.set(0, 0.368, bz);
     const bStr = new THREE.Mesh(bStretcherGeo, mats.darkOak);
-    bStr.position.set(0, 0.145, bz);
+    bStr.position.set(0, 0.135, bz);
     tg.add(seat, seatApron, bStr);
     [-legSpan * 0.90, legSpan * 0.90].forEach((blx) => {
       const bLeg = new THREE.Mesh(benchLegGeo, mats.darkOak);
@@ -1270,21 +1284,63 @@ function buildAfternoonServingCounter(THREE, tracker, H, mats) {
   body.castShadow = true;
   body.receiveShadow = true;
 
-  // 正面双格皇家蓝金雕花饰框面板 + 侧角立柱线脚
+  // 正面雕花哥特尖拱实木饰框面板 + 车旋角柱 + 上排双抽屉与黄铜环拉手（彻底告别简陋方框贴片！）
+  const sbColGeo = tracker.geo(new THREE.CylinderGeometry(0.038, 0.044, 0.76, 10));
+  const sbColRingGeo = tracker.geo(new THREE.TorusGeometry(0.048, 0.010, 6, 16));
   [-1.12, 0, 1.12].forEach((px) => {
-    const pil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.10, 0.76, 0.08)), mats.darkOak);
+    const pil = new THREE.Mesh(sbColGeo, mats.darkOak);
     pil.position.set(px, 0.50, 0.52);
-    cg.add(pil);
+    const rTop = new THREE.Mesh(sbColRingGeo, mats.gold);
+    rTop.rotation.x = Math.PI * 0.5;
+    rTop.position.set(px, 0.83, 0.52);
+    const rBot = new THREE.Mesh(sbColRingGeo, mats.gold);
+    rBot.rotation.x = Math.PI * 0.5;
+    rBot.position.set(px, 0.17, 0.52);
+    cg.add(pil, rTop, rBot);
   });
+  const sbPanelOuter = new THREE.Shape();
+  sbPanelOuter.moveTo(-0.44, -0.21);
+  sbPanelOuter.lineTo(0.44, -0.21);
+  sbPanelOuter.lineTo(0.44, 0.21);
+  sbPanelOuter.lineTo(-0.44, 0.21);
+  sbPanelOuter.closePath();
+  const sbArchHole = new THREE.Path();
+  sbArchHole.moveTo(-0.33, -0.14);
+  sbArchHole.lineTo(-0.33, 0.02);
+  sbArchHole.quadraticCurveTo(-0.33, 0.12, 0, 0.155);
+  sbArchHole.quadraticCurveTo(0.33, 0.12, 0.33, 0.02);
+  sbArchHole.lineTo(0.33, -0.14);
+  sbArchHole.closePath();
+  sbPanelOuter.holes.push(sbArchHole);
+  const sbReliefGeo = tracker.geo(new THREE.ExtrudeGeometry(sbPanelOuter, {
+    depth: 0.030,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.007,
+    bevelSegments: 2,
+    curveSegments: 14,
+  }));
+  const sbPullGeo = tracker.geo(new THREE.TorusGeometry(0.026, 0.007, 6, 14, Math.PI));
   [-0.56, 0.56].forEach((px) => {
-    const outer = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.90, 0.54, 0.04)), mats.brass);
-    outer.position.set(px, 0.50, 0.515);
-    const inner = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.80, 0.44, 0.048)), mats.darkOak);
-    inner.position.set(px, 0.50, 0.518);
-    const crest = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.042, 0)), mats.gold);
-    crest.scale.set(1.0, 1.3, 0.35);
-    crest.position.set(px, 0.50, 0.548);
-    cg.add(outer, inner, crest);
+    // 下部雕花哥特拱柜门
+    const recess = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.84, 0.38, 0.022)), mats.darkOak);
+    recess.position.set(px, 0.38, 0.510);
+    const relief = new THREE.Mesh(sbReliefGeo, mats.honeyOak);
+    relief.position.set(px, 0.38, 0.515);
+    const goldBorder = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.90, 0.44, 0.012)), mats.brass);
+    goldBorder.position.set(px, 0.38, 0.512);
+    const crest = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.038, 0)), mats.gold);
+    crest.scale.set(1.0, 1.32, 0.35);
+    crest.position.set(px, 0.37, 0.542);
+    // 上部实用抽屉与黄铜吊环拉手
+    const drawer = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.86, 0.15, 0.034)), mats.darkOak);
+    drawer.position.set(px, 0.72, 0.518);
+    const drawerTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.78, 0.10, 0.014)), mats.brass);
+    drawerTrim.position.set(px, 0.72, 0.532);
+    const pull = new THREE.Mesh(sbPullGeo, mats.gold);
+    pull.rotation.z = Math.PI;
+    pull.position.set(px, 0.715, 0.544);
+    cg.add(goldBorder, recess, relief, crest, drawer, drawerTrim, pull);
   });
 
   // 奶油卡拉拉大理石倒角台面（顶面精确 y = 0.960m + 前缘古典圆弧线脚）
@@ -1852,19 +1908,19 @@ export function enhanceProps(THREE, ctx, built) {
   const curryPlatters = [];
   const currySpecs = [
     // ① 取餐台刚盛出热气腾腾的招牌热咖喱（撤除多余冰茶杯并与法棍篮拉开净空 >=0.18m，绝不穿篮！）
-    { x: 2.46, y: 0.960, z: -3.14, ry: -0.14, drink: false, steam: true, sc: 0.98, seed: 11 },
-    // ② 右中主餐桌双人热咖喱（外移避让中央蕾丝茶垫，左后冰茶杯向右后方微移 0.10m 留出清晰呼吸净距！）
-    { x: 2.66, y: 0.875, z: 3.90, ry: 0.10, drink: true, drinkOffset: [0.098, -0.032], steam: true, sc: 0.96, seed: 23 },
-    { x: 4.44, y: 0.875, z: 4.40, ry: Math.PI - 0.10, drink: true, steam: true, sc: 0.96, seed: 31 },
+    { x: 2.42, y: 0.960, z: -3.08, ry: -0.14, drink: false, steam: true, sc: 0.78, seed: 11 },
+    // ② 右中主餐桌双人热咖喱（精炼至 0.78 真实餐盘比例，同步贴合 0.780m 人体工学桌面！）
+    { x: 2.66, y: 0.780, z: 3.88, ry: 0.10, drink: true, drinkOffset: [0.098, -0.032], steam: true, sc: 0.78, seed: 23 },
+    { x: 4.44, y: 0.780, z: 4.42, ry: Math.PI - 0.10, drink: true, steam: true, sc: 0.78, seed: 31 },
     // ③ 左中阳光餐桌热咖喱（伴桌角半本笔记，绑定交互 #3）
-    { x: -3.08, y: 0.875, z: 3.84, ry: -0.12, drink: true, steam: true, sc: 1.02, seed: 41 },
-    { x: -3.98, y: 0.875, z: 4.44, ry: Math.PI + 0.15, drink: false, steam: true, sc: 0.98, seed: 47 },
-    // ④ 基底西前长桌（x=-9.6, z=4.35）与东前长桌（x=+9.6, z=4.35）精雕热咖喱（告别空盘！）
-    { x: -8.35, y: 0.875, z: 4.00, ry: 0.08, drink: true, steam: true, sc: 1.00, seed: 59 },
-    { x: 8.35, y: 0.875, z: 4.00, ry: -0.10, drink: true, steam: true, sc: 1.00, seed: 67 },
-    { x: 10.65, y: 0.875, z: 4.66, ry: Math.PI + 0.12, drink: true, steam: true, sc: 0.98, seed: 71 },
+    { x: -3.08, y: 0.780, z: 3.84, ry: -0.12, drink: true, steam: true, sc: 0.78, seed: 41 },
+    { x: -3.98, y: 0.780, z: 4.44, ry: Math.PI + 0.15, drink: false, steam: true, sc: 0.78, seed: 47 },
+    // ④ 基底西前长桌（x=-9.6, z=4.35）与东前长桌（x=+9.6, z=4.35）精雕热咖喱
+    { x: -8.35, y: 0.780, z: 4.00, ry: 0.08, drink: true, steam: true, sc: 0.78, seed: 59 },
+    { x: 8.35, y: 0.780, z: 4.00, ry: -0.10, drink: true, steam: true, sc: 0.78, seed: 67 },
+    { x: 10.65, y: 0.780, z: 4.66, ry: Math.PI + 0.12, drink: true, steam: true, sc: 0.78, seed: 71 },
     // ⑤ 基底西后长桌（x=-14.2, z=-3.25）中央共享咖喱盘
-    { x: -13.58, y: 0.880, z: -3.25, ry: 0.20, drink: false, steam: true, sc: 1.00, seed: 73 },
+    { x: -13.58, y: 0.785, z: -3.25, ry: 0.20, drink: false, steam: true, sc: 0.78, seed: 73 },
   ];
   for (let i = 0; i < currySpecs.length; i++) {
     const cs = currySpecs[i];
@@ -1882,13 +1938,14 @@ export function enhanceProps(THREE, ctx, built) {
     curryPlatters.push(platter);
   }
 
-  // 2d. 「学院人气提拉米苏与午后红茶组」（紧凑低矮通透半球玻璃钟罩单层展示架 + H.createTeaServiceSet + 餐桌切片）
+  // 2d. 「学院人气提拉米苏与午后红茶组」（餐罩精炼 0.78 比例 + 餐桌红茶茶具升至 0.98 饱满贵族瓷比例！）
   const counterTiramisu = buildTiramisuShowcase(THREE, tracker, H, mats, { withCloche: true, twoTier: false });
-  counterTiramisu.group.position.set(1.28, 0.960, -3.26);
+  counterTiramisu.group.position.set(1.24, 0.960, -3.16);
+  counterTiramisu.group.scale.setScalar(0.78);
   group.add(counterTiramisu.group);
 
   const counterTeaSet = H.createTeaServiceSet(tracker, {
-    scale: 0.92,
+    scale: 0.96,
     includeStand: true,
     cups: 2,
     laceDoily: true,
@@ -1897,12 +1954,12 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xe6c36c,
     accentBlue: 0x1658eb,
   });
-  counterTeaSet.position.set(1.94, 0.960, -3.32);
+  counterTeaSet.position.set(1.90, 0.960, -3.32);
   group.add(counterTeaSet);
 
-  // 右中主餐桌中央：午后红茶茶具（微缩蕾丝垫 scale = 0.78，四周净空 >= 0.10m，绝不与餐巾/杯碟打架！）
+  // 右中主餐桌中央：午后红茶茶具（提升至 0.98 清晰精致茶具比例，精准贴合 0.784m 桌旗顶面！）
   const tableTeaSet = H.createTeaServiceSet(tracker, {
-    scale: 0.78,
+    scale: 0.98,
     includeStand: false,
     cups: 2,
     laceDoily: true,
@@ -1911,32 +1968,31 @@ export function enhanceProps(THREE, ctx, built) {
     goldColor: 0xe6c36c,
     accentBlue: 0x1658eb,
   });
-  tableTeaSet.position.set(3.55, 0.880, 4.15);
+  tableTeaSet.position.set(3.55, 0.784, 4.15);
   group.add(tableTeaSet);
 
   const rightTiramisuA = buildPlatedTiramisu(THREE, tracker, H, mats);
-  rightTiramisuA.position.set(4.36, 0.875, 3.86);
+  rightTiramisuA.position.set(4.48, 0.780, 3.84);
   const rightTiramisuB = buildPlatedTiramisu(THREE, tracker, H, mats);
-  rightTiramisuB.position.set(2.74, 0.875, 4.44);
+  rightTiramisuB.position.set(2.64, 0.780, 4.46);
   rightTiramisuB.rotation.y = 2.4;
   group.add(rightTiramisuA, rightTiramisuB);
 
-  // 左中阳光餐桌：小玻璃罩单层提拉米苏甜点盘
+  // 左中阳光餐桌：0.78x 精致玻璃罩单层提拉米苏甜点盘
   const leftTiramisu = buildTiramisuShowcase(THREE, tracker, H, mats, { withCloche: true, twoTier: false });
-  leftTiramisu.group.position.set(-3.56, 0.880, 4.16);
-  leftTiramisu.group.scale.setScalar(0.84);
+  leftTiramisu.group.position.set(-3.56, 0.785, 4.16);
+  leftTiramisu.group.scale.setScalar(0.78);
   group.add(leftTiramisu.group);
 
   // =========================================================================
   // 三、R5 哥特落地青铜五头烛台 + 取餐口后墙古典静物油画框与横杆黄铜画廊射灯
-  //     （彻底拆除与主吊灯/彩窗打架的 6 盏低模六角黑铁吊灯！）
+  //     （校准落地烛台高度 1.78–1.84m，与 1.65m 角色比例自然优雅！）
   // =========================================================================
-  // 3a. 4 座哥特雕花青铜落地五头烛台（第 3 座移至空阔地面 8.55, -3.95，彻底脱离最右长木餐桌后缘与 x=11.4 白柱柱础！）
   const candelabrumSpecs = [
-    { x: -16.80, z: -4.15, h: 2.20, phase: 0.4 },
-    { x: -12.10, z: -4.25, h: 2.15, phase: 1.8 },
-    { x: 8.55, z: -3.95, h: 2.15, phase: 3.1 },
-    { x: 17.00, z: -4.15, h: 2.20, phase: 4.5 },
+    { x: -16.80, z: -4.15, h: 1.84, phase: 0.4 },
+    { x: -12.10, z: -4.25, h: 1.78, phase: 1.8 },
+    { x: 8.55, z: -3.95, h: 1.78, phase: 3.1 },
+    { x: 17.00, z: -4.15, h: 1.84, phase: 4.5 },
   ];
   const floorCandelabra = [];
   for (let i = 0; i < candelabrumSpecs.length; i++) {
@@ -1994,10 +2050,6 @@ export function enhanceProps(THREE, ctx, built) {
     menuFace.position.z = 0.032;
     menuFrame.add(menuFace);
   }
-  // 下缘精致黄铜铭牌
-  const artPlaque = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.28, 0.044, 0.018)), mats.brass);
-  artPlaque.position.set(0, -0.53, 0.095);
-  menuFrame.add(artPlaque);
 
   const menuVintageSconce = buildVintageBrassGallerySconce(THREE, tracker, worldTex, mats, {
     width: 1.06,
@@ -2011,12 +2063,12 @@ export function enhanceProps(THREE, ctx, built) {
   // =========================================================================
   const foliages = [];
 
-  // 4a. 餐桌雪瓷鲜花与真实叶片小花瓶（4 处，清爽翠绿真叶 + 雪白冰蓝五瓣花，右桌移离蕾丝垫边界！）
+  // 4a. 餐桌雪瓷鲜花与真实叶片小花瓶（4 处，同步校准落于 0.785m 餐桌顶面，右桌留足 0.98 茶具净距！）
   const vaseCoords = [
-    { x: -3.25, y: 0.880, z: 4.18, seed: 101 },
-    { x: 3.01, y: 0.880, z: 4.26, seed: 113 },
-    { x: -8.95, y: 0.880, z: 4.35, seed: 127 },
-    { x: 8.95, y: 0.880, z: 4.35, seed: 139 },
+    { x: -3.25, y: 0.785, z: 4.18, seed: 101 },
+    { x: 2.94, y: 0.785, z: 4.30, seed: 113 },
+    { x: -8.95, y: 0.785, z: 4.35, seed: 127 },
+    { x: 8.95, y: 0.785, z: 4.35, seed: 139 },
   ];
   for (let i = 0; i < vaseCoords.length; i++) {
     const vc = vaseCoords[i];
@@ -2187,14 +2239,14 @@ export function enhanceProps(THREE, ctx, built) {
   // 4c. 桌角学生顺手压放的课本与摊开魔导笔记（H.createDetailedBookstack，精准落于桌面）
   const bookstacks = [];
   const bookSpecs = [
-    // 左中阳光餐桌西角：半本摊开的魔导课堂笔记（绑定交互 #3！）
-    { x: -4.56, y: 0.875, z: 4.18, ry: 0.26, sc: 0.64, count: 3, open: true, layout: 'top', seed: 31 },
+    // 左中阳光餐桌西角：半本摊开的魔导课堂笔记（同步 0.780m 桌面，绑定交互 #3！）
+    { x: -4.56, y: 0.780, z: 4.18, ry: 0.26, sc: 0.64, count: 3, open: true, layout: 'top', seed: 31 },
     // 基底西前长桌左角课本堆
-    { x: -11.25, y: 0.875, z: 4.52, ry: -0.32, sc: 0.62, count: 4, open: false, layout: 'beside', seed: 43 },
+    { x: -11.25, y: 0.780, z: 4.52, ry: -0.32, sc: 0.62, count: 4, open: false, layout: 'beside', seed: 43 },
     // 取餐台后角大厨食谱账本（平整叠放 leaning: 0，彻底消除玻璃罩旁竖翘斜书翼！）
     { x: 0.96, y: 0.960, z: -3.62, ry: 0.16, sc: 0.50, count: 3, open: false, layout: 'beside', seed: 53 },
     // 诺艾儿靠窗长桌（x=9.8, z=-0.95）左后角补充课本小堆
-    { x: 8.76, y: 0.875, z: -1.24, ry: 0.42, sc: 0.54, count: 2, open: false, layout: 'beside', seed: 61 },
+    { x: 8.76, y: 0.780, z: -1.24, ry: 0.42, sc: 0.54, count: 2, open: false, layout: 'beside', seed: 61 },
   ];
   for (let i = 0; i < bookSpecs.length; i++) {
     const bs = bookSpecs[i];
@@ -2371,7 +2423,7 @@ export function enhanceProps(THREE, ctx, built) {
   const tableCurryLore = [
     '刚端上长桌的热咖喱还冒着细软白气，暖琥珀色的酱汁里裹着炖得松软的土豆与胡萝卜——舀起半勺配着微甜的白米饭，连一上午演算魔导式的疲惫都化开了。',
     '旁边雪瓷小碟里切得方正的提拉米苏正散着微苦可可粉香，马斯卡彭奶油绵密不腻，配一口还带余温的伯爵红茶，倒真有几分在公爵府晒午后太阳的惬意。',
-    '“先吃咸口热咖喱暖胃，再慢悠悠挖一勺冰凉提拉米苏收尾。”——这么安排午后餐点顺序，大概是圣阿斯拉学院里最值得认真贯彻的日常守则了。',
+    '“先吃咸口热咖喱暖胃，再慢悠悠挖一勺冰凉提拉米苏收尾。”——这么安排午后餐点顺序，大概是阿斯拉学院里最值得认真贯彻的日常守则了。',
   ];
 
   const menuFrameLore = [
@@ -2414,7 +2466,7 @@ export function enhanceProps(THREE, ctx, built) {
     },
     {
       id: 'cafeteria_special_menu_frame',
-      label: '《圣阿斯拉午后甜点静物》油画与甜点台',
+      label: '《阿斯拉午后甜点静物》油画与甜点台',
       prompt: '按 [E] 细赏午后甜点静物油画与玻璃罩提拉米苏',
       x: 2.05,
       z: -1.65,

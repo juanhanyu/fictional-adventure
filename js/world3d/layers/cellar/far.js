@@ -18,14 +18,13 @@ const BACK_WALL_FRONT_Z = -5.80;
 const REVEAL_BACK_Z = -6.92;
 const REVEAL_DEPTH = BACK_WALL_FRONT_Z - REVEAL_BACK_Z; // 1.12m 厚石拱券纵深
 
-// 严密对齐 cellar.js 6 根石墩 [-14.2, -8.8, -3.4, 2.0, 7.4, 12.6] 之间的五跨深窖拱廊洞口
-// 旧后墙透气窗由本层可逆隐藏并迁移至实体西外墙高处，杜绝隔墙窗洞与 2 号拱框穿模
+// 严密对齐 cellar.js 6 根石墩与 near.js 收窄后的五跨深窖尖拱（halfW 同步收窄 0.12m，100% 避让石墩基座零互插！）
 const GALLERY_BAYS = [
-  { id: 'bay0', cx: -11.50, halfW: 1.66, springY: 3.55, apexY: 5.42 },
-  { id: 'bay1', cx: -6.10, halfW: 1.66, springY: 3.55, apexY: 5.42 },
-  { id: 'bay2', cx: -0.68, halfW: 1.60, springY: 3.40, apexY: 5.28 },
-  { id: 'bay3', cx: 4.70, halfW: 1.70, springY: 3.60, apexY: 5.55 },
-  { id: 'bay4', cx: 10.00, halfW: 1.64, springY: 3.55, apexY: 5.44 },
+  { id: 'bay0', cx: -11.50, halfW: 1.54, springY: 3.55, apexY: 5.42 },
+  { id: 'bay1', cx: -6.10, halfW: 1.54, springY: 3.55, apexY: 5.42 },
+  { id: 'bay2', cx: -0.68, halfW: 1.48, springY: 3.40, apexY: 5.28 },
+  { id: 'bay3', cx: 4.70, halfW: 1.58, springY: 3.60, apexY: 5.55 },
+  { id: 'bay4', cx: 10.00, halfW: 1.52, springY: 3.55, apexY: 5.44 },
 ];
 
 const ARCH_PIER_XS = [-14.2, -8.8, -3.4, 2.0, 7.4, 12.6];

@@ -906,17 +906,31 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(archObj);
   }
 
-  // 2. P0-5：彻底删除风崖双石碑上叠放的“圆锥套圆锥”丑帽（steleCapGeo/iceTop），改为碑脚雕石护角托座与青铜束环
-  const steleCoords = [-1.95, 2.35];
-  const steleButtressGeo = tracker.geo(new THREE.BoxGeometry(0.22, 0.62, 0.58));
+  // 2. P0-5 + 3A 穿模清零：同步风崖双石碑新位 (-2.08 / +2.48, z = -2.95)，采用斜肩哥特石扶壁与青铜束环
+  const steleCoords = [-2.08, 2.48];
+  const buttressShape = new THREE.Shape();
+  buttressShape.moveTo(-0.11, 0);
+  buttressShape.lineTo(0.11, 0);
+  buttressShape.lineTo(0.08, 0.44);
+  buttressShape.lineTo(-0.11, 0.66);
+  buttressShape.closePath();
+  const steleButtressGeo = tracker.geo(new THREE.ExtrudeGeometry(buttressShape, {
+    depth: 0.44,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.016,
+    bevelSegments: 1,
+  }));
+  steleButtressGeo.translate(0, 0, -0.22);
   const steleTrimGeo = tracker.geo(new THREE.BoxGeometry(0.92, 0.09, 0.72));
   for (let i = 0; i < steleCoords.length; i++) {
     const sx = steleCoords[i];
     const sg = new THREE.Group();
-    sg.position.set(sx, 0, -2.85);
+    sg.position.set(sx, 0, -2.95);
     for (const side of [-1, 1]) {
       const butt = new THREE.Mesh(steleButtressGeo, frostStoneMat);
-      butt.position.set(side * 0.48, 0.31, 0);
+      butt.position.set(side * 0.48, 0.02, 0);
+      if (side < 0) butt.scale.x = -1;
       sg.add(butt);
     }
     const trim = new THREE.Mesh(steleTrimGeo, champagneTrimMat);
@@ -925,7 +939,7 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(sg);
   }
 
-  // 为中央铁桥 4 座北侧桥墩与 2 座南侧桥墩加装 PBR 斜角石墩护角与铁箍（消除纯方块感）
+  // 为中央铁桥 4 座北侧桥墩与 2 座南侧桥墩加装无重叠斜角石基裙缘与锻铁中箍（与主场景 plinthCap@0.22 / ironBand@0.76 错层零重叠！）
   const bridgePierOffsets = [
     [-2.95, -2.20, 1.55],
     [-1.35, -2.20, 1.48],
@@ -934,21 +948,20 @@ export function enhanceNear(THREE, ctx, built) {
     [-2.95,  2.50, 0.88],
     [3.75,   2.50, 0.88],
   ];
-  const pierCollarGeo = tracker.geo(new THREE.BoxGeometry(0.86, 0.14, 0.86));
-  // P0-3：铁箍外扩至 0.38（大于桥墩石柱/木柱 0.34 截面），彻底消除 100% 共面 Z-fighting
-  const ironStrapGeo = tracker.geo(new THREE.BoxGeometry(0.38, 0.08, 0.38));
+  const pierCollarGeo = tracker.geo(new THREE.BoxGeometry(1.02, 0.12, 1.02));
+  const ironStrapGeo = tracker.geo(new THREE.BoxGeometry(0.39, 0.075, 0.39));
   for (let i = 0; i < bridgePierOffsets.length; i++) {
     const [px, pz, ph] = bridgePierOffsets[i];
     const collar = new THREE.Mesh(pierCollarGeo, frostStoneMat);
-    collar.position.set(px, 0.08, pz);
+    collar.position.set(px, -0.08, pz);
     const strap = new THREE.Mesh(ironStrapGeo, forgedIronMat);
-    strap.position.set(px, ph * 0.62, pz);
+    strap.position.set(px, ph * 0.54, pz);
     group.add(collar, strap);
   }
 
-  // 东西石垒掩体 PBR 压层护壁 + 垂冰檐饰（同步重排后西石垒 x=-13.55 w=2.55 与东石垒 x=14.00 w=2.6）
+  // 东西石垒掩体 PBR 压层护壁 + 垂冰檐饰（P1 同步西石垒移至 (-10.85,-2.05) 彻底让开瞭望塔正门！）
   const wallDressSites = [
-    { x: -13.55, z: -2.45, w: 2.55, ry: 0.08 },
+    { x: -10.85, z: -2.05, w: 2.05, ry: 0.06 },
     { x: 14.00,  z: -2.48, w: 2.6, ry: -0.10 },
   ];
   for (let i = 0; i < wallDressSites.length; i++) {
@@ -1067,12 +1080,12 @@ export function enhanceNear(THREE, ctx, built) {
     bannerAnimators.push({ banner, phase: i * 1.15 });
   }
 
-  // 4. P1-1：左右崖脚背风处体积覆雪寒松（直接依赖 H.createStylizedTree 体积松树，彻底移除 124 张平面纸片卡片！）
+  // 4. P1 穿模清零：左右崖脚背风处体积覆雪寒松（中景两株外移至 (-5.60,-7.60) / (13.80,-6.40) 并配合冰晶拱后退至 z=-9.60，彻底零穿拱！）
   const snowPineSpecs = [
-    { x: -16.6, z: -5.6, scale: 1.04, seed: 11 },
-    { x: -8.7,  z: -6.3, scale: 0.90, seed: 23 },
-    { x: 9.2,   z: -6.1, scale: 0.94, seed: 37 },
-    { x: 16.3,  z: -5.5, scale: 1.06, seed: 49 },
+    { x: -16.6, z: -5.6,  scale: 1.04, seed: 11 },
+    { x: -5.60, z: -7.60, scale: 0.88, seed: 23 },
+    { x: 13.80, z: -6.40, scale: 0.94, seed: 37 },
+    { x: 16.3,  z: -5.5,  scale: 1.06, seed: 49 },
   ];
   for (let i = 0; i < snowPineSpecs.length; i++) {
     const sp = snowPineSpecs[i];
@@ -1175,14 +1188,14 @@ export function enhanceNear(THREE, ctx, built) {
   [[-15.85, -3.42], [-9.65, -4.28], [3.95, -4.12], [10.10, -4.18], [13.40, -4.25]].forEach(([bx, bz]) => {
     addGroundShadow(bx, deckY, bz, 2.75, 1.35, 0.40, 'rect');
   });
-  // 2 座防风石垒掩体（同步西石垒 -13.55 与东石垒 14.00）
-  addGroundShadow(-13.55, deckY, -2.45, 2.96, 1.16, 0.46, 'rect');
+  // 2 座防风石垒掩体（P1 同步西石垒 -10.85/-2.05 与东石垒 14.00/-2.48）
+  addGroundShadow(-10.85, deckY, -2.05, 2.52, 1.12, 0.46, 'rect');
   addGroundShadow(14.00,  deckY, -2.48, 3.05, 1.14, 0.46, 'rect');
-  // 既有补给军需木箱与独立兵器靠架（同步 P0 零穿模新位）
-  [[-9.82, -1.66], [-9.02, -1.72], [9.30, -1.78], [10.18, -1.74]].forEach(([cx, cz]) => {
+  // 既有补给军需木箱与独立兵器靠架（同步 P1 零穿模新位）
+  [[-9.18, -1.68], [-8.34, -1.78], [9.30, -1.78], [10.18, -1.74]].forEach(([cx, cz]) => {
     addGroundShadow(cx, deckY, cz, 1.24, 1.12, 0.42, 'rect');
   });
-  addGroundShadow(-11.20, deckY, -2.55, 1.05, 0.54, 0.34, 'oval');
+  addGroundShadow(-15.35, deckY, -2.48, 1.05, 0.54, 0.34, 'oval');
   // 8 组天然蓝冰晶簇（同步无穿模新位）
   [
     [-15.2, -4.6, 2.6], [-7.15, -4.65, 2.2], [-4.35, -4.15, 1.95], [3.65, -5.35, 2.1],
@@ -1200,10 +1213,10 @@ export function enhanceNear(THREE, ctx, built) {
   addGroundShadow(4.8,   deckY, -1.35, 1.48, 1.48, 0.40, 'oval');
   addGroundShadow(-3.85, deckY, 1.35,  1.42, 1.20, 0.38, 'oval');
   addGroundShadow(11.4,  deckY, -2.05, 1.75, 0.92, 0.40, 'rect');
-  // 左哨卡与暖光灯笼、风崖双石碑、右山口石墩
+  // 左哨卡与暖光灯笼、风崖双石碑（同步新位 -2.08/+2.48, z=-2.95）、右山口石墩
   addGroundShadow(-16.2, deckY, -2.1,  1.10, 1.10, 0.38, 'oval');
-  addGroundShadow(-1.95, deckY, -2.85, 1.28, 1.06, 0.42, 'rect');
-  addGroundShadow(2.35,  deckY, -2.85, 1.28, 1.06, 0.42, 'rect');
+  addGroundShadow(-2.08, deckY, -2.95, 1.32, 1.10, 0.42, 'rect');
+  addGroundShadow(2.48,  deckY, -2.95, 1.32, 1.10, 0.42, 'rect');
   addGroundShadow(18.1,  deckY, -2.05, 1.42, 1.42, 0.44, 'rect');
   addGroundShadow(18.1,  deckY, 1.85,  1.42, 1.42, 0.44, 'rect');
   // 艾诺哨位外围极柔环境接地底晕（紧实双靴 Contact AO 已由 ice_canyon.js 精准落地，两者柔和叠层不发黑）

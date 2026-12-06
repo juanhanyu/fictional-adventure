@@ -22,63 +22,8 @@ function makeSafeCanvas(w, h) {
   return c;
 }
 
-/** 绘制北上分岔木牌手绘文字贴图（覆霜木纹 + 锻铁角钉 + 清晰指向字样） */
-function createDirectionalBoardTex(THREE, tracker, labelText, subText, accentHex = '#93c5fd', bgHex = '#3d281a') {
-  const c = makeSafeCanvas(512, 128);
-  if (!c) return null;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-
-  const grad = ctx.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, bgHex);
-  grad.addColorStop(1, '#26180f');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 128);
-
-  // 水平木纹肌理
-  for (let y = 6; y < 128; y += 8) {
-    ctx.fillStyle = y % 16 === 0 ? 'rgba(255,235,205,0.06)' : 'rgba(12,6,2,0.14)';
-    ctx.fillRect(0, y, 512, 3);
-  }
-
-  // 外框线脚与四角铁铆钉
-  ctx.strokeStyle = '#d4b178';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, 496, 112);
-  ctx.strokeStyle = 'rgba(224,242,254,0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(14, 14, 484, 100);
-  [[22, 22], [490, 22], [22, 106], [490, 106]].forEach(([rx, ry]) => {
-    ctx.fillStyle = '#c8a464';
-    ctx.beginPath();
-    ctx.arc(rx, ry, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // 主方向汉字与小字里数注释
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fbf4e2';
-  ctx.font = 'bold 34px "Microsoft YaHei", "PingFang SC", Georgia, serif';
-  ctx.fillText(labelText, 256, 52);
-
-  ctx.fillStyle = accentHex;
-  ctx.font = 'bold 19px "Microsoft YaHei", "PingFang SC", sans-serif';
-  ctx.fillText(subText, 256, 94);
-
-  // 牌檐顶部积雪霜线
-  ctx.fillStyle = 'rgba(235,246,255,0.72)';
-  ctx.fillRect(8, 0, 496, 9);
-
-  const tex = new THREE.CanvasTexture(c);
-  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tracker.tex(tex);
-}
-
-/** 绘制驿站北境驿路简图与雪情公告板 CanvasTexture（高反差羊皮纸+深皇家蓝+粗路线墨迹） */
-function createNorthernRouteNoticeTex(THREE, tracker) {
+/** 绘制驿站北境驿路羊皮纸图 CanvasTexture（提瓦特/枫丹风纯矢量异世界花体铭文，零汉字/英文字母） */
+function createNorthernRouteNoticeTex(THREE, tracker, H) {
   const c = makeSafeCanvas(512, 680);
   if (!c) return null;
   const ctx = c.getContext('2d');
@@ -98,13 +43,13 @@ function createNorthernRouteNoticeTex(THREE, tracker) {
     ctx.fillRect(20, y, 472, 2);
   }
 
-  // 顶部北境驿路深皇家蓝纹章头
-  const hdr = ctx.createLinearGradient(0, 18, 512, 162);
+  // 顶部北境驿路深皇家蓝纹章带（纯鎏金星环与装饰线脚，零文字）
+  const hdr = ctx.createLinearGradient(0, 18, 512, 136);
   hdr.addColorStop(0, '#0d224d');
   hdr.addColorStop(0.5, '#1658eb');
   hdr.addColorStop(1, '#0f2759');
   ctx.fillStyle = hdr;
-  ctx.fillRect(18, 18, 476, 138);
+  ctx.fillRect(18, 18, 476, 114);
 
   // 外层深蓝+内层鎏金双框
   ctx.strokeStyle = '#142d5e';
@@ -114,29 +59,65 @@ function createNorthernRouteNoticeTex(THREE, tracker) {
   ctx.lineWidth = 3.5;
   ctx.strokeRect(26, 26, 460, 628);
 
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff9e6';
-  ctx.font = 'bold 36px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText('北境冻土驿路简图', 256, 70);
-  ctx.fillStyle = '#bae6fd';
-  ctx.font = 'bold 21px "Microsoft YaHei", "PingFang SC", sans-serif';
-  ctx.fillText('雪松驿站 · 冬季车马雪情告示', 256, 122);
-
-  // 地图区淡淡山脉轮廓线描 + 右上角简化罗盘星标
-  ctx.strokeStyle = 'rgba(30, 58, 118, 0.24)';
-  ctx.lineWidth = 2.4;
+  // 顶栏中央纯几何北境八芒星徽与左右卷草饰线
+  ctx.save();
+  ctx.translate(256, 75);
+  ctx.strokeStyle = '#f3d991';
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.moveTo(46, 266);
-  ctx.lineTo(96, 212);
-  ctx.lineTo(138, 250);
-  ctx.lineTo(192, 198);
-  ctx.lineTo(240, 238);
+  ctx.arc(0, 0, 30, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 - Math.PI * 0.5;
+    const r = i % 2 === 0 ? 24 : 9;
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  [-1, 1].forEach((side) => {
+    ctx.strokeStyle = '#dfb85c';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(side * 46, 0);
+    ctx.lineTo(side * 186, 0);
+    ctx.moveTo(side * 60, -10);
+    ctx.lineTo(side * 150, -10);
+    ctx.moveTo(side * 60, 10);
+    ctx.lineTo(side * 150, 10);
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  // 地图区层叠雪峰轮廓线描 + 林地/河谷小图标
+  ctx.strokeStyle = 'rgba(30, 58, 118, 0.30)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(46, 256);
+  ctx.lineTo(96, 198);
+  ctx.lineTo(138, 240);
+  ctx.lineTo(192, 184);
+  ctx.lineTo(240, 228);
+  ctx.lineTo(298, 178);
+  ctx.lineTo(348, 224);
   ctx.stroke();
 
-  // 罗盘北向标
+  // 蜿蜒冰溪水脉
+  ctx.strokeStyle = 'rgba(56, 152, 226, 0.42)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(64, 340);
+  ctx.bezierCurveTo(154, 304, 212, 378, 314, 336);
+  ctx.bezierCurveTo(372, 314, 412, 362, 460, 338);
+  ctx.stroke();
+
+  // 右上角纯几何罗盘星标（无字母/汉字）
   ctx.save();
-  ctx.translate(432, 212);
+  ctx.translate(428, 196);
   ctx.strokeStyle = '#163875';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
@@ -150,9 +131,14 @@ function createNorthernRouteNoticeTex(THREE, tracker) {
   ctx.lineTo(-7, 0);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#0f2552';
-  ctx.font = 'bold 14px serif';
-  ctx.fillText('北', 0, -32);
+  ctx.fillStyle = '#b48a3e';
+  ctx.beginPath();
+  ctx.moveTo(0, 22);
+  ctx.lineTo(5, 0);
+  ctx.lineTo(0, 5);
+  ctx.lineTo(-5, 0);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 
   // 加粗清晰北上双轨路线（外白光晕 + 粗深蓝实虚驿道）
@@ -160,31 +146,31 @@ function createNorthernRouteNoticeTex(THREE, tracker) {
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
   ctx.lineWidth = 10;
   ctx.beginPath();
-  ctx.moveTo(86, 422);
-  ctx.quadraticCurveTo(182, 382, 248, 330);
-  ctx.quadraticCurveTo(318, 274, 412, 224);
+  ctx.moveTo(86, 434);
+  ctx.quadraticCurveTo(182, 388, 248, 332);
+  ctx.quadraticCurveTo(318, 274, 412, 228);
   ctx.stroke();
 
   ctx.strokeStyle = '#1646a8';
   ctx.lineWidth = 5.5;
   ctx.setLineDash([14, 9]);
   ctx.beginPath();
-  ctx.moveTo(86, 422);
-  ctx.quadraticCurveTo(182, 382, 248, 330);
-  ctx.quadraticCurveTo(318, 274, 412, 224);
+  ctx.moveTo(86, 434);
+  ctx.quadraticCurveTo(182, 388, 248, 332);
+  ctx.quadraticCurveTo(318, 274, 412, 228);
   ctx.stroke();
   ctx.setLineDash([]);
 
   const stops = [
-    { x: 86,  y: 422, col: '#c2410c', label: '利维莫尔镇', dx: 18, dy: 28 },
-    { x: 248, y: 330, col: '#047857', label: '澄岚镇（谷道）', dx: 0, dy: 30 },
-    { x: 338, y: 266, col: '#1658eb', label: '北风堡', dx: 8, dy: 28 },
-    { x: 412, y: 224, col: '#0284c7', label: '赫兰雪原', dx: -16, dy: -26 },
+    { x: 86,  y: 434, col: '#c2410c', dx: 12, dy: 24, seed: 301 },
+    { x: 248, y: 332, col: '#047857', dx: 0,  dy: 26, seed: 302 },
+    { x: 338, y: 270, col: '#1658eb', dx: 8,  dy: 24, seed: 303 },
+    { x: 412, y: 228, col: '#0284c7', dx: -14, dy: -22, seed: 304 },
   ];
   stops.forEach((st) => {
     ctx.fillStyle = st.col;
     ctx.beginPath();
-    ctx.arc(st.x, st.y, 10.5, 0, Math.PI * 2);
+    ctx.arc(st.x, st.y, 11, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;
@@ -192,30 +178,42 @@ function createNorthernRouteNoticeTex(THREE, tracker) {
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 1.4;
     ctx.stroke();
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 20px "Microsoft YaHei", "PingFang SC", serif';
-    ctx.fillText(st.label, st.x + st.dx, st.y + st.dy);
+    if (H && typeof H.drawFantasyScript === 'function') {
+      H.drawFantasyScript(ctx, st.x + st.dx, st.y + st.dy, 108, {
+        size: 13,
+        color: '#0f172a',
+        accentColor: st.col,
+        align: 'center',
+        seed: st.seed,
+        density: 0.78,
+      });
+    }
   });
 
-  // 驿站高反差手写路况备注分隔线
+  // 底部装饰分隔线 + 提瓦特/枫丹风花体路况手记块 + 红蜡封章印
   ctx.strokeStyle = '#1d4088';
   ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.moveTo(44, 478);
-  ctx.lineTo(468, 478);
+  ctx.moveTo(44, 484);
+  ctx.lineTo(468, 484);
   ctx.stroke();
 
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 21px "Microsoft YaHei", "PingFang SC", serif';
-  [
-    '• 澄岚谷道晴好，青石小径无积冰',
-    '• 往北风堡山道晨间薄霜，马车缓行',
-    '• 驿站余烬炭锅全天温热，过客自取',
-    '• 封雪前末班货车定于三日后启程',
-  ].forEach((ln, idx) => {
-    ctx.fillText(ln, 44, 514 + idx * 36);
-  });
+  if (H && typeof H.drawFantasyGlyphBlock === 'function') {
+    H.drawFantasyGlyphBlock(ctx, 48, 502, 416, 138, {
+      size: 15,
+      lineHeight: 26,
+      lines: 4,
+      color: '#1b2638',
+      titleColor: '#0d224d',
+      accentColor: '#c89e4b',
+      seed: 4419,
+      withHeader: false,
+      withDivider: false,
+      withInitialCrest: true,
+      withWaxSeal: true,
+      sealColor: '#991b1b',
+    });
+  }
 
   const tex = new THREE.CanvasTexture(c);
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
@@ -545,10 +543,10 @@ export function enhanceProps(THREE, ctx, built) {
    * 全部退守中央前景 x ∈ [-6, +7] 之外的左右外翼路肩，绝不切割路牌文字与茶棚入口
    * ========================================================================== */
   const carvedLanternSpecs = [
-    { x: -9.8,  z: 3.38,  style: 'curved',   height: 2.85, ry: Math.PI * 0.55, tag: 'signpost' },
-    { x: 10.2,  z: 3.38,  style: 'curved',   height: 2.85, ry: Math.PI * 0.45, tag: 'firepit' },
-    { x: -17.2, z: -2.65, style: 'standing', height: 3.15, ry: 0.0, tag: 'west' },
-    { x: 17.6,  z: -2.65, style: 'standing', height: 3.15, ry: 0.0, tag: 'east' },
+    { x: -10.55, z: 3.22,  style: 'curved',   height: 2.85, ry: 0.24, tag: 'signpost' },
+    { x: 10.65,  z: 3.22,  style: 'curved',   height: 2.85, ry: Math.PI - 0.24, tag: 'firepit' },
+    { x: -19.60, z: 3.08,  style: 'standing', height: 3.15, ry: 0.0, tag: 'west' },
+    { x: 17.60,  z: -2.65, style: 'standing', height: 3.15, ry: 0.0, tag: 'east' },
   ];
 
   const carvedLanterns = [];
@@ -589,46 +587,114 @@ export function enhanceProps(THREE, ctx, built) {
 
   /* ==========================================================================
    * 【R5 · 二】驿站露天避风茶歇角（x: +1.75, z: -2.85，独立留白严避牌坊与茶棚台基）
-   * 实木粗犷旅人方桌 + H.createTeaServiceSet + H.createDetailedBookstack + 双粗木方凳
+   * 3A 精修：倒角拼接厚木板方桌 + 端头企口封边 + 方锥榫卯腿 + 双层横枨 + 2 张榫卯厚板矮凳
    * ========================================================================== */
+  function createBeveledTimberGeo(w, h, d, bevel = 0.012) {
+    const bv = Math.min(bevel, w * 0.16, h * 0.24, d * 0.24);
+    const hw = Math.max(0.008, w * 0.5 - bv);
+    const hh = Math.max(0.008, h * 0.5 - bv);
+    const innerD = Math.max(0.008, d - bv * 2);
+    const sh = new THREE.Shape();
+    sh.moveTo(-hw, -hh);
+    sh.lineTo(hw, -hh);
+    sh.lineTo(hw, hh);
+    sh.lineTo(-hw, hh);
+    sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, {
+      depth: innerD,
+      bevelEnabled: true,
+      bevelThickness: bv,
+      bevelSize: bv,
+      bevelSegments: 2,
+      curveSegments: 4,
+    });
+    g.translate(0, 0, -innerD * 0.5);
+    g.computeVertexNormals();
+    return tracker.geo(g);
+  }
+
   const outdoorTeaGroup = new THREE.Group();
   outdoorTeaGroup.name = 'road_outdoor_tea_corner';
   outdoorTeaGroup.position.set(1.75, 0, -2.85);
   outdoorTeaGroup.rotation.y = -0.06;
   group.add(outdoorTeaGroup);
 
-  // 粗犷实木旅人方桌（桌高 0.78，带横撑与锻铁角码 + 接触阴影）
-  const tblTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.28, 0.075, 0.80)), cedarWarmMat);
-  tblTop.position.y = 0.75;
-  tblTop.castShadow = true;
-  tblTop.receiveShadow = true;
-  outdoorTeaGroup.add(tblTop);
+  // 1. 倒角拼接 4 块实木厚桌面 + 两端企口木封边（Breadboard Ends）+ 锻铁角包铁与圆头钉
+  const tblPlankGeo = createBeveledTimberGeo(1.16, 0.072, 0.188, 0.012);
+  for (let p = 0; p < 4; p++) {
+    const plank = new THREE.Mesh(tblPlankGeo, p % 2 === 0 ? cedarWarmMat : cedarDarkMat);
+    plank.position.set(0, 0.752, -0.296 + p * 0.197);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    outdoorTeaGroup.add(plank);
+  }
+  const endCleatGeo = createBeveledTimberGeo(0.078, 0.078, 0.80, 0.013);
+  [-0.612, 0.612].forEach((ex) => {
+    const cleat = new THREE.Mesh(endCleatGeo, cedarDarkMat);
+    cleat.position.set(ex, 0.752, 0);
+    cleat.castShadow = true;
+    cleat.receiveShadow = true;
+    outdoorTeaGroup.add(cleat);
+    // 企口榫卯销钉
+    [-0.28, 0, 0.28].forEach((pz) => {
+      const peg = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, 0.084, 6)), forgedIronMat);
+      peg.position.set(ex, 0.753, pz);
+      outdoorTeaGroup.add(peg);
+    });
+  });
 
-  const tblApron = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.14, 0.11, 0.66)), cedarDarkMat);
-  tblApron.position.y = 0.67;
-  outdoorTeaGroup.add(tblApron);
+  // 内收倒角四面围牙裙板（Apron Rails）
+  const apronLongGeo = createBeveledTimberGeo(1.06, 0.105, 0.048, 0.009);
+  const apronShortGeo = createBeveledTimberGeo(0.048, 0.105, 0.56, 0.009);
+  [-0.29, 0.29].forEach((az) => {
+    const rail = new THREE.Mesh(apronLongGeo, cedarDarkMat);
+    rail.position.set(0, 0.665, az);
+    outdoorTeaGroup.add(rail);
+  });
+  [-0.52, 0.52].forEach((ax) => {
+    const rail = new THREE.Mesh(apronShortGeo, cedarDarkMat);
+    rail.position.set(ax, 0.665, 0);
+    outdoorTeaGroup.add(rail);
+  });
 
-  const legGeo = tracker.geo(new THREE.BoxGeometry(0.085, 0.72, 0.085));
+  // 2. 四根方锥榫卯实木桌腿 + 锻铁抱箍角码 + 腿底防潮铁靴 + 透榫端头
+  const taperedTblLegGeo = tracker.geo(new THREE.CylinderGeometry(0.064, 0.044, 0.72, 4));
+  taperedTblLegGeo.rotateY(Math.PI * 0.25);
+  const tblLegFootGeo = tracker.geo(new THREE.CylinderGeometry(0.048, 0.052, 0.055, 4));
+  tblLegFootGeo.rotateY(Math.PI * 0.25);
+  const tblBracketGeo = createBeveledTimberGeo(0.106, 0.072, 0.106, 0.01);
   [[-0.52, -0.29], [0.52, -0.29], [-0.52, 0.29], [0.52, 0.29]].forEach(([lx, lz]) => {
-    const leg = new THREE.Mesh(legGeo, cedarDarkMat);
+    const leg = new THREE.Mesh(taperedTblLegGeo, cedarDarkMat);
     leg.position.set(lx, 0.36, lz);
     leg.castShadow = true;
-    const bracket = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.105, 0.07, 0.105)), forgedIronMat);
-    bracket.position.set(lx, 0.65, lz);
-    outdoorTeaGroup.add(leg, bracket);
+    const foot = new THREE.Mesh(tblLegFootGeo, forgedIronMat);
+    foot.position.set(lx, 0.028, lz);
+    const bracket = new THREE.Mesh(tblBracketGeo, forgedIronMat);
+    bracket.position.set(lx, 0.662, lz);
+    outdoorTeaGroup.add(leg, foot, bracket);
   });
-  const stretcher = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.04, 0.06, 0.07)), cedarDarkMat);
-  stretcher.position.set(0, 0.22, 0);
-  const sideStretcherGeo = tracker.geo(new THREE.BoxGeometry(0.06, 0.055, 0.58));
-  const sideStretcherL = new THREE.Mesh(sideStretcherGeo, cedarDarkMat);
-  sideStretcherL.position.set(-0.52, 0.22, 0);
-  const sideStretcherR = new THREE.Mesh(sideStretcherGeo, cedarDarkMat);
-  sideStretcherR.position.set(0.52, 0.22, 0);
+
+  // 3. 双层榫卯横枨（下层稳固 H 型踩脚横枨 + 上层加固纵横拉档 + 外露楔榫头）
+  const lowerCenterStretcher = new THREE.Mesh(createBeveledTimberGeo(1.12, 0.058, 0.068, 0.009), cedarDarkMat);
+  lowerCenterStretcher.position.set(0, 0.18, 0);
+  const upperCenterStretcher = new THREE.Mesh(createBeveledTimberGeo(1.06, 0.046, 0.054, 0.008), cedarWarmMat);
+  upperCenterStretcher.position.set(0, 0.40, 0);
+  const lowerEndStretcherGeo = createBeveledTimberGeo(0.058, 0.056, 0.62, 0.009);
+  const upperEndStretcherGeo = createBeveledTimberGeo(0.048, 0.046, 0.58, 0.008);
+  [-0.52, 0.52].forEach((sx) => {
+    const lowEnd = new THREE.Mesh(lowerEndStretcherGeo, cedarDarkMat);
+    lowEnd.position.set(sx, 0.18, 0);
+    const upEnd = new THREE.Mesh(upperEndStretcherGeo, cedarWarmMat);
+    upEnd.position.set(sx, 0.40, 0);
+    // 透出腿侧的榫头与木楔
+    const tenonTip = new THREE.Mesh(createBeveledTimberGeo(0.045, 0.036, 0.046, 0.006), cedarWarmMat);
+    tenonTip.position.set(sx + Math.sign(sx) * 0.048, 0.18, 0);
+    outdoorTeaGroup.add(lowEnd, upEnd, tenonTip);
+  });
   outdoorTeaGroup.add(
-    stretcher,
-    sideStretcherL,
-    sideStretcherR,
-    H.createContactShadowDecal(tracker, { w: 1.64, d: 1.16, opacity: 0.44, y: 0.012, shape: 'rect' })
+    lowerCenterStretcher,
+    upperCenterStretcher,
+    H.createContactShadowDecal(tracker, { w: 1.66, d: 1.18, opacity: 0.44, y: 0.012, shape: 'rect' })
   );
 
   // 热红茶暖壶与雪瓷杯（H.createTeaServiceSet，自带袅袅白气；与左侧书堆拉开净距零穿模）
@@ -661,22 +727,55 @@ export function enhanceProps(THREE, ctx, built) {
   ledgerBookstack.rotation.y = 0.16;
   outdoorTeaGroup.add(ledgerBookstack);
 
-  // 桌旁两只粗木旅人矮凳（各自接触阴影接地）
+  // 桌旁两只 3A 榫卯拼接粗木旅人矮凳（倒角双板凳面 + 微外八方锥榫卯腿 + 双层四面横枨）
+  const stoolPlankGeo = createBeveledTimberGeo(0.47, 0.052, 0.172, 0.011);
+  const stoolLegGeo = tracker.geo(new THREE.CylinderGeometry(0.036, 0.025, 0.43, 4));
+  stoolLegGeo.rotateY(Math.PI * 0.25);
+  const stoolRailXGeo = createBeveledTimberGeo(0.32, 0.038, 0.034, 0.006);
+  const stoolRailZGeo = createBeveledTimberGeo(0.034, 0.038, 0.22, 0.006);
   function buildTimberStool(sx, sz, ry) {
     const sg = new THREE.Group();
     sg.position.set(sx, 0, sz);
     sg.rotation.y = ry;
-    const seat = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.055, 0.36)), cedarWarmMat);
-    seat.position.y = 0.44;
-    seat.castShadow = true;
-    sg.add(seat);
-    const sLegGeo = tracker.geo(new THREE.CylinderGeometry(0.026, 0.032, 0.44, 6));
-    [[-0.16, -0.11], [0.16, -0.11], [-0.16, 0.11], [0.16, 0.11]].forEach(([lx, lz]) => {
-      const l = new THREE.Mesh(sLegGeo, cedarDarkMat);
-      l.position.set(lx, 0.22, lz);
-      sg.add(l);
+    // 双块倒角厚木板拼接凳面
+    [-0.09, 0.09].forEach((pz, pi) => {
+      const plank = new THREE.Mesh(stoolPlankGeo, pi === 0 ? cedarWarmMat : cedarDarkMat);
+      plank.position.set(0, 0.435, pz);
+      plank.castShadow = true;
+      plank.receiveShadow = true;
+      sg.add(plank);
     });
-    sg.add(H.createContactShadowDecal(tracker, { w: 0.66, d: 0.56, opacity: 0.36, y: 0.012, shape: 'rect' }));
+    // 凳面下方穿带木托
+    [-0.14, 0.14].forEach((bx) => {
+      const batten = new THREE.Mesh(createBeveledTimberGeo(0.048, 0.036, 0.31, 0.006), cedarDarkMat);
+      batten.position.set(bx, 0.395, 0);
+      sg.add(batten);
+    });
+    // 4 根略外八的方锥榫卯木腿 + 顶面穿透榫楔
+    [[-0.16, -0.11], [0.16, -0.11], [-0.16, 0.11], [0.16, 0.11]].forEach(([lx, lz]) => {
+      const l = new THREE.Mesh(stoolLegGeo, cedarDarkMat);
+      l.position.set(lx, 0.21, lz);
+      l.rotation.z = -Math.sign(lx) * 0.065;
+      l.rotation.x = Math.sign(lz) * 0.065;
+      l.castShadow = true;
+      const wedge = new THREE.Mesh(createBeveledTimberGeo(0.028, 0.012, 0.028, 0.003), cedarDarkMat);
+      wedge.position.set(lx * 0.92, 0.462, lz * 0.92);
+      sg.add(l, wedge);
+    });
+    // 双层四面横枨（上层紧靠凳肚 + 下层脚踏横枨）
+    [0.14, 0.32].forEach((ryH) => {
+      [-0.11, 0.11].forEach((rz) => {
+        const rx = new THREE.Mesh(stoolRailXGeo, cedarDarkMat);
+        rx.position.set(0, ryH, rz);
+        sg.add(rx);
+      });
+      [-0.16, 0.16].forEach((rx) => {
+        const rz = new THREE.Mesh(stoolRailZGeo, cedarWarmMat);
+        rz.position.set(rx, ryH, 0);
+        sg.add(rz);
+      });
+    });
+    sg.add(H.createContactShadowDecal(tracker, { w: 0.68, d: 0.58, opacity: 0.36, y: 0.012, shape: 'rect' }));
     return sg;
   }
   outdoorTeaGroup.add(buildTimberStool(-0.82, 0.08, 0.22));
@@ -774,110 +873,44 @@ export function enhanceProps(THREE, ctx, built) {
     signpostGroup.add(ic);
   }
 
-  // 3 块 GPT 二次元精雕透明橡木铁艺指路牌（plaque_medieval_town 2:1 RGBA 镂空框 + 清晰鎏金铭文，上下 0.60m 舒朗无叠压！）
-  const boardDefs = [
-    {
-      y: 2.78, offX: -0.06, dir: -1, ry: 0.04, w: 1.16,
-      title: '南 → 利维莫尔镇', sub: '领地滨水主街 · 王都大道', accent: '#fde68a', bg: '#462c1c',
-    },
-    {
-      y: 2.18, offX: 0.06, dir: 1, ry: -0.04, w: 1.16,
-      title: '中 → 澄岚镇', sub: '清溪草叶渡 · 霁馆剑道庭院', accent: '#6ee7b7', bg: '#273a32',
-    },
-    {
-      y: 1.58, offX: 0.14, dir: 1, ry: 0.06, w: 1.18,
-      title: '北 → 北风堡雪原', sub: '极北冻土哨道 · 霜林驿站', accent: '#93c5fd', bg: '#22334c',
-    },
-  ];
-
-  const medievalSignTex = worldTex && typeof worldTex.heraldryTexture === 'function'
-    ? worldTex.heraldryTexture('plaque_medieval_town')
-    : null;
-  if (medievalSignTex) {
-    medievalSignTex.wrapS = THREE.ClampToEdgeWrapping;
-    medievalSignTex.wrapT = THREE.ClampToEdgeWrapping;
-    medievalSignTex.repeat.set(1, 1);
-    medievalSignTex.offset.set(0, 0);
-    medievalSignTex.anisotropy = Math.max(medievalSignTex.anisotropy || 1, 8);
-  }
-
+  // 全域零文字木牌：移除三块指路文字木牌，保留屋檐石基引路立柱并挂载锻铁雪原提灯与三色皇家蓝/翠青/霜白风向布带
   const signpostGlowMats = [];
-  boardDefs.forEach((bd) => {
-    const bw = bd.w;
-    const bh = bw * 0.5;
-    const fallbackTex = !medievalSignTex ? createDirectionalBoardTex(THREE, tracker, bd.title, bd.sub, bd.accent, bd.bg) : null;
-    const faceMat = tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: medievalSignTex || fallbackTex,
-      normalMap: (medievalSignTex && medievalSignTex.userData && medievalSignTex.userData.normalMap) || null,
-      normalScale: new THREE.Vector2(0.36, 0.36),
-      emissive: new THREE.Color(bd.accent),
-      emissiveIntensity: 0.05,
-      roughness: 0.50,
-      metalness: 0.14,
-      transparent: !!medievalSignTex,
-      alphaTest: medievalSignTex ? 0.14 : 0,
+  const lanternArm = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.045, 0.045)), forgedIronMat);
+  lanternArm.position.set(0.24, 2.72, 0.04);
+  const lanternBrace = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32, 0.032, 0.032)), forgedIronMat);
+  lanternBrace.position.set(0.18, 2.56, 0.04);
+  lanternBrace.rotation.z = 0.72;
+  const lanternCap = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.14, 0.14, 6)), forgedIronMat);
+  lanternCap.position.set(0.42, 2.60, 0.04);
+  const lanternGlassMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xfff3d4,
+    emissive: new THREE.Color(0xffbe66),
+    emissiveIntensity: 0.25,
+    roughness: 0.28,
+    metalness: 0.05,
+  }));
+  signpostGlowMats.push(lanternGlassMat);
+  const lanternCore = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.088, 0.072, 0.22, 6)), lanternGlassMat);
+  lanternCore.position.set(0.42, 2.43, 0.04);
+  const lanternFoot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.095, 0.06, 0.06, 6)), forgedIronMat);
+  lanternFoot.position.set(0.42, 2.30, 0.04);
+  signpostGroup.add(lanternArm, lanternBrace, lanternCap, lanternCore, lanternFoot);
+
+  // 三条系于立柱铁环的彩布风向飘带（非文字牌，象征南/中/北三路旅途风向）
+  [
+    { y: 2.34, color: 0x2b5096, angle: -0.26, len: 0.44 },
+    { y: 2.14, color: 0x2f7d6e, angle: 0.18, len: 0.40 },
+    { y: 1.94, color: 0x89c4eb, angle: 0.42, len: 0.46 },
+  ].forEach((rb) => {
+    const ribbonMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: rb.color,
+      roughness: 0.84,
       side: THREE.DoubleSide,
     }));
-    signpostGlowMats.push(faceMat);
-
-    const plaqueUnit = new THREE.Group();
-    plaqueUnit.position.set(bd.offX, bd.y, 0.12);
-    plaqueUnit.rotation.y = bd.ry;
-
-    const plateMesh = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(bw, bh)), faceMat);
-    plaqueUnit.add(plateMesh);
-
-    if (medievalSignTex && typeof document !== 'undefined' && document.createElement) {
-      const tc = document.createElement('canvas');
-      tc.width = 1024;
-      tc.height = 512;
-      const tctx = tc.getContext && tc.getContext('2d');
-      if (tctx) {
-        tctx.clearRect(0, 0, 1024, 512);
-        const cx = 512;
-        const cy = 274;
-        const maxW = 690;
-        tctx.textAlign = 'center';
-        tctx.textBaseline = 'middle';
-        tctx.font = '700 58px "Noto Serif SC", "Microsoft YaHei", Georgia, serif';
-        tctx.fillStyle = 'rgba(10, 5, 2, 0.90)';
-        tctx.fillText(bd.title, cx + 3, cy - 26 + 3, maxW);
-        tctx.fillStyle = '#fef3c7';
-        tctx.fillText(bd.title, cx, cy - 26, maxW);
-
-        tctx.font = '600 30px "Noto Serif SC", "Microsoft YaHei", sans-serif';
-        tctx.fillStyle = 'rgba(10, 5, 2, 0.85)';
-        tctx.fillText(bd.sub, cx + 2, cy + 34 + 2, maxW);
-        tctx.fillStyle = bd.accent || '#e2d6be';
-        tctx.fillText(bd.sub, cx, cy + 34, maxW);
-      }
-      const textTex = tracker.tex(new THREE.CanvasTexture(tc));
-      textTex.wrapS = THREE.ClampToEdgeWrapping;
-      textTex.wrapT = THREE.ClampToEdgeWrapping;
-      if ('SRGBColorSpace' in THREE) textTex.colorSpace = THREE.SRGBColorSpace;
-      textTex.anisotropy = 8;
-      textTex.needsUpdate = true;
-      const textMat = tracker.mat(new THREE.MeshBasicMaterial({
-        map: textTex,
-        transparent: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }));
-      const textGeo = tracker.geo(new THREE.PlaneGeometry(bw, bh));
-      const frontText = new THREE.Mesh(textGeo, textMat);
-      frontText.position.z = 0.012;
-      frontText.renderOrder = 2;
-      const backText = new THREE.Mesh(textGeo, textMat);
-      backText.rotation.y = Math.PI;
-      backText.position.z = -0.012;
-      backText.renderOrder = 2;
-      plaqueUnit.add(frontText, backText);
-    }
-
-    signpostGroup.add(plaqueUnit);
+    const ribbon = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(rb.len, 0.085)), ribbonMat);
+    ribbon.position.set(-rb.len * 0.48, rb.y, 0.06);
+    ribbon.rotation.set(0.08, rb.angle, -0.18);
+    signpostGroup.add(ribbon);
   });
 
   signpostGroup.add(
@@ -891,7 +924,7 @@ export function enhanceProps(THREE, ctx, built) {
    * ========================================================================== */
   const firepitGroup = new THREE.Group();
   firepitGroup.name = 'road_ember_cauldron_pit';
-  firepitGroup.position.set(3.65, 0, 3.85);
+  firepitGroup.position.set(3.65, 0, 3.95);
   group.add(firepitGroup);
 
   firepitGroup.add(
@@ -1114,16 +1147,151 @@ export function enhanceProps(THREE, ctx, built) {
   cauldronPivot.add(cauldronBody, bailArc, stewSurface, ladleHandle);
   firepitGroup.add(cauldronPivot);
 
-  // 篝火旁半截原木歇脚坐墩（西移至 -1.48 严避三脚架铁腿与南缘雪松灌丛，整体严守 walkBounds z > 2.8 外侧）
-  const seatLog = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.19, 0.21, 1.12, 10)), cedarDarkMat);
-  seatLog.rotation.z = Math.PI * 0.5;
-  seatLog.rotation.y = 0.28;
-  seatLog.position.set(-1.48, 0.20, 0.16);
+  // 篝火旁 3A 凹凸树皮置换原木坐墩 + 双端年轮断面 + 两块风化稳固垫石 + 顶缘薄雪脊（彻底告别光滑10棱圆柱！）
+  const seatLogGroup = new THREE.Group();
+  seatLogGroup.position.set(-1.52, 0, 0.16);
+  seatLogGroup.rotation.y = 0.28;
+
+  // 手绘雪松年轮断面纹理（同心木轮 + 放射干裂 + 深色粗树皮环）
+  const seatRingTex = (() => {
+    const c = makeSafeCanvas(192, 192);
+    if (!c) return null;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    const cx = 96, cy = 96;
+    const bg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 92);
+    bg.addColorStop(0.0, '#7c583a');
+    bg.addColorStop(0.55, '#a47d56');
+    bg.addColorStop(0.84, '#c49d72');
+    bg.addColorStop(0.90, '#442c1d');
+    bg.addColorStop(1.0, '#2a1b12');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 94, 0, Math.PI * 2);
+    ctx.fill();
+    for (let r = 8; r < 80; r += 5.5) {
+      ctx.strokeStyle = r % 11 < 5.5 ? 'rgba(54,32,18,0.52)' : 'rgba(86,56,34,0.34)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let a = 0; a <= 36; a++) {
+        const ang = (a / 36) * Math.PI * 2;
+        const wob = Math.sin(ang * 3 + r * 0.22) * 2.0 + Math.cos(ang * 5) * 1.1;
+        const px = cx + Math.cos(ang) * (r + wob);
+        const py = cy + Math.sin(ang) * (r + wob);
+        if (a === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(26,16,10,0.68)';
+    ctx.lineWidth = 1.8;
+    for (let k = 0; k < 5; k++) {
+      const ang = k * 1.24 + 0.3;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * 6, cy + Math.sin(ang) * 6);
+      ctx.lineTo(cx + Math.cos(ang) * (62 + (k % 3) * 8), cy + Math.sin(ang) * (62 + (k % 3) * 8));
+      ctx.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return tracker.tex(t);
+  })();
+  const seatRingMat = tracker.mat(new THREE.MeshStandardMaterial({
+    ...(seatRingTex ? { map: seatRingTex } : { color: 0xa68058 }),
+    bumpMap: woodBump,
+    bumpScale: 0.018,
+    roughness: 0.84,
+    metalness: 0.02,
+  }));
+
+  // 凹凸纵沟树皮置换空口原木柱身（带自然微弯与结疤起伏）
+  const seatLen = 1.16;
+  const seatLogGeo = tracker.geo(new THREE.CylinderGeometry(0.188, 0.214, seatLen, 20, 14, true));
+  seatLogGeo.rotateZ(Math.PI * 0.5);
+  const slPos = seatLogGeo.attributes.position;
+  const slCols = new Float32Array(slPos.count * 3);
+  const cBarkLo = new THREE.Color(0x523927);
+  const cBarkHi = new THREE.Color(0x886446);
+  const cMossHint = new THREE.Color(0x4c6852);
+  const cBarkTmp = new THREE.Color();
+  for (let i = 0; i < slPos.count; i++) {
+    const vx = slPos.getX(i);
+    const vy = slPos.getY(i);
+    const vz = slPos.getZ(i);
+    const ang = Math.atan2(vz, vy);
+    const u = vx / (seatLen * 0.5);
+    const ridge = Math.sin(ang * 9.0 + vx * 3.4) * 0.013 + Math.cos(ang * 15.0 - vx * 5.1) * 0.007;
+    const knot = Math.exp(-Math.pow((vx - 0.18) / 0.14, 2) - Math.pow(ang - 0.6, 2) * 3.0) * 0.024;
+    const bowY = Math.cos(u * Math.PI * 0.5) * 0.022;
+    const scaleR = 1.0 + (ridge + knot) / 0.19;
+    // 上坐面略微削平（斧劈平滑坐感）
+    let ny = vy * scaleR + bowY;
+    if (ny > 0.155) ny = 0.155 + (ny - 0.155) * 0.35;
+    slPos.setXYZ(i, vx, ny, vz * scaleR);
+    const rMix = Math.max(0, Math.min(1, 0.5 + ridge * 32));
+    cBarkTmp.copy(cBarkLo).lerp(cBarkHi, rMix);
+    if (vz < -0.06 && vy < 0.05) cBarkTmp.lerp(cMossHint, 0.28);
+    slCols[i * 3] = cBarkTmp.r;
+    slCols[i * 3 + 1] = cBarkTmp.g;
+    slCols[i * 3 + 2] = cBarkTmp.b;
+  }
+  seatLogGeo.setAttribute('color', new THREE.BufferAttribute(slCols, 3));
+  seatLogGeo.computeVertexNormals();
+  const seatBarkMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    map: darkPlankMap,
+    bumpMap: woodBump,
+    bumpScale: 0.032,
+    roughnessMap: woodRough,
+    roughness: 0.90,
+    metalness: 0.02,
+  }));
+  const seatLog = new THREE.Mesh(seatLogGeo, seatBarkMat);
+  seatLog.position.set(0, 0.23, 0);
   seatLog.castShadow = true;
-  const seatShadow = H.createContactShadowDecal(tracker, { w: 1.32, d: 0.66, opacity: 0.38, y: 0.012, shape: 'rect' });
-  seatShadow.position.set(-1.48, 0.012, 0.16);
-  seatShadow.rotation.y = 0.28;
-  firepitGroup.add(seatLog, seatShadow);
+  seatLog.receiveShadow = true;
+  seatLogGroup.add(seatLog);
+
+  // 左右双端年轮截面盖
+  const endCapL = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.208, 18)), seatRingMat);
+  endCapL.rotation.y = -Math.PI * 0.5;
+  endCapL.position.set(-seatLen * 0.5, 0.23, 0);
+  const endCapR = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.188, 18)), seatRingMat);
+  endCapR.rotation.y = Math.PI * 0.5;
+  endCapR.position.set(seatLen * 0.5, 0.23, 0);
+  seatLogGroup.add(endCapL, endCapR);
+
+  // 两块压实风化棱角垫石稳固楔住坐木底腹（零悬空、零滚动感）
+  [-0.36, 0.34].forEach((cx, ci) => {
+    const chock = new THREE.Mesh(pitRockGeos[ci % pitRockGeos.length], frostPitStoneMat);
+    chock.scale.set(1.18, 0.72, 1.55);
+    chock.position.set(cx, 0.068, ci === 0 ? 0.02 : -0.02);
+    chock.rotation.y = ci * 1.1 + 0.2;
+    chock.castShadow = true;
+    chock.receiveShadow = true;
+    seatLogGroup.add(chock);
+  });
+
+  // 坐木背火一侧端头的柔化薄雪脊
+  const logSnowGeo = tracker.geo(new THREE.IcosahedronGeometry(0.16, 2));
+  const lsp = logSnowGeo.attributes.position;
+  for (let i = 0; i < lsp.count; i++) {
+    const vx = lsp.getX(i), vy = lsp.getY(i), vz = lsp.getZ(i);
+    lsp.setXYZ(i, vx * 1.85, vy < 0 ? vy * 0.14 : vy * 0.28 + Math.sin(vx * 9) * 0.012, vz * 0.85);
+  }
+  logSnowGeo.computeVertexNormals();
+  const logSnowPatch = new THREE.Mesh(logSnowGeo, snowCapMat);
+  logSnowPatch.position.set(-0.24, 0.39, -0.07);
+  logSnowPatch.rotation.z = 0.04;
+  seatLogGroup.add(logSnowPatch);
+
+  const seatShadow = H.createContactShadowDecal(tracker, { w: 1.40, d: 0.72, opacity: 0.40, y: 0.012, shape: 'rect' });
+  seatShadow.position.set(0, 0.012, 0);
+  seatLogGroup.add(seatShadow);
+  firepitGroup.add(seatLogGroup);
 
   // 篝火坑持续飘升余烬火星粒子 + 铁锅氤氲炖汤白气（对象池，零每帧 GC）
   const pitSparks = [];
@@ -1167,7 +1335,7 @@ export function enhanceProps(THREE, ctx, built) {
    * ========================================================================== */
   const boardGroup = new THREE.Group();
   boardGroup.name = 'road_alpine_route_board';
-  boardGroup.position.set(-12.05, 0, -4.35);
+  boardGroup.position.set(-12.25, 0, -4.75);
   boardGroup.rotation.y = 0.22;
   group.add(boardGroup);
 
@@ -1219,7 +1387,7 @@ export function enhanceProps(THREE, ctx, built) {
   boardGroup.add(alpinePainting);
 
   // 右侧：北境冻土驿路简图手绘木榜
-  const noticeTex = createNorthernRouteNoticeTex(THREE, tracker);
+  const noticeTex = createNorthernRouteNoticeTex(THREE, tracker, H);
   const noticeFrame = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.74, 0.96, 0.04)), brassMat);
   noticeFrame.position.set(0.62, 1.44, 0.06);
   const noticePlane = new THREE.Mesh(
@@ -1296,16 +1464,19 @@ export function enhanceProps(THREE, ctx, built) {
     // 茶桌右后方雪松灌木后移至 (2.18, -5.45)，与茶桌背缘净距 > 1.75m 且带木质枝干锚点零浮叶！
     { x: 2.18,  z: -5.45, variant: 'bush',      style: 'snowPine',   w: 0.94, h: 0.68, d: 0.78, seed: 851 },
     { x: 14.35, z: -5.85, variant: 'bush',      style: 'snowPine',   w: 0.94, h: 0.68, d: 0.80, seed: 852 },
-    { x: -6.25, z: -4.65, variant: 'flowerbed', style: 'frostBloom', w: 0.96, h: 0.48, d: 0.68, seed: 853 },
-    { x: -9.52, z: -3.72, variant: 'bush',      style: 'snowPine',   w: 1.16, h: 0.76, d: 0.88, seed: 854 },
+    // 移至矮石墙与里程碑亭后方净空，彻底杜绝穿墙穿台基！
+    { x: -5.95, z: -5.65, variant: 'flowerbed', style: 'frostBloom', w: 0.96, h: 0.48, d: 0.68, seed: 853 },
+    { x: -11.45, z: -3.55, variant: 'bush',     style: 'snowPine',   w: 1.04, h: 0.68, d: 0.82, seed: 854 },
     { x: -3.88, z: -5.55, variant: 'flowerbed', style: 'frostBloom', w: 0.86, h: 0.44, d: 0.66, seed: 855 },
-    // 原切入茶桌左后角的白色雪灌木 (0.98, -4.46) 远移至牌坊右柱后方 (0.62, -5.85)，与茶桌零穿模！
+    // 原切入茶桌左后角的白色雪灌木远移至牌坊右柱后方 (0.62, -5.85)，与茶桌零穿模！
     { x: 0.62,  z: -5.85, variant: 'flowerbed', style: 'frostBloom', w: 0.78, h: 0.42, d: 0.62, seed: 856 },
-    { x: 6.75,  z: 3.72,  variant: 'bush',      style: 'snowPine',   w: 1.06, h: 0.58, d: 0.78, seed: 857 },
-    { x: 16.85, z: -3.20, variant: 'bush',      style: 'snowPine',   w: 1.20, h: 0.80, d: 0.90, seed: 858 },
+    // 移至南缘拴马护栏外侧 (6.95, 4.42)，彻底杜绝穿木栏！
+    { x: 6.95,  z: 4.42,  variant: 'bush',      style: 'snowPine',   w: 1.06, h: 0.58, d: 0.78, seed: 857 },
+    // 移至北侧矮石墙后方 (18.45, -4.45)，彻底避开石灯与石墙端墩！
+    { x: 18.45, z: -4.45, variant: 'bush',      style: 'snowPine',   w: 1.18, h: 0.78, d: 0.88, seed: 858 },
     // 南缘近景路肩低矮雪松灌丛（远离篝火坑 >= 2.0m 且严避中央视廊）
     { x: -4.95, z: 4.25,  variant: 'bush',      style: 'snowPine',   w: 1.12, h: 0.50, d: 0.74, seed: 859 },
-    { x: 5.85,  z: 4.35,  variant: 'bush',      style: 'snowPine',   w: 1.08, h: 0.48, d: 0.72, seed: 860 },
+    { x: 5.85,  z: 4.42,  variant: 'bush',      style: 'snowPine',   w: 1.08, h: 0.48, d: 0.72, seed: 860 },
   ];
 
   shrubSpecs.forEach((sh) => {

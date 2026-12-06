@@ -18,6 +18,12 @@
   - `node tools/build_world3d_file.mjs`：已同步重编 `js/world3d/scenes-file/*.js` 与 `js/world3d/world-engine.file.min.js`
   - `node desktop/scripts/prepare-dist.mjs --dry-run`：`815` 运行时文件校验通过
 
+- **仓库内自带的视觉标杆参考素材（`docs/world3d-handoff/`）**：
+  - `docs/world3d-handoff/reference_video_gothic_waterfront.mp4`（`40 MB` 1080p H.264 哥特水岸场景标杆参考视频，已在仓库内）
+  - `docs/world3d-handoff/reference_stained_glass_auditorium.jpg`（用户指定的蓝紫大教堂彩绘玻璃 + 浅石壁深蓝挂毯对比标杆图）
+  - `docs/world3d-handoff/reference_prop_precision_orrery.jpg`（用户指定的单件核心道具精雕标杆：37,484 面 / 204 倒角部件机械浑天仪）
+  - 另附：`docs/world3d_glb_outsource_brief.md`（网页端 `.glb` 外包/导出规格书）
+
 ---
 
 ## 二、用户全部核心审美与工程需求（必须 100% 遵守）

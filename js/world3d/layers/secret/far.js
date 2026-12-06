@@ -192,9 +192,9 @@ function createCavernCrystalStars(THREE, tracker, rng, densityScale = 1.0) {
       colors[idx * 3 + 1] = tmpCol.g;
       colors[idx * 3 + 2] = tmpCol.b;
 
-      sizes[idx] = 5.5 + rng() * 9.5;
+      sizes[idx] = 2.6 + rng() * 3.4;
       phases[idx] = rng() * Math.PI * 2;
-      speeds[idx] = 1.0 + rng() * 2.2;
+      speeds[idx] = 1.0 + rng() * 2.0;
       idx++;
     }
   }
@@ -213,7 +213,7 @@ function createCavernCrystalStars(THREE, tracker, rng, densityScale = 1.0) {
     fog: false,
     uniforms: {
       uTime: { value: 0 },
-      uIntensity: { value: 0.88 },
+      uIntensity: { value: 0.50 },
       uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1 },
     },
     vertexShader: /* glsl */ `
@@ -229,10 +229,10 @@ function createCavernCrystalStars(THREE, tracker, rng, densityScale = 1.0) {
         vColor = aColor;
         float w1 = sin(uTime * aSpeed + aPhase);
         float w2 = sin(uTime * (aSpeed * 0.43) + aPhase * 1.9);
-        vTwinkle = 0.58 + 0.30 * w1 + 0.14 * w2;
+        vTwinkle = 0.58 + 0.28 * w1 + 0.14 * w2;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float dist = max(8.0, -mv.z);
-        gl_PointSize = clamp(aSize * uPixelRatio * (34.0 / dist) * (0.9 + 0.16 * vTwinkle), 2.0, 24.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (26.0 / dist) * (0.9 + 0.14 * vTwinkle), 1.5, 10.5);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -261,30 +261,31 @@ function createCavernCrystalStars(THREE, tracker, rng, densityScale = 1.0) {
 }
 
 /**
- * 暗河延伸荧光倒影波光带（GLSL Shader）
- * 位于 y = -1.158, z ∈ [-5.8, -22.8]，直接基于世界坐标 vWorldPos.z 在 z = -6..-11 区间与近河水体
- * 柔和互补交叉羽化，波频与深蓝冷调完全对齐 createWaterPlane，零硬边接缝、零塑料白斑。
+ * 暗河延伸清澈冰蓝倒影波光带（GLSL Shader）
+ * 与 secret.js 全新 3A 清澈冰蓝/青翠暗河无缝色域对接，叠加远景 6 处冰晶簇/岩岸水线柔和接触波纹，
+ * 并平稳融入深靛蓝夜雾，彻底杜绝黑塑料瓦楞板与接缝色差。
  */
 function createFarRiverExtensionBand(THREE, tracker) {
-  const geo = tracker.geo(new THREE.PlaneGeometry(36.0, 17.0, 1, 1));
+  const geo = tracker.geo(new THREE.PlaneGeometry(36.0, 17.6, 1, 1));
   geo.rotateX(-Math.PI * 0.5);
 
   const mat = tracker.mat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     fog: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
     uniforms: {
       uTime: { value: 0 },
-      uWind: { value: 0.32 },
+      uWind: { value: 0.26 },
       uAuroraBoost: { value: 0.0 },
-      uWaterDeep: { value: new THREE.Color(0x05152e) },
-      uWaterMid: { value: new THREE.Color(0x0c3d72) },
-      uVeinGlow: { value: new THREE.Color(0x38bdf8) },
-      uCrestGlow: { value: new THREE.Color(0x9dd8f8) },
-      uOpacity: { value: 0.88 },
+      uFogAmount: { value: 0.48 },
+      uWaterDeep: { value: new THREE.Color(0x07264a) },
+      uWaterMid: { value: new THREE.Color(0x136084) },
+      uWaterShallow: { value: new THREE.Color(0x1b7c96) },
+      uSkyRefl: { value: new THREE.Color(0x214474) },
+      uVeinGlow: { value: new THREE.Color(0x46c2f0) },
+      uCrestGlow: { value: new THREE.Color(0x8fd6f8) },
+      uNightFog: { value: new THREE.Color(0x111f3a) },
+      uOpacity: { value: 0.90 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -300,53 +301,95 @@ function createFarRiverExtensionBand(THREE, tracker) {
       uniform float uTime;
       uniform float uWind;
       uniform float uAuroraBoost;
+      uniform float uFogAmount;
       uniform vec3 uWaterDeep;
       uniform vec3 uWaterMid;
+      uniform vec3 uWaterShallow;
+      uniform vec3 uSkyRefl;
       uniform vec3 uVeinGlow;
       uniform vec3 uCrestGlow;
+      uniform vec3 uNightFog;
       uniform float uOpacity;
       varying vec2 vUv;
       varying vec3 vWorldPos;
 
+      // 远景水晶簇/岩崖水线处柔和同心接触波纹
+      float crystalShoreRipple(vec2 wp, vec2 center, float baseR, float t, float phase) {
+        float d = length(wp - center) - baseR;
+        if (d < -0.15 || d > 2.4) return 0.0;
+        float env = exp(-max(0.0, d) * 1.45) * smoothstep(-0.12, 0.14, d) * (1.0 - smoothstep(1.8, 2.4, d));
+        float wave = 0.5 + 0.5 * sin(d * 6.4 - t * 1.75 + phase);
+        float collar = exp(-max(0.0, d) * 6.2) * smoothstep(-0.08, 0.06, d);
+        return collar * 0.42 + pow(wave, 2.4) * env * 0.34;
+      }
+
       void main() {
-        // 直接以世界 Z 坐标做精准互补交叉羽化（近河在 z=-6.2..-11.4 淡出，远河在 z=-5.8..-11.0 淡入）
-        float frontFade = smoothstep(-5.8, -11.0, vWorldPos.z);
-        float farFade = smoothstep(-22.8, -19.6, vWorldPos.z);
+        float frontFade = smoothstep(-5.4, -9.6, vWorldPos.z);
+        float farFade = smoothstep(-22.8, -19.4, vWorldPos.z);
         float sideFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
 
-        // 与 createWaterPlane 保持一致的解析波纹频率与流速，确保交叉带波光自然连贯
-        float spd = 0.72 + uWind * 0.55;
+        // 柔和双斜向慢流微澜（彻底去除平行瓦楞横条纹）
+        float spd = 0.55 + uWind * 0.35;
         vec2 wp = vWorldPos.xz;
-        float w1 = sin(wp.x * 1.35 + wp.y * 0.55 + uTime * (1.55 * spd));
-        float w2 = cos(wp.x * -0.78 + wp.y * 1.95 - uTime * (1.25 * spd));
-        float w3 = sin(wp.x * 2.6 - wp.y * 2.2 + uTime * (1.9 * spd)) * 0.45;
-        float ripple = 0.5 + 0.24 * w1 + 0.20 * w2 + 0.12 * w3;
+        float tFlow = uTime * spd;
+        float p1 = wp.x * 0.52 + wp.y * 0.64 - tFlow * 0.85;
+        float p2 = wp.x * -0.68 + wp.y * 0.78 - tFlow * 0.68;
+        float p3 = wp.x * 1.12 - wp.y * 0.94 + tFlow * 0.92;
+        float ripple = 0.5 + 0.22 * sin(p1) + 0.18 * cos(p2) + 0.10 * sin(p3);
 
-        // 呼应 secret_far.webp 暗河水面的柔和冰蓝魔力水脉与洞深微光柱（避免过曝奶牛斑）
-        float wx = wp.x + w1 * 0.28;
-        float veinA = exp(-pow(sin(wx * 0.36 + wp.y * 0.24 + uTime * 0.18) * 3.4, 2.0));
-        float veinB = exp(-pow(cos(wx * 0.24 - wp.y * 0.38 - uTime * 0.15) * 3.8, 2.0));
-        float sluiceBeam = exp(-pow((wx - 3.6) * 0.20, 2.0)) * 0.58
-                         + exp(-pow((wx + 0.6) * 0.16, 2.0)) * 0.46
-                         + exp(-pow((wx + 7.8) * 0.20, 2.0)) * 0.34;
+        vec2 slope = vec2(
+          cos(p1) * 0.52 + sin(p2) * 0.68 + cos(p3) * 0.55,
+          cos(p1) * 0.64 - sin(p2) * 0.78 - cos(p3) * 0.48
+        ) * 0.06;
+        vec3 N = normalize(vec3(slope.x, 1.0, slope.y));
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float ndotv = clamp(dot(N, V), 0.0, 1.0);
+        float fresnel = clamp(0.03 + 0.97 * pow(1.0 - ndotv, 4.4), 0.03, 0.52);
 
-        float shimmer = smoothstep(0.58, 0.94, ripple) * sluiceBeam;
-        float crystalVein = (veinA * 0.50 + veinB * 0.42) * (0.60 + 0.40 * ripple);
+        // 6 处远景冰晶簇/岩岸水线接触波纹（左/右冰晶崖 + 远桥墩基座）
+        float shoreRip = 0.0;
+        shoreRip += crystalShoreRipple(wp, vec2(-10.8, -14.8), 1.35, uTime, 0.0);
+        shoreRip += crystalShoreRipple(wp, vec2(-6.8,  -17.6), 1.15, uTime, 1.4);
+        shoreRip += crystalShoreRipple(wp, vec2( 7.2,  -17.2), 1.20, uTime, 2.6);
+        shoreRip += crystalShoreRipple(wp, vec2(11.2,  -14.6), 1.35, uTime, 3.8);
+        shoreRip += crystalShoreRipple(wp, vec2(-4.4,  -11.2), 0.85, uTime, 4.9);
+        shoreRip += crystalShoreRipple(wp, vec2( 4.9,  -11.0), 0.85, uTime, 5.7);
+        shoreRip = clamp(shoreRip, 0.0, 0.78);
+
+        // 冰青浅岸向深邃冰蓝中泓过渡 + 柔和暗河荧光水脉
+        float bankEdge = 1.0 - smoothstep(0.0, 0.34, min(vUv.x, 1.0 - vUv.x));
+        float wx = wp.x + sin(p1) * 0.32;
+        float veinA = exp(-pow(sin(wx * 0.28 + wp.y * 0.18 - uTime * 0.16) * 2.8, 2.0));
+        float veinB = exp(-pow(cos(wx * 0.22 - wp.y * 0.30 + uTime * 0.14) * 3.1, 2.0));
+        float crystalVein = (veinA * 0.45 + veinB * 0.38) * (0.68 + 0.32 * ripple);
+        float sluiceBeam = exp(-pow((wx - 3.6) * 0.18, 2.0)) * 0.32
+                         + exp(-pow((wx + 0.3) * 0.16, 2.0)) * 0.36;
 
         float depthRatio = clamp((-vWorldPos.z - 6.0) / 16.0, 0.0, 1.0);
-        vec3 col = mix(uWaterDeep, uWaterMid, 0.28 + 0.34 * depthRatio);
-        col += uVeinGlow * (crystalVein * 0.36 + sluiceBeam * 0.16) * (1.0 + uAuroraBoost * 0.42);
-        col += uCrestGlow * (shimmer * 0.38 + crystalVein * shimmer * 0.18);
+        vec3 baseWater = mix(uWaterDeep, uWaterMid, 0.34 + 0.36 * depthRatio);
+        baseWater = mix(baseWater, uWaterShallow, bankEdge * 0.58);
+        vec3 envRefl = uSkyRefl * (0.72 + 0.28 * ripple);
+        vec3 col = mix(baseWater, envRefl, fresnel * 0.58);
+        col += uVeinGlow * (crystalVein * 0.16 + sluiceBeam * 0.075) * (1.0 + uAuroraBoost * 0.36);
+        col += uCrestGlow * (shoreRip * 0.36 + smoothstep(0.62, 0.94, ripple) * sluiceBeam * 0.16);
 
-        float alpha = frontFade * farFade * sideFade * clamp(uOpacity * (0.76 + crystalVein * 0.16 + shimmer * 0.12), 0.0, 0.94);
-        if (alpha < 0.005) discard;
+        // 远端自然融入深靛蓝 night + fog 夜雾渐变
+        float farFogT = smoothstep(-8.5, -22.5, vWorldPos.z) * clamp(0.42 + uFogAmount * 0.44, 0.25, 0.78);
+        col = mix(col, uNightFog, farFogT);
+
+        float alpha = frontFade * farFade * sideFade * clamp(uOpacity * (0.84 + shoreRip * 0.10), 0.0, 0.94);
+        if (alpha < 0.004) discard;
         gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   }));
 
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0.3, -1.158, -14.3);
+  mesh.name = 'secret_far_river_extension';
+  mesh.position.set(0.3, -1.21, -14.0);
+  mesh.renderOrder = 1;
   return { mesh, material: mat };
 }
 
@@ -527,41 +570,65 @@ export function enhanceFar(THREE, ctx, built) {
     hideTemporarily(found.centerRibs[i]);
   }
 
-  // 共用地下青岩 PBR 材质（使用 worldTex.bumps/roughness，严禁把共享纹理放入 tracker.tex）
+  // 共用地下青岩 PBR 材质（使用 worldTex.bumps/roughness 与程序化克隆石砖贴图，严禁把未克隆共享纹理放入 tracker.tex）
   const ashlarBump = (worldTex && worldTex.bumps && worldTex.bumps.ashlar) || null;
-  const ashlarRough = (worldTex && worldTex.roughness && worldTex.roughness.ashlar) || null;
+  const darkStoneRaw = (worldTex && typeof worldTex.stoneWall === 'function') ? worldTex.stoneWall('dark') : null;
+  const cloneFarStoneTex = (src, rx, ry) => {
+    if (!src || typeof src.clone !== 'function') return null;
+    const t = src.clone();
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.needsUpdate = true;
+    return tracker.tex(t);
+  };
+  const farStoneMap = cloneFarStoneTex(darkStoneRaw, 2.5, 2.5);
+  const farCorniceMap = cloneFarStoneTex(darkStoneRaw, 6.0, 0.8);
 
   const cavernStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x1a263b,
+    color: 0x3b4d68,
+    ...(farStoneMap ? { map: farStoneMap } : {}),
     bumpMap: ashlarBump,
-    bumpScale: 0.032,
-    roughnessMap: ashlarRough,
-    roughness: 0.78,
-    metalness: 0.10,
+    bumpScale: 0.036,
+    emissive: new THREE.Color(0x091426),
+    emissiveIntensity: 0.12,
+    roughness: 0.86,
+    metalness: 0.05,
   }));
   const revealStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x263752,
+    color: 0x485d7c,
+    ...(farStoneMap ? { map: farStoneMap } : {}),
     bumpMap: ashlarBump,
-    bumpScale: 0.026,
-    roughness: 0.68,
-    metalness: 0.12,
+    bumpScale: 0.032,
+    emissive: new THREE.Color(0x0b182d),
+    emissiveIntensity: 0.12,
+    roughness: 0.84,
+    metalness: 0.06,
     side: THREE.DoubleSide,
   }));
+  const corniceStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x526786,
+    ...(farCorniceMap ? { map: farCorniceMap } : {}),
+    bumpMap: ashlarBump,
+    bumpScale: 0.034,
+    emissive: new THREE.Color(0x0b182e),
+    emissiveIntensity: 0.12,
+    roughness: 0.84,
+    metalness: 0.06,
+  }));
   const vaultDarkMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x111a2b,
+    color: 0x1a2740,
     roughness: 0.88,
-    metalness: 0.08,
+    metalness: 0.05,
     side: THREE.DoubleSide,
   }));
   const crystalAccentMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0x7dd3fc,
+    color: 0x67c8f8,
     emissive: new THREE.Color(0x0284c7),
-    emissiveIntensity: 0.58,
-    roughness: 0.16,
-    metalness: 0.08,
-    clearcoat: 0.9,
-    transparent: true,
-    opacity: 0.86,
+    emissiveIntensity: 0.44,
+    roughness: 0.18,
+    metalness: 0.10,
+    clearcoat: 0.85,
   }));
 
   /* ==========================================================================
@@ -627,49 +694,81 @@ export function enhanceFar(THREE, ctx, built) {
 
   if (found.backWallL) {
     hideTemporarily(found.backWallL);
-    // 复用原墙体材质（不交 tracker.mat 托管，防止提前销毁原场景材质）
+    // R3 P1-1 断墙精确收口：左墙右端严格对齐右侧方柱 (x=-4.5, 外沿 -4.92) 与河口主拱左柱交界处 (-4.86)，彻底消除单薄黑纸板断边！
     const frontL = buildPiercedBackWall(THREE, tracker, {
-      minX: -22.6, maxX: -4.6, minY: -0.6, maxY: 8.2,
+      minX: -22.6, maxX: -4.86, minY: -0.6, maxY: 8.2,
       openings: leftOpenings, zPos: -3.12, material: found.backWallL.material,
     });
     const backL = buildPiercedBackWall(THREE, tracker, {
-      minX: -22.6, maxX: -4.6, minY: -0.6, maxY: 8.2,
+      minX: -22.6, maxX: -4.86, minY: -0.6, maxY: 8.2,
       openings: leftOpenings, zPos: -4.28, material: cavernStoneMat,
     });
     backL.rotation.y = Math.PI;
     // 修正反转后 X 坐标方向
     backL.scale.x = -1;
-    group.add(frontL, backL);
+    // 实心石砌端面封板（严密封闭 frontL/backL z∈[-4.28,-3.12] 夹层）+ 接续 x=-4.5 方柱直抵顶檐的厚重哥特转角壁墩
+    const endCapL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32, 8.95, 1.32)), cavernStoneMat);
+    endCapL.position.set(-4.86, 3.85, -3.70);
+    const upperPierL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.94, 3.05, 1.18)), corniceStoneMat);
+    upperPierL.position.set(-4.62, 6.95, -3.28);
+    // 左墙顶部连续厚重哥特石质顶檐与下方承托线脚（彻底封死墙顶纸片边缘）
+    const corniceL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(18.0, 0.44, 1.62)), corniceStoneMat);
+    corniceL.position.set(-13.68, 8.24, -3.56);
+    const friezeL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(17.9, 0.24, 1.42)), cavernStoneMat);
+    friezeL.position.set(-13.68, 7.92, -3.58);
+    // 河口左肩哥特肋拱石梁 + 暗色洞窟岩壁斜过渡块（平滑衔接主拱与岩洞深处）
+    const haunchL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.15, 3.60, 2.45)), cavernStoneMat);
+    haunchL.position.set(-5.32, 7.65, -4.65);
+    haunchL.rotation.set(0.12, -0.22, -0.26);
+    const ribBeamL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.85, 0.42, 0.62)), corniceStoneMat);
+    ribBeamL.position.set(-4.48, 8.38, -3.46);
+    ribBeamL.rotation.z = 0.42;
+    group.add(frontL, backL, endCapL, upperPierL, corniceL, friezeL, haunchL, ribBeamL);
     addWindowReveals(leftOpenings);
   }
 
   if (found.backWallR) {
     hideTemporarily(found.backWallR);
+    // 右墙左端精准收口至 +5.46，严密嵌入河口大拱右柱外沿并补全实心封板、贯通壁墩、石质顶檐与洞壁过渡
     const frontR = buildPiercedBackWall(THREE, tracker, {
-      minX: 5.1, maxX: 22.7, minY: -0.6, maxY: 8.2,
+      minX: 5.46, maxX: 22.7, minY: -0.6, maxY: 8.2,
       openings: rightOpenings, zPos: -3.12, material: found.backWallR.material,
     });
     const backR = buildPiercedBackWall(THREE, tracker, {
-      minX: 5.1, maxX: 22.7, minY: -0.6, maxY: 8.2,
+      minX: 5.46, maxX: 22.7, minY: -0.6, maxY: 8.2,
       openings: rightOpenings, zPos: -4.28, material: cavernStoneMat,
     });
     backR.rotation.y = Math.PI;
     backR.scale.x = -1;
-    group.add(frontR, backR);
+    const endCapR = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32, 8.95, 1.32)), cavernStoneMat);
+    endCapR.position.set(5.46, 3.85, -3.70);
+    const upperPierR = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.94, 3.05, 1.18)), corniceStoneMat);
+    upperPierR.position.set(5.22, 6.95, -3.28);
+    const corniceR = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(17.5, 0.44, 1.62)), corniceStoneMat);
+    corniceR.position.set(14.08, 8.24, -3.56);
+    const friezeR = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(17.4, 0.24, 1.42)), cavernStoneMat);
+    friezeR.position.set(14.08, 7.92, -3.58);
+    const haunchR = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.15, 3.60, 2.45)), cavernStoneMat);
+    haunchR.position.set(5.92, 7.65, -4.65);
+    haunchR.rotation.set(0.12, 0.22, 0.26);
+    const ribBeamR = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.85, 0.42, 0.62)), corniceStoneMat);
+    ribBeamR.position.set(5.08, 8.38, -3.46);
+    ribBeamR.rotation.z = -0.42;
+    group.add(frontR, backR, endCapR, upperPierR, corniceR, friezeR, haunchR, ribBeamR);
     addWindowReveals(rightOpenings);
   }
 
   /* ==========================================================================
    * 3. 重建高挑两翼岩窟穹顶与大阔口暗河冰洞天穹（彻底释放 hero/far 仰视视廊）
    * ========================================================================== */
-  // 东西两翼通道高悬拱顶天花（y = 6.35，与后壁顶 y = 8.2 严密咬合并精确衔接 secret.js 实心拱肋与钟乳石）
-  const wingVaultGeo = tracker.geo(new THREE.CylinderGeometry(6.8, 6.8, 17.6, 18, 1, true, 0, Math.PI));
+  // 东西两翼通道高悬拱顶天花（严密咬合顶檐右端 -4.78 与左端 +5.38，杜绝墙顶悬空露缝）
+  const wingVaultGeo = tracker.geo(new THREE.CylinderGeometry(6.8, 6.8, 18.0, 18, 1, true, 0, Math.PI));
   wingVaultGeo.rotateZ(Math.PI * 0.5);
   const vaultWingL = new THREE.Mesh(wingVaultGeo, vaultDarkMat);
-  vaultWingL.position.set(-13.9, 6.35, 0.35);
+  vaultWingL.position.set(-13.78, 6.35, 0.35);
   vaultWingL.scale.set(1.0, 0.38, 0.78);
   const vaultWingR = new THREE.Mesh(wingVaultGeo, vaultDarkMat);
-  vaultWingR.position.set(14.5, 6.35, 0.35);
+  vaultWingR.position.set(14.38, 6.35, 0.35);
   vaultWingR.scale.set(1.0, 0.38, 0.78);
   // 中央暗河上空高挑天穹（顶高达 y = 13.8，给 far 机位留出壮阔无阻的荧光冰穹视野）
   const centerDomeGeo = tracker.geo(new THREE.CylinderGeometry(7.2, 7.2, 11.4, 18, 1, true, 0, Math.PI));
@@ -722,45 +821,99 @@ export function enhanceFar(THREE, ctx, built) {
 
   /* ==========================================================================
    * 4. 高清手绘全景弧幕（assets/world3d/backdrops/secret_far.webp）
-   *    基准：z = -23.0, ARC_CENTER_Z = 22.0 => curveRadius = 45.0
-   *    width = 50.0, height = 24.5, y = 5.4 => y ∈ [-6.85, +17.65]
-   *    画面水岸线 (v≈0.24) 精准落于 y = -0.97，无缝延展原暗河水面 (y=-1.16)
-   *    上部荧光冰晶穹顶直抵 y=+17.65，完整铺满 hero 与 far 仰视机位天际
+   *    专属夜雾曝光融合 Shader：
+   *    - 整体压入地下幽冷夜调并柔和压缩纯白高光，保持蓝晶脉络通透
+   *    - 定向压低右半 2D 远景冰川神殿与大水闸的正午过曝亮度（smoothstep(0.42, 0.80, vUv.x)）
+   *    - 深度融入深靛蓝 night + fog 空间夜雾渐变（#101d38），与前景暗窟统一为单一三维空间
    * ========================================================================== */
   const ARC_CENTER_Z = 22.0;
   const backdropPivot = new THREE.Group();
   backdropPivot.position.set(0.3, 5.4, -23.0);
 
-  const backdrop = H.createPaintedBackdropPlane(tracker, {
-    url: 'assets/world3d/backdrops/secret_far.webp',
-    fallbackType: 'cave',
-    width: 50.0,
-    height: 24.5,
-    curveRadius: ARC_CENTER_Z - (-23.0),
-    fog: false,
-    opacity: 1.0,
-    tint: 0xdff2ff,
-    edgeFade: false,
-    emissiveMap: null,
-    emissiveIntensity: 0.78,
-    parallax: 0.13,
-    segsX: 38,
-    segsY: 6,
+  const backdropTex = (worldTex && typeof worldTex.loadBackdropTexture === 'function')
+    ? worldTex.loadBackdropTexture('assets/world3d/backdrops/secret_far.webp', 'cave')
+    : null;
+  const backdropGeo = createConcentricArcGeo(THREE, tracker, 50.0, 24.5, ARC_CENTER_Z - (-23.0), 38, 6);
+  const backdropMat = tracker.mat(new THREE.ShaderMaterial({
     depthWrite: true,
-  });
+    transparent: false,
+    fog: false,
+    uniforms: {
+      uMap: { value: backdropTex },
+      uHasMap: { value: backdropTex ? 1.0 : 0.0 },
+      uExposure: { value: 0.48 },
+      uRightDim: { value: 0.44 },
+      uNightTint: { value: new THREE.Color(0x7caae0) },
+      uFogColor: { value: new THREE.Color(0x111f3c) },
+      uFogStrength: { value: 0.46 },
+      uAurora: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform float uHasMap;
+      uniform float uExposure;
+      uniform float uRightDim;
+      uniform vec3 uNightTint;
+      uniform vec3 uFogColor;
+      uniform float uFogStrength;
+      uniform float uAurora;
+      varying vec2 vUv;
+
+      void main() {
+        vec3 src = uHasMap > 0.5
+          ? texture2D(uMap, vUv).rgb
+          : mix(vec3(0.06, 0.14, 0.28), vec3(0.14, 0.28, 0.48), smoothstep(0.1, 0.9, vUv.y));
+
+        // 1. 柔和肩压缩纯白正午高光，保留冰蓝魔晶饱和色度
+        float luma = dot(src, vec3(0.2126, 0.7152, 0.0722));
+        float hiCompress = luma > 0.52 ? (0.52 + 0.26 * (1.0 - exp(-(luma - 0.52) * 2.4))) / max(luma, 1e-4) : 1.0;
+        vec3 col = src * hiCompress;
+
+        // 2. 定向压低右半 2D 远景冰川神殿与瀑布区域的正午过亮曝光
+        float rightMask = smoothstep(0.38, 0.78, vUv.x) * smoothstep(0.14, 0.42, vUv.y) * smoothstep(0.96, 0.68, vUv.y);
+        float templeCore = exp(-pow((vUv.x - 0.74) * 3.8, 2.0) - pow((vUv.y - 0.44) * 3.4, 2.0));
+        float rightAtten = 1.0 - clamp(rightMask * uRightDim + templeCore * 0.22, 0.0, 0.64);
+
+        // 保留魔晶冰蓝脉络高色度，同时压暗白石正午反光
+        float cyanBias = clamp((col.b - col.r) * 1.4, 0.0, 1.0);
+        vec3 nightGraded = col * mix(uNightTint, vec3(0.82, 0.96, 1.05), cyanBias * 0.55) * uExposure * rightAtten;
+        nightGraded *= (1.0 + uAurora * (0.14 + cyanBias * 0.26));
+
+        // 3. 深靛蓝 night + fog 空间夜雾渐变融合（水岸低雾 + 远景高空深穹雾气 + 右半神殿轻纱雾）
+        float shoreMist = exp(-pow((vUv.y - 0.25) * 7.2, 2.0)) * 0.46;
+        float domeFog = smoothstep(0.56, 1.0, vUv.y) * 0.36;
+        float rightFog = smoothstep(0.42, 0.85, vUv.x) * 0.28;
+        float fogMix = clamp((0.20 + shoreMist + domeFog + rightFog) * uFogStrength, 0.14, 0.76);
+        vec3 finalCol = mix(nightGraded, uFogColor, fogMix);
+
+        gl_FragColor = vec4(finalCol, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  }));
+  const backdrop = new THREE.Mesh(backdropGeo, backdropMat);
+  backdrop.name = 'secret_far_night_fog_backdrop';
   backdropPivot.add(backdrop);
   group.add(backdropPivot);
 
   /* ==========================================================================
-   * 5. 暗河延伸荧光倒影波带（GLSL Shader，z ∈ [-10.0, -22.6], y = -1.145）
+   * 5. 暗河延伸荧光倒影波带（GLSL Shader，z ∈ [-5.2, -22.8], y = -1.21, renderOrder = 1）
    * ========================================================================== */
   const farRiverBand = createFarRiverExtensionBand(THREE, tracker);
   group.add(farRiverBand.mesh);
 
   /* ==========================================================================
-   * 6. 双层幽蓝地下冷雾带（同心弧幕 GLSL，水平缓行，通透烘托空间纵深）
+   * 6. 轻薄深靛蓝地下冷雾带（低透明克制，绝不发白发糊）
    * ========================================================================== */
-  const mistTexA = createSubterraneanMistTex(THREE, tracker, 613, 'cyan');
+  const mistTexA = createSubterraneanMistTex(THREE, tracker, 613, 'deep');
   const mistTexB = createSubterraneanMistTex(THREE, tracker, 887, 'deep');
 
   function buildMistBand({ zPos, yPos, width, height, tex, repeatX, speed, baseOpacity }) {
@@ -769,12 +922,12 @@ export function enhanceFar(THREE, ctx, built) {
       transparent: true,
       depthWrite: false,
       fog: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       uniforms: {
         uMap: { value: tex },
         uOffset: { value: 0 },
         uRepeatX: { value: repeatX },
-        uTint: { value: new THREE.Color(0x7dd3fc) },
+        uTint: { value: new THREE.Color(0x28497a) },
         uOpacity: { value: baseOpacity },
       },
       vertexShader: /* glsl */ `
@@ -794,7 +947,7 @@ export function enhanceFar(THREE, ctx, built) {
         void main() {
           vec4 texel = texture2D(uMap, vec2(vUv.x * uRepeatX + uOffset, vUv.y));
           float sideFade = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
-          float vertFade = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
+          float vertFade = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.76, vUv.y);
           float alpha = texel.a * sideFade * vertFade * uOpacity;
           if (alpha < 0.004) discard;
           gl_FragColor = vec4(texel.rgb * uTint, alpha);
@@ -813,37 +966,37 @@ export function enhanceFar(THREE, ctx, built) {
       zPos: -19.2,
       yPos: 0.45,
       width: 42.0,
-      height: 5.2,
+      height: 5.0,
       tex: mistTexA,
       repeatX: 1.45,
-      speed: 0.006,
-      baseOpacity: 0.26,
+      speed: 0.005,
+      baseOpacity: 0.15,
     }));
   }
   if (mistTexB) {
     mistBands.push(buildMistBand({
       zPos: -14.8,
-      yPos: -0.15,
+      yPos: -0.18,
       width: 34.0,
-      height: 3.8,
+      height: 3.4,
       tex: mistTexB,
       repeatX: 1.75,
-      speed: -0.0085,
-      baseOpacity: 0.22,
+      speed: -0.007,
+      baseOpacity: 0.12,
     }));
   }
 
   /* ==========================================================================
-   * 7. 远景荧光冰晶星点与暗河纵深体积冷光尘（R7）
+   * 7. 远景细密冰晶星点与暗河纵深微光尘（缩小光尘尺寸、弃用廉价大白雾球）
    * ========================================================================== */
   const densityScale = isSoftware ? 0.65 : 1.0;
-  const crystalStars = createCavernCrystalStars(THREE, tracker, rng, densityScale);
+  const crystalStars = createCavernCrystalStars(THREE, tracker, rng, densityScale * 0.75);
   group.add(crystalStars.points);
 
   const farDustHandles = [];
   const farDustSpecs = [
-    { x: 0.3, y: 2.6, z: -7.6, w: 9.8, h: 6.4, d: 4.8, count: 68, seed: 801 },
-    { x: 0.3, y: 3.4, z: -13.8, w: 14.5, h: 7.2, d: 5.2, count: 76, seed: 809 },
+    { x: 0.3, y: 2.6, z: -7.6, w: 9.8, h: 6.0, d: 4.8, count: 40, seed: 801 },
+    { x: 0.3, y: 3.4, z: -13.8, w: 14.5, h: 6.8, d: 5.2, count: 44, seed: 809 },
   ];
   for (let i = 0; i < farDustSpecs.length; i++) {
     const ds = farDustSpecs[i];
@@ -852,31 +1005,16 @@ export function enhanceFar(THREE, ctx, built) {
       width: ds.w,
       height: ds.h,
       depth: ds.d,
-      colors: [0x7dd3fc, 0xbae6fd, 0x38bdf8, 0xe0f7ff],
-      size: 21,
-      opacity: 0.56,
-      speed: 0.24,
+      colors: [0x7dd3fc, 0xbae6fd, 0x38bdf8],
+      size: 9.5,
+      opacity: 0.34,
+      speed: 0.22,
       seed: ds.seed,
     });
     dm.position.set(ds.x, ds.y, ds.z);
     group.add(dm);
     farDustHandles.push(dm);
   }
-
-  // 远景洞口深处柔和幽蓝大气背光（零 PointLight，纯加色精灵烘托空间空气透视）
-  const glowDiscShared = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
-  const cavernBackGlowMat = tracker.mat(new THREE.SpriteMaterial({
-    map: glowDiscShared,
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.22,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  }));
-  const cavernBackGlow = new THREE.Sprite(cavernBackGlowMat);
-  cavernBackGlow.position.set(2.4, 2.2, -18.2);
-  cavernBackGlow.scale.set(18.0, 9.5, 1);
-  group.add(cavernBackGlow);
 
   /* ==========================================================================
    * 8. 零每帧 GC 动态更新循环 update(dt, elapsed, env) 与无损释放 dispose()
@@ -886,13 +1024,13 @@ export function enhanceFar(THREE, ctx, built) {
   let smoothCamX = 0;
   let hasInitCam = false;
 
-  const colDawnBackdrop = new THREE.Color(0xe6f5ff);
-  const colDuskBackdrop = new THREE.Color(0xcce2ff);
-  const colNightBackdrop = new THREE.Color(0xbce6ff);
-  const colFlash = new THREE.Color(0xe8f9ff);
+  const colDawnBackdrop = new THREE.Color(0x9bc4ec);
+  const colDuskBackdrop = new THREE.Color(0x7c9ed4);
+  const colNightBackdrop = new THREE.Color(0x72a2de);
+  const colFlash = new THREE.Color(0xcce8ff);
 
-  const colMistBase = new THREE.Color(0x7dd3fc);
-  const colMistAurora = new THREE.Color(0x99f6e4);
+  const colMistBase = new THREE.Color(0x284a7c);
+  const colMistAurora = new THREE.Color(0x3a7ca5);
   const tmpColA = new THREE.Color();
 
   function sampleTorchAuroraLevel() {
@@ -905,13 +1043,15 @@ export function enhanceFar(THREE, ctx, built) {
     return THREE.MathUtils.clamp((avg - 0.65) / 2.6, 0, 1);
   }
 
+  const EMPTY_ENV = Object.freeze({});
+
   function update(dt, elapsed, env) {
     const safeDt = Math.min(Math.max(dt || 0, 0), 0.1);
-    const e = env || {};
+    const e = env || EMPTY_ENV;
     const dusk = THREE.MathUtils.clamp(e.duskFactor || 0, 0, 1);
-    const night = THREE.MathUtils.clamp(e.nightFactor || 0, 0, 1);
-    const fog = THREE.MathUtils.clamp(e.fogDensity || 0, 0, 1);
-    const wind = Math.max(0, e.windStrength !== undefined ? e.windStrength : 0.30);
+    const night = THREE.MathUtils.clamp(e.nightFactor !== undefined ? e.nightFactor : 0.85, 0, 1);
+    const fog = THREE.MathUtils.clamp(e.fogDensity !== undefined ? e.fogDensity : 0.48, 0, 1);
+    const wind = Math.max(0, e.windStrength !== undefined ? e.windStrength : 0.28);
     const lightning = THREE.MathUtils.clamp(e.lightningFlash || 0, 0, 1);
     const aurora = sampleTorchAuroraLevel();
 
@@ -926,61 +1066,53 @@ export function enhanceFar(THREE, ctx, built) {
       smoothCamX += (targetCamX - smoothCamX) * (1 - Math.exp(-safeDt * 5.0));
     }
 
-    // 1. 更新地下荧光冰晶大拱洞全景弧幕（始终保持幽蓝清透，不因地下夜晚过暗）
-    backdropPivot.position.x = 0.3 + smoothCamX * 0.24;
-    if (typeof backdrop.update === 'function') {
-      backdrop.update(elapsed, e, smoothCamX);
-    }
-    if (backdrop.material) {
-      tmpColA.copy(colDawnBackdrop);
-      if (dusk > 0.01) tmpColA.lerp(colDuskBackdrop, dusk * 0.55);
-      if (night > 0.01) tmpColA.lerp(colNightBackdrop, night * 0.65);
-      if (lightning > 0.01) tmpColA.lerp(colFlash, lightning * 0.42);
-      backdrop.material.color.copy(tmpColA);
-      backdrop.material.emissive.copy(tmpColA);
+    // 1. 更新地下冰穹全景弧幕（严压右半神殿正午曝光 + 深靛蓝夜雾融合）
+    backdropPivot.position.x = 0.3 + smoothCamX * 0.22;
+    backdrop.position.x = THREE.MathUtils.clamp(smoothCamX * 0.12, -4.5, 4.5);
+    tmpColA.copy(colDawnBackdrop);
+    if (dusk > 0.01) tmpColA.lerp(colDuskBackdrop, dusk * 0.55);
+    if (night > 0.01) tmpColA.lerp(colNightBackdrop, night * 0.80);
+    if (lightning > 0.01) tmpColA.lerp(colFlash, lightning * 0.35);
+    backdropMat.uniforms.uNightTint.value.copy(tmpColA);
+    const pulse = 0.97 + 0.03 * Math.sin(elapsed * 1.35);
+    backdropMat.uniforms.uExposure.value = THREE.MathUtils.clamp((0.52 - night * 0.08 + aurora * 0.09 + lightning * 0.16) * pulse, 0.36, 0.72);
+    backdropMat.uniforms.uRightDim.value = THREE.MathUtils.clamp(0.40 + night * 0.08, 0.34, 0.52);
+    backdropMat.uniforms.uFogStrength.value = THREE.MathUtils.clamp(0.44 + fog * 0.42 + night * 0.14 - aurora * 0.06, 0.35, 0.88);
+    backdropMat.uniforms.uAurora.value = aurora;
 
-      const pulse = 0.96 + 0.04 * Math.sin(elapsed * 1.45);
-      const baseEmit = 0.72 + aurora * 0.24 - fog * 0.06 + lightning * 0.32;
-      backdrop.material.emissiveIntensity = baseEmit * pulse;
-    }
-
-    // 2. 更新暗河延展镜面荧光波带
+    // 2. 更新暗河延展清澈冰蓝倒影波带（含远景水晶水线接触波纹）
     const uRiv = farRiverBand.material.uniforms;
     uRiv.uTime.value = elapsed;
     uRiv.uWind.value = wind;
     uRiv.uAuroraBoost.value = aurora;
-    uRiv.uOpacity.value = THREE.MathUtils.clamp(0.86 - fog * 0.14 + aurora * 0.08, 0.55, 0.94);
+    uRiv.uFogAmount.value = fog;
+    uRiv.uOpacity.value = THREE.MathUtils.clamp(0.88 - fog * 0.08 + aurora * 0.06, 0.65, 0.94);
 
-    // 3. 更新多层幽蓝冷雾带
-    tmpColA.copy(colMistBase).lerp(colMistAurora, aurora * 0.55);
+    // 3. 更新轻薄深靛蓝冷雾带
+    tmpColA.copy(colMistBase).lerp(colMistAurora, aurora * 0.45);
     for (let i = 0; i < mistBands.length; i++) {
       const mb = mistBands[i];
       mb.offset = (mb.offset + safeDt * mb.speed * (0.75 + wind * 0.95)) % 1.0;
       mb.mat.uniforms.uOffset.value = mb.offset;
       mb.mat.uniforms.uTint.value.copy(tmpColA);
       mb.mat.uniforms.uOpacity.value = THREE.MathUtils.clamp(
-        mb.baseOpacity * (0.85 + fog * 0.55 + aurora * 0.32),
-        0.10,
-        0.52
+        mb.baseOpacity * (0.80 + fog * 0.48 + aurora * 0.22),
+        0.06,
+        0.26
       );
       mb.mesh.position.x = 0.3 + smoothCamX * (0.16 - i * 0.05);
     }
 
-    // 4. 更新远景荧光冰晶星点、冰棱自发光与深洞大气背光
+    // 4. 更新远景细密星点与冰晶自发光
     crystalStars.material.uniforms.uTime.value = elapsed;
     crystalStars.material.uniforms.uIntensity.value = THREE.MathUtils.clamp(
-      0.78 + night * 0.18 + aurora * 0.36 + lightning * 0.25 - fog * 0.16,
-      0.42,
-      1.35
+      0.46 + night * 0.10 + aurora * 0.24 + lightning * 0.18 - fog * 0.10,
+      0.28,
+      0.86
     );
-    crystalAccentMat.emissiveIntensity = 0.52 + 0.16 * Math.sin(elapsed * 1.8) + aurora * 0.55;
-    cavernBackGlowMat.opacity = THREE.MathUtils.clamp(
-      (0.18 + aurora * 0.16 + fog * 0.06) * (0.92 + 0.08 * Math.sin(elapsed * 1.2)),
-      0.10,
-      0.42
-    );
+    crystalAccentMat.emissiveIntensity = 0.38 + 0.12 * Math.sin(elapsed * 1.8) + aurora * 0.38;
 
-    // 5. 更新暗河纵深体积冷光尘
+    // 5. 更新暗河纵深微光尘
     for (let i = 0; i < farDustHandles.length; i++) {
       farDustHandles[i].update(safeDt, elapsed, e);
     }

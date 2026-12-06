@@ -169,7 +169,7 @@ export function enhanceNear(THREE, ctx, built) {
       withShadow: true,
     });
     applyCarvedMarbleToArch(fgArch);
-    fgArch.position.set(spec.x, -0.04, spec.z);
+    fgArch.position.set(spec.x, 0.0, spec.z);
     fgArch.rotation.y = spec.ry;
 
     // 内侧石柱檐枕覆雪与香槟金垂饰（尺寸严格收束于石柱正面，零穿插）
@@ -238,81 +238,49 @@ export function enhanceNear(THREE, ctx, built) {
     gothicArches.push(fgArch);
   }
 
-  // 2.2 外翼低矮立体雪覆常青灌木簇（后撤至 z <= 4.35 且全立体多瓣造型，彻底杜绝近裁面直立平面卡片缝与石柱穿刺！）
-  const shrubPineMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x3b635e,
-    roughness: 0.88,
-    metalness: 0.02,
-    flatShading: true,
-  }));
-  const shrubFrostMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x5c8588,
-    roughness: 0.84,
-    metalness: 0.03,
-    flatShading: true,
-  }));
-  const shrubLobeGeo = tracker.geo(new THREE.IcosahedronGeometry(0.42, 1));
-  const shrubSnowGeo = tracker.geo(new THREE.SphereGeometry(0.36, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.56));
-  const shrubTufts = [];
-
-  function buildSculptedSnowShrub(x, z, scale = 1.0, seed = 1) {
-    const sg = new THREE.Group();
-    sg.position.set(x, -0.04, z);
-
-    const lobes = [
-      { ox: 0.0,   oy: 0.30, oz: 0.0,   sx: 1.28, sy: 0.86, sz: 1.16, frost: false },
-      { ox: -0.44, oy: 0.24, oz: 0.14,  sx: 0.96, sy: 0.72, sz: 0.92, frost: true  },
-      { ox: 0.42,  oy: 0.25, oz: -0.10, sx: 1.02, sy: 0.74, sz: 0.94, frost: false },
-      { ox: 0.10,  oy: 0.22, oz: 0.36,  sx: 0.88, sy: 0.64, sz: 0.84, frost: true  },
-      { ox: -0.16, oy: 0.46, oz: -0.06, sx: 0.82, sy: 0.70, sz: 0.80, frost: false },
-    ];
-    for (let k = 0; k < lobes.length; k++) {
-      const lb = lobes[k];
-      const ang = seed * 1.13 + k * 1.37;
-      const m = new THREE.Mesh(shrubLobeGeo, lb.frost ? shrubFrostMat : shrubPineMat);
-      m.position.set(lb.ox * scale, lb.oy * scale, lb.oz * scale);
-      m.scale.set(lb.sx * scale, lb.sy * scale, lb.sz * scale);
-      m.rotation.set(Math.sin(ang) * 0.25, ang, Math.cos(ang) * 0.22);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      sg.add(m);
-
-      // 蓬松顶雪帽自然贴合灌木球冠
-      if (k < 4) {
-        const cap = new THREE.Mesh(shrubSnowGeo, sharedMats.snowCap);
-        cap.position.set(lb.ox * scale, (lb.oy + 0.18 * lb.sy) * scale, lb.oz * scale);
-        cap.scale.set(lb.sx * 0.94 * scale, lb.sy * 0.48 * scale, lb.sz * 0.90 * scale);
-        cap.rotation.y = ang * 0.6;
-        cap.receiveShadow = true;
-        sg.add(cap);
-      }
-    }
-
-    const sh = H.createContactShadowDecal(tracker, {
-      w: 1.95 * scale,
-      d: 1.65 * scale,
-      opacity: 0.36,
-      y: 0.015,
-      color: 0x101c34,
-      shape: 'oval',
-    });
-    sg.add(sh);
-    fgGroup.add(sg);
-    shrubTufts.push({ group: sg, phase: seed * 0.77 });
-  }
-
-  // 严格退至 z <= 4.35 且分布于左右外翼石沿外侧（远离前景拱框柱脚 |x|=13.42, z=5.85，零穿刺！）
+  // 2.2 外翼引擎级 3D 体积雪松与霜花灌木簇（H.createSculptedBush / H.createLayeredFoliageCluster，彻底废除低模塑料几何体）
+  // 严格分布于左右外翼石沿外侧（远离前景拱框柱脚 |x|=13.42, z=5.85，零穿刺、零遮挡中轴！）
   const fgBushSpecs = [
-    { x: -15.4, z: 4.15, scale: 1.06, seed: 701 },
-    { x: -16.8, z: 3.35, scale: 0.92, seed: 709 },
-    { x: -12.4, z: 4.32, scale: 0.84, seed: 719 },
-    { x: 15.4,  z: 4.15, scale: 1.06, seed: 809 },
-    { x: 16.8,  z: 3.35, scale: 0.92, seed: 821 },
-    { x: 12.6,  z: 4.32, scale: 0.84, seed: 827 },
+    { x: -15.4, y: 0.0,   z: 4.15, style: 'snowPine',   w: 1.78, h: 0.96, d: 1.46, layers: 9, scale: 1.02, seed: 701, sway: 0.032 },
+    { x: -16.8, y: 0.0,   z: 3.35, style: 'snowPine',   w: 1.56, h: 0.86, d: 1.32, layers: 8, scale: 0.92, seed: 709, sway: 0.030 },
+    { x: -7.55, y: 0.02,  z: 4.35, style: 'frostBloom', w: 1.32, h: 0.74, d: 1.10, layers: 8, scale: 0.88, seed: 719, sway: 0.036 },
+    { x: 15.4,  y: 0.0,   z: 4.15, style: 'snowPine',   w: 1.78, h: 0.96, d: 1.46, layers: 9, scale: 1.02, seed: 809, sway: 0.032 },
+    { x: 16.8,  y: 0.0,   z: 3.35, style: 'snowPine',   w: 1.56, h: 0.86, d: 1.32, layers: 8, scale: 0.92, seed: 821, sway: 0.030 },
+    { x: 10.95, y: 0.02,  z: 4.35, style: 'frostBloom', w: 1.42, h: 0.78, d: 1.18, layers: 8, scale: 0.88, seed: 827, sway: 0.036 },
   ];
+  const useSculptedBush = typeof H.createSculptedBush === 'function';
   for (let i = 0; i < fgBushSpecs.length; i++) {
     const b = fgBushSpecs[i];
-    buildSculptedSnowShrub(b.x, b.z, b.scale, b.seed);
+    const bush = useSculptedBush
+      ? H.createSculptedBush(tracker, {
+          style: b.style,
+          shape: 'mound',
+          width: b.w,
+          height: b.h,
+          depth: b.d,
+          layers: b.layers,
+          scale: b.scale,
+          seed: b.seed,
+          color: b.style === 'frostBloom' ? 0xeef6ff : 0xffffff,
+          swayAmp: b.sway,
+          withShadow: true,
+        })
+      : H.createLayeredFoliageCluster(tracker, {
+          variant: 'bush',
+          style: b.style,
+          width: b.w,
+          height: b.h,
+          depth: b.d,
+          layers: b.layers,
+          scale: b.scale,
+          seed: b.seed,
+          color: b.style === 'frostBloom' ? 0xeef6ff : 0xffffff,
+          swayAmp: b.sway,
+          withShadow: true,
+        });
+    bush.position.set(b.x, b.y, b.z);
+    fgGroup.add(bush);
+    foliageClusters.push(bush);
   }
 
   // 2.3 外翼高悬覆雪松枝（外移至 |x| >= 12.2m 依托外翼拱框，彻底让出英雄机位中轴与天空视野）
@@ -331,21 +299,22 @@ export function enhanceNear(THREE, ctx, built) {
     }
   }
 
-  const fgZHigh = Math.max(fgMinZ + 2.15, 5.70);
+  // 2.3 外翼高悬覆雪松枝（起点深锚入左右前景实心拱柱外侧石壁 |x|=13.44, y=5.35, z=5.56，彻底离开空拱洞零悬空！）
+  const fgZHigh = Math.max(fgMinZ + 2.01, 5.56);
   addPineBough([
-    [-15.0, 5.9, fgZHigh - 0.10],
-    [-13.6, 6.65, fgZHigh + 0.04],
-    [-12.4, 7.05, fgZHigh + 0.14],
-  ], 0.068);
+    [-13.44, 5.35, fgZHigh],
+    [-12.65, 6.15, fgZHigh + 0.10],
+    [-11.85, 6.68, fgZHigh + 0.20],
+  ], 0.072);
   addPineBough([
-    [15.0, 5.95, fgZHigh - 0.10],
-    [13.6, 6.70, fgZHigh + 0.04],
-    [12.4, 7.10, fgZHigh + 0.14],
-  ], 0.068);
+    [13.44, 5.35, fgZHigh],
+    [12.65, 6.20, fgZHigh + 0.10],
+    [11.85, 6.72, fgZHigh + 0.20],
+  ], 0.072);
 
   const fgCanopySpecs = [
-    { x: -13.1, y: 6.95, z: fgZHigh, style: 'snowPine',   variant: 'canopy', w: 2.65, h: 1.55, d: 1.45, layers: 7, seed: 907, sway: 0.042 },
-    { x: 13.1,  y: 7.00, z: fgZHigh, style: 'snowPine',   variant: 'canopy', w: 2.65, h: 1.55, d: 1.45, layers: 7, seed: 941, sway: 0.042 },
+    { x: -12.35, y: 6.55, z: fgZHigh + 0.14, style: 'snowPine', variant: 'canopy', w: 2.45, h: 1.45, d: 1.35, layers: 7, seed: 907, sway: 0.042 },
+    { x: 12.35,  y: 6.60, z: fgZHigh + 0.14, style: 'snowPine', variant: 'canopy', w: 2.45, h: 1.45, d: 1.35, layers: 7, seed: 941, sway: 0.042 },
   ];
   for (let i = 0; i < fgCanopySpecs.length; i++) {
     const c = fgCanopySpecs[i];
@@ -446,11 +415,11 @@ export function enhanceNear(THREE, ctx, built) {
   // ==========================================================================
   // R4：地坪雪融反光冰水镜滩（3 处安全外缘位 + 主角踏水涟漪）与全场精确同步接触阴影
   // ==========================================================================
-  // 4.1 3 处雪融冰水镜滩（布于演武场外缘安全行走区，避开中央六芒星霜阵、茶歇长椅与全部交互符印）
+  // 4.1 3 处雨雪湿态冰水镜滩（仅雨天 rainIntensity >= 0.05 淡入显现，晴朗操场默认 visible = false 彻底杜绝油斑）
   const puddleSpecs = [
-    { x: -12.45, z: 2.35, rx: 1.36, rz: 0.84, ry: 0.22,  color: 0x9ec8f4, opacity: 0.72, seed: 401 },
-    { x: -7.65,  z: 2.35, rx: 1.24, rz: 0.76, ry: -0.18, color: 0x93c5fd, opacity: 0.74, seed: 503 },
-    { x: 12.25,  z: 1.75, rx: 1.38, rz: 0.84, ry: 0.28,  color: 0x99c6f2, opacity: 0.72, seed: 607 },
+    { x: -12.45, z: 2.35, rx: 1.36, rz: 0.84, ry: 0.22,  color: 0x9ec8f4, opacity: 0.66, seed: 401 },
+    { x: -7.65,  z: 2.35, rx: 1.24, rz: 0.76, ry: -0.18, color: 0x93c5fd, opacity: 0.68, seed: 503 },
+    { x: 12.25,  z: 1.75, rx: 1.38, rz: 0.84, ry: 0.28,  color: 0x99c6f2, opacity: 0.66, seed: 607 },
   ];
   for (let i = 0; i < puddleSpecs.length; i++) {
     const ps = puddleSpecs[i];
@@ -464,11 +433,24 @@ export function enhanceNear(THREE, ctx, built) {
       alwaysRipple: false,
       y: 0.036,
     });
+    let dampRimMat = null;
+    for (let c = 0; c < puddle.children.length; c++) {
+      const ch = puddle.children[c];
+      if (ch && ch.isMesh && ch.material && ch.material !== puddle.material && ch.position && ch.position.y < 0.036) {
+        dampRimMat = ch.material;
+        dampRimMat.opacity = 0;
+        break;
+      }
+    }
     puddle.position.set(ps.x, 0, ps.z);
     puddle.rotation.y = ps.ry;
+    puddle.visible = false;
+    if (puddle.material) puddle.material.opacity = 0;
     midGroup.add(puddle);
     wetPuddles.push({
       puddle,
+      dampRimMat,
+      baseOp: ps.opacity,
       x: ps.x,
       z: ps.z,
       rx: ps.rx,
@@ -487,62 +469,62 @@ export function enhanceNear(THREE, ctx, built) {
     { x: -5.5,  z: -5.4,  w: 2.65, d: 2.65, op: 0.44, y: 0.026,  shape: 'oval' },
     { x: 5.5,   z: -5.4,  w: 2.65, d: 2.65, op: 0.44, y: 0.026,  shape: 'oval' },
     { x: 12.0,  z: -3.6,  w: 2.65, d: 2.65, op: 0.44, y: 0.026,  shape: 'oval' },
-    { x: -10.2, z: -7.2,  w: 2.75, d: 2.75, op: 0.42, y: -0.044, shape: 'oval' },
-    { x: 10.2,  z: -7.2,  w: 2.75, d: 2.75, op: 0.42, y: -0.044, shape: 'oval' },
-    { x: -13.6, z: 4.75,  w: 2.55, d: 2.55, op: 0.42, y: 0.026,  shape: 'oval' },
-    { x: 13.6,  z: 4.75,  w: 2.55, d: 2.55, op: 0.42, y: 0.026,  shape: 'oval' },
+    { x: -10.2, z: -6.65, w: 2.75, d: 2.75, op: 0.42, y: 0.012,  shape: 'oval' },
+    { x: 10.2,  z: -6.65, w: 2.75, d: 2.75, op: 0.42, y: 0.012,  shape: 'oval' },
+    { x: -12.88, z: 3.80, w: 2.55, d: 2.55, op: 0.42, y: 0.026,  shape: 'oval' },
+    { x: 12.88,  z: 3.80, w: 2.55, d: 2.55, op: 0.42, y: 0.026,  shape: 'oval' },
     // 中央演武晶碑三层石基与雕花护碑灯墩
     { x: 0.0,   z: -5.2,  w: 6.10, d: 6.10, op: 0.46, y: 0.026,  shape: 'oval' },
     { x: -2.45, z: -4.40, w: 1.25, d: 1.25, op: 0.42, y: 0.026,  shape: 'oval' },
     { x: 2.45,  z: -4.40, w: 1.25, d: 1.25, op: 0.42, y: 0.026,  shape: 'oval' },
     // 4 跨真实弧形古典石砌看台基座接触阴影
-    { x: -13.6, z: -8.65, w: 5.55, d: 4.45, op: 0.38, y: -0.044, shape: 'rect', ry: 0.38 },
-    { x: -8.6,  z: -10.45, w: 5.55, d: 4.45, op: 0.38, y: -0.044, shape: 'rect', ry: 0.16 },
-    { x: 8.6,   z: -10.45, w: 5.55, d: 4.45, op: 0.38, y: -0.044, shape: 'rect', ry: -0.16 },
-    { x: 13.6,  z: -8.65, w: 5.55, d: 4.45, op: 0.38, y: -0.044, shape: 'rect', ry: -0.38 },
-    // 东侧后置魔导风轨 4 根立柱（z - 0.32）+ 风向标 + 黄铜校准拉杆台
-    { x: 5.20,  z: -2.27, w: 0.94, d: 0.94, op: 0.40, y: 0.026, shape: 'oval' },
-    { x: 7.97,  z: -3.26, w: 0.94, d: 0.94, op: 0.40, y: 0.026, shape: 'oval' },
-    { x: 10.83, z: -3.26, w: 0.94, d: 0.94, op: 0.40, y: 0.026, shape: 'oval' },
-    { x: 13.60, z: -2.27, w: 0.94, d: 0.94, op: 0.40, y: 0.026, shape: 'oval' },
-    { x: 13.90, z: -0.60, w: 0.92, d: 0.92, op: 0.38, y: 0.026, shape: 'oval' },
-    { x: 9.20,  z: 0.40,  w: 1.56, d: 1.32, op: 0.44, y: 0.026, shape: 'rect' },
-    // 3 座后错位炼金训练木人偶底座
-    { x: 6.75,  z: -4.35, w: 1.58, d: 1.58, op: 0.42, y: 0.026, shape: 'oval' },
-    { x: 10.15, z: -4.75, w: 1.58, d: 1.58, op: 0.42, y: 0.026, shape: 'oval' },
-    { x: 13.15, z: -4.95, w: 1.58, d: 1.58, op: 0.42, y: 0.026, shape: 'oval' },
-    // 西侧冰水桶、艾诺记录板与 2 张间距舒展的观战长椅（已删除重复旧兵器架阴影）
+    { x: -13.6, z: -8.65, w: 5.55, d: 4.45, op: 0.38, y: 0.012,  shape: 'rect', ry: 0.38 },
+    { x: -8.6,  z: -10.45, w: 5.55, d: 4.45, op: 0.38, y: 0.012, shape: 'rect', ry: 0.16 },
+    { x: 8.6,   z: -10.45, w: 5.55, d: 4.45, op: 0.38, y: 0.012, shape: 'rect', ry: -0.16 },
+    { x: 13.6,  z: -8.65, w: 5.55, d: 4.45, op: 0.38, y: 0.012,  shape: 'rect', ry: -0.38 },
+    // 东侧后置魔导风轨 5 根加重底座立柱（u=0/0.25/0.50/0.64/1.0，左右双靶底座接触影统一补足）+ 风向标 + 黄铜校准拉杆台
+    { x: 4.82,  z: -2.27, w: 1.34, d: 1.34, op: 0.48, y: 0.028, shape: 'oval' },
+    { x: 7.08,  z: -3.08, w: 1.34, d: 1.34, op: 0.48, y: 0.028, shape: 'oval' },
+    { x: 9.34,  z: -3.42, w: 1.34, d: 1.34, op: 0.48, y: 0.028, shape: 'oval' },
+    { x: 10.61, z: -3.31, w: 1.34, d: 1.34, op: 0.48, y: 0.028, shape: 'oval' },
+    { x: 13.86, z: -2.27, w: 1.34, d: 1.34, op: 0.48, y: 0.028, shape: 'oval' },
+    { x: 13.90, z: -0.60, w: 0.96, d: 0.96, op: 0.40, y: 0.028, shape: 'oval' },
+    { x: 9.60,  z: 3.46,  w: 1.56, d: 1.32, op: 0.44, y: 0.028, shape: 'rect' },
+    // 3 座解耦错落校准训练木桩底座
+    { x: 3.58,  z: -4.55, w: 1.62, d: 1.62, op: 0.44, y: 0.028, shape: 'oval' },
+    { x: 11.75, z: -5.15, w: 1.62, d: 1.62, op: 0.44, y: 0.028, shape: 'oval' },
+    { x: 13.30, z: -4.85, w: 1.62, d: 1.62, op: 0.44, y: 0.028, shape: 'oval' },
+    // 西侧冰水桶、艾诺记录板与东侧观战长椅（与 scenes/training_field.js 精确同步）
     { x: -13.35, z: -0.35, w: 1.48, d: 1.48, op: 0.44, y: 0.026, shape: 'oval' },
     { x: -8.8,   z: -2.45, w: 2.75, d: 1.15, op: 0.44, y: 0.026, shape: 'rect', ry: 0.22 },
-    { x: -10.1,  z: -4.75, w: 2.45, d: 1.15, op: 0.40, y: 0.026, shape: 'rect', ry: 0.14 },
-    { x: 11.6,   z: 3.85,  w: 2.45, d: 1.15, op: 0.40, y: 0.026, shape: 'rect', ry: Math.PI - 0.16 },
-    // 7 根高大校旗石座、4 盏欧式路灯与 4 座欧式学院石柱风灯
-    { x: -16.6, z: -5.9,   w: 1.22, d: 1.22, op: 0.40, y: -0.044, shape: 'oval' },
-    { x: -4.2,  z: -8.9,   w: 1.22, d: 1.22, op: 0.40, y: -0.044, shape: 'oval' },
-    { x: 4.2,   z: -8.9,   w: 1.22, d: 1.22, op: 0.40, y: -0.044, shape: 'oval' },
-    { x: 16.6,  z: -5.9,   w: 1.22, d: 1.22, op: 0.40, y: -0.044, shape: 'oval' },
-    { x: -11.4, z: -14.55, w: 1.22, d: 1.22, op: 0.36, y: -0.044, shape: 'oval' },
-    { x: 0.0,   z: -16.65, w: 1.28, d: 1.28, op: 0.36, y: -0.044, shape: 'oval' },
-    { x: 11.4,  z: -14.55, w: 1.22, d: 1.22, op: 0.36, y: -0.044, shape: 'oval' },
-    { x: -14.8, z: 4.6,    w: 1.35, d: 1.35, op: 0.38, y: -0.044, shape: 'oval' },
-    { x: 14.8,  z: 4.6,    w: 1.35, d: 1.35, op: 0.38, y: -0.044, shape: 'oval' },
-    { x: -15.6, z: -4.2,   w: 1.35, d: 1.35, op: 0.38, y: -0.044, shape: 'oval' },
-    { x: 15.6,  z: -4.2,   w: 1.35, d: 1.35, op: 0.38, y: -0.044, shape: 'oval' },
-    { x: -3.85, z: -7.25,  w: 1.15, d: 1.15, op: 0.38, y: -0.044, shape: 'oval' },
-    { x: 3.85,  z: -7.25,  w: 1.15, d: 1.15, op: 0.38, y: -0.044, shape: 'oval' },
-    { x: 16.6,  z: -1.85,  w: 1.15, d: 1.15, op: 0.38, y: 0.016,  shape: 'oval' },
-    { x: 16.6,  z: 2.25,   w: 1.15, d: 1.15, op: 0.38, y: 0.016,  shape: 'oval' },
+    { x: 4.75,   z: 3.95,  w: 2.45, d: 1.15, op: 0.40, y: 0.026, shape: 'rect', ry: Math.PI - 0.12 },
+    // 7 根高大校旗石座、4 盏欧式路灯与 4 座欧式学院石柱风灯（同步抬平后的 outerGround y=0.00）
+    { x: -16.6, z: -5.9,   w: 1.22, d: 1.22, op: 0.40, y: 0.012, shape: 'oval' },
+    { x: -4.2,  z: -8.9,   w: 1.22, d: 1.22, op: 0.40, y: 0.012, shape: 'oval' },
+    { x: 4.2,   z: -8.9,   w: 1.22, d: 1.22, op: 0.40, y: 0.012, shape: 'oval' },
+    { x: 16.6,  z: -5.9,   w: 1.22, d: 1.22, op: 0.40, y: 0.012, shape: 'oval' },
+    { x: -11.4, z: -14.55, w: 1.22, d: 1.22, op: 0.36, y: 0.012, shape: 'oval' },
+    { x: 0.0,   z: -16.65, w: 1.28, d: 1.28, op: 0.36, y: 0.012, shape: 'oval' },
+    { x: 11.4,  z: -14.55, w: 1.22, d: 1.22, op: 0.36, y: 0.012, shape: 'oval' },
+    { x: -14.8, z: 4.6,    w: 1.35, d: 1.35, op: 0.38, y: 0.012, shape: 'oval' },
+    { x: 14.8,  z: 4.6,    w: 1.35, d: 1.35, op: 0.38, y: 0.012, shape: 'oval' },
+    { x: -15.6, z: -3.95,  w: 1.35, d: 1.35, op: 0.38, y: 0.012, shape: 'oval' },
+    { x: 15.6,  z: -3.95,  w: 1.35, d: 1.35, op: 0.38, y: 0.012, shape: 'oval' },
+    { x: -3.85, z: -7.25,  w: 1.15, d: 1.15, op: 0.38, y: 0.012, shape: 'oval' },
+    { x: 3.85,  z: -7.25,  w: 1.15, d: 1.15, op: 0.38, y: 0.012, shape: 'oval' },
+    { x: 16.6,  z: -1.85,  w: 1.15, d: 1.15, op: 0.38, y: 0.016, shape: 'oval' },
+    { x: 16.6,  z: 2.25,   w: 1.15, d: 1.15, op: 0.38, y: 0.016, shape: 'oval' },
     // 6 座界沿角墩、4 座前景雪护墩与 3 处出口门柱
-    { x: -14.2, z: -5.85, w: 1.30, d: 1.30, op: 0.38, y: -0.044, shape: 'rect' },
-    { x: 14.2,  z: -5.85, w: 1.30, d: 1.30, op: 0.38, y: -0.044, shape: 'rect' },
-    { x: -14.2, z: 5.05,  w: 1.30, d: 1.30, op: 0.38, y: -0.044, shape: 'rect' },
-    { x: 14.2,  z: 5.05,  w: 1.30, d: 1.30, op: 0.38, y: -0.044, shape: 'rect' },
-    { x: -3.35, z: -5.85, w: 1.30, d: 1.30, op: 0.38, y: -0.044, shape: 'rect' },
-    { x: 3.35,  z: -5.85, w: 1.30, d: 1.30, op: 0.38, y: -0.044, shape: 'rect' },
-    { x: -11.5, z: 5.25,  w: 1.05, d: 1.05, op: 0.36, y: -0.044, shape: 'oval' },
-    { x: -7.2,  z: 5.25,  w: 1.05, d: 1.05, op: 0.36, y: -0.044, shape: 'oval' },
-    { x: 7.2,   z: 5.25,  w: 1.05, d: 1.05, op: 0.36, y: -0.044, shape: 'oval' },
-    { x: 11.5,  z: 5.25,  w: 1.05, d: 1.05, op: 0.36, y: -0.044, shape: 'oval' },
+    { x: -14.2, z: -5.85, w: 1.30, d: 1.30, op: 0.38, y: 0.012, shape: 'rect' },
+    { x: 14.2,  z: -5.85, w: 1.30, d: 1.30, op: 0.38, y: 0.012, shape: 'rect' },
+    { x: -14.2, z: 5.05,  w: 1.30, d: 1.30, op: 0.38, y: 0.012, shape: 'rect' },
+    { x: 14.2,  z: 5.05,  w: 1.30, d: 1.30, op: 0.38, y: 0.012, shape: 'rect' },
+    { x: -3.35, z: -5.85, w: 1.30, d: 1.30, op: 0.38, y: 0.012, shape: 'rect' },
+    { x: 3.35,  z: -5.85, w: 1.30, d: 1.30, op: 0.38, y: 0.012, shape: 'rect' },
+    { x: -11.5, z: 5.05,  w: 1.18, d: 1.18, op: 0.40, y: 0.012, shape: 'rect' },
+    { x: -7.2,  z: 5.05,  w: 1.18, d: 1.18, op: 0.40, y: 0.012, shape: 'rect' },
+    { x: 7.2,   z: 5.05,  w: 1.18, d: 1.18, op: 0.40, y: 0.012, shape: 'rect' },
+    { x: 11.5,  z: 5.05,  w: 1.18, d: 1.18, op: 0.40, y: 0.012, shape: 'rect' },
     { x: -18.4, z: -2.55, w: 1.35, d: 1.35, op: 0.40, y: 0.016,  shape: 'rect' },
     { x: -18.4, z: -0.25, w: 1.35, d: 1.35, op: 0.40, y: 0.016,  shape: 'rect' },
     { x: -18.4, z: 0.35,  w: 1.35, d: 1.35, op: 0.40, y: 0.016,  shape: 'rect' },
@@ -581,15 +563,9 @@ export function enhanceNear(THREE, ctx, built) {
     const nightF = typeof env.nightFactor === 'number' ? env.nightFactor : 0;
     const flash = typeof env.lightningFlash === 'number' ? env.lightningFlash : 0;
 
-    // 1. 外翼雪松枝簇与立体雪灌木随风轻曳
+    // 1. 外翼雪松枝簇与体积雪灌木随风轻曳
     for (let i = 0; i < foliageClusters.length; i++) {
       foliageClusters[i].update(safeElapsed, env);
-    }
-    const shrubSway = 0.012 + wind * 0.024;
-    for (let i = 0; i < shrubTufts.length; i++) {
-      const st = shrubTufts[i];
-      st.group.rotation.z = Math.sin(safeElapsed * 1.45 + st.phase) * shrubSway;
-      st.group.rotation.x = Math.cos(safeElapsed * 1.12 + st.phase) * shrubSway * 0.55;
     }
 
     // 2. 哥特拱券石框昼夜/闪电响应
@@ -604,7 +580,12 @@ export function enhanceNear(THREE, ctx, built) {
       item.banner.sway(safeElapsed + item.phase, bannerStrength);
     }
 
-    // 4. 融雪反光冰水镜滩 + 主角踏水涟漪
+    // 4. 雨天湿态冰水镜滩门控（晴天与干雪天严格 visible = false，仅雨天 rainIntensity >= 0.05 平滑淡入 + 主角踏水涟漪）
+    const rain = typeof env.rainIntensity === 'number' ? env.rainIntensity : 0;
+    const weatherStr = String(env.weather || '').toLowerCase();
+    const isWet = weatherStr !== 'clear' && weatherStr !== 'snow' && rain >= 0.05;
+    const wetBlend = isWet ? Math.min(1, (rain - 0.04) / 0.46) : 0;
+
     const hasPlayer = typeof env.playerX === 'number' && typeof env.playerZ === 'number';
     const playerMoved =
       hasPlayer &&
@@ -612,7 +593,19 @@ export function enhanceNear(THREE, ctx, built) {
 
     for (let i = 0; i < wetPuddles.length; i++) {
       const wp = wetPuddles[i];
+      wp.puddle.visible = isWet;
+      if (!isWet) {
+        if (wp.puddle.material) wp.puddle.material.opacity = 0;
+        if (wp.dampRimMat) wp.dampRimMat.opacity = 0;
+        continue;
+      }
       wp.puddle.update(safeElapsed, env);
+      if (wp.puddle.material) {
+        wp.puddle.material.opacity = Math.min(0.68, wp.baseOp * wetBlend);
+      }
+      if (wp.dampRimMat) {
+        wp.dampRimMat.opacity *= wetBlend;
+      }
       if (playerMoved && safeElapsed - wp.lastStepTime > 0.32) {
         const dx = env.playerX - wp.x;
         const dz = env.playerZ - wp.z;
@@ -636,8 +629,8 @@ export function enhanceNear(THREE, ctx, built) {
       const cs = contactShadows[i];
       cs.decal.setOpacity(cs.baseOp * shadowScale);
     }
-    sharedMats.snowCap.emissiveIntensity = 0.05 + flash * 0.44;
-    sharedMats.iceAccent.emissiveIntensity = 0.22 + nightF * 0.42 + flash * 0.65;
+    sharedMats.snowCap.emissiveIntensity = Math.min(0.45, 0.05 + flash * 0.32);
+    sharedMats.iceAccent.emissiveIntensity = Math.min(1.10, 0.22 + nightF * 0.42 + flash * 0.38);
   }
 
   function dispose() {

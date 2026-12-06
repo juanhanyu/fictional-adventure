@@ -249,15 +249,15 @@ export function enhanceNear(THREE, ctx, built) {
   fgHeaderGold.position.set(0.05, 6.52, fgArchZ);
   fgGroup.add(fgHeader, fgHeaderGold);
 
-  // 2.2 前景左右褶皱皇家蓝×雪青滚边窗幔垂帘（同步外推至 x = -6.72 / +7.62，绝不切割床铺与壁炉！）
-  const fgCurtainZ = fgArchZ - 0.34; // z = 3.84
+  // 2.2 前景左右褶皱皇家蓝×雪青滚边窗幔垂帘（前移贴实拱柱背面并配香槟金墙托架，彻底消除帘杆与垂幔浮空！）
+  const fgCurtainZ = fgArchZ - 0.25; // z = 3.93（紧贴拱柱背面 z=3.94..3.96）
   const fgCurtainSpecs = [
     // 主视域最左缘：深皇家蓝主幔 + 内叠雪青薄纱伴帘
     { x: -6.72, w: 0.86, h: 4.92, primary: '#1644a8', accent: '#e2bd69', phase: 0.3, tieDir: -1 },
-    { x: -6.38, w: 0.44, h: 4.78, primary: '#b9d6f4', accent: '#e2bd69', phase: 1.1, tieDir: -1, zOff: -0.08 },
+    { x: -6.38, w: 0.44, h: 4.78, primary: '#b9d6f4', accent: '#e2bd69', phase: 1.1, tieDir: -1, zOff: -0.05 },
     // 主视域最右缘：深皇家蓝主幔 + 内叠雪青薄纱伴帘
     { x: 7.62,  w: 0.86, h: 4.92, primary: '#1644a8', accent: '#e2bd69', phase: 2.0, tieDir: 1 },
-    { x: 7.28,  w: 0.44, h: 4.78, primary: '#b9d6f4', accent: '#e2bd69', phase: 2.8, tieDir: 1, zOff: -0.08 },
+    { x: 7.28,  w: 0.44, h: 4.78, primary: '#b9d6f4', accent: '#e2bd69', phase: 2.8, tieDir: 1, zOff: -0.05 },
     // 左右外跨护角垂幔
     { x: -12.04, w: 0.82, h: 4.86, primary: '#1644a8', accent: '#e2bd69', phase: 3.6, tieDir: -1 },
     { x: 12.14,  w: 0.82, h: 4.86, primary: '#1644a8', accent: '#e2bd69', phase: 4.5, tieDir: 1 },
@@ -265,6 +265,10 @@ export function enhanceNear(THREE, ctx, built) {
 
   const tieLoopGeo = tracker.geo(new THREE.TorusGeometry(0.22, 0.018, 8, 16));
   const tasselGeo = tracker.geo(new THREE.ConeGeometry(0.036, 0.18, 8));
+  const rodBracketPlateGeo = tracker.geo(new THREE.CylinderGeometry(0.044, 0.048, 0.028, 10));
+  rodBracketPlateGeo.rotateX(Math.PI * 0.5);
+  const rodBracketRingGeo = tracker.geo(new THREE.TorusGeometry(0.036, 0.010, 6, 12));
+  rodBracketRingGeo.rotateY(Math.PI * 0.5);
 
   for (let i = 0; i < fgCurtainSpecs.length; i++) {
     const cs = fgCurtainSpecs[i];
@@ -287,6 +291,22 @@ export function enhanceNear(THREE, ctx, built) {
     fgGroup.add(drape);
     swayingFabrics.push({ handle: drape, phase: cs.phase, amp: 0.54 });
 
+    // 帘杆两端香槟金墙托架（实连前景拱背/木柱背面 fgArchZ - 0.18）
+    const rodY = 2.86 + cs.h * 0.5 + 0.03;
+    const armLen = Math.max(0.06, (fgArchZ - 0.18) - cz);
+    const armGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.016, armLen, 8));
+    armGeo.rotateX(Math.PI * 0.5);
+    const bracketOff = Math.max(0.16, cs.w * 0.42);
+    [-bracketOff, bracketOff].forEach((bx) => {
+      const bArm = new THREE.Mesh(armGeo, mats.champagneGold);
+      bArm.position.set(cs.x + bx, rodY, cz + armLen * 0.5);
+      const bPlate = new THREE.Mesh(rodBracketPlateGeo, mats.champagneGold);
+      bPlate.position.set(cs.x + bx, rodY, fgArchZ - 0.19);
+      const bRing = new THREE.Mesh(rodBracketRingGeo, mats.champagneGold);
+      bRing.position.set(cs.x + bx, rodY, cz);
+      fgGroup.add(bArm, bPlate, bRing);
+    });
+
     if (!cs.zOff) {
       const tie = new THREE.Mesh(tieLoopGeo, mats.champagneGold);
       tie.rotation.x = Math.PI * 0.5;
@@ -298,11 +318,14 @@ export function enhanceNear(THREE, ctx, built) {
     }
   }
 
-  // 上沿拱肩雪青/皇家蓝滚边斜垂窗幔（外推至左右高角，绝不压低天顶与主视野）
+  // 上沿拱肩雪青/皇家蓝滚边斜垂窗幔（贴实拱背 z = fgArchZ - 0.22 并配双端鎏金壁钉花结托座！）
+  const swagPinArmGeo = tracker.geo(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 8));
+  swagPinArmGeo.rotateX(Math.PI * 0.5);
   [
     { x: -5.78, rz: -0.34, phase: 0.8 },
     { x: 6.68,  rz: 0.34,  phase: 2.4 },
   ].forEach((sw) => {
+    const swagZ = fgArchZ - 0.22;
     const swag = H.createDrapedFabricBanner(tracker, {
       style: 'curtain',
       width: 1.48,
@@ -317,10 +340,23 @@ export function enhanceNear(THREE, ctx, built) {
       withRod: false,
       anchor: 'center',
     });
-    swag.position.set(sw.x, 5.92, fgArchZ - 0.34);
+    swag.position.set(sw.x, 5.92, swagZ);
     swag.rotation.z = sw.rz;
     fgGroup.add(swag);
     swayingFabrics.push({ handle: swag, phase: sw.phase, amp: 0.30 });
+
+    const cosR = Math.cos(sw.rz);
+    const sinR = Math.sin(sw.rz);
+    [-0.64, 0.64].forEach((lx) => {
+      const ly = 0.24;
+      const wx = sw.x + lx * cosR - ly * sinR;
+      const wy = 5.92 + lx * sinR + ly * cosR;
+      const pinArm = new THREE.Mesh(swagPinArmGeo, mats.champagneGold);
+      pinArm.position.set(wx, wy, swagZ + 0.03);
+      const pinCap = new THREE.Mesh(rodBracketPlateGeo, mats.champagneGold);
+      pinCap.position.set(wx, wy, swagZ - 0.01);
+      fgGroup.add(pinArm, pinCap);
+    });
   });
 
   // ==========================================================================
@@ -613,20 +649,20 @@ export function enhanceNear(THREE, ctx, built) {
   mantelFrontGoldLine.position.set(7.4, 2.36, -2.268);
   archGroup.add(mantelDentilInst, mantelFrontGoldLine);
 
-  // 左侧 312 号宿舍主门斜角哥特门券套（x = -12.96, z = 0.9）
+  // 左侧 312 号宿舍主门斜角哥特门券套（外扩内净宽至 2.32m、总高 5.52m，完整包覆 doorFrame 并彻底让出「312」门牌 plaque_dorm_312！）
   const leftDoorArch = H.createExtrudedGothicArch(tracker, {
-    width: 1.88,
-    height: 3.85,
-    frameWidth: 0.20,
-    depth: 0.22,
-    springRatio: 0.74,
+    width: 2.32,
+    height: 5.52,
+    frameWidth: 0.22,
+    depth: 0.26,
+    springRatio: 0.70,
     color: 0xeef5fd,
     accentColor: 0xe5c16b,
     tracery: false,
     pillarBases: true,
     withShadow: false,
   });
-  leftDoorArch.position.set(-12.96, 0, 0.9);
+  leftDoorArch.position.set(-13.02, 0, 0.9);
   leftDoorArch.rotation.y = Math.PI * 0.5;
   archGroup.add(leftDoorArch);
 
@@ -958,17 +994,17 @@ export function enhanceNear(THREE, ctx, built) {
     { x: -2.20, z: -2.88, w: 4.02, d: 1.56, op: 0.44, y: 0.009, shape: 'rect' },
     { x: -3.52, z: -2.88, w: 1.04, d: 1.38, op: 0.42, y: 0.010, shape: 'rect' },
     { x: -0.88, z: -2.88, w: 1.04, d: 1.38, op: 0.42, y: 0.010, shape: 'rect' },
-    // 两把橡木书椅
-    { x: -2.92, z: -2.20, w: 1.04, d: 1.02, op: 0.40, y: 0.010, shape: 'oval' },
-    { x: -1.36, z: -2.16, w: 1.04, d: 1.02, op: 0.40, y: 0.010, shape: 'oval' },
+    // 两把橡木书椅（右椅同步前移 +0.08m 至 z = -2.08，与 buildDeskChair 四腿独立脚底 AO 柔和衔接）
+    { x: -2.92, z: -2.20, w: 0.96, d: 0.94, op: 0.26, y: 0.008, shape: 'oval' },
+    { x: -1.36, z: -2.08, w: 0.96, d: 0.94, op: 0.26, y: 0.008, shape: 'oval' },
     // 飘窗底座前缘压地阴影
     { x: 2.60,  z: -3.44, w: 5.15, d: 0.95, op: 0.40, y: 0.009, shape: 'rect' },
     // 衣帽架底座
     { x: 5.26,  z: -2.85, w: 1.12, d: 1.12, op: 0.44, y: 0.010, shape: 'oval' },
     // 雪白雕刻壁炉与炉前护网
     { x: 7.40,  z: -2.88, w: 3.35, d: 1.42, op: 0.46, y: 0.009, shape: 'rect' },
-    // 高大橡木书架
-    { x: 10.35, z: -3.12, w: 2.84, d: 1.16, op: 0.46, y: 0.009, shape: 'rect' },
+    // 高大橡木书架（同步 dorm.js 外移 +0.08m 至 x = 10.43 与微收宽至 2.30m）
+    { x: 10.43, z: -3.12, w: 2.74, d: 1.16, op: 0.46, y: 0.009, shape: 'rect' },
     // 基底前景扶手椅、毛线篮、右圆边几
     { x: -9.60, z: 3.15,  w: 1.62, d: 1.52, op: 0.44, y: 0.009, shape: 'oval' },
     { x: -8.35, z: 3.25,  w: 0.88, d: 0.88, op: 0.38, y: 0.009, shape: 'oval' },

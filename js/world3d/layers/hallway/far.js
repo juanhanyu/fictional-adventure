@@ -260,24 +260,25 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(clereMesh);
   }
 
-  // 1a-2. 中层画廊挑檐与鎏金压条（midCornice / midGold）紧贴后墙 z∈[-3.40,-3.16]（绝不穿透后墙外露！）：
-  //       露台圆拱顶(4.594)与礼拜堂尖拱顶(4.563)低于挑檐/位于挑檐前侧，挑檐连贯横贯拱冠零悬空断头；
-  //       中庭花园大拱门(springY=3.48, R_main=1.632)按每条线脚顶沿精确求交并内插 +0.04m 严丝合缝咬入石拱券，零空隙！
+  // 1a-2. 中层画廊挑檐与鎏金压条（midCornice / midGold）紧贴后墙 z∈[-3.40,-3.164]（背面齐平 -3.40、正面退让礼拜堂十字架 -3.146）：
+  //       精确求交并深插咬入三座拱门外弧实心石券（露台圆拱 / 花园大拱门 / 礼拜堂尖拱），彻底消除半空断头、边角漏缝与重叠闪烁！
   if (found.midCornice || found.midGold) {
     hideTemporarily(found.midCornice);
     hideTemporarily(found.midGold);
     // 两阶古典石檐剖面（下托线脚 + 上挑檐冠板）+ 顶部鎏金压条，背面严格齐平 z = -3.40
     const midBarDefs = [
       { name: 'midCorniceBed', src: found.midCornice, h: 0.10, d: 0.18, y: 4.51, z: -3.31 },
-      { name: 'midCornice', src: found.midCornice, h: 0.14, d: 0.24, y: 4.63, z: -3.28 },
-      { name: 'midGold', src: found.midGold, h: 0.048, d: 0.256, y: 4.724, z: -3.272 },
+      { name: 'midCornice', src: found.midCornice, h: 0.14, d: 0.22, y: 4.63, z: -3.29 },
+      { name: 'midGold', src: found.midGold, h: 0.048, d: 0.236, y: 4.724, z: -3.282 },
     ];
-    // 3 座拱门外拱券几何基准（与 hallway.js 严格对齐；仅当 yTop < crown 且拱洞穿透该高度时做精确求交截断）
+    // 3 座拱门外拱券精确几何基准（与 hallway.js 严格对齐；对穿入拱券高度的线脚按拱券实心区求交深插，不留丝毫半空断头或边缝）
     const corniceArchCutters = [
-      // 露台拱门(cx=-3.6, springY=3.25, R_outer=1.344, glassTop=4.27)：y>=4.46 全部高于拱洞且藏于拱券/拱心石之后，连贯通过
-      // 礼拜堂尖拱(cx=+6.4, springY=2.95, ogiveOffsetX=0.34, glassTop=4.287)：y>=4.46 全部高于彩窗且藏于拱心石/十字之后，连贯通过
-      // 中庭花园大拱门(cx=+1.4, springY=3.48, R_main_outer=1.632, glassTop=4.85)：按 yTop 精确求交并内插 +0.04m 咬合石拱券
-      { cx: 1.4, springY: 3.48, outerR: 1.632, tuck: 0.04 },
+      // 露台圆拱(cx=-3.6, springY=3.25, mainArch 外弧 1.24)：下托线脚 yTop=4.56>4.49 连贯藏于拱冠后，仅若线脚落入拱肩才求交
+      { type: 'round', cx: -3.6, springY: 3.25, outerR: 1.24, tuck: 0.08 },
+      // 中庭花园大拱门(cx=+1.4, springY=3.48, mainArch 后截面外弧 1.60)：按 yTop 精确求交并深插 +0.11m 牢牢咬入实心石券中心（距玻璃内沿仍 >=8.6cm）
+      { type: 'round', cx: 1.4, springY: 3.48, outerR: 1.60, tuck: 0.11 },
+      // 礼拜堂双心尖拱(cx=+6.4, springY=2.95, ogiveOffsetX=0.34, mainCurve 外弧 1.62)：下托线脚精确咬入尖拱肩、上檐连贯承托十字背后
+      { type: 'pointed', cx: 6.4, springY: 2.95, ogiveOffsetX: 0.34, outerR: 1.62, tuck: 0.08 },
     ];
     for (let b = 0; b < midBarDefs.length; b++) {
       const def = midBarDefs[b];
@@ -288,7 +289,13 @@ export function enhanceFar(THREE, ctx, built) {
         const ac = corniceArchCutters[ai];
         const dy = yTop - ac.springY;
         if (dy < ac.outerR) {
-          const halfSpan = Math.max(0, Math.sqrt(Math.max(0, ac.outerR * ac.outerR - dy * dy)) - ac.tuck);
+          let halfSpan = 0;
+          if (ac.type === 'pointed') {
+            const rawDx = Math.sqrt(Math.max(0, ac.outerR * ac.outerR - dy * dy)) - (ac.ogiveOffsetX || 0);
+            halfSpan = Math.max(0, rawDx - ac.tuck);
+          } else {
+            halfSpan = Math.max(0, Math.sqrt(Math.max(0, ac.outerR * ac.outerR - dy * dy)) - ac.tuck);
+          }
           if (halfSpan > 0.02) {
             cuts.push({ c0: ac.cx - halfSpan, c1: ac.cx + halfSpan });
           }
@@ -328,7 +335,7 @@ export function enhanceFar(THREE, ctx, built) {
     seenGlassMats.add(mat);
     pane.getWorldPosition(tmpPaneWorld);
     const isCenterPane = Math.abs(tmpPaneWorld.x - 1.4) < 1.8;
-    const baseOp = isCenterPane ? 0.80 : 0.68;
+    const baseOp = isCenterPane ? 0.84 : 0.70;
     const prev = {
       transparent: mat.transparent,
       opacity: mat.opacity,

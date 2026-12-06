@@ -633,73 +633,141 @@ export function enhanceFar(THREE, ctx, built) {
   const vineLeafFreshMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x5c806e, roughness: 0.68, side: THREE.DoubleSide }));
   const vineTendrilGeo = tracker.geo(new THREE.CylinderGeometry(0.006, 0.008, 0.24, 5));
 
-  // 单座古典石柱花廊（世界 z = -8.35）蓬松不对称立体玫瑰攀藤（零悬空残蔓、彻底软化石拱轮廓）
+  // 单座古典石柱花廊（世界 z = -8.35，柱心 x=±2.18，rShaft=0.118..0.098，柱帽 ±0.18，archMain R=2.18 rTube=0.105）
+  // 解析螺旋贴面路径：外扩至大理石柱身、方柱帽、拱环与拱心石表面 +0.038m 缠绕，主藤/副藤/叶片/玫瑰 100% 零切穿石体！
+  const PERGOLA_Z = -8.35;
+  const PERGOLA_R = 2.18;
+  const PERGOLA_SPRING_Y = 2.35;
+  const PERGOLA_TUBE_R = 0.105;
+
+  function buildPergolaHelixPts(side, endAlpha, twistTurns) {
+    const out = [];
+    const colSteps = 14;
+    const phiEnd = Math.PI * 0.5;
+    const phiStart = phiEnd - side * Math.PI * 2.0;
+    for (let i = 0; i <= colSteps; i++) {
+      const u = i / colSteps;
+      const y = 0.62 + u * (PERGOLA_SPRING_Y - 0.62);
+      const phi = phiStart + (phiEnd - phiStart) * u;
+      const rShaft = 0.118 - Math.max(0, Math.min(1, (y - 0.60) / 1.72)) * 0.020;
+      const rBox = 0.18 / Math.max(Math.abs(Math.cos(phi)), Math.abs(Math.sin(phi)), 0.707);
+      const abacusBump = Math.exp(-Math.pow((y - PERGOLA_SPRING_Y) / 0.15, 2));
+      const r = rShaft + 0.038 + abacusBump * Math.max(0, rBox - rShaft + 0.012);
+      out.push(new THREE.Vector3(
+        side * PERGOLA_R + Math.cos(phi) * r,
+        y,
+        PERGOLA_Z + Math.sin(phi) * r
+      ));
+    }
+
+    const archSteps = 20;
+    const startAlpha = side < 0 ? Math.PI : 0.0;
+    for (let j = 1; j <= archSteps; j++) {
+      const v = j / archSteps;
+      const alpha = startAlpha + (endAlpha - startAlpha) * v;
+      const cx = PERGOLA_R * Math.cos(alpha);
+      const cy = PERGOLA_SPRING_Y + PERGOLA_R * Math.sin(alpha);
+      const theta = Math.PI * 0.5 + v * Math.PI * 2.0 * twistTurns;
+      const abacusArchBump = Math.exp(-Math.pow((cy - PERGOLA_SPRING_Y) / 0.18, 2));
+      const keyBump = Math.exp(-Math.pow(cx / 0.24, 2));
+      const rWrap = PERGOLA_TUBE_R + 0.038 + abacusArchBump * 0.088 + keyBump * 0.045;
+      const erX = Math.cos(alpha);
+      const erY = Math.sin(alpha);
+      out.push(new THREE.Vector3(
+        cx + erX * rWrap * Math.cos(theta),
+        cy + erY * rWrap * Math.cos(theta),
+        PERGOLA_Z + rWrap * Math.sin(theta)
+      ));
+    }
+    return out;
+  }
+
+  function evalPergolaOutwardNormal(pt, side, out) {
+    if (pt.y <= PERGOLA_SPRING_Y) {
+      out.set(pt.x - side * PERGOLA_R, 0, pt.z - PERGOLA_Z);
+    } else {
+      const a = Math.atan2(pt.y - PERGOLA_SPRING_Y, pt.x);
+      const cx = PERGOLA_R * Math.cos(a);
+      const cy = PERGOLA_SPRING_Y + PERGOLA_R * Math.sin(a);
+      out.set(pt.x - cx, pt.y - cy, pt.z - PERGOLA_Z);
+    }
+    if (out.lengthSq() < 1e-6) out.set(0, 0, 1);
+    else out.normalize();
+    return out;
+  }
+
   const pergolaVinePaths = [
-    // 左侧石墩起攀、繁茂绕过左肩轻拂拱心石的蓬松主玫瑰藤
+    // 左侧石柱贴面螺旋攀援、绕过方柱帽并轻拂拱心石前缘的蓬松主玫瑰藤
     {
-      z: -8.35,
-      pts: [
-        [-2.20, 0.52, 0.07], [-2.12, 1.38, -0.05], [-2.16, 2.38, 0.07],
-        [-1.92, 3.38, -0.04], [-1.32, 4.10, 0.07], [-0.46, 4.46, 0.03], [0.22, 4.48, -0.02],
-      ],
+      side: -1,
+      pts: buildPergolaHelixPts(-1, 0.44 * Math.PI, 1.12),
       leafCount: 44,
-      roseTs: [0.24, 0.40, 0.56, 0.72, 0.84, 0.94],
+      roseTs: [0.22, 0.38, 0.54, 0.70, 0.84, 0.94],
       seedBase: 311,
     },
-    // 右侧石柱错落缠绕并轻披右肩的副玫瑰藤（顶部偏右留白，自然优雅不僵硬）
+    // 右侧石柱错落贴面缠绕并轻披右肩的副玫瑰藤（顶部偏右自然留白）
     {
-      z: -8.35,
-      pts: [
-        [2.20, 0.52, -0.06], [2.14, 1.36, 0.07], [2.18, 2.36, -0.05],
-        [1.92, 3.34, 0.06], [1.34, 4.04, -0.04], [0.76, 4.34, 0.05],
-      ],
+      side: 1,
+      pts: buildPergolaHelixPts(1, 0.36 * Math.PI, 0.96),
       leafCount: 30,
-      roseTs: [0.28, 0.52, 0.74, 0.90],
+      roseTs: [0.26, 0.50, 0.72, 0.90],
       seedBase: 347,
     },
   ];
+  const tmpVineNorm = new THREE.Vector3();
+  const tmpVineBi = new THREE.Vector3();
+
   pergolaVinePaths.forEach((vp, vIdx) => {
     const vineGroup = new THREE.Group();
-    const curve = new THREE.CatmullRomCurve3(vp.pts.map(([x, y, dz]) => new THREE.Vector3(x, y, vp.z + dz)));
-    const stem = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(curve, 24, 0.028, 7, false)), vineWoodMat);
+    const curve = new THREE.CatmullRomCurve3(vp.pts, false, 'centripetal', 0.5);
+    const stem = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(curve, 52, 0.024, 7, false)), vineWoodMat);
     vineGroup.add(stem);
 
-    // 紧贴主藤轻绕的次级细青蔓，增强自然藤本起伏轮廓
+    // 紧贴主藤外侧轻绕的次级细青蔓（严格沿法线 +nOut 与副法线偏移，绝不内陷切石）
     const twinPts = [];
-    for (let k = 0; k <= 12; k++) {
-      const tk = 0.08 + (k / 12) * 0.88;
+    for (let k = 0; k <= 24; k++) {
+      const tk = 0.06 + (k / 24) * 0.90;
       const bp = curve.getPoint(tk);
-      const spiral = tk * Math.PI * 5.0 + vIdx * 1.3;
+      const tan = curve.getTangent(tk);
+      evalPergolaOutwardNormal(bp, vp.side, tmpVineNorm);
+      tmpVineBi.crossVectors(tan, tmpVineNorm).normalize();
+      const spiral = tk * Math.PI * 7.0 + vIdx * 1.3;
+      const outOff = 0.024 + (0.5 + 0.5 * Math.sin(spiral)) * 0.022;
+      const sideOff = Math.cos(spiral) * 0.030;
       twinPts.push(new THREE.Vector3(
-        bp.x + Math.cos(spiral) * 0.055,
-        Math.min(4.46, bp.y + Math.sin(spiral) * 0.040),
-        bp.z + Math.sin(spiral) * 0.055
+        bp.x + tmpVineNorm.x * outOff + tmpVineBi.x * sideOff,
+        bp.y + tmpVineNorm.y * outOff + tmpVineBi.y * sideOff,
+        bp.z + tmpVineNorm.z * outOff + tmpVineBi.z * sideOff
       ));
     }
-    const twinCurve = new THREE.CatmullRomCurve3(twinPts);
-    vineGroup.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(twinCurve, 22, 0.013, 6, false)), vineShootMat));
+    const twinCurve = new THREE.CatmullRomCurve3(twinPts, false, 'centripetal', 0.5);
+    vineGroup.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(twinCurve, 44, 0.012, 6, false)), vineShootMat));
 
-    // 沿主藤曲线逐段生长连续 3D 雕塑藤叶串（每节双侧错落 2~3 片微弯杯弧叶，高处附短垂蔓连叶）
+    // 沿主藤曲线外表面逐段生长连续 3D 雕塑藤叶串
     let vRng = vp.seedBase;
     const nextV = () => {
       vRng = (vRng * 1664525 + 1013904223) >>> 0;
       return vRng / 4294967296;
     };
     for (let li = 0; li < vp.leafCount; li++) {
-      const t = 0.12 + (li / Math.max(1, vp.leafCount - 1)) * 0.86;
+      const t = 0.08 + (li / Math.max(1, vp.leafCount - 1)) * 0.89;
       const pt = curve.getPoint(t);
       const tan = curve.getTangent(t);
+      evalPergolaOutwardNormal(pt, vp.side, tmpVineNorm);
+      tmpVineBi.crossVectors(tan, tmpVineNorm).normalize();
       const baseYaw = Math.atan2(tan.x, tan.z);
       const pairCnt = (li % 3 === 0) ? 3 : 2;
       for (let pi = 0; pi < pairCnt; pi++) {
         const s = pi === 0 ? -1 : (pi === 1 ? 1 : (li % 2 === 0 ? -0.35 : 0.35));
         const lf = new THREE.Mesh(sculptedLeafGeo, (li + pi) % 2 === 0 ? vineLeafDeepMat : vineLeafFreshMat);
-        const sc = 0.82 + nextV() * 0.56;
+        const sc = 0.80 + nextV() * 0.52;
         lf.scale.set(sc * (0.92 + nextV() * 0.18), sc, sc);
+        const nPush = 0.022 + nextV() * 0.026;
+        const bPush = s * (0.018 + nextV() * 0.024);
         lf.position.set(
-          pt.x + s * (0.02 + nextV() * 0.03),
-          Math.min(4.48, pt.y + (nextV() - 0.5) * 0.05),
-          pt.z + (nextV() - 0.35) * 0.06
+          pt.x + tmpVineNorm.x * nPush + tmpVineBi.x * bPush,
+          pt.y + tmpVineNorm.y * nPush + tmpVineBi.y * bPush,
+          pt.z + tmpVineNorm.z * nPush + tmpVineBi.z * bPush
         );
         lf.rotation.order = 'YXZ';
         lf.rotation.y = baseYaw + s * (0.65 + nextV() * 0.85) + (pi === 2 ? Math.PI * 0.5 : 0);
@@ -708,18 +776,21 @@ export function enhanceFar(THREE, ctx, built) {
         vineGroup.add(lf);
       }
 
-      // 高位拱肩每隔若干节点向拱内轻垂一缕紧连主藤的小叶串（零悬空、柔和破除硬直线）
-      if (pt.y > 3.15 && li % 5 === 2) {
+      // 高位拱肩每隔若干节点向外/前轻垂一缕紧连主藤的小叶串（严格位于石拱外法线侧零切石）
+      if (pt.y > 3.15 && li % 5 === 2 && tmpVineNorm.z > -0.15) {
         const dropLen = 0.22 + nextV() * 0.14;
+        const rootX = pt.x + tmpVineNorm.x * 0.028;
+        const rootY = pt.y + tmpVineNorm.y * 0.018;
+        const rootZ = pt.z + Math.max(0.028, tmpVineNorm.z * 0.036);
         const shoot = new THREE.Mesh(vineTendrilGeo, vineShootMat);
         shoot.scale.set(1.0, dropLen / 0.24, 1.0);
-        shoot.position.set(pt.x, pt.y - dropLen * 0.5, pt.z + 0.03);
-        shoot.rotation.z = (nextV() - 0.5) * 0.24;
+        shoot.position.set(rootX, rootY - dropLen * 0.5, rootZ);
+        shoot.rotation.z = (nextV() - 0.5) * 0.22;
         vineGroup.add(shoot);
         for (let dl = 0; dl < 3; dl++) {
           const dlf = new THREE.Mesh(sculptedLeafGeo, dl % 2 === 0 ? vineLeafFreshMat : vineLeafDeepMat);
           dlf.scale.setScalar(0.72 - dl * 0.10);
-          dlf.position.set(pt.x + (dl % 2 === 0 ? 0.025 : -0.025), pt.y - 0.06 - dl * (dropLen * 0.32), pt.z + 0.04);
+          dlf.position.set(rootX + (dl % 2 === 0 ? 0.025 : -0.025), rootY - 0.06 - dl * (dropLen * 0.32), rootZ + 0.015);
           dlf.rotation.order = 'YXZ';
           dlf.rotation.y = (dl % 2 === 0 ? 0.55 : -0.55) + nextV() * 0.4;
           dlf.rotation.x = 1.95 + dl * 0.16;
@@ -728,15 +799,16 @@ export function enhanceFar(THREE, ctx, built) {
       }
     }
 
-    // 沿藤曲线错落绽放多瓣立体玫瑰簇与紧贴花托护叶
+    // 沿藤曲线外法线面错落绽放多瓣立体玫瑰簇与紧贴花托护叶
     vp.roseTs.forEach((tr, ri) => {
       const rpt = curve.getPoint(tr);
+      evalPergolaOutwardNormal(rpt, vp.side, tmpVineNorm);
       const roseMat = (ri + vIdx) % 3 === 0 ? mats.extPinkRose : ((ri + vIdx) % 3 === 1 ? mats.extWhiteRose : mats.extChampagneRose);
       const rose = createExtRoseCluster(roseMat, 1.05 + (ri % 2) * 0.22);
       rose.position.set(
-        rpt.x + (ri % 2 === 0 ? 0.06 : -0.06),
-        Math.min(4.48, rpt.y + 0.02),
-        rpt.z + 0.09
+        rpt.x + tmpVineNorm.x * 0.048,
+        rpt.y + tmpVineNorm.y * 0.048,
+        rpt.z + Math.max(0.042, tmpVineNorm.z * 0.056)
       );
       rose.rotation.set(0.32, ri * 1.1, (ri % 2 === 0 ? 0.18 : -0.18));
       vineGroup.add(rose);
@@ -744,7 +816,11 @@ export function enhanceFar(THREE, ctx, built) {
         const ca = (cp / 3) * Math.PI * 2 + ri * 0.6;
         const guardLeaf = new THREE.Mesh(sculptedLeafGeo, vineLeafFreshMat);
         guardLeaf.scale.setScalar(0.86);
-        guardLeaf.position.set(rose.position.x + Math.cos(ca) * 0.04, rose.position.y - 0.02, rose.position.z - 0.02);
+        guardLeaf.position.set(
+          rose.position.x + Math.cos(ca) * 0.036,
+          rose.position.y - 0.016,
+          rose.position.z - tmpVineNorm.z * 0.012
+        );
         guardLeaf.rotation.order = 'YXZ';
         guardLeaf.rotation.y = ca;
         guardLeaf.rotation.x = 1.15;

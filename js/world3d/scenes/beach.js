@@ -1292,14 +1292,56 @@ export function buildScene(THREE, ctx) {
 
   const basaltMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: basaltCliffTex,
-    normalMap: cloneOptTex(basaltCliffTex?.userData?.normalMap || worldTex.normals?.ashlar, 3, 2),
-    normalScale: new THREE.Vector2(0.68, 0.68),
-    color: 0x8ea2be,
-    emissive: 0x16243b,
-    emissiveIntensity: 0.24,
+    normalMap: basaltCliffTex?.userData?.normalMap || cloneOptTex(worldTex.normals?.ashlar, 3, 2),
+    normalScale: new THREE.Vector2(1.35, 1.35),
+    roughnessMap: cloneOptTex(worldTex.roughness?.ashlar, 3, 2),
+    color: 0xa2b6d2,
+    emissive: 0x162640,
+    emissiveIntensity: 0.22,
     roughness: 0.84,
-    metalness: 0.08,
+    metalness: 0.06,
   }));
+  if (typeof H.applyWetShoreShader === 'function') {
+    H.applyWetShoreShader(basaltMat, {
+      waterY: -3.4,
+      below: 0.38,
+      above: 0.62,
+      darken: 0.44,
+      wetRoughness: 0.14,
+      mossColor: 0x223e3a,
+      mossStrength: 0.24,
+      noiseAmp: 0.12,
+      noiseFreq: 0.68,
+      cacheTag: 'beach_reef',
+    });
+  }
+  rainReactiveMats.push({ mat: basaltMat, dryR: 0.84, wetR: 0.36 });
+
+  // 灯塔涉水堡台脚与海崖石栈桥涉水桥墩专用雪瓷湿石材质（挂接水线暗化与潮痕着色器）
+  const wetPierStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
+    map: cloneOptTex(carvedMarbleBaseTex, 1.5, 1.5),
+    normalMap: cloneOptTex(carvedMarbleNormSrc, 1.5, 1.5),
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughnessMap: cloneOptTex(carvedMarbleRoughSrc, 1.5, 1.5),
+    color: 0xe2ebf7,
+    roughness: 0.54,
+    metalness: 0.07,
+  }));
+  if (typeof H.applyWetShoreShader === 'function') {
+    H.applyWetShoreShader(wetPierStoneMat, {
+      waterY: -3.4,
+      below: 0.35,
+      above: 0.56,
+      darken: 0.46,
+      wetRoughness: 0.16,
+      mossColor: 0x24403b,
+      mossStrength: 0.20,
+      noiseAmp: 0.10,
+      noiseFreq: 0.72,
+      cacheTag: 'beach_pier',
+    });
+  }
+  rainReactiveMats.push({ mat: wetPierStoneMat, dryR: 0.54, wetR: 0.22 });
   const warmWoodBase = worldTex.woodPlanks('warm');
   const weatheredWoodMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: cloneWorldTex(warmWoodBase.map, 2, 1),
@@ -1371,185 +1413,7 @@ export function buildScene(THREE, ctx) {
     metalness: 0.68,
   }));
 
-  // 刀削硬棱月光海蚀礁岩材质（侧前月光 normalize(0.45, 0.68, 0.58) + 高对比沉积岩层理 + 深裂隙 AO + 强三向 Sobel 法线 + 锐收破碎浪沫 <= 0.28）
-  const moonlitReefMat = tracker.mat(new THREE.ShaderMaterial({
-    uniforms: {
-      uMap: { value: basaltCliffTex },
-      uNormalMap: { value: basaltCliffTex?.userData?.normalMap || basaltCliffTex },
-      uTime: { value: 0 },
-      uNight: { value: 1.0 },
-      uDusk: { value: 0.0 },
-      uSun: { value: 0.0 },
-      uFlash: { value: 0.0 },
-      uRimColor: { value: new THREE.Color(0x9ec4eb) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vNormalW;
-      varying vec3 vWorldPos;
-      varying vec3 vViewPos;
-      void main() {
-        vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        vNormalW = normalize(mat3(modelMatrix) * normal);
-        vec4 mv = viewMatrix * wp;
-        vViewPos = -mv.xyz;
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D uMap;
-      uniform sampler2D uNormalMap;
-      uniform float uTime;
-      uniform float uNight;
-      uniform float uDusk;
-      uniform float uSun;
-      uniform float uFlash;
-      uniform vec3 uRimColor;
-      varying vec2 vUv;
-      varying vec3 vNormalW;
-      varying vec3 vWorldPos;
-      varying vec3 vViewPos;
-
-      float hash31(vec3 p) {
-        p = fract(p * 0.1031);
-        p += dot(p, p.yzx + 33.33);
-        return fract((p.x + p.y) * p.z);
-      }
-      float vnoise3(vec3 p) {
-        vec3 i = floor(p);
-        vec3 f = fract(p);
-        vec3 u = f * f * (3.0 - 2.0 * f);
-        float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
-        float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
-        float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
-        float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
-        float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
-        float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
-        float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
-        float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
-        return mix(
-          mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
-          mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y),
-          u.z
-        );
-      }
-
-      void main() {
-        vec3 baseN = normalize(vNormalW);
-        vec3 V = normalize(vViewPos);
-
-        // 强三向投影采样沉积岩漫反射 + 强 Sobel 法线贴图（锐利权重保留 36° 断层硬棱转折）
-        vec3 blendW = pow(abs(baseN), vec3(4.0));
-        blendW = blendW / max(0.001, blendW.x + blendW.y + blendW.z);
-        vec2 uvX = vec2(vWorldPos.z * 0.18, vWorldPos.y * 0.22);
-        vec2 uvY = vec2(vWorldPos.x * 0.18, vWorldPos.z * 0.18);
-        vec2 uvZ = vec2(vWorldPos.x * 0.18, vWorldPos.y * 0.22);
-
-        vec3 txX = texture2D(uMap, uvX).rgb;
-        vec3 txY = texture2D(uMap, uvY).rgb;
-        vec3 txZ = texture2D(uMap, uvZ).rgb;
-        vec3 texCol = txX * blendW.x + txY * blendW.y + txZ * blendW.z;
-
-        vec3 nmX = texture2D(uNormalMap, uvX).xyz * 2.0 - 1.0;
-        vec3 nmY = texture2D(uNormalMap, uvY).xyz * 2.0 - 1.0;
-        vec3 nmZ = texture2D(uNormalMap, uvZ).xyz * 2.0 - 1.0;
-        vec3 sobelDelta = vec3(0.0, nmX.y, nmX.x * sign(baseN.x)) * blendW.x
-                        + vec3(nmY.x, 0.0, nmY.y * sign(baseN.y)) * blendW.y
-                        + vec3(nmZ.x * sign(baseN.z), nmZ.y, 0.0) * blendW.z;
-
-        // 非周期 3D 沉积层理与断层裂隙微法线扰动（叠加 Sobel 法线打出刀削岩面凹凸）
-        vec3 pBump = vWorldPos * vec3(1.15, 1.85, 1.15);
-        float b0 = vnoise3(pBump) * 0.60 + vnoise3(pBump * 2.4 + vec3(4.1, -2.7, 1.9)) * 0.40;
-        float bx = vnoise3(pBump + vec3(0.11, 0.0, 0.0)) * 0.60 + vnoise3((pBump + vec3(0.11, 0.0, 0.0)) * 2.4 + vec3(4.1, -2.7, 1.9)) * 0.40;
-        float by = vnoise3(pBump + vec3(0.0, 0.11, 0.0)) * 0.60 + vnoise3((pBump + vec3(0.0, 0.11, 0.0)) * 2.4 + vec3(4.1, -2.7, 1.9)) * 0.40;
-        float bz = vnoise3(pBump + vec3(0.0, 0.0, 0.11)) * 0.60 + vnoise3((pBump + vec3(0.0, 0.0, 0.11)) * 2.4 + vec3(4.1, -2.7, 1.9)) * 0.40;
-        vec3 bumpGrad = vec3(bx - b0, by - b0, bz - b0);
-        vec3 N = normalize(baseN + sobelDelta * 1.15 - bumpGrad * 0.92);
-
-        // 带 +z 侧前向月光：让面向镜头的 36° 硬棱断层折面打出刀削般明暗对比
-        vec3 moonDir = normalize(vec3(0.45, 0.68, 0.58));
-        float ndl = max(0.0, dot(N, moonDir));
-        float geomNdl = max(0.0, dot(baseN, moonDir));
-        float upFace = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
-        float wetBand = 1.0 - smoothstep(-3.36, -2.32, vWorldPos.y);
-
-        // 高对比沉积岩层理 + 深裂隙 AO（彻底淘汰低对比橡皮泥平涂）
-        float strataWarp = vnoise3(vWorldPos * vec3(0.52, 0.42, 0.52)) * 1.35;
-        float strataCoord = vWorldPos.y * 2.55 + vWorldPos.x * 0.24 - vWorldPos.z * 0.14 + strataWarp;
-        float strataSine = sin(strataCoord * 3.14159);
-        float bedCrevice = smoothstep(0.76, 0.98, abs(strataSine));
-        float fracRidged = abs(vnoise3(vWorldPos * vec3(1.25, 0.58, 1.25) + vec3(2.3, -1.7, 3.5)) * 2.0 - 1.0);
-        float diagCrevice = 1.0 - smoothstep(0.0, 0.14, fracRidged);
-        float nRock = vnoise3(vWorldPos * vec3(0.46, 0.84, 0.46)) * 0.58
-          + vnoise3(vWorldPos * vec3(1.48, 2.20, 1.48)) * 0.42;
-        float strataTone = 0.72 + 0.48 * (0.55 * (strataSine * 0.5 + 0.5) + 0.45 * nRock);
-        float creviceAO = 1.0 - clamp(bedCrevice * 0.42 + diagCrevice * 0.50, 0.0, 0.66);
-        float overhangAO = mix(0.56, 1.0, smoothstep(-0.55, 0.30, baseN.y));
-
-        // 刀削硬棱明暗对比：暗折面深石板蓝 #172742 vs 受光脊面银蓝 #6c88ac
-        float facetLit = clamp(ndl * 0.64 + geomNdl * 0.36, 0.0, 1.0);
-        float facetShade = smoothstep(0.08, 0.78, facetLit);
-        vec3 nightShadow = vec3(0.090, 0.153, 0.259); // #172742 暗折面深石板蓝
-        vec3 nightLit = vec3(0.424, 0.533, 0.675);    // #6c88ac 受光脊面银蓝
-        vec3 nightBase = mix(nightShadow, nightLit, facetShade);
-        vec3 duskBase = mix(vec3(0.14, 0.15, 0.24), vec3(0.62, 0.48, 0.50), facetShade);
-        vec3 dayBase = mix(vec3(0.22, 0.30, 0.40), vec3(0.74, 0.80, 0.88), facetShade);
-        vec3 litBase = nightBase * uNight + duskBase * uDusk + dayBase * uSun;
-        litBase = mix(litBase, nightBase, clamp(1.0 - (uNight + uDusk + uSun), 0.0, 1.0));
-
-        vec3 texContrast = clamp((texCol - 0.5) * 1.65 + 0.5, 0.22, 1.42);
-        vec3 texMod = mix(vec3(1.0), texContrast * 1.32, 0.62);
-        vec3 col = litBase * texMod * strataTone * creviceAO * overhangAO;
-
-        // 受光玄武岩折脊微弱矿物月光高光（强化硬棱立体感）
-        vec3 halfV = normalize(moonDir + V);
-        float ridgeSpec = pow(max(0.0, dot(N, halfV)), 26.0) * facetShade * creviceAO * 0.16;
-        col += vec3(0.62, 0.78, 0.96) * ridgeSpec;
-
-        // 干爽顶脊岩缝克制海崖暗苔
-        float creviceNoise = vnoise3(vWorldPos * 0.88 + vec3(3.1, 0.0, 1.7));
-        float ledgeUp = smoothstep(0.68, 0.92, baseN.y);
-        float dryElev = smoothstep(-0.35, 0.95, vWorldPos.y);
-        float mossMask = ledgeUp * dryElev * smoothstep(0.48, 0.84, creviceNoise) * 0.36;
-        vec3 mossNight = vec3(0.11, 0.23, 0.22);
-        vec3 mossDusk = vec3(0.22, 0.30, 0.22);
-        vec3 mossDay = vec3(0.22, 0.38, 0.27);
-        vec3 mossCol = mossNight * uNight + mossDusk * uDusk + mossDay * uSun;
-        mossCol = mix(mossCol, mossNight, clamp(1.0 - (uNight + uDusk + uSun), 0.0, 1.0));
-        col = mix(col, mossCol * (0.76 + ndl * 0.40), mossMask);
-
-        // 水线深湿岩色自然吃进海面，彻底告别浮空飞碟白晕
-        float fresnel = pow(1.0 - max(0.0, dot(N, V)), 3.2);
-        float wetSpec = pow(max(0.0, dot(N, halfV)), 38.0) * wetBand * 0.22;
-        col = mix(col, col * vec3(0.28, 0.38, 0.50) + vec3(0.012, 0.028, 0.062), wetBand * 0.82);
-        col += vec3(0.50, 0.68, 0.88) * (wetSpec + fresnel * wetBand * 0.10);
-
-        // 极锐收敛破碎浪沫水线（衰减系数 88.0 >= 64.0 + 高频破碎噪声 + 最高混合度 <= 0.26）
-        float waveY = -3.28 + sin(vWorldPos.x * 0.75 + uTime * 1.45) * 0.09 + cos(vWorldPos.z * 0.65 - uTime * 1.1) * 0.07;
-        float foamDist = abs(vWorldPos.y - waveY);
-        float foamNoiseHi = vnoise3(vWorldPos * vec3(4.8, 3.2, 4.8) + vec3(uTime * 0.65, 0.0, -uTime * 0.45));
-        float foamNoiseFine = vnoise3(vWorldPos * vec3(11.5, 6.0, 11.5) - vec3(uTime * 1.1, 0.0, uTime * 0.85));
-        float foamBreakup = smoothstep(0.46, 0.84, foamNoiseHi * 0.62 + foamNoiseFine * 0.38);
-        float foamEdge = exp(-foamDist * foamDist * 88.0) * foamBreakup;
-        vec3 foamTint = mix(vec3(0.68, 0.82, 0.94), vec3(0.92, 0.82, 0.72), uDusk * 0.65);
-        col = mix(col, foamTint, clamp(foamEdge * 0.26, 0.0, 0.26));
-
-        // 仅点缀上方迎月硬棱的克制轮廓光（绝不泛白底裙）
-        float topRim = smoothstep(-1.6, 1.8, vWorldPos.y) * smoothstep(0.18, 0.85, facetLit) * (0.30 + 0.70 * upFace);
-        vec3 rimTint = mix(uRimColor, vec3(0.94, 0.80, 0.64), uDusk * 0.72);
-        col += rimTint * (fresnel * 0.15 + pow(ndl, 3.6) * 0.14) * topRim;
-
-        // 远景夜海大气透视柔融
-        float distFade = clamp((-vWorldPos.z - 18.0) / 52.0, 0.0, 0.34);
-        vec3 fogTint = mix(vec3(0.08, 0.17, 0.34), vec3(0.44, 0.32, 0.40), uDusk * 0.65);
-        col = mix(col, fogTint, distFade);
-        col += vec3(0.55, 0.70, 0.96) * uFlash * 0.38;
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  }));
+  // 海蚀拱门、海蚀柱与近岸礁石统一采用高对比沉积岩 PBR（basaltMat）并挂接 H.applyWetShoreShader(basaltMat, { waterY: -3.4 })
   const wroughtIronMat = tracker.mat(new THREE.MeshStandardMaterial({
     normalMap: cloneOptTex(worldTex.normals?.iron, 2, 2),
     normalScale: new THREE.Vector2(0.32, 0.32),
@@ -1600,325 +1464,67 @@ export function buildScene(THREE, ctx) {
   rainReactiveMats.push({ mat: pathSlateMat, dryR: 0.84, wetR: 0.24 });
 
   /* ==========================================================================
-   * 阶段一 · 精制：无垠镜面月海、拍岸白沫 Shader、海蚀悬崖与海蚀拱门礁石群
+   * 阶段一 · 精制：新版 3A 离线实时海洋水面引擎（H.createWaterPlane）与海蚀悬崖礁石群
    * ========================================================================== */
 
-  // 1.1 柔滑深海皇家蓝月光大海（彻底废弃高频铁丝网格贴图！双层错相低频涌浪法线 + #153366~#24508f 深海皇家蓝 + 远端距离 Alpha 无痕柔边淡出，100% 根除 y≈490 海面硬断层！）
-  const createSilkyRoyalOcean = () => {
-    const oceanW = 128;
-    const oceanD = 66;
-    const geo = tracker.geo(new THREE.PlaneGeometry(oceanW, oceanD, 56, 36));
-    geo.rotateX(-Math.PI * 0.5);
-    const mat = tracker.mat(new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: {
-        uTime: { value: 0 },
-        uSize: { value: new THREE.Vector2(oceanW, oceanD) },
-        uDeepColor: { value: new THREE.Color(0x153366) },
-        uMidColor: { value: new THREE.Color(0x24508f) },
-        uShallowColor: { value: new THREE.Color(0x2f6cb0) },
-        uSkyTint: { value: new THREE.Color(0x4b7cc2) },
-        uMoonCol: { value: new THREE.Color(0xdceeff) },
-        uSun: { value: 0.0 },
-        uDusk: { value: 0.0 },
-        uNight: { value: 1.0 },
-        uRain: { value: 0.0 },
-        uWind: { value: 0.25 },
-        uFlash: { value: 0.0 },
-        uRippleCenter: { value: new THREE.Vector2(0.5, 0.5) },
-        uRippleTime: { value: -10.0 },
-      },
-      vertexShader: /* glsl */ `
-        uniform float uTime;
-        uniform float uWind;
-        varying vec2 vUv;
-        varying vec3 vWorldPos;
-        varying float vSwell;
-        void main() {
-          vUv = uv;
-          vec3 p = position;
-          float spd = 0.72 + uWind * 0.65;
-          // 柔和舒缓的大尺度海浪起伏
-          float s1 = sin(p.x * 0.16 + p.z * 0.24 + uTime * (0.95 * spd)) * 0.075;
-          float s2 = cos(p.z * 0.34 - p.x * 0.12 - uTime * (0.78 * spd)) * 0.055;
-          float swell = s1 + s2;
-          // 远端波幅收敛平稳，与 beach_far.webp 远海丝滑衔接
-          float farQuiet = 1.0 - smoothstep(0.45, 0.95, uv.y);
-          p.y += swell * farQuiet;
-          vSwell = swell;
-          vec4 wp = modelMatrix * vec4(p, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uTime;
-        uniform vec2 uSize;
-        uniform vec3 uDeepColor;
-        uniform vec3 uMidColor;
-        uniform vec3 uShallowColor;
-        uniform vec3 uSkyTint;
-        uniform vec3 uMoonCol;
-        uniform float uSun;
-        uniform float uDusk;
-        uniform float uNight;
-        uniform float uRain;
-        uniform float uWind;
-        uniform float uFlash;
-        uniform vec2 uRippleCenter;
-        uniform float uRippleTime;
-        varying vec2 vUv;
-        varying vec3 vWorldPos;
-        varying float vSwell;
-
-        // 连续有机平滑值噪声（打破一切周期网格感）
-        float hash21(vec2 p) {
-          p = fract(p * vec2(127.1, 311.7));
-          p += dot(p, p + 34.23);
-          return fract(p.x * p.y);
-        }
-        float vnoise(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          float a = hash21(i);
-          float b = hash21(i + vec2(1.0, 0.0));
-          float c = hash21(i + vec2(0.0, 1.0));
-          float d = hash21(i + vec2(1.0, 1.0));
-          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-        }
-        float fbmLow(vec2 p) {
-          float v = 0.0;
-          v += 0.56 * vnoise(p);
-          v += 0.30 * vnoise(p * 1.92 + vec2(13.4, 7.1));
-          v += 0.14 * vnoise(p * 3.45 - vec2(4.2, 11.8));
-          return v;
-        }
-
-        void main() {
-          vec2 wp = vWorldPos.xz;
-          float t = uTime * (0.52 + uWind * 0.45);
-
-          // 1. 双层错相低频有机涌浪法线（彻底告别铁丝网高频硬格子！）
-          vec2 uvA = wp * vec2(0.15, 0.22) + vec2(t * 0.24, -t * 0.36);
-          vec2 uvB = wp * vec2(0.24, 0.19) + vec2(-t * 0.21, -t * 0.28);
-          float eps = 0.28;
-          float hA0 = fbmLow(uvA);
-          float hAx = fbmLow(uvA + vec2(eps, 0.0));
-          float hAz = fbmLow(uvA + vec2(0.0, eps));
-          float hB0 = fbmLow(uvB);
-          float hBx = fbmLow(uvB + vec2(eps, 0.0));
-          float hBz = fbmLow(uvB + vec2(0.0, eps));
-
-          float dHx = ((hAx - hA0) * 0.60 + (hBx - hB0) * 0.40) / eps;
-          float dHz = ((hAz - hA0) * 0.60 + (hBz - hB0) * 0.40) / eps;
-          float bumpAmp = mix(0.24, 0.34, uRain);
-          vec3 N = normalize(vec3(-dHx * bumpAmp, 1.0, -dHz * bumpAmp));
-
-          // 2. 通透浪漫的皇家深海蓝基底（#153366 ~ #24508f ~ #2f6cb0），与远景 beach_far.webp 海面自然一体
-          float shoreDepth = smoothstep(0.0, 0.36, vUv.y);
-          float farDist = smoothstep(0.20, 0.88, vUv.y);
-          vec3 baseOcean = mix(uShallowColor, uMidColor, shoreDepth);
-          baseOcean = mix(baseOcean, uDeepColor, farDist * 0.62);
-
-          // 昼/暮/夜自然色调平滑过渡（夜晚保持晶莹皇家海蓝绝不死黑）
-          vec3 dayOcean = baseOcean * vec3(1.22, 1.28, 1.18);
-          vec3 duskOcean = mix(baseOcean, vec3(0.32, 0.27, 0.46), 0.45);
-          vec3 nightOcean = baseOcean * vec3(0.88, 0.94, 1.06);
-          float wSum = max(0.001, uSun + uDusk + uNight);
-          vec3 waterBody = (dayOcean * uSun + duskOcean * uDusk + nightOcean * uNight) / wSum;
-
-          // 柔和浅海漫射波纹光泽
-          float gentleWave = smoothstep(0.36, 0.78, hA0 * 0.55 + hB0 * 0.45);
-          waterBody += mix(uMidColor, uShallowColor, 0.5) * gentleWave * 0.14;
-
-          // 3. 柔和 Fresnel 海天折射 + 柔滑月光漫反射（零尖锐银白网格刺点）
-          vec3 V = normalize(cameraPosition - vWorldPos);
-          float ndotv = clamp(dot(N, V), 0.0, 1.0);
-          float fresnel = 0.08 + 0.56 * pow(1.0 - ndotv, 2.8);
-          vec3 col = mix(waterBody, uSkyTint, fresnel * 0.58);
-
-          vec3 moonL = normalize(vec3(0.26, 0.48, -0.84));
-          vec3 H = normalize(moonL + V);
-          float moonBroad = pow(max(dot(N, H), 0.0), 16.0) * 0.26;
-          float moonSoft = pow(max(dot(N, H), 0.0), 52.0) * 0.32;
-          // 宽域柔和月华海道漫反射（贴合右侧灯塔与中央月光）
-          float xCenter = abs(vWorldPos.x - 4.2 + (hA0 - 0.5) * 4.5);
-          float moonDiffusePath = exp(-xCenter * xCenter / 180.0) * (0.35 + 0.65 * gentleWave);
-          col += uMoonCol * (moonBroad + moonSoft * (0.45 + 0.55 * moonDiffusePath) + moonDiffusePath * 0.12);
-
-          // 别墅暖灯与灯塔映水极柔和暖金倒影晕
-          float villaGlow = exp(-pow((vWorldPos.x + 15.5) / 7.5, 2.0)) * smoothstep(0.45, 0.02, vUv.y);
-          float towerGlow = exp(-pow((vWorldPos.x - 12.8) / 8.5, 2.0)) * smoothstep(0.55, 0.04, vUv.y);
-          col += vec3(1.0, 0.80, 0.52) * (villaGlow * 0.14 + towerGlow * 0.16) * (0.6 + 0.4 * gentleWave) * (uNight * 0.85 + uDusk * 0.75);
-
-          // 交互涟漪支持（water.triggerRipple 完整兼容）
-          float dtR = uTime - uRippleTime;
-          if (dtR > 0.0 && dtR < 3.0) {
-            vec2 deltaM = (vUv - uRippleCenter) * uSize;
-            float d = length(deltaM) / 28.0;
-            float rad = dtR * 0.32;
-            float fade = 1.0 - dtR / 3.0;
-            float ring1 = smoothstep(0.036, 0.0, abs(d - rad)) * fade;
-            float ring2 = smoothstep(0.026, 0.0, abs(d - rad * 0.66)) * fade * 0.52;
-            col += vec3(0.84, 0.95, 1.0) * (ring1 + ring2) * 0.72;
-          }
-
-          col += vec3(0.65, 0.80, 1.0) * uFlash * 0.35;
-
-          // 4. 【核心消断层】远端（vUv.y: 0.42 -> 0.98）与左右外缘柔和距离 Alpha 淡出，
-          //    让 3D 近海无痕融汇进远景 beach_far.webp 海天画布，彻底消灭 y≈490 笔直硬断层！
-          float farAlphaFade = 1.0 - smoothstep(0.38, 0.96, vUv.y);
-          float sideAlphaFade = smoothstep(0.0, 0.09, vUv.x) * smoothstep(1.0, 0.91, vUv.x);
-          float alpha = clamp(farAlphaFade * sideAlphaFade * 0.94, 0.0, 0.95);
-          if (alpha < 0.004) discard;
-          gl_FragColor = vec4(col, alpha);
-        }
-      `,
-    }));
-
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(0, -3.4, -37.2);
-    mesh.renderOrder = 1;
-    let lastTime = 0;
-    const skyDay = new THREE.Color(0x7fb4e8);
-    const skyDusk = new THREE.Color(0xba829a);
-    const skyNight = new THREE.Color(0x4a7bc2);
-    const moonDay = new THREE.Color(0xfff6e0);
-    const moonDusk = new THREE.Color(0xffcaa0);
-    const moonNight = new THREE.Color(0xd8ecff);
-    const tmpSky = new THREE.Color();
-    const tmpMoon = new THREE.Color();
-
-    return {
-      mesh,
-      triggerRipple(u = 0.5, v = 0.5) {
-        mat.uniforms.uRippleCenter.value.set(u, v);
-        mat.uniforms.uRippleTime.value = lastTime;
-      },
-      update(elapsed, env = {}) {
-        lastTime = elapsed;
-        const sun = env.sunFactor || 0;
-        const dusk = env.duskFactor || 0;
-        const night = env.nightFactor !== undefined ? env.nightFactor : 1;
-        mat.uniforms.uTime.value = elapsed;
-        mat.uniforms.uSun.value = sun;
-        mat.uniforms.uDusk.value = dusk;
-        mat.uniforms.uNight.value = night;
-        mat.uniforms.uRain.value = env.rainIntensity || 0;
-        mat.uniforms.uWind.value = env.windStrength ?? 0.25;
-        mat.uniforms.uFlash.value = env.lightningFlash || 0;
-        tmpSky.copy(skyDay).lerp(skyDusk, Math.min(1, dusk)).lerp(skyNight, Math.min(1, night));
-        tmpMoon.copy(moonDay).lerp(moonDusk, Math.min(1, dusk)).lerp(moonNight, Math.min(1, night));
-        mat.uniforms.uSkyTint.value.copy(tmpSky);
-        mat.uniforms.uMoonCol.value.copy(tmpMoon);
-      },
-    };
-  };
-  const water = createSilkyRoyalOcean();
+  // 1.1 全面接入新版 3A 海洋水面（Beer-Lambert 砂底折射焦散 + Gerstner 涌浪 + 双瓣 GGX 星辉月道 + 真实灯具倒影 + 障碍接触 AO/浪沫 + Kelvin 船尾流）
+  const waterLanternSpecs = [
+    { x: 12.4, y: 6.29, z: -14.2, intensity: 1.32, color: 0xffd78c },   // [0] 灯塔旋转主灯（联动 3 频棱镜调色）
+    { x: 11.3, y: -0.45, z: -12.4, intensity: 0.90, color: 0xffcb78 },  // [1] 灯塔底层拱门迎宾暖灯
+    { x: -20.1, y: 2.8, z: -3.42, intensity: 0.48, color: 0xffc66e },   // [2] 别墅正面西法式落地窗
+    { x: -16.8, y: 2.8, z: -3.42, intensity: 0.54, color: 0xffc66e },   // [3] 别墅正面中法式落地窗
+    { x: -13.5, y: 2.8, z: -3.42, intensity: 0.50, color: 0xffc66e },   // [4] 别墅正面东法式落地窗
+    { x: -11.16, y: 2.9, z: -5.48, intensity: 0.60, color: 0xffc870 },  // [5] 别墅东立面观海落地窗
+    { x: -6.8, y: 1.15, z: -2.6, intensity: 0.44, color: 0xffc46c },    // [6] 白沙湾观海栈台暖光柱灯
+    { x: -3.55, y: 1.65, z: -1.95, intensity: 0.52, color: 0xffca72 },  // [7] 西海崖欧式石灯柱（与东石灯同排齐平，脱离木栅栏轴线）
+    { x: 8.6, y: 1.65, z: -1.95, intensity: 0.56, color: 0xffca72 },     // [8] 东海崖欧式石灯柱（前移 +0.50m 彻底脱离沿海木栅栏轴线）
+    { x: -6.8, y: -0.93, z: -44.0, intensity: 0.40, color: 0xffd27d },  // [9] 远航孤帆桅顶航灯（随船移动）
+  ];
+  const shipObstacleIdx = 15;
+  const waterObstacleSpecs = [
+    { x: -0.65, z: -21.98, r: 1.95, kind: 0 }, // 海蚀拱门西脚与扶壁
+    { x: 5.70, z: -22.46, r: 2.15, kind: 0 },  // 海蚀拱门东脚与扶壁（拱洞中央保留通透深水道）
+    { x: -12.3, z: -21.3, r: 2.15, kind: 0 },  // 左侧中远海礁岬主峰
+    { x: -14.6, z: -21.5, r: 1.65, kind: 0 },  // 左侧中远海礁岬西峰
+    { x: -16.5, z: -32.5, r: 2.15, kind: 0 },  // 西外海深水月影瘦峰主礁
+    { x: -18.5, z: -32.7, r: 1.45, kind: 0 },  // 西外海深水月影瘦峰西翼
+    { x: 19.8, z: -25.7, r: 1.95, kind: 0 },   // 东外海灯塔伴礁东峰
+    { x: 17.9, z: -25.4, r: 1.35, kind: 0 },   // 东外海灯塔伴礁西峰
+    { x: -2.95, z: -13.55, r: 1.45, kind: 0 }, // 近海低伏棱角卧礁
+    { x: 12.4, z: -14.2, r: 3.85, kind: 0 },   // 灯塔海角主礁基
+    { x: 8.75, z: -13.75, r: 1.95, kind: 0 },  // 灯塔海角西侧礁裙
+    { x: 15.95, z: -13.95, r: 2.15, kind: 0 }, // 灯塔海角东侧伴礁
+    { x: 12.85, z: -17.45, r: 2.25, kind: 0 }, // 灯塔海角北侧挡浪岩墩
+    { x: 10.75, z: -11.25, r: 1.55, kind: 0 }, // 灯塔门前涉水礁裙
+    { x: 12.87, z: -8.90, r: 1.05, kind: 0 },  // 灯塔雪白石栈桥涉水桥墩
+    { x: -6.8, z: -44.0, r: 1.05, kind: 1 },   // 远航孤帆船体（kind=1 触发船底深接触 AO 与船周微涟漪）
+  ];
+  const water = H.createWaterPlane(tracker, {
+    width: 128,
+    depth: 66,
+    preset: 'ocean',
+    bedStyle: 'sand',
+    banks: { near: true, far: false, left: false, right: false },
+    fadeZ: [null, null, -58, -70],
+    moonPath: true,
+    maxDepth: 4.5,
+    lanterns: waterLanternSpecs,
+    obstacles: waterObstacleSpecs,
+  });
+  water.mesh.position.set(0, -3.4, -37.2);
+  if (typeof water.setWake === 'function') {
+    water.setWake(0, -6.8, -44.0, 1.0, 0.0, 1.02);
+  }
   group.add(water.mesh);
 
-  // 1.1b 柔滑银蓝月光海道（低频柔和波纹与远端平滑淡出，无锯齿噪点）
-  const moonRoadMat = tracker.mat(new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    uniforms: {
-      uTime: { value: 0 },
-      uIntensity: { value: 0.58 },
-      uColorCore: { value: new THREE.Color(0xedf6ff) },
-      uColorEdge: { value: new THREE.Color(0x88bef8) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uIntensity;
-      uniform vec3 uColorCore;
-      uniform vec3 uColorEdge;
-      varying vec2 vUv;
-      void main() {
-        float y = vUv.y;
-        float centerShift = sin(y * 8.0 - uTime * 0.8) * 0.022 + (y - 0.5) * 0.12;
-        float halfW = mix(0.28, 0.11, smoothstep(0.0, 0.90, y));
-        float dx = abs(vUv.x - 0.5 - centerShift) / halfW;
-
-        float envelope = exp(-dx * dx * 2.15);
-        float coreBand = exp(-dx * dx * 6.2);
-        // 低频丝滑横向月波光，零铁丝网格感
-        float waveA = sin(y * 36.0 - uTime * 1.9 + sin(vUv.x * 11.0 + uTime * 0.8) * 1.4) * 0.5 + 0.5;
-        float waveB = cos(y * 58.0 - uTime * 2.5 - vUv.x * 8.5) * 0.5 + 0.5;
-        float ripples = pow(waveA * 0.62 + waveB * 0.38, 1.85);
-
-        float fadeY = smoothstep(0.0, 0.20, y) * smoothstep(0.92, 0.42, y);
-        vec3 col = mix(uColorEdge, uColorCore, clamp(coreBand * 0.72 + ripples * 0.30, 0.0, 1.0));
-        float alpha = (envelope * (0.14 + ripples * 0.44) + coreBand * 0.18) * fadeY * uIntensity;
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.62));
-      }
-    `,
-  }));
-  const moonRoadGeo = tracker.geo(new THREE.PlaneGeometry(24, 52, 8, 24));
-  moonRoadGeo.rotateX(-Math.PI * 0.5);
-  const moonRoadMesh = new THREE.Mesh(moonRoadGeo, moonRoadMat);
-  moonRoadMesh.position.set(5.4, -3.28, -34.5);
-  group.add(moonRoadMesh);
-
-  // 1.2 海岸线动态拍岸白沫波浪带（自定义 GLSL Shader，呼吸涌动轻拍礁底）
-  const foamMat = tracker.mat(new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    uniforms: {
-      uTime: { value: 0 },
-      uWind: { value: 0.25 },
-      uColor: { value: new THREE.Color(0xd2eeff) },
-      uOpacity: { value: 0.48 },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uWind;
-      uniform vec3 uColor;
-      uniform float uOpacity;
-      varying vec2 vUv;
-      void main() {
-        float speed = 1.05 + uWind * 1.2;
-        float surge = sin(vUv.x * 18.0 + uTime * speed) * 0.11 + cos(vUv.x * 9.0 - uTime * 0.75) * 0.08;
-        float band1 = exp(-pow((vUv.y - (0.34 + surge)) * 6.0, 2.0));
-        float band2 = exp(-pow((vUv.y - (0.68 - surge * 0.75)) * 4.8, 2.0)) * 0.65;
-        float lace = 0.60 + 0.40 * sin(vUv.x * 46.0 - uTime * 1.8) * cos(vUv.y * 16.0 + uTime * 1.3);
-        float edgeX = smoothstep(0.0, 0.10, vUv.x) * smoothstep(1.0, 0.90, vUv.x);
-        float alpha = (band1 + band2) * lace * edgeX * uOpacity;
-        gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 0.78));
-      }
-    `,
-  }));
-  const coastFoamGeo = tracker.geo(new THREE.PlaneGeometry(58, 7.6, 32, 4));
-  coastFoamGeo.rotateX(-Math.PI * 0.5);
-  const coastFoam = new THREE.Mesh(coastFoamGeo, foamMat);
-  coastFoam.position.set(1.5, -3.26, -8.4);
-  group.add(coastFoam);
-
-  // 1.3 远海水平线月虹极光倒影带（灯塔魔导调频后点亮天海辉映！）
+  // 1.2 远海水平线月虹极光倒影带（仅响应灯塔 3 频魔导调频点亮远海天际，常态克制不与新 3A 海面月道冲突）
   const horizonAuroraMat = tracker.mat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     uniforms: {
       uTime: { value: 0 },
-      uIntensity: { value: 0.14 },
+      uIntensity: { value: 0.08 },
       uColA: { value: new THREE.Color(0x38bdf8) },
       uColB: { value: new THREE.Color(0xa78bfa) },
     },
@@ -1936,20 +1542,24 @@ export function buildScene(THREE, ctx) {
       uniform vec3 uColB;
       varying vec2 vUv;
       void main() {
-        float xFade = smoothstep(0.0, 0.22, vUv.x) * smoothstep(1.0, 0.78, vUv.x);
+        float xFade = smoothstep(0.0, 0.24, vUv.x) * smoothstep(1.0, 0.76, vUv.x);
         float yFade = exp(-pow((vUv.y - 0.5) * 3.8, 2.0));
         float wave = 0.5 + 0.5 * sin(vUv.x * 16.0 - uTime * 1.1 + sin(vUv.x * 5.0 + uTime * 0.5));
         float shimmer = 0.76 + 0.24 * sin(vUv.x * 38.0 + uTime * 2.2);
         vec3 col = mix(uColA, uColB, 0.35 + 0.45 * sin(vUv.x * 7.0 + uTime * 0.6));
-        float alpha = xFade * yFade * wave * shimmer * uIntensity;
+        float alpha = clamp(xFade * yFade * wave * shimmer * uIntensity, 0.0, 0.52);
+        if (alpha < 0.002) discard;
         gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   }));
   const horizonAuroraGeo = tracker.geo(new THREE.PlaneGeometry(92, 11));
   horizonAuroraGeo.rotateX(-Math.PI * 0.5);
   const horizonAurora = new THREE.Mesh(horizonAuroraGeo, horizonAuroraMat);
-  horizonAurora.position.set(2, -3.22, -46);
+  horizonAurora.position.set(2, -3.28, -49);
+  horizonAurora.renderOrder = 3;
   group.add(horizonAurora);
 
   // 1.4 彻底拆除遮挡远景海平面的 6 块纯色平涂折纸山坡，完整释放浪漫璀璨的 beach_far.webp 海天远景
@@ -2103,56 +1713,6 @@ export function buildScene(THREE, ctx) {
   const jibSail = new THREE.Mesh(jibGeo, sailMat);
   jibSail.position.set(0.14, 0.52, 0.0);
 
-  // 柔和贴水接触倒影 + 船尾动态 V 形白浪尾流 Shader（彻底消除悬浮塑料船感）
-  const shipWakeMat = tracker.mat(new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uTime: { value: 0 },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      varying vec2 vUv;
-      void main() {
-        // vUv.x: 0 尾流远端 -> 1 船艏前方; vUv.y: 0..1 船侧宽
-        float lx = (vUv.x - 0.72) * 1.45; // 船体中心约在 vUv.x = 0.72
-        float ly = (vUv.y - 0.5) * 2.0;
-
-        // 1. 船底柔和暗色贴水接触倒影
-        float reflDist = length(vec2(lx * 2.1, ly * 4.2));
-        float contactRefl = exp(-reflDist * reflDist * 2.2) * 0.42;
-
-        // 2. 船艏水线微浪 + 向船尾展开的 V 形白沫尾流
-        float behind = clamp((0.76 - vUv.x) / 0.76, 0.0, 1.0);
-        float vSpread = 0.07 + behind * 0.62;
-        float armDist = abs(abs(ly) - vSpread);
-        float ripple = 0.68 + 0.32 * sin(vUv.x * 34.0 + uTime * 3.2 + sin(ly * 12.0));
-        float vArm = exp(-pow(armDist / (0.045 + behind * 0.065), 2.0)) * smoothstep(0.0, 0.14, behind) * (1.0 - smoothstep(0.62, 1.0, behind));
-        float bowWave = exp(-pow(length(vec2((vUv.x - 0.86) * 5.2, ly * 4.5)), 2.0)) * 0.45;
-        float foamAlpha = clamp((vArm * 0.52 + bowWave * 0.45) * ripple, 0.0, 0.55);
-
-        vec3 reflCol = vec3(0.06, 0.14, 0.28);
-        vec3 foamCol = vec3(0.80, 0.91, 1.0);
-        float totalAlpha = clamp(contactRefl + foamAlpha, 0.0, 0.65);
-        if (totalAlpha < 0.01) discard;
-        vec3 col = mix(reflCol, foamCol, clamp(foamAlpha / max(0.01, totalAlpha), 0.0, 1.0));
-        gl_FragColor = vec4(col, totalAlpha);
-      }
-    `,
-  }));
-  const shipWakeGeo = tracker.geo(new THREE.PlaneGeometry(7.2, 2.8));
-  shipWakeGeo.rotateX(-Math.PI * 0.5);
-  const shipWake = new THREE.Mesh(shipWakeGeo, shipWakeMat);
-  shipWake.position.set(-1.55, -0.04, 0);
-
   const mastLampMat = tracker.mat(new THREE.SpriteMaterial({
     map: worldTex.glowDisc(),
     color: 0xffd27d,
@@ -2165,16 +1725,14 @@ export function buildScene(THREE, ctx) {
   mastLamp.position.set(0.06, 2.62, 0);
   mastLamp.scale.set(0.24, 0.24, 1);
 
-  shipGroup.add(hull, cabin, bowsprit, mast, boom, sail, jibSail, shipWake, mastLamp);
+  // 船底接触阴影与 Kelvin 19.5° V 形尾流已统一由新版 3A 水面引擎 obstacles(kind=1) + setWake 实时渲染
+  shipGroup.add(hull, cabin, bowsprit, mast, boom, sail, jibSail, mastLamp);
   shipGroup.scale.setScalar(0.86);
   shipGroup.position.set(-6.8, -3.18, -44.0);
   group.add(shipGroup);
 
-  // 1.5 多平面断层切面 + 36° 硬棱法线阈值雕塑海岸玄武岩/灰岩拱门与瘦削海蚀礁崖群（轮廓对齐 beach_far.webp，告别馒头与充气轮胎！）
+  // 1.5 多平面断层切面 + 36° 硬棱法线阈值雕塑海岸玄武岩/灰岩拱门与瘦削海蚀礁崖群（由 basaltMat + H.applyWetShoreShader 与新版水面 obstacles 接触 AO/浪沫自然融海）
   const seaStacksGroup = new THREE.Group();
-  const reefHaloMats = [];
-  // 彻底撤除海蚀礁岩底部叠加发光圆盘（消除底部浮空飞碟白光晕，由水线深湿岩色与锐收破碎浪沫自然融海）
-  const createReefHalo = () => {};
 
   // 36° 折角硬棱阈值法线构造器（夹角 < 36° 顺滑过渡，>= 36° 保留刀劈斧凿般海岸玄武岩/灰岩断层硬棱，彻底淘汰全平滑馒头！）
   const applyCreaseNormals = (rawGeo, creaseDeg = 36) => {
@@ -2632,7 +2190,7 @@ export function buildScene(THREE, ctx) {
   // (a) 不对称崩落断层海蚀拱门礁崖（体量缩小 22% 并微东移至 x=2.45 避开希尔维亚头顶，刀削硬棱 + 崩落东肩 + 双脚深扎海底）
   const archReef = new THREE.Group();
   archReef.position.set(2.45, -3.45, -22.2);
-  const archMainMesh = new THREE.Mesh(createContinuousSeaArchGeo(314), moonlitReefMat);
+  const archMainMesh = new THREE.Mesh(createContinuousSeaArchGeo(314), basaltMat);
   archReef.add(archMainMesh);
   // 不对称崩落岩礁扶壁与水下暗礁尾（深插 y < -4.8 彻底扎根海底）
   const archFlankReefs = [
@@ -2641,7 +2199,7 @@ export function buildScene(THREE, ctx) {
     { x: 1.98, y: 2.38, z: -0.22, rx: 0.92, ry: 1.45, rz: 0.78, s: 11.9 },
   ];
   archFlankReefs.forEach((n) => {
-    const rock = new THREE.Mesh(makeSculptedRockGeo(n.rx, n.ry, n.rz, n.s, 0.30, 2.2), moonlitReefMat);
+    const rock = new THREE.Mesh(makeSculptedRockGeo(n.rx, n.ry, n.rz, n.s, 0.30, 2.2), basaltMat);
     rock.position.set(n.x, n.y, n.z);
     archReef.add(rock);
   });
@@ -2653,13 +2211,12 @@ export function buildScene(THREE, ctx) {
     [-2.14, 2.28, 0.10, 0.46, 'frostBloom'],
   ], 710);
   seaStacksGroup.add(archReef);
-  createReefHalo(2.45, -22.2, 4.2, 1.9);
 
   // (b) 刀削断层海蚀岩崖群（左侧礁岩强化硬棱切面 + 全部基部深插至世界 y < -4.8）
   const reefClusterSpecs = [
     // 左侧中远海刀削断层海蚀礁岬
     {
-      x: -12.6, z: -21.4, haloX: 3.6, haloZ: 2.0,
+      x: -12.6, z: -21.4,
       parts: [
         [0.0, 0.72, 0.0, 1.80, 1.42, 1.22, 12.1],
         [-1.55, 1.18, -0.28, 1.26, 1.62, 0.96, 13.7],
@@ -2674,7 +2231,7 @@ export function buildScene(THREE, ctx) {
     },
     // 西外海深水月影瘦峰礁岭
     {
-      x: -16.8, z: -32.6, haloX: 3.2, haloZ: 1.8,
+      x: -16.8, z: -32.6,
       parts: [
         [0.0, 1.06, 0.0, 2.02, 1.82, 1.28, 21.4],
         [1.75, 0.58, 0.22, 1.40, 1.12, 1.04, 22.9],
@@ -2687,7 +2244,7 @@ export function buildScene(THREE, ctx) {
     },
     // 右侧灯塔外海瘦削伴礁群
     {
-      x: 19.4, z: -25.6, haloX: 3.0, haloZ: 1.7,
+      x: 19.4, z: -25.6,
       parts: [
         [0.0, 0.70, 0.0, 1.74, 1.32, 1.16, 31.2],
         [1.55, 1.06, -0.28, 1.22, 1.48, 0.96, 32.8],
@@ -2700,7 +2257,7 @@ export function buildScene(THREE, ctx) {
     },
     // 近海零星低伏棱角卧礁
     {
-      x: -3.2, z: -13.6, haloX: 2.1, haloZ: 1.3,
+      x: -3.2, z: -13.6,
       parts: [
         [0.0, 0.16, 0.0, 1.18, 0.52, 0.84, 41.5],
         [0.95, 0.10, 0.20, 0.78, 0.36, 0.62, 43.1],
@@ -2714,12 +2271,12 @@ export function buildScene(THREE, ctx) {
     const cg = new THREE.Group();
     cg.position.set(rc.x, -3.45, rc.z);
     rc.parts.forEach(([px, py, pz, rx, ry, rz, sd]) => {
-      const mesh = new THREE.Mesh(makeSculptedRockGeo(rx, ry, rz, sd, 0.30, 2.2), moonlitReefMat);
+      const mesh = new THREE.Mesh(makeSculptedRockGeo(rx, ry, rz, sd, 0.30, 2.2), basaltMat);
       mesh.position.set(px, py, pz);
       cg.add(mesh);
     });
     rc.ledges.forEach(([lx, ly, lz, rx, ry, rz, sd]) => {
-      const slab = new THREE.Mesh(makeStratifiedLedgeGeo(rx, ry, rz, sd), moonlitReefMat);
+      const slab = new THREE.Mesh(makeStratifiedLedgeGeo(rx, ry, rz, sd), basaltMat);
       slab.position.set(lx, ly, lz);
       cg.add(slab);
     });
@@ -2727,7 +2284,6 @@ export function buildScene(THREE, ctx) {
       addReefCreviceFlora(cg, rc.flora, 780 + rci * 37);
     }
     seaStacksGroup.add(cg);
-    createReefHalo(rc.x, rc.z, rc.haloX, rc.haloZ);
   });
 
   if (reefFloraAnimators.length) {
@@ -2754,12 +2310,11 @@ export function buildScene(THREE, ctx) {
     [-1.65, 0.18, 2.95, 1.85, 0.95, 1.65, 57.6],
   ];
   headlandParts.forEach(([px, py, pz, rx, ry, rz, sd]) => {
-    const rock = new THREE.Mesh(makeStratifiedLedgeGeo(rx, ry, rz, sd), moonlitReefMat);
+    const rock = new THREE.Mesh(makeStratifiedLedgeGeo(rx, ry, rz, sd), basaltMat);
     rock.position.set(px, py, pz);
     headlandGroup.add(rock);
   });
   seaStacksGroup.add(headlandGroup);
-  createReefHalo(12.4, -14.2, 5.6, 5.0);
 
   group.add(seaStacksGroup);
 
@@ -2770,18 +2325,26 @@ export function buildScene(THREE, ctx) {
     roughness: 0.88,
     metalness: 0.02,
   }));
-  // 主可行走草甸悬崖顶面
-  const cliffTopGeo = tracker.geo(new THREE.PlaneGeometry(54, 13.5, 28, 8));
+  // 主可行走草甸悬崖顶面（权威高度函数 sampleCliffY 供全场景与 near/props 层统一落座，杜绝任何建筑/灯柱/栅栏浮空）
+  function sampleCliffY(wx, wz) {
+    const vx = wx - 0.5;
+    const vz = wz + 0.3;
+    // 步行主道区域平滑过渡（消除突变折坎与平坦区 4cm 下沉浮空），外缘保留自然滨海缓坡起伏
+    const distWalk = Math.abs(vz - 0.2);
+    const walkBlend = THREE.MathUtils.smoothstep(distWalk, 2.0, 2.8);
+    const hill = Math.sin(vx * 0.22) * 0.18 + Math.cos(vz * 0.45) * 0.12;
+    const eastRise = vx > 15.5 && vz < -3.2 ? (vx - 15.5) * 0.08 : 0;
+    return hill * walkBlend * 0.7 + eastRise - 0.006;
+  }
+  group.userData.sampleCliffY = sampleCliffY;
+
+  const cliffTopGeo = tracker.geo(new THREE.PlaneGeometry(54, 13.5, 72, 36));
   cliffTopGeo.rotateX(-Math.PI * 0.5);
   const posAttr = cliffTopGeo.attributes.position;
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i);
     const vz = posAttr.getZ(i);
-    // 中段花海与北缘微起伏，步行主道区域保持平坦顺滑便于角色站立
-    const walkZone = Math.abs(vz - 0.2) < 2.2 ? 0 : 1;
-    const hill = Math.sin(vx * 0.22) * 0.18 + Math.cos(vz * 0.45) * 0.12;
-    const eastRise = vx > 15.5 && vz < -3.2 ? (vx - 15.5) * 0.08 : 0;
-    posAttr.setY(i, hill * walkZone * 0.7 + eastRise - 0.04);
+    posAttr.setY(i, sampleCliffY(vx + 0.5, vz - 0.3));
   }
   cliffTopGeo.computeVertexNormals();
   const cliffTopMesh = new THREE.Mesh(cliffTopGeo, grassGroundMat);
@@ -2789,23 +2352,23 @@ export function buildScene(THREE, ctx) {
   cliffTopMesh.receiveShadow = true;
   group.add(cliffTopMesh);
 
-  // 北侧直坠入海的玄武岩峭壁裙体（严格藏于草坪之下 y <= -0.22，杜绝刺穿地表黑方块）
+  // 北侧直坠入海的玄武岩峭壁裙体（严格藏于草坪之下 y <= -0.35，东段内收让出灯塔石栈桥顺坡出海通道）
   const cliffBlocks = [
     [-20.5, -2.4, -5.6, 10.5, 4.1, 4.4],
     [-11.5, -2.5, -5.9, 8.8, 4.2, 4.2],
     [-2.5, -2.45, -5.8, 10.6, 4.2, 4.4],
     [6.8, -2.45, -5.8, 9.8, 4.2, 4.4],
-    [16.8, -2.35, -6.2, 12.6, 4.2, 5.2],
+    [16.8, -2.45, -5.5, 12.6, 4.2, 3.8],
     [24.2, -2.4, -5.2, 6.8, 4.2, 6.2],
   ];
   cliffBlocks.forEach(([x, y, z, w, h, d], idx) => {
-    const block = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w, h, d)), moonlitReefMat);
+    const block = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w, h, d)), basaltMat);
     block.position.set(x, y, z);
     block.rotation.y = ((idx % 3) - 1) * 0.04;
     block.receiveShadow = true;
     group.add(block);
     // 崖面突出棱岩装饰
-    const crag = new THREE.Mesh(makeSculptedRockGeo(2.3, 1.4, 1.2, 60 + idx * 3.1, 0.26, 2.2), moonlitReefMat);
+    const crag = new THREE.Mesh(makeSculptedRockGeo(2.3, 1.4, 1.2, 60 + idx * 3.1, 0.26, 2.2), basaltMat);
     crag.position.set(x + (idx % 2 === 0 ? -1.4 : 1.5), -2.05, z - d * 0.42);
     group.add(crag);
   });
@@ -2848,9 +2411,9 @@ export function buildScene(THREE, ctx) {
   const villaGroup = new THREE.Group();
   villaGroup.position.set(-16.8, 0, -4.9);
 
-  // (a) 两阶石材台基与粗石勒脚（Rusticated Stone Plinth & Dado）
-  const villaPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(11.48, 0.52, 4.92)), porcelainTrimMat);
-  villaPlinth.position.set(0, 0.26, 0.02);
+  // (a) 两阶石材台基与粗石勒脚（台基底部向下延伸至 -0.36 深埋悬崖坡面，确保四面零漏缝且顶面严格维持 y = 0.52）
+  const villaPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(11.48, 0.88, 4.92)), porcelainTrimMat);
+  villaPlinth.position.set(0, 0.08, 0.02);
   villaPlinth.receiveShadow = true;
   const plinthWaterTable = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(11.66, 0.11, 5.06)), porcelainQuoinMat);
   plinthWaterTable.position.set(0, 0.55, 0.02);
@@ -2914,11 +2477,14 @@ export function buildScene(THREE, ctx) {
   // (d) 雕花腰线与多阶齿饰古典檐口（Belt Course + Classical Entablature & Dentils）
   const beltSideL = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.18, 0.16, 4.02)), porcelainTrimMat);
   beltSideL.position.set(-5.34, 3.86, -0.42);
-  const beltSideR = beltSideL.clone();
-  beltSideR.position.x = 5.34;
+  // 东侧腰线在观海落地窗与外敞木百叶区间 (z ∈ [-1.92, +0.76]) 精准断开，彻底杜绝横腰切穿东侧落地窗！
+  const beltSideRNorth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.18, 0.16, 0.51)), porcelainTrimMat);
+  beltSideRNorth.position.set(5.34, 3.86, -2.175);
+  const beltSideRSouth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.18, 0.16, 0.83)), porcelainTrimMat);
+  beltSideRSouth.position.set(5.34, 3.86, 1.175);
   const beltBack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(10.84, 0.16, 0.16)), porcelainTrimMat);
   beltBack.position.set(0, 3.86, -2.36);
-  villaGroup.add(beltSideL, beltSideR, beltBack);
+  villaGroup.add(beltSideL, beltSideRNorth, beltSideRSouth, beltBack);
   // 正面窗间腰线（精准断开于 3 扇落地窗洞外）
   [[-4.72, 1.24], [-1.65, 1.66], [1.65, 1.66], [4.72, 1.24]].forEach(([px, pw]) => {
     const bSeg = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(pw, 0.16, 0.14)), porcelainTrimMat);
@@ -3643,12 +3209,19 @@ export function buildScene(THREE, ctx) {
   [-3.3, 0, 3.3].forEach((wx, idx) => {
     buildFrenchWindow({ x: wx, y: 0.90, z: 1.48, rotY: 0, w: 1.66, h: 3.58, shutterW: 0.46, withFlowerBox: true, seed: 30 + idx });
   });
-  // 东立面（面向海崖与开局视角的侧墙）增设 1 扇外挑真 3D 凹进石套观海法式百叶窗与花槽，消除侧面光秃墙面且绝不被主墙遮挡
-  const eastBayBack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.04, 3.36, 1.78)), porcelainTrimMat);
-  eastBayBack.position.set(5.31, 3.06, -0.58);
-  const eastBayCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.42, 0.14, 1.94)), porcelainQuoinMat);
-  eastBayCap.position.set(5.48, 4.78, -0.58);
-  villaGroup.add(eastBayBack, eastBayCap);
+  // 东立面（面向海崖与开局视角的侧墙）增设 1 扇外挑真 3D 凹进石套观海法式百叶窗与花槽；
+  // 背衬精确收束于矩形窗洞与半圆拱后方，顶帽在窗拱洞区间断开为两侧古典起拱石线脚（Impost Blocks），绝不横切半圆亮子玻璃与石拱券！
+  const eastBayBack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.04, 2.74, 1.56)), porcelainTrimMat);
+  eastBayBack.position.set(5.31, 2.91, -0.58);
+  const eastBayArchBack = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.76, 18, 0, Math.PI)), porcelainTrimMat);
+  eastBayArchBack.rotation.y = Math.PI * 0.5;
+  eastBayArchBack.position.set(5.315, 4.25, -0.58);
+  [-1.44, 0.28].forEach((iz) => {
+    const eastImpost = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.36, 0.12, 0.26)), porcelainQuoinMat);
+    eastImpost.position.set(5.48, 4.24, iz);
+    villaGroup.add(eastImpost);
+  });
+  villaGroup.add(eastBayBack, eastBayArchBack);
   buildFrenchWindow({ x: 5.64, y: 1.55, z: -0.58, rotY: Math.PI * 0.5, w: 1.38, h: 2.72, shutterW: 0.42, withFlowerBox: true, seed: 77 });
 
   // 别墅外立面精简仅保留 1 组高精皇家刺绣纹章壁挂旗（锻铁卷曲壁挂支架妥善挑出于转角实墙外侧，绝不穿柱、绝不挡窗！）
@@ -3701,17 +3274,17 @@ export function buildScene(THREE, ctx) {
   });
   group.add(villaGroup);
 
-  // 2.2 白石雕花护栏露台地坪 + 贵族晚宴圆桌 + 6盏锻铁晚宴风灯（可级联点亮！）
+  // 2.2 白石雕花护栏露台地坪 + 贵族晚宴圆桌 + 6盏锻铁晚宴风灯（台基向下延伸至 -0.27 深埋悬崖，顶面严格维持 y = 0.15）
   const terraceGroup = new THREE.Group();
-  const terraceDeck = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(10.8, 0.22, 4.2)), wetStoneMat);
-  terraceDeck.position.set(-15.5, 0.04, -1.1);
+  const terraceDeck = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(10.8, 0.42, 4.2)), wetStoneMat);
+  terraceDeck.position.set(-15.5, -0.06, -1.1);
   terraceDeck.receiveShadow = true;
   terraceGroup.add(terraceDeck);
 
-  // 露台石阶（向下连往白沙贝壳湾）
+  // 露台石阶（向下连往白沙贝壳湾，基脚深埋地形零浮空）
   for (let s = 0; s < 3; s++) {
-    const step = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.55, 0.14, 2.5)), porcelainTrimMat);
-    step.position.set(-10.1 + s * 0.42, 0.06 - s * 0.05, -0.4);
+    const step = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.55, 0.30, 2.5)), porcelainTrimMat);
+    step.position.set(-10.1 + s * 0.42, -0.02 - s * 0.05, -0.4);
     step.receiveShadow = true;
     terraceGroup.add(step);
   }
@@ -4018,7 +3591,8 @@ export function buildScene(THREE, ctx) {
     const t = Math.min(1, Math.max(0, (r - 0.55) / 0.45));
     const smoothDrop = t * t * (3 - 2 * t);
     const ripple = (Math.sin(sx * 1.15 + sz * 0.85) * 0.004) * (1 - smoothDrop);
-    scPos.setY(i, 0.056 * (1 - smoothDrop) + 0.008 + ripple);
+    const baseCliffY = sampleCliffY(sx - 7.3, sz + 0.45);
+    scPos.setY(i, baseCliffY + 0.058 * (1 - smoothDrop) + 0.012 + ripple);
   }
   scPos.needsUpdate = true;
   sandCoveGeo.computeVertexNormals();
@@ -4027,11 +3601,11 @@ export function buildScene(THREE, ctx) {
   sandCove.receiveShadow = true;
   coveGroup.add(sandCove);
 
-  // 自然连贯衔接别墅露台的木栈观景台（西侧延展木栈连廊接至露台石阶，优雅细柱扶手 + 2 盏温暖磨砂玻璃柱灯，彻底告别“孤岛棉签木台”！）
+  // 自然连贯衔接别墅露台的木栈观景台（基座向下延伸 0.22m 深埋坡地零浮空，西侧延展木栈连廊接至露台石阶）
   const jettyGroup = new THREE.Group();
   jettyGroup.position.set(-6.8, 0, -1.55);
-  const jettyPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.96, 0.14, 2.48)), porcelainQuoinMat);
-  jettyPlinth.position.set(0, 0.07, 0);
+  const jettyPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.96, 0.36, 2.48)), porcelainQuoinMat);
+  jettyPlinth.position.set(0, -0.04, 0);
   jettyPlinth.receiveShadow = true;
   const jettyDeck = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.84, 0.10, 2.34)), warmBoardwalkMat);
   jettyDeck.position.set(0, 0.18, 0);
@@ -4046,9 +3620,9 @@ export function buildScene(THREE, ctx) {
     jettyGroup.add(plank);
   }
 
-  // 西侧衔接木栈连廊（自然顺滑连向别墅露台东侧石阶 x = -10.1，彻底消除孤岛割裂感！）
-  const bridgePlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.55, 0.12, 1.62)), porcelainQuoinMat);
-  bridgePlinth.position.set(-2.55, 0.06, 0.14);
+  // 西侧衔接木栈连廊（基座向下延伸 0.22m 深埋地形，自然顺滑连向别墅露台东侧石阶 x = -10.1）
+  const bridgePlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.55, 0.34, 1.62)), porcelainQuoinMat);
+  bridgePlinth.position.set(-2.55, -0.05, 0.14);
   bridgePlinth.receiveShadow = true;
   const bridgeDeck = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.58, 0.09, 1.54)), warmBoardwalkMat);
   bridgeDeck.position.set(-2.55, 0.16, 0.14);
@@ -4135,14 +3709,19 @@ export function buildScene(THREE, ctx) {
     eastRail.position.set(1.34, ry, 0);
     jettyGroup.add(eastRail);
   });
-  // 面向白沙湾的一级暖木石踏步（回缩至 z = 1.24 紧贴栈台主框彻底消除断缝）与面向海崖的浅木观海阶梯
-  const frontStep = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.92, 0.09, 0.44)), warmBoardwalkMat);
-  frontStep.position.set(0, 0.075, 1.24);
+  // 面向白沙湾的一级暖木石踏步（底脚深埋地形）与面向北侧崖顶草坡的 2 级顺坡浅木踏步（精准对齐 sampleCliffY，彻底杜绝向下扎穿悬崖体 64cm！）
+  const frontStep = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.92, 0.24, 0.44)), warmBoardwalkMat);
+  frontStep.position.set(0, 0.0, 1.24);
   frontStep.receiveShadow = true;
   jettyGroup.add(frontStep);
-  for (let i = 0; i < 4; i++) {
-    const stair = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.75, 0.11, 0.42)), warmBoardwalkMat);
-    stair.position.set(0, 0.08 - i * 0.24, -1.35 - i * 0.46);
+  for (let i = 0; i < 2; i++) {
+    const localZ = -1.36 - i * 0.40;
+    const worldZ = -1.55 + localZ;
+    const groundY = sampleCliffY(-6.8, worldZ);
+    const stepTopY = Math.max(groundY + 0.04, 0.14 - i * 0.09);
+    const stepH = Math.max(0.16, stepTopY - (groundY - 0.12));
+    const stair = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.75, stepH, 0.40)), warmBoardwalkMat);
+    stair.position.set(0, stepTopY - stepH * 0.5, localZ);
     stair.receiveShadow = true;
     jettyGroup.add(stair);
   }
@@ -4291,7 +3870,7 @@ export function buildScene(THREE, ctx) {
   }));
   [[-10.3, 2.35], [-10.1, -2.35], [-4.1, -2.55], [-4.8, 2.75]].forEach(([rx, rz], ri) => {
     const rp = new THREE.Group();
-    rp.position.set(rx, 0.02, rz);
+    rp.position.set(rx, sampleCliffY(rx, rz) - 0.02, rz);
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2 + ri * 0.7;
       const tuft = new THREE.Mesh(tracker.geo(new THREE.IcosahedronGeometry(0.24 + (k % 2) * 0.07, 1)), reedMat);
@@ -4468,11 +4047,12 @@ export function buildScene(THREE, ctx) {
 
   group.add(coveGroup);
 
-  // 西端通往利维莫尔镇的滨海木牌指路柱（x: -20.5, z: -1.4）
+  // 西端通往利维莫尔镇的滨海木牌指路柱（按 sampleCliffY 落座并向下埋入 0.18m 零浮空）
   const signGroup = new THREE.Group();
-  signGroup.position.set(-20.4, 0, -1.65);
-  const signPost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.08, 0.1, 2.25, 7)), weatheredWoodMat);
-  signPost.position.y = 1.12;
+  const signGroundY = sampleCliffY(-20.4, -1.65);
+  signGroup.position.set(-20.4, signGroundY, -1.65);
+  const signPost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.08, 0.1, 2.43, 7)), weatheredWoodMat);
+  signPost.position.y = 1.03;
   const signBoard = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.15, 0.32, 0.09)), weatheredWoodMat);
   signBoard.position.set(-0.22, 1.82, 0);
   signBoard.rotation.y = 0.18;
@@ -4507,7 +4087,7 @@ export function buildScene(THREE, ctx) {
       pathSlateMat
     );
     slab.scale.set(sx, 1, sz);
-    slab.position.set(px, 0.018, pz);
+    slab.position.set(px, sampleCliffY(px, pz) + 0.018, pz);
     slab.rotation.set((rngPath() - 0.5) * 0.03, rngPath() * Math.PI, (rngPath() - 0.5) * 0.03);
     slab.receiveShadow = true;
     pathGroup.add(slab);
@@ -4523,7 +4103,7 @@ export function buildScene(THREE, ctx) {
     const spz = host.z + sideSign * (host.r + subEffR + 0.24);
     if (!canPlaceStone(spx, spz, subEffR, 0.18)) continue;
     const sub = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(subRad, subRad * 1.12, 0.055, 6)), pathSlateMat);
-    sub.position.set(spx, 0.014, spz);
+    sub.position.set(spx, sampleCliffY(spx, spz) + 0.014, spz);
     sub.rotation.y = rngPath() * Math.PI;
     sub.receiveShadow = true;
     pathGroup.add(sub);
@@ -4531,12 +4111,13 @@ export function buildScene(THREE, ctx) {
   }
   group.add(pathGroup);
 
-  // 3.2 柔润自然海崖野花草甸（抬升草根顶点色与环境光消除黑根“塑料刷子”割裂感，并分层均匀打散斑秃分布）
-  const PICNIC_EX = { cx: -2.95, cz: 1.95, cos: Math.cos(0.16), sin: Math.sin(0.16), halfW: 1.19, halfD: 0.89, margin: 0.82 };
+  // 3.2 柔润自然海崖野花草甸（保留原生青翠草叶顶点色杜绝白刺猬，并为全部家具/路灯基座/木栈道配置 footprint+0.35m 以上严格剔除包围盒）
+  const PICNIC_EX = { cx: -2.95, cz: 1.95, cos: Math.cos(0.16), sin: Math.sin(0.16), halfW: 1.23, halfD: 0.93, margin: 0.86 };
   const isExcludedFromMeadow = (x, z) => {
-    // 1. 避开蜿蜒崖顶石板小径（适度收紧避免过大斑秃空带）
-    if (Math.abs(z - pathCenterZ(x)) < 0.88) return true;
-    // 2. 精确避开海崖雪瓷野餐毯
+    // 1. 避开蜿蜒崖顶石板小径与海崖最北沿
+    if (z < -3.55) return true;
+    if (Math.abs(z - pathCenterZ(x)) < 0.90) return true;
+    // 2. 严格剔除蓝白野餐布旋转包围盒（footprint 2.46×1.86 外扩 >= 0.86m，覆盖 0.35m 净空+草丛弯弧半径，彻底防右下角穿草）
     const pdx = x - PICNIC_EX.cx;
     const pdz = z - PICNIC_EX.cz;
     const plx = pdx * PICNIC_EX.cos - pdz * PICNIC_EX.sin;
@@ -4544,26 +4125,28 @@ export function buildScene(THREE, ctx) {
     const pqx = Math.max(0, Math.abs(plx) - PICNIC_EX.halfW);
     const pqz = Math.max(0, Math.abs(plz) - PICNIC_EX.halfD);
     if (Math.hypot(pqx, pqz) < PICNIC_EX.margin) return true;
-    // 3. 避开西侧别墅露台、白沙贝壳湾（含前沿与柔羽岸线）、观景木栈台与露台连廊，杜绝草穿白沙
+    // 3. 避开西侧别墅露台、白沙贝壳湾、观景木栈台与连廊边界（各向严格外扩 >= 0.75m）
     if (x < -10.0 && z < 1.45) return true;
-    if (Math.hypot((x + 7.3) / 5.15, (z - 0.55) / 3.72) < 1.0) return true;
-    if (Math.abs(x + 6.8) < 2.15 && Math.abs(z + 1.55) < 1.85) return true;
-    if (x > -10.8 && x < -7.4 && z > -2.6 && z < -0.2) return true;
-    // 4. 避开潮石标本、步道灯(-4.85,-1.85)、观海长椅(2.65,-1.95)、右路灯(3.45,-2.42)、写生画架/速写本/圆凳、双石灯柱与调频石碑
-    if (Math.hypot(x + 4.35, z + 0.78) < 1.48) return true;
-    if (Math.hypot(x + 4.85, z + 1.85) < 0.78) return true;
-    if (Math.abs(x - 2.65) < 1.48 && Math.abs(z + 1.95) < 0.96) return true;
-    if (Math.hypot(x - 3.45, z + 2.42) < 0.62) return true;
-    if (Math.hypot((x - 4.42) / 1.85, (z + 0.98) / 1.24) < 1.0) return true;
-    if (Math.hypot(x + 3.55, z + 2.88) < 0.78) return true;
-    if (Math.hypot(x - 8.6, z + 2.45) < 0.78) return true;
-    if (Math.hypot(x - 13.4, z + 0.95) < 0.80) return true;
+    if (Math.hypot((x + 7.3) / 5.25, (z - 0.45) / 3.85) < 1.0) return true;
+    if (x > -9.05 && x < -4.55 && z > -3.55 && z < 0.66) return true;
+    if (x > -11.38 && x < -7.30 && z > -2.97 && z < 0.15) return true;
+    // 4. 严格剔除：白色长椅(2.65,-1.95)、木画架(4.30,-1.12)+速写本+圆凳(5.26,-0.90)、大灰岩(-3.72,0.06)、全部 5 盏路灯基座与调频石碑
+    if (Math.abs(x - 2.65) < 1.72 && Math.abs(z + 1.95) < 1.18) return true;
+    if (x > 2.75 && x < 5.20 && z > -2.18 && z < 0.12) return true;
+    if (Math.hypot(x - 5.26, z + 0.90) < 1.05) return true;
+    if (Math.hypot(x + 3.72, z - 0.06) < 1.55) return true;
+    if (Math.hypot(x + 1.35, z + 2.18) < 0.98) return true;
+    if (Math.hypot(x - 3.78, z + 2.52) < 0.95) return true;
+    if (Math.hypot(x - 15.25, z + 1.65) < 0.95) return true;
+    if (Math.hypot(x + 3.55, z + 1.95) < 1.00) return true;
+    if (Math.hypot(x - 8.6, z + 1.95) < 1.00) return true;
+    if (Math.hypot(x - 13.4, z + 0.95) < 1.05) return true;
     return false;
   };
   const meadow = H.createWildflowerMeadow(tracker, {
     minX: -12,
     maxX: 14,
-    minZ: -4.8,
+    minZ: -4.2,
     maxZ: 3.5,
     count: 620,
     grassColor: 0x568d5e,
@@ -4572,45 +4155,33 @@ export function buildScene(THREE, ctx) {
     excludePath: isExcludedFromMeadow,
   });
   if (meadow.material) {
-    meadow.material.roughness = 0.78;
-    meadow.material.emissive = new THREE.Color(0x284d34);
-    meadow.material.emissiveIntensity = 0.34;
+    meadow.material.roughness = 0.80;
+    meadow.material.emissive = new THREE.Color(0x1f402a);
+    meadow.material.emissiveIntensity = 0.24;
     meadow.material.vertexColors = true;
     meadow.material.needsUpdate = true;
   }
-  // 顶点色根部提亮抵消过暗 rootAO（消除黑根“塑料刷子”割裂感）+ 分层打散斑秃空洞 + 柔和海风草叶弯弧
-  meadow.group.scale.set(1, 0.78, 1);
+  // 保留原生 3D 翠绿草叶几何与顶点色（严禁覆盖为纯白导致“白长草刺猬”！），仅做柔和尺幅收束与严格剔除复检
+  meadow.group.scale.set(1, 0.72, 1);
   meadow.group.traverse((obj) => {
     if (!obj || !obj.isInstancedMesh || !obj.geometry) return;
     const pos = obj.geometry.attributes && obj.geometry.attributes.position;
-    if (pos) {
-      const vCols = new Float32Array(pos.count * 3);
+    const colAttr = obj.geometry.attributes && obj.geometry.attributes.color;
+    if (pos && colAttr) {
       for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i);
         const vy = pos.getY(i);
-        const vz = pos.getZ(i);
         const hFrac = Math.min(1, Math.max(0, vy / 0.64));
-        const arch = hFrac * hFrac;
-        const taper = 1.0 - 0.18 * hFrac;
-        const radLen = Math.hypot(vx, vz) || 1;
-        const pushOut = 0.105 * arch;
-        pos.setXYZ(
+        const rootLift = 1.0 - Math.min(1, hFrac / 0.50);
+        const boost = 1.0 + rootLift * rootLift * 0.14;
+        colAttr.setXYZ(
           i,
-          vx * taper + (vx / radLen) * pushOut,
-          vy - 0.042 * arch,
-          vz * taper + (vz / radLen) * pushOut
+          Math.min(0.92, colAttr.getX(i) * boost),
+          Math.min(0.98, colAttr.getY(i) * boost),
+          Math.min(0.92, colAttr.getZ(i) * boost)
         );
-        // 根部顶点色抬升至 1.58×（精准补偿着色器 0.62 rootAO，令草根与绿草地自然无缝融合！）
-        const rootLift = 1.0 - Math.min(1, hFrac / 0.62);
-        const smoothLift = rootLift * rootLift * (3.0 - 2.0 * rootLift);
-        vCols[i * 3] = 1.02 + smoothLift * 0.52;
-        vCols[i * 3 + 1] = 1.05 + smoothLift * 0.56;
-        vCols[i * 3 + 2] = 1.00 + smoothLift * 0.48;
       }
-      pos.needsUpdate = true;
-      obj.geometry.setAttribute('color', new THREE.BufferAttribute(vCols, 3));
+      colAttr.needsUpdate = true;
     }
-    // 实例级高度/倾角柔化 + 36% 均匀分层蓝噪打散斑秃分布 + 提亮自然草色
     const rngM = makeRng(91207);
     const m4 = new THREE.Matrix4();
     const pV = new THREE.Vector3();
@@ -4618,17 +4189,21 @@ export function buildScene(THREE, ctx) {
     const sV = new THREE.Vector3();
     const eV = new THREE.Euler();
     const instCol = new THREE.Color();
-    const lushGreenTint = new THREE.Color(0x9ed19c);
+    const lushGreenTint = new THREE.Color(0x6ea872);
     const flowerMetaAttr = obj.geometry.attributes && obj.geometry.attributes.aFlowerMeta;
+    const hideM4 = new THREE.Matrix4().compose(
+      new THREE.Vector3(0, -12, 0),
+      new THREE.Quaternion(),
+      new THREE.Vector3(0, 0, 0)
+    );
 
-    // 预生成分层抖动草坡填补位，彻底消除原随机簇之间的斑秃空洞
     const stratCols = 22;
     const stratRows = 9;
     const stratPts = [];
     for (let gx = 0; gx < stratCols; gx++) {
       for (let gz = 0; gz < stratRows; gz++) {
         const sx = -11.4 + ((gx + 0.15 + rngM() * 0.70) / stratCols) * 24.8;
-        const sz = -4.5 + ((gz + 0.15 + rngM() * 0.70) / stratRows) * 7.8;
+        const sz = -3.4 + ((gz + 0.15 + rngM() * 0.70) / stratRows) * 6.7;
         if (!isExcludedFromMeadow(sx, sz)) stratPts.push([sx, sz]);
       }
     }
@@ -4643,19 +4218,25 @@ export function buildScene(THREE, ctx) {
         pV.x = sp[0];
         pV.z = sp[1];
       }
-      const hVar = 0.62 + rngM() * 0.68;
-      const wVar = 0.92 + rngM() * 0.36;
-      sV.set(sV.x * wVar, sV.y * hVar, sV.z * wVar);
-      eV.x += (rngM() - 0.5) * 0.28;
-      eV.z += -0.06 + (rngM() - 0.5) * 0.30;
+      if (isExcludedFromMeadow(pV.x, pV.z)) {
+        obj.setMatrixAt(i, hideM4);
+        continue;
+      }
+      // 同步 sampleCliffY 地形高度（补偿 meadow.group.scale.y = 0.72），确保斜坡草叶根部紧贴草甸零浮空
+      pV.y = (sampleCliffY(pV.x, pV.z) - 0.012) / 0.72;
+      const hVar = 0.64 + rngM() * 0.34;
+      const wVar = 0.76 + rngM() * 0.22;
+      sV.set(Math.min(1.05, sV.x * wVar), Math.min(1.02, sV.y * hVar), Math.min(1.05, sV.z * wVar));
+      eV.x += (rngM() - 0.5) * 0.10;
+      eV.z += (rngM() - 0.5) * 0.10;
       qV.setFromEuler(eV);
       m4.compose(pV, qV, sV);
       obj.setMatrixAt(i, m4);
       if (rngM() < 0.62) {
-        if (flowerMetaAttr) flowerMetaAttr.setY(i, flowerMetaAttr.getY(i) * 0.22);
+        if (flowerMetaAttr) flowerMetaAttr.setY(i, flowerMetaAttr.getY(i) * 0.24);
         if (obj.instanceColor) {
           obj.getColorAt(i, instCol);
-          instCol.lerp(lushGreenTint, 0.34);
+          instCol.lerp(lushGreenTint, 0.30);
           obj.setColorAt(i, instCol);
         }
       }
@@ -4683,13 +4264,16 @@ export function buildScene(THREE, ctx) {
   const fencePts = [];
   const rngFence = makeRng(33018);
   for (let i = 0; i < 13; i++) {
-    const fx = -5.2 + i * 1.4;
+    const fx = -5.00 + i * 1.38;
     const fz = -3.22 + Math.sin(i * 0.65) * 0.22;
+    const gy = sampleCliffY(fx, fz);
     const tiltZ = (rngFence() - 0.5) * 0.14;
     const tiltX = -0.05 + (rngFence() - 0.5) * 0.08;
     const h = 1.06 + (rngFence() - 0.5) * 0.14;
-    const post = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.068, 0.088, h, 7)), fenceWoodMat);
-    post.position.set(fx, h * 0.48, fz);
+    const embed = 0.18;
+    const postH = h + embed;
+    const post = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.068, 0.088, postH, 7)), fenceWoodMat);
+    post.position.set(fx, gy + (h - embed) * 0.5, fz);
     post.rotation.set(tiltX, rngFence() * 2, tiltZ);
     post.castShadow = true;
     fenceGroup.add(post);
@@ -4698,10 +4282,10 @@ export function buildScene(THREE, ctx) {
     [0.74, 0.38].forEach((ry) => {
       const rope = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.09, 0.022, 6, 10)), ropeMat);
       rope.rotation.x = Math.PI * 0.5 + 0.15;
-      rope.position.set(fx, ry, fz);
+      rope.position.set(fx, gy + ry, fz);
       fenceGroup.add(rope);
     });
-    fencePts.push(new THREE.Vector3(fx, h * 0.8, fz));
+    fencePts.push(new THREE.Vector3(fx, gy + h * 0.8, fz));
   }
   for (let i = 0; i < fencePts.length - 1; i++) {
     const a = fencePts[i];
@@ -4709,18 +4293,21 @@ export function buildScene(THREE, ctx) {
     const len = a.distanceTo(b);
     const mid = a.clone().add(b).multiplyScalar(0.5);
     const angY = Math.atan2(b.z - a.z, b.x - a.x);
+    const slopeZ = Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
     [0.0, -0.36].forEach((dy) => {
       const rail = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(len + 0.08, 0.075, 0.065)), fenceWoodMat);
       rail.position.set(mid.x, mid.y + dy, mid.z);
+      rail.rotation.order = 'YXZ';
       rail.rotation.y = -angY;
+      rail.rotation.z = slopeZ;
       fenceGroup.add(rail);
     });
   }
   group.add(fenceGroup);
 
-  // 3.4 崖边雪瓷白漆欧式海滨长椅（左移至 2.65,-1.95 与右路灯拉开 >= 1.75m 净空，明暗层次清透！）
+  // 3.4 崖边雪瓷白漆欧式海滨长椅（按 sampleCliffY 精准贴地，彻底零浮空！）
   const cliffBench = H.createWoodenBench(tracker, { scale: 0.94 });
-  cliffBench.position.set(2.65, 0.02, -1.95);
+  cliffBench.position.set(2.65, sampleCliffY(2.65, -1.95) - 0.015, -1.95);
   cliffBench.rotation.y = Math.PI; // 面朝大海
   cliffBench.traverse((child) => {
     if (!child || !child.isMesh || !child.material) return;
@@ -4749,9 +4336,9 @@ export function buildScene(THREE, ctx) {
     const g = new THREE.Group();
     const sc = height / 1.88;
 
-    // 1. 双阶倒角方形古典白石台座
-    const plinthA = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.62 * sc, 0.14 * sc, 0.62 * sc)), porcelainQuoinMat);
-    plinthA.position.y = 0.07 * sc;
+    // 1. 双阶倒角方形古典白石台座（底部向下延伸 0.18m 埋入地形确保坡面零漏缝）
+    const plinthA = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.62 * sc, 0.32 * sc, 0.62 * sc)), porcelainQuoinMat);
+    plinthA.position.y = -0.02 * sc;
     const plinthB = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.48 * sc, 0.14 * sc, 0.48 * sc)), porcelainTrimMat);
     plinthB.position.y = 0.21 * sc;
     const plinthMould = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.22 * sc, 0.28 * sc, 0.09 * sc, 8)), porcelainTrimMat);
@@ -4844,9 +4431,9 @@ export function buildScene(THREE, ctx) {
   };
 
   const stoneLanternW = createEuroCoastalStoneLantern({ height: 1.88, color: 0xffca72, withLight: true });
-  stoneLanternW.group.position.set(-3.55, 0.02, -2.88);
+  stoneLanternW.group.position.set(-3.55, sampleCliffY(-3.55, -1.95), -1.95);
   const stoneLanternE = createEuroCoastalStoneLantern({ height: 1.88, color: 0xffca72, withLight: true });
-  stoneLanternE.group.position.set(8.6, 0.02, -2.45);
+  stoneLanternE.group.position.set(8.6, sampleCliffY(8.6, -1.95), -1.95);
   group.add(stoneLanternW.group, stoneLanternE.group);
 
   // 祈风石灯笼额外脉动强化光晕
@@ -4907,8 +4494,8 @@ export function buildScene(THREE, ctx) {
   lighthouseRoot.position.set(12.4, -1.65, -14.2);
   lighthouseRoot.scale.setScalar(0.49);
 
-  // 4.1 登塔观景白石砌筑八角/圆形堡台基座（深入嵌入礁岩与海面，配 8 道斜坡石扶壁与雕花石垛）
-  const lhBastionFoot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(5.35, 6.45, 2.8, 8)), porcelainQuoinMat);
+  // 4.1 登塔观景白石砌筑八角/圆形堡台基座（深入嵌入礁岩与海面，涉水基脚与扶壁挂接 wetPierStoneMat 潮湿暗化）
+  const lhBastionFoot = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(5.35, 6.45, 2.8, 8)), wetPierStoneMat);
   lhBastionFoot.position.set(0, -3.25, 0);
   const lhSubBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(4.85, 5.55, 2.4, 8)), porcelainStoneMat);
   lhSubBase.position.set(0, -1.05, 0);
@@ -4922,7 +4509,7 @@ export function buildScene(THREE, ctx) {
   // 8 根斜坡白石砌筑扶壁（稳稳斜撑嵌入下方海角玄武岩礁）
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    const buttress = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.76, 3.6, 1.45)), porcelainQuoinMat);
+    const buttress = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.76, 3.6, 1.45)), wetPierStoneMat);
     buttress.position.set(Math.cos(a) * 5.05, -1.85, Math.sin(a) * 5.05);
     buttress.rotation.y = -a + Math.PI * 0.5;
     buttress.rotation.x = 0.22;
@@ -4938,24 +4525,32 @@ export function buildScene(THREE, ctx) {
     lighthouseRoot.add(merlon);
   }
 
-  // 4.1b 从主海崖东端连向灯塔海角的优雅雪白石砌栈桥（末段微东让并敞开左侧桥柱，100% 释放底层拱门与三级踏步视野！）
+  // 4.1b 从主海崖东端连向灯塔海角的优雅雪白石砌栈桥（前两跨贴沿崖顶之上伸出至崖缘，后四跨越过崖面沿自然阶坡稳降衔接灯塔堡台，彻底零穿悬崖体！）
   const causewayGroup = new THREE.Group();
-  for (let s = 0; s < 6; s++) {
-    const t = s / 5;
-    const cx = THREE.MathUtils.lerp(13.2, 12.65, t);
-    const cz = THREE.MathUtils.lerp(-3.2, -11.9, t);
-    const cy = THREE.MathUtils.lerp(-0.08, -1.45, t);
-    const pier = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.72, 3.4, 0.68)), porcelainStoneMat);
-    pier.position.set(cx, cy - 1.7, cz);
-    const deck = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.92, 0.22, 1.90)), porcelainTrimMat);
-    deck.position.set(cx, cy, cz);
-    const postR = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.06, 0.08, 0.62, 6)), porcelainTrimMat);
-    postR.position.set(cx + 0.84, cy + 0.36, cz);
+  const causewaySpans = [
+    { x: 13.20, z: -3.70, y: Math.max(sampleCliffY(13.20, -3.70), 0.0) + 0.12, len: 1.86, pitch: 0.0 },
+    { x: 13.10, z: -5.45, y: Math.max(sampleCliffY(13.10, -5.45), 0.0) + 0.12, len: 1.86, pitch: 0.0 },
+    { x: 12.98, z: -7.20, y: -0.16, len: 1.88, pitch: 0.22 },
+    { x: 12.87, z: -8.90, y: -0.60, len: 1.88, pitch: 0.25 },
+    { x: 12.76, z: -10.48, y: -1.02, len: 1.82, pitch: 0.25 },
+    { x: 12.65, z: -11.95, y: -1.42, len: 1.82, pitch: 0.08 },
+  ];
+  for (let s = 0; s < causewaySpans.length; s++) {
+    const sp = causewaySpans[s];
+    const pierH = Math.max(3.4, sp.y + 4.4);
+    const pier = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.72, pierH, 0.68)), wetPierStoneMat);
+    pier.position.set(sp.x, sp.y - pierH * 0.5 - 0.08, sp.z);
+    const deck = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.92, 0.22, sp.len)), porcelainTrimMat);
+    deck.position.set(sp.x, sp.y, sp.z);
+    deck.rotation.x = sp.pitch;
+    deck.receiveShadow = true;
+    const postR = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.06, 0.08, 0.68, 6)), porcelainTrimMat);
+    postR.position.set(sp.x + 0.84, sp.y + 0.36, sp.z);
     causewayGroup.add(pier, deck, postR);
     // 末段两跨敞开西侧（靠拱门侧）护柱，让出完整灯塔拱门视线
     if (s < 4) {
       const postL = postR.clone();
-      postL.position.x = cx - 0.84;
+      postL.position.x = sp.x - 0.84;
       causewayGroup.add(postL);
     }
   }
@@ -5064,7 +4659,7 @@ export function buildScene(THREE, ctx) {
   doorKnocker.position.set(0.32, 1.32, 3.15);
   const doorPeep = new THREE.Mesh(
     tracker.geo(new THREE.PlaneGeometry(0.32, 0.36)),
-    tracker.mat(new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xffc864, emissiveIntensity: 1.5 }))
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xffc864, emissiveIntensity: 1.16 }))
   );
   doorPeep.position.set(0, 1.98, 3.13);
   // 暖光门窗十字锻铁棂与细铁窗框
@@ -5091,7 +4686,7 @@ export function buildScene(THREE, ctx) {
   doorLampCap.position.set(0.98, 2.52, 3.36);
   const doorLampGlass = new THREE.Mesh(
     tracker.geo(new THREE.CylinderGeometry(0.11, 0.085, 0.22, 6)),
-    tracker.mat(new THREE.MeshStandardMaterial({ color: 0xfff4d4, emissive: 0xffc058, emissiveIntensity: 1.65, roughness: 0.30 }))
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0xfff4d4, emissive: 0xffc058, emissiveIntensity: 1.18, roughness: 0.30 }))
   );
   doorLampGlass.position.set(0.98, 2.36, 3.36);
   const doorLampBase = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.095, 0.06, 0.05, 6)), brassMat);
@@ -5152,7 +4747,7 @@ export function buildScene(THREE, ctx) {
   const portholeMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfff8dc,
     emissive: new THREE.Color(0xffc966),
-    emissiveIntensity: 1.9,
+    emissiveIntensity: 1.20,
     roughness: 0.2,
   }));
   for (let i = 0; i < 6; i++) {
@@ -5428,14 +5023,14 @@ export function buildScene(THREE, ctx) {
   const lensCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: new THREE.Color(0xffe0a3),
-    emissiveIntensity: 3.4,
+    emissiveIntensity: 1.26,
     roughness: 0.06,
     metalness: 0.15,
   }));
   const fresnelCrystalMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0xe0f2fe,
     emissive: new THREE.Color(0xffdfa0),
-    emissiveIntensity: 1.55,
+    emissiveIntensity: 1.12,
     roughness: 0.08,
     metalness: 0.12,
     clearcoat: 1.0,
@@ -5621,11 +5216,11 @@ export function buildScene(THREE, ctx) {
   secondaryBeam.mesh.rotation.x = 0.06;
   beaconRotor.add(mainBeam.mesh, secondaryBeam.mesh);
 
-  // 灯塔调频魔导底座石碑（位于观塔连桥入口交互点 x: 13.4, z: -0.95）
+  // 灯塔调频魔导底座石碑（位于观塔连桥入口交互点 x: 13.4, z: -0.95，按 sampleCliffY 落座并向下埋地 0.18m）
   const prismPedestal = new THREE.Group();
-  prismPedestal.position.set(13.4, 0.02, -0.95);
-  const pedStone = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.32, 0.44, 1.05, 8)), porcelainStoneMat);
-  pedStone.position.y = 0.52;
+  prismPedestal.position.set(13.4, sampleCliffY(13.4, -0.95), -0.95);
+  const pedStone = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.32, 0.46, 1.23, 8)), porcelainStoneMat);
+  pedStone.position.y = 0.43;
   const pedCrystal = H.createCrystalCluster(tracker, { scale: 0.46, color: 0x7dd3fc, emissive: 0x0284c7 });
   pedCrystal.group.position.y = 1.02;
   prismPedestal.add(pedStone, pedCrystal.group);
@@ -5637,13 +5232,13 @@ export function buildScene(THREE, ctx) {
    * 阶段二 · 前景纵深取景框（左/右海风斜树、平滑风化礁石与近景花丛）
    * ========================================================================== */
   const fgTreeL = H.createStylizedTree(tracker, { style: 'oak', scale: 1.08, seed: 5 });
-  fgTreeL.group.position.set(-19.8, -0.1, 4.4);
+  fgTreeL.group.position.set(-19.8, sampleCliffY(-19.8, 4.4) - 0.14, 4.4);
   fgTreeL.group.rotation.z = -0.12; // 海风向陆地吹斜
   const fgTreeR = H.createStylizedTree(tracker, { style: 'oak', scale: 0.96, seed: 17 });
-  fgTreeR.group.position.set(20.6, -0.1, 4.2);
+  fgTreeR.group.position.set(20.6, sampleCliffY(20.6, 4.2) - 0.14, 4.2);
   fgTreeR.group.rotation.z = -0.16;
   const midBackTree = H.createStylizedTree(tracker, { style: 'oak', scale: 0.82, seed: 29 });
-  midBackTree.group.position.set(-22.2, 0, -2.5);
+  midBackTree.group.position.set(-22.2, sampleCliffY(-22.2, -2.5) - 0.14, -2.5);
   group.add(fgTreeL.group, fgTreeR.group, midBackTree.group);
   customUpdaters.push((dt, elapsed, env) => {
     fgTreeL.update(elapsed, env);
@@ -5651,10 +5246,10 @@ export function buildScene(THREE, ctx) {
     midBackTree.update(elapsed, env);
   });
 
-  // 前景左右高细分平滑法线风化海礁（彻底替代硬边 0 细分 DodecahedronGeometry）
-  [[-15.2, 0.25, 4.3, 1.25, 0.68, 0.88, 91.2], [14.2, 0.2, 4.5, 1.35, 0.76, 0.96, 94.7], [21.8, 0.4, 1.2, 1.55, 1.05, 1.15, 98.1]].forEach(([x, y, z, rx, ry, rz, sd]) => {
-    const rock = new THREE.Mesh(makeSculptedRockGeo(rx, ry, rz, sd, 0.14, 0.38), moonlitReefMat);
-    rock.position.set(x, y, z);
+  // 前景左右高细分平滑法线风化海礁（使用 basaltMat PBR，按 sampleCliffY 落座扎地）
+  [[-15.2, 0.20, 4.3, 1.25, 0.68, 0.88, 91.2], [14.2, 0.16, 4.5, 1.35, 0.76, 0.96, 94.7], [21.8, 0.34, 1.2, 1.55, 1.05, 1.15, 98.1]].forEach(([x, yOff, z, rx, ry, rz, sd]) => {
+    const rock = new THREE.Mesh(makeSculptedRockGeo(rx, ry, rz, sd, 0.14, 0.38), basaltMat);
+    rock.position.set(x, sampleCliffY(x, z) + yOff, z);
     group.add(rock);
   });
 
@@ -5708,7 +5303,7 @@ export function buildScene(THREE, ctx) {
       lightCol: 0xffd78c,
       pulseCol: 0xffcb74,
       auroraMix: 0.28,
-      auroraHorizon: 0.22,
+      auroraHorizon: 0.10,
       speed: 0.34,
       beamOp: 0.27,
       haloScale: 3.0,
@@ -5768,7 +5363,10 @@ export function buildScene(THREE, ctx) {
 
   function addInteractMarker(x, z, color) {
     const mk = H.createFloorMarker(tracker, { color, radius: 0.72, isPortal: false });
-    mk.group.position.set(x, 0.02, z);
+    const isTerrace = x < -10.1 && x > -20.9 && z < 1.0 && z > -3.2;
+    const isCove = Math.hypot((x + 7.3) / 4.35, (z - 0.45) / 3.05) < 1.0;
+    const markerY = isTerrace ? 0.168 : (isCove ? sampleCliffY(x, z) + 0.068 : sampleCliffY(x, z) + 0.022);
+    mk.group.position.set(x, markerY, z);
     group.add(mk.group);
     registerProximityMarker(mk, x, z, 0.24);
     return mk;
@@ -5956,18 +5554,18 @@ export function buildScene(THREE, ctx) {
     const wind = env.windStrength || 0.25;
     const flash = env.lightningFlash || 0;
 
-    // 1. 无垠大海、银白月光海道、月光轮廓海蚀岩崖与拍岸白沫 Shader 更新
+    // 1. 新版 3A 离线实时海洋水面引擎、海蚀礁岩 PBR 昼夜响应与远航孤帆尾流联动
     water.update(elapsed, env);
-    moonRoadMat.uniforms.uTime.value = elapsed;
-    moonRoadMat.uniforms.uIntensity.value = Math.max(0.20, (0.24 + nightF * 0.44 + duskF * 0.34) * (1.0 - fog * 0.48));
-    moonRoadMat.uniforms.uColorCore.value.setHex(duskF > 0.45 ? 0xffe4bc : sunF > 0.5 ? 0xfff8e6 : 0xedf6ff);
-    moonRoadMat.uniforms.uColorEdge.value.setHex(duskF > 0.45 ? 0xfca5a5 : sunF > 0.5 ? 0xbae6fd : 0x88bef8);
 
-    moonlitReefMat.uniforms.uTime.value = elapsed;
-    moonlitReefMat.uniforms.uNight.value = nightF;
-    moonlitReefMat.uniforms.uDusk.value = duskF;
-    moonlitReefMat.uniforms.uSun.value = sunF;
-    moonlitReefMat.uniforms.uFlash.value = flash;
+    // 海蚀拱门、海蚀柱与近岸礁石 PBR（挂接 applyWetShoreShader）随昼夜与闪电柔和呼吸
+    basaltMat.emissiveIntensity = 0.04 + sunF * 0.03 + duskF * 0.12 + nightF * 0.18 + flash * 0.42;
+    if (duskF > 0.4) {
+      basaltMat.emissive.setHex(0x281e2c);
+    } else if (sunF > 0.5) {
+      basaltMat.emissive.setHex(0x162436);
+    } else {
+      basaltMat.emissive.setHex(0x162640);
+    }
 
     // 远景海岸岬角与山脊大气透视同步昼夜/薄雾/闪电
     for (let i = 0; i < coastalRidgeMats.length; i++) {
@@ -5985,30 +5583,27 @@ export function buildScene(THREE, ctx) {
         rippleQueue.splice(i, 1);
       }
     }
-    foamMat.uniforms.uTime.value = elapsed;
-    foamMat.uniforms.uWind.value = wind + rain * 0.45;
-    foamMat.uniforms.uOpacity.value = 0.44 + sunF * 0.14 + nightF * 0.16 + wind * 0.16 + flash * 0.35;
-    foamMat.uniforms.uColor.value.setHex(duskF > 0.45 ? 0xffdfc4 : sunF > 0.5 ? 0xf0f9ff : 0xcceeff);
 
-    // 礁石拍岸有机柔化浪沫 Shader 呼吸
-    for (const rh of reefHaloMats) {
-      const pulse = 1.0 + Math.sin(elapsed * 1.6 + rh.phase) * 0.07;
-      rh.mesh.scale.set(rh.baseSX * pulse, rh.baseSZ * pulse, 1);
-      if (rh.mat.uniforms) {
-        rh.mat.uniforms.uTime.value = elapsed;
-        rh.mat.uniforms.uOpacity.value = (0.17 + 0.06 * Math.sin(elapsed * 1.6 + rh.phase)) * (0.8 + wind * 0.35 + sunF * 0.15);
-      }
-    }
-
-    // 远航曲龙骨帆船在海蚀拱门左侧辽阔远海负空间悠然巡航（x ∈ [-9.4, -4.2], z = -44，彻底远离右路灯与灯塔剪影！）
+    // 远航曲龙骨帆船在海蚀拱门左侧辽阔远海负空间悠然巡航（接入新版水面 setWake Kelvin V 形尾流与船体障碍 AO）
     const shipPhase = elapsed * 0.04;
-    shipGroup.position.x = -6.8 + Math.sin(shipPhase) * 2.6;
-    shipGroup.position.y = -3.18 + Math.sin(elapsed * 1.6) * 0.05;
-    shipGroup.position.z = -44.0 + Math.cos(shipPhase) * 0.55;
+    const shipX = -6.8 + Math.sin(shipPhase) * 2.6;
+    const shipY = -3.18 + Math.sin(elapsed * 1.6) * 0.05;
+    const shipZ = -44.0 + Math.cos(shipPhase) * 0.55;
+    const shipDirX = 2.6 * Math.cos(shipPhase);
+    const shipDirZ = -0.55 * Math.sin(shipPhase);
+    shipGroup.position.set(shipX, shipY, shipZ);
     shipGroup.rotation.y = Math.atan2(0.18 * Math.sin(shipPhase), Math.cos(shipPhase));
     shipGroup.rotation.z = Math.sin(elapsed * 1.25) * 0.04;
-    shipWakeMat.uniforms.uTime.value = elapsed;
     mastLampMat.opacity = 0.14 + nightF * 0.18 + duskF * 0.16;
+    if (typeof water.setWake === 'function') {
+      const wakeSpd = 0.78 + 0.34 * Math.abs(Math.cos(shipPhase));
+      water.setWake(0, shipX, shipZ, shipDirX, shipDirZ, wakeSpd);
+    }
+    if (water.uniforms && water.uniforms.uObstacles && water.uniforms.uObstacles.value[shipObstacleIdx]) {
+      const shipOb = water.uniforms.uObstacles.value[shipObstacleIdx];
+      shipOb.x = shipX;
+      shipOb.y = shipZ;
+    }
 
     // 2. 雨天 PBR 湿润反光响应
     for (const entry of rainReactiveMats) {
@@ -6091,9 +5686,9 @@ export function buildScene(THREE, ctx) {
     secondaryBeam.mat.uniforms.uOpacity.value = mode.beamOp * 0.72 * envBeamMult;
 
     lensCoreMat.emissive.lerp(tmpLightC, smoothK);
-    lensCoreMat.emissiveIntensity = (1.75 + nightF * 0.65 + lighthouseBoost * 1.45);
+    lensCoreMat.emissiveIntensity = Math.min(1.28, 0.92 + nightF * 0.22 + lighthouseBoost * 0.14);
     fresnelCrystalMat.emissive.lerp(tmpLightC, smoothK);
-    fresnelCrystalMat.emissiveIntensity = (0.85 + nightF * 0.45 + lighthouseBoost * 1.05);
+    fresnelCrystalMat.emissiveIntensity = Math.min(1.24, 0.72 + nightF * 0.28 + lighthouseBoost * 0.24);
     beaconLight.color.lerp(tmpLightC, smoothK);
     beaconLight.intensity = (2.1 + nightF * 1.8 + duskF * 1.0 + lighthouseBoost * 3.8 + flash * 1.2);
     beaconHaloMat.color.lerp(tmpLightC, smoothK);
@@ -6107,7 +5702,7 @@ export function buildScene(THREE, ctx) {
     prismRingOuter.visible = showPrismRing;
     prismRingInner.visible = showPrismRing;
     pedCrystal.mat.emissive.lerp(tmpColA, smoothK);
-    pedCrystal.mat.emissiveIntensity = 0.55 + mode.auroraMix * 0.65 + lighthouseBoost * 1.4;
+    pedCrystal.mat.emissiveIntensity = Math.min(1.26, 0.52 + mode.auroraMix * 0.36 + lighthouseBoost * 0.38);
     beaconTipMat.opacity = 0.45 + 0.45 * Math.sin(elapsed * 3.0);
 
     // 远海水平线月虹极光倒影带联动
@@ -6187,7 +5782,7 @@ export function buildScene(THREE, ctx) {
         : baseVillaLevel * 0.72;
       ln.litAmount += (target - ln.litAmount) * (1 - Math.exp(-safeDt * 4.5));
       const flk = 0.93 + 0.07 * Math.sin(elapsed * 7.8 + ln.delay * 9.0);
-      ln.glassMat.emissiveIntensity = ln.litAmount * 2.1 * flk;
+      ln.glassMat.emissiveIntensity = Math.min(1.26, (0.36 + ln.litAmount * 0.58) * flk);
       ln.haloMat.opacity = Math.min(0.95, ln.litAmount * 0.52 * flk);
       const hs = 1.65 + ln.litAmount * 0.95;
       ln.halo.scale.set(hs, hs, 1);
@@ -6196,7 +5791,7 @@ export function buildScene(THREE, ctx) {
     avgLantern /= villaLanterns.length;
     terraceLight.intensity = (0.7 + avgLantern * 2.45) * (0.94 + 0.06 * Math.sin(elapsed * 8.4));
 
-    const winLevel = 0.55 + avgLantern * 0.85 + duskF * 0.25 + nightF * 0.35;
+    const winLevel = Math.min(1.24, 0.46 + avgLantern * 0.36 + duskF * 0.14 + nightF * 0.22);
     for (let i = 0; i < villaWindowMats.length; i++) {
       villaWindowMats[i].emissiveIntensity = winLevel;
       if (villaWindowHalos[i]) {
@@ -6254,6 +5849,35 @@ export function buildScene(THREE, ctx) {
         windPetalInst.setMatrixAt(i, petalDummy.matrix);
       }
       windPetalInst.instanceMatrix.needsUpdate = true;
+    }
+
+    // 8a. 零 GC 动态同步新版 3A 海面 10 盏灯具倒影强度（联动昼夜、灯塔 3 频调色、晚宴风灯与双石灯柱祈风）
+    if (water.uniforms && water.uniforms.uLanternPos && water.uniforms.uLanternCol) {
+      const lPos = water.uniforms.uLanternPos.value;
+      const lCol = water.uniforms.uLanternCol.value;
+      const nightDuskVis = Math.max(0.08, Math.min(1.0, nightF * 0.96 + duskF * 0.72));
+      // [0] 灯塔旋转主灯（同步 3 频调频色彩与光束爆发）
+      lPos[0].w = 0.14 + nightDuskVis * 1.18 + lighthouseBoost * 0.52;
+      lCol[0].copy(beaconLight.color);
+      // [1] 灯塔底层拱门迎宾暖灯
+      lPos[1].w = (0.10 + nightDuskVis * 0.80) * (0.95 + 0.05 * Math.sin(elapsed * 6.1));
+      // [2..5] 别墅 3 扇正面与东侧海景落地窗（联动露台晚宴 6 风灯级联点亮）
+      const villaWaterGlow = 0.06 + nightDuskVis * (0.34 + avgLantern * 0.46);
+      lPos[2].w = villaWaterGlow * 0.88;
+      lPos[3].w = villaWaterGlow * 1.00;
+      lPos[4].w = villaWaterGlow * 0.92;
+      lPos[5].w = villaWaterGlow * 1.12;
+      // [6] 白沙湾观海栈台暖光柱灯
+      lPos[6].w = 0.06 + nightDuskVis * 0.40;
+      // [7..8] 东西双海崖欧式石灯柱（联动祈风脉冲）
+      const stoneLanternWater = 0.08 + nightDuskVis * 0.46 + prayerWindBoost * 0.42;
+      lPos[7].w = stoneLanternWater;
+      lPos[8].w = stoneLanternWater * 1.06;
+      // [9] 远航孤帆桅灯（同步跟随船体坐标）
+      lPos[9].x = shipX;
+      lPos[9].y = shipY + 2.62 * 0.86;
+      lPos[9].z = shipZ;
+      lPos[9].w = 0.04 + nightDuskVis * 0.36;
     }
 
     // 8b. 可逆清零晴朗夏日海滨环境雪花/回退红枫飘落粒子（leafType: null 兜底，退出场景在 dispose 中 100% 恢复）

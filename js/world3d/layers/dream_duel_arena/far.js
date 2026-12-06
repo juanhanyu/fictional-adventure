@@ -135,6 +135,102 @@ function createStarfrostGlyphBandTexture(THREE, tracker) {
   return tracker.tex(tex);
 }
 
+/** 程序化高清柔和月海满月贴图（512×512，自然月海纹理 + 临边昏暗，严格无 #FFFFFF 死白像素） */
+function createLunarMareTexture(THREE, tracker) {
+  const s = 512;
+  const canvas = makeSafeCanvas(s, s);
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, s, s);
+
+  const cx = s * 0.5;
+  const cy = s * 0.5;
+  const rad = s * 0.45;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+  ctx.clip();
+
+  // 温润银蓝象牙底面 + 物理临边昏暗（Limb Darkening，峰值严格低于死白）
+  const baseGrad = ctx.createRadialGradient(cx - rad * 0.14, cy - rad * 0.14, rad * 0.05, cx, cy, rad);
+  baseGrad.addColorStop(0.0, '#dce8f5');
+  baseGrad.addColorStop(0.55, '#ccdcf0');
+  baseGrad.addColorStop(0.84, '#b3c8e2');
+  baseGrad.addColorStop(0.96, '#8ea9cc');
+  baseGrad.addColorStop(1.0, '#7391b8');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, s, s);
+
+  // 多片柔和月海暗斑（Maria：蓝灰冷玉质感，清晰不脏）
+  const maria = [
+    { x: -0.22, y: -0.18, rx: 0.28, ry: 0.22, rot: -0.35, a: 0.34 },
+    { x: 0.16,  y: -0.14, rx: 0.22, ry: 0.19, rot: 0.25,  a: 0.30 },
+    { x: 0.24,  y: 0.08,  rx: 0.18, ry: 0.16, rot: 0.48,  a: 0.28 },
+    { x: -0.06, y: 0.06,  rx: 0.24, ry: 0.18, rot: -0.18, a: 0.24 },
+    { x: -0.26, y: 0.18,  rx: 0.17, ry: 0.14, rot: 0.32,  a: 0.26 },
+    { x: 0.04,  y: -0.32, rx: 0.20, ry: 0.11, rot: 0.10,  a: 0.22 },
+  ];
+  for (let i = 0; i < maria.length; i++) {
+    const m = maria[i];
+    ctx.save();
+    ctx.translate(cx + m.x * rad, cy + m.y * rad);
+    ctx.rotate(m.rot);
+    ctx.scale(m.rx * rad, m.ry * rad);
+    const mg = ctx.createRadialGradient(0, 0, 0.08, 0, 0, 1.0);
+    mg.addColorStop(0.0, `rgba(116, 142, 178, ${m.a})`);
+    mg.addColorStop(0.62, `rgba(130, 156, 192, ${(m.a * 0.58).toFixed(3)})`);
+    mg.addColorStop(1.0, 'rgba(130, 156, 192, 0.0)');
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 细腻环形山浅微影与亮缘（增添望远镜级月面细节）
+  let sd = 4219;
+  const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+  for (let i = 0; i < 24; i++) {
+    const a = rnd() * Math.PI * 2;
+    const d = Math.sqrt(rnd()) * 0.80 * rad;
+    const cr = (0.025 + rnd() * 0.055) * rad;
+    const kx = cx + Math.cos(a) * d;
+    const ky = cy + Math.sin(a) * d;
+    ctx.fillStyle = 'rgba(104, 130, 168, 0.14)';
+    ctx.beginPath();
+    ctx.arc(kx + cr * 0.16, ky + cr * 0.14, cr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(222, 236, 250, 0.24)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(kx, ky, cr, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 边缘极柔羽化抗锯齿
+  const rimFade = ctx.createRadialGradient(cx, cy, rad * 0.90, cx, cy, rad * 1.01);
+  rimFade.addColorStop(0.0, 'rgba(180, 212, 244, 0.0)');
+  rimFade.addColorStop(0.7, 'rgba(156, 198, 242, 0.18)');
+  rimFade.addColorStop(1.0, 'rgba(156, 198, 242, 0.0)');
+  ctx.fillStyle = rimFade;
+  ctx.beginPath();
+  ctx.arc(cx, cy, rad * 1.01, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
 /** 柔和流光星雾带贴图（四边极柔羽化，绝不产生方框硬边） */
 function createStarMistRibbonTexture(THREE, tracker) {
   const w = 512;
@@ -606,7 +702,7 @@ export function enhanceFar(THREE, ctx, built) {
     edgeFade: true,
     opacity: 0.96,
     tint: 0xdceeff,
-    emissiveIntensity: 0.72,
+    emissiveIntensity: 0.66,
     parallax: 0.22,
     segsX: 44,
     segsY: 8,
@@ -618,8 +714,76 @@ export function enhanceFar(THREE, ctx, built) {
   }
   group.add(backdrop);
 
+  // 1b. 专属控曝月海满月（emissiveIntensity <= 0.84 <= 0.88，彻底消除 #FFFFFF 死白，呈现柔和月晕与清晰月海）
+  //     并可逆隐藏引擎全局过曝 moonMesh，在 dispose() 时 100% 还原
+  let capturedAtmosMoon = null;
+  function captureOverexposedAtmosphereMoon() {
+    if (capturedAtmosMoon) return;
+    let root = (built && built.group) || group;
+    while (root && root.parent) root = root.parent;
+    if (!root || !Array.isArray(root.children)) return;
+    for (let i = 0; i < root.children.length; i++) {
+      const obj = root.children[i];
+      if (
+        obj &&
+        obj.isMesh &&
+        obj.material &&
+        obj.material.isShaderMaterial &&
+        obj.material.uniforms &&
+        obj.material.uniforms.uPhaseOffset &&
+        obj.material.uniforms.uColor
+      ) {
+        capturedAtmosMoon = { mesh: obj, prevVisible: obj.visible };
+        obj.visible = false;
+        break;
+      }
+    }
+  }
+  captureOverexposedAtmosphereMoon();
+
+  const glowTex = worldTex?.glowDisc?.() || null;
+  const lunarTex = createLunarMareTexture(THREE, tracker);
+  const dreamMoonGroup = new THREE.Group();
+  dreamMoonGroup.name = 'dream_duel_arena_lunar_moon';
+  dreamMoonGroup.position.set(13.0, 24.4, -55.0);
+
+  const dreamMoonMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xd6e6f6,
+    ...(lunarTex ? { map: lunarTex, emissiveMap: lunarTex } : {}),
+    emissive: new THREE.Color(0xc2daf4),
+    emissiveIntensity: 0.78,
+    roughness: 0.92,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.94,
+    depthWrite: false,
+    fog: false,
+  }));
+  const dreamMoonDisc = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(3.85, 48)), dreamMoonMat);
+  dreamMoonDisc.name = 'dream_duel_arena_moon_disc';
+  dreamMoonDisc.renderOrder = -9;
+  dreamMoonGroup.add(dreamMoonDisc);
+
+  let moonHaloMat = null;
+  if (glowTex) {
+    moonHaloMat = tracker.mat(new THREE.SpriteMaterial({
+      map: glowTex,
+      color: 0x8ec8f8,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    }));
+    const moonHalo = new THREE.Sprite(moonHaloMat);
+    moonHalo.name = 'dream_duel_arena_moon_halo';
+    moonHalo.scale.set(18.5, 18.5, 1);
+    moonHalo.renderOrder = -10;
+    dreamMoonGroup.add(moonHalo);
+  }
+  group.add(dreamMoonGroup);
+
   // 2. 外域星雾流光飘带与天穹中央柔和圣晶星辉（零 PointLight）
-  const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   const mistTex = createStarMistRibbonTexture(THREE, tracker);
   const mistRibbons = [];
 
@@ -691,10 +855,10 @@ export function enhanceFar(THREE, ctx, built) {
     glowTex,
     outerSpeed: 0.052,
     innerSpeed: -0.078,
-    tiltX: 0.20,
-    tiltZ: 0.05,
+    tiltX: 0.16,
+    tiltZ: 0.04,
   });
-  primaryDomeRings.group.position.set(0, 22.8, -46.8);
+  primaryDomeRings.group.position.set(0, 24.6, -46.8);
   group.add(primaryDomeRings.group);
 
   const zenithCrownRings = buildOuterStarPrismRings(THREE, tracker, {
@@ -710,10 +874,10 @@ export function enhanceFar(THREE, ctx, built) {
     glowTex,
     outerSpeed: -0.046,
     innerSpeed: 0.074,
-    tiltX: 0.16,
-    tiltZ: -0.06,
+    tiltX: 0.14,
+    tiltZ: -0.05,
   });
-  zenithCrownRings.group.position.set(0, 30.2, -49.2);
+  zenithCrownRings.group.position.set(0, 31.6, -49.2);
   group.add(zenithCrownRings.group);
 
   // 贯通上下星冠的纤细星霜光丝（严格偏高位于记忆晶门王冠正上方深空）
@@ -788,7 +952,8 @@ export function enhanceFar(THREE, ctx, built) {
     const wind = env.windStrength ?? 0.25;
     const flash = env.lightningFlash ?? 0;
 
-    // 1. 全景弧幕视差 + 梦境夜穹亮度校准（确保默认夜晚清晰壮阔露头、不发暗不脏灰）
+    // 1. 全景弧幕视差 + 梦境夜穹控曝亮度校准 + 满月同步（emissiveIntensity 严格 <= 0.84 <= 0.88）
+    captureOverexposedAtmosphereMoon();
     const camX = typeof env.cameraX === 'number'
       ? env.cameraX
       : Math.max(-9.5, Math.min(9.5, env.playerX || 0));
@@ -801,8 +966,17 @@ export function enhanceFar(THREE, ctx, built) {
       if (fog > 0.02) tmpCol.lerp(colFogTint, Math.min(0.36, fog * 0.36));
       backdrop.material.color.copy(tmpCol);
       backdrop.material.emissive.copy(tmpCol);
-      const baseEm = 0.68 + sunF * 0.14 + duskF * 0.10 + nightF * 0.12;
-      backdrop.material.emissiveIntensity = Math.min(1.28, baseEm * (1.0 - fog * 0.16) + flash * 0.44);
+      const baseEm = 0.62 + sunF * 0.08 + duskF * 0.08 + nightF * 0.08;
+      backdrop.material.emissiveIntensity = Math.min(0.86, baseEm * (1.0 - fog * 0.16) + flash * 0.16);
+    }
+
+    // 专属控曝月海满月随相机水平微移、昼夜显隐与柔和月晕呼吸
+    dreamMoonGroup.position.x = camX * 0.85 + 13.0;
+    const moonVis = Math.max(0.14, nightF * 0.94 + duskF * 0.48 + sunF * 0.16) * (1.0 - fog * 0.58);
+    dreamMoonMat.opacity = Math.min(0.95, moonVis);
+    dreamMoonMat.emissiveIntensity = Math.min(0.84, 0.74 + nightF * 0.06 + flash * 0.04);
+    if (moonHaloMat) {
+      moonHaloMat.opacity = Math.min(0.28, (0.18 + nightF * 0.06 + duskF * 0.03) * (1.0 - fog * 0.5) * (0.94 + 0.06 * Math.sin(safeEl * 0.9)));
     }
 
     // 2. 流光星雾飘带漂移与色温联动
@@ -846,9 +1020,9 @@ export function enhanceFar(THREE, ctx, built) {
       it.ring.rotation.z = safeEl * 0.35 + it.sp.phase;
     }
 
-    // 4. 外穹双层星海棱晶星环旋流进动
-    primaryDomeRings.group.position.y = 22.8 + Math.sin(safeEl * 0.48) * 0.26;
-    zenithCrownRings.group.position.y = 30.2 + Math.cos(safeEl * 0.42) * 0.30;
+    // 4. 外穹双层星海棱晶星环旋流进动（高于拱门顶冠冕净空）
+    primaryDomeRings.group.position.y = 24.6 + Math.sin(safeEl * 0.48) * 0.26;
+    zenithCrownRings.group.position.y = 31.6 + Math.cos(safeEl * 0.42) * 0.30;
     primaryDomeRings.update(safeEl, env);
     zenithCrownRings.update(safeEl, env);
 
@@ -863,6 +1037,14 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   function dispose() {
+    // 100% 可逆还原被接管隐藏的全局过曝月亮
+    if (capturedAtmosMoon && capturedAtmosMoon.mesh) {
+      try {
+        capturedAtmosMoon.mesh.visible = capturedAtmosMoon.prevVisible;
+      } catch (_) {}
+      capturedAtmosMoon = null;
+    }
+    if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }
 

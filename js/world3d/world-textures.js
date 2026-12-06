@@ -51,12 +51,20 @@ export const EXTERNAL_PBR_MANIFEST = Object.freeze({
     normal: 'assets/world3d/textures/birch_bark_n.webp',
     roughness: 'assets/world3d/textures/birch_bark_r.webp',
   }),
+  bark_fluted_cedar: Object.freeze({
+    map: 'assets/world3d/textures/bark_fluted_cedar.webp',
+  }),
   foliage: Object.freeze({
     foliage_emerald: 'assets/world3d/textures/foliage_emerald.webp',
     foliage_maple_red: 'assets/world3d/textures/foliage_maple_red.webp',
     foliage_frost_blue: 'assets/world3d/textures/foliage_frost_blue.webp',
     foliage_sakura: 'assets/world3d/textures/foliage_sakura.webp',
     foliage_pine: 'assets/world3d/textures/foliage_pine.webp',
+    foliage_atlas_broadleaf_a: 'assets/world3d/textures/foliage_atlas_broadleaf_a.webp',
+    foliage_atlas_sakura_a: 'assets/world3d/textures/foliage_atlas_sakura_a.webp',
+    foliage_atlas_shrub_a: 'assets/world3d/textures/foliage_atlas_shrub_a.webp',
+    foliage_atlas_pine_a: 'assets/world3d/textures/foliage_atlas_pine_a.webp',
+    foliage_atlas_willow_a: 'assets/world3d/textures/foliage_atlas_willow_a.webp',
   }),
 });
 
@@ -194,22 +202,36 @@ export const EXTERNAL_ART_MANIFEST = Object.freeze({
     banner_asra_ice: Object.freeze({ map: 'assets/world3d/heraldry/banner_asra_ice.webp', kind: 'banner' }),
     banner_asra_combat: Object.freeze({ map: 'assets/world3d/heraldry/banner_asra_combat.webp', kind: 'banner' }),
     banner_asra_dorm: Object.freeze({ map: 'assets/world3d/heraldry/banner_asra_dorm.webp', kind: 'banner' }),
-    // St. Asra Carved Relief Door Plaques
+    // St. Asra Carved Relief Door Plaques (Anime GPT RGBA)
     plaque_asra_water: Object.freeze({ map: 'assets/world3d/heraldry/plaque_asra_water.webp', kind: 'plaque' }),
     plaque_asra_ice: Object.freeze({ map: 'assets/world3d/heraldry/plaque_asra_ice.webp', kind: 'plaque' }),
     plaque_asra_library: Object.freeze({ map: 'assets/world3d/heraldry/plaque_asra_library.webp', kind: 'plaque' }),
     plaque_asra_alchemy: Object.freeze({ map: 'assets/world3d/heraldry/plaque_asra_alchemy.webp', kind: 'plaque' }),
+    // Vesteria Manor, Dorm & Medieval Town Sculpted Anime Door Plaques
+    plaque_vesteria_manor: Object.freeze({ map: 'assets/world3d/heraldry/plaque_vesteria_manor.webp', kind: 'plaque' }),
+    plaque_medieval_town: Object.freeze({ map: 'assets/world3d/heraldry/plaque_medieval_town.webp', kind: 'plaque' }),
+    plaque_sylvia_room: Object.freeze({ map: 'assets/world3d/heraldry/plaque_sylvia_room.webp', kind: 'plaque' }),
+    plaque_garden_rose: Object.freeze({ map: 'assets/world3d/heraldry/plaque_garden_rose.webp', kind: 'plaque' }),
+    plaque_dorm_312: Object.freeze({ map: 'assets/world3d/heraldry/plaque_dorm_312.webp', kind: 'plaque' }),
     // Territory / Guild / Factions
     crest_adventurer_guild: Object.freeze({ map: 'assets/world3d/heraldry/crest_adventurer_guild.webp', kind: 'crest' }),
     banner_chenglan_town: Object.freeze({ map: 'assets/world3d/heraldry/banner_chenglan_town.webp', kind: 'banner' }),
+    banner_royal_capital: Object.freeze({ map: 'assets/world3d/heraldry/banner_royal_capital.webp', kind: 'banner' }),
+    banner_wind_altar: Object.freeze({ map: 'assets/world3d/heraldry/banner_wind_altar.webp', kind: 'banner' }),
     crest_jikan_teahouse: Object.freeze({ map: 'assets/world3d/heraldry/crest_jikan_teahouse.webp', kind: 'crest' }),
     crest_royal_capital: Object.freeze({ map: 'assets/world3d/heraldry/crest_royal_capital.webp', kind: 'crest' }),
-    // 5 Distinct Shop Signboards
+    // 11 Distinct Anime Illustrated Written Shop / Menu / Guild Signboards
     sign_bakery: Object.freeze({ map: 'assets/world3d/heraldry/sign_bakery.webp', kind: 'sign' }),
     sign_florist: Object.freeze({ map: 'assets/world3d/heraldry/sign_florist.webp', kind: 'sign' }),
     sign_apothecary: Object.freeze({ map: 'assets/world3d/heraldry/sign_apothecary.webp', kind: 'sign' }),
     sign_pie_stall: Object.freeze({ map: 'assets/world3d/heraldry/sign_pie_stall.webp', kind: 'sign' }),
     sign_scroll_shop: Object.freeze({ map: 'assets/world3d/heraldry/sign_scroll_shop.webp', kind: 'sign' }),
+    sign_tavern_northwind: Object.freeze({ map: 'assets/world3d/heraldry/sign_tavern_northwind.webp', kind: 'sign' }),
+    sign_adventurer_guild: Object.freeze({ map: 'assets/world3d/heraldry/sign_adventurer_guild.webp', kind: 'sign' }),
+    sign_kitchen_menu: Object.freeze({ map: 'assets/world3d/heraldry/sign_kitchen_menu.webp', kind: 'sign' }),
+    sign_market_board: Object.freeze({ map: 'assets/world3d/heraldry/sign_market_board.webp', kind: 'sign' }),
+    sign_jikan_teahouse: Object.freeze({ map: 'assets/world3d/heraldry/sign_jikan_teahouse.webp', kind: 'sign' }),
+    sign_star_fortune: Object.freeze({ map: 'assets/world3d/heraldry/sign_star_fortune.webp', kind: 'sign' }),
   }),
   normals: Object.freeze({
     oil_canvas_n: 'assets/world3d/art/oil_canvas_n.webp',
@@ -474,14 +496,11 @@ function createPeriodicFBM(basePx, basePy, octaves, gain, seed, ridged = false) 
 }
 
 /**
- * Convert a scalar heightfield (Float32Array in [0, 1]) into an OpenGL / Three.js
- * tangent-space normal map canvas via a 3x3 Sobel kernel.
+ * Convert a scalar heightfield (Float32Array in [0, 1]) into packed RGBA8 tangent-space
+ * normal bytes via a 3x3 Sobel kernel (works identically in browser & headless Node).
  */
-function heightFieldToNormalCanvas(heightField, w, h, strength = 2.8, wrap = true) {
-  const out = makeCanvas(w, h);
-  const octx = out.getContext('2d');
-  const outImg = octx.createImageData(w, h);
-  const dst = outImg.data;
+function heightFieldToNormalRgba(heightField, w, h, strength = 2.8, wrap = true, dst = null) {
+  const out = dst || new Uint8Array(w * h * 4);
   const scale = (Number.isFinite(strength) ? clamp(strength, 0.1, 14.0) : 2.8) * 0.25;
 
   for (let y = 0; y < h; y++) {
@@ -516,12 +535,24 @@ function heightFieldToNormalCanvas(heightField, w, h, strength = 2.8, wrap = tru
       nz *= invLen;
 
       const p = (rowC + x) << 2;
-      dst[p] = (nx * 127.5 + 127.5 + 0.5) | 0;
-      dst[p + 1] = (ny * 127.5 + 127.5 + 0.5) | 0;
-      dst[p + 2] = (nz * 127.5 + 127.5 + 0.5) | 0;
-      dst[p + 3] = 255;
+      out[p] = (nx * 127.5 + 127.5 + 0.5) | 0;
+      out[p + 1] = (ny * 127.5 + 127.5 + 0.5) | 0;
+      out[p + 2] = (nz * 127.5 + 127.5 + 0.5) | 0;
+      out[p + 3] = 255;
     }
   }
+  return out;
+}
+
+/**
+ * Convert a scalar heightfield (Float32Array in [0, 1]) into an OpenGL / Three.js
+ * tangent-space normal map canvas via a 3x3 Sobel kernel.
+ */
+function heightFieldToNormalCanvas(heightField, w, h, strength = 2.8, wrap = true) {
+  const out = makeCanvas(w, h);
+  const octx = out.getContext('2d');
+  const outImg = octx.createImageData(w, h);
+  heightFieldToNormalRgba(heightField, w, h, strength, wrap, outImg.data);
   octx.putImageData(outImg, 0, 0);
   return out;
 }
@@ -3960,6 +3991,665 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
   }
 
   // =========================================================================
+  // 11b-2. GPT 2x2 Fluffy Branchless Foliage Cluster Atlas (512x512 fallback)
+  // =========================================================================
+  function resolveFoliageAtlasKey(kind = 'broadleaf') {
+    const low = String(kind || 'broadleaf').trim().toLowerCase();
+    if (
+      low === 'sakura' ||
+      low === 'cherry' ||
+      low === 'blossom' ||
+      low === 'pink' ||
+      low === 'foliage_atlas_sakura_a'
+    ) {
+      return 'foliage_atlas_sakura_a';
+    }
+    if (
+      low === 'shrub' ||
+      low === 'bush' ||
+      low === 'hedge' ||
+      low === 'foliage_atlas_shrub_a'
+    ) {
+      return 'foliage_atlas_shrub_a';
+    }
+    if (
+      low === 'pine' ||
+      low === 'conifer' ||
+      low === 'cedar' ||
+      low === 'cypress' ||
+      low === 'spruce' ||
+      low === 'snowpine' ||
+      low === 'needle' ||
+      low === 'foliage_atlas_pine_a'
+    ) {
+      return 'foliage_atlas_pine_a';
+    }
+    if (
+      low === 'willow' ||
+      low === 'weeping' ||
+      low === 'weepingwillow' ||
+      low === 'frond' ||
+      low === 'foliage_atlas_willow_a'
+    ) {
+      return 'foliage_atlas_willow_a';
+    }
+    return 'foliage_atlas_broadleaf_a';
+  }
+
+  function has2DCanvasSupport() {
+    try {
+      if (typeof document === 'undefined' || typeof document.createElement !== 'function') return false;
+      const probe = document.createElement('canvas');
+      if (!probe || typeof probe.getContext !== 'function') return false;
+      const ctx = probe.getContext('2d');
+      return Boolean(ctx && typeof ctx.createImageData === 'function' && typeof ctx.putImageData === 'function');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function makeLinearDataTex(data, w, h, { repeat = true, anisotropy = defaultAniso, srgb = false } = {}) {
+    const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+    tex.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    tex.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    if (srgb && 'SRGBColorSpace' in THREE) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+    } else if (!srgb && 'NoColorSpace' in THREE) {
+      tex.colorSpace = THREE.NoColorSpace;
+    }
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    tex.flipY = false;
+    tex.anisotropy = Math.min(8, Math.max(1, Number(anisotropy) || defaultAniso));
+    tex.needsUpdate = true;
+    created.push(tex);
+    return tex;
+  }
+
+  function foliageAtlas(kind = 'broadleaf') {
+    const assetKey = resolveFoliageAtlasKey(kind);
+    return cached('foliageAtlas_' + assetKey, () => {
+      const url = EXTERNAL_PBR_MANIFEST.foliage[assetKey];
+      if (!has2DCanvasSupport()) {
+        // Headless Node dry-run safe DataTexture fallback
+        const pxMap = {
+          foliage_atlas_sakura_a: [252, 214, 232, 255],
+          foliage_atlas_shrub_a: [156, 204, 134, 255],
+          foliage_atlas_pine_a: [128, 178, 146, 255],
+          foliage_atlas_willow_a: [178, 224, 150, 255],
+          foliage_atlas_broadleaf_a: [188, 224, 152, 255],
+        };
+        const px = new Uint8Array(pxMap[assetKey] || pxMap.foliage_atlas_broadleaf_a);
+        const fallbackTex = makeLinearDataTex(px, 1, 1, { repeat: false, anisotropy: defaultAniso, srgb: true });
+        fallbackTex.userData = {
+          atlasGrid: [2, 2],
+          atlasKey: assetKey,
+          url,
+          loaded: false,
+          isFallback: true,
+        };
+        upgradeTexFromWebP(fallbackTex, url, {
+          repeat: false,
+          srgb: true,
+          linearFilter: false,
+        });
+        return fallbackTex;
+      }
+
+      const sz = 512;
+      const cell = sz * 0.5; // 2x2 quadrants (256x256 each)
+      const c = makeCanvas(sz, sz);
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, sz, sz);
+
+      const seed = assetKey.split('').reduce((acc, ch) => acc * 47 + ch.charCodeAt(0), 509);
+      const rng = mulberry32(seed);
+
+      // Luminous branchless Ghibli palettes designed for clean tint multiplication & file:// frame-0 readiness
+      const palettes = {
+        foliage_atlas_broadleaf_a: ['#6ea858', '#82be64', '#9cd474', '#b8e48c', '#d8f2ae', '#eefad2'],
+        foliage_atlas_sakura_a: ['#d882a6', '#ea9ec0', '#f6bed8', '#fcd6e8', '#feeaf4', '#fff9fc'],
+        foliage_atlas_shrub_a: ['#4b864a', '#5ea054', '#78ba64', '#98d078', '#b8e294', '#dcf2be'],
+        foliage_atlas_pine_a: ['#467862', '#5b9276', '#74ac8c', '#93c8a0', '#b6dfa9', '#dbf2c6'],
+        foliage_atlas_willow_a: ['#629e56', '#7bb864', '#98d074', '#b6e488', '#d4f2a6', '#eefbc8'],
+      };
+      const pal = palettes[assetKey] || palettes.foliage_atlas_broadleaf_a;
+
+      const drawNeedleRosette = (cx, cy, needleCount, lenMin, lenMax, halfW, baseCol, tipCol, baseAngle) => {
+        for (let n = 0; n < needleCount; n++) {
+          const na = baseAngle + (n / needleCount) * Math.PI * 2 + (rng() - 0.5) * 0.34;
+          const nLen = lerp(lenMin, lenMax, rng());
+          const nw = halfW * (0.82 + rng() * 0.36);
+          const bend = (rng() - 0.5) * nw * 2.1;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(na);
+          const ng = ctx.createLinearGradient(0, 0, 0, -nLen);
+          ng.addColorStop(0.0, baseCol);
+          ng.addColorStop(0.68, tipCol);
+          ng.addColorStop(1.0, tipCol);
+          ctx.fillStyle = ng;
+          ctx.beginPath();
+          ctx.moveTo(-nw * 0.72, 1.5);
+          ctx.bezierCurveTo(-nw * 0.92 + bend * 0.4, -nLen * 0.38, -nw * 0.35 + bend, -nLen * 0.76, bend * 0.85, -nLen);
+          ctx.bezierCurveTo(nw * 0.35 + bend, -nLen * 0.76, nw * 0.92 + bend * 0.4, -nLen * 0.38, nw * 0.72, 1.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      };
+
+      const drawWillowLeaf = (lx, ly, rot, len, halfW, baseCol, tipCol) => {
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(rot);
+        const lg = ctx.createLinearGradient(0, 0, 0, len);
+        lg.addColorStop(0.0, baseCol);
+        lg.addColorStop(0.62, tipCol);
+        lg.addColorStop(1.0, tipCol);
+        ctx.fillStyle = lg;
+        const curve = (rng() - 0.5) * halfW * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(halfW * 1.12, len * 0.24, halfW * 0.86 + curve * 0.5, len * 0.68, curve, len);
+        ctx.bezierCurveTo(-halfW * 0.86 + curve * 0.5, len * 0.68, -halfW * 1.12, len * 0.24, 0, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+
+      for (let qy = 0; qy < 2; qy++) {
+        for (let qx = 0; qx < 2; qx++) {
+          const ox = qx * cell;
+          const oy = qy * cell;
+          const qcx = ox + cell * 0.5;
+          const qcy = oy + cell * 0.5;
+          const minX = ox + 16;
+          const maxX = ox + cell - 16;
+          const minY = oy + 16;
+          const maxY = oy + cell - 16;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(ox + 2, oy + 2, cell - 4, cell - 4);
+          ctx.clip();
+
+          if (assetKey === 'foliage_atlas_pine_a') {
+            // 2x2 Fluffy branchless pine/cedar needle puff clusters (layered bottom-to-top rosettes)
+            const lobeCount = 6;
+            const lobes = [];
+            for (let l = 0; l < lobeCount; l++) {
+              const ang = (l / lobeCount) * Math.PI * 2 + (qx * 0.55 + qy * 0.92) + (rng() - 0.5) * 0.42;
+              const dist = l === 0 ? 8 : 30 + rng() * 34;
+              lobes.push({
+                x: qcx + Math.cos(ang) * dist * 1.12,
+                y: qcy + Math.sin(ang) * dist * 0.78 + (l === 0 ? -4 : 2),
+                rx: 42 + rng() * 18,
+                ry: 28 + rng() * 14,
+              });
+            }
+
+            // Pass 1: Soft pine-core shadow volume rosettes (zero dark holes, zero twigs)
+            for (let i = 0; i < 22; i++) {
+              const lb = lobes[i % lobes.length];
+              const a = rng() * Math.PI * 2;
+              const r = Math.pow(rng(), 0.72);
+              const px = clamp(lb.x + Math.cos(a) * lb.rx * r * 0.85, minX + 12, maxX - 12);
+              const py = clamp(lb.y + Math.sin(a) * lb.ry * r * 0.85 + 6, minY + 12, maxY - 12);
+              const ci = Math.min(2, Math.floor(rng() * 2.2));
+              drawNeedleRosette(px, py, 8, 15, 24, 2.5, pal[ci], pal[ci + 1], rng() * Math.PI * 2);
+            }
+
+            // Pass 2: Layered radiating conifer needle clusters sorted bottom-to-top for painterly depth
+            const clusters = [];
+            for (let i = 0; i < 40; i++) {
+              const lb = lobes[i % lobes.length];
+              const a = rng() * Math.PI * 2;
+              const r = Math.pow(rng(), 0.62);
+              const px = clamp(lb.x + Math.cos(a) * lb.rx * r, minX + 10, maxX - 10);
+              const py = clamp(lb.y + Math.sin(a) * lb.ry * r, minY + 10, maxY - 10);
+              clusters.push({ x: px, y: py });
+            }
+            clusters.sort((a, b) => b.y - a.y);
+
+            for (let i = 0; i < clusters.length; i++) {
+              const cl = clusters[i];
+              const relY = (cl.y - oy) / cell;
+              const relX = (cl.x - ox) / cell;
+              const lightBias = clamp01((1.0 - relY) * 0.64 + (1.0 - relX) * 0.14 + rng() * 0.24);
+              const ci = Math.min(pal.length - 2, Math.max(0, Math.floor(lightBias * (pal.length - 1))));
+              drawNeedleRosette(
+                cl.x,
+                cl.y,
+                7 + (i % 3),
+                14,
+                25,
+                2.05,
+                pal[ci],
+                pal[Math.min(pal.length - 1, ci + 1)],
+                rng() * Math.PI * 2
+              );
+            }
+
+            // Pass 3: Sunlit frost-mint crown needle tips along upper puff silhouette
+            for (let i = 0; i < 12; i++) {
+              const lb = lobes[i % lobes.length];
+              const px = clamp(lb.x + (rng() - 0.5) * 64, minX + 14, maxX - 14);
+              const py = clamp(qcy - 12 - rng() * 48, minY + 12, qcy + 8);
+              drawNeedleRosette(px, py, 6, 11, 19, 1.75, pal[3], pal[5], -Math.PI * 0.18 + (rng() - 0.5) * 0.65);
+            }
+          } else if (assetKey === 'foliage_atlas_willow_a') {
+            // 2x2 Weeping willow hanging frond curtains (delicate leaf tendrils, strictly branchless)
+            const strandCount = 8;
+            const swaySign = qx === 0 ? 1 : -1;
+            const windAmt = (12 + qy * 7) * swaySign;
+
+            // Pass 1: Soft upper crown willow foliage cushion anchoring the curtain top
+            for (let i = 0; i < 18; i++) {
+              const tx = clamp(qcx + (rng() - 0.5) * 116, minX + 12, maxX - 12);
+              const ty = clamp(oy + 24 + rng() * 52, minY + 6, oy + 86);
+              const ci = Math.min(pal.length - 2, 1 + Math.floor(rng() * 3));
+              drawWillowLeaf(tx, ty, (rng() - 0.5) * 0.62, 18 + rng() * 11, 3.6 + rng() * 1.1, pal[ci], pal[ci + 1]);
+            }
+
+            // Pass 2: 8 cascading weeping willow tendrils with paired lanceolate leaves
+            for (let s = 0; s < strandCount; s++) {
+              const sf = strandCount > 1 ? s / (strandCount - 1) : 0.5;
+              const archBias = 1.0 - Math.abs(sf * 2 - 1);
+              const x0 = ox + 36 + sf * (cell - 72) + (rng() - 0.5) * 8;
+              const y0 = oy + 18 + (1.0 - archBias) * 18 + rng() * 10;
+              const x2 = clamp(x0 + windAmt * (0.7 + rng() * 0.65) + (sf - 0.5) * 26, minX + 8, maxX - 8);
+              const y2 = clamp(oy + cell - 22 - (1.0 - archBias) * 24 - rng() * 18, oy + 148, maxY - 6);
+              const x1 = (x0 + x2) * 0.5 + windAmt * 0.35 + (rng() - 0.5) * 10;
+              const y1 = (y0 + y2) * 0.46;
+
+              // Delicate translucent tender-green rachis (tapered ribbon polygon, zero dark woody stems)
+              ctx.fillStyle = 'rgba(136,192,102,0.72)';
+              ctx.beginPath();
+              ctx.moveTo(x0 - 1.4, y0);
+              ctx.bezierCurveTo(x1 - 1.0, y1, x2 - 0.5, (y1 + y2) * 0.5, x2 - 0.35, y2);
+              ctx.lineTo(x2 + 0.35, y2);
+              ctx.bezierCurveTo(x2 + 0.5, (y1 + y2) * 0.5, x1 + 1.0, y1, x0 + 1.4, y0);
+              ctx.closePath();
+              ctx.fill();
+
+              const leafPairs = 14 + (s % 3);
+              for (let k = 0; k < leafPairs; k++) {
+                const t = 0.05 + (k / (leafPairs - 1)) * 0.90;
+                const mt = 1.0 - t;
+                const px = mt * mt * x0 + 2 * mt * t * x1 + t * t * x2;
+                const py = mt * mt * y0 + 2 * mt * t * y1 + t * t * y2;
+                const tx = 2 * mt * (x1 - x0) + 2 * t * (x2 - x1);
+                const ty = 2 * mt * (y1 - y0) + 2 * t * (y2 - y1);
+                const tangentAng = Math.atan2(ty, tx) - Math.PI * 0.5;
+
+                const side = (k + s) % 2 === 0 ? 1 : -1;
+                const splay = side * (0.26 + rng() * 0.34);
+                const relY = (py - oy) / cell;
+                const lightBias = clamp01((1.0 - relY) * 0.48 + (1.0 - Math.abs(sf - 0.42)) * 0.20 + rng() * 0.32);
+                const ci = Math.min(pal.length - 2, Math.max(0, Math.floor(lightBias * (pal.length - 1))));
+                const lLen = lerp(24, 15, t * 0.65) + rng() * 6;
+                const lHalfW = lerp(3.8, 2.4, t * 0.65) + rng() * 0.8;
+
+                drawWillowLeaf(
+                  clamp(px, minX + 4, maxX - 4),
+                  clamp(py, minY + 2, maxY - 12),
+                  tangentAng + splay,
+                  lLen,
+                  lHalfW,
+                  pal[ci],
+                  pal[Math.min(pal.length - 1, ci + 1)]
+                );
+
+                // Secondary subtle opposite flutter leaf for full lush willow curtain silhouette
+                if (k % 2 === 0) {
+                  drawWillowLeaf(
+                    clamp(px, minX + 4, maxX - 4),
+                    clamp(py + 2, minY + 2, maxY - 12),
+                    tangentAng - splay * 0.85,
+                    lLen * 0.84,
+                    lHalfW * 0.86,
+                    pal[Math.max(0, ci - 1)],
+                    pal[ci]
+                  );
+                }
+              }
+            }
+          } else {
+            // 5-6 overlapping fluffy cloud sub-lobes per quadrant (strictly branchless!)
+            const lobeCount = assetKey === 'foliage_atlas_shrub_a' ? 6 : 5;
+            const lobes = [];
+            for (let l = 0; l < lobeCount; l++) {
+              const ang = (l / lobeCount) * Math.PI * 2 + (qx * 0.7 + qy * 1.1) + (rng() - 0.5) * 0.55;
+              const dist = l === 0 ? 10 : 34 + rng() * 34;
+              lobes.push({
+                x: qcx + Math.cos(ang) * dist,
+                y: qcy + Math.sin(ang) * dist * 0.90,
+                r: 36 + rng() * 20,
+              });
+            }
+
+            const leafCount = assetKey === 'foliage_atlas_shrub_a' ? 68 : 58;
+            for (let i = 0; i < leafCount; i++) {
+              const lb = lobes[i % lobes.length];
+              const ang = rng() * Math.PI * 2;
+              const rad = Math.pow(rng(), 0.65) * lb.r;
+              const lx = clamp(lb.x + Math.cos(ang) * rad, minX, maxX);
+              const ly = clamp(lb.y + Math.sin(ang) * rad * 0.94, minY, maxY);
+              const relY = (ly - oy) / cell;
+              const relX = (lx - ox) / cell;
+              const lightBias = clamp01((1.0 - relY) * 0.58 + (1.0 - relX) * 0.16 + rng() * 0.30);
+              const ci = Math.min(pal.length - 1, Math.max(0, Math.floor(lightBias * pal.length)));
+              const baseCol = pal[ci];
+              const tipCol = pal[Math.min(pal.length - 1, ci + 1)];
+              const rot = ang + (rng() - 0.5) * 1.05;
+
+              ctx.save();
+              ctx.translate(lx, ly);
+              ctx.rotate(rot);
+
+              if (assetKey === 'foliage_atlas_sakura_a') {
+                // Fluffy 5-petal sakura blossom puff (zero twigs)
+                const pr = 9 + rng() * 8;
+                for (let p = 0; p < 5; p++) {
+                  const pa = (p / 5) * Math.PI * 2;
+                  const px = Math.cos(pa) * pr * 0.54;
+                  const py = Math.sin(pa) * pr * 0.54;
+                  ctx.fillStyle = p % 2 === 0 ? tipCol : baseCol;
+                  ctx.beginPath();
+                  ctx.ellipse(px, py, pr * 0.52, pr * 0.37, pa, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+                ctx.fillStyle = '#fff5cc';
+                ctx.beginPath();
+                ctx.arc(0, 0, pr * 0.22, 0, Math.PI * 2);
+                ctx.fill();
+              } else {
+                // Soft rounded painterly micro-leaf puff (zero stems/branches)
+                const rw = (assetKey === 'foliage_atlas_shrub_a' ? 8 : 10) + rng() * 8;
+                const rh = (assetKey === 'foliage_atlas_shrub_a' ? 11 : 14) + rng() * 10;
+                const lg = ctx.createLinearGradient(0, rh, 0, -rh);
+                lg.addColorStop(0.0, baseCol);
+                lg.addColorStop(1.0, tipCol);
+                ctx.fillStyle = lg;
+                ctx.beginPath();
+                ctx.moveTo(0, rh * 0.72);
+                ctx.bezierCurveTo(rw * 0.98, rh * 0.34, rw * 0.95, -rh * 0.44, 0, -rh);
+                ctx.bezierCurveTo(-rw * 0.95, -rh * 0.44, -rw * 0.98, rh * 0.34, 0, rh * 0.72);
+                ctx.closePath();
+                ctx.fill();
+              }
+              ctx.restore();
+            }
+
+            // Subtle porcelain-cream wildflower buds on shrub quadrant crown
+            if (assetKey === 'foliage_atlas_shrub_a') {
+              for (let f = 0; f < 5; f++) {
+                const fx = clamp(qcx + (rng() - 0.5) * 116, minX + 12, maxX - 12);
+                const fy = clamp(qcy + (rng() - 0.5) * 102, minY + 12, maxY - 12);
+                ctx.fillStyle = f % 2 === 0 ? '#fffaf0' : '#fde8f2';
+                ctx.beginPath();
+                ctx.arc(fx, fy, 4.2 + rng() * 2.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      const mapTex = toTex(c, { repeat: false, srgb: true, linearFilter: false });
+      mapTex.userData = Object.assign({}, mapTex.userData, {
+        atlasGrid: [2, 2],
+        atlasKey: assetKey,
+      });
+      upgradeTexFromWebP(mapTex, url, {
+        repeat: false,
+        srgb: true,
+        linearFilter: false,
+      });
+      return mapTex;
+    });
+  }
+
+  // =========================================================================
+  // 11b-3. Fully Offline AAA Real-Time Water Maps Singleton (Zero Network!)
+  //   - normalA     (512x512 Linear Repeat aniso=8): Mid-freq wind swell + cross gravity waves
+  //   - normalB     (512x512 Linear Repeat aniso=8): 4-6 octave high-freq capillary ripples
+  //   - causticFoam (512x512 Linear Repeat aniso=4):
+  //       R = seamless periodic Voronoi caustic web A
+  //       G = seamless 37-deg rotated (Pythagorean 3-4-5 lattice) phase-shifted caustic web B
+  //       B = multi-freq periodic FBM + cellular pore erosion organic shore foam lace
+  //       A = high-freq micro-facet gold sparkle glint mask for GGX specular jitter
+  // =========================================================================
+  function waterMaps() {
+    return cached('waterMaps_singleton', () => {
+      const sz = 512;
+      const invSz = 1 / sz;
+      const twoPi = Math.PI * 2;
+      const total = sz * sz;
+      const useCanvas = has2DCanvasSupport();
+
+      // 1. normalA heightfield: mid-frequency wind waves + intersecting gravity swells
+      const hA = new Float32Array(total);
+      const warpAX = createPeriodicNoiseGrid(8, 8, 71011).sample;
+      const warpAY = createPeriodicNoiseGrid(8, 8, 71147).sample;
+      const fbmA = createPeriodicFBM(8, 8, 4, 0.52, 71209, false);
+      const ridgedA = createPeriodicFBM(16, 16, 3, 0.50, 71341, true);
+
+      // 2. normalB heightfield: 4-6 octave high-frequency capillary micro-ripples
+      const hB = new Float32Array(total);
+      const fbmB = createPeriodicFBM(16, 16, 5, 0.54, 72019, false);
+      const ridgedB = createPeriodicFBM(32, 32, 4, 0.50, 72137, true);
+      const microB = createPeriodicNoiseGrid(128, 128, 72251).sample;
+
+      for (let y = 0; y < sz; y++) {
+        const v = y * invSz;
+        const row = y * sz;
+        for (let x = 0; x < sz; x++) {
+          const u = x * invSz;
+
+          // Domain-warped seamless integer-harmonic gravity waves (strictly periodic on [0,1)^2)
+          const wx = (warpAX(u, v) - 0.5) * 1.15;
+          const wy = (warpAY(u, v) - 0.5) * 1.15;
+          const sw1 = Math.sin(twoPi * (3 * u + 1 * v) + wx) * 0.20;
+          const sw2 = Math.cos(twoPi * (-2 * u + 4 * v) + wy) * 0.17;
+          const sw3 = Math.sin(twoPi * (5 * u - 3 * v) + wx * 0.7) * 0.12;
+          const sw4 = Math.cos(twoPi * (1 * u + 6 * v) - wy * 0.65) * 0.09;
+          const fA = fbmA(u, v);
+          const rA = ridgedA(u, v);
+          hA[row + x] = clamp01(0.5 + (sw1 + sw2 + sw3 + sw4) * 0.42 + (fA - 0.5) * 0.44 + (rA - 0.5) * 0.24);
+
+          // High-frequency multi-octave capillary ripple field
+          const cap1 = Math.sin(twoPi * (9 * u + 7 * v) + wy * 0.85) * 0.13;
+          const cap2 = Math.cos(twoPi * (-11 * u + 8 * v) - wx * 0.85) * 0.11;
+          const cap3 = Math.sin(twoPi * (15 * u - 13 * v)) * 0.08;
+          const fB = fbmB(u, v);
+          const rB = ridgedB(u, v);
+          const mB = microB(u, v);
+          hB[row + x] = clamp01(0.5 + (cap1 + cap2 + cap3) * 0.40 + (fB - 0.5) * 0.46 + (rB - 0.5) * 0.22 + (mB - 0.5) * 0.04);
+        }
+      }
+
+      let normalA;
+      let normalB;
+      if (useCanvas) {
+        const cA = heightFieldToNormalCanvas(hA, sz, sz, 4.2, true);
+        const cB = heightFieldToNormalCanvas(hB, sz, sz, 4.8, true);
+        normalA = toTex(cA, { repeat: true, srgb: false, anisotropy: 8 });
+        normalB = toTex(cB, { repeat: true, srgb: false, anisotropy: 8 });
+      } else {
+        const bytesA = heightFieldToNormalRgba(hA, sz, sz, 4.2, true);
+        const bytesB = heightFieldToNormalRgba(hB, sz, sz, 4.8, true);
+        normalA = makeLinearDataTex(bytesA, sz, sz, { repeat: true, anisotropy: 8, srgb: false });
+        normalB = makeLinearDataTex(bytesB, sz, sz, { repeat: true, anisotropy: 8, srgb: false });
+      }
+
+      // 3. causticFoam (512x512 RGBA Linear DataTexture: preserves exact unpremultiplied R/G/B/A)
+      const cfBytes = new Uint8Array(total * 4);
+
+      // Channel R: Seamless 9x9 periodic 3x3 Voronoi caustic web A
+      const nA = 9;
+      const jxA = new Float32Array(nA * nA);
+      const jyA = new Float32Array(nA * nA);
+      for (let cy = 0; cy < nA; cy++) {
+        for (let cx = 0; cx < nA; cx++) {
+          const idx = cy * nA + cx;
+          jxA[idx] = 0.14 + hash2i(cx, cy, 73013) * 0.72;
+          jyA[idx] = 0.14 + hash2i(cx, cy, 73097) * 0.72;
+        }
+      }
+
+      // Channel G: Exact seamless 36.87-deg (~37 deg) Pythagorean 3-4-5 rotated periodic Voronoi B
+      // Lattice map: (sx, sy) = (8u - 6v, 6u + 8v); torus invariant hash: (4*gx + 3*gy) mod 50, (-3*gx + 4*gy) mod 50
+      const modB = 50;
+      const jxB = new Float32Array(modB * modB);
+      const jyB = new Float32Array(modB * modB);
+      for (let q = 0; q < modB; q++) {
+        for (let p = 0; p < modB; p++) {
+          const idx = q * modB + p;
+          jxB[idx] = 0.14 + hash2i(p, q, 73309) * 0.72;
+          jyB[idx] = 0.14 + hash2i(p, q, 73421) * 0.72;
+        }
+      }
+
+      // Channel B: Organic shore foam lace (multi-freq periodic FBM + 12x12 cellular pore erosion)
+      const foamFbm = createPeriodicFBM(8, 8, 4, 0.56, 73607, false);
+      const foamFine = createPeriodicFBM(24, 24, 3, 0.54, 73751, false);
+      const nFoam = 12;
+      const jxF = new Float32Array(nFoam * nFoam);
+      const jyF = new Float32Array(nFoam * nFoam);
+      for (let cy = 0; cy < nFoam; cy++) {
+        for (let cx = 0; cx < nFoam; cx++) {
+          const idx = cy * nFoam + cx;
+          jxF[idx] = 0.12 + hash2i(cx, cy, 73849) * 0.76;
+          jyF[idx] = 0.12 + hash2i(cx, cy, 73939) * 0.76;
+        }
+      }
+
+      // Channel A: High-frequency micro-facet gold sparkle glint mask
+      const spGridA = createPeriodicNoiseGrid(64, 64, 74017).sample;
+      const spGridB = createPeriodicNoiseGrid(128, 128, 74159).sample;
+
+      for (let y = 0; y < sz; y++) {
+        const v = y * invSz;
+        const row = y * sz;
+        for (let x = 0; x < sz; x++) {
+          const u = x * invSz;
+
+          // R: Voronoi caustic web A
+          const ax = u * nA;
+          const ay = v * nA;
+          const aix = Math.floor(ax);
+          const aiy = Math.floor(ay);
+          const afx = ax - aix;
+          const afy = ay - aiy;
+          let d1A = 1e9;
+          let d2A = 1e9;
+          for (let oy = -1; oy <= 1; oy++) {
+            const gy = ((aiy + oy) % nA + nA) % nA;
+            const rowOff = gy * nA;
+            for (let ox = -1; ox <= 1; ox++) {
+              const gx = ((aix + ox) % nA + nA) % nA;
+              const idx = rowOff + gx;
+              const dx = ox + jxA[idx] - afx;
+              const dy = oy + jyA[idx] - afy;
+              const dSq = dx * dx + dy * dy;
+              if (dSq < d1A) {
+                d2A = d1A;
+                d1A = dSq;
+              } else if (dSq < d2A) {
+                d2A = dSq;
+              }
+            }
+          }
+          const edgeA = clamp01(1.0 - (Math.sqrt(d2A) - Math.sqrt(d1A)) * 2.4);
+          const causticA = Math.pow(edgeA, 3.2);
+
+          // G: 37-deg rotated phase-shifted Voronoi caustic web B (strictly periodic!)
+          const bx = 8.0 * u - 6.0 * v + 0.37;
+          const by = 6.0 * u + 8.0 * v + 0.61;
+          const bix = Math.floor(bx);
+          const biy = Math.floor(by);
+          const bfx = bx - bix;
+          const bfy = by - biy;
+          let d1B = 1e9;
+          let d2B = 1e9;
+          for (let oy = -1; oy <= 1; oy++) {
+            const gy = biy + oy;
+            for (let ox = -1; ox <= 1; ox++) {
+              const gx = bix + ox;
+              const pKey = ((4 * gx + 3 * gy) % modB + modB) % modB;
+              const qKey = ((-3 * gx + 4 * gy) % modB + modB) % modB;
+              const idx = qKey * modB + pKey;
+              const dx = ox + jxB[idx] - bfx;
+              const dy = oy + jyB[idx] - bfy;
+              const dSq = dx * dx + dy * dy;
+              if (dSq < d1B) {
+                d2B = d1B;
+                d1B = dSq;
+              } else if (dSq < d2B) {
+                d2B = dSq;
+              }
+            }
+          }
+          const edgeB = clamp01(1.0 - (Math.sqrt(d2B) - Math.sqrt(d1B)) * 2.4);
+          const causticB = Math.pow(edgeB, 3.2);
+
+          // B: Multi-freq FBM + cellular pore erosion shore foam lace
+          const fxCoord = u * nFoam;
+          const fyCoord = v * nFoam;
+          const fix = Math.floor(fxCoord);
+          const fiy = Math.floor(fyCoord);
+          const ffx = fxCoord - fix;
+          const ffy = fyCoord - fiy;
+          let d1F = 1e9;
+          for (let oy = -1; oy <= 1; oy++) {
+            const gy = ((fiy + oy) % nFoam + nFoam) % nFoam;
+            const rowOff = gy * nFoam;
+            for (let ox = -1; ox <= 1; ox++) {
+              const gx = ((fix + ox) % nFoam + nFoam) % nFoam;
+              const idx = rowOff + gx;
+              const dx = ox + jxF[idx] - ffx;
+              const dy = oy + jyF[idx] - ffy;
+              const dSq = dx * dx + dy * dy;
+              if (dSq < d1F) d1F = dSq;
+            }
+          }
+          const cellF1 = Math.sqrt(d1F);
+          const poreWeb = smoothstep(0.16, 0.58, cellF1);
+          const fbmVal = foamFbm(u, v);
+          const fineVal = foamFine(u, v);
+          const foamLace = clamp01(fbmVal * 0.48 + poreWeb * 0.46 + (fineVal - 0.5) * 0.34);
+
+          // A: High-frequency micro-facet sparkle glint mask
+          const rawSp = spGridA(u, v) * 0.38 + spGridB(u, v) * 0.38 + hash2i(x, y, 74293) * 0.24;
+          const sparkle = clamp01(0.10 + 0.90 * Math.pow(clamp01((rawSp - 0.26) / 0.74), 2.15));
+
+          const p = (row + x) << 2;
+          cfBytes[p] = (causticA * 255 + 0.5) | 0;
+          cfBytes[p + 1] = (causticB * 255 + 0.5) | 0;
+          cfBytes[p + 2] = (foamLace * 255 + 0.5) | 0;
+          cfBytes[p + 3] = (sparkle * 255 + 0.5) | 0;
+        }
+      }
+
+      const causticFoam = makeLinearDataTex(cfBytes, sz, sz, {
+        repeat: true,
+        anisotropy: Math.min(4, defaultAniso),
+        srgb: false,
+      });
+
+      return {
+        normalA,
+        normalB,
+        causticFoam,
+      };
+    });
+  }
+
+  // =========================================================================
   // 11c. Painterly Wildflower & Soft Curved Grass Tuft Alpha Card (128x128)
   // =========================================================================
   function wildflowerTuft(accentHex = '#fef08a', grassHex = '#3d6e38') {
@@ -5884,6 +6574,162 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
   }
 
   // =========================================================================
+  // 15b-2. Warm Chestnut Fluted Cedar Bark (512x512 + Sobel Normal & Roughness)
+  //   Loads external `assets/world3d/textures/bark_fluted_cedar.webp` with
+  //   warm chestnut (#7b5b40-#9a7756, strictly non-charcoal) vertical fluted
+  //   bark fallback and full paired normal/roughness/bump PBR userData.
+  // =========================================================================
+  function barkFlutedCedar() {
+    return cached('bark_fluted_cedar', () => {
+      const url = EXTERNAL_PBR_MANIFEST.bark_fluted_cedar.map;
+      if (!has2DCanvasSupport()) {
+        // Headless Node dry-run safe DataTexture fallback (warm chestnut #8c6a4c + paired PBR channels)
+        const mapTex = makeLinearDataTex(new Uint8Array([140, 106, 76, 255]), 1, 1, {
+          repeat: true,
+          anisotropy: defaultAniso,
+          srgb: true,
+        });
+        const normalTex = makeLinearDataTex(new Uint8Array([128, 128, 255, 255]), 1, 1, {
+          repeat: true,
+          anisotropy: defaultAniso,
+          srgb: false,
+        });
+        const roughTex = makeLinearDataTex(new Uint8Array([214, 214, 214, 255]), 1, 1, {
+          repeat: true,
+          anisotropy: defaultAniso,
+          srgb: false,
+        });
+        const bumpTex = makeLinearDataTex(new Uint8Array([128, 128, 128, 255]), 1, 1, {
+          repeat: true,
+          anisotropy: defaultAniso,
+          srgb: false,
+        });
+        attachPbrUserData(mapTex, {
+          normalMap: normalTex,
+          roughnessMap: roughTex,
+          bumpMap: bumpTex,
+          normalScale: 0.88,
+        });
+        upgradeTexFromWebP(mapTex, url, { repeat: true, srgb: true });
+        return mapTex;
+      }
+
+      const sz = 512;
+      const invSz = 1 / sz;
+      const twoPi = Math.PI * 2;
+      const mapC = makeCanvas(sz, sz);
+      const mapCtx = mapC.getContext('2d');
+      const mapImg = mapCtx.createImageData(sz, sz);
+      const mapDst = mapImg.data;
+
+      const roughC = makeCanvas(sz, sz);
+      const roughCtx = roughC.getContext('2d');
+      const roughImg = roughCtx.createImageData(sz, sz);
+      const roughDst = roughImg.data;
+
+      const height = new Float32Array(sz * sz);
+
+      // Seamless periodic vertically fluted cedar noise generators
+      const warpU = createPeriodicFBM(6, 2, 2, 0.54, 83009);
+      const furrowFBM = createPeriodicFBM(24, 4, 4, 0.54, 83047);
+      const creviceFBM = createPeriodicFBM(20, 2, 3, 0.50, 83177, true);
+      const fiberN = createPeriodicNoiseGrid(128, 16, 83299).sample;
+      const stripFBM = createPeriodicFBM(8, 2, 3, 0.55, 83417);
+
+      // Warm chestnut cedar palette anchored in #7b5b40 (123,91,64) - #9a7756 (154,119,86), zero charcoal!
+      const troughCol = [108, 80, 56]; // #6c5038 warm deep chestnut flute trough
+      const midCol = [134, 101, 72];   // #866548 warm chestnut core
+      const ridgeCol = [160, 124, 90]; // #a07c5a sunlit cedar ridge
+
+      for (let y = 0; y < sz; y++) {
+        const v = y * invSz;
+        const rowBase = y * sz;
+        for (let x = 0; x < sz; x++) {
+          const u = x * invSz;
+          const warp = (warpU(u, v) - 0.5) * 0.024;
+          const uw = u + warp;
+
+          // Long upright fluted cedar ridges (strictly integer harmonic periodic)
+          const fluteWave =
+            0.5 +
+            0.30 * Math.sin(twoPi * 14 * uw + warp * 12.0) +
+            0.20 * Math.sin(twoPi * 26 * uw - warp * 8.0);
+          const fur = furrowFBM(uw, v);
+          const crev = creviceFBM(uw, v);
+          const fib = fiberN(uw, v);
+          const strip = stripFBM(uw, v);
+
+          const crevRaw = clamp01((crev - 0.56) * 2.1);
+          const fissure = crevRaw * crevRaw;
+          const hVal = clamp01(fluteWave * 0.36 + fur * 0.42 + fib * 0.14 + 0.10 - fissure * 0.34);
+          height[rowBase + x] = hVal;
+
+          const ridgeT = smoothstep(0.14, 0.86, hVal);
+          let r;
+          let g;
+          let b;
+          if (ridgeT < 0.5) {
+            const t = ridgeT * 2.0;
+            r = lerp(troughCol[0], midCol[0], t);
+            g = lerp(troughCol[1], midCol[1], t);
+            b = lerp(troughCol[2], midCol[2], t);
+          } else {
+            const t = (ridgeT - 0.5) * 2.0;
+            r = lerp(midCol[0], ridgeCol[0], t);
+            g = lerp(midCol[1], ridgeCol[1], t);
+            b = lerp(midCol[2], ridgeCol[2], t);
+          }
+
+          // Stringy vertical cedar fiber & subtle honey-chestnut strip variation
+          const grain = (fib - 0.5) * 14 + (strip - 0.5) * 12;
+          r += grain * 1.05;
+          g += grain * 0.82;
+          b += grain * 0.62;
+
+          // Gentle warm groove shading (strictly bounded so grooves stay warm chestnut, never charcoal)
+          const fissAO = 1.0 - fissure * 0.16;
+          r = clamp(r * fissAO, 88, 178);
+          g = clamp(g * fissAO, 65, 140);
+          b = clamp(b * fissAO, 46, 104);
+
+          const p = (rowBase + x) << 2;
+          mapDst[p] = r | 0;
+          mapDst[p + 1] = g | 0;
+          mapDst[p + 2] = b | 0;
+          mapDst[p + 3] = 255;
+
+          const rough = clamp01(lerp(0.91, 0.78, ridgeT) + (fib - 0.5) * 0.05);
+          const rb = (rough * 255 + 0.5) | 0;
+          roughDst[p] = rb;
+          roughDst[p + 1] = rb;
+          roughDst[p + 2] = rb;
+          roughDst[p + 3] = 255;
+        }
+      }
+
+      mapCtx.putImageData(mapImg, 0, 0);
+      roughCtx.putImageData(roughImg, 0, 0);
+
+      const normalC = heightFieldToNormalCanvas(height, sz, sz, 4.4, true);
+      const bumpC = heightFieldToBumpCanvas(height, sz, sz, 1.15);
+
+      const mapTex = toTex(mapC, { repeat: true, srgb: true });
+      const normalTex = toTex(normalC, { repeat: true, srgb: false });
+      const roughTex = toTex(roughC, { repeat: true, srgb: false });
+      const bumpTex = toTex(bumpC, { repeat: true, srgb: false });
+
+      attachPbrUserData(mapTex, {
+        normalMap: normalTex,
+        roughnessMap: roughTex,
+        bumpMap: bumpTex,
+        normalScale: 0.88,
+      });
+      upgradeTexFromWebP(mapTex, url, { repeat: true, srgb: true });
+      return mapTex;
+    });
+  }
+
+  // =========================================================================
   // 15c. NEW: Classical European Raised-Panel Boiserie Wainscoting (512x512)
   // =========================================================================
   function wainscot(tint = 'walnut') {
@@ -6401,6 +7247,14 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
   Object.defineProperty(normals, 'wood', { enumerable: false, configurable: true, get() { return ensurePbrNormal('walnut'); } });
 
   function pbrMaps(kind = 'ashlar') {
+    if (kind === 'bark_fluted_cedar' || kind === 'fluted_cedar') {
+      const cTex = barkFlutedCedar();
+      return {
+        bumpMap: cTex.userData.bumpMap,
+        normalMap: cTex.userData.normalMap,
+        roughnessMap: cTex.userData.roughnessMap,
+      };
+    }
     if (kind === 'bark') {
       const bTex = bark('oak');
       return {
@@ -6865,6 +7719,8 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
     leafSprite,
     foliageCluster,
     serratedLeafCluster,
+    foliageAtlas,
+    waterMaps,
     wildflowerTuft,
     windowPanes,
     portraitCanvas,
@@ -6875,6 +7731,7 @@ export function createWorldTextureLibrary(THREE, maxAniso = 8, opts = {}) {
     glowDisc,
     slateRoof,
     bark,
+    barkFlutedCedar,
     wainscot,
     applyPBR,
     createBumpFromCanvas,

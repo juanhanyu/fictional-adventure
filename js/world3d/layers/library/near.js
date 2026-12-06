@@ -10,8 +10,6 @@
  *    - 4 组精雕凹槽胡桃木壁柱 + 护墙线脚面板 + 无缝大理石阶梯台座 + 深蓝/酒红金边帷幕与贴合丝绸流苏束带。
  * 2. R3 中景书塔立面解积木化：
  *    - 4 扇三层哥特高窗增补斜角尖拱石框与四叶草窗肋，玫瑰窗增补 12 瓣辐射石肋与星芒铜钉；
- *    - 二、三层挑出回廊增设胡桃木齿饰檐口与 7 根巨柱 PBR marble/plaster 整石线脚；
- *    - 沿一、二层通天书墙增设连续黄铜滑轨圆管、墙托支架与 3 架滑动书梯铸铁滚轮盒；
  *    - 垂挂 8 面圣阿斯拉学院四系学派长垂挂旗（H.createDrapedFabricBanner），均由锻铁壁托/拱肋抱箍与双黄铜吊链实体悬挂；
  *    - 可逆替换纪念林花木小门上 8 颗粗糙二十面体绿球为高精垂挂常春藤（H.createLayeredFoliageCluster, ivy）。
  * 3. R4 全员接触阴影扎根：
@@ -158,10 +156,12 @@ export function enhanceNear(THREE, ctx, built) {
       metalness: 0.06,
     })),
     marblePlinth: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xd2c9b8,
-      ...makeStoneSurface('marble', 1, 1, 0.28, 0.016),
-      roughness: 0.44,
-      metalness: 0.06,
+      color: 0xc2b59f,
+      normalMap: plasterNormal || marbleNormal || null,
+      ...(plasterNormal || marbleNormal ? { normalScale: new THREE.Vector2(0.42, 0.42) } : {}),
+      roughness: 0.72,
+      metalness: 0.02,
+      envMapIntensity: 0.45,
     })),
     antiqueGold: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xd4ac54,
@@ -276,8 +276,6 @@ export function enhanceNear(THREE, ctx, built) {
   pierRosetteGeo.rotateX(Math.PI * 0.5);
   const cornerStarGeo = tracker.geo(new THREE.OctahedronGeometry(0.20, 0));
 
-  const dummy = new THREE.Object3D();
-
   for (let p = 0; p < coupledPierXs.length; p++) {
     const px = coupledPierXs[p];
 
@@ -341,8 +339,8 @@ export function enhanceNear(THREE, ctx, built) {
     );
   }
 
-  // 前景柔和垂褶天鹅绒帷幕（紧贴外移后的 ±9.8 / ±20.4 壁柱内侧，配贴合束腰丝绸流苏束带，彻底删除悬浮铜呼啦圈）
-  const fgCurtainZ = frontArchZ - 0.50;
+  // 前景柔和垂褶天鹅绒帷幕（前移贴实拱柱背面 frontArchZ - 0.39 并配复古黄铜墙托架，彻底消除 11–16cm 浮空！）
+  const fgCurtainZ = frontArchZ - 0.39;
   const fgCurtainConfigs = [
     { x: -21.14, pierX: -20.4, primary: '#681a2c', side: 1, phase: 0.3 },
     { x: -19.66, pierX: -20.4, primary: '#15337a', side: -1, phase: 1.0 },
@@ -355,6 +353,12 @@ export function enhanceNear(THREE, ctx, built) {
   ];
   const hookRosetteGeo = tracker.geo(new THREE.CylinderGeometry(0.052, 0.062, 0.05, 12));
   hookRosetteGeo.rotateZ(Math.PI * 0.5);
+  const rodWallPlateGeo = tracker.geo(new THREE.CylinderGeometry(0.052, 0.058, 0.032, 12));
+  rodWallPlateGeo.rotateX(Math.PI * 0.5);
+  const rodWallArmGeo = tracker.geo(new THREE.CylinderGeometry(0.016, 0.018, 0.11, 8));
+  rodWallArmGeo.rotateX(Math.PI * 0.5);
+  const rodWallCollarGeo = tracker.geo(new THREE.TorusGeometry(0.038, 0.011, 6, 12));
+  rodWallCollarGeo.rotateY(Math.PI * 0.5);
   const tasselBellGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.004, 0.0),
     new THREE.Vector2(0.038, 0.02),
@@ -384,6 +388,18 @@ export function enhanceNear(THREE, ctx, built) {
     curtain.position.set(cc.x, 3.66, fgCurtainZ);
     fgGroup.add(curtain);
     registerFabric(curtain, cc.phase, 0.55);
+
+    // 帘杆两端复古黄铜墙托架（直接锚入前方拱柱/拱框背面 frontArchZ - 0.30，零浮空！）
+    const rodY = 3.66 + 7.22 * 0.5 + 0.03;
+    [-0.42, 0.42].forEach((bx) => {
+      const wArm = new THREE.Mesh(rodWallArmGeo, mats.antiqueGold);
+      wArm.position.set(cc.x + bx, rodY, fgCurtainZ + 0.045);
+      const wPlate = new THREE.Mesh(rodWallPlateGeo, mats.champagneGold);
+      wPlate.position.set(cc.x + bx, rodY, frontArchZ - 0.30);
+      const wCollar = new THREE.Mesh(rodWallCollarGeo, mats.champagneGold);
+      wCollar.position.set(cc.x + bx, rodY, fgCurtainZ);
+      fgGroup.add(wArm, wPlate, wCollar);
+    });
 
     // 贴合束腰的丝绸双股束带：紧绕收腰褶皱并实体锚定于壁柱黄铜挂钩（零悬空呼啦圈）
     const waistY = 2.78;
@@ -417,10 +433,16 @@ export function enhanceNear(THREE, ctx, built) {
     fgGroup.add(silkCord, hookRosette, cordDrop1, tassel1, cordDrop2, tassel2);
   }
 
-  // 主跨与中跨拱肩高处斜垂金边帷幔（贴合扩宽后的拱肩，绝不挡中央视野与高窗）
+  // 主跨与中跨拱肩高处斜垂金边帷幔（前移贴实拱背 frontArchZ - 0.35 并补双端黄铜壁钉托座，零浮空！）
+  const swagBracketArmGeo = tracker.geo(new THREE.CylinderGeometry(0.016, 0.016, 0.09, 8));
+  swagBracketArmGeo.rotateX(Math.PI * 0.5);
   [-15.1, 0.0, 15.1].forEach((bayX, bi) => {
     const halfOff = bi === 1 ? 8.15 : 3.95;
     [-1, 1].forEach((side) => {
+      const swagX = bayX + side * halfOff;
+      const swagY = 9.18;
+      const swagZ = frontArchZ - 0.35;
+      const swagRz = side * 0.38;
       const swag = H.createDrapedFabricBanner(tracker, {
         style: 'curtain',
         width: 1.65,
@@ -435,15 +457,28 @@ export function enhanceNear(THREE, ctx, built) {
         withRod: false,
         anchor: 'center',
       });
-      swag.position.set(bayX + side * halfOff, 9.18, frontArchZ - 0.46);
-      swag.rotation.z = side * 0.38;
+      swag.position.set(swagX, swagY, swagZ);
+      swag.rotation.z = swagRz;
       fgGroup.add(swag);
       registerFabric(swag, bi * 1.5 + (side > 0 ? 0.6 : 0), 0.28);
+
+      const cosR = Math.cos(swagRz);
+      const sinR = Math.sin(swagRz);
+      [-0.72, 0.72].forEach((lx) => {
+        const ly = 0.28;
+        const wx = swagX + lx * cosR - ly * sinR;
+        const wy = swagY + lx * sinR + ly * cosR;
+        const sArm = new THREE.Mesh(swagBracketArmGeo, mats.antiqueGold);
+        sArm.position.set(wx, wy, swagZ + 0.04);
+        const sPlate = new THREE.Mesh(rodWallPlateGeo, mats.champagneGold);
+        sPlate.position.set(wx, wy, swagZ - 0.01);
+        fgGroup.add(sArm, sPlate);
+      });
     });
   });
 
   // =========================================================================
-  // 2. R3 中景书塔立面解积木化：高窗尖拱肋 / 玫瑰窗辐射肋 / 回廊齿饰 / 滚轮书梯滑轨 / 束柱线脚
+  // 2. R3 中景书塔立面解积木化：高窗尖拱肋 / 玫瑰窗辐射肋
   // =========================================================================
   const midGroup = new THREE.Group();
   midGroup.name = 'library_near_midground_architecture';
@@ -566,110 +601,8 @@ export function enhanceNear(THREE, ctx, built) {
     midGroup.add(roseDecor);
   }
 
-  // 2c. 二、三层挑出回廊檐口木齿饰（已清除穿模护栏菱形与浮空断开拱眉）
-  {
-    const tierYs = [4.95, 9.75];
-    const dentilCoords = [];
-
-    for (let t = 0; t < tierYs.length; t++) {
-      const ty = tierYs[t];
-      for (let dx = -22.8; dx <= 22.8; dx += 0.56) {
-        if (dx > 14.5 && dx < 19.2) continue; // 避让螺旋铁梯穿透开口
-        dentilCoords.push([dx, ty - 0.25, -10.52]);
-      }
-    }
-
-    const dentilGeo = tracker.geo(new THREE.BoxGeometry(0.14, 0.14, 0.18));
-    const dentilInst = new THREE.InstancedMesh(dentilGeo, mats.walnutCarved, dentilCoords.length);
-    for (let i = 0; i < dentilCoords.length; i++) {
-      const [x, y, z] = dentilCoords[i];
-      dummy.position.set(x, y, z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      dentilInst.setMatrixAt(i, dummy.matrix);
-    }
-    dentilInst.instanceMatrix.needsUpdate = true;
-    midGroup.add(dentilInst);
-  }
-
-  // 2d. 7 根后墙巨型束柱 PBR marble 底座台沿、两侧垂直石肋与雕花托座牛腿
+  // 主场景已具备精雕回廊齿饰、车削八角簇柱与完整黄铜滑轨/滚轮书梯，此处不再叠建重复构件
   const pillarXs = [-21.8, -14.8, -7.8, 0, 7.8, 14.8, 21.8];
-  const pPlinthGeo = tracker.geo(new THREE.BoxGeometry(1.56, 0.24, 1.56));
-  const pRibGeo = tracker.geo(new THREE.CylinderGeometry(0.085, 0.1, 15.2, 8));
-  const pShieldGeo = tracker.geo(new THREE.OctahedronGeometry(0.24, 0));
-  const pCorbelGeo = tracker.geo(new THREE.BoxGeometry(0.88, 0.42, 0.92));
-
-  for (let i = 0; i < pillarXs.length; i++) {
-    const px = pillarXs[i];
-    const plinth = new THREE.Mesh(pPlinthGeo, mats.marblePlinth);
-    plinth.position.set(px, 0.12, -13.2);
-    const ribL = new THREE.Mesh(pRibGeo, mats.carvedStone);
-    ribL.position.set(px - 0.42, 8.1, -12.88);
-    const ribR = new THREE.Mesh(pRibGeo, mats.carvedStone);
-    ribR.position.set(px + 0.42, 8.1, -12.88);
-    const corb1 = new THREE.Mesh(pCorbelGeo, mats.carvedWarmTrim);
-    corb1.position.set(px, 4.72, -12.82);
-    const corb2 = new THREE.Mesh(pCorbelGeo, mats.carvedWarmTrim);
-    corb2.position.set(px, 9.52, -12.82);
-    const shield = new THREE.Mesh(pShieldGeo, mats.champagneGold);
-    shield.position.set(px, 5.05, -12.56);
-    shield.scale.set(0.82, 1.32, 0.35);
-    midGroup.add(plinth, ribL, ribR, corb1, corb2, shield);
-  }
-
-  // 2e. 3 架滑动书梯的连续黄铜滑轨圆管、墙托支架与铸铁滚轮盒细节
-  {
-    const railSegs = [
-      // 一层连续黄铜滑轨（避开食堂口 x=-6.1 区间与螺旋梯 x=17.6 区间）
-      { x0: -21.6, x1: -7.6, y: 4.42 },
-      { x0: -4.8, x1: 14.5, y: 4.42 },
-      // 二层连续黄铜滑轨（避开二层中央双联大拱窗 x∈[-4.6, 4.6] 与螺旋梯口）
-      { x0: -21.6, x1: -4.8, y: 9.38 },
-      { x0: 4.8, x1: 14.5, y: 9.38 },
-    ];
-    const bracketGeo = tracker.geo(new THREE.BoxGeometry(0.08, 0.14, 0.42));
-    for (let i = 0; i < railSegs.length; i++) {
-      const seg = railSegs[i];
-      const len = seg.x1 - seg.x0;
-      const cx = (seg.x0 + seg.x1) * 0.5;
-      const barGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.032, len, 10));
-      barGeo.rotateZ(Math.PI * 0.5);
-      const bar = new THREE.Mesh(barGeo, mats.champagneGold);
-      bar.position.set(cx, seg.y, -13.06);
-      midGroup.add(bar);
-
-      for (let bx = seg.x0 + 0.6; bx <= seg.x1 - 0.5; bx += 2.6) {
-        const br = new THREE.Mesh(bracketGeo, mats.castIron);
-        br.position.set(bx, seg.y, -13.26);
-        midGroup.add(br);
-      }
-    }
-
-    // 3 架书梯顶部铸铁双滑轮盒与底脚防滑滚轮组（对齐 library.js 845–847 行）
-    const ladderSpecs = [
-      { x: -11.4, y: 0, z: -12.85 },
-      { x: 4.6, y: 0, z: -12.85 },
-      { x: -4.8, y: 5.1, z: -12.85 },
-    ];
-    const rollerBoxGeo = tracker.geo(new THREE.BoxGeometry(0.11, 0.16, 0.16));
-    const wheelGeo = tracker.geo(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 12));
-    wheelGeo.rotateZ(Math.PI * 0.5);
-    const footPadGeo = tracker.geo(new THREE.CylinderGeometry(0.048, 0.056, 0.07, 10));
-
-    for (let i = 0; i < ladderSpecs.length; i++) {
-      const ls = ladderSpecs[i];
-      for (const ox of [-0.24, 0.24]) {
-        const rBox = new THREE.Mesh(rollerBoxGeo, mats.castIron);
-        rBox.position.set(ls.x + ox, ls.y + 4.35, ls.z - 0.24);
-        const rWheel = new THREE.Mesh(wheelGeo, mats.champagneGold);
-        rWheel.position.set(ls.x + ox, ls.y + 4.4, ls.z - 0.24);
-        const fPad = new THREE.Mesh(footPadGeo, mats.antiqueBronze);
-        fPad.position.set(ls.x + ox, ls.y + 0.04, ls.z + 0.36);
-        midGroup.add(rBox, rWheel, fPad);
-      }
-    }
-  }
 
   // =========================================================================
   // 3. R6 馆藏圣阿斯拉 GPT 纹章长垂挂旗（8 面绝不重样，严格遵循 2:3 / 1:2 比例零拉伸 + 实体锻铁壁托双铜链）
@@ -816,6 +749,7 @@ export function enhanceNear(THREE, ctx, built) {
       height: vc.h,
       depth: 0.34,
       layers: 5,
+      color: vc.style === 'ivy' ? 0x5c8a72 : 0xffffff,
       swayAmp: 0.028,
       withShadow: false,
       seed: vc.seed,
@@ -830,21 +764,34 @@ export function enhanceNear(THREE, ctx, built) {
   // 4. R4 全员接触阴影扎根（已彻底移除室内泥水坑微镜片与平地楼梯压毯铜杆）
   // =========================================================================
 
-  // 后墙 7 根巨柱底座
+  // 后墙 7 根巨柱底座双层扎根 Contact AO（内层贴合八角柱础高浓度暗影 + 外层柔和落影）
   for (let i = 0; i < pillarXs.length; i++) {
-    addContactShadow(pillarXs[i], -13.15, 2.05, 1.85, 0.46, { shape: 'rect', y: 0.009 });
+    addContactShadow(pillarXs[i], -13.20, 1.92, 1.92, 0.62, { shape: 'oval', y: 0.009, color: 0x0b0f1c });
+    addContactShadow(pillarXs[i], -13.15, 2.55, 2.35, 0.36, { shape: 'rect', y: 0.008, color: 0x101522 });
   }
 
-  // 第 1 层全部后墙通天书架底座（已移除与中央巨柱穿模的 x = 0.0 书架）
-  const tier0ShelfXs = [-20.4, -17.6, -13.1, -10.3, -3.3, 3.3, 6.1, 10.3, 13.1, 20.4];
-  for (let i = 0; i < tier0ShelfXs.length; i++) {
-    addContactShadow(tier0ShelfXs[i], -13.45, 3.05, 1.25, 0.44, { shape: 'rect', y: 0.009 });
+  // 第 1 层全部后墙通天书架底座（与 library.js 避柱净距布局严格同步）
+  const tier0ShelfSpecs = [
+    { x: -19.52, w: 2.38 },
+    { x: -17.08, w: 2.38 },
+    { x: -12.52, w: 2.38 },
+    { x: -10.08, w: 2.38 },
+    { x: -3.20, w: 2.86 },
+    { x: 2.92, w: 2.72 },
+    { x: 5.54, w: 2.36 },
+    { x: 10.08, w: 2.38 },
+    { x: 12.52, w: 2.38 },
+    { x: 19.80, w: 1.88 },
+  ];
+  for (let i = 0; i < tier0ShelfSpecs.length; i++) {
+    const ss = tier0ShelfSpecs[i];
+    addContactShadow(ss.x, -13.45, ss.w, 1.25, 0.44, { shape: 'rect', y: 0.009 });
   }
 
   // 第 1 层左右侧墙通天书架底座
-  [-9.8, -6.8, -4.1].forEach((sz) => {
-    addContactShadow(-22.8, sz, 1.25, 3.05, 0.44, { shape: 'rect', y: 0.009 });
-    addContactShadow(22.8, sz, 1.25, 3.05, 0.44, { shape: 'rect', y: 0.009 });
+  [-9.65, -6.95, -4.30].forEach((sz) => {
+    addContactShadow(-22.8, sz, 1.25, 2.68, 0.44, { shape: 'rect', y: 0.009 });
+    addContactShadow(22.8, sz, 1.25, 2.68, 0.44, { shape: 'rect', y: 0.009 });
   });
 
   // 中后景 5 座独立双面书架底座
@@ -895,9 +842,11 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(0.0, -2.85, 2.52, 2.52, 0.48, { shape: 'oval', y: 0.009 });
   addContactShadow(7.8, -2.8, 2.24, 1.72, 0.48, { shape: 'rect', y: 0.009 });
   addContactShadow(13.6, -2.65, 1.52, 1.52, 0.46, { shape: 'oval', y: 0.009 });
-  addContactShadow(-3.6, -4.2, 1.05, 1.05, 0.42, { shape: 'oval', y: 0.009 });
+  addContactShadow(-1.85, -4.65, 1.05, 1.05, 0.42, { shape: 'oval', y: 0.009 });
   addContactShadow(4.6, -3.9, 1.05, 1.05, 0.42, { shape: 'oval', y: 0.009 });
-  addContactShadow(-6.8, -6.72, 3.65, 1.65, 0.48, { shape: 'rect', y: 0.009 });
+  addContactShadow(-6.8, -6.72, 3.85, 1.75, 0.50, { shape: 'rect', y: 0.009 });
+  addContactShadow(-6.8, -8.65, 3.92, 4.25, 0.44, { shape: 'rect', y: 0.008 });
+  addContactShadow(-9.22, -6.78, 1.32, 1.52, 0.48, { shape: 'rect', y: 0.009 });
 
   // 前景 5 跨宽拱廊凹槽壁柱与端柱底座增强接地阴影
   [-26.4, -20.4, -9.8, 9.8, 20.4, 26.4].forEach((px) => {
@@ -915,9 +864,9 @@ export function enhanceNear(THREE, ctx, built) {
   const stainedCaustics = [];
   if (typeof H.createStainedGlassCaustics === 'function') {
     const causticDefs = [
-      { x: 0.0,   z: -0.25, w: 11.4, l: 6.4, skewX: 0.20, opacity: 0.56, winCount: 2, hasRose: true },
-      { x: -13.4, z: -0.55, w: 10.2, l: 5.8, skewX: 0.26, opacity: 0.48, winCount: 2, hasRose: false },
-      { x: 12.6,  z: -0.55, w: 10.2, l: 5.8, skewX: -0.26, opacity: 0.48, winCount: 2, hasRose: false },
+      { x: 0.0,   z: -0.25, w: 11.4, l: 6.4, skewX: 0.20, opacity: 0.38, winCount: 2, hasRose: true },
+      { x: -13.4, z: -0.55, w: 10.2, l: 5.8, skewX: 0.26, opacity: 0.44, winCount: 2, hasRose: false },
+      { x: 12.6,  z: -0.55, w: 10.2, l: 5.8, skewX: -0.26, opacity: 0.44, winCount: 2, hasRose: false },
     ];
     for (let i = 0; i < causticDefs.length; i++) {
       const cd = causticDefs[i];
@@ -932,6 +881,7 @@ export function enhanceNear(THREE, ctx, built) {
         elevation: 0.018,
       });
       pool.position.set(cd.x, 0, cd.z);
+      pool.renderOrder = 2;
       group.add(pool);
       stainedCaustics.push(pool);
     }

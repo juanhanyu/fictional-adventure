@@ -348,7 +348,7 @@ export function enhanceProps(THREE, ctx, built) {
     withShadow: false,
     seed: 808,
   });
-  catmintCluster.position.set(10.22, 0.70, -2.08);
+  catmintCluster.position.set(10.17, 0.70, -1.41);
   group.add(catmintCluster);
   updaters.push((dt, elapsed, env) => {
     catmintCluster.update(elapsed, env);

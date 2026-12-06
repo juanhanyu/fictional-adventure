@@ -128,18 +128,33 @@ export function enhanceNear(THREE, ctx, built) {
       metalness: 0.02,
     })),
     fractureBrick: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x8f5b46,
+      color: 0x7c4838,
       ...pbrCobble,
-      bumpScale: 0.026,
-      roughness: 0.86,
+      bumpScale: 0.032,
+      roughness: 0.88,
       metalness: 0.04,
     })),
-    fractureEdgeGlow: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xdbeafe,
-      emissive: new THREE.Color(0x93c5fd),
-      emissiveIntensity: 0.28,
-      roughness: 0.35,
-      metalness: 0.15,
+    fractureConcrete: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x4b5563,
+      ...pbrCobble,
+      bumpScale: 0.030,
+      roughness: 0.90,
+      metalness: 0.05,
+    })),
+    rebarIron: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x2e2a29,
+      roughness: 0.62,
+      metalness: 0.78,
+    })),
+    fractureEdgeGlow: tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0x5ca8ff,
+      emissive: new THREE.Color(0x1658eb),
+      emissiveIntensity: 0.44,
+      roughness: 0.16,
+      metalness: 0.20,
+      clearcoat: 0.85,
+      transparent: true,
+      opacity: 0.84,
     })),
     brassRing: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xd4b06a,
@@ -352,13 +367,13 @@ export function enhanceNear(THREE, ctx, built) {
     midGroup.add(tieStrap, hookBase, hookStem, hookKnob);
   }
 
-  // 2.3 中央断裂带锯齿倒角撕裂边缘精修（用优雅倒角 ExtrudeGeometry 替代堆叠矩形砖块）
+  // 2.3 P0-3 & P1-2 外科重铸：立体厚实教室断墙截面（真实墙厚混凝土/裸砖芯 + 断裂木龙骨/护墙板茬 + 弯曲裸露钢筋 + 微弱冰蓝空间晶体包边，彻底废除扁平白色锯齿纸条与杂乱灰折板！）
   const fractureGroup = new THREE.Group();
-  fractureGroup.position.set(-1.02, 0, -5.04);
+  fractureGroup.name = 'prologue_volumetric_wall_fracture';
+  fractureGroup.position.set(-1.00, 0, -5.05);
   midGroup.add(fractureGroup);
 
-  // 窗下墙体与窗上楣墙的流线锯齿状倒角撕裂饰边
-  function createJaggedTearMesh(points2D, depth, mat) {
+  function createJaggedTearMesh(points2D, depth, mat, bevelThickness = 0.010, bevelSize = 0.008) {
     const sh = new THREE.Shape();
     sh.moveTo(points2D[0][0], points2D[0][1]);
     for (let i = 1; i < points2D.length; i++) sh.lineTo(points2D[i][0], points2D[i][1]);
@@ -366,58 +381,98 @@ export function enhanceNear(THREE, ctx, built) {
     const geo = tracker.geo(new THREE.ExtrudeGeometry(sh, {
       depth,
       bevelEnabled: true,
-      bevelThickness: 0.014,
-      bevelSize: 0.012,
+      bevelThickness,
+      bevelSize,
       bevelSegments: 2,
     }));
     geo.translate(0, 0, -depth * 0.5);
     return new THREE.Mesh(geo, mat);
   }
 
-  const lowerWallTear = createJaggedTearMesh([
-    [-0.06, 0.0], [0.22, 0.0], [0.14, 0.24], [0.28, 0.48], [0.16, 0.72],
-    [0.24, 0.98], [0.10, 1.20], [0.18, 1.36], [-0.06, 1.36],
-  ], 0.26, mats.agedPlaster);
-  const lowerEdgeGlow = createJaggedTearMesh([
-    [0.14, 0.0], [0.23, 0.0], [0.15, 0.24], [0.29, 0.48], [0.17, 0.72],
-    [0.25, 0.98], [0.11, 1.20], [0.19, 1.36], [0.12, 1.36], [0.08, 1.20],
-    [0.20, 0.98], [0.12, 0.72], [0.23, 0.48], [0.10, 0.24],
-  ], 0.29, mats.fractureEdgeGlow);
-  const upperWallTear = createJaggedTearMesh([
-    [-0.06, 5.52], [0.18, 5.52], [0.12, 5.74], [0.26, 5.96], [0.16, 6.22], [-0.06, 6.22],
-  ], 0.26, mats.agedPlaster);
-  const upperEdgeGlow = createJaggedTearMesh([
-    [0.14, 5.52], [0.20, 5.52], [0.14, 5.74], [0.28, 5.96], [0.18, 6.22], [0.12, 6.22],
-    [0.22, 5.96], [0.09, 5.74],
-  ], 0.29, mats.fractureEdgeGlow);
-  fractureGroup.add(lowerWallTear, lowerEdgeGlow, upperWallTear, upperEdgeGlow);
+  // 1) 窗下矮墙立体断面（外皮残缺灰泥 + 内缩 0.26m 厚粗糙混凝土/红砖裸芯，层次分明绝不共面闪烁）
+  const lowerCoreBrick = createJaggedTearMesh([
+    [-0.02, 0.01], [0.22, 0.01], [0.16, 0.28], [0.27, 0.56], [0.18, 0.86],
+    [0.24, 1.12], [0.12, 1.33], [-0.02, 1.33],
+  ], 0.255, mats.fractureConcrete, 0.010, 0.008);
+  const lowerBrickLayer = createJaggedTearMesh([
+    [0.04, 0.14], [0.20, 0.18], [0.14, 0.44], [0.25, 0.62], [0.16, 0.92], [0.06, 0.88],
+  ], 0.272, mats.fractureBrick, 0.006, 0.005);
+  // 2) 窗上楣墙立体断面（实体混凝土断茬 + 裸露红砖芯）
+  const upperCoreConcrete = createJaggedTearMesh([
+    [-0.02, 5.535], [0.17, 5.535], [0.11, 5.76], [0.22, 5.98], [0.14, 6.23], [-0.02, 6.23],
+  ], 0.255, mats.fractureConcrete, 0.010, 0.008);
+  const upperBrickPatch = createJaggedTearMesh([
+    [0.02, 5.62], [0.15, 5.66], [0.19, 5.96], [0.08, 6.14], [0.02, 6.08],
+  ], 0.270, mats.fractureBrick, 0.006, 0.005);
+  fractureGroup.add(lowerCoreBrick, lowerBrickLayer, upperCoreConcrete, upperBrickPatch);
 
-  // 天花板右断口流线锯齿倒角撕裂檐边（紧贴 ceilingSlab 右缘 x = -1.70，y = 6.25）
-  const ceilTearShape = new THREE.Shape();
-  ceilTearShape.moveTo(-0.08, -3.72);
-  ceilTearShape.lineTo(0.18, -3.72);
-  ceilTearShape.lineTo(0.06, -2.55);
-  ceilTearShape.lineTo(0.24, -1.45);
-  ceilTearShape.lineTo(0.08, -0.35);
-  ceilTearShape.lineTo(0.26, 0.85);
-  ceilTearShape.lineTo(0.10, 2.05);
-  ceilTearShape.lineTo(0.20, 3.30);
-  ceilTearShape.lineTo(-0.08, 3.72);
-  ceilTearShape.closePath();
-  const ceilTearGeo = tracker.geo(new THREE.ExtrudeGeometry(ceilTearShape, {
-    depth: 0.16,
-    bevelEnabled: true,
-    bevelThickness: 0.014,
-    bevelSize: 0.012,
-    bevelSegments: 2,
-  }));
-  ceilTearGeo.rotateX(Math.PI * 0.5);
-  const ceilTearMesh = new THREE.Mesh(ceilTearGeo, mats.agedPlaster);
-  ceilTearMesh.position.set(-0.66, 6.33, 3.64);
-  const ceilRimMesh = new THREE.Mesh(ceilTearGeo, mats.fractureEdgeGlow);
-  ceilRimMesh.scale.set(1.06, 0.35, 1.005);
-  ceilRimMesh.position.set(-0.62, 6.24, 3.64);
-  fractureGroup.add(ceilTearMesh, ceilRimMesh);
+  // 3) 从断墙中伸出的断裂木龙骨/护墙板茬与弯曲暗钢裸露钢筋
+  const brokenWoodStubs = [
+    { x: 0.14, y: 0.22, z: 0.14, len: 0.26, h: 0.055, d: 0.04, rz: 0.09 },
+    { x: 0.16, y: 0.66, z: 0.14, len: 0.30, h: 0.065, d: 0.042, rz: -0.07 },
+    { x: 0.12, y: 1.24, z: 0.15, len: 0.24, h: 0.075, d: 0.055, rz: 0.05 },
+    { x: 0.13, y: 5.64, z: 0.08, len: 0.24, h: 0.060, d: 0.048, rz: -0.08 },
+    { x: 0.11, y: 6.06, z: 0.10, len: 0.22, h: 0.055, d: 0.045, rz: 0.06 },
+  ];
+  brokenWoodStubs.forEach((ws, idx) => {
+    const stub = new THREE.Mesh(
+      tracker.geo(new THREE.BoxGeometry(ws.len, ws.h, ws.d)),
+      idx % 2 === 0 ? mats.walnutTrim : mats.warmCedar
+    );
+    stub.position.set(ws.x, ws.y, ws.z);
+    stub.rotation.z = ws.rz;
+    fractureGroup.add(stub);
+  });
+
+  const rebarSpecs = [
+    { x: 0.24, y: 0.44, z: 0.02, len: 0.32, rz: -0.18, ry: 0.12 },
+    { x: 0.26, y: 0.98, z: -0.04, len: 0.36, rz: 0.14, ry: -0.15 },
+    { x: 0.22, y: 5.78, z: 0.02, len: 0.30, rz: -0.12, ry: 0.10 },
+    { x: 0.20, y: 6.14, z: -0.03, len: 0.26, rz: 0.16, ry: -0.08 },
+  ];
+  rebarSpecs.forEach((rb) => {
+    const rod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, rb.len, 6)), mats.rebarIron);
+    rod.rotation.set(0, rb.ry, Math.PI * 0.5 + rb.rz);
+    rod.position.set(rb.x, rb.y, rb.z);
+    fractureGroup.add(rod);
+  });
+
+  // 4) 沿断墙粗糙边缘攀附的微弱冰蓝空间晶体包边（精致小棱晶簇，绝无扁平大白纸条！）
+  const rimShardGeo = tracker.geo(new THREE.OctahedronGeometry(0.052, 0));
+  rimShardGeo.scale(0.42, 1.55, 0.38);
+  const wallCrystalCoords = [
+    [0.21, 0.24, 0.11, 0.45, 0.85], [0.27, 0.54, 0.06, -0.35, 1.05], [0.19, 0.82, 0.10, 0.30, 0.90],
+    [0.24, 1.08, -0.04, -0.40, 0.95], [0.16, 1.32, 0.09, 0.25, 0.82],
+    [0.18, 5.58, 0.10, -0.32, 0.92], [0.23, 5.92, 0.05, 0.38, 1.02], [0.16, 6.20, 0.08, -0.22, 0.88],
+  ];
+  wallCrystalCoords.forEach(([cx, cy, cz, rz, sc]) => {
+    const cr = new THREE.Mesh(rimShardGeo, mats.fractureEdgeGlow);
+    cr.position.set(cx, cy, cz);
+    cr.rotation.set(0.18, cx * 3.1, rz);
+    cr.scale.setScalar(sc);
+    fractureGroup.add(cr);
+  });
+
+  // 5) P1-2 修整教室顶板右侧断面（紧贴对齐 ceilingSlab 右缘 x = -1.05，清爽实厚混凝土断口 + 断裂木过梁与短钢筋，彻底清除杂乱灰折板！）
+  const ceilCapGroup = new THREE.Group();
+  ceilCapGroup.position.set(-0.05, 6.25, 3.65); // 对应世界 (-1.05, 6.25, -1.40)
+  const ceilBreakEdge = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.09, 0.21, 7.52)), mats.fractureConcrete);
+  ceilBreakEdge.position.set(0.03, 0.0, 0.0);
+  ceilCapGroup.add(ceilBreakEdge);
+  [-2.8, -1.1, 0.6, 2.3].forEach((jz, idx) => {
+    const joistStub = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.20 + (idx % 2) * 0.08, 0.11, 0.14)), mats.walnutTrim);
+    joistStub.position.set(0.10, -0.10, jz);
+    joistStub.rotation.z = idx % 2 === 0 ? 0.05 : -0.06;
+    const roofRebar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.010, 0.010, 0.26, 6)), mats.rebarIron);
+    roofRebar.rotation.z = Math.PI * 0.5 + (idx % 2 === 0 ? -0.10 : 0.08);
+    roofRebar.position.set(0.14, 0.02, jz + 0.35);
+    const roofCrystal = new THREE.Mesh(rimShardGeo, mats.fractureEdgeGlow);
+    roofCrystal.position.set(0.09, -0.02, jz - 0.25);
+    roofCrystal.rotation.set(0.3, idx * 1.1, -0.65);
+    roofCrystal.scale.setScalar(0.76);
+    ceilCapGroup.add(joistStub, roofRebar, roofCrystal);
+  });
+  fractureGroup.add(ceilCapGroup);
 
   // 2.4 右半段人行道精细化：花岗岩路缘压顶（斑马线低坡段严格避让零悬空）、防撞柱、排水格栅与便利店门框立柱
   const urbanTrimGroup = new THREE.Group();
@@ -453,12 +508,12 @@ export function enhanceNear(THREE, ctx, built) {
     urbanTrimGroup.add(dg);
   }
 
-  // 人行道缘侧 3 根现代暗钢防撞柱（精准位于护栏衔接节点 x = 4.92, 13.75, 18.20，绝不挡斑马线低坡与控制箱）
-  const curbBollardXs = [4.92, 13.75, 18.20];
+  // 人行道缘侧 3 根现代暗钢防撞柱（与全部护栏端柱 2.10/4.86/13.80/17.94 保持 >= 0.45m 净距且退至 z = -3.62 避开缘石压顶与斑马线低坡）
+  const curbBollardXs = [1.65, 13.35, 18.40];
   for (let i = 0; i < curbBollardXs.length; i++) {
     const bx = curbBollardXs[i];
     const bg = new THREE.Group();
-    bg.position.set(bx, 0.18, -3.55);
+    bg.position.set(bx, 0.18, -3.62);
     const collar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.085, 0.10, 0.07, 10)), mats.gunmetal);
     collar.position.y = 0.035;
     const shaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.062, 0.068, 0.78, 10)), mats.darkSteel);
@@ -471,20 +526,20 @@ export function enhanceNear(THREE, ctx, built) {
     urbanTrimGroup.add(bg);
 
     const bSh = H.createContactShadowDecal(tracker, { w: 0.44, d: 0.44, opacity: 0.36, y: 0.188, color: 0x070c16, shape: 'oval' });
-    bSh.position.set(bx, 0.188, -3.55);
+    bSh.position.set(bx, 0.188, -3.62);
     urbanTrimGroup.add(bSh);
     contactShadows.push({ decal: bSh, baseOp: 0.36 });
   }
 
-  // 24H 便利店门面铝合金立柱与金属门槛踢脚板（精准齐平 z = -5.42，完整让出内凹发光橱窗）
-  [7.16, 10.56, 12.24, 15.64].forEach((sx) => {
-    const pil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.12, 2.98, 0.12)), mats.gunmetal);
-    pil.position.set(sx, 1.67, -5.42);
+  // 24H 便利店门面金属门槛踢脚板与铝合金装饰壁柱（严格避开 7.12/15.68 侧墩、7.32/10.62/12.18/15.48 竖梃与 7.60/10.10/12.70/15.20 雨棚托架，零穿模零共面）
+  const storeKickplate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.04, 0.14, 0.05)), mats.darkSteel);
+  storeKickplate.position.set(11.4, 0.25, -5.365);
+  urbanTrimGroup.add(storeKickplate);
+  [7.46, 10.42, 12.38, 15.34].forEach((sx) => {
+    const pil = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.10, 2.80, 0.08)), mats.gunmetal);
+    pil.position.set(sx, 1.72, -5.345);
     urbanTrimGroup.add(pil);
   });
-  const storeKickplate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(8.64, 0.16, 0.10)), mats.darkSteel);
-  storeKickplate.position.set(11.4, 0.26, -5.42);
-  urbanTrimGroup.add(storeKickplate);
 
   // ==========================================================================
   // 三、R4 深夜雨后深靛霓虹倒影水洼（专属暗夜 Shader：深靛湿沥青底 + 极柔羽化边缘 + 细长青/粉/红绿霓虹水波倒影，零白昼蓝天白云！）
@@ -568,20 +623,20 @@ export function enhanceNear(THREE, ctx, built) {
           float streakSig = exp(-pow((p.x - 0.02 + rippleWarp * 1.3) / 0.28, 2.0)) * (0.42 + 0.58 * sin(p.y * 14.0 + uTime * 2.0) * 0.5 + 0.25);
           float vFade = 1.0 - smoothstep(0.15, 0.92, abs(p.y));
 
-          float nightBoost = 0.55 + 0.55 * uNight;
+          float nightBoost = 0.45 + 0.45 * uNight;
           vec3 col = baseCol;
-          col += uNeonA * streakA * vFade * 0.34 * nightBoost;
-          col += uNeonB * streakB * vFade * 0.28 * nightBoost;
-          col += uSigCol * streakSig * vFade * 0.24 * nightBoost;
+          col += uNeonA * streakA * vFade * 0.22 * nightBoost;
+          col += uNeonB * streakB * vFade * 0.18 * nightBoost;
+          col += uSigCol * streakSig * vFade * 0.14 * nightBoost;
 
-          // 细微雨点同心微圈
-          vec2 cell = floor((p + uSeed) * 3.2);
-          vec2 loc = fract((p + uSeed) * 3.2) - 0.5;
+          // 极克制稀疏雨点微圈
+          vec2 cell = floor((p + uSeed) * 2.4);
+          vec2 loc = fract((p + uSeed) * 2.4) - 0.5;
           float rnd = hash21(cell);
-          float ph = fract(uTime * (0.55 + rnd * 0.45) + rnd * 6.28);
+          float ph = fract(uTime * (0.50 + rnd * 0.40) + rnd * 6.28);
           float dr = length(loc - (vec2(hash21(cell + 7.1), hash21(cell + 13.7)) - 0.5) * 0.45);
-          float rainRing = smoothstep(0.045, 0.0, abs(dr - ph * 0.38)) * (1.0 - ph);
-          col += vec3(0.28, 0.48, 0.68) * rainRing * 0.28;
+          float rainRing = smoothstep(0.032, 0.0, abs(dr - ph * 0.34)) * (1.0 - ph) * step(0.62, rnd);
+          col += vec3(0.24, 0.42, 0.62) * rainRing * 0.16;
 
           // 主角踏水涟漪（若有触发）
           float sdt = uTime - uStepTime;
@@ -617,15 +672,14 @@ export function enhanceNear(THREE, ctx, built) {
     return g;
   }
 
+  // P0-2 外科清除：移除原书包旁突兀青绿油渍水洼（x=2.45, z=-2.38），仅保留斑马线南缘、便利店前与东侧克制深靛雨洼
   const puddleSpecs = [
-    // ① 过渡带右缘路边水洼（可行走区内，靠深蓝书包侧，映照微弱冷青/暖黄光痕）
-    { x: 2.45, z: -2.38, rx: 1.15, rz: 0.55, ry: 0.14, y: 0.012, neonTintA: 0x0ea5e9, neonTintB: 0xf59e0b, sigTint: 0x22c55e, opacity: 0.58, seed: 109, walkable: true },
-    // ② 斑马线南缘路外暗夜水洼（严格 z > 3.35，承接红绿灯微光倒影）
-    { x: 6.45, z: 3.65, rx: 1.42, rz: 0.52, ry: -0.07, y: 0.012, neonTintA: 0x22c55e, neonTintB: 0x06b6d4, sigTint: 0x38bdf8, opacity: 0.56, seed: 217, walkable: false },
-    // ③ 便利店门前人行道湿润暗镜滩（坐落于人行道顶面 y = 0.18，倒映青/粉霓虹丝）
-    { x: 12.15, z: -4.32, rx: 1.38, rz: 0.50, ry: 0.05, y: 0.190, neonTintA: 0x06b6d4, neonTintB: 0xec4899, sigTint: 0xfde68a, opacity: 0.54, seed: 331, walkable: false },
-    // ④ 东侧路缘水洼（可行走区内，避开双黄线与轿车轮胎）
-    { x: 15.85, z: -2.58, rx: 1.22, rz: 0.50, ry: -0.14, y: 0.012, neonTintA: 0xec4899, neonTintB: 0x0ea5e9, sigTint: 0x60a5fa, opacity: 0.56, seed: 443, walkable: true },
+    // ① 斑马线南缘路外暗夜水洼（严格 z > 3.35，克制冷蓝暗夜微倒影）
+    { x: 6.45, z: 3.65, rx: 1.38, rz: 0.50, ry: -0.07, y: 0.011, neonTintA: 0x0ea5e9, neonTintB: 0x1e40af, sigTint: 0x38bdf8, opacity: 0.46, seed: 217, walkable: false },
+    // ② 便利店门前人行道湿润暗镜滩（坐落于人行道顶面 y = 0.18，柔和倒映青/粉霓虹丝）
+    { x: 12.15, z: -4.32, rx: 1.36, rz: 0.48, ry: 0.05, y: 0.190, neonTintA: 0x06b6d4, neonTintB: 0xec4899, sigTint: 0x93c5fd, opacity: 0.44, seed: 331, walkable: false },
+    // ③ 东侧路缘水洼（可行走区内，避开双黄线与轿车轮胎）
+    { x: 15.85, z: -2.58, rx: 1.18, rz: 0.48, ry: -0.14, y: 0.011, neonTintA: 0xec4899, neonTintB: 0x0ea5e9, sigTint: 0x60a5fa, opacity: 0.44, seed: 443, walkable: true },
   ];
 
   for (let i = 0; i < puddleSpecs.length; i++) {
@@ -686,13 +740,13 @@ export function enhanceNear(THREE, ctx, built) {
     { x: 11.40, z: -5.36, w: 9.00, d: 0.90, op: 0.40, y: 0.187, color: coolAo, shape: 'rect' },
     { x: 9.52, z: -5.18, w: 0.68, d: 0.48, op: 0.36, y: 0.188, color: coolAo, shape: 'rect' },
     { x: 16.25, z: -5.65, w: 1.55, d: 1.22, op: 0.44, y: 0.188, color: coolAo, shape: 'rect' },
-    { x: 4.15, z: -3.95, w: 0.88, d: 0.88, op: 0.42, y: 0.188, color: coolAo, shape: 'oval' },
+    { x: 3.25, z: -4.85, w: 0.88, d: 0.88, op: 0.42, y: 0.188, color: coolAo, shape: 'oval' },
     { x: 1.25, z: -4.65, w: 0.95, d: 0.95, op: 0.44, y: 0.188, color: coolAo, shape: 'oval' },
     { x: 17.40, z: -5.10, w: 0.95, d: 0.95, op: 0.44, y: 0.188, color: coolAo, shape: 'oval' },
     { x: 3.48, z: -3.56, w: 3.25, d: 0.48, op: 0.32, y: 0.187, color: coolAo, shape: 'rect' },
     { x: 15.85, z: -3.56, w: 4.50, d: 0.48, op: 0.32, y: 0.187, color: coolAo, shape: 'rect' },
-    { x: 2.65, z: 4.35, w: 0.62, d: 0.62, op: 0.42, y: 0.010, color: coolAo, shape: 'oval' },
-    { x: 14.85, z: 4.35, w: 0.62, d: 0.62, op: 0.42, y: 0.010, color: coolAo, shape: 'oval' },
+    { x: 2.65, z: 4.35, w: 0.92, d: 0.72, op: 0.28, y: 0.010, color: coolAo, shape: 'oval' },
+    { x: 14.85, z: 4.35, w: 0.92, d: 0.72, op: 0.28, y: 0.010, color: coolAo, shape: 'oval' },
   ];
 
   for (let i = 0; i < staticShadowSpecs.length; i++) {
@@ -751,6 +805,80 @@ export function enhanceNear(THREE, ctx, built) {
     contactShadows.push({ decal: tireSh, baseOp: 0.58 });
   }
 
+  // P0-3 外科精修：希尔维亚双靴正下方双椭圆深色柔和接触 AO 阴影（紧贴地面 y = groundY + 0.008, depthWrite: false, 核心不透明度 0.62，彻底钉实接地感！）
+  const sylviaBootShadowGroup = new THREE.Group();
+  sylviaBootShadowGroup.name = 'sylvia_dual_boot_contact_shadow';
+  const defaultSpawn = (built && built.spawns && Array.isArray(built.spawns.default))
+    ? built.spawns.default
+    : [0.35, 0.95];
+  sylviaBootShadowGroup.position.set(defaultSpawn[0], 0.0, defaultSpawn[1]);
+  midGroup.add(sylviaBootShadowGroup);
+
+  function createBootAoTex() {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const rad = g.createRadialGradient(64, 64, 4, 64, 64, 60);
+    rad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    rad.addColorStop(0.42, 'rgba(255, 255, 255, 0.78)');
+    rad.addColorStop(0.74, 'rgba(255, 255, 255, 0.26)');
+    rad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    g.fillStyle = rad;
+    g.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tracker.tex(tex);
+  }
+  const bootAoAlphaTex = createBootAoTex();
+
+  const bootCoreMat = tracker.mat(new THREE.MeshBasicMaterial({
+    color: 0x040710,
+    alphaMap: bootAoAlphaTex,
+    transparent: true,
+    opacity: 0.62, // 精准落在核心不透明度 0.58 ~ 0.65 区间
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  }));
+  const bootStanceBridgeMat = tracker.mat(new THREE.MeshBasicMaterial({
+    color: 0x050914,
+    alphaMap: bootAoAlphaTex,
+    transparent: true,
+    opacity: 0.30,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  }));
+
+  const bootOvalGeo = tracker.geo(new THREE.PlaneGeometry(0.40, 0.24));
+  bootOvalGeo.rotateX(-Math.PI * 0.5);
+  const leftBootShadow = new THREE.Mesh(bootOvalGeo, bootCoreMat);
+  leftBootShadow.name = 'sylvia_left_boot_contact_ao';
+  leftBootShadow.position.set(-0.18, 0.008, 0.02);
+  leftBootShadow.renderOrder = 5;
+
+  const rightBootShadow = new THREE.Mesh(bootOvalGeo, bootCoreMat);
+  rightBootShadow.name = 'sylvia_right_boot_contact_ao';
+  rightBootShadow.position.set(0.18, 0.008, -0.01);
+  rightBootShadow.renderOrder = 5;
+
+  const stanceBridgeGeo = tracker.geo(new THREE.PlaneGeometry(0.96, 0.44));
+  stanceBridgeGeo.rotateX(-Math.PI * 0.5);
+  const stanceBridgeShadow = new THREE.Mesh(stanceBridgeGeo, bootStanceBridgeMat);
+  stanceBridgeShadow.name = 'sylvia_stance_contact_ao';
+  stanceBridgeShadow.position.set(0.0, 0.007, 0.005);
+  stanceBridgeShadow.renderOrder = 4;
+
+  sylviaBootShadowGroup.add(stanceBridgeShadow, leftBootShadow, rightBootShadow);
+
   // ==========================================================================
   // 五、R7 每帧动画联动（零每帧 GC）与 dispose() 完整释放/复原
   // ==========================================================================
@@ -772,8 +900,11 @@ export function enhanceNear(THREE, ctx, built) {
       c.banner.sway(t + c.phase, curtainStrength);
     }
 
-    // 2. 雨后路缘与人行道暗夜霓虹水洼倒影与主角踏水涟漪
+    // 2. 雨后路缘与人行道暗夜霓虹水洼倒影、主角踏水涟漪与双靴接触 AO 阴影实时贴地追踪
     const hasPlayer = typeof env.playerX === 'number' && typeof env.playerZ === 'number';
+    if (hasPlayer) {
+      sylviaBootShadowGroup.position.set(env.playerX, 0.0, env.playerZ);
+    }
     const playerMoved =
       hasPlayer &&
       (lastPlayerX === null || Math.hypot(env.playerX - lastPlayerX, env.playerZ - lastPlayerZ) > 0.04);
@@ -804,8 +935,9 @@ export function enhanceNear(THREE, ctx, built) {
     }
 
     // 4. 反光条微弱脉动 & 接触阴影自然呼吸
-    mats.reflectorWarm.emissiveIntensity = 0.30 + nightF * 0.22 + duskF * 0.14;
-    mats.fractureEdgeGlow.emissiveIntensity = 0.22 + 0.08 * Math.sin(t * 1.9) + flash * 0.35;
+    mats.reflectorWarm.emissiveIntensity = 0.28 + nightF * 0.20 + duskF * 0.12;
+    mats.fractureEdgeGlow.emissiveIntensity = Math.min(0.68, 0.38 + 0.08 * Math.sin(t * 1.9) + flash * 0.20);
+    bootCoreMat.opacity = 0.62;
 
     const shadowScale = 0.84 + 0.16 * Math.max(sunF, duskF);
     for (let i = 0; i < contactShadows.length; i++) {
@@ -822,6 +954,7 @@ export function enhanceNear(THREE, ctx, built) {
       } catch (_) {}
     }
     hiddenCurtains.length = 0;
+    if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }
 

@@ -174,6 +174,20 @@ export function enhanceProps(THREE, ctx, built) {
   const group = new THREE.Group();
   group.name = 'jikan_layer_props';
 
+  const sampleSnowY =
+    built && built.group && built.group.userData && typeof built.group.userData.sampleSnowY === 'function'
+      ? built.group.userData.sampleSnowY
+      : (wx, wz) => {
+          const sz = wz - (-12.3);
+          const wallBank = Math.exp(-Math.pow((wz - (-13.6)) / 1.45, 2)) * 0.24;
+          const eaveBank = Math.exp(-Math.pow((wz - (-5.95)) / 1.15, 2)) * 0.14;
+          const roll = Math.sin(wx * 0.22 + 0.5) * 0.10 + Math.cos(sz * 0.45 + wx * 0.12) * 0.08 + Math.sin(wx * 0.48 - sz * 0.35) * 0.04;
+          const pdx = (wx - (-2.40)) / 2.25;
+          const pdz = (wz - (-7.25)) / 1.35;
+          const puddleDip = Math.exp(-(pdx * pdx + pdz * pdz) * 1.6);
+          return -0.28 + (wallBank + eaveBank + roll) * (1.0 - 0.85 * puddleDip) - 0.05 * puddleDip;
+        };
+
   // 可逆复原队列与安全延迟事件队列（dispose 时 100% 复原、零泄漏）
   const restorers = [];
   const scheduledEvents = [];
@@ -381,7 +395,7 @@ export function enhanceProps(THREE, ctx, built) {
       if (!obj) return;
       if (obj.isPointLight) {
         obj.getWorldPosition(wp);
-        if (Math.hypot(wp.x - 1.48, wp.z - (-2.25)) < 1.2) {
+        if (Math.hypot(wp.x - 1.48, wp.z - (-1.75)) < 1.2) {
           trackedHearthLight = obj;
         }
         return;
@@ -391,11 +405,11 @@ export function enhanceProps(THREE, ctx, built) {
       const params = obj.geometry.parameters || {};
       obj.getWorldPosition(wp);
 
-      // (a) 替换地炉硬圆锥火苗 (1.48, 0.35, -2.95) & 神龛双烛 (±0.64, -4.55) / 茶桌硬圆锥烛焰 (2.72, -2.99)
+      // (a) 替换地炉硬圆锥火苗 (1.48, 0.35, -2.45) & 神龛双烛 (±0.64, -4.55) / 茶桌硬圆锥烛焰 (2.72, -2.49)
       if (gType === 'ConeGeometry' && obj.material && obj.material.isMeshBasicMaterial) {
-        const nearHearth = Math.hypot(wp.x - 1.48, wp.z - (-2.95)) < 0.7 && wp.y > 0.15 && wp.y < 0.85;
+        const nearHearth = Math.hypot(wp.x - 1.48, wp.z - (-2.45)) < 0.7 && wp.y > 0.15 && wp.y < 0.85;
         const nearShrineCandle = Math.abs(Math.abs(wp.x) - 0.64) < 0.14 && Math.abs(wp.z - (-4.55)) < 0.15 && wp.y > 0.9 && wp.y < 1.45;
-        const nearTableCandle = Math.hypot(wp.x - 2.72, wp.z - (-2.99)) < 0.25 && wp.y > 0.45 && wp.y < 0.9;
+        const nearTableCandle = Math.hypot(wp.x - 2.72, wp.z - (-2.49)) < 0.25 && wp.y > 0.45 && wp.y < 0.9;
         if (nearHearth || nearShrineCandle || nearTableCandle) {
           hideReversibly(obj);
           replacedFlameCones++;
@@ -411,9 +425,9 @@ export function enhanceProps(THREE, ctx, built) {
     });
   }
 
-  // 1a. 多层柔和体积地炉暖焰（GLSL 羽化火舌 + 车削泪滴焰心 + 暖晕光环 + 18 枚上升火星）
+  // 1a. 多层柔和体积地炉暖焰（GLSL 羽化火舌 + 车削泪滴焰心 + 暖晕光环 + 18 枚上升火星，与围炉新位 z=-2.45 对齐）
   const hearthFlameGroup = new THREE.Group();
-  hearthFlameGroup.position.set(1.48, 0.22, -2.95);
+  hearthFlameGroup.position.set(1.48, 0.22, -2.45);
   group.add(hearthFlameGroup);
 
   const flameShaderMat = tracker.mat(new THREE.ShaderMaterial({
@@ -544,7 +558,7 @@ export function enhanceProps(THREE, ctx, built) {
   [
     { x: -0.64, y: 1.095, z: -4.55, sc: 1.0 },
     { x: 0.64, y: 1.095, z: -4.55, sc: 1.0 },
-    { x: 2.72, y: 0.60, z: -2.99, sc: 0.82 },
+    { x: 2.72, y: 0.60, z: -2.49, sc: 0.82 },
   ].forEach((cf, idx) => {
     const cg = new THREE.Group();
     cg.position.set(cf.x, cf.y, cf.z);
@@ -707,15 +721,16 @@ export function enhanceProps(THREE, ctx, built) {
     const g = new THREE.Group();
     g.position.set(x, y, z);
 
-    // 传统三弯青石足（雪见灯笼经典造型）
+    // 传统三弯青石足（底端向下延伸至 -0.06m 深扎雪坡确保坡面零漏缝）
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2 + 0.3;
       const legCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(Math.cos(a) * 0.30, 0.0, Math.sin(a) * 0.30),
+        new THREE.Vector3(Math.cos(a) * 0.31, -0.06, Math.sin(a) * 0.31),
+        new THREE.Vector3(Math.cos(a) * 0.29, 0.02, Math.sin(a) * 0.29),
         new THREE.Vector3(Math.cos(a) * 0.22, 0.20, Math.sin(a) * 0.22),
         new THREE.Vector3(Math.cos(a) * 0.11, 0.38, Math.sin(a) * 0.11),
       ]);
-      g.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(legCurve, 8, 0.052, 6, false)), stoneMat));
+      g.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(legCurve, 10, 0.052, 6, false)), stoneMat));
     }
 
     // 六角中台 + 火袋暖芯 + 宽阔微弧六角雪笠顶
@@ -750,7 +765,7 @@ export function enhanceProps(THREE, ctx, built) {
     hoju.scale.set(1, 1.35, 1);
     hoju.position.y = 0.98;
 
-    g.add(chudai, fireCore, kasa, kasaSnow, hoju, H.createContactShadowDecal(tracker, { w: 1.05, d: 1.05, opacity: 0.40, y: 0.012 }));
+    g.add(chudai, fireCore, kasa, kasaSnow, hoju, H.createContactShadowDecal(tracker, { w: 1.05, d: 1.05, opacity: 0.40, y: 0.042 }));
     group.add(g);
 
     const poolMat = tracker.mat(new THREE.MeshBasicMaterial({
@@ -762,7 +777,7 @@ export function enhanceProps(THREE, ctx, built) {
       depthWrite: false,
     }));
     const pool = new THREE.Mesh(poolGeo, poolMat);
-    pool.position.set(x, y + 0.020, z);
+    pool.position.set(x, y + 0.048, z);
     group.add(pool);
 
     carvedLanterns.push({ poolMat, phase });
@@ -771,9 +786,9 @@ export function enhanceProps(THREE, ctx, built) {
   // 前廊外檐角低矮和风行灯（置于石台外缘，绝不戳上室内地板！）
   addJapaneseAndonLantern(-5.25, -0.18, 4.32, 0.18, 0.4);
   addJapaneseAndonLantern(5.25, -0.18, 4.32, -0.18, 1.8);
-  // 后院雪梅径低矮青石雪见灯笼
-  addYukimiStoneLantern(-8.55, -0.22, -7.05, 3.1);
-  addYukimiStoneLantern(2.95, -0.22, -7.75, 4.6);
+  // 后院雪梅径低矮青石雪见灯笼（动态按 sampleSnowY 落底并埋雪 3cm，彻底零浮空！）
+  addYukimiStoneLantern(-8.55, sampleSnowY(-8.55, -7.05) - 0.03, -7.05, 3.1);
+  addYukimiStoneLantern(2.95, sampleSnowY(2.95, -7.75) - 0.03, -7.75, 4.6);
 
   /* ==========================================================================
    * 【三】R5 定制招牌物 ①：三层精雕胡桃木剑道练木架 @ (-3.05, 0.008, 2.48)
@@ -1701,11 +1716,13 @@ export function enhanceProps(THREE, ctx, built) {
    * 【六】R6 次级微细节与庭院禅韵（蹲踞石水钵、高细分有机雪石组、霜花灌丛、地面散落）
    * ========================================================================== */
 
-  // 1. 后院苔石蹲踞水钵（Tsukubai + 竹笕流水管，呼应 near.js 后院水镜）
+  // 1. 后院苔石蹲踞水钵（Tsukubai · 按 sampleSnowY 动态落底并底部延展埋雪 6cm，零浮空）
   const tsukubai = new THREE.Group();
-  tsukubai.position.set(-3.45, -0.22, -7.15);
+  const tsukubaiY = sampleSnowY(-3.45, -7.15) - 0.03;
+  tsukubai.position.set(-3.45, tsukubaiY, -7.15);
   const basinGeo = tracker.geo(new THREE.LatheGeometry([
-    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.002, -0.06),
+    new THREE.Vector2(0.30, -0.06),
     new THREE.Vector2(0.28, 0.0),
     new THREE.Vector2(0.36, 0.16),
     new THREE.Vector2(0.34, 0.42),
@@ -1715,27 +1732,117 @@ export function enhanceProps(THREE, ctx, built) {
     new THREE.Vector2(0.002, 0.34),
   ], 18));
   const basinMesh = new THREE.Mesh(basinGeo, stoneMat);
-  const basinWater = new THREE.Mesh(
-    tracker.geo(new THREE.CircleGeometry(0.22, 16)),
-    tracker.mat(new THREE.MeshPhysicalMaterial({ color: 0x7db5e8, roughness: 0.06, clearcoat: 1.0 }))
-  );
-  basinWater.rotation.x = -Math.PI * 0.5;
-  basinWater.position.y = 0.40;
-  const spoutPost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.72, 10)), bambooMat);
-  spoutPost.position.set(-0.34, 0.36, -0.10);
+
+  // 3A 微涟漪蹲踞水面（H.createWaterPlane · fountain 冰晶青清泉预设 + 石钵底质 + 旁侧石灯笼柔影）
+  const basinWater = H.createWaterPlane(tracker, {
+    shape: 'circle',
+    radius: 0.22,
+    preset: 'fountain',
+    bedStyle: 'stone',
+    bedColor: 0x526778,
+    maxDepth: 0.35,
+    waveAmp: 0.08,
+    flowSpeed: 0.24,
+    lanterns: [
+      { x: -5.0, y: 1.55, z: -7.80, color: 0xffc67a, intensity: 0.72 },
+    ],
+  });
+  basinWater.mesh.position.y = 0.40;
+
+  // 竹立柱与微向下倾的细竹笕出水筒（立柱底端向下延展 6cm 稳扎雪坡）
+  const spoutPost = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.78, 10)), bambooMat);
+  spoutPost.position.set(-0.34, 0.33, -0.10);
   const spoutPipe = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.024, 0.42, 10)), bambooMat);
-  spoutPipe.rotation.z = -1.25;
-  spoutPipe.position.set(-0.18, 0.62, -0.05);
+  spoutPipe.rotation.z = -1.78;
+  spoutPipe.position.set(-0.16, 0.61, -0.06);
+
+  // 竹筒黑润内孔（增强近观竹口纵深）
+  const spoutBoreMat = tracker.mat(new THREE.MeshBasicMaterial({ color: 0x132018 }));
+  const spoutBore = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.014, 10)), spoutBoreMat);
+  spoutBore.position.set(0.044, 0.566, -0.06);
+  spoutBore.rotation.y = Math.PI * 0.5;
+
+  // 细竹筒抛物线落水丝（自定义流动冰晶水丝 GLSL，带高光丝流 + ACES 色调映射防过曝）
+  const streamCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.042, 0.562, -0.060),
+    new THREE.Vector3(0.058, 0.525, -0.058),
+    new THREE.Vector3(0.066, 0.468, -0.056),
+    new THREE.Vector3(0.068, 0.400, -0.055),
+  ]);
+  const streamGeo = tracker.geo(new THREE.TubeGeometry(streamCurve, 14, 0.0072, 8, false));
+  const streamMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uNight: { value: 0 },
+      uDusk: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalW;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uNight;
+      uniform float uDusk;
+      varying vec2 vUv;
+      varying vec3 vNormalW;
+      varying vec3 vWorldPos;
+      void main() {
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float fres = pow(1.0 - clamp(abs(dot(normalize(vNormalW), V)), 0.0, 1.0), 1.8);
+        // 沿水丝由竹口向下流动的细密晶亮水丝纹（uv.x 沿管长 0 -> 1）
+        float flow1 = sin(vUv.x * 24.0 - uTime * 11.5) * 0.5 + 0.5;
+        float flow2 = cos(vUv.x * 42.0 - uTime * 16.0 + vUv.y * 6.2831) * 0.5 + 0.5;
+        float streak = smoothstep(0.32, 0.92, flow1 * 0.62 + flow2 * 0.38);
+        float endFade = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.90, vUv.x);
+        vec3 baseCol = mix(vec3(0.56, 0.80, 0.94), vec3(0.88, 0.96, 1.00), streak * 0.62 + fres * 0.38);
+        baseCol *= mix(1.0, 0.68, clamp(uNight * 0.72 + uDusk * 0.20, 0.0, 1.0));
+        float alpha = clamp((0.46 + streak * 0.28 + fres * 0.20) * (0.65 + 0.35 * endFade), 0.0, 0.84);
+        gl_FragColor = vec4(baseCol, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  }));
+  const waterStreamMesh = new THREE.Mesh(streamGeo, streamMat);
+  waterStreamMesh.renderOrder = 3;
+
+  // 落水点细沫微白泡沫环（随落水节奏微呼吸，与蹲踞水面微涟漪无缝衔接）
+  const splashRingMat = tracker.mat(new THREE.MeshBasicMaterial({
+    color: 0xdff4ff,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  }));
+  const splashRing = new THREE.Mesh(tracker.geo(new THREE.RingGeometry(0.008, 0.024, 16)), splashRingMat);
+  splashRing.rotation.x = -Math.PI * 0.5;
+  splashRing.position.set(0.068, 0.404, -0.055);
+  splashRing.renderOrder = 3;
+
   const mossCap = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.14, 14, 10)), mossMat);
   mossCap.scale.set(1.2, 0.38, 1.0);
   mossCap.position.set(0.24, 0.05, 0.20);
   tsukubai.add(
     basinMesh,
-    basinWater,
+    basinWater.mesh,
     spoutPost,
     spoutPipe,
+    spoutBore,
+    waterStreamMesh,
+    splashRing,
     mossCap,
-    H.createContactShadowDecal(tracker, { w: 1.05, d: 1.05, opacity: 0.42, y: 0.012 })
+    H.createContactShadowDecal(tracker, { w: 1.05, d: 1.05, opacity: 0.42, y: 0.042 })
   );
   group.add(tsukubai);
 
@@ -2256,10 +2363,10 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   const zenRockSpots = [
-    { x: -7.55, y: -0.22, z: -7.15, sc: 1.05, palePink: false, seed: 41 },
-    { x: -1.15, y: -0.22, z: -7.65, sc: 0.92, palePink: true, seed: 42 },
-    { x: 4.35, y: -0.22, z: -7.45, sc: 1.08, palePink: false, seed: 43 },
-    { x: 9.65, y: -0.22, z: -7.35, sc: 0.96, palePink: true, seed: 44 },
+    { x: -7.55, y: sampleSnowY(-7.55, -7.15) - 0.02, z: -7.15, sc: 1.05, palePink: false, seed: 41 },
+    { x: -1.15, y: sampleSnowY(-1.15, -7.65) - 0.02, z: -7.65, sc: 0.92, palePink: true, seed: 42 },
+    { x: 4.35, y: sampleSnowY(4.35, -7.45) - 0.02, z: -7.45, sc: 1.08, palePink: false, seed: 43 },
+    { x: 9.65, y: sampleSnowY(9.65, -7.35) - 0.02, z: -7.35, sc: 0.96, palePink: true, seed: 44 },
     { x: -4.25, y: -0.18, z: 4.52, sc: 0.80, palePink: false, seed: 45 },
     { x: 4.38, y: -0.18, z: 4.52, sc: 0.82, palePink: true, seed: 46 },
   ];
@@ -2302,7 +2409,7 @@ export function enhanceProps(THREE, ctx, built) {
     // 檐下轻薄细雪屑（外移至 |x| >= 6.8，远离 ±5.25 和风行灯底座 >= 1.0m，彻底杜绝行灯旁白雪饼！）
     { x: -9.6, y: -0.18, z: 4.30, opts: { type: 'snow', count: 9, width: 5.4, depth: 0.85, scale: 0.46, seed: 101 } },
     { x: 9.6, y: -0.18, z: 4.30, opts: { type: 'snow', count: 9, width: 5.4, depth: 0.85, scale: 0.46, seed: 102 } },
-    { x: 0.0, y: -0.22, z: -6.28, opts: { type: 'snow', count: 14, width: 16.0, depth: 0.80, scale: 0.46, seed: 103 } },
+    { x: 0.0, y: 0.0, z: -6.28, useSnowY: true, opts: { type: 'snow', count: 14, width: 16.0, depth: 0.80, scale: 0.46, seed: 103 } },
     // 寒梅落瓣（前廊茶盘/木架周边与后廊边缘）
     { x: 2.45, y: 0.012, z: 2.95, opts: { type: 'petals', count: 18, radius: 1.55, scale: 0.95, seed: 201 } },
     { x: -2.95, y: 0.012, z: 2.95, opts: { type: 'petals', count: 18, radius: 1.55, scale: 0.95, seed: 202 } },
@@ -2310,18 +2417,42 @@ export function enhanceProps(THREE, ctx, built) {
     { x: 5.2, y: 0.010, z: -4.55, opts: { type: 'petals', count: 20, width: 4.8, depth: 1.25, scale: 0.92, seed: 204 } },
     // 庭院砾石边
     { x: 0.0, y: -0.18, z: 4.62, opts: { type: 'stones', count: 28, width: 14.5, depth: 0.85, scale: 0.78, color: 0x7c8a9e, seed: 301 } },
-    { x: -5.5, y: -0.22, z: -6.55, opts: { type: 'stones', count: 22, width: 8.5, depth: 0.75, scale: 0.76, color: 0x758399, seed: 302 } },
-    { x: 5.5, y: -0.22, z: -6.55, opts: { type: 'stones', count: 22, width: 8.5, depth: 0.75, scale: 0.76, color: 0x758399, seed: 303 } },
+    { x: -5.5, y: 0.0, z: -6.55, useSnowY: true, opts: { type: 'stones', count: 22, width: 8.5, depth: 0.75, scale: 0.76, color: 0x758399, seed: 302 } },
+    { x: 5.5, y: 0.0, z: -6.55, useSnowY: true, opts: { type: 'stones', count: 22, width: 8.5, depth: 0.75, scale: 0.76, color: 0x758399, seed: 303 } },
     // 湿润青苔斑（蹲踞水钵与灯柱石阶边）
-    { x: -3.35, y: -0.22, z: -7.15, opts: { type: 'moss', count: 14, radius: 1.25, scale: 0.88, seed: 401 } },
+    { x: -3.35, y: 0.0, z: -7.15, useSnowY: true, opts: { type: 'moss', count: 14, radius: 1.25, scale: 0.88, seed: 401 } },
     { x: -5.05, y: -0.18, z: 4.40, opts: { type: 'moss', count: 12, radius: 1.10, scale: 0.82, seed: 402 } },
     { x: 4.45, y: -0.18, z: 4.45, opts: { type: 'moss', count: 12, radius: 1.10, scale: 0.82, seed: 403 } },
   ];
 
+  const scTmpM4 = new THREE.Matrix4();
+  const scTmpP = new THREE.Vector3();
+  const scTmpQ = new THREE.Quaternion();
+  const scTmpS = new THREE.Vector3();
   for (let i = 0; i < scatterSpecs.length; i++) {
     const sc = scatterSpecs[i];
     const cluster = H.createGroundScatterCluster(tracker, sc.opts);
-    cluster.position.set(sc.x, sc.y, sc.z);
+    if (sc.useSnowY) {
+      // 后院雪面起伏区域逐实例按 sampleSnowY(wx, wz) 精准贴地，彻底告别边缘悬浮！
+      cluster.position.set(sc.x, 0, sc.z);
+      cluster.traverse((obj) => {
+        if (!obj) return;
+        if (obj.isInstancedMesh && obj.count > 0) {
+          for (let k = 0; k < obj.count; k++) {
+            obj.getMatrixAt(k, scTmpM4);
+            scTmpM4.decompose(scTmpP, scTmpQ, scTmpS);
+            scTmpP.y = sampleSnowY(sc.x + scTmpP.x, sc.z + scTmpP.z) + 0.010;
+            scTmpM4.compose(scTmpP, scTmpQ, scTmpS);
+            obj.setMatrixAt(k, scTmpM4);
+          }
+          obj.instanceMatrix.needsUpdate = true;
+        } else if (obj.isMesh && !obj.isInstancedMesh) {
+          obj.position.y = sampleSnowY(sc.x + obj.position.x, sc.z + obj.position.z) + 0.010;
+        }
+      });
+    } else {
+      cluster.position.set(sc.x, sc.y, sc.z);
+    }
     group.add(cluster);
     scatterClusters.push(cluster);
   }
@@ -2418,6 +2549,7 @@ export function enhanceProps(THREE, ctx, built) {
    * 【八】零每帧 GC 动态帧循环 update(dt, elapsed, env) 与完整释放 dispose()
    * ========================================================================== */
   let teaSteamClock = 0;
+  let tsukubaiRippleClock = 0;
 
   function update(dt, elapsed, env) {
     const safeDt = Math.min(Math.max(dt || 0, 0), 0.08);
@@ -2425,6 +2557,20 @@ export function enhanceProps(THREE, ctx, built) {
     const wind = typeof safeEnv.windStrength === 'number' ? safeEnv.windStrength : 0.28;
     const dusk = safeEnv.duskFactor || 0;
     const night = safeEnv.nightFactor || 0;
+
+    // 0. 后院蹲踞微涟漪水面 + 细竹筒落水丝流动与周期微涟漪触发
+    basinWater.update(elapsed, safeEnv);
+    streamMat.uniforms.uTime.value = elapsed;
+    streamMat.uniforms.uDusk.value = dusk;
+    streamMat.uniforms.uNight.value = night;
+    const splashPulse = 0.86 + 0.22 * Math.sin(elapsed * 7.8) + 0.10 * Math.cos(elapsed * 13.4);
+    splashRing.scale.setScalar(splashPulse);
+    splashRingMat.opacity = (0.44 + 0.14 * Math.sin(elapsed * 6.2)) * (1.0 - night * 0.28);
+    tsukubaiRippleClock += safeDt;
+    if (tsukubaiRippleClock >= 0.85) {
+      tsukubaiRippleClock = 0;
+      basinWater.triggerRipple(0.655, 0.625);
+    }
 
     // 1. 安全延迟事件队列
     for (let i = scheduledEvents.length - 1; i >= 0; i--) {

@@ -804,7 +804,7 @@ export function enhanceFar(THREE, ctx, built) {
         backdrop.material.color.lerp(tmpCol, Math.min(0.32, fog * 0.32));
       }
       if (flash > 0.01) {
-        backdrop.material.emissiveIntensity += flash * 0.46;
+        backdrop.material.emissiveIntensity = Math.min(1.10, backdrop.material.emissiveIntensity + flash * 0.35);
       }
     }
 

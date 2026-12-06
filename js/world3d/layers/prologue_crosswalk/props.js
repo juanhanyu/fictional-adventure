@@ -20,6 +20,15 @@
  *      - 「教室墙上的夏日值日课表」(-8.45, -2.45)
  */
 
+function safeGlowDisc(worldTex) {
+  if (!worldTex || typeof worldTex.glowDisc !== 'function') return null;
+  try {
+    return worldTex.glowDisc();
+  } catch (_) {
+    return null;
+  }
+}
+
 function makeSafeCanvas(w, h) {
   if (typeof document === 'undefined' || !document.createElement) return null;
   const c = document.createElement('canvas');
@@ -230,178 +239,345 @@ function createLocustPetalTex(THREE, tracker) {
 }
 
 /**
- * 构建英雄级道具①：路缘遗落的深蓝帆布书包与淡蓝雪花小挂饰 + 旁侧微湿笔记课本
+ * 程序化绘制：现代高中摊开横格笔记本页面纹理（蓝墨手写笔记 + 雨滴微晕，贴合雨夜十字路口）
+ */
+function createOpenNoteSpreadTex(THREE, tracker) {
+  const w = 512;
+  const h = 320;
+  const canvas = makeSafeCanvas(w, h);
+  if (!canvas) return null;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+
+  c.fillStyle = '#efe9dc';
+  c.fillRect(0, 0, w, h);
+
+  // 中缝书脊折痕阴影
+  const sp = c.createLinearGradient(w * 0.44, 0, w * 0.56, 0);
+  sp.addColorStop(0, 'rgba(60, 50, 40, 0)');
+  sp.addColorStop(0.5, 'rgba(42, 34, 28, 0.34)');
+  sp.addColorStop(1, 'rgba(60, 50, 40, 0)');
+  c.fillStyle = sp;
+  c.fillRect(w * 0.44, 0, w * 0.12, h);
+
+  // 浅蓝横格线
+  c.strokeStyle = 'rgba(118, 162, 214, 0.52)';
+  c.lineWidth = 1.4;
+  for (let y = 38; y < h - 20; y += 22) {
+    c.beginPath();
+    c.moveTo(22, y); c.lineTo(w * 0.46, y);
+    c.moveTo(w * 0.54, y); c.lineTo(w - 22, y);
+    c.stroke();
+  }
+
+  // 蓝黑圆珠笔手写笔记与微湿晕痕
+  c.strokeStyle = 'rgba(28, 56, 118, 0.72)';
+  c.lineWidth = 2.0;
+  for (let r = 0; r < 9; r++) {
+    const y = 34 + r * 22;
+    c.beginPath();
+    c.moveTo(28, y);
+    for (let x = 34; x < w * 0.43 - (r % 3) * 24; x += 12) {
+      c.lineTo(x, y + Math.sin(x * 0.38 + r) * 2.1);
+    }
+    c.stroke();
+  }
+  for (let r = 0; r < 6; r++) {
+    const y = 34 + r * 22;
+    c.beginPath();
+    c.moveTo(w * 0.56, y);
+    for (let x = w * 0.57; x < w - 34 - (r % 2) * 32; x += 12) {
+      c.lineTo(x, y + Math.cos(x * 0.32 + r) * 2.1);
+    }
+    c.stroke();
+  }
+  // 雨滴微湿灰渍
+  const damp = c.createRadialGradient(w * 0.76, h * 0.70, 6, w * 0.76, h * 0.70, 52);
+  damp.addColorStop(0, 'rgba(130, 148, 168, 0.24)');
+  damp.addColorStop(1, 'rgba(130, 148, 168, 0.0)');
+  c.fillStyle = damp;
+  c.fillRect(w * 0.54, h * 0.4, w * 0.46, h * 0.6);
+
+  return createCanvasTex(THREE, tracker, canvas);
+}
+
+/**
+ * 构建英雄级道具①（P0-4 外科重塑）：路缘遗落的深蓝帆布书包 + 精准分离零穿模平放课本与摊开笔记
+ * 严保所有部件精确落于路面 y >= groundY + eps（绝不陷地）且书包与全部课本 Box3 两两零穿模、配清晰湿地面接触暗影！
  */
 function buildCurbsideSatchelEnsemble(THREE, tracker, H, worldTex, mats) {
   const root = new THREE.Group();
+  root.name = 'prologue_curbside_satchel_ensemble';
 
-  // 接地接触阴影（主书包 + 散落课本）
+  // --- 1. 多部件精雕立体深蓝帆布书包（精准落地不陷地，独立清晰湿地面接触暗影） ---
   const bagShadow = H.createContactShadowDecal(tracker, {
-    w: 1.05,
-    d: 0.86,
-    opacity: 0.52,
-    y: 0.008,
-    color: 0x050912,
+    w: 0.78,
+    d: 0.56,
+    opacity: 0.62,
+    y: 0.005,
+    color: 0x03060c,
     shape: 'oval',
   });
-  bagShadow.position.set(0.0, 0.008, 0.02);
+  bagShadow.position.set(0.0, 0.005, 0.0);
   root.add(bagShadow);
 
-  // --- 1. 多部件精雕立体深蓝帆布书包（微斜靠在湿润路缘） ---
   const bagGroup = new THREE.Group();
-  bagGroup.rotation.set(0.18, 0.34, -0.22);
-  bagGroup.position.set(0, 0.21, 0);
+  bagGroup.name = 'prologue_curbside_satchel_bag';
+  bagGroup.rotation.set(0.08, 0.24, -0.05);
+  bagGroup.position.set(0, 0.20, 0);
   root.add(bagGroup);
 
   // 书包主袋身 + 湿润深色底包边
-  const mainBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.36, 0.20)), mats.navyCanvas);
-  const wetBottom = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.47, 0.09, 0.21)), mats.navyCanvasWet);
-  wetBottom.position.y = -0.145;
+  const mainBody = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.44, 0.34, 0.19)), mats.navyCanvas);
+  const wetBottom = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.45, 0.085, 0.20)), mats.navyCanvasWet);
+  wetBottom.position.y = -0.135;
   // 圆润两侧滚边
-  const sidePipeGeo = tracker.geo(new THREE.CylinderGeometry(0.098, 0.098, 0.35, 10));
-  [-0.22, 0.22].forEach((sx) => {
+  const sidePipeGeo = tracker.geo(new THREE.CylinderGeometry(0.092, 0.092, 0.33, 10));
+  [-0.21, 0.21].forEach((sx) => {
     const sideRoll = new THREE.Mesh(sidePipeGeo, mats.navyCanvas);
     sideRoll.position.set(sx, 0, 0);
     bagGroup.add(sideRoll);
   });
   // 顶盖翻盖 + 两条搭扣帆布带
-  const topFlap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.48, 0.065, 0.22)), mats.navyCanvas);
-  topFlap.position.set(0, 0.175, 0.01);
+  const topFlap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.06, 0.21)), mats.navyCanvas);
+  topFlap.position.set(0, 0.165, 0.01);
   topFlap.rotation.x = 0.08;
-  const frontLip = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.15, 0.032)), mats.navyCanvas);
-  frontLip.position.set(0, 0.10, 0.112);
+  const frontLip = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.44, 0.14, 0.030)), mats.navyCanvas);
+  frontLip.position.set(0, 0.095, 0.106);
   frontLip.rotation.x = -0.10;
 
   // 前拉链兜 + 金属拉链齿条与双拉头
-  const frontPocket = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.36, 0.17, 0.055)), mats.navyCanvasWet);
-  frontPocket.position.set(0, -0.06, 0.115);
-  const zipTrack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.34, 0.016, 0.016)), mats.silverZip);
-  zipTrack.position.set(0, 0.015, 0.145);
-  const zipPullA = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.018, 0.042, 0.012)), mats.silverZip);
-  zipPullA.position.set(-0.04, -0.005, 0.154);
+  const frontPocket = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.34, 0.16, 0.052)), mats.navyCanvasWet);
+  frontPocket.position.set(0, -0.055, 0.108);
+  const zipTrack = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32, 0.015, 0.015)), mats.silverZip);
+  zipTrack.position.set(0, 0.015, 0.138);
+  const zipPullA = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.016, 0.040, 0.012)), mats.silverZip);
+  zipPullA.position.set(-0.04, -0.005, 0.146);
   zipPullA.rotation.z = 0.22;
-  const zipPullB = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.018, 0.038, 0.012)), mats.silverZip);
-  zipPullB.position.set(0.05, -0.004, 0.154);
+  const zipPullB = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.016, 0.036, 0.012)), mats.silverZip);
+  zipPullB.position.set(0.05, -0.004, 0.146);
   zipPullB.rotation.z = -0.18;
 
   // 双金属扣环与顶部手提耳
-  [-0.13, 0.13].forEach((bx) => {
-    const strap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.044, 0.19, 0.018)), mats.strapTrim);
-    strap.position.set(bx, 0.085, 0.125);
-    const buckle = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.054, 0.038, 0.026)), mats.brassBuckle);
-    buckle.position.set(bx, 0.015, 0.132);
+  [-0.125, 0.125].forEach((bx) => {
+    const strap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.042, 0.18, 0.018)), mats.strapTrim);
+    strap.position.set(bx, 0.08, 0.118);
+    const buckle = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.052, 0.036, 0.024)), mats.brassBuckle);
+    buckle.position.set(bx, 0.014, 0.125);
     bagGroup.add(strap, buckle);
   });
   const handleCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.09, 0.205, -0.01),
-    new THREE.Vector3(-0.05, 0.275, -0.02),
-    new THREE.Vector3(0.05, 0.275, -0.02),
-    new THREE.Vector3(0.09, 0.205, -0.01),
+    new THREE.Vector3(-0.085, 0.195, -0.01),
+    new THREE.Vector3(-0.048, 0.260, -0.02),
+    new THREE.Vector3(0.048, 0.260, -0.02),
+    new THREE.Vector3(0.085, 0.195, -0.01),
   ]);
-  const handleMesh = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(handleCurve, 12, 0.014, 6, false)), mats.strapTrim);
+  const handleMesh = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(handleCurve, 12, 0.013, 6, false)), mats.strapTrim);
 
   bagGroup.add(mainBody, wetBottom, topFlap, frontLip, frontPocket, zipTrack, zipPullA, zipPullB, handleMesh);
 
-  // 斜搭垂落在湿沥青上的两条帆布肩带（世界接地自然贴合）
-  const strapCurveL = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.18, 0.28, -0.06),
-    new THREE.Vector3(-0.34, 0.14, 0.14),
-    new THREE.Vector3(-0.38, 0.028, 0.34),
-    new THREE.Vector3(-0.18, 0.022, 0.42),
-  ]);
-  const strapCurveR = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.18, 0.26, -0.06),
-    new THREE.Vector3(0.28, 0.10, -0.20),
-    new THREE.Vector3(0.12, 0.024, -0.26),
-  ]);
-  root.add(
-    new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(strapCurveL, 16, 0.022, 6, false)), mats.strapTrim),
-    new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(strapCurveR, 12, 0.020, 6, false)), mats.strapTrim)
-  );
-
-  // 挂在书包右侧 D 环上的淡蓝雪花小挂饰（柔和冷冰蓝，轻小说式伏笔）
+  // 挂在书包左侧 D 环上的淡蓝雪花小挂饰（克制低亮防形成突兀青蓝鬼火光斑）
   const charmPivot = new THREE.Group();
-  charmPivot.position.set(0.25, 0.05, 0.11);
+  charmPivot.position.set(-0.24, 0.05, 0.09);
   bagGroup.add(charmPivot);
 
-  const dRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.022, 0.005, 6, 12)), mats.silverZip);
-  const chainLink = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.004, 0.004, 0.055, 6)), mats.silverZip);
-  chainLink.position.y = -0.035;
+  const dRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.020, 0.0045, 6, 12)), mats.silverZip);
+  const chainLink = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.0038, 0.0038, 0.048, 6)), mats.silverZip);
+  chainLink.position.y = -0.030;
 
   const snowflakeMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xdcf4ff,
-    emissive: new THREE.Color(0x7dd3fc),
-    emissiveIntensity: 0.48,
-    roughness: 0.12,
+    color: 0xcbe9ff,
+    emissive: new THREE.Color(0x38bdf8),
+    emissiveIntensity: 0.22,
+    roughness: 0.16,
     metalness: 0.15,
-    clearcoat: 1.0,
+    clearcoat: 0.85,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.90,
   }));
   const flakeRig = new THREE.Group();
-  flakeRig.position.y = -0.095;
-  const spokeGeo = tracker.geo(new THREE.BoxGeometry(0.095, 0.013, 0.010));
+  flakeRig.position.y = -0.084;
+  const spokeGeo = tracker.geo(new THREE.BoxGeometry(0.082, 0.011, 0.009));
   for (let k = 0; k < 3; k++) {
     const sp = new THREE.Mesh(spokeGeo, snowflakeMat);
     sp.rotation.z = (k / 3) * Math.PI;
     flakeRig.add(sp);
   }
-  const flakeCore = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.022, 0)), snowflakeMat);
+  const flakeCore = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.018, 0)), snowflakeMat);
   flakeRig.add(flakeCore);
 
-  const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  const glowTex = safeGlowDisc(worldTex);
   const charmHaloMat = tracker.mat(new THREE.SpriteMaterial({
     map: glowTex,
-    color: 0x93d5ff,
+    color: 0x7dd3fc,
     transparent: true,
-    opacity: 0.26,
+    opacity: 0.04, // 默认近乎隐形，绝不产生路边青绿鬼火光斑，仅在 [E] 检视时轻亮
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
   const charmHalo = new THREE.Sprite(charmHaloMat);
-  charmHalo.position.y = -0.095;
-  charmHalo.scale.set(0.32, 0.32, 1);
+  charmHalo.position.y = -0.084;
+  charmHalo.scale.set(0.20, 0.20, 1);
   charmPivot.add(dRing, chainLink, flakeRig, charmHalo);
 
-  // --- 2. 旁侧微湿摊开的笔记本与散落精装课本（H.createDetailedBookstack） ---
-  const booksAnchor = new THREE.Group();
-  booksAnchor.position.set(0.56, 0.0, 0.10);
-  booksAnchor.rotation.y = -0.42;
-  root.add(booksAnchor);
+  // 自动精算旋转后书包精确包围盒最低点，抬升至精准贴地 y = 0.003（彻底消灭书包陷地！）
+  bagGroup.updateMatrixWorld(true);
+  const bagBox = new THREE.Box3().setFromObject(bagGroup);
+  if (Number.isFinite(bagBox.min.y)) {
+    bagGroup.position.y += (0.003 - bagBox.min.y);
+  }
 
-  const booksShadow = H.createContactShadowDecal(tracker, {
-    w: 1.02,
-    d: 0.82,
-    opacity: 0.44,
-    y: 0.008,
-    color: 0x050912,
-    shape: 'oval',
+  // 斜搭垂落在湿沥青上的两条帆布肩带（严格位于书包左侧与前侧，绝不跨入右侧课本区且不陷地）
+  const strapCurveL = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.19, 0.25, -0.05),
+    new THREE.Vector3(-0.34, 0.12, 0.10),
+    new THREE.Vector3(-0.38, 0.028, 0.26),
+    new THREE.Vector3(-0.18, 0.022, 0.34),
+  ]);
+  const strapCurveR = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.14, 0.24, -0.08),
+    new THREE.Vector3(0.22, 0.11, -0.22),
+    new THREE.Vector3(0.06, 0.024, -0.28),
+  ]);
+  const strapL = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(strapCurveL, 14, 0.020, 6, false)), mats.strapTrim);
+  const strapR = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(strapCurveR, 12, 0.018, 6, false)), mats.strapTrim);
+  root.add(strapL, strapR);
+
+  // --- 2. 精准分离零穿模的现代高中散落课本与摊开笔记本（严禁立放/斜插穿入书包或书堆！全部精确平放于 y = 0.003 + 独立湿地面接触暗影） ---
+  const booksGroup = new THREE.Group();
+  booksGroup.name = 'prologue_curbside_books';
+  root.add(booksGroup);
+
+  const pageBlockMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xebe4d4, roughness: 0.84 }));
+  const spineRibbonMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.65 }));
+
+  function buildFlatModernTextbook({ name, w, h, d, coverHex, bandHex, x, z, ry }) {
+    const bg = new THREE.Group();
+    bg.name = name;
+    bg.position.set(x, 0.003, z);
+    bg.rotation.y = ry;
+
+    const coverMat = tracker.mat(new THREE.MeshStandardMaterial({ color: coverHex, roughness: 0.62, metalness: 0.06 }));
+    const bandMat = tracker.mat(new THREE.MeshStandardMaterial({ color: bandHex, roughness: 0.52, metalness: 0.08 }));
+
+    const boardT = 0.004;
+    const innerH = Math.max(0.010, h - boardT * 2);
+    const botCover = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w, boardT, d)), coverMat);
+    botCover.position.y = boardT * 0.5;
+    const pages = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w - 0.012, innerH, d - 0.014)), pageBlockMat);
+    pages.position.set(0.003, h * 0.5, 0);
+    const topCover = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w, boardT, d)), coverMat);
+    topCover.position.y = h - boardT * 0.5;
+    const spine = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.009, h, d)), bandMat);
+    spine.position.set(-w * 0.5 + 0.004, h * 0.5, 0);
+    const titleStrip = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(w * 0.72, 0.002, d * 0.16)), bandMat);
+    titleStrip.position.set(0.008, h + 0.001, -d * 0.16);
+    bg.add(botCover, pages, topCover, spine, titleStrip);
+
+    const sh = H.createContactShadowDecal(tracker, {
+      w: w + 0.12,
+      d: d + 0.12,
+      opacity: 0.58,
+      y: 0.005,
+      color: 0x03060c,
+      shape: 'rect',
+    });
+    sh.position.set(x, 0.005, z);
+    sh.rotation.y = ry;
+    root.add(sh);
+
+    booksGroup.add(bg);
+    return bg;
+  }
+
+  // 3 本现代高中平放课本（两两 XZ 间距 >= 0.10m，距书包外缘 >= 0.12m，100% 零穿模！）
+  buildFlatModernTextbook({
+    name: 'prologue_curbside_book_1',
+    w: 0.21, h: 0.026, d: 0.28,
+    coverHex: 0x1e3a6d, bandHex: 0x3b82f6,
+    x: 0.62, z: -0.14, ry: 0.20,
   });
-  booksShadow.position.set(0.14, 0.008, 0.05);
-  booksAnchor.add(booksShadow);
-
-  const bookstack = H.createDetailedBookstack(tracker, {
-    count: 3,
-    openBook: true,
-    openLayout: 'beside',
-    bookmark: true,
-    leaning: 1,
-    scale: 0.86,
-    seed: 42,
-    withShadow: false,
+  buildFlatModernTextbook({
+    name: 'prologue_curbside_book_2',
+    w: 0.20, h: 0.024, d: 0.26,
+    coverHex: 0x1d4d5a, bandHex: 0x38bdf8,
+    x: 1.00, z: -0.18, ry: -0.28,
   });
-  booksAnchor.add(bookstack);
+  buildFlatModernTextbook({
+    name: 'prologue_curbside_book_3',
+    w: 0.17, h: 0.022, d: 0.22,
+    coverHex: 0x56223c, bandHex: 0xd97798,
+    x: 0.58, z: 0.28, ry: -0.36,
+  });
 
-  // 落在一旁的一支银蓝自动铅笔与微湿松页
-  const looseSheet = new THREE.Mesh(
-    tracker.geo(new THREE.PlaneGeometry(0.22, 0.28)),
-    tracker.mat(new THREE.MeshStandardMaterial({ color: 0xe6edf4, roughness: 0.62, side: THREE.DoubleSide }))
+  // 1 本摊开的微湿高中横格笔记本（位于 (1.06, 0.003, 0.24)，与全部课本与书包零重叠！）
+  const openNote = new THREE.Group();
+  openNote.name = 'prologue_curbside_open_notebook';
+  openNote.position.set(1.06, 0.003, 0.24);
+  openNote.rotation.y = 0.14;
+  const openCoverMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x1b365d, roughness: 0.64 }));
+  const lw = 0.185;
+  const ld = 0.255;
+  [-1, 1].forEach((side) => {
+    const board = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(lw, 0.007, ld)), openCoverMat);
+    board.position.set(side * (lw * 0.5 + 0.004), 0.006, 0);
+    board.rotation.z = -side * 0.04;
+    const pBlock = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(lw * 0.94, 0.014, ld * 0.94)), pageBlockMat);
+    pBlock.position.set(side * (lw * 0.48 + 0.004), 0.015, 0);
+    openNote.add(board, pBlock);
+  });
+
+  const spreadW = lw * 1.92;
+  const spreadD = ld * 0.94;
+  const spreadGeo = tracker.geo(new THREE.PlaneGeometry(spreadW, spreadD, 18, 4));
+  spreadGeo.rotateX(-Math.PI * 0.5);
+  const spPos = spreadGeo.attributes.position;
+  for (let i = 0; i < spPos.count; i++) {
+    const sx = spPos.getX(i);
+    const halfT = Math.abs(sx) / (spreadW * 0.5);
+    const arch = Math.sin(halfT * Math.PI) * 0.018 + halfT * 0.005;
+    spPos.setY(i, 0.023 + arch);
+  }
+  spPos.needsUpdate = true;
+  spreadGeo.computeVertexNormals();
+  const openSpreadTex = createOpenNoteSpreadTex(THREE, tracker);
+  const spreadMesh = new THREE.Mesh(
+    spreadGeo,
+    tracker.mat(new THREE.MeshStandardMaterial({
+      map: openSpreadTex,
+      color: 0xf4efe4,
+      roughness: 0.80,
+      side: THREE.DoubleSide,
+    }))
   );
-  looseSheet.rotation.set(-Math.PI * 0.5, 0, 0.35);
-  looseSheet.position.set(0.26, 0.015, 0.34);
-  const pencil = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.007, 0.007, 0.17, 6)), mats.silverZip);
+  const bookmarkRibbon = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.014, 0.003, 0.18)), spineRibbonMat);
+  bookmarkRibbon.position.set(0.02, 0.032, 0.04);
+  bookmarkRibbon.rotation.y = 0.22;
+  openNote.add(spreadMesh, bookmarkRibbon);
+  booksGroup.add(openNote);
+
+  const openNoteShadow = H.createContactShadowDecal(tracker, {
+    w: 0.48,
+    d: 0.36,
+    opacity: 0.58,
+    y: 0.005,
+    color: 0x03060c,
+    shape: 'rect',
+  });
+  openNoteShadow.position.set(1.06, 0.005, 0.24);
+  openNoteShadow.rotation.y = 0.14;
+  root.add(openNoteShadow);
+
+  // 落在一旁的一支银蓝自动铅笔与微湿松页（独立净空位置，不穿书包或课本）
+  const looseSheet = new THREE.Mesh(
+    tracker.geo(new THREE.PlaneGeometry(0.18, 0.22)),
+    tracker.mat(new THREE.MeshStandardMaterial({ color: 0xdfe7ef, roughness: 0.66, side: THREE.DoubleSide }))
+  );
+  looseSheet.rotation.set(-Math.PI * 0.5, 0, 0.32);
+  looseSheet.position.set(0.28, 0.007, 0.50);
+  const pencil = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 6)), mats.silverZip);
   pencil.rotation.set(Math.PI * 0.5, 0, 0.88);
-  pencil.position.set(0.32, 0.018, 0.30);
+  pencil.position.set(0.78, 0.010, 0.48);
   root.add(looseSheet, pencil);
 
   let inspectPulse = 0;
@@ -412,19 +588,18 @@ function buildCurbsideSatchelEnsemble(THREE, tracker, H, worldTex, mats) {
       inspectPulse = 1.0;
     },
     update(dt, elapsed, env) {
-      bookstack.update(elapsed);
       inspectPulse = Math.max(0, inspectPulse - dt * 0.65);
       const wind = (env && typeof env.windStrength === 'number') ? env.windStrength : 0.25;
       const nightF = (env && env.nightFactor) || 0.85;
 
-      charmPivot.rotation.z = Math.sin(elapsed * 2.3) * (0.07 + wind * 0.10 + inspectPulse * 0.24);
-      flakeRig.rotation.y = elapsed * (0.85 + inspectPulse * 2.8);
-      snowflakeMat.emissiveIntensity = 0.42 + nightF * 0.35 + inspectPulse * 1.15;
-      charmHaloMat.opacity = Math.min(0.75, 0.20 + nightF * 0.14 + inspectPulse * 0.42);
-      const hs = 0.28 + inspectPulse * 0.24 + 0.03 * Math.sin(elapsed * 3.1);
+      charmPivot.rotation.z = Math.sin(elapsed * 2.3) * (0.06 + wind * 0.08 + inspectPulse * 0.22);
+      flakeRig.rotation.y = elapsed * (0.75 + inspectPulse * 2.5);
+      snowflakeMat.emissiveIntensity = Math.min(0.82, 0.18 + nightF * 0.08 + inspectPulse * 0.52);
+      charmHaloMat.opacity = Math.min(0.42, 0.03 + inspectPulse * 0.36);
+      const hs = 0.18 + inspectPulse * 0.22 + 0.02 * Math.sin(elapsed * 3.1);
       charmHalo.scale.set(hs, hs, 1);
 
-      looseSheet.rotation.x = -Math.PI * 0.5 + Math.sin(elapsed * 3.4) * (0.02 + inspectPulse * 0.08);
+      looseSheet.rotation.x = -Math.PI * 0.5 + Math.sin(elapsed * 3.4) * (0.018 + inspectPulse * 0.07);
     },
   };
 }
@@ -514,7 +689,7 @@ function buildWindowsillSummerSet(THREE, tracker, H, worldTex, mats) {
   tumblerGroup.add(cupBase, cupWall, cupRim, teaLiquid);
   root.add(tumblerGroup);
 
-  const steamTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  const steamTex = safeGlowDisc(worldTex);
   const steamWisps = [];
   if (steamTex) {
     for (let s = 0; s < 3; s++) {
@@ -608,7 +783,7 @@ function buildWindowsillSummerSet(THREE, tracker, H, worldTex, mats) {
     sprigRig.add(lf);
   }
 
-  const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  const glowTex = safeGlowDisc(worldTex);
   const sunGlintMat = tracker.mat(new THREE.SpriteMaterial({
     map: glowTex,
     color: 0xffe4a0,
@@ -652,20 +827,22 @@ function buildWindowsillSummerSet(THREE, tracker, H, worldTex, mats) {
 }
 
 /**
- * 构建英雄级道具②-B：现代原木与拉丝铝合金中学教室公告课表架（清爽现代校园制式，彻底移除巴洛克雕花画框）
+ * 构建英雄级道具②-B：现代原木与拉丝铝合金中学教室公告课表架（P1-2：稳固四腿原木画架 + 四腿逐脚独立接地接触暗影！）
  */
 function buildClassroomTimetableStand(THREE, tracker, H, mats) {
   const root = new THREE.Group();
+  root.name = 'prologue_classroom_timetable_easel';
 
-  // 接地接触阴影
+  // 柔和整体底影 + 四条画架腿脚底逐一补足清晰接地 AO 暗影（彻底消灭画架腿悬浮感！）
   const shadow = H.createContactShadowDecal(tracker, {
-    w: 1.24,
-    d: 0.86,
-    opacity: 0.40,
-    y: 0.009,
-    color: 0x261a10,
+    w: 1.28,
+    d: 0.98,
+    opacity: 0.28,
+    y: 0.008,
+    color: 0x22160c,
     shape: 'rect',
   });
+  shadow.position.set(0, 0.008, -0.20);
   root.add(shadow);
 
   const brushedAlumMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -682,22 +859,62 @@ function buildClassroomTimetableStand(THREE, tracker, H, mats) {
     color: 0x6b4c30,
     roughness: 0.85,
   }));
+  const footPadMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x1e242d,
+    roughness: 0.88,
+  }));
 
-  // 简洁现代原木 A 字公告画架（前双斜腿 + 后撑腿 + 横撑 + 粉笔搁板）
-  const legGeo = tracker.geo(new THREE.BoxGeometry(0.056, 1.88, 0.056));
+  // 稳固四腿现代原木 A 字公告画架（前双斜腿 + 后双八字撑腿 + 防滑橡胶脚垫 + 横撑 + 粉笔搁板）
+  const frontLegGeo = tracker.geo(new THREE.BoxGeometry(0.056, 1.86, 0.056));
+  const backLegGeo = tracker.geo(new THREE.BoxGeometry(0.052, 1.82, 0.052));
+  const footCapGeo = tracker.geo(new THREE.BoxGeometry(0.064, 0.036, 0.064));
+
   [-0.39, 0.39].forEach((lx) => {
-    const leg = new THREE.Mesh(legGeo, birchMat);
-    leg.position.set(lx, 0.92, 0.05);
+    const leg = new THREE.Mesh(frontLegGeo, birchMat);
+    leg.position.set(lx, 0.93, 0.06);
     leg.rotation.x = -0.09;
-    root.add(leg);
+    const footX = lx;
+    const footZ = 0.06 + 0.93 * Math.sin(0.09); // 底部脚垫落点 z ≈ +0.144
+    const footCap = new THREE.Mesh(footCapGeo, footPadMat);
+    footCap.position.set(footX, 0.018, footZ);
+    const legAo = H.createContactShadowDecal(tracker, {
+      w: 0.28,
+      d: 0.28,
+      opacity: 0.56,
+      y: 0.010,
+      color: 0x1c1108,
+      shape: 'oval',
+    });
+    legAo.position.set(footX, 0.010, footZ);
+    root.add(leg, footCap, legAo);
   });
-  const backLeg = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.054, 1.82, 0.054)), birchMat);
-  backLeg.position.set(0, 0.87, -0.32);
-  backLeg.rotation.x = 0.30;
+
+  [-0.32, 0.32].forEach((lx) => {
+    const bLeg = new THREE.Mesh(backLegGeo, birchMat);
+    bLeg.position.set(lx, 0.89, -0.28);
+    bLeg.rotation.x = 0.28;
+    const footX = lx;
+    const footZ = -0.28 - 0.91 * Math.sin(0.28); // 后腿底部脚垫落点 z ≈ -0.531
+    const footCap = new THREE.Mesh(footCapGeo, footPadMat);
+    footCap.position.set(footX, 0.018, footZ);
+    const legAo = H.createContactShadowDecal(tracker, {
+      w: 0.28,
+      d: 0.28,
+      opacity: 0.54,
+      y: 0.010,
+      color: 0x1c1108,
+      shape: 'oval',
+    });
+    legAo.position.set(footX, 0.010, footZ);
+    root.add(bLeg, footCap, legAo);
+  });
+
+  const backCross = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.042, 0.042)), birchMat);
+  backCross.position.set(0, 0.38, -0.42);
   const shelf = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.02, 0.044, 0.14)), birchMat);
   shelf.position.set(0, 0.97, 0.11);
   const crossLow = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.82, 0.044, 0.044)), birchMat);
-  crossLow.position.set(0, 0.36, 0.10);
+  crossLow.position.set(0, 0.36, 0.11);
   // 搁架上的粉笔盒与木直尺
   const chalkBox = new THREE.Mesh(
     tracker.geo(new THREE.BoxGeometry(0.15, 0.055, 0.095)),
@@ -710,7 +927,7 @@ function buildClassroomTimetableStand(THREE, tracker, H, mats) {
   );
   ruler.position.set(0.16, 0.998, 0.12);
   ruler.rotation.y = 0.08;
-  root.add(backLeg, shelf, crossLow, chalkBox, ruler);
+  root.add(backCross, shelf, crossLow, chalkBox, ruler);
 
   // 清爽现代铝合金包边 + 原木内框中学公告栏
   const boardGroup = new THREE.Group();
@@ -799,10 +1016,10 @@ function buildModernTokyoStreetLamp(THREE, tracker, H, worldTex, { height = 3.85
     metalness: 0.88,
   }));
   const ledPanelMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xf0f9ff,
-    emissive: new THREE.Color(isBollard ? 0xffe4b0 : 0xc8e4ff),
-    emissiveIntensity: 0.95,
-    roughness: 0.18,
+    color: 0xeaf4fc,
+    emissive: new THREE.Color(isBollard ? 0xffe0a8 : 0xbce0ff),
+    emissiveIntensity: 0.78,
+    roughness: 0.22,
     metalness: 0.08,
   }));
 
@@ -816,7 +1033,7 @@ function buildModernTokyoStreetLamp(THREE, tracker, H, worldTex, { height = 3.85
   });
   root.add(shadow);
 
-  const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  const glowTex = safeGlowDisc(worldTex);
   let mistConeMat = null;
   let mistHalo = null;
 
@@ -898,9 +1115,9 @@ function buildModernTokyoStreetLamp(THREE, tracker, H, worldTex, { height = 3.85
       const nightF = (env && env.nightFactor) ?? 0.85;
       const fogF = (env && env.fogDensity) || 0;
       const breath = 0.94 + 0.06 * Math.sin(elapsed * 2.1 + idx * 1.9);
-      ledPanelMat.emissiveIntensity = (0.55 + nightF * 0.52) * breath;
+      ledPanelMat.emissiveIntensity = Math.min(0.84, (0.48 + nightF * 0.34) * breath);
       if (mistConeMat && mistHalo) {
-        mistConeMat.opacity = Math.min(0.32, (0.08 + nightF * 0.14 + fogF * 0.09) * breath);
+        mistConeMat.opacity = Math.min(0.24, (0.06 + nightF * 0.10 + fogF * 0.06) * breath);
         const sc = (isBollard ? 0.90 : 1.95) + breath * 0.18;
         mistHalo.scale.set(sc, sc, 1);
       }
@@ -965,10 +1182,10 @@ export function enhanceProps(THREE, ctx, built) {
   };
 
   // ==========================================================================
-  // 1. R5 英雄级器物①：路缘遗落的深蓝帆布书包与散落微湿笔记（x = 3.15, z = -2.90）
+  // 1. R5 英雄级器物①：路缘遗落的深蓝帆布书包与精准分离平放课本（x = 3.15, z = -2.68，紧贴沥青路面零陷地零穿模、全员避让排水沟）
   // ==========================================================================
   const satchelEnsemble = buildCurbsideSatchelEnsemble(THREE, tracker, H, worldTex, mats);
-  satchelEnsemble.group.position.set(3.15, 0.005, -2.90);
+  satchelEnsemble.group.position.set(3.15, 0.001, -2.68);
   group.add(satchelEnsemble.group);
 
   // ==========================================================================
@@ -984,10 +1201,10 @@ export function enhanceProps(THREE, ctx, built) {
   group.add(timetableStand.group);
 
   // ==========================================================================
-  // 3. R5 英雄级器物③：现代日式极简铝合金 LED 路灯与人行照明矮柱（彻底替代维多利亚铸铁路灯）
+  // 3. R5 英雄级器物③：现代日式极简铝合金 LED 路灯与人行照明矮柱（P1-2：原 x=1.95 细杆精准移至巷口 x=4.55, z=-5.85，100% 避让「青槐珈琲 · BAKERY」招牌文字与「青槐夜街」！）
   // ==========================================================================
   const cornerLanternSpecs = [
-    { x: 1.95, y: 0.18, z: -4.75, ry: -Math.PI * 0.5, height: 3.85, isBollard: false },
+    { x: 4.55, y: 0.18, z: -5.85, ry: -Math.PI * 0.5, height: 3.55, isBollard: false },
     { x: 18.05, y: 0.18, z: -4.78, ry: -Math.PI * 0.5, height: 3.85, isBollard: false },
     { x: 10.05, y: 0.18, z: -4.58, ry: 0.0, height: 0.86, isBollard: true },
   ];
@@ -1015,12 +1232,9 @@ export function enhanceProps(THREE, ctx, built) {
     { type: 'petals', x: -8.35, z: -1.65, count: 16, width: 3.2, depth: 1.9, scale: 0.84, color: 0xfefce8, seed: 313, y: 0.012 },
     { type: 'papers', x: -13.65, z: -3.25, count: 6, width: 1.8, depth: 1.2, scale: 0.88, color: 0x3b82f6, seed: 331, y: 0.013 },
   ];
-  // 4.2 右半雨夜路缘：避开斑马线（x ∈ [4.4, 9.6]）的雨后湿落叶与细碎石
+  // 4.2 右半雨夜路缘：彻底清理书包旁无纹理灰白扁丸碎石（P0-4），仅保留远侧洁净深色湿落叶点缀
   const rightScatterSpecs = [
-    { type: 'leaves', x: 2.45, z: -3.02, count: 14, width: 1.8, depth: 0.72, scale: 0.82, color: 0x6f827c, seed: 401, y: 0.011 },
-    { type: 'leaves', x: 16.05, z: -3.02, count: 16, width: 2.4, depth: 0.72, scale: 0.82, color: 0x677974, seed: 419, y: 0.011 },
-    { type: 'pebbles', x: 3.85, z: -3.14, count: 10, width: 1.1, depth: 0.42, scale: 0.72, color: 0x5c6b7c, seed: 433, y: 0.010 },
-    { type: 'pebbles', x: 14.35, z: -3.16, count: 12, width: 1.6, depth: 0.44, scale: 0.72, color: 0x586678, seed: 449, y: 0.010 },
+    { type: 'leaves', x: 16.05, z: -3.02, count: 14, width: 2.4, depth: 0.68, scale: 0.80, color: 0x4c5e5a, seed: 419, y: 0.011 },
   ];
   const allScatterSpecs = leftScatterSpecs.concat(rightScatterSpecs);
   for (let i = 0; i < allScatterSpecs.length; i++) {
@@ -1040,10 +1254,10 @@ export function enhanceProps(THREE, ctx, built) {
     scatters.push(sc);
   }
 
-  // 4.3 左侧窗外矮灌丛（严格位于窗外 z <= -7.0，透过玻璃窗下缘呼应古槐树根）
+  // 4.3 左侧窗外矮灌丛（精准落在教室外墙 z = -5.19 与前排国槐树根/叶冠 z <= -7.60 之间的安全带，零叠冠穿模）
   const outdoorBushSpecs = [
-    { x: -7.25, y: 0, z: -7.15, w: 2.6, h: 1.65, d: 1.8, color: 0xcbf5b8, seed: 601 },
-    { x: -3.05, y: 0, z: -7.45, w: 2.4, h: 1.50, d: 1.7, color: 0xdaf6be, seed: 613 },
+    { x: -6.65, y: 0, z: -6.55, w: 2.0, h: 1.25, d: 1.15, color: 0xcbf5b8, seed: 601 },
+    { x: -2.85, y: 0, z: -6.60, w: 1.9, h: 1.20, d: 1.15, color: 0xdaf6be, seed: 613 },
   ];
   for (let i = 0; i < outdoorBushSpecs.length; i++) {
     const b = outdoorBushSpecs[i];
@@ -1231,15 +1445,31 @@ export function enhanceProps(THREE, ctx, built) {
     },
   ];
 
-  // 为 3 处新增微交互配置呼应左右双幕色温的地面引导光环
+  // P0-2：默认 100% 隐藏 3 处微交互地面裸露发光圆环（visible = false, uOpacity = 0；100% 保留全部 [E] 交互触发热区！）
   const markerColors = [0x93c5fd, 0xffe29a, 0xf7c97e];
+  function hidePropsFloorMarker(mk) {
+    if (!mk) return;
+    if (mk.group) {
+      mk.group.visible = false;
+      mk.group.userData = Object.assign({}, mk.group.userData, { isFloorMarker: true });
+    }
+    if (mk.ring) {
+      mk.ring.visible = false;
+      if (mk.ring.material && mk.ring.material.uniforms && mk.ring.material.uniforms.uOpacity) {
+        mk.ring.material.uniforms.uOpacity.value = 0;
+      }
+    }
+    if (mk.gem) mk.gem.visible = false;
+  }
   const interactMarkers = interactables.map((item, idx) => {
     const mk = H.createFloorMarker(tracker, {
       color: markerColors[idx] || 0xfde68a,
       radius: 0.56,
       isPortal: false,
+      opacity: 0,
     });
     mk.group.position.set(item.x, 0, item.z);
+    hidePropsFloorMarker(mk);
     group.add(mk.group);
     return mk;
   });
@@ -1266,7 +1496,7 @@ export function enhanceProps(THREE, ctx, built) {
       bushes[i].update(t, env);
     }
     for (let i = 0; i < interactMarkers.length; i++) {
-      interactMarkers[i].update(t);
+      hidePropsFloorMarker(interactMarkers[i]);
     }
 
     // 左半段飘落白槐花瓣更新（严格约束在左半教室 x < -1.1，绝不越界）
@@ -1297,6 +1527,7 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   function dispose() {
+    if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }
 

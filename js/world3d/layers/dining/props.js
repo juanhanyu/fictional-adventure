@@ -51,10 +51,10 @@ export function enhanceProps(THREE, ctx, built) {
   // 与 dining.js 长宴红木餐桌完全对齐的桌面基准常量
   const BACK_Z = -5.1;
   const HALL_W = 31.2;
-  const TABLE_CZ = -1.42;
+  const TABLE_CZ = -1.48;
   const TABLE_H = 0.86;
-  const CLOTH_Y = TABLE_H + 0.022;  // 0.882m（丝缎桌布顶面）
-  const RUNNER_Y = TABLE_H + 0.032; // 0.892m（中轴酒红桌旗顶面）
+  const CLOTH_Y = TABLE_H + 0.028;  // 0.888m（丝缎桌布顶面）
+  const RUNNER_Y = TABLE_H + 0.040; // 0.900m（中轴皇家蓝桌旗顶面，与 dining.js 严格同步）
 
   // =========================================================================
   // 共享精雕材质与程序化纹理（全部纳入 tracker 托管）
@@ -231,10 +231,59 @@ export function enhanceProps(THREE, ctx, built) {
       opacity: 0.9,
     })),
     wax: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xfff8e6,
-      emissive: new THREE.Color(0x3d260b),
-      emissiveIntensity: 0.14,
-      roughness: 0.46,
+      color: 0xf1e4ca,
+      emissive: new THREE.Color(0x2b1806),
+      emissiveIntensity: 0.04,
+      roughness: 0.68,
+    })),
+    grapePurple: tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0x521d6b,
+      roughness: 0.24,
+      metalness: 0.02,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.22,
+    })),
+    grapeGreen: tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0x89b35b,
+      roughness: 0.26,
+      metalness: 0.02,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.24,
+    })),
+    peach: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xf29f7c,
+      roughness: 0.56,
+      metalness: 0.0,
+    })),
+    pear: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xd9c264,
+      roughness: 0.36,
+      metalness: 0.02,
+    })),
+    appleRed: tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0xa62034,
+      roughness: 0.24,
+      metalness: 0.02,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.18,
+    })),
+    citrus: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xe69538,
+      roughness: 0.42,
+      metalness: 0.0,
+    })),
+    fruitStem: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x4b311d,
+      roughness: 0.82,
+    })),
+    bayLeaf: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x3b6c4a,
+      roughness: 0.54,
+      metalness: 0.04,
+    })),
+    cardBack: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xf5ecd6,
+      roughness: 0.74,
     })),
     porcelain: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
@@ -354,20 +403,22 @@ export function enhanceProps(THREE, ctx, built) {
   const customCandleFlames = [];
   const crystalShimmerMeshes = [];
 
-  function createFiveBranchCrystalCandelabra({ scale = 1.0, seed = 1 } = {}) {
+  function createFiveBranchCrystalCandelabra({ scale = 1.0, seed = 1, withShadow = true } = {}) {
     const cg = new THREE.Group();
 
     const stem = new THREE.Mesh(candBaseGeo, mats.gold);
     stem.castShadow = true;
     cg.add(stem);
 
-    // 底座接触阴影（紧贴丝缎桌布/桌旗）
-    cg.add(H.createContactShadowDecal(tracker, {
-      w: 0.32,
-      d: 0.32,
-      opacity: 0.34,
-      y: 0.004,
-    }));
+    // 底座接触阴影（紧贴丝缎桌布/桌旗；立式高烛台柱顶调用时传 withShadow: false 消除悬空黑影）
+    if (withShadow) {
+      cg.add(H.createContactShadowDecal(tracker, {
+        w: 0.32,
+        d: 0.32,
+        opacity: 0.34,
+        y: 0.004,
+      }));
+    }
 
     // 中央水晶切面宝珠节
     const centerOrb = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.046, 1)), mats.crystal);
@@ -405,37 +456,48 @@ export function enhanceProps(THREE, ctx, built) {
 
     for (let i = 0; i < branchSpecs.length; i++) {
       const bs = branchSpecs[i];
+      const hScale = bs.isCenter ? 1.06 : (0.86 + ((seed + i * 3) % 4) * 0.055);
+      const waxH = 0.21 * hScale;
       const cup = new THREE.Mesh(candCupGeo, mats.gold);
       cup.position.set(bs.x, bs.y, bs.z);
       const wax = new THREE.Mesh(candWaxGeo, mats.wax);
-      wax.position.set(bs.x, bs.y + 0.125, bs.z);
+      wax.scale.set(1.0, hScale, 1.0);
+      wax.position.set(bs.x, bs.y + 0.02 + waxH * 0.5, bs.z);
 
-      const flameMat = tracker.mat(new THREE.MeshBasicMaterial({
-        color: bs.isCenter ? 0xfff3b8 : 0xffd175,
+      const flameMat = tracker.mat(new THREE.MeshStandardMaterial({
+        color: bs.isCenter ? 0xf6c96c : 0xe88a2e,
+        emissive: new THREE.Color(bs.isCenter ? 0xf5b84c : 0xe67c22),
+        emissiveIntensity: bs.isCenter ? 1.10 : 1.00,
+        roughness: 0.92,
+        metalness: 0.0,
         transparent: true,
-        opacity: 0.95,
+        opacity: 0.92,
+        depthWrite: false,
       }));
       const flame = new THREE.Mesh(candFlameGeo, flameMat);
-      flame.position.set(bs.x, bs.y + 0.23, bs.z);
+      const flameY = bs.y + 0.02 + waxH;
+      flame.position.set(bs.x, flameY, bs.z);
 
       const haloMat = tracker.mat(new THREE.SpriteMaterial({
         map: glowDiscTex,
-        color: 0xffc668,
+        color: 0xffa848,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.12,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }));
       const halo = new THREE.Sprite(haloMat);
-      halo.position.set(bs.x, bs.y + 0.28, bs.z);
-      halo.scale.set(0.26, 0.26, 1);
+      halo.position.set(bs.x, flameY + 0.055, bs.z);
+      halo.scale.set(0.20, 0.20, 1);
 
       cg.add(cup, wax, flame, halo);
       customCandleFlames.push({
         flame,
+        flameMat,
         halo,
         haloMat,
         phase: seed * 2.3 + i * 1.37,
+        freq: 8.8 + ((seed + i) % 5) * 0.9,
         isCenter: bs.isCenter,
       });
     }
@@ -769,7 +831,8 @@ export function enhanceProps(THREE, ctx, built) {
     linenLayerGeo.rotateX(Math.PI * 0.5);
 
     const linenGroup = new THREE.Group();
-    linenGroup.position.set(-0.34, 0.236, shelfZ);
+    // 搁板顶面精确位于 y = 0.226m，叠布底面 0.0mm 精准坐落搁板（消除 10mm 悬空）
+    linenGroup.position.set(-0.34, 0.226, shelfZ);
     const layerOffsets = [
       { dy: 0.008, dx: 0.0, dz: 0.0, ry: 0.02 },
       { dy: 0.036, dx: 0.005, dz: -0.004, ry: -0.025 },
@@ -804,13 +867,13 @@ export function enhanceProps(THREE, ctx, built) {
     linenGroup.add(ribbonTop, ribbonSideF, ribbonSideB, bowKnot);
     cg.add(linenGroup);
 
-    // 搁板另一侧银质侍酒托盘与水晶小酒杯
+    // 搁板另一侧银质侍酒托盘（厚 0.012m，底面精准坐落搁板顶面 0.226m，0mm 悬空）
     if (width >= 1.9) {
       const lowerTray = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.18, 0.16, 0.012, 20)), mats.silverMirror);
-      lowerTray.position.set(0.34, 0.242, shelfZ);
+      lowerTray.position.set(0.34, 0.232, shelfZ);
       const lowerTrayRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.178, 0.005, 6, 22)), mats.gold);
       lowerTrayRim.rotation.x = Math.PI * 0.5;
-      lowerTrayRim.position.set(0.34, 0.248, shelfZ);
+      lowerTrayRim.position.set(0.34, 0.238, shelfZ);
       cg.add(lowerTray, lowerTrayRim);
     }
 
@@ -824,7 +887,8 @@ export function enhanceProps(THREE, ctx, built) {
     sh.position.z = shelfZ;
     cg.add(sh);
 
-    return { group: cg, surfaceY: height + 0.003 };
+    // 大理石嵌板顶面精确位于 height + 0.002m
+    return { group: cg, surfaceY: height + 0.002 };
   }
 
   // 可交互掀盖式银质覆菜钟罩（Cloche）+ 切片酱汁鹿肉排、烤蜂蜜无花果与迷迭香枝热盘
@@ -875,8 +939,9 @@ export function enhanceProps(THREE, ctx, built) {
       const core = new THREE.Mesh(sliceCoreGeo, mats.venisonCenter);
       core.scale.set(1.18, 1.0, 0.80);
       sliceG.add(crust, core);
-      sliceG.position.set(-0.072 + s * 0.036, 0.026 + (s % 2) * 0.004, -0.012 + (s - 2) * 0.006);
-      sliceG.rotation.set(0.32, 0.14 * (s - 2), -0.44);
+      // 严密坐落于银盘内底红酒酱汁上方（彻底消除旧版斜切角穿透银盘与大理石台面 10mm 问题）
+      sliceG.position.set(-0.072 + s * 0.036, 0.044 + (s % 2) * 0.004, -0.012 + (s - 2) * 0.006);
+      sliceG.rotation.set(0.24, 0.14 * (s - 2), -0.32);
       dishGroup.add(sliceG);
     }
 
@@ -996,7 +1061,7 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // R6 次级微细节子组件：青花雪瓷长形层瓣白玫瑰与弧形椭圆银叶花艺盆（零刺锥、零硬多面体）
+  // R6 次级微细节子组件：立体 3D 宫廷丰饶果盘 & 厚实实体 3D 层瓣白玫瑰果艺盆（严禁任何 alpha 纸片草叶！）
   // =========================================================================
   const roseOuterCupGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0.0),
@@ -1018,26 +1083,92 @@ export function enhanceProps(THREE, ctx, built) {
     new THREE.Vector2(0.002, 0.042),
   ], 12));
 
-  // 柔弯自然植物椭圆叶片几何体（彻底取代尖刺五棱圆锥！）
+  // 厚实 3D 实体立体月桂/银叶几何体（带倒角实体厚度与优雅外弯弧度，零 alpha 裁切、零纸片锯齿！）
   const curvedLeafGeo = (() => {
     const ls = new THREE.Shape();
     ls.moveTo(0, 0);
-    ls.quadraticCurveTo(0.028, 0.036, 0.022, 0.088);
-    ls.quadraticCurveTo(0.010, 0.118, 0, 0.132);
-    ls.quadraticCurveTo(-0.010, 0.118, -0.022, 0.088);
-    ls.quadraticCurveTo(-0.028, 0.036, 0, 0);
-    const geo = tracker.geo(new THREE.ShapeGeometry(ls, 8));
+    ls.quadraticCurveTo(0.026, 0.032, 0.020, 0.078);
+    ls.quadraticCurveTo(0.009, 0.106, 0, 0.118);
+    ls.quadraticCurveTo(-0.009, 0.106, -0.020, 0.078);
+    ls.quadraticCurveTo(-0.026, 0.032, 0, 0);
+    const geo = tracker.geo(new THREE.ExtrudeGeometry(ls, {
+      depth: 0.0045,
+      bevelEnabled: true,
+      bevelThickness: 0.0022,
+      bevelSize: 0.002,
+      bevelSegments: 2,
+      curveSegments: 8,
+    }));
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const py = pos.getY(i);
       const px = pos.getX(i);
-      const t = py / 0.132;
-      // 柔和外弧拱弯 + 中脉微凹
-      pos.setZ(i, Math.sin(t * Math.PI) * 0.022 - Math.abs(px) * 0.18 - t * t * 0.028);
+      const pz = pos.getZ(i);
+      const t = Math.max(0, Math.min(1, py / 0.118));
+      pos.setZ(i, pz + Math.sin(t * Math.PI) * 0.018 - Math.abs(px) * 0.12 - t * t * 0.022);
     }
     geo.computeVertexNormals();
     return geo;
   })();
+
+  // 立体 3D 宫廷水果共享几何体（饱满葡萄珠、圆润蜜桃、香槟雪梨、脆苹果、木质果梗）
+  const grapeBerryGeo = tracker.geo(new THREE.SphereGeometry(0.0145, 10, 8));
+  const peachFruitGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.028, 0.008),
+    new THREE.Vector2(0.039, 0.026),
+    new THREE.Vector2(0.038, 0.048),
+    new THREE.Vector2(0.024, 0.066),
+    new THREE.Vector2(0.009, 0.074),
+    new THREE.Vector2(0.002, 0.076),
+  ], 16));
+  const pearFruitGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.031, 0.009),
+    new THREE.Vector2(0.037, 0.030),
+    new THREE.Vector2(0.030, 0.056),
+    new THREE.Vector2(0.019, 0.076),
+    new THREE.Vector2(0.014, 0.094),
+    new THREE.Vector2(0.002, 0.100),
+  ], 16));
+  const appleFruitGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.004),
+    new THREE.Vector2(0.028, 0.002),
+    new THREE.Vector2(0.038, 0.024),
+    new THREE.Vector2(0.036, 0.050),
+    new THREE.Vector2(0.024, 0.064),
+    new THREE.Vector2(0.002, 0.058),
+  ], 16));
+  const citrusGeo = tracker.geo(new THREE.SphereGeometry(0.027, 12, 10));
+  const stemMiniGeo = tracker.geo(new THREE.CylinderGeometry(0.0022, 0.0032, 0.022, 6));
+
+  function createGrapeCluster(matGrape, count = 15, scale = 1.0) {
+    const gg = new THREE.Group();
+    const layers = [
+      { y: 0.0, r: 0.022, n: 6 },
+      { y: -0.020, r: 0.018, n: 5 },
+      { y: -0.038, r: 0.012, n: 3 },
+      { y: -0.054, r: 0.0, n: 1 },
+    ];
+    let made = 0;
+    for (let li = 0; li < layers.length && made < count; li++) {
+      const ly = layers[li];
+      for (let k = 0; k < ly.n && made < count; k++) {
+        const a = (k / Math.max(1, ly.n)) * Math.PI * 2 + li * 0.55;
+        const berry = new THREE.Mesh(grapeBerryGeo, matGrape);
+        berry.position.set(Math.cos(a) * ly.r, ly.y, Math.sin(a) * ly.r);
+        berry.scale.set(1.0, 1.12, 1.0);
+        gg.add(berry);
+        made++;
+      }
+    }
+    const stem = new THREE.Mesh(stemMiniGeo, mats.fruitStem);
+    stem.position.set(0, 0.018, 0);
+    stem.rotation.z = 0.28;
+    gg.add(stem);
+    if (scale !== 1.0) gg.scale.setScalar(scale);
+    return gg;
+  }
 
   function createLayeredRoseRosette(scale = 1.0, blush = false) {
     const rg = new THREE.Group();
@@ -1050,8 +1181,10 @@ export function enhanceProps(THREE, ctx, built) {
     return rg;
   }
 
-  function createElongatedFloralBasin({ width = 0.56, depth = 0.24, scale = 1.0, seed = 13 } = {}) {
+  // 青花雪瓷长形立体花果盆（100% 实体 3D 层瓣白玫瑰 + 厚实立体 3D 银叶 + 立体葡萄/蜜桃小果，彻底零 alpha 纸片！）
+  function createElongatedFloralBasin({ width = 0.46, depth = 0.20, scale = 1.0, seed = 13 } = {}) {
     const fg = new THREE.Group();
+    fg.name = 'dining_props_porcelain_floral_basin';
 
     const bowlGeo = tracker.geo(new THREE.LatheGeometry([
       new THREE.Vector2(0.002, 0.0),
@@ -1068,64 +1201,169 @@ export function enhanceProps(THREE, ctx, built) {
     lipGold.rotation.x = Math.PI * 0.5;
     lipGold.scale.set(width / 0.31, depth / 0.31, 1.0);
     lipGold.position.y = 0.118;
-    fg.add(bowl, lipGold);
+    // 盆内圆润立体苔绿花泥托垫（完全实体，杜绝透空与碎叶卡片）
+    const mossMound = new THREE.Mesh(
+      tracker.geo(new THREE.SphereGeometry(0.11, 14, 10)),
+      mats.bayLeaf
+    );
+    mossMound.scale.set(width / 0.26, 0.32, depth / 0.26);
+    mossMound.position.y = 0.105;
+    fg.add(bowl, lipGold, mossMound);
 
     fg.add(H.createContactShadowDecal(tracker, {
-      w: width + 0.1,
-      d: depth + 0.1,
-      opacity: 0.32,
-      y: 0.004,
+      w: width + 0.08,
+      d: depth + 0.08,
+      opacity: 0.30,
+      y: 0.003,
     }));
 
-    const foliage = H.createLayeredFoliageCluster(tracker, {
-      variant: 'flowerbed',
-      style: 'ivy',
-      width: width * 0.86,
-      height: 0.2,
-      depth: depth * 1.02,
-      layers: 5,
-      color: 0xdceee2,
-      swayAmp: 0.012,
-      withShadow: false,
-      seed,
-    });
-    foliage.position.set(0, 0.09, 0);
-    fg.add(foliage);
-
     const bloomCrown = new THREE.Group();
-    bloomCrown.position.y = 0.135;
+    bloomCrown.position.y = 0.120;
+    // 7 朵饱满立体 3D 层瓣白玫瑰/香槟浅粉玫瑰
     const roseCount = 7;
     for (let i = 0; i < roseCount; i++) {
       const t = (i / (roseCount - 1)) - 0.5;
-      const rx = t * width * 0.64;
-      const rz = (i % 2 === 0 ? 1 : -1) * depth * 0.16;
-      const ry = 0.04 + (1 - Math.abs(t * 2)) * 0.055;
-      const sc = 0.92 + (1 - Math.abs(t * 2)) * 0.25;
+      const rx = t * width * 0.62;
+      const rz = (i % 2 === 0 ? 1 : -1) * depth * 0.15;
+      const ry = 0.025 + (1 - Math.abs(t * 2)) * 0.048;
+      const sc = 0.90 + (1 - Math.abs(t * 2)) * 0.24;
       const rose = createLayeredRoseRosette(sc, i % 3 === 1);
       rose.position.set(rx, ry, rz);
-      rose.rotation.set(rz * 1.1, i * 0.9, -t * 0.35);
+      rose.rotation.set(rz * 1.1, i * 0.9 + seed, -t * 0.32);
       bloomCrown.add(rose);
     }
-    for (let s = 0; s < 8; s++) {
-      const a = (s / 8) * Math.PI * 2 + 0.3;
-      const lf = new THREE.Mesh(curvedLeafGeo, mats.silverLeaf);
-      lf.position.set(Math.cos(a) * width * 0.32, 0.02, Math.sin(a) * depth * 0.34);
+    // 两侧垂挂小串立体青玉白葡萄与点缀金柑，丰富贵族宴会质感
+    const miniClusterL = createGrapeCluster(seed % 2 === 0 ? mats.grapeGreen : mats.grapePurple, 8, 0.72);
+    miniClusterL.position.set(-width * 0.38, 0.02, depth * 0.22);
+    miniClusterL.rotation.set(0.55, 0.3, 0.52);
+    const miniClusterR = createGrapeCluster(seed % 2 === 0 ? mats.grapePurple : mats.grapeGreen, 8, 0.72);
+    miniClusterR.position.set(width * 0.38, 0.02, -depth * 0.18);
+    miniClusterR.rotation.set(-0.48, -0.4, -0.52);
+    bloomCrown.add(miniClusterL, miniClusterR);
+
+    // 10 片厚实 3D 实体弧弯银叶环绕托衬花冠（零锯齿、零 alpha 卡片）
+    for (let s = 0; s < 10; s++) {
+      const a = (s / 10) * Math.PI * 2 + 0.25;
+      const lf = new THREE.Mesh(curvedLeafGeo, s % 2 === 0 ? mats.silverLeaf : mats.bayLeaf);
+      lf.position.set(Math.cos(a) * width * 0.30, 0.012, Math.sin(a) * depth * 0.32);
       lf.rotation.set(0.92, -a + Math.PI * 0.5, 0);
-      lf.scale.setScalar(0.95);
+      lf.scale.setScalar(0.86);
       bloomCrown.add(lf);
     }
     fg.add(bloomCrown);
 
     if (scale !== 1.0) fg.scale.setScalar(scale);
     updaters.push((dt, elapsed) => {
-      foliage.sway(elapsed, 0.25);
-      bloomCrown.rotation.z = Math.sin(elapsed * 1.1 + seed) * 0.01;
+      bloomCrown.rotation.z = Math.sin(elapsed * 1.05 + seed) * 0.008;
     });
     return fg;
   }
 
+  // 镀金雕花高脚 3D 宫廷丰饶果盘工厂（彻底替换沙拉碗锯齿碎叶，每座差异化配色组合与角度！）
+  const compoteGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.092, 0.0),
+    new THREE.Vector2(0.080, 0.018),
+    new THREE.Vector2(0.032, 0.056),
+    new THREE.Vector2(0.046, 0.086),
+    new THREE.Vector2(0.146, 0.132),
+    new THREE.Vector2(0.166, 0.158),
+    new THREE.Vector2(0.152, 0.164),
+    new THREE.Vector2(0.110, 0.112),
+  ], 24));
+  const compoteBeadGeo = tracker.geo(new THREE.SphereGeometry(0.0075, 8, 6));
+
+  function createRoyalFruitCompote(variantIdx = 0) {
+    const cg = new THREE.Group();
+    cg.name = `dining_props_royal_fruit_compote_${variantIdx}`;
+    const bowl = new THREE.Mesh(compoteGeo, mats.gold);
+    cg.add(bowl);
+    // 碗沿 14 颗雕花鎏金连珠
+    for (let b = 0; b < 14; b++) {
+      const a = (b / 14) * Math.PI * 2;
+      const bead = new THREE.Mesh(compoteBeadGeo, mats.gold);
+      bead.position.set(Math.cos(a) * 0.162, 0.159, Math.sin(a) * 0.162);
+      cg.add(bead);
+    }
+    cg.add(H.createContactShadowDecal(tracker, { w: 0.28, d: 0.28, opacity: 0.30, y: 0.003 }));
+
+    // 碗内底部厚实 3D 实体月桂叶盘衬（零 alpha 纸片！）
+    const leafRing = new THREE.Group();
+    leafRing.position.y = 0.146;
+    for (let s = 0; s < 8; s++) {
+      const a = (s / 8) * Math.PI * 2 + variantIdx * 0.4;
+      const lf = new THREE.Mesh(curvedLeafGeo, s % 2 === 0 ? mats.bayLeaf : mats.silverLeaf);
+      lf.position.set(Math.cos(a) * 0.105, 0.0, Math.sin(a) * 0.105);
+      lf.rotation.set(1.08, -a + Math.PI * 0.5, 0);
+      lf.scale.setScalar(0.88);
+      leafRing.add(lf);
+    }
+    cg.add(leafRing);
+
+    // 立体 3D 宫廷丰饶水果堆叠（3 座采用不同配色、组合与偏角破除克隆）
+    const fruitPile = new THREE.Group();
+    fruitPile.position.y = 0.132;
+    fruitPile.rotation.y = variantIdx * 1.15;
+
+    // 底层主果：圆润蜜桃 + 黄金雪梨 + 红宝石苹果 / 金柑
+    const mainSpecs = variantIdx === 0
+      ? [
+          { geo: peachFruitGeo, mat: mats.peach, x: -0.056, y: 0.008, z: 0.036, rx: 0.18, rz: 0.22 },
+          { geo: pearFruitGeo, mat: mats.pear, x: 0.050, y: 0.004, z: 0.025, rx: -0.12, rz: -0.24 },
+          { geo: appleFruitGeo, mat: mats.appleRed, x: -0.006, y: 0.010, z: -0.055, rx: -0.14, rz: 0.08 },
+          { geo: peachFruitGeo, mat: mats.peach, x: 0.010, y: 0.052, z: -0.006, rx: 0.08, rz: -0.10 },
+        ]
+      : variantIdx === 1
+        ? [
+            { geo: appleFruitGeo, mat: mats.appleRed, x: -0.052, y: 0.008, z: 0.028, rx: 0.16, rz: 0.18 },
+            { geo: peachFruitGeo, mat: mats.peach, x: 0.052, y: 0.010, z: 0.032, rx: 0.12, rz: -0.16 },
+            { geo: pearFruitGeo, mat: mats.pear, x: 0.004, y: 0.012, z: -0.048, rx: -0.20, rz: 0.14 },
+            { geo: pearFruitGeo, mat: mats.pear, x: -0.008, y: 0.046, z: 0.005, rx: 0.15, rz: 0.22 },
+          ]
+        : [
+            { geo: pearFruitGeo, mat: mats.pear, x: -0.050, y: 0.006, z: -0.022, rx: -0.15, rz: 0.22 },
+            { geo: appleFruitGeo, mat: mats.appleRed, x: 0.052, y: 0.008, z: -0.025, rx: -0.10, rz: -0.18 },
+            { geo: peachFruitGeo, mat: mats.peach, x: 0.0, y: 0.010, z: 0.052, rx: 0.22, rz: 0.05 },
+            { geo: appleFruitGeo, mat: mats.appleRed, x: 0.008, y: 0.054, z: -0.005, rx: -0.08, rz: 0.10 },
+          ];
+
+    for (let m = 0; m < mainSpecs.length; m++) {
+      const ms = mainSpecs[m];
+      const fMesh = new THREE.Mesh(ms.geo, ms.mat);
+      fMesh.position.set(ms.x, ms.y, ms.z);
+      fMesh.rotation.set(ms.rx, m * 1.3, ms.rz);
+      const st = new THREE.Mesh(stemMiniGeo, mats.fruitStem);
+      st.position.set(0, ms.geo === pearFruitGeo ? 0.104 : 0.072, 0);
+      st.rotation.z = 0.2;
+      fMesh.add(st);
+      fruitPile.add(fMesh);
+    }
+
+    // 2 颗饱满琥珀金柑点缀空隙
+    for (let c = 0; c < 2; c++) {
+      const cit = new THREE.Mesh(citrusGeo, mats.citrus);
+      cit.scale.set(1.04, 0.90, 1.04);
+      cit.position.set(c === 0 ? -0.068 : 0.066, 0.028, c === 0 ? -0.044 : 0.042);
+      fruitPile.add(cit);
+    }
+
+    // 双色立体葡萄串优雅垂挂碗沿（紫水晶黑提 + 翡翠青玉白提）
+    const primaryGrape = variantIdx === 1 ? mats.grapeGreen : mats.grapePurple;
+    const secondaryGrape = variantIdx === 1 ? mats.grapePurple : mats.grapeGreen;
+    const grapeMain = createGrapeCluster(primaryGrape, 15, 0.96);
+    grapeMain.position.set(0.088, 0.052, 0.068);
+    grapeMain.rotation.set(0.58, 0.52, -0.45);
+    const grapeSub = createGrapeCluster(secondaryGrape, 11, 0.84);
+    grapeSub.position.set(-0.084, 0.046, -0.054);
+    grapeSub.rotation.set(-0.54, -0.42, 0.48);
+    fruitPile.add(grapeMain, grapeSub);
+
+    cg.add(fruitPile);
+    return cg;
+  }
+
   // =========================================================================
-  // 0. 可逆升级 dining.js 既有粗糙低模占位物（硬圆锥火焰、球体壁龛花球、硬锥桌面插花）
+  // 0. 可逆升级 dining.js 既有几何体（水滴烛火几何体、壁龛双耳花瓶、镀金立体宫廷果盘）
   //    仅对视觉网格做可逆隐藏/替换几何体，dispose() 时 100% 复原，绝不触碰交互与出口！
   // =========================================================================
   if (built && built.group) {
@@ -1133,7 +1371,7 @@ export function enhanceProps(THREE, ctx, built) {
     const tmpPos = new THREE.Vector3();
 
     // 0a. 柔化 4 座银烛台(24枚)与 2 盏吊灯的硬圆锥火焰：
-    //     可逆置换为平滑车削水滴火焰几何体 + 克制柔和光芯精灵，完美承接原波浪点火的 visible 与 scale 动画！
+    //     可逆置换为平滑车削水滴火焰几何体（银烛台不重复挂第二层 Additive 光晕，严防过曝死白！）
     function makeCenteredTeardropGeo(radius, height) {
       const hh = height * 0.5;
       const g = tracker.geo(new THREE.LatheGeometry([
@@ -1147,14 +1385,14 @@ export function enhanceProps(THREE, ctx, built) {
       return g;
     }
 
-    const softOuterFlameGeo = makeCenteredTeardropGeo(0.030, 0.152);
-    const softInnerFlameGeo = makeCenteredTeardropGeo(0.016, 0.092);
-    const softChandFlameGeo = makeCenteredTeardropGeo(0.032, 0.132);
+    const softOuterFlameGeo = makeCenteredTeardropGeo(0.026, 0.140);
+    const softInnerFlameGeo = makeCenteredTeardropGeo(0.014, 0.084);
+    const softChandFlameGeo = makeCenteredTeardropGeo(0.028, 0.120);
     const softFlameHaloMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowDiscTex,
-      color: 0xffe49a,
+      color: 0xffd078,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.12,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
@@ -1169,10 +1407,10 @@ export function enhanceProps(THREE, ctx, built) {
       const p = obj.geometry.parameters || {};
       obj.getWorldPosition(tmpPos);
 
-      // 银烛台 12 支内外硬圆锥火焰（z ≈ -1.42, y ∈ [1.4, 2.1]）
-      if (gType === 'ConeGeometry' && Math.abs(tmpPos.z - TABLE_CZ) < 0.12 && tmpPos.y > 1.4 && tmpPos.y < 2.1) {
+      // 银烛台 12 支内外火焰（z ≈ -1.44, y ∈ [1.35, 2.2]）-> 仅升级平滑水滴曲面，不叠加二次 Additive 光晕
+      if (gType === 'ConeGeometry' && Math.abs(tmpPos.z - TABLE_CZ) < 0.28 && tmpPos.y > 1.3 && tmpPos.y < 2.25) {
         if (Math.abs((p.height || 0) - 0.16) < 0.015) {
-          flameTargets.push({ mesh: obj, geo: softOuterFlameGeo, addHalo: true, haloSize: 0.22 });
+          flameTargets.push({ mesh: obj, geo: softOuterFlameGeo, addHalo: false });
           return;
         }
         if (Math.abs((p.height || 0) - 0.095) < 0.015) {
@@ -1181,9 +1419,9 @@ export function enhanceProps(THREE, ctx, built) {
         }
       }
 
-      // 两盏吊灯 20 支硬圆锥烛火（已随吊灯下调至 y ≈ 6.02，y > 5.5）
+      // 两盏吊灯 20 支硬圆锥烛火（y > 5.5）
       if (gType === 'ConeGeometry' && Math.abs((p.height || 0) - 0.14) < 0.015 && Math.abs((p.radius || 0) - 0.045) < 0.008 && tmpPos.y > 5.5) {
-        flameTargets.push({ mesh: obj, geo: softChandFlameGeo, addHalo: true, haloSize: 0.26 });
+        flameTargets.push({ mesh: obj, geo: softChandFlameGeo, addHalo: true, haloSize: 0.18 });
         return;
       }
 
@@ -1202,12 +1440,12 @@ export function enhanceProps(THREE, ctx, built) {
         }
       }
 
-      // 长餐桌既有 3 组粗糙锥叶+多面体白玫瑰插花（x = -5.1, -0.35, +5.75, z ≈ -1.36）
+      // 长餐桌既有 3 组中心碗（x = -5.10, -0.22, +5.34, z = -1.36）
       if (
         gType === 'CylinderGeometry' &&
         Math.abs((p.height || 0) - 0.12) < 0.01 &&
         Math.abs((p.radiusTop || 0) - 0.16) < 0.01 &&
-        Math.abs(tmpPos.y - (TABLE_H + 0.095)) < 0.06 &&
+        Math.abs(tmpPos.y - (RUNNER_Y + 0.06)) < 0.08 &&
         obj.parent
       ) {
         tableCenterpieceGroups.add(obj.parent);
@@ -1232,7 +1470,7 @@ export function enhanceProps(THREE, ctx, built) {
       });
     }
 
-    // 0b. 可逆替换两座鲜花壁龛：精工青花雪瓷高双耳花瓶 + 白玫瑰银叶多层次花艺
+    // 0b. 可逆替换两座鲜花壁龛：精工青花雪瓷高双耳花瓶 + 100% 立体 3D 层瓣白玫瑰与厚实实体银叶簇（零 alpha 纸片）
     if (alcoveTargets.length > 0) {
       for (let i = 0; i < alcoveTargets.length; i++) {
         hideTemporarily(alcoveTargets[i]);
@@ -1271,7 +1509,6 @@ export function enhanceProps(THREE, ctx, built) {
         footR.position.y = 0.018;
         ag.add(amp, lipR, footR);
 
-        // 双侧巴洛克鎏金耳柄
         for (const side of [-1, 1]) {
           const earCurve = new THREE.CatmullRomCurve3([
             new THREE.Vector3(side * 0.115, 0.64, 0),
@@ -1287,31 +1524,23 @@ export function enhanceProps(THREE, ctx, built) {
 
         ag.add(H.createContactShadowDecal(tracker, { w: 0.44, d: 0.44, opacity: 0.36, y: 0.005 }));
 
-        const bouquet = H.createLayeredFoliageCluster(tracker, {
-          variant: 'flowerbed',
-          style: 'frostBloom',
-          width: 0.72,
-          height: 0.56,
-          depth: 0.72,
-          layers: 7,
-          color: 0xeef6ff,
-          swayAmp: 0.018,
-          withShadow: false,
-          seed: as.seed,
-        });
-        bouquet.position.set(0, 0.66, 0);
-        ag.add(bouquet);
-
         const crown = new THREE.Group();
         crown.position.y = 0.72;
+        const baseMoss = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.17, 14, 10)), mats.bayLeaf);
+        baseMoss.scale.set(1.15, 0.65, 1.15);
+        baseMoss.position.y = 0.07;
+        crown.add(baseMoss);
+
         const rcCoords = [
-          [0, 0.22, 0, 1.45],
-          [-0.14, 0.14, 0.1, 1.2],
-          [0.14, 0.15, 0.09, 1.2],
-          [-0.11, 0.12, -0.12, 1.12],
-          [0.12, 0.13, -0.11, 1.12],
-          [0, 0.09, 0.16, 1.08],
-          [0.02, 0.16, -0.14, 1.08],
+          [0, 0.24, 0, 1.50],
+          [-0.14, 0.16, 0.11, 1.24],
+          [0.14, 0.17, 0.10, 1.24],
+          [-0.12, 0.14, -0.12, 1.16],
+          [0.12, 0.15, -0.11, 1.16],
+          [0, 0.10, 0.18, 1.12],
+          [0.02, 0.18, -0.15, 1.10],
+          [-0.18, 0.08, 0.0, 1.05],
+          [0.18, 0.09, 0.0, 1.05],
         ];
         for (let k = 0; k < rcCoords.length; k++) {
           const [rx, ry, rz, rs] = rcCoords[k];
@@ -1320,182 +1549,171 @@ export function enhanceProps(THREE, ctx, built) {
           rose.rotation.set(rz * 1.4, k * 0.9, -rx * 1.4);
           crown.add(rose);
         }
-        for (let s = 0; s < 10; s++) {
-          const a = (s / 10) * Math.PI * 2 + 0.2;
-          const lf = new THREE.Mesh(curvedLeafGeo, mats.silverLeaf);
-          lf.position.set(Math.cos(a) * 0.19, 0.07, Math.sin(a) * 0.19);
+        for (let s = 0; s < 14; s++) {
+          const a = (s / 14) * Math.PI * 2 + 0.2;
+          const lf = new THREE.Mesh(curvedLeafGeo, s % 2 === 0 ? mats.silverLeaf : mats.bayLeaf);
+          lf.position.set(Math.cos(a) * 0.18, 0.06 + (s % 2) * 0.05, Math.sin(a) * 0.18);
           lf.rotation.set(0.95, -a + Math.PI * 0.5, 0);
-          lf.scale.setScalar(1.3);
+          lf.scale.setScalar(1.38);
           crown.add(lf);
         }
         ag.add(crown);
         group.add(ag);
         updaters.push((dt, elapsed) => {
-          bouquet.sway(elapsed, 0.26);
-          crown.rotation.z = Math.sin(elapsed * 1.1 + as.seed) * 0.012;
+          crown.rotation.z = Math.sin(elapsed * 1.05 + as.seed) * 0.010;
         });
       }
     }
 
-    // 0c. 可逆替换长餐桌既有 3 组粗糙插花：改换精雕鎏金高脚果花杯 + 层瓣白玫瑰柔叶簇（零海胆尖刺！）
+    // 0c. 可逆替换长餐桌 3 组中心碗：3 座 100% 立体 3D 镀金雕花宫廷丰饶果盘（立体葡萄串/蜜桃/雪梨/苹果/实体月桂叶，零纸片草叶！）
     if (tableCenterpieceGroups.size > 0) {
-      const compoteGeo = tracker.geo(new THREE.LatheGeometry([
-        new THREE.Vector2(0.002, 0.0),
-        new THREE.Vector2(0.095, 0.0),
-        new THREE.Vector2(0.082, 0.018),
-        new THREE.Vector2(0.034, 0.058),
-        new THREE.Vector2(0.048, 0.088),
-        new THREE.Vector2(0.148, 0.135),
-        new THREE.Vector2(0.168, 0.162),
-        new THREE.Vector2(0.154, 0.168),
-        new THREE.Vector2(0.112, 0.115),
-      ], 22));
-
       let cpIdx = 0;
       tableCenterpieceGroups.forEach((origGroup) => {
         hideTemporarily(origGroup);
         origGroup.getWorldPosition(tmpPos);
-        const cg = new THREE.Group();
-        cg.position.copy(tmpPos);
-        const bowl = new THREE.Mesh(compoteGeo, mats.gold);
-        cg.add(bowl);
-        cg.add(H.createContactShadowDecal(tracker, { w: 0.3, d: 0.3, opacity: 0.32, y: 0.004 }));
-
-        const foli = H.createLayeredFoliageCluster(tracker, {
-          variant: 'flowerbed',
-          style: 'ivy',
-          width: 0.38,
-          height: 0.2,
-          depth: 0.38,
-          layers: 5,
-          color: 0xdceee2,
-          swayAmp: 0.012,
-          withShadow: false,
-          seed: 503 + cpIdx * 17,
-        });
-        foli.position.set(0, 0.135, 0);
-        cg.add(foli);
-
-        const cpCrown = new THREE.Group();
-        cpCrown.position.y = 0.17;
-        for (let k = 0; k < 7; k++) {
-          const a = (k / 6) * Math.PI * 2;
-          const r = k === 0 ? 0 : 0.088;
-          const ry = k === 0 ? 0.095 : 0.042 + (k % 2) * 0.022;
-          const rose = createLayeredRoseRosette(k === 0 ? 1.25 : 1.02, k % 2 === 1);
-          rose.position.set(Math.cos(a) * r, ry, Math.sin(a) * r);
-          rose.rotation.set(Math.sin(a) * 0.35, a, -Math.cos(a) * 0.35);
-          cpCrown.add(rose);
-        }
-        for (let s = 0; s < 8; s++) {
-          const a = (s / 8) * Math.PI * 2 + 0.3;
-          const lf = new THREE.Mesh(curvedLeafGeo, mats.silverLeaf);
-          lf.position.set(Math.cos(a) * 0.115, 0.02, Math.sin(a) * 0.115);
-          lf.rotation.set(0.95, -a + Math.PI * 0.5, 0);
-          lf.scale.setScalar(0.95);
-          cpCrown.add(lf);
-        }
-        cg.add(cpCrown);
-        group.add(cg);
-
-        const seedLocal = 503 + cpIdx * 17;
-        updaters.push((dt, elapsed) => {
-          foli.sway(elapsed, 0.24);
-          cpCrown.rotation.z = Math.sin(elapsed * 1.15 + seedLocal) * 0.01;
-        });
+        const compote = createRoyalFruitCompote(cpIdx);
+        compote.position.copy(tmpPos);
+        group.add(compote);
         cpIdx++;
       });
     }
   }
 
   // =========================================================================
-  // 1. 布置长宴餐桌新增英雄器物与微细节（已移除冲突的两座桌面五头烛台，绝不撞椅或挤占秘药瓶/银烛台！）
+  // 1. 布置长宴餐桌新增英雄器物与微细节（全部精确对齐 CAD 防碰撞坐标，最小水平净距 >= 0.10m！）
   // =========================================================================
-  // 1a. 餐桌东段精美水晶醒酒器与高脚杯双杯组（位于 +5.48, -1.04，避开既有银烛台/花碗/摇铃）
-  const tableCarafe = createCrystalWineChillerArray({ includeBucket: false, glasses: 2, scale: 0.92 });
-  tableCarafe.position.set(5.48, CLOTH_Y, TABLE_CZ + 0.38);
-  tableCarafe.rotation.y = -0.35;
+  // 1a. 餐桌东段精美水晶醒酒器与高脚杯双杯组（x = +5.08, z = -0.92，避开烛台/果盘/摇铃 >= 0.14m）
+  const tableCarafe = createCrystalWineChillerArray({ includeBucket: false, glasses: 2, scale: 0.76 });
+  tableCarafe.name = 'dining_props_east_carafe';
+  tableCarafe.position.set(5.08, CLOTH_Y, -0.92);
+  tableCarafe.rotation.y = -0.25;
   group.add(tableCarafe);
 
-  // 1b. 餐桌前缘空位两座青花雪瓷长形层瓣白玫瑰弧叶花艺盆（避开秘药瓶/银盖盘/银烛台）
-  const tableFloralWest = createElongatedFloralBasin({ width: 0.54, depth: 0.22, scale: 0.92, seed: 19 });
-  tableFloralWest.position.set(-3.88, CLOTH_Y, TABLE_CZ + 0.4);
-  const tableFloralEast = createElongatedFloralBasin({ width: 0.54, depth: 0.22, scale: 0.92, seed: 29 });
-  tableFloralEast.position.set(4.22, CLOTH_Y, TABLE_CZ + 0.4);
+  // 1b. 餐桌前缘空位两座青花雪瓷长形立体花果盆（-4.08, -0.94 与 +3.58, -0.94，严格避开横向蓝金桌带，零纸片、零碰撞）
+  const tableFloralWest = createElongatedFloralBasin({ width: 0.44, depth: 0.19, scale: 0.90, seed: 19 });
+  tableFloralWest.position.set(-4.08, CLOTH_Y, -0.94);
+  const tableFloralEast = createElongatedFloralBasin({ width: 0.44, depth: 0.19, scale: 0.90, seed: 29 });
+  tableFloralEast.position.set(3.58, CLOTH_Y, -0.94);
   group.add(tableFloralWest, tableFloralEast);
 
-  // 1c. 餐桌前缘 4 组平折皇家蓝锦缎餐巾穿套鎏金餐巾环与晚宴菜单卡片（彻底取代竖立尖锥餐巾！）
+  // 1c. 餐桌前缘 4 组立体双层斜折皇家蓝锦缎折巾 + 鎏金餐巾环 + 带顶脊折角的 A 字形立式菜单名牌（彻底取代方块餐巾与单纸片！）
   const flatNapkinShape = new THREE.Shape();
-  flatNapkinShape.moveTo(-0.072, -0.042);
-  flatNapkinShape.lineTo(0.072, -0.042);
-  flatNapkinShape.quadraticCurveTo(0.08, -0.042, 0.08, -0.034);
-  flatNapkinShape.lineTo(0.08, 0.034);
-  flatNapkinShape.quadraticCurveTo(0.08, 0.042, 0.072, 0.042);
-  flatNapkinShape.lineTo(-0.072, 0.042);
-  flatNapkinShape.quadraticCurveTo(-0.08, 0.042, -0.08, 0.034);
-  flatNapkinShape.lineTo(-0.08, -0.034);
-  flatNapkinShape.quadraticCurveTo(-0.08, -0.042, -0.072, -0.042);
+  flatNapkinShape.moveTo(-0.062, -0.044);
+  flatNapkinShape.lineTo(0.062, -0.044);
+  flatNapkinShape.quadraticCurveTo(0.070, -0.044, 0.070, -0.035);
+  flatNapkinShape.lineTo(0.070, 0.035);
+  flatNapkinShape.quadraticCurveTo(0.070, 0.044, 0.062, 0.044);
+  flatNapkinShape.lineTo(-0.062, 0.044);
+  flatNapkinShape.quadraticCurveTo(-0.070, 0.044, -0.070, 0.035);
+  flatNapkinShape.lineTo(-0.070, -0.035);
+  flatNapkinShape.quadraticCurveTo(-0.070, -0.044, -0.062, -0.044);
   flatNapkinShape.closePath();
   const flatNapkinGeo = tracker.geo(new THREE.ExtrudeGeometry(flatNapkinShape, {
-    depth: 0.012,
+    depth: 0.009,
     bevelEnabled: true,
-    bevelThickness: 0.005,
-    bevelSize: 0.005,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
     bevelSegments: 2,
     curveSegments: 8,
   }));
   flatNapkinGeo.rotateX(Math.PI * 0.5);
-  const napRingGeo = tracker.geo(new THREE.TorusGeometry(0.036, 0.0055, 8, 18));
-  const smallCardGeo = tracker.geo(new THREE.BoxGeometry(0.095, 0.125, 0.005));
-  const frontPlaceXs = [-0.95, 0.02, 2.02, 3.45];
+
+  const foldPocketShape = new THREE.Shape();
+  foldPocketShape.moveTo(-0.058, -0.036);
+  foldPocketShape.lineTo(0.058, -0.036);
+  foldPocketShape.lineTo(0.058, 0.008);
+  foldPocketShape.lineTo(-0.058, 0.032);
+  foldPocketShape.closePath();
+  const foldPocketGeo = tracker.geo(new THREE.ExtrudeGeometry(foldPocketShape, {
+    depth: 0.008,
+    bevelEnabled: true,
+    bevelThickness: 0.0035,
+    bevelSize: 0.0035,
+    bevelSegments: 2,
+  }));
+  foldPocketGeo.rotateX(Math.PI * 0.5);
+
+  const napRingGeo = tracker.geo(new THREE.TorusGeometry(0.030, 0.005, 8, 18));
+  const tentFaceGeo = tracker.geo(new THREE.BoxGeometry(0.088, 0.108, 0.004));
+  const tentRidgeGeo = tracker.geo(new THREE.CylinderGeometry(0.0032, 0.0032, 0.090, 8));
+  tentRidgeGeo.rotateZ(Math.PI * 0.5);
+
+  // 严格摆在烛台与果盘正前方的宽阔纯白桌布净空带（z = -0.90），完全避开 3 条横向蓝金桌带与全部银罩/甜点架/烛台（净距 >= 0.18m！）
+  const frontPlaceXs = [-1.00, -0.22, 1.68, 4.54];
 
   for (let i = 0; i < frontPlaceXs.length; i++) {
     const px = frontPlaceXs[i];
     const ng = new THREE.Group();
-    ng.position.set(px, CLOTH_Y, TABLE_CZ + 0.46);
-    const nap = new THREE.Mesh(flatNapkinGeo, mats.royalSilk);
-    nap.position.set(0, 0.018, 0);
-    // 金环竖向箍在平折餐巾腰部，呈现真实穿套质感
+    ng.name = `dining_props_front_napkin_card_${i}`;
+    ng.position.set(px, CLOTH_Y, -0.90);
+
+    // 立体双层斜折皇家蓝锦缎餐巾 + 鎏金镶边与雕花餐巾环
+    const napBase = new THREE.Mesh(flatNapkinGeo, mats.royalSilk);
+    napBase.position.set(-0.042, 0.013, 0.004);
+    const napFlap = new THREE.Mesh(foldPocketGeo, mats.royalSilk);
+    napFlap.position.set(-0.040, 0.024, 0.0);
+    napFlap.rotation.z = -0.07;
+    const napTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.114, 0.003, 0.0055)), mats.gold);
+    napTrim.position.set(-0.040, 0.026, 0.018);
+    napTrim.rotation.y = 0.20;
     const nRing = new THREE.Mesh(napRingGeo, mats.gold);
     nRing.rotation.y = Math.PI * 0.5;
-    nRing.scale.set(1.28, 0.44, 1.0);
-    nRing.position.set(0, 0.013, 0);
-    const card = new THREE.Mesh(smallCardGeo, mats.menuCard);
-    card.position.set(0.135, 0.056, -0.018);
-    card.rotation.set(-0.22, -0.25, 0);
-    ng.add(nap, nRing, card);
-    ng.add(H.createContactShadowDecal(tracker, { w: 0.28, d: 0.18, opacity: 0.26, y: 0.003 }));
+    nRing.scale.set(1.24, 0.50, 1.0);
+    nRing.position.set(-0.042, 0.016, 0.004);
+
+    // 带顶脊折角的 A 字形立体人字名牌（前印刷面 + 后支撑面 + 顶脊圆折，补偿倾角底缘 +0.002m 做到 0mm 坐落零下陷）
+    const tentCard = new THREE.Group();
+    tentCard.position.set(0.088, 0.0, -0.006);
+    tentCard.rotation.y = -0.26 + (i % 2) * 0.14;
+    const tilt = 0.28;
+    const halfSpan = Math.sin(tilt) * 0.054;
+    const cardH = Math.cos(tilt) * 0.108;
+    const cardLiftY = 0.002;
+    const frontFace = new THREE.Mesh(tentFaceGeo, mats.menuCard);
+    frontFace.position.set(0, cardH * 0.5 + cardLiftY, halfSpan);
+    frontFace.rotation.x = -tilt;
+    const backFace = new THREE.Mesh(tentFaceGeo, mats.cardBack);
+    backFace.position.set(0, cardH * 0.5 + cardLiftY, -halfSpan);
+    backFace.rotation.x = tilt;
+    const topRidge = new THREE.Mesh(tentRidgeGeo, mats.gold);
+    topRidge.position.set(0, cardH + cardLiftY + 0.001, 0);
+    tentCard.add(frontFace, backFace, topRidge);
+
+    ng.add(napBase, napFlap, napTrim, nRing, tentCard);
+    ng.add(H.createContactShadowDecal(tracker, { w: 0.27, d: 0.16, opacity: 0.24, y: 0.003 }));
     group.add(ng);
   }
 
   // =========================================================================
-  // 2. 布置三座胡桃木雕花传菜侍酒边台（严格位于 walkBounds 通道之外，零阻塞！）
+  // 2. 布置三座胡桃木雕花传菜侍酒边台（严格位于 walkBounds 通道之外，零阻塞、零侵入椅前红毯视野！）
   // =========================================================================
 
-  // 2A. 西前沿对称外侧·传菜银罩与餐后茶叙英雄边台（x = -5.60, z = +2.98，彻底敞开中央红毯主视角！）
+  // 2A. 西前沿对称内收·传菜银罩与餐后茶叙英雄边台（x = -5.26, z = +3.08, h = 0.76；向中轴微收 0.34m 彻底避开前景左蓝窗帘裁切！）
   const servingCredenza = createCarvedCredenza({
-    width: 2.08,
-    depth: 0.66,
-    height: 0.84,
+    width: 2.04,
+    depth: 0.64,
+    height: 0.76,
     style: 'salon',
   });
-  servingCredenza.group.position.set(-5.60, 0, 2.98);
+  servingCredenza.group.name = 'dining_props_serving_credenza';
+  servingCredenza.group.position.set(-5.26, 0, 3.08);
 
   const heroCloche = createHeroSilverCloche();
-  heroCloche.group.position.set(-0.42, servingCredenza.surfaceY, 0.0);
+  heroCloche.group.name = 'dining_props_hero_cloche';
+  heroCloche.group.position.set(-0.36, servingCredenza.surfaceY, 0.0);
   servingCredenza.group.add(heroCloche.group);
 
   const heroTeaSet = H.createTeaServiceSet(tracker, {
-    scale: 0.64,
-    includeStand: true,
+    scale: 0.62,
+    includeStand: false,
     cups: 2,
     laceDoily: true,
     withSteam: true,
     porcelainColor: 0xf7fbff,
-    goldColor: 0xdce6f5, // 典雅银边点缀
+    goldColor: 0xdce6f5,
     accentBlue: 0x1658eb,
   });
-  heroTeaSet.position.set(0.46, servingCredenza.surfaceY, 0.02);
+  heroTeaSet.position.set(0.42, servingCredenza.surfaceY, 0.04);
   servingCredenza.group.add(heroTeaSet);
 
   // 掀开银罩交互时的柔和暖金光晕
@@ -1508,7 +1726,7 @@ export function enhanceProps(THREE, ctx, built) {
     depthWrite: false,
   }));
   const clocheGlow = new THREE.Sprite(clocheGlowMat);
-  clocheGlow.position.set(-0.42, servingCredenza.surfaceY + 0.34, 0.0);
+  clocheGlow.position.set(-0.36, servingCredenza.surfaceY + 0.34, 0.0);
   clocheGlow.scale.set(1.0, 0.85, 1);
   servingCredenza.group.add(clocheGlow);
 
@@ -1517,21 +1735,23 @@ export function enhanceProps(THREE, ctx, built) {
     heroTeaSet.update(elapsed);
   });
 
-  // 2B. 东前沿对称外侧·冰雕水晶酒桶与酒窖年份录侍酒边台（x = +5.60, z = +2.98，与西侧完全镜像对称！）
+  // 2B. 东前沿对称内收·冰雕水晶酒桶与酒窖年份录侍酒边台（x = +5.26, z = +3.08, h = 0.76，与西侧完全镜像对称，彻底避开右蓝窗帘裁切！）
   const sommelierCredenza = createCarvedCredenza({
-    width: 2.08,
-    depth: 0.66,
-    height: 0.84,
+    width: 2.04,
+    depth: 0.64,
+    height: 0.76,
     style: 'salon',
   });
-  sommelierCredenza.group.position.set(5.60, 0, 2.98);
+  sommelierCredenza.group.name = 'dining_props_sommelier_credenza';
+  sommelierCredenza.group.position.set(5.26, 0, 3.08);
 
   const heroWineChiller = createCrystalWineChillerArray({
     includeBucket: true,
     glasses: 4,
     scale: 1.05,
   });
-  heroWineChiller.position.set(-0.4, sommelierCredenza.surfaceY, 0.0);
+  heroWineChiller.name = 'dining_props_hero_wine_chiller';
+  heroWineChiller.position.set(-0.44, sommelierCredenza.surfaceY, 0.0);
   sommelierCredenza.group.add(heroWineChiller);
 
   const cellarLedgerBooks = H.createDetailedBookstack(tracker, {
@@ -1544,7 +1764,9 @@ export function enhanceProps(THREE, ctx, built) {
     seed: 11,
     withShadow: true,
   });
-  cellarLedgerBooks.position.set(0.32, sommelierCredenza.surfaceY, 0.02);
+  cellarLedgerBooks.name = 'dining_props_cellar_ledger';
+  // 向椭圆桌面中心微移 0.07m（0.32 -> 0.25）且 Z 微收至 -0.01，确保红黑账本与摊开书页 100% 稳落椭圆桌板内、零悬角、零窗帘啃边
+  cellarLedgerBooks.position.set(0.25, sommelierCredenza.surfaceY + 0.003, -0.01);
   sommelierCredenza.group.add(cellarLedgerBooks);
 
   // 查阅年份录交互时的暖金书页光晕
@@ -1557,7 +1779,7 @@ export function enhanceProps(THREE, ctx, built) {
     depthWrite: false,
   }));
   const ledgerGlow = new THREE.Sprite(ledgerGlowMat);
-  ledgerGlow.position.set(0.46, sommelierCredenza.surfaceY + 0.34, 0.04);
+  ledgerGlow.position.set(0.39, sommelierCredenza.surfaceY + 0.34, 0.02);
   ledgerGlow.scale.set(1.0, 0.85, 1);
   sommelierCredenza.group.add(ledgerGlow);
 
@@ -1600,21 +1822,21 @@ export function enhanceProps(THREE, ctx, built) {
   group.add(backCredenza.group);
 
   // =========================================================================
-  // 3. 7 幅巴洛克描金油画（H.createOrnateFramePainting，严选古典油画静物/雪峰/海景/先祖肖像，零水彩画板！）
+  // 3. 7 幅巴洛克描金油画（H.createOrnateFramePainting，7 幅全去重严选古典油画/先祖肖像/星图海景，零重复、零水彩画板、零年龄穿帮！）
   // =========================================================================
   const paintingSpecs = [
-    // 后墙百年酒柜正上方空墙（x=10.6, cabTop=4.61）-> painting_gallery_alpine
+    // 后墙百年酒柜正上方空墙（x=10.6, cabTop=4.61）-> painting_gallery_alpine（北境雪峰横幅）
     { x: 10.6, y: 6.26, z: BACK_Z + 0.16, rotY: 0, w: 2.12, h: 1.38, subject: 'alpine', seed: 1 },
-    // 后墙西鲜花壁龛正上方空墙（x=-11.6, alcoveTop=4.62）-> painting_gallery_stilllife
+    // 后墙西鲜花壁龛正上方空墙（x=-11.6, alcoveTop=4.62）-> painting_gallery_stilllife（偶数 seed，丰饶静物油画）
     { x: -11.6, y: 6.24, z: BACK_Z + 0.16, rotY: 0, w: 1.84, h: 1.32, subject: 'stilllife', seed: 6 },
-    // 后墙最西翼与最东翼窄跨（壁柱 ±13.6 外侧）-> portrait_duke_1 / painting_gallery_alpine
+    // 后墙最西翼与最东翼窄跨（壁柱 ±13.6 外侧）-> portrait_duke_1 & portrait_duke_2（对称先祖公爵/公爵夫人竖幅肖像）
     { x: -14.62, y: 4.32, z: BACK_Z + 0.16, rotY: 0, w: 1.24, h: 1.54, subject: 'portrait', seed: 1 },
-    { x: 14.62, y: 4.32, z: BACK_Z + 0.16, rotY: 0, w: 1.24, h: 1.54, subject: 'alpine', seed: 2 },
-    // 西墙南北两侧空墙段 -> painting_gallery_stilllife (偶数 seed!) / painting_gallery_seascape
-    { x: -HALL_W * 0.5 + 0.16, y: 3.45, z: 3.22, rotY: Math.PI * 0.5, w: 1.46, h: 1.66, subject: 'stilllife', seed: 8 },
+    { x: 14.62, y: 4.32, z: BACK_Z + 0.16, rotY: 0, w: 1.24, h: 1.54, subject: 'portrait', seed: 2 },
+    // 西墙南北两侧空墙段 -> painting_gallery_starchart（皇家蓝金古典星图） / painting_gallery_seascape（北境海景）
+    { x: -HALL_W * 0.5 + 0.16, y: 3.45, z: 3.22, rotY: Math.PI * 0.5, w: 1.46, h: 1.66, subject: 'starchart', seed: 5 },
     { x: -HALL_W * 0.5 + 0.16, y: 3.45, z: -3.48, rotY: Math.PI * 0.5, w: 1.46, h: 1.66, subject: 'seascape', seed: 4 },
-    // 东墙南侧空墙段 -> painting_gallery_stilllife (偶数 seed!)
-    { x: HALL_W * 0.5 - 0.16, y: 3.45, z: 2.86, rotY: -Math.PI * 0.5, w: 1.52, h: 1.68, subject: 'stilllife', seed: 12 },
+    // 东墙南侧空墙段 -> portrait_duke_3（维斯特利亚先祖竖幅油画肖像，全 7 幅无一重复且零年龄穿帮）
+    { x: HALL_W * 0.5 - 0.16, y: 3.45, z: 2.86, rotY: -Math.PI * 0.5, w: 1.52, h: 1.68, subject: 'portrait', seed: 3 },
   ];
 
   const paintings = [];
@@ -1630,6 +1852,9 @@ export function enhanceProps(THREE, ctx, built) {
       withLightBar: true,
       withPointLight: false,
     });
+    if (p.lampMat) {
+      p.lampMat.emissiveIntensity = Math.min(1.12, p.lampMat.emissiveIntensity);
+    }
     p.position.set(ps.x, ps.y, ps.z);
     if (ps.rotY) p.rotation.y = ps.rotY;
     group.add(p);
@@ -1684,7 +1909,7 @@ export function enhanceProps(THREE, ctx, built) {
     capRing.rotation.x = Math.PI * 0.5;
     capRing.position.y = 1.84;
 
-    const crownCandelabra = createFiveBranchCrystalCandelabra({ scale: 0.94, seed });
+    const crownCandelabra = createFiveBranchCrystalCandelabra({ scale: 0.94, seed, withShadow: false });
     crownCandelabra.position.y = 1.87;
     tg.add(plinth, baseBrass, column, midRing, neckRing, capRing, crownCandelabra);
 
@@ -1760,7 +1985,7 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'banquet_cloche_menu',
       label: '掀开银质钟罩查看今晚菜单',
       prompt: '按 [E] 掀开银质钟罩查看今晚菜单',
-      x: -5.60,
+      x: -5.26,
       z: 2.25,
       radius: 1.5,
       markerColor: 0xe8c776,
@@ -1771,7 +1996,7 @@ export function enhanceProps(THREE, ctx, built) {
         interState.clocheIdx++;
         if (api && typeof api.playSfx === 'function') api.playSfx('chime');
         if (api && typeof api.triggerAtmospherePulse === 'function') {
-          api.triggerAtmospherePulse({ color: 0xffe29a, intensity: 4.0, x: -5.98, y: 1.35, z: 2.98 });
+          api.triggerAtmospherePulse({ color: 0xffe29a, intensity: 4.0, x: -5.62, y: 1.35, z: 2.98 });
         }
         if (api && typeof api.notify === 'function') api.notify(msg, 4800);
       },
@@ -1780,7 +2005,7 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'sommelier_cellar_ledger',
       label: '查阅侍酒边台上的公爵酒窖年份录',
       prompt: '按 [E] 查阅侍酒边台上的公爵酒窖年份录',
-      x: 5.60,
+      x: 5.26,
       z: 2.25,
       radius: 1.5,
       markerColor: 0x93c5fd,
@@ -1793,27 +2018,38 @@ export function enhanceProps(THREE, ctx, built) {
           api.playSfx('crystal');
         }
         if (api && typeof api.triggerAtmospherePulse === 'function') {
-          api.triggerAtmospherePulse({ color: 0x93c5fd, intensity: 4.2, x: 5.60, y: 1.35, z: 2.98 });
+          api.triggerAtmospherePulse({ color: 0x93c5fd, intensity: 4.2, x: 5.26, y: 1.35, z: 2.98 });
         }
         if (api && typeof api.notify === 'function') api.notify(msg, 4800);
       },
     },
   ];
 
+  const subtleGoldCol = new THREE.Color(0xdcb868);
+  const subtleAccentCol = new THREE.Color(0xfbf0cc);
   const interactMarkers = [];
   const interactables = interactDefs.map((d) => {
     const mk = H.createFloorMarker(tracker, {
-      color: d.markerColor,
+      color: 0xdcb868,
       radius: 0.56,
       isPortal: false,
     });
-    // 精确抬至 y = 0.032（绯红大地毯 y = 0.028 上方），闲置隐藏悬浮菱晶，走近才柔渐现
-    mk.group.position.set(d.x, 0.032, d.z);
-    if (mk.group.children[0]) mk.group.children[0].position.y = 0.004;
-    const gemMesh = mk.group.children[1] || null;
+    // 默认出生态完全隐退（仅主角极近距 < 1.30m 时柔和显影香槟金微光），悬浮菱晶永久隐藏
+    mk.group.position.set(d.x, 0.013, d.z);
+    const ringMesh = mk.ring || mk.group.children[0] || null;
+    if (ringMesh) {
+      ringMesh.position.y = 0.003;
+      ringMesh.visible = false;
+      if (ringMesh.material && ringMesh.material.uniforms) {
+        if (ringMesh.material.uniforms.uColor) ringMesh.material.uniforms.uColor.value.copy(subtleGoldCol);
+        if (ringMesh.material.uniforms.uAccent) ringMesh.material.uniforms.uAccent.value.copy(subtleAccentCol);
+        if (ringMesh.material.uniforms.uOpacity) ringMesh.material.uniforms.uOpacity.value = 0.0;
+      }
+    }
+    const gemMesh = mk.gem || mk.group.children[1] || null;
     if (gemMesh) gemMesh.visible = false;
     group.add(mk.group);
-    interactMarkers.push({ mk, x: d.x, z: d.z, gem: gemMesh });
+    interactMarkers.push({ mk, x: d.x, z: d.z, ring: ringMesh, gem: gemMesh });
     return {
       id: d.id,
       label: d.label,
@@ -1846,15 +2082,19 @@ export function enhanceProps(THREE, ctx, built) {
     indoorEnv.fogDensity = e.fogDensity || 0;
     indoorEnv.windStrength = e.windStrength || 0.14;
 
-    // 7a. 宫廷立式高烛台 20 支独立烛焰柔和摇曳（低晕克制防过曝）
-    const nightWarm = 0.9 + indoorEnv.duskFactor * 0.18 + indoorEnv.nightFactor * 0.24;
+    // 7a. 宫廷立式高烛台 20 支独立烛焰柔和摇曳（emissiveIntensity 严格 <= 1.22，低晕防过曝）
+    const nightWarm = 0.88 + indoorEnv.duskFactor * 0.14 + indoorEnv.nightFactor * 0.20;
     for (let i = 0; i < customCandleFlames.length; i++) {
       const cf = customCandleFlames[i];
-      const flk = 0.9 + 0.12 * Math.sin(elapsed * 10.2 + cf.phase) + 0.05 * Math.cos(elapsed * 16.4 + cf.phase);
-      const sx = 0.94 + 0.08 * Math.cos(elapsed * 7.8 + cf.phase);
-      cf.flame.scale.set(sx, flk * (cf.isCenter ? 1.06 : 0.94), sx);
-      cf.haloMat.opacity = Math.min(0.24, 0.18 * nightWarm * flk);
-      const hSc = (cf.isCenter ? 0.28 : 0.24) * (0.94 + 0.08 * flk);
+      const fRate = cf.freq || 10.2;
+      const flk = 0.91 + 0.10 * Math.sin(elapsed * fRate + cf.phase) + 0.04 * Math.cos(elapsed * (fRate * 1.55) + cf.phase);
+      const sx = 0.94 + 0.07 * Math.cos(elapsed * 7.6 + cf.phase);
+      cf.flame.scale.set(sx, flk * (cf.isCenter ? 1.04 : 0.94), sx);
+      if (cf.flameMat) {
+        cf.flameMat.emissiveIntensity = Math.min(1.22, (cf.isCenter ? 1.08 : 0.98) * (0.94 + 0.06 * flk));
+      }
+      cf.haloMat.opacity = Math.min(0.15, 0.11 * nightWarm * flk);
+      const hSc = (cf.isCenter ? 0.22 : 0.18) * (0.94 + 0.07 * flk);
       cf.halo.scale.set(hSc, hSc, 1);
     }
 
@@ -1887,9 +2127,12 @@ export function enhanceProps(THREE, ctx, built) {
       sw.mat.opacity = Math.sin(cyc * Math.PI) * (0.12 + oa * 0.24 + interState.clochePulse * 0.18);
     }
 
-    // 7d. 巴洛克油画灯条、浮光尘、花艺茶具与近距淡显地标更新
+    // 7d. 巴洛克油画灯条（严控自发光 <= 1.15 防过曝）、浮光尘、花艺茶具与极近距(<1.30m)香槟金地标更新
     for (let i = 0; i < paintings.length; i++) {
       paintings[i].update(elapsed + i * 0.5, indoorEnv);
+      if (paintings[i].lampMat) {
+        paintings[i].lampMat.emissiveIntensity = Math.min(1.12, paintings[i].lampMat.emissiveIntensity);
+      }
     }
     for (let i = 0; i < dustMotes.length; i++) {
       dustMotes[i].update(safeDt, elapsed, e);
@@ -1897,17 +2140,26 @@ export function enhanceProps(THREE, ctx, built) {
     for (let i = 0; i < updaters.length; i++) {
       updaters[i](safeDt, elapsed, e);
     }
-    const px = typeof e.playerX === 'number' ? e.playerX : 0;
-    const pz = typeof e.playerZ === 'number' ? e.playerZ : 0.5;
+    const px = typeof e.playerX === 'number' ? e.playerX : 0.0;
+    const pz = typeof e.playerZ === 'number' ? e.playerZ : 2.02;
     for (let i = 0; i < interactMarkers.length; i++) {
       const im = interactMarkers[i];
-      im.mk.update(elapsed + i * 0.9);
-      if (im.gem) {
-        const dist = Math.hypot(px - im.x, pz - im.z);
-        const prox = THREE.MathUtils.clamp((1.85 - dist) / 0.8, 0, 1);
-        im.gem.visible = prox > 0.02;
-        if (im.gem.visible && im.gem.material) {
-          im.gem.material.opacity *= prox;
+      if (im.gem) im.gem.visible = false;
+      const dist = Math.hypot(px - im.x, pz - im.z);
+      if (dist < 1.30) {
+        im.mk.update(elapsed + i * 0.9);
+        const prox = THREE.MathUtils.clamp((1.30 - dist) / 0.55, 0, 1);
+        const smooth = prox * prox * (3 - 2 * prox);
+        if (im.ring) {
+          im.ring.visible = smooth > 0.01;
+          if (im.ring.material && im.ring.material.uniforms && im.ring.material.uniforms.uOpacity) {
+            im.ring.material.uniforms.uOpacity.value = smooth * (0.18 + 0.02 * Math.sin(elapsed * 2.4));
+          }
+        }
+      } else if (im.ring) {
+        im.ring.visible = false;
+        if (im.ring.material && im.ring.material.uniforms && im.ring.material.uniforms.uOpacity) {
+          im.ring.material.uniforms.uOpacity.value = 0.0;
         }
       }
     }

@@ -122,6 +122,238 @@ function createAuroraStarBandTexture(THREE, tracker) {
   return tracker.tex(tex);
 }
 
+/** 浅层地平线冰雾渐变带贴图（NormalBlending 柔雾，四边完全羽化为零，抹平 3D 深青冰湖与 2D 远景冰宫之间的硬切线） */
+function createHorizonIceMistTexture(THREE, tracker) {
+  const w = 512;
+  const h = 128;
+  const canvas = makeSafeCanvas(w, h);
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, w, h);
+
+  // 垂直柔和钟形冰雾带（底部贴冰面处柔和收敛，中下段最润泽，顶部平滑散入夜穹）
+  const vGrad = ctx.createLinearGradient(0, 0, 0, h);
+  vGrad.addColorStop(0.00, 'rgba(216, 238, 255, 0.00)');
+  vGrad.addColorStop(0.28, 'rgba(196, 228, 252, 0.34)');
+  vGrad.addColorStop(0.58, 'rgba(176, 218, 250, 0.88)');
+  vGrad.addColorStop(0.82, 'rgba(156, 206, 246, 0.72)');
+  vGrad.addColorStop(1.00, 'rgba(140, 194, 240, 0.00)');
+  ctx.fillStyle = vGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 叠加柔和水平冰雾云缕肌理
+  for (let i = 0; i < 6; i++) {
+    const bx = (0.14 + i * 0.145) * w;
+    const by = (0.56 + (i % 2 === 0 ? -0.05 : 0.06)) * h;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.scale(w * 0.16, h * 0.28);
+    const rg = ctx.createRadialGradient(0, 0, 0.05, 0, 0, 1.0);
+    rg.addColorStop(0.0, 'rgba(232, 246, 255, 0.38)');
+    rg.addColorStop(1.0, 'rgba(232, 246, 255, 0.0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 左右两侧羽化遮罩（destination-in 确保边缘 100% 透明无矩形边界）
+  ctx.globalCompositeOperation = 'destination-in';
+  const hMask = ctx.createLinearGradient(0, 0, w, 0);
+  hMask.addColorStop(0.00, 'rgba(255,255,255,0)');
+  hMask.addColorStop(0.14, 'rgba(255,255,255,1)');
+  hMask.addColorStop(0.86, 'rgba(255,255,255,1)');
+  hMask.addColorStop(1.00, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hMask;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  if ('SRGBColorSpace' in THREE) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/**
+ * 构建 3D 栏杆外沿「对称远景冰桥与透视冰柱列过渡」
+ * 沿 z = -19.5 -> -36.5 逐层空气透视淡化，将 3D 哥特冰廊自然衔接至 2D 远景冰宫尖塔！
+ */
+function buildDistantIceBridgeColonnade(THREE, tracker) {
+  const root = new THREE.Group();
+  root.name = 'ice_palace_distant_bridge_transition';
+
+  const depthTiers = [
+    { z: -19.5, xs: [-12.6, -6.8, 7.2, 13.0], h: 8.4, r: 0.34, op: 0.60, col: 0xcbe8ff, em: 0x3b82f6, withSpanArch: true },
+    { z: -28.0, xs: [-14.8, -8.4, 8.8, 15.2], h: 7.8, r: 0.28, op: 0.44, col: 0xd6eeff, em: 0x60a5fa, withSpanArch: true },
+    { z: -36.5, xs: [-17.2, -10.2, 10.6, 17.6], h: 7.2, r: 0.23, op: 0.30, col: 0xdff3ff, em: 0x7dd3fc, withSpanArch: false },
+  ];
+
+  const tierMats = [];
+  const goldHazeMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xe8d49c,
+    emissive: new THREE.Color(0x6b5628),
+    emissiveIntensity: 0.16,
+    metalness: 0.56,
+    roughness: 0.30,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+  }));
+
+  for (let ti = 0; ti < depthTiers.length; ti++) {
+    const tier = depthTiers[ti];
+    const pMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: tier.col,
+      emissive: new THREE.Color(tier.em),
+      emissiveIntensity: 0.14,
+      roughness: 0.14,
+      metalness: 0.08,
+      clearcoat: 0.9,
+      transparent: true,
+      opacity: tier.op,
+      depthWrite: false,
+    }));
+    tierMats.push({ mat: pMat, baseOp: tier.op });
+
+    const plinthGeo = tracker.geo(new THREE.CylinderGeometry(tier.r * 1.45, tier.r * 1.78, 0.55, 12));
+    const shaftGeo = tracker.geo(new THREE.CylinderGeometry(tier.r * 0.78, tier.r, tier.h, 6));
+    const capGeo = tracker.geo(new THREE.CylinderGeometry(tier.r * 1.48, tier.r * 0.92, 0.42, 12));
+    const spireGeo = tracker.geo(new THREE.ConeGeometry(tier.r * 0.84, 1.85, 6));
+    const ringGeo = tracker.geo(new THREE.TorusGeometry(tier.r * 1.18, 0.024, 6, 18));
+
+    for (let xi = 0; xi < tier.xs.length; xi++) {
+      const px = tier.xs[xi];
+      const colG = new THREE.Group();
+      colG.position.set(px, 0, tier.z);
+
+      const plinth = new THREE.Mesh(plinthGeo, pMat);
+      plinth.position.y = 0.275;
+      const shaft = new THREE.Mesh(shaftGeo, pMat);
+      shaft.position.y = 0.55 + tier.h * 0.5;
+      const cap = new THREE.Mesh(capGeo, pMat);
+      cap.position.y = 0.55 + tier.h + 0.21;
+      const spire = new THREE.Mesh(spireGeo, pMat);
+      spire.position.y = 0.55 + tier.h + 0.42 + 0.925;
+      const neckRing = new THREE.Mesh(ringGeo, goldHazeMat);
+      neckRing.rotation.x = Math.PI * 0.5;
+      neckRing.position.y = 0.55 + tier.h;
+
+      plinth.renderOrder = -4;
+      shaft.renderOrder = -4;
+      cap.renderOrder = -4;
+      spire.renderOrder = -4;
+      neckRing.renderOrder = -4;
+      colG.add(plinth, shaft, cap, spire, neckRing);
+      root.add(colG);
+    }
+
+    // 左右外翼连拱冰桥肋（衔接每对远景冰柱，中央主宫视线 100% 留空！）
+    if (tier.withSpanArch) {
+      const pairs = [
+        [tier.xs[0], tier.xs[1]],
+        [tier.xs[2], tier.xs[3]],
+      ];
+      const springY = 0.55 + tier.h * 0.72;
+      for (let pi = 0; pi < pairs.length; pi++) {
+        const [x0, x1] = pairs[pi];
+        const mx = (x0 + x1) * 0.5;
+        const apexY = springY + 1.55;
+        const arcL = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(x0, springY, tier.z),
+          new THREE.Vector3(THREE.MathUtils.lerp(x0, mx, 0.32), apexY - 0.15, tier.z),
+          new THREE.Vector3(mx, apexY, tier.z)
+        );
+        const arcR = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(x1, springY, tier.z),
+          new THREE.Vector3(THREE.MathUtils.lerp(x1, mx, 0.32), apexY - 0.15, tier.z),
+          new THREE.Vector3(mx, apexY, tier.z)
+        );
+        const mL = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(arcL, 14, tier.r * 0.26, 6, false)), pMat);
+        const mR = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(arcR, 14, tier.r * 0.26, 6, false)), pMat);
+        mL.renderOrder = -4;
+        mR.renderOrder = -4;
+        root.add(mL, mR);
+      }
+    }
+  }
+
+  // 中央低矮弧形远景冰桥（z = -24.2，优雅横跨左右远景柱列之间，最高仅 y = 1.62m，零遮挡远景冰宫与极光！）
+  const bridgeMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+    color: 0xd8efff,
+    emissive: new THREE.Color(0x60a5fa),
+    emissiveIntensity: 0.16,
+    roughness: 0.16,
+    metalness: 0.08,
+    clearcoat: 0.9,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+  }));
+  tierMats.push({ mat: bridgeMat, baseOp: 0.52 });
+
+  const bridgeZ = -24.2;
+  const deckCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-8.2, 0.55, bridgeZ),
+    new THREE.Vector3(0.2, 1.68, bridgeZ),
+    new THREE.Vector3(8.6, 0.55, bridgeZ)
+  );
+  const deckBeam = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(deckCurve, 32, 0.18, 8, false)), bridgeMat);
+  deckBeam.scale.set(1, 0.55, 2.1);
+  deckBeam.renderOrder = -4;
+  const railCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-8.2, 1.05, bridgeZ + 0.26),
+    new THREE.Vector3(0.2, 2.18, bridgeZ + 0.26),
+    new THREE.Vector3(8.6, 1.05, bridgeZ + 0.26)
+  );
+  const railBeam = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(railCurve, 28, 0.042, 6, false)), goldHazeMat);
+  railBeam.renderOrder = -4;
+  root.add(deckBeam, railBeam);
+
+  // 冰桥 3 孔弧形桥洞与 4 座纤雅桥墩
+  const pierXs = [-7.8, -2.5, 2.9, 8.2];
+  const pierGeo = tracker.geo(new THREE.CylinderGeometry(0.22, 0.34, 1.42, 10));
+  const pierCapGeo = tracker.geo(new THREE.OctahedronGeometry(0.18, 0));
+  for (let i = 0; i < pierXs.length; i++) {
+    const u = (pierXs[i] + 8.2) / 16.8;
+    const pt = deckCurve.getPoint(Math.max(0, Math.min(1, u)));
+    const pier = new THREE.Mesh(pierGeo, bridgeMat);
+    pier.position.set(pierXs[i], pt.y * 0.5, bridgeZ);
+    pier.scale.y = Math.max(0.45, pt.y / 1.42);
+    pier.renderOrder = -4;
+    const cap = new THREE.Mesh(pierCapGeo, goldHazeMat);
+    cap.scale.set(0.75, 1.45, 0.75);
+    cap.position.set(pierXs[i], pt.y + 0.52, bridgeZ + 0.24);
+    cap.renderOrder = -4;
+    root.add(pier, cap);
+  }
+  for (let i = 0; i < pierXs.length - 1; i++) {
+    const xA = pierXs[i];
+    const xB = pierXs[i + 1];
+    const mx = (xA + xB) * 0.5;
+    const uM = (mx + 8.2) / 16.8;
+    const crownY = deckCurve.getPoint(Math.max(0, Math.min(1, uM))).y - 0.08;
+    const archC = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(xA, 0.12, bridgeZ),
+      new THREE.Vector3(mx, crownY + 0.34, bridgeZ),
+      new THREE.Vector3(xB, 0.12, bridgeZ)
+    );
+    const archM = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(archC, 18, 0.085, 6, false)), bridgeMat);
+    archM.renderOrder = -4;
+    root.add(archM);
+  }
+
+  return { group: root, tierMats };
+}
+
 /** 柔和羽化「冰蓝极光飘雾带」贴图（雪瓷冰白 × 冰青极光，四边全透明无硬边） */
 function createAuroraMistRibbonTexture(THREE, tracker) {
   const w = 512;
@@ -506,7 +738,40 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(backdrop);
 
   // --------------------------------------------------------------------------
-  // 2. 柔和冰蓝极光飘雾带（克制低透明薄雾，不冲白全景画卷）
+  // 2. 3D/2D 远景衔接：栏杆外沿浅层柔和冰雾渐变带 + 对称远景冰桥/柱列过渡（抹平深青海面硬切线）
+  // --------------------------------------------------------------------------
+  const horizonMistTex = createHorizonIceMistTexture(THREE, tracker);
+  const horizonMistVeils = [];
+  if (horizonMistTex) {
+    const veilSpecs = [
+      { x: 0.2, y: 1.40, z: -17.4, w: 78,  h: 4.4, baseOp: 0.22, col: 0xb4dcf8, phase: 0.2, order: -3 },
+      { x: 0.2, y: 1.85, z: -26.5, w: 96,  h: 6.0, baseOp: 0.26, col: 0xc4e3fa, phase: 1.9, order: -5 },
+      { x: 0.2, y: 2.35, z: -38.0, w: 112, h: 7.4, baseOp: 0.24, col: 0xd2ebfd, phase: 3.6, order: -6 },
+    ];
+    for (let i = 0; i < veilSpecs.length; i++) {
+      const vs = veilSpecs[i];
+      const mat = tracker.mat(new THREE.MeshBasicMaterial({
+        map: horizonMistTex,
+        color: vs.col,
+        transparent: true,
+        opacity: vs.baseOp,
+        blending: THREE.NormalBlending,
+        depthWrite: false,
+        fog: false,
+      }));
+      const mesh = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(vs.w, vs.h)), mat);
+      mesh.position.set(vs.x, vs.y, vs.z);
+      mesh.renderOrder = vs.order;
+      group.add(mesh);
+      horizonMistVeils.push({ mesh, mat, spec: vs });
+    }
+  }
+
+  const distantTransition = buildDistantIceBridgeColonnade(THREE, tracker);
+  group.add(distantTransition.group);
+
+  // --------------------------------------------------------------------------
+  // 2b. 柔和冰蓝极光飘雾带（克制低透明薄雾，不冲白全景画卷）
   // --------------------------------------------------------------------------
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   const mistTex = createAuroraMistRibbonTexture(THREE, tracker);
@@ -704,8 +969,21 @@ export function enhanceFar(THREE, ctx, built) {
       backdrop.material.opacity = Math.max(0.76, Math.min(0.94, 0.90 + sunF * 0.03 - fog * 0.10));
     }
 
-    // 2. 极光冰蓝飘雾带缓慢飘移与色温呼应（严格控噪防过曝）
+    // 2. 栏杆外沿浅层柔和冰雾渐变带随微风缓移，持续无缝衔接 3D 冰海与 2D 远景冰宫
     const windBoost = 0.72 + wind * 1.25;
+    for (let i = 0; i < horizonMistVeils.length; i++) {
+      const v = horizonMistVeils[i];
+      const vs = v.spec;
+      v.mesh.position.x = vs.x + Math.sin(safeElapsed * 0.08 * windBoost + vs.phase) * 2.4 + camX * 0.12;
+      v.mesh.position.y = vs.y + Math.cos(safeElapsed * 0.14 + vs.phase) * 0.16;
+      v.mat.opacity = Math.min(0.34, vs.baseOp * (0.88 + fog * 0.35 + sunF * 0.12 + nightF * 0.08));
+    }
+    for (let i = 0; i < distantTransition.tierMats.length; i++) {
+      const tm = distantTransition.tierMats[i];
+      tm.mat.opacity = Math.max(0.18, tm.baseOp * (1.0 - fog * 0.24));
+    }
+
+    // 2b. 极光冰蓝飘雾带缓慢飘移与色温呼应（严格控噪防过曝）
     for (let i = 0; i < mistRibbons.length; i++) {
       const r = mistRibbons[i];
       const sp = r.spec;
@@ -754,6 +1032,7 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   function dispose() {
+    if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }
 

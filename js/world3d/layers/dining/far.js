@@ -4,21 +4,21 @@
  *
  * 严格零 import 约束：统一通过 (THREE, ctx, built) 与 ctx.H / ctx.worldTex 协作。
  * 核心层次：
- * 1. 无损探测 dining.js 后墙左右墙段、三扇巴依彩绘高窗玻璃及门外平片天幕，精准开透窗并在 dispose() 100% 复原；
+ * 1. 无损探测 dining.js 后墙左右墙段、三扇公爵府极简菱格高窗玻璃及门外平片天幕，精准开透窗并在 dispose() 100% 复原；
  * 2. 补建厚重雪瓷石砌深窗洞内衬、外层哥特石棂与花园门深石过梁内壁，彻底消除单面穿帮；
  * 3. 窗外全弧严格位于 z < BACK_Z - 1.2 (-6.3) 处挂载微弧全景画幅 assets/world3d/backdrops/garden_far.webp，
  *    搭配延伸雪瓷观景露台栏杆、庭院暖金石灯柱、暮色玫瑰绿篱与 GLSL 大气薄雾层，塑造真实户外庭院景深；
- * 4. 沿三扇宴会高窗与玫瑰花园玻璃门斜射入厅的柔润体积光尘（H.createSunbeamDustMotes）、窗外轻盈星尘与微雪，
+ * 4. 沿三扇宴会高窗与玫瑰花园玻璃门斜射入厅的雪瓷冰蓝香槟金体积光尘（H.createSunbeamDustMotes）、窗外轻盈星尘与微雪，
  *    实时响应 dawn / noon / dusk / night / wind / lightning，全程零每帧 GC。
  */
 
 const BACK_WALL_Z = -5.1;
 
-// 与 dining.js 三扇巴依礼仪彩绘高窗精确对齐（pane: w=2.25, h=5.35, center y=4.45, z=-4.92）
+// 与 dining.js 三扇公爵府极简菱格铅条高窗精确对齐（pane: w=2.25, h=5.35, center y=4.45, z=-4.92）
 const DINING_WINDOWS = [
-  { x: -8.0, y: 4.45, w: 2.25, h: 5.35, theme: 'emerald', az: 0.24, side: 'left' },
-  { x: -3.7, y: 4.45, w: 2.25, h: 5.35, theme: 'crimson', az: 0.16, side: 'left' },
-  { x: 6.9, y: 4.45, w: 2.25, h: 5.35, theme: 'cobalt', az: -0.2, side: 'right' },
+  { x: -8.0, y: 4.45, w: 2.25, h: 5.35, theme: 'manor_ice', az: 0.24, side: 'left' },
+  { x: -3.7, y: 4.45, w: 2.25, h: 5.35, theme: 'manor_champagne', az: 0.16, side: 'left' },
+  { x: 6.9, y: 4.45, w: 2.25, h: 5.35, theme: 'manor_porcelain', az: -0.2, side: 'right' },
 ];
 
 export function enhanceFar(THREE, ctx, built) {
@@ -87,15 +87,18 @@ export function enhanceFar(THREE, ctx, built) {
         return;
       }
 
-      // 三扇巴依彩绘高窗玻璃面：PlaneGeometry(2.25, 5.35)，emissiveMap 存在，位于 y ≈ 4.45, z ≈ -4.92
+      // 三扇公爵府极简菱格高窗玻璃面：createGothicWindow 使用 ShapeGeometry（亦兼容 PlaneGeometry 与命名标签），位于各窗位 y ≈ 4.45, z ≈ -4.965
+      const matchesDiningWinPos = DINING_WINDOWS.some(
+        (ws) => Math.abs(tmpWorld.x - ws.x) < 0.25 && Math.abs(tmpWorld.y - ws.y) < 0.45
+      );
       if (
-        gType === 'PlaneGeometry' &&
-        Math.abs((params.width || 0) - 2.25) < 0.12 &&
-        Math.abs((params.height || 0) - 5.35) < 0.15 &&
-        obj.material &&
-        obj.material.isMeshStandardMaterial &&
-        obj.material.emissiveMap &&
-        Math.abs(tmpWorld.z - (BACK_WALL_Z + 0.18)) < 0.28
+        obj.name === 'dining_gothic_window_pane' ||
+        ((gType === 'ShapeGeometry' || gType === 'PlaneGeometry') &&
+          matchesDiningWinPos &&
+          obj.material &&
+          (obj.material.isMeshStandardMaterial || obj.material.isMeshPhysicalMaterial) &&
+          (obj.material.emissiveMap || obj.material.map || obj.material.side === THREE.DoubleSide) &&
+          Math.abs(tmpWorld.z - (BACK_WALL_Z + 0.14)) < 0.28)
       ) {
         found.gothicPanes.push(obj);
         return;
@@ -288,29 +291,72 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(bsMesh);
   }
 
-  // 为正中玫瑰花园玻璃双开门（x∈[-1.25, +1.25], y∈[0, 4.4]）增补厚重深石门洞内衬
+  // 为正中玫瑰花园半圆拱玻璃双开门（springY=3.18, innerR=1.18, outerR=1.43）增补严格贴合半圆拱的深石门洞内衬
+  // 彻底移除凸出于石拱外弧顶部的直角矩形横梁与高位竖条，内衬外径严格收敛至 1.30m < 石拱外径 1.43m 且退居壁纸墙面后方
   {
-    const jambDepth = 0.58;
-    const jambZ = BACK_WALL_Z - 0.14;
-    const doorSideGeo = tracker.geo(new THREE.BoxGeometry(0.12, 4.42, jambDepth));
+    const springY = 3.18;
+    const innerR = 1.18;
+    const revealOuterR = 1.30;
+    const jambThick = revealOuterR - innerR; // 0.12m
+    const jambDepth = 0.50; // z ∈ [-5.54, -5.04]，咬合石拱背面(-5.076)且严格退居壁纸表面(-4.982)后 5.8cm
+    const jambZ = BACK_WALL_Z - 0.19; // -5.29
+
+    const doorSideGeo = tracker.geo(new THREE.BoxGeometry(jambThick, springY, jambDepth));
     const dLeft = new THREE.Mesh(doorSideGeo, revealStoneMat);
-    dLeft.position.set(-1.26, 2.21, jambZ);
+    dLeft.name = 'dining_garden_arch_reveal_left';
+    dLeft.position.set(-(innerR + jambThick * 0.5), springY * 0.5, jambZ);
     const dRight = new THREE.Mesh(doorSideGeo, revealStoneMat);
-    dRight.position.set(1.26, 2.21, jambZ);
-    const dHead = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(2.68, 0.14, jambDepth)),
-      revealStoneMat
-    );
-    dHead.position.set(0, 4.44, jambZ);
+    dRight.name = 'dining_garden_arch_reveal_right';
+    dRight.position.set(innerR + jambThick * 0.5, springY * 0.5, jambZ);
+
+    const archRevealShape = new THREE.Shape();
+    archRevealShape.moveTo(-revealOuterR, springY);
+    archRevealShape.absarc(0, springY, revealOuterR, Math.PI, 0, true);
+    archRevealShape.lineTo(innerR, springY);
+    archRevealShape.absarc(0, springY, innerR, 0, Math.PI, false);
+    archRevealShape.closePath();
+    const dArchHeadGeo = tracker.geo(new THREE.ExtrudeGeometry(archRevealShape, {
+      depth: jambDepth,
+      bevelEnabled: false,
+      curveSegments: 32,
+    }));
+    const dArchHead = new THREE.Mesh(dArchHeadGeo, revealStoneMat);
+    dArchHead.name = 'dining_garden_arch_reveal_top';
+    dArchHead.position.set(0, 0, jambZ - jambDepth * 0.5);
+
     const dThreshold = new THREE.Mesh(
       tracker.geo(new THREE.BoxGeometry(2.64, 0.08, 0.72)),
       revealStoneMat
     );
+    dThreshold.name = 'dining_garden_arch_threshold';
     dThreshold.position.set(0, 0.04, BACK_WALL_Z - 0.18);
-    group.add(dLeft, dRight, dHead, dThreshold);
+    group.add(dLeft, dRight, dArchHead, dThreshold);
   }
 
-  // 1b. 保持三扇巴依彩绘高窗琉璃原生宝石色彩饱和度（不做过白半透冲淡），仅隐藏原门外单色平片天幕
+  // 1b. 对三扇公爵府极简菱格高窗玻璃设置可逆半透（transparent: true, opacity: 0.48, depthWrite: false），
+  //     透出窗外 garden_far.webp 玫瑰庭院全景与雪瓷观景露台，dispose() 100% 复原；同时暂隐原门外单色平片天幕
+  const seenGlassMats = new Set();
+  for (let i = 0; i < found.gothicPanes.length; i++) {
+    const pane = found.gothicPanes[i];
+    const mat = pane && pane.material;
+    if (!mat || seenGlassMats.has(mat)) continue;
+    seenGlassMats.add(mat);
+    const prev = {
+      transparent: mat.transparent,
+      opacity: mat.opacity,
+      depthWrite: mat.depthWrite,
+    };
+    mat.transparent = true;
+    mat.opacity = 0.48;
+    mat.depthWrite = false;
+    mat.needsUpdate = true;
+    restorers.push(() => {
+      mat.transparent = prev.transparent;
+      mat.opacity = prev.opacity;
+      mat.depthWrite = prev.depthWrite;
+      mat.needsUpdate = true;
+    });
+  }
   if (found.gardenSkyPlane) {
     hideTemporarily(found.gardenSkyPlane);
   }
@@ -331,20 +377,39 @@ export function enhanceFar(THREE, ctx, built) {
     });
   }
 
+  const vineTrellisMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x262d3a,
+    roughness: 0.52,
+    metalness: 0.78,
+  }));
+  const trellisFrameGeo = tracker.geo(new THREE.BoxGeometry(0.84, 2.20, 0.036));
+  const trellisPinGeo = tracker.geo(new THREE.BoxGeometry(0.05, 0.05, 0.16));
+
   for (const side of [-1, 1]) {
+    // 室外垂壁常春藤回退贴实后墙外立面（bsMesh z=-5.32 / 门洞外衬 z=-5.54），配锻铁攀爬架彻底消除 1.82m 悬空！
+    const vx = side * 1.62;
+    const trellis = new THREE.Mesh(trellisFrameGeo, vineTrellisMat);
+    trellis.position.set(vx, 2.65, BACK_WALL_Z - 0.28);
+    group.add(trellis);
+    [-0.85, 0.85].forEach((dy) => {
+      const pin = new THREE.Mesh(trellisPinGeo, vineTrellisMat);
+      pin.position.set(vx, 2.65 + dy, BACK_WALL_Z - 0.22);
+      group.add(pin);
+    });
+
     const vine = H.createLayeredFoliageCluster(tracker, {
       variant: 'vine',
       style: 'ivy',
-      width: 0.95,
-      height: 2.35,
-      depth: 0.42,
+      width: 0.88,
+      height: 2.30,
+      depth: 0.28,
       layers: isSoftware ? 4 : 5,
       color: 0xd8efe2,
       swayAmp: 0.026,
       withShadow: false,
       seed: side < 0 ? 71 : 83,
     });
-    vine.position.set(side * 1.72, 2.75, BACK_WALL_Z - 1.82);
+    vine.position.set(vx, 2.65, BACK_WALL_Z - 0.40);
     group.add(vine);
     exteriorFoliageClusters.push(vine);
 
@@ -411,8 +476,8 @@ export function enhanceFar(THREE, ctx, built) {
   const extLampGlassMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfff8dc,
     emissive: new THREE.Color(0xffc966),
-    emissiveIntensity: 2.2,
-    roughness: 0.14,
+    emissiveIntensity: 0.92,
+    roughness: 0.24,
   }));
   const extIronMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x222836,
@@ -612,14 +677,14 @@ export function enhanceFar(THREE, ctx, built) {
   const moteHandles = [];
   const densityScale = isSoftware ? 0.66 : 1.0;
 
-  // 4a. 三扇巴依礼仪高窗斜射入厅的暖金/翠金/冰蓝体积光尘束
+  // 4a. 三扇公爵府极简菱格高窗斜射入厅的雪瓷白/冰晶蓝/香槟金体积光尘束
   for (let i = 0; i < DINING_WINDOWS.length; i++) {
     const ws = DINING_WINDOWS[i];
-    const palette = ws.theme === 'emerald'
-      ? [0xffe7a3, 0xa7f3d0, 0xfff7dc, 0xbae6fd]
-      : ws.theme === 'crimson'
-        ? [0xffd896, 0xfff3d4, 0xffb878, 0xe0f2fe]
-        : [0xbae6fd, 0xffe9a8, 0x93c5fd, 0xfff6dc];
+    const palette = ws.theme === 'manor_champagne'
+      ? [0xf8fbff, 0xf3dfad, 0xd8eeff, 0xffeec4]
+      : ws.theme === 'manor_porcelain'
+        ? [0xf4f9ff, 0xc7e6ff, 0xf1dca8, 0xa8d5ff]
+        : [0xeff7ff, 0xbae6fd, 0xf5e2b5, 0xdbeafe];
 
     const beamMotes = H.createSunbeamDustMotes(tracker, {
       count: Math.round(34 * densityScale),
@@ -642,13 +707,13 @@ export function enhanceFar(THREE, ctx, built) {
     moteHandles.push({ handle: beamMotes, baseOpacity: 0.32, kind: 'interior' });
   }
 
-  // 4b. 正中玫瑰花园玻璃门斜洒入厅的柔润暮光/月华光尘
+  // 4b. 正中玫瑰花园玻璃门斜洒入厅的雪瓷冰蓝与香槟金柔润光尘
   const gardenDoorMotes = H.createSunbeamDustMotes(tracker, {
     count: Math.round(28 * densityScale),
     width: 2.2,
     height: 3.4,
     depth: 2.4,
-    colors: [0xffe8a8, 0xd1fae5, 0xbae6fd, 0xfff8e6],
+    colors: [0xf4f9ff, 0xbae6fd, 0xf3dfad, 0xfff8e6],
     size: 12,
     opacity: 0.28,
     speed: 0.20,
@@ -778,9 +843,9 @@ export function enhanceFar(THREE, ctx, built) {
       0.09 + (e.fogDensity || 0) * 0.2 + dusk * 0.07 + night * 0.08;
     extAtmosphereMat.uniforms.uLightning.value = lightning;
 
-    // 5d. 窗外露台暖金灯柱随夜色亮起并柔和微颤
-    const lampLevel = 0.34 + dusk * 0.56 + night * 0.78;
-    extLampGlassMat.emissiveIntensity = 1.25 + lampLevel * 0.85;
+    // 5d. 窗外露台暖金灯柱随夜色亮起并柔和微颤（严控自发光 <= 1.15 防过曝烧白）
+    const lampLevel = 0.34 + dusk * 0.42 + night * 0.58;
+    extLampGlassMat.emissiveIntensity = Math.min(1.12, 0.58 + lampLevel * 0.52);
     for (let i = 0; i < extLampHalos.length; i++) {
       const lh = extLampHalos[i];
       const flk = 0.92 + 0.08 * Math.sin(elapsed * 5.4 + lh.phase);

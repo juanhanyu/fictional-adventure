@@ -420,46 +420,46 @@ function createGuildRegistryPlaqueTex(THREE, tracker) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff9df';
-  ctx.font = 'bold 68px "Microsoft YaHei", "PingFang SC", Georgia, serif';
+  ctx.font = 'bold 78px "Microsoft YaHei", "PingFang SC", Georgia, serif';
   ctx.fillText('王都商会 · 晨市行情', cx, 304);
 
-  // 简洁醒目的 4 行高对比大字行情（字号 54-60px，1080p 英雄远景亦可清晰辨读！）
+  // 简洁醒目的 4 行高对比大字行情（字号 64-68px，1080p 英雄远景亦可一望即读！）
   const entries = [
-    ['极北苍晶原矿', '18 银币'],
-    ['星露冰系溶露', '12 银币'],
-    ['导魔银丝（卷）', '8 银币'],
-    ['北境霜薄荷叶', '6 银币'],
+    ['极北苍晶原矿', '18 银'],
+    ['星露冰系溶露', '12 银'],
+    ['导魔银丝(卷)', '8 银'],
+    ['北境霜薄荷叶', '6 银'],
   ];
   entries.forEach(([label, price], i) => {
-    const rowY = 498 + i * 176;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(22, 88, 235, 0.065)' : 'rgba(202, 162, 74, 0.075)';
-    ctx.fillRect(76, rowY - 62, w - 152, 124);
+    const rowY = 502 + i * 176;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(22, 88, 235, 0.09)' : 'rgba(202, 162, 74, 0.10)';
+    ctx.fillRect(72, rowY - 64, w - 144, 128);
 
     ctx.textAlign = 'left';
-    ctx.font = 'bold 54px "Microsoft YaHei", "PingFang SC", serif';
-    ctx.fillStyle = '#1f150c';
-    ctx.fillText(label, 108, rowY);
+    ctx.font = 'bold 64px "Microsoft YaHei", "PingFang SC", serif';
+    ctx.fillStyle = '#170d06';
+    ctx.fillText(label, 98, rowY);
 
     ctx.textAlign = 'right';
-    ctx.font = 'bold 58px "Microsoft YaHei", "PingFang SC", serif';
-    ctx.fillStyle = '#1658eb';
-    ctx.fillText(price, w - 108, rowY);
+    ctx.font = 'bold 68px "Microsoft YaHei", "PingFang SC", serif';
+    ctx.fillStyle = '#0f44c8';
+    ctx.fillText(price, w - 98, rowY);
 
     if (i < entries.length - 1) {
-      ctx.strokeStyle = 'rgba(200, 158, 66, 0.52)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(184, 140, 48, 0.64)';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(96, rowY + 88);
-      ctx.lineTo(w - 96, rowY + 88);
+      ctx.moveTo(92, rowY + 88);
+      ctx.lineTo(w - 92, rowY + 88);
       ctx.stroke();
     }
   });
 
   // 底部清晰落款与皇家火漆印章
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#4a3520';
-  ctx.font = 'bold 34px "Microsoft YaHei", "PingFang SC", serif';
-  ctx.fillText('王都中央商会稽核 · 晨时核准', 102, 1228);
+  ctx.fillStyle = '#3b2816';
+  ctx.font = 'bold 38px "Microsoft YaHei", "PingFang SC", serif';
+  ctx.fillText('王都中央商会 · 晨时核准', 98, 1228);
 
   ctx.fillStyle = '#991b1b';
   ctx.beginPath();
@@ -743,17 +743,19 @@ export function enhanceProps(THREE, ctx, built) {
   ];
 
   const potionVialSpecs = [
-    { x: -0.30, y: 0.276, z: -0.10, shape: 0, col: 0x38bdf8, em: 0x0ea5e9, sc: 0.96 },
-    { x: -0.15, y: 0.276, z: -0.10, shape: 1, col: 0xf59e0b, em: 0xd97706, sc: 1.02 },
-    { x: 0.00, y: 0.276, z: -0.10, shape: 2, col: 0xa855f7, em: 0x9333ea, sc: 1.08 },
-    { x: 0.15, y: 0.276, z: -0.10, shape: 0, col: 0x7dd3fc, em: 0x0284c7, sc: 0.94 },
-    { x: 0.30, y: 0.276, z: -0.10, shape: 1, col: 0xfbbf24, em: 0xd97706, sc: 0.98 },
-    { x: -0.31, y: 0.056, z: 0.06, shape: 1, col: 0xc084fc, em: 0x7e22ce, sc: 0.92 },
-    { x: -0.16, y: 0.056, z: 0.06, shape: 0, col: 0x38bdf8, em: 0x0284c7, sc: 0.98 },
-    { x: -0.01, y: 0.056, z: 0.06, shape: 2, col: 0xf59e0b, em: 0xb45309, sc: 0.95 },
-    { x: 0.15, y: 0.056, z: 0.06, shape: 1, col: 0x67e8f9, em: 0x0891b2, sc: 1.00 },
-    { x: 0.31, y: 0.056, z: 0.06, shape: 0, col: 0xa855f7, em: 0x7c3aed, sc: 0.92 },
-    { x: 0.36, y: 0.0, z: 0.25, shape: 2, col: 0x7dd3fc, em: 0x0ea5e9, sc: 1.18 },
+    // 上排 5 支精雕水晶瓶（均匀内收，距左右木立柱内壁 x=±0.391 净空均 >= 0.055m）
+    { x: -0.27, y: 0.276, z: -0.10, shape: 0, col: 0x38bdf8, em: 0x0ea5e9, sc: 0.94 },
+    { x: -0.135, y: 0.276, z: -0.10, shape: 1, col: 0xf59e0b, em: 0xd97706, sc: 0.98 },
+    { x: 0.00, y: 0.276, z: -0.10, shape: 2, col: 0xa855f7, em: 0x9333ea, sc: 1.04 },
+    { x: 0.135, y: 0.276, z: -0.10, shape: 0, col: 0x7dd3fc, em: 0x0284c7, sc: 0.92 },
+    { x: 0.27, y: 0.276, z: -0.10, shape: 1, col: 0xfbbf24, em: 0xd97706, sc: 0.94 },
+    // 下排 4 支精雕水晶瓶（整体收紧左移，最右大圆肚蓝药瓶右缘 x=0.312 距右木立柱内壁 0.391 净空 0.079m >= 0.04m，100% 完整落于双立柱内侧层板上！）
+    { x: -0.27, y: 0.056, z: 0.06, shape: 1, col: 0xc084fc, em: 0x7e22ce, sc: 0.90 },
+    { x: -0.10, y: 0.056, z: 0.06, shape: 0, col: 0x38bdf8, em: 0x0284c7, sc: 0.95 },
+    { x: 0.07, y: 0.056, z: 0.06, shape: 2, col: 0xf59e0b, em: 0xb45309, sc: 0.92 },
+    { x: 0.24, y: 0.056, z: 0.06, shape: 2, col: 0x7dd3fc, em: 0x0ea5e9, sc: 1.00 },
+    // 层板前侧独立展示瓶（左移至安全空位 x=-0.22, z=0.28，彻底远离左右木立柱 zMax=0.17 与铜护栏！）
+    { x: -0.22, y: 0.0, z: 0.28, shape: 0, col: 0xa855f7, em: 0x7c3aed, sc: 0.98 },
   ];
 
   const neckRingGeo = tracker.geo(new THREE.TorusGeometry(0.022, 0.005, 8, 16));
@@ -1306,12 +1308,12 @@ export function enhanceProps(THREE, ctx, built) {
   });
 
   /* ==========================================================================
-   * 【三】英雄道具组 C：精致羊皮卷轴与精装典籍书案（x: +2.82, z: +2.46, ry: -0.22）
-   *   紧凑精巧（宽 1.54m，与诺艾尔视线保留 > 1.1m 净空！），卷轴去“白保龄球瓶”感加木轴丝带蜡封与烫金书脊！
+   * 【三】英雄道具组 C：精致羊皮卷轴与精装典籍书案（x: +2.36, z: +2.46, ry: -0.22）
+   *   紧凑精巧（宽 1.54m，与诺艾尔双靴拉开 +60px 黄金留白并与西侧香料摊对称！），卷轴带木轴丝带蜡封与烫金书脊！
    * ========================================================================== */
   const scrollTableGroup = new THREE.Group();
   scrollTableGroup.name = 'market_hero_scroll_stall';
-  scrollTableGroup.position.set(2.82, 0, 2.46);
+  scrollTableGroup.position.set(2.36, 0, 2.46);
   scrollTableGroup.rotation.y = -0.22;
   group.add(scrollTableGroup);
 
@@ -1521,52 +1523,54 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 【四】超清 4 行易读羊皮纸鎏金行情立牌（移至开阔东侧广场 x: +7.35, z: -0.45）
-   *   与诺艾尔 (4.75, 1.05)、红枫树池 (7.95, -4.40) 及炼金摊 (11.75, -3.35) 拉开充裕视觉呼吸感！
+   * 【四】超清 4 行易读羊皮纸鎏金行情立牌（移至开阔东侧广场 x: +7.50, z: -0.45, ry: -0.22）
+   *   与诺艾尔 (4.90, 1.05) 拉开 +61px 黄金留白、与红枫树池 (7.92, -4.92) 及炼金摊 (11.75, -3.35) 零遮挡！
    * ========================================================================== */
   const guildEaselGroup = new THREE.Group();
   guildEaselGroup.name = 'market_guild_easel';
-  guildEaselGroup.position.set(7.35, 0, -0.45);
-  guildEaselGroup.rotation.y = -0.26;
+  guildEaselGroup.position.set(7.50, 0, -0.45);
+  guildEaselGroup.rotation.y = -0.22;
   group.add(guildEaselGroup);
 
   guildEaselGroup.add(
-    H.createContactShadowDecal(tracker, { w: 1.18, d: 0.82, opacity: 0.42, shape: 'rect' })
+    H.createContactShadowDecal(tracker, { w: 1.28, d: 0.88, opacity: 0.44, shape: 'rect' })
   );
 
-  // 优雅胡桃木鎏金小立牌架（高 1.56m、宽 0.90m，清晰挺拔易读）
-  [-0.39, 0.39].forEach((px) => {
-    const legF = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.025, 0.030, 1.54, 8)), walnutMat);
-    legF.position.set(px, 0.76, 0.08);
+  // 优雅胡桃木鎏金小立牌架（高 1.62m、宽 0.98m，前后四脚稳固带黄铜脚套零扎地，清晰挺拔易读！）
+  [-0.43, 0.43].forEach((px) => {
+    const legF = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.025, 0.030, 1.58, 8)), walnutMat);
+    legF.position.set(px, 0.79, 0.08);
     legF.rotation.x = -0.09;
     legF.castShadow = true;
-    const legB = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.023, 0.028, 1.46, 8)), walnutMat);
-    legB.position.set(px, 0.72, -0.19);
+    const legB = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.023, 0.028, 1.48, 8)), walnutMat);
+    legB.position.set(px, 0.75, -0.19);
     legB.rotation.x = 0.20;
-    const footGold = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.034, 0.038, 0.048, 10)), brassMat);
-    footGold.position.set(px, 0.024, 0.15);
-    const finial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.042, 0)), brassMat);
-    finial.position.set(px, 1.56, 0.01);
-    guildEaselGroup.add(legF, legB, footGold, finial);
+    const footGoldF = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.034, 0.038, 0.048, 10)), brassMat);
+    footGoldF.position.set(px, 0.024, 0.15);
+    const footGoldB = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.046, 10)), brassMat);
+    footGoldB.position.set(px, 0.023, -0.34);
+    const finial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.044, 0)), brassMat);
+    finial.position.set(px, 1.62, 0.01);
+    guildEaselGroup.add(legF, legB, footGoldF, footGoldB, finial);
   });
 
   const boardTilt = new THREE.Group();
-  boardTilt.position.set(0, 0.96, 0.05);
+  boardTilt.position.set(0, 0.99, 0.05);
   boardTilt.rotation.x = -0.09;
 
-  const easelBacking = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.90, 1.14, 0.044)), walnutMat);
-  const easelTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.94, 1.18, 0.028)), brassMat);
+  const easelBacking = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.98, 1.22, 0.044)), walnutMat);
+  const easelTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.02, 1.26, 0.028)), brassMat);
   const plaqueTex = createGuildRegistryPlaqueTex(THREE, tracker);
   const plaqueMat = tracker.mat(new THREE.MeshStandardMaterial({
     map: plaqueTex,
     emissiveMap: plaqueTex,
     emissive: new THREE.Color(0xffe7aa),
-    emissiveIntensity: 0.08,
+    emissiveIntensity: 0.07,
     roughness: 0.56,
   }));
-  const plaqueFront = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.82, 1.06)), plaqueMat);
+  const plaqueFront = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.90, 1.14)), plaqueMat);
   plaqueFront.position.z = 0.025;
-  const plaqueBack = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.82, 1.06)), plaqueMat);
+  const plaqueBack = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(0.90, 1.14)), plaqueMat);
   plaqueBack.rotation.y = Math.PI;
   plaqueBack.position.z = -0.025;
   boardTilt.add(easelBacking, easelTrim, plaqueFront, plaqueBack);
@@ -1867,11 +1871,11 @@ export function enhanceProps(THREE, ctx, built) {
       const drop = 0.26 + (v % 2 === 0 ? 0.08 : 0.02);
       const swayX = (v % 2 === 0 ? 1 : -1) * 0.045;
       const vCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(vx, 0.04, 0.12),
-        new THREE.Vector3(vx, 0.055, 0.275),
-        new THREE.Vector3(vx + swayX, -drop * 0.36, 0.265),
-        new THREE.Vector3(vx - swayX * 0.5, -drop * 0.72, 0.250),
-        new THREE.Vector3(vx + swayX * 0.3, -drop, 0.242),
+        new THREE.Vector3(vx, 0.045, 0.12),
+        new THREE.Vector3(vx, 0.068, 0.294),
+        new THREE.Vector3(vx + swayX, -drop * 0.34, 0.284),
+        new THREE.Vector3(vx - swayX * 0.5, -drop * 0.70, 0.270),
+        new THREE.Vector3(vx + swayX * 0.3, -drop, 0.260),
       ]);
       const tGeo = new THREE.TubeGeometry(vCurve, 10, 1.0, 5, false);
       const tPos = tGeo.attributes.position;
@@ -2081,7 +2085,7 @@ export function enhanceProps(THREE, ctx, built) {
   }
   addPropMarker(2.32, -1.08, 0x7dd3fc);
   addPropMarker(-2.45, 1.55, 0xf59e0b);
-  addPropMarker(2.82, 1.62, 0xe5c16b);
+  addPropMarker(2.36, 1.62, 0xe5c16b);
 
   const interactables = [
     {
@@ -2132,7 +2136,7 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'market_scroll_ledger',
       label: '翻阅羊皮卷轴与魔导材料名录',
       prompt: '按 [E] 翻看束带羊皮卷轴与精装魔导图鉴',
-      x: 2.82,
+      x: 2.36,
       z: 1.62,
       radius: 1.65,
       onInteract(api) {
@@ -2140,7 +2144,7 @@ export function enhanceProps(THREE, ctx, built) {
         fxState.scrollTimer = fxState.scrollTotal;
         if (typeof playSfx === 'function') playSfx('paper');
         if (typeof triggerAtmospherePulse === 'function') {
-          triggerAtmospherePulse({ color: 0xfde68a, intensity: 3.6, x: 2.82, y: 1.35, z: 2.46 });
+          triggerAtmospherePulse({ color: 0xfde68a, intensity: 3.6, x: 2.36, y: 1.35, z: 2.46 });
         }
         const msg = scrollLines[fxState.scrollIdx % scrollLines.length];
         fxState.scrollIdx++;

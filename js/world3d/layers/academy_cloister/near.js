@@ -438,33 +438,12 @@ export function enhanceNear(THREE, ctx, built) {
     { x: 18.2,  w: 2.68 },
   ];
 
-  // 2.4 东西端宏伟拱门内圈斜角哥特门券精修（x = ±26.26）
-  [-1, 1].forEach((side) => {
-    const endArch = refineArchToPureMarble(H.createExtrudedGothicArch(tracker, {
-      width: 4.56,
-      height: 7.45,
-      frameWidth: 0.36,
-      depth: 0.42,
-      springRatio: 0.64,
-      color: 0xf2f7fe,
-      accentColor: side < 0 ? 0x7dd3fc : 0xfbbf24,
-      tracery: false,
-      stainedGlass: false,
-      pillarBases: true,
-      withShadow: false,
-    }));
-    endArch.position.set(side * 26.26, 0, 0);
-    endArch.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-    midGroup.add(endArch);
-    gothicArches.push(endArch);
-  });
+  // 2.4 东西端宏伟哥特端拱门已由 academy_cloister.js 单一高精度双弧尖拱构建，此处不再叠加重复 endArch，彻底消除端拱重影与切穿门牌！
 
-  // 2.5 后壁高段空墙处浅浮雕哥特盲拱（消除平白墙板感，避开所有门楣与高窗）
+  // 2.5 后壁高段空墙处浅浮雕哥特盲拱（仅保留东西两端对称宽敞实墙位，彻底移除原与西侧高窗 hiArch[0] 重叠 96cm 及切柱的冲突盲拱！）
   const blindArchSpecs = [
-    { x: -24.8, y: 4.45, w: 2.45, h: 2.95 },
-    { x: -11.4, y: 4.15, w: 2.55, h: 3.20 },
-    { x: 10.75, y: 4.50, w: 1.75, h: 2.85 },
-    { x: 24.8,  y: 4.45, w: 2.45, h: 2.95 },
+    { x: -24.8, y: 4.45, w: 2.35, h: 2.65 },
+    { x: 24.8,  y: 4.45, w: 2.35, h: 2.65 },
   ];
   for (let i = 0; i < blindArchSpecs.length; i++) {
     const ba = blindArchSpecs[i];
@@ -679,14 +658,14 @@ export function enhanceNear(THREE, ctx, built) {
     floorPolishGroup.add(mg);
   }
 
-  // 3.25 大教堂蓝紫彩玻投地光斑（H.createStainedGlassCaustics · cathedral_violet，提亮至 0.52 呈现清晰斜切尖拱彩光韵律！）
+  // 3.25 大教堂蓝紫彩玻投地光斑（H.createStainedGlassCaustics · cathedral_violet，柔和韵律且绝不洗白主角靴影！）
   if (typeof H.createStainedGlassCaustics === 'function') {
     const centerCaustics = H.createStainedGlassCaustics(tracker, {
       palette: 'cathedral_violet',
       width: 16.4,
       length: 5.2,
       skewX: 0.30,
-      opacity: 0.52,
+      opacity: 0.42,
       windowCount: 4,
       elevation: 0.015,
     });
@@ -738,9 +717,14 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(basePlanters[i][0], basePlanters[i][1], 2.02, 0.96, 0.36, { shape: 'rect', y: 0.009 });
   }
 
-  // 4 张后壁古典木长凳阴影
-  [-14.8, -4.8, 5.2, 14.8].forEach((bx) => {
-    addContactShadow(bx, -2.72, 2.32, 1.04, 0.36, { shape: 'rect', y: 0.009 });
+  // 4 张后壁古典木长凳阴影（与 academy_cloister.js x=-4.90 左窗长凳、x=4.82 右窗缩长长凳精调坐标 100% 同步！）
+  [
+    { x: -14.8, z: -2.72, w: 2.32 },
+    { x: -4.90, z: -2.76, w: 1.98 },
+    { x: 4.82,  z: -2.74, w: 1.72 },
+    { x: 14.8,  z: -2.72, w: 2.32 },
+  ].forEach((b) => {
+    addContactShadow(b.x, b.z, b.w, 1.02, 0.38, { shape: 'rect', y: 0.009 });
   });
 
   // 风琴柱廊魔导音叉共鸣台底座阴影（已彻底清除原右门角 3 灰锥的 2 块幽灵阴影）

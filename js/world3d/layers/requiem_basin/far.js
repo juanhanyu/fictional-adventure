@@ -1,13 +1,13 @@
 /**
  * js/world3d/layers/requiem_basin/far.js
- * 终章 · 安魂之地（requiem_basin）— 远景全景精修层（R1 + R7）
+ * 终章 · 安魂之地（requiem_basin）— 远景全景精修层（R1 + R7 · R2 极北风暴永夜调光）
  *
- * 主题意象：初雪放晴银蓝晨曦雪谷全景、暖金破冰高空云带、柔和银蓝雪谷层峦与天际微光星尘。
+ * 主题意象：极北风暴永夜深蓝黑云、幽蓝极光雪谷全景与冷银月辉层峦（拔出圣剑 swordSplit>0 后破冰绽放暖金晨曦）。
  * 规范约束：
  *   - 零 import 语句；通过 enhanceFar(THREE, ctx, built) 注入依赖
- *   - 挂载手绘全景弧幕 assets/world3d/backdrops/requiem_basin_far.webp（fallbackType: 'snow'）
+ *   - 挂载手绘全景弧幕 assets/world3d/backdrops/requiem_basin_far.webp（fallbackType: 'snow'），永夜深度冷蓝滤色彻底压制白天粉紫感
  *   - 可逆掩隐挡在弧幕前方的非 Cone 纯色远山墙（innerAlpineRidge / outerAlpineRidge）及旧版圆锥远山，
- *     可逆隐藏失去崖壁依托的高位悬空晶簇、暗黑炭灰厚云平面并同步读取其 uSplit 响应圣剑破晓演出
+ *     保留并监听极北风暴黑云 stormCloudMesh 的 uSplit 响应圣剑破晓演出
  *     （dispose() 100% 完整复原，绝不误伤安魂石坛、残柱、石碑、圣剑、地脉军枪、低位矿晶与可走冰原地面）
  *   - 零新增 PointLight；绝不将共享 worldTex 贴图塞入 tracker.tex()；update 热循环零每帧 GC
  */
@@ -240,14 +240,14 @@ function createDawnCloudBandTex(THREE, tracker, seed = 937) {
       ctx.fill();
       ctx.restore();
 
-      // 破冰晨曦暖金受光云腹
+      // 受光云腹（中性雪银冷灰基底，交由着色器 uGlowTint 精确区分永夜幽蓝极光与破晓暖金，杜绝永夜透出粉橘！）
       ctx.save();
       ctx.translate(ox, p.cy + p.ry * 0.30);
       ctx.scale(1, (p.ry * 0.66) / (p.rx * 0.94));
       const gRim = ctx.createRadialGradient(0, 0, p.rx * 0.05, 0, 0, p.rx * 0.94);
-      gRim.addColorStop(0.0, `rgba(254, 236, 178, ${(p.alpha * p.warm * 0.85).toFixed(3)})`);
-      gRim.addColorStop(0.58, `rgba(253, 214, 152, ${(p.alpha * p.warm * 0.38).toFixed(3)})`);
-      gRim.addColorStop(1.0, 'rgba(253, 214, 152, 0)');
+      gRim.addColorStop(0.0, `rgba(218, 236, 255, ${(p.alpha * p.warm * 0.85).toFixed(3)})`);
+      gRim.addColorStop(0.58, `rgba(176, 208, 242, ${(p.alpha * p.warm * 0.40).toFixed(3)})`);
+      gRim.addColorStop(1.0, 'rgba(176, 208, 242, 0)');
       ctx.fillStyle = gRim;
       ctx.beginPath();
       ctx.arc(0, 0, p.rx * 0.94, 0, Math.PI * 2);
@@ -309,26 +309,30 @@ function createDawnHorizonVeil(THREE, tracker, arcCenterZ) {
       uniform vec3 uSilverCol;
       varying vec2 vUv;
       void main() {
-        // 偏右雪谷山口核心（u≈0.61，精准对齐 requiem_basin_far.webp 山口朝阳）
+        // 偏右雪谷山口核心（u≈0.61，对齐远谷山口；永夜呈现幽蓝极光垂幕丝波，破晓/拔剑呈暖金霞光）
         float cx = 0.61 + sin(uTime * 0.14) * 0.015;
         float dx = (vUv.x - cx) * 2.1;
         float dy = (vUv.y - 0.34) * 2.3;
         float sunGlow = exp(-(dx * dx * 1.4 + dy * dy * 2.8));
 
-        // 轻缓斜射光束（夜雪呈冷银极光丝幕，破晓/拔剑呈暖金霞光射线）
+        // 永夜幽蓝极光竖向光幔折皱 + 斜射光束
+        float auroraWave = 0.52 + 0.48 * sin(vUv.x * 22.0 + sin(vUv.x * 7.0 + uTime * 0.25) * 1.8 - uTime * 0.36);
+        float auroraCurtain = auroraWave * smoothstep(0.18, 0.56, vUv.y) * smoothstep(0.98, 0.44, vUv.y);
         float angle = (vUv.x - cx) * 9.0 + (vUv.y - 0.25) * 2.2;
         float rays = 0.62 + 0.38 * sin(angle * 3.0 + uTime * 0.28) * cos(angle * 1.7 - uTime * 0.20);
-        float horizonBand = exp(-pow((vUv.y - 0.28) * 3.8, 2.0));
+        float horizonBand = exp(-pow((vUv.y - 0.26) * 4.2, 2.0));
 
-        float sideFade = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
-        float vertFade = smoothstep(0.0, 0.20, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+        float sideFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+        float vertFade = smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
 
-        float warmT = clamp((sunGlow * 0.85 + 0.15) * uWarmMix + uSwordSplit * 0.55, 0.0, 1.0);
+        float warmT = clamp((sunGlow * 0.85 + 0.15) * uWarmMix + uSwordSplit * 0.60, 0.0, 1.0);
         vec3 col = mix(uSilverCol, uWarmCol, warmT);
-        col += vec3(1.0, 0.98, 0.90) * sunGlow * uSwordSplit * 0.65;
+        col += vec3(0.08, 0.36, 0.58) * auroraCurtain * (1.0 - warmT) * 0.55;
+        col += vec3(1.0, 0.96, 0.84) * sunGlow * uSwordSplit * 0.58;
 
-        float strength = (sunGlow * (0.45 + 0.55 * uWarmMix) * (0.68 + rays * 0.32) + horizonBand * 0.34) * (1.0 + uSwordSplit * 0.85);
-        float alpha = clamp(strength * sideFade * vertFade * uIntensity, 0.0, 0.88);
+        float nightAurora = auroraCurtain * 0.72 * (1.0 - uWarmMix);
+        float strength = (sunGlow * (0.30 + 0.68 * uWarmMix) * (0.68 + rays * 0.32) + horizonBand * 0.24 + nightAurora) * (1.0 + uSwordSplit * 0.82);
+        float alpha = clamp(strength * sideFade * vertFade * uIntensity, 0.0, 0.78);
         if (alpha < 0.003) discard;
         gl_FragColor = vec4(col, alpha);
       }
@@ -352,10 +356,10 @@ function createHorizonFogVeil(THREE, tracker, arcCenterZ) {
     depthWrite: false,
     fog: false,
     uniforms: {
-      uFogColor: { value: new THREE.Color(0x7ca6d8) },
-      uWarmColor: { value: new THREE.Color(0xfde68a) },
-      uOpacity: { value: 0.38 },
-      uWarmMix: { value: 0.06 },
+      uFogColor: { value: new THREE.Color(0x162748) },
+      uWarmColor: { value: new THREE.Color(0xdcc28c) },
+      uOpacity: { value: 0.42 },
+      uWarmMix: { value: 0.03 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -409,10 +413,10 @@ function createForwardAlpineMistBand(THREE, tracker, {
     fog: false,
     uniforms: {
       uTime: { value: 0 },
-      uMistColor: { value: new THREE.Color(0x7ca6d8) },
-      uCrestColor: { value: new THREE.Color(0xcce4fa) },
-      uWarmColor: { value: new THREE.Color(0xfff0c6) },
-      uWarmMix: { value: 0.04 },
+      uMistColor: { value: new THREE.Color(0x162748) },
+      uCrestColor: { value: new THREE.Color(0x28436e) },
+      uWarmColor: { value: new THREE.Color(0xead6a8) },
+      uWarmMix: { value: 0.02 },
       uOpacity: { value: baseOpacity },
       uSeed: { value: seed },
     },
@@ -515,11 +519,11 @@ function createUndulatingSnowBerm(THREE, tracker, {
       uvs[idx * 2] = u;
       uvs[idx * 2 + 1] = v;
 
-      // 雪堤顶点着色：底层柔和冷蓝冰影 → 迎光面雪瓷白脊
-      const crest = Math.max(0, Math.min(1, profile * 0.92 + (1.0 - v) * 0.14));
-      colors[idx * 3] = 0.58 + crest * 0.36;
-      colors[idx * 3 + 1] = 0.72 + crest * 0.25;
-      colors[idx * 3 + 2] = 0.88 + crest * 0.12;
+      // 雪堤顶点着色：永夜深蓝冰影底 → 冷银月光雪脊（压低过亮白底）
+      const crest = Math.max(0, Math.min(1, profile * 0.90 + (1.0 - v) * 0.12));
+      colors[idx * 3] = 0.34 + crest * 0.42;
+      colors[idx * 3 + 1] = 0.48 + crest * 0.36;
+      colors[idx * 3 + 2] = 0.68 + crest * 0.24;
     }
   }
 
@@ -542,10 +546,10 @@ function createUndulatingSnowBerm(THREE, tracker, {
 
   const mat = tracker.mat(new THREE.MeshStandardMaterial({
     vertexColors: true,
-    color: 0xe6f2ff,
-    emissive: new THREE.Color(0x3a6194),
-    emissiveIntensity: 0.42,
-    roughness: 0.68,
+    color: 0x5c7ca4,
+    emissive: new THREE.Color(0x0b1933),
+    emissiveIntensity: 0.16,
+    roughness: 0.78,
     metalness: 0.04,
   }));
 
@@ -565,10 +569,10 @@ function createFarHorizonMotes(THREE, tracker, rng) {
   const phases = new Float32Array(total);
   const speeds = new Float32Array(total);
 
-  const cGold = new THREE.Color(0xfde68a);
-  const cPearl = new THREE.Color(0xf8fbff);
-  const cIce = new THREE.Color(0xbae6fd);
-  const cWarmPeach = new THREE.Color(0xffdfa8);
+  const cGold = new THREE.Color(0xd8c996);
+  const cPearl = new THREE.Color(0xdceeff);
+  const cIce = new THREE.Color(0x68c4f4);
+  const cAuroraCyan = new THREE.Color(0x38a3e8);
   const tmpCol = new THREE.Color();
 
   for (let i = 0; i < total; i++) {
@@ -585,10 +589,10 @@ function createFarHorizonMotes(THREE, tracker, rng) {
     positions[i * 3 + 2] = z;
 
     const pick = rng();
-    if (pick < 0.40) tmpCol.copy(cGold);
-    else if (pick < 0.68) tmpCol.copy(cIce);
-    else if (pick < 0.88) tmpCol.copy(cPearl);
-    else tmpCol.copy(cWarmPeach);
+    if (pick < 0.44) tmpCol.copy(cIce);
+    else if (pick < 0.72) tmpCol.copy(cAuroraCyan);
+    else if (pick < 0.90) tmpCol.copy(cPearl);
+    else tmpCol.copy(cGold);
 
     colors[i * 3] = tmpCol.r;
     colors[i * 3 + 1] = tmpCol.g;
@@ -712,6 +716,19 @@ export function enhanceFar(THREE, ctx, built) {
     for (let i = 0; i < children.length; i++) {
       const obj = children[i];
       if (!obj) continue;
+
+      // 先捕获极北风暴黑云 stormCloudMesh 的 uSplit（保留黑云实体不隐藏，确保永夜深蓝黑云史诗氛围！）
+      if (
+        obj.isMesh &&
+        obj.material &&
+        obj.material.uniforms &&
+        obj.material.uniforms.uSplit &&
+        ((obj.userData && obj.userData.isStormCloud) || (obj.position && obj.position.y > 8.5 && obj.position.z < -15.0))
+      ) {
+        stormSplitUniform = obj.material.uniforms.uSplit;
+        continue;
+      }
+
       if (obj.userData && obj.userData.keepInFarLayer) continue;
 
       // (a0) 精准识别非 Cone 纯色远山墙 innerAlpineRidge / outerAlpineRidge
@@ -784,7 +801,7 @@ export function enhanceFar(THREE, ctx, built) {
         continue;
       }
 
-      // (c) 匹配压迫发黑的旧 stormCloudMesh（可逆隐藏并保留 uSplit 监听，让初晴雪谷明亮通透）
+      // (c) 旧版 stormCloudMesh 兼容捕获：仅监听 uSplit 联动拔剑破晓，绝不隐藏风暴黑云！
       if (
         obj.isMesh &&
         obj.geometry &&
@@ -797,7 +814,6 @@ export function enhanceFar(THREE, ctx, built) {
         obj.material.uniforms.uSplit
       ) {
         stormSplitUniform = obj.material.uniforms.uSplit;
-        hideObj(obj);
       }
     }
   }
@@ -806,9 +822,7 @@ export function enhanceFar(THREE, ctx, built) {
    * 2. GPT 高清手绘全景远景弧幕（assets/world3d/backdrops/requiem_basin_far.webp）
    *    共享同心弧心 ARC_CENTER_Z = 20.0；z = -39.0, curveRadius = 59.0
    *    y = 4.4, height = 31 → 覆盖 y ∈ [-11.1, +19.9]：
-   *    - 冰湖近岸（v≈0.29 → y≈-2.1）精准衔接冻土盆地后沿地平线
-   *    - 冰湖倒影（v≈0.34..0.46 → y≈-0.6..+3.2）透过安魂石环残柱清澈延展
-   *    - 金色破晓朝阳（v≈0.65 → y≈+9.05）与左侧雪峰（v≈0.84 → y≈+14.9）完整收束于 hero 视窗
+   *    永夜下通过深冷靛蓝滤色压制原画日出粉紫亮色，仅保留雪峰与冰湖轮廓；拔剑破晓渐燃为暖金天光！
    * ========================================================================== */
   const ARC_CENTER_Z = 20.0;
   const backdropPivot = new THREE.Group();
@@ -822,10 +836,10 @@ export function enhanceFar(THREE, ctx, built) {
     curveRadius: ARC_CENTER_Z - (-39.0),
     fog: false,
     opacity: 0.99,
-    tint: 0xffffff,
+    tint: 0x162b4d,
     edgeFade: true,
     emissiveMap: null,
-    emissiveIntensity: 0.88,
+    emissiveIntensity: 0.28,
     parallax: 0.11,
     segsX: 40,
     segsY: 6,
@@ -941,23 +955,23 @@ export function enhanceFar(THREE, ctx, built) {
       yPos: 2.2,
       width: 92,
       height: 10.0,
-      baseOpacity: 0.20,
+      baseOpacity: 0.28,
       parallaxFactor: 0.22,
       dayHex: 0xd8ecff,
-      duskHex: 0xead4d8,
-      nightHex: 0x89b3e6,
+      duskHex: 0x9aa4c2,
+      nightHex: 0x1a2e52,
       texOpts: {
         seed: 901,
         baseYRatio: 0.62,
         ridgeAmp: 0.28,
         valleyDipU: 0.56,
         valleyDipDepth: 0.34,
-        ridgeColor: '#7ca3d6',
-        snowCrestColor: '#f6fbff',
-        goldRimColor: '#fde68a',
-        mistColor: '#d9ecff',
-        mistOpacity: 0.68,
-        goldRimAlpha: 0.48,
+        ridgeColor: '#4c72a4',
+        snowCrestColor: '#c4def8',
+        goldRimColor: '#a4cff6',
+        mistColor: '#7ea6d4',
+        mistOpacity: 0.64,
+        goldRimAlpha: 0.22,
         peaks: [
           { u: 0.14, w: 0.14, h: 0.68 },
           { u: 0.32, w: 0.12, h: 0.44 },
@@ -971,23 +985,23 @@ export function enhanceFar(THREE, ctx, built) {
       yPos: 1.3,
       width: 86,
       height: 7.4,
-      baseOpacity: 0.16,
+      baseOpacity: 0.24,
       parallaxFactor: 0.15,
       dayHex: 0xc2e0fb,
-      duskHex: 0xdcc4d4,
-      nightHex: 0x6f9ad4,
+      duskHex: 0x8692b6,
+      nightHex: 0x142646,
       texOpts: {
         seed: 1123,
         baseYRatio: 0.66,
         ridgeAmp: 0.22,
         valleyDipU: 0.55,
         valleyDipDepth: 0.30,
-        ridgeColor: '#668ec4',
-        snowCrestColor: '#eef7ff',
-        goldRimColor: '#fef08a',
-        mistColor: '#cbe4fc',
-        mistOpacity: 0.74,
-        goldRimAlpha: 0.38,
+        ridgeColor: '#3f6294',
+        snowCrestColor: '#b4d2f2',
+        goldRimColor: '#90c2f2',
+        mistColor: '#6b94c4',
+        mistOpacity: 0.70,
+        goldRimAlpha: 0.18,
         peaks: [
           { u: 0.18, w: 0.14, h: 0.52 },
           { u: 0.80, w: 0.14, h: 0.56 },
@@ -999,23 +1013,23 @@ export function enhanceFar(THREE, ctx, built) {
       yPos: 0.5,
       width: 80,
       height: 5.2,
-      baseOpacity: 0.18,
+      baseOpacity: 0.26,
       parallaxFactor: 0.08,
       dayHex: 0xe4f2ff,
-      duskHex: 0xf2dfd6,
-      nightHex: 0x8eb8e8,
+      duskHex: 0x9aa8c4,
+      nightHex: 0x1c3258,
       texOpts: {
         seed: 1367,
         baseYRatio: 0.72,
         ridgeAmp: 0.14,
         valleyDipU: 0.54,
         valleyDipDepth: 0.22,
-        ridgeColor: '#8eb6e0',
-        snowCrestColor: '#f8fcff',
-        goldRimColor: '#fde68a',
-        mistColor: '#dff0ff',
-        mistOpacity: 0.84,
-        goldRimAlpha: 0.32,
+        ridgeColor: '#5278aa',
+        snowCrestColor: '#c8e0f8',
+        goldRimColor: '#a2ccf2',
+        mistColor: '#82aad6',
+        mistOpacity: 0.78,
+        goldRimAlpha: 0.16,
         peaks: [
           { u: 0.12, w: 0.15, h: 0.30 },
           { u: 0.86, w: 0.14, h: 0.32 },
@@ -1115,35 +1129,35 @@ export function enhanceFar(THREE, ctx, built) {
   let smoothCamX = 0;
   let hasInitCam = false;
 
-  // 夜雪月辉银蓝极光 ↔ 日出暖金破冰四时统一调色板（严禁暗前景+白天强暖金割裂！）
-  const cDayBackdrop = new THREE.Color(0xf4faff);
-  const cDuskBackdrop = new THREE.Color(0xffe8d2);
-  const cNightBackdrop = new THREE.Color(0x6e98d2);
-  const cSolarBackdrop = new THREE.Color(0xfffdf2);
+  // 极北风暴永夜深蓝黑云 + 幽蓝极光 + 冷银月光 ↔ 破晓暖金四时统一调色板（彻底压制永夜粉紫白天感！）
+  const cDayBackdrop = new THREE.Color(0xe6f2ff);
+  const cDuskBackdrop = new THREE.Color(0xc4b0c8);
+  const cNightBackdrop = new THREE.Color(0x0b1c3c); // 极低红通道滤除底图日出粉紫，呈现纯粹极北永夜深蓝冰谷！
+  const cSolarBackdrop = new THREE.Color(0xfff6dc);
 
-  const cFogDay = new THREE.Color(0xdceeff);
-  const cFogDusk = new THREE.Color(0xdfcad4);
-  const cFogNight = new THREE.Color(0x7ca6d8); // 与前景 groundHorizonUniforms 1:1 严丝合缝！
-  const cFogCrestNight = new THREE.Color(0xb8d9f8);
-  const cFogCrestDay = new THREE.Color(0xf6fbff);
-  const cFlash = new THREE.Color(0xe8f4ff);
+  const cFogDay = new THREE.Color(0xd2e6fa);
+  const cFogDusk = new THREE.Color(0x7c6a84);
+  const cFogNight = new THREE.Color(0x162748); // 与前景 groundHorizonUniforms cMistNight 1:1 严丝合缝！
+  const cFogCrestNight = new THREE.Color(0x28436e);
+  const cFogCrestDay = new THREE.Color(0xeef6ff);
+  const cFlash = new THREE.Color(0x9bc8f4);
 
-  const cCloudDay = new THREE.Color(0xf4faff);
-  const cCloudDusk = new THREE.Color(0xf2dce4);
-  const cCloudNight = new THREE.Color(0x88b4e6);
+  const cCloudDay = new THREE.Color(0xeef6ff);
+  const cCloudDusk = new THREE.Color(0xb6a4bc);
+  const cCloudNight = new THREE.Color(0x14223d); // 极北风暴黑蓝压顶云层
   const cCloudGlowDay = new THREE.Color(0xfff4cc);
-  const cCloudGlowDusk = new THREE.Color(0xffcf94);
-  const cCloudGlowNight = new THREE.Color(0xbce0ff);
+  const cCloudGlowDusk = new THREE.Color(0xe8bd8c);
+  const cCloudGlowNight = new THREE.Color(0x274d7e); // 幽蓝极光映亮风暴云腹
 
   const cVeilWarmDay = new THREE.Color(0xfde68a);
-  const cVeilWarmNight = new THREE.Color(0xf6e2b3);
-  const cVeilSilverDay = new THREE.Color(0xbae6fd);
-  const cVeilSilverNight = new THREE.Color(0x84c9f8);
+  const cVeilWarmNight = new THREE.Color(0xdcc28c);
+  const cVeilSilverDay = new THREE.Color(0x9ad4fc);
+  const cVeilSilverNight = new THREE.Color(0x34b6f4); // 幽蓝极光主色
 
-  const cBermDay = new THREE.Color(0xf2f8ff);
-  const cBermNight = new THREE.Color(0xb2d2f2);
-  const cBermEmisNight = new THREE.Color(0x3a6194);
-  const cBermEmisSolar = new THREE.Color(0x746246);
+  const cBermDay = new THREE.Color(0xdceaf8);
+  const cBermNight = new THREE.Color(0x3a5680);
+  const cBermEmisNight = new THREE.Color(0x0b1933);
+  const cBermEmisSolar = new THREE.Color(0x5c4c34);
 
   const tmpColA = new THREE.Color();
   const tmpColB = new THREE.Color();
@@ -1160,9 +1174,9 @@ export function enhanceFar(THREE, ctx, built) {
     const lightning = THREE.MathUtils.clamp(e.lightningFlash || 0, 0, 1);
     const swordSplit = stormSplitUniform ? THREE.MathUtils.clamp(stormSplitUniform.value || 0, 0, 1) : 0;
 
-    // 暖金朝阳仅在白昼/黄昏或拔剑破晓（swordSplit > 0）时绽放，默认夜雪保持清透银蓝极光统一光影！
+    // 暖金朝阳仅在白昼/黄昏或拔剑破晓（swordSplit > 0）时绽放，默认极北风暴永夜保持深蓝黑云+幽蓝极光！
     const goldenDawnActive = THREE.MathUtils.clamp(
-      sun * 0.85 + dusk * 0.72 + swordSplit * 1.15 - night * (0.78 - swordSplit * 0.78),
+      sun * 0.85 + dusk * 0.65 + swordSplit * 1.15 - night * (0.95 - swordSplit * 0.95),
       0,
       1
     );
@@ -1178,106 +1192,106 @@ export function enhanceFar(THREE, ctx, built) {
       smoothCamX += (targetCamX - smoothCamX) * (1 - Math.exp(-dt * 5.0));
     }
 
-    // 1. 全景弧幕与前景月辉雪瓷严格统一明度/色温（夜雪银蓝清透，拔剑破晓燃起暖金天光！）
+    // 1. 全景弧幕与前景永夜深蓝雪原统一明度/色温（压制底图白天粉紫，拔剑破晓后渐燃暖金！）
     backdropPivot.position.x = smoothCamX * 0.24;
     if (typeof backdrop.update === 'function') {
       backdrop.update(elapsed, null, smoothCamX);
     }
 
     tmpColB.copy(cFogDay);
-    if (dusk > 0.01) tmpColB.lerp(cFogDusk, dusk * 0.75);
-    if (night > 0.01) tmpColB.lerp(cFogNight, night * (0.85 - swordSplit * 0.45));
-    if (lightning > 0.01) tmpColB.lerp(cFlash, lightning * 0.32);
+    if (dusk > 0.01) tmpColB.lerp(cFogDusk, dusk * 0.78);
+    if (night > 0.01) tmpColB.lerp(cFogNight, night * (0.96 - swordSplit * 0.48));
+    if (lightning > 0.01) tmpColB.lerp(cFlash, lightning * 0.28);
 
     if (backdrop.material) {
       tmpColA.copy(cDayBackdrop);
-      if (dusk > 0.01) tmpColA.lerp(cDuskBackdrop, dusk * 0.68);
-      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * (0.86 - swordSplit * 0.62));
-      if (swordSplit > 0.01) tmpColA.lerp(cSolarBackdrop, swordSplit * 0.55);
+      if (dusk > 0.01) tmpColA.lerp(cDuskBackdrop, dusk * 0.70);
+      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * (0.96 - swordSplit * 0.68));
+      if (swordSplit > 0.01) tmpColA.lerp(cSolarBackdrop, swordSplit * 0.56);
 
-      const hazeMix = Math.min(0.38, 0.08 + fog * 0.24 + rain * 0.06);
+      const hazeMix = Math.min(0.42, 0.14 + fog * 0.22 + rain * 0.06);
       tmpColA.lerp(tmpColB, hazeMix);
-      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.36);
+      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.26);
 
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      const dayEmit = 0.86 + sun * 0.14;
-      const duskEmit = 0.80;
-      const nightEmit = 0.58 + swordSplit * 0.40;
+      const dayEmit = 0.80 + sun * 0.14;
+      const duskEmit = 0.62;
+      const nightEmit = 0.26 + swordSplit * 0.54;
       let emit = THREE.MathUtils.lerp(dayEmit, duskEmit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightEmit, night);
-      emit *= (1.0 - fog * 0.08);
-      backdrop.material.emissiveIntensity = emit + lightning * 0.30;
+      emit *= (1.0 - fog * 0.10);
+      backdrop.material.emissiveIntensity = emit + lightning * 0.22;
     }
 
     // 1.5 同心下缘雾幕 + 前推雪雾过渡带 + 雕塑低矮冰川雪堤协同融合
     const uFogVeil = horizonFogVeil.material.uniforms;
     uFogVeil.uFogColor.value.copy(tmpColB);
     uFogVeil.uOpacity.value = THREE.MathUtils.clamp(
-      0.26 + fog * 0.30 + rain * 0.06 - swordSplit * 0.06,
-      0.18,
-      0.62
+      0.34 + fog * 0.28 + rain * 0.08 - swordSplit * 0.06,
+      0.24,
+      0.68
     );
     uFogVeil.uWarmMix.value = THREE.MathUtils.clamp(
-      0.04 + goldenDawnActive * 0.48,
-      0.03,
-      0.56
+      0.01 + goldenDawnActive * 0.46,
+      0.0,
+      0.52
     );
     horizonFogVeil.mesh.position.x = smoothCamX * 0.20;
 
-    tmpColC.copy(cFogCrestDay).lerp(cFogCrestNight, night * (0.82 - swordSplit * 0.55));
+    tmpColC.copy(cFogCrestDay).lerp(cFogCrestNight, night * (0.94 - swordSplit * 0.55));
     const fmBackU = forwardMistBack.material.uniforms;
     fmBackU.uTime.value = elapsed;
     fmBackU.uMistColor.value.copy(tmpColB);
     fmBackU.uCrestColor.value.copy(tmpColC);
-    fmBackU.uWarmMix.value = 0.03 + goldenDawnActive * 0.45;
-    fmBackU.uOpacity.value = THREE.MathUtils.clamp(forwardMistBack.baseOpacity * (0.88 + fog * 0.25), 0.36, 0.72);
+    fmBackU.uWarmMix.value = goldenDawnActive * 0.42;
+    fmBackU.uOpacity.value = THREE.MathUtils.clamp(forwardMistBack.baseOpacity * (0.92 + fog * 0.24), 0.38, 0.74);
     forwardMistBack.mesh.position.x = smoothCamX * 0.12;
 
     const fmFrontU = forwardMistFront.material.uniforms;
     fmFrontU.uTime.value = elapsed;
     fmFrontU.uMistColor.value.copy(tmpColB);
     fmFrontU.uCrestColor.value.copy(tmpColC);
-    fmFrontU.uWarmMix.value = 0.02 + goldenDawnActive * 0.38;
-    fmFrontU.uOpacity.value = THREE.MathUtils.clamp(forwardMistFront.baseOpacity * (0.86 + fog * 0.25), 0.28, 0.60);
+    fmFrontU.uWarmMix.value = goldenDawnActive * 0.36;
+    fmFrontU.uOpacity.value = THREE.MathUtils.clamp(forwardMistFront.baseOpacity * (0.88 + fog * 0.24), 0.30, 0.62);
     forwardMistFront.mesh.position.x = smoothCamX * 0.06;
 
-    // 雕塑雪堤色泽同步昼夜与拔剑暖光
-    tmpColA.copy(cBermDay).lerp(cBermNight, night * (0.78 - swordSplit * 0.52));
+    // 雕塑雪堤色泽同步极北永夜高反差与拔剑暖光
+    tmpColA.copy(cBermDay).lerp(cBermNight, night * (0.92 - swordSplit * 0.52));
     tmpColC.copy(cBermEmisNight).lerp(cBermEmisSolar, goldenDawnActive * 0.65);
     snowBermFront.material.color.copy(tmpColA);
     snowBermFront.material.emissive.copy(tmpColC);
-    snowBermFront.material.emissiveIntensity = 0.38 + swordSplit * 0.24 + lightning * 0.18;
+    snowBermFront.material.emissiveIntensity = 0.16 + swordSplit * 0.26 + lightning * 0.14;
     snowBermBack.material.color.copy(tmpColA);
     snowBermBack.material.emissive.copy(tmpColC);
-    snowBermBack.material.emissiveIntensity = 0.42 + swordSplit * 0.22 + lightning * 0.18;
+    snowBermBack.material.emissiveIntensity = 0.18 + swordSplit * 0.24 + lightning * 0.14;
 
-    // 2. 远谷天际极光/破晓光幕（夜雪淡银蓝极光，破晓/拔剑后才绽放暖金朝阳！）
+    // 2. 远谷天际幽蓝极光/破晓光幕（永夜幽蓝极光垂幕，破晓/拔剑后绽放暖金朝阳！）
     const uVeil = dawnVeil.material.uniforms;
     uVeil.uTime.value = elapsed;
     uVeil.uSwordSplit.value = swordSplit;
-    uVeil.uWarmMix.value = 0.04 + goldenDawnActive * 0.92;
-    tmpColA.copy(cVeilWarmDay).lerp(cVeilWarmNight, night * 0.45);
+    uVeil.uWarmMix.value = goldenDawnActive * 0.94;
+    tmpColA.copy(cVeilWarmDay).lerp(cVeilWarmNight, night * 0.55);
     uVeil.uWarmCol.value.copy(tmpColA);
-    tmpColB.copy(cVeilSilverDay).lerp(cVeilSilverNight, night * 0.45);
+    tmpColB.copy(cVeilSilverDay).lerp(cVeilSilverNight, night * 0.88);
     uVeil.uSilverCol.value.copy(tmpColB);
     uVeil.uIntensity.value = THREE.MathUtils.clamp(
-      0.16 + goldenDawnActive * 0.46 + swordSplit * 0.28 + lightning * 0.18 - fog * 0.05,
-      0.12,
-      0.84
+      0.24 + goldenDawnActive * 0.36 + swordSplit * 0.28 + lightning * 0.16 - fog * 0.04,
+      0.16,
+      0.78
     );
     dawnVeil.mesh.position.x = smoothCamX * 0.22;
 
-    // 3. 高空透光云带（夜雪冷银云边，破晓/拔剑暖金受光）
+    // 3. 高空风暴云带（永夜深蓝黑云 + 极光冷蓝底边，破晓/拔剑暖金受光）
     tmpColA.copy(cCloudDay);
-    if (dusk > 0.01) tmpColA.lerp(cCloudDusk, dusk * 0.65);
-    if (night > 0.01) tmpColA.lerp(cCloudNight, night * (0.78 - swordSplit * 0.48));
-    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.42);
+    if (dusk > 0.01) tmpColA.lerp(cCloudDusk, dusk * 0.72);
+    if (night > 0.01) tmpColA.lerp(cCloudNight, night * (0.95 - swordSplit * 0.50));
+    if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.34);
 
     tmpColB.copy(cCloudGlowDay);
-    if (dusk > 0.01) tmpColB.lerp(cCloudGlowDusk, dusk * 0.72);
-    if (night > 0.01) tmpColB.lerp(cCloudGlowNight, night * (0.86 - swordSplit * 0.65));
+    if (dusk > 0.01) tmpColB.lerp(cCloudGlowDusk, dusk * 0.74);
+    if (night > 0.01) tmpColB.lerp(cCloudGlowNight, night * (0.96 - swordSplit * 0.68));
 
     const safeDt = Math.min(Math.max(dt || 0, 0), 0.25);
     for (let i = 0; i < cloudBands.length; i++) {
@@ -1286,33 +1300,33 @@ export function enhanceFar(THREE, ctx, built) {
       cb.mat.uniforms.uOffset.value = cb.offset;
       cb.mat.uniforms.uTint.value.copy(tmpColA);
       cb.mat.uniforms.uGlowTint.value.copy(tmpColB);
-      cb.mat.uniforms.uGlowMix.value = 0.10 + goldenDawnActive * 0.52 + swordSplit * 0.22;
+      cb.mat.uniforms.uGlowMix.value = 0.28 + goldenDawnActive * 0.38 + swordSplit * 0.22;
       cb.mat.uniforms.uOpacity.value = Math.min(
-        0.58,
-        cb.baseOpacity * (0.82 + fog * 0.20 + swordSplit * 0.18) + lightning * 0.12
+        0.68,
+        cb.baseOpacity * (0.95 + fog * 0.22 + swordSplit * 0.14) + lightning * 0.10
       );
       cb.mesh.position.x = smoothCamX * (0.20 - i * 0.04);
     }
 
-    // 4. 三层银蓝雪谷柔雾山脊
+    // 4. 三层深蓝极夜雪谷柔雾山脊
     for (let i = 0; i < mistRidges.length; i++) {
       const mr = mistRidges[i];
       tmpColA.copy(mr.dayCol);
-      if (dusk > 0.01) tmpColA.lerp(mr.duskCol, dusk * 0.72);
-      if (night > 0.01) tmpColA.lerp(mr.nightCol, night * (0.82 - swordSplit * 0.48));
-      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.30);
+      if (dusk > 0.01) tmpColA.lerp(mr.duskCol, dusk * 0.74);
+      if (night > 0.01) tmpColA.lerp(mr.nightCol, night * (0.95 - swordSplit * 0.52));
+      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.24);
       mr.mat.color.copy(tmpColA);
 
       const breathe = 0.94 + 0.06 * Math.sin(elapsed * 0.34 + mr.phase);
-      mr.mat.opacity = Math.min(0.46, mr.baseOpacity * (0.88 + fog * 0.50) * breathe);
+      mr.mat.opacity = Math.min(0.52, mr.baseOpacity * (0.92 + fog * 0.45) * breathe);
       mr.mesh.position.x = smoothCamX * mr.parallaxFactor + Math.sin(elapsed * 0.13 + mr.phase) * 0.38;
       mr.mesh.position.y = mr.baseY + Math.cos(elapsed * 0.20 + mr.phase) * 0.06;
     }
 
     // 5. 远谷天际微粒
     horizonMotes.material.uniforms.uTime.value = elapsed;
-    const moteIntensity = (0.48 + goldenDawnActive * 0.32 + swordSplit * 0.45) * (1.0 - fog * 0.22);
-    horizonMotes.material.uniforms.uIntensity.value = THREE.MathUtils.clamp(moteIntensity, 0.30, 1.30);
+    const moteIntensity = (0.34 + goldenDawnActive * 0.36 + swordSplit * 0.45) * (1.0 - fog * 0.20);
+    horizonMotes.material.uniforms.uIntensity.value = THREE.MathUtils.clamp(moteIntensity, 0.22, 1.20);
     horizonMotes.points.position.x = smoothCamX * 0.12;
   }
 

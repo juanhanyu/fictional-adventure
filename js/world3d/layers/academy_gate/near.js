@@ -74,21 +74,6 @@ export function enhanceNear(THREE, ctx, built) {
       emissive: new THREE.Color(0x6b4c14),
       emissiveIntensity: 0.12,
     })),
-    pineDark: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x2c564f,
-      roughness: 0.86,
-      metalness: 0.02,
-    })),
-    pineMid: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x457870,
-      roughness: 0.84,
-      metalness: 0.02,
-    })),
-    pineFrost: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xc2d8ec,
-      roughness: 0.78,
-      metalness: 0.02,
-    })),
   };
 
   // 隐藏 H.createExtrudedGothicArch 顶心孤立黄菱形（杜绝孤立黄菱形穿帮！）
@@ -101,114 +86,11 @@ export function enhanceNear(THREE, ctx, built) {
     });
   }
 
-  /** 立体蓬松双翼微弯雪松针叶/寒霜花簇几何（零纸片 X 交叉、零橡胶球 DodecahedronGeometry！） */
-  function buildCuppedTwinSprigGeo() {
-    const buildVane = (rotY, rotX, sx, sy) => {
-      const p = new THREE.PlaneGeometry(sx, sy, 2, 2);
-      const pos = p.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), y = pos.getY(i);
-        pos.setZ(i, (0.24 - (x * x + y * y)) * 0.16);
-      }
-      if (rotX) p.rotateX(rotX);
-      if (rotY) p.rotateY(rotY);
-      p.computeVertexNormals();
-      return p;
-    };
-    const a = buildVane(0, 0.08, 1.0, 1.0);
-    const b = buildVane(1.04, 0.34, 0.94, 0.92);
-    const posA = a.attributes.position.array;
-    const posB = b.attributes.position.array;
-    const normA = a.attributes.normal.array;
-    const normB = b.attributes.normal.array;
-    const uvA = a.attributes.uv.array;
-    const uvB = b.attributes.uv.array;
-    const idxA = a.index.array;
-    const idxB = b.index.array;
-    const vertA = posA.length / 3;
-
-    const mergedPos = new Float32Array(posA.length + posB.length);
-    mergedPos.set(posA, 0);
-    mergedPos.set(posB, posA.length);
-    const mergedNorm = new Float32Array(normA.length + normB.length);
-    mergedNorm.set(normA, 0);
-    mergedNorm.set(normB, normA.length);
-    const mergedUv = new Float32Array(uvA.length + uvB.length);
-    mergedUv.set(uvA, 0);
-    mergedUv.set(uvB, uvA.length);
-    const mergedIdx = new Uint16Array(idxA.length + idxB.length);
-    mergedIdx.set(idxA, 0);
-    for (let i = 0; i < idxB.length; i++) mergedIdx[idxA.length + i] = idxB[i] + vertA;
-
-    a.dispose();
-    b.dispose();
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(mergedPos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(mergedNorm, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(mergedUv, 2));
-    geo.setIndex(new THREE.BufferAttribute(mergedIdx, 1));
-    return tracker.geo(geo);
-  }
-
-  const twinSprigGeo = buildCuppedTwinSprigGeo();
-  const hiddenCoreGeo = tracker.geo(new THREE.SphereGeometry(1, 8, 6));
-  const hiddenCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x1d3f35,
-    roughness: 0.94,
-    metalness: 0.01,
-  }));
-
-  const pineSprigTex = worldTex && typeof worldTex.serratedLeafCluster === 'function'
-    ? worldTex.serratedLeafCluster('snowPine')
-    : null;
-  const frostSprigTex = worldTex && typeof worldTex.serratedLeafCluster === 'function'
-    ? worldTex.serratedLeafCluster('frostBloom')
-    : null;
-
-  const shrubPineDeepMat = tracker.mat(new THREE.MeshStandardMaterial({
-    ...(pineSprigTex ? { map: pineSprigTex } : { color: 0x2c564f }),
-    color: 0x9abdb2,
-    alphaTest: 0.28,
-    side: THREE.DoubleSide,
-    roughness: 0.84,
-    metalness: 0.02,
-  }));
-  const shrubPineMidMat = tracker.mat(new THREE.MeshStandardMaterial({
-    ...(pineSprigTex ? { map: pineSprigTex } : { color: 0x457870 }),
-    color: 0xd0e8e0,
-    alphaTest: 0.28,
-    side: THREE.DoubleSide,
-    roughness: 0.80,
-    metalness: 0.02,
-  }));
-  const shrubPineFrostTopMat = tracker.mat(new THREE.MeshStandardMaterial({
-    ...(pineSprigTex ? { map: pineSprigTex } : { color: 0xc2d8ec }),
-    color: 0xf2f8ff,
-    alphaTest: 0.28,
-    side: THREE.DoubleSide,
-    roughness: 0.76,
-    metalness: 0.02,
-  }));
-  const shrubFrostBloomMat = tracker.mat(new THREE.MeshStandardMaterial({
-    ...(frostSprigTex ? { map: frostSprigTex } : { color: 0xbfe2fc }),
-    color: 0xe6f4ff,
-    alphaTest: 0.28,
-    side: THREE.DoubleSide,
-    roughness: 0.76,
-    metalness: 0.02,
-  }));
-
   const softShrubs = [];
 
-  /** 高密度多层霜松针叶 + 寒霜花簇灌木构建器（微缩隐藏深绿内芯 <=0.30×，零橡胶球、零棉花糖白球！） */
+  /** 3A 双层立体雪松/雪柏灌木构建器（H.createLayeredFoliageCluster，3D 有机内核 + 球冠叶壳，彻底替换旧版 X 交叉卡片灌木！） */
   function buildSculptedSnowCedarShrub({ width = 2.0, height = 1.4, depth = 1.5, seed = 1, withShadow = true } = {}) {
     const g = new THREE.Group();
-    let s = (seed * 937 + 19) >>> 0;
-    const rnd = () => {
-      s = (s * 1664525 + 1013904223) >>> 0;
-      return s / 4294967296;
-    };
 
     if (withShadow) {
       const sh = H.createContactShadowDecal(tracker, {
@@ -223,65 +105,30 @@ export function enhanceNear(THREE, ctx, built) {
       contactShadows.push({ decal: sh, baseOp: 0.38 });
     }
 
-    // 底部真实木质灌丛主干
-    const stem = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.055, 0.095, height * 0.42, 7)), sharedMats.weatheredBark);
-    stem.position.y = height * 0.21;
+    // 底部真实木质灌丛短干（深藏于蓬松针叶群内部，稳固接地）
+    const stem = new THREE.Mesh(
+      tracker.geo(new THREE.CylinderGeometry(0.05, 0.09, height * 0.36, 7)),
+      sharedMats.weatheredBark
+    );
+    stem.position.y = height * 0.18;
     g.add(stem);
 
-    // 隐藏式深松绿微缩核心（严格 <= 0.30× 灌木尺度，仅用于托底消空洞，绝不外露成球！）
-    const crown = new THREE.Group();
-    const core = new THREE.Mesh(hiddenCoreGeo, hiddenCoreMat);
-    core.position.set(0, height * 0.34, 0);
-    core.scale.set(width * 0.26, height * 0.24, depth * 0.26);
-    crown.add(core);
+    // 采用新版 3A 体积叶簇引擎（style: 'snowPine'，双层 3D 多叶核心 + 凸面球冠叶壳，零 X 交叉纸片！）
+    const layerCount = Math.max(7, Math.min(11, Math.round(Math.max(width, depth) * 3.8)));
+    const cluster = H.createLayeredFoliageCluster(tracker, {
+      variant: 'bush',
+      style: 'snowPine',
+      width,
+      height,
+      depth,
+      layers: layerCount,
+      seed,
+      swayAmp: 0.032,
+      withShadow: false,
+    });
+    g.add(cluster);
 
-    // 3 层高密度霜松针叶簇（下层深松绿外扩裙摆 -> 中层饱满松针穹冠 -> 顶梢薄霜针叶簇）
-    const tiers = [
-      { count: 10, yFrac: 0.30, radFrac: 0.36, sizeFrac: 0.56, pitch: 0.32, mat: shrubPineDeepMat },
-      { count: 9, yFrac: 0.56, radFrac: 0.26, sizeFrac: 0.50, pitch: 0.22, mat: shrubPineMidMat },
-      { count: 6, yFrac: 0.80, radFrac: 0.13, sizeFrac: 0.42, pitch: 0.10, mat: shrubPineFrostTopMat },
-    ];
-    const baseDim = Math.max(width, depth);
-    for (const tier of tiers) {
-      for (let i = 0; i < tier.count; i++) {
-        const a = (i / tier.count) * Math.PI * 2 + rnd() * 0.48 + tier.yFrac * 2.7;
-        const r = tier.radFrac * (0.52 + rnd() * 0.58);
-        const sprig = new THREE.Mesh(twinSprigGeo, tier.mat);
-        sprig.position.set(
-          Math.cos(a) * width * r,
-          height * (tier.yFrac + (rnd() - 0.5) * 0.11),
-          Math.sin(a) * depth * r
-        );
-        const sc = baseDim * tier.sizeFrac * (0.82 + rnd() * 0.34);
-        sprig.scale.set(sc, sc * (0.74 + rnd() * 0.22), sc * 0.88);
-        sprig.rotation.set(
-          (rnd() - 0.5) * 0.42 + tier.pitch * Math.sin(a),
-          a + (rnd() - 0.5) * 0.8,
-          (rnd() - 0.5) * 0.36 - tier.pitch * Math.cos(a)
-        );
-        sprig.castShadow = true;
-        sprig.receiveShadow = true;
-        crown.add(sprig);
-      }
-    }
-
-    // 点缀少量通透冰蓝寒霜花簇于中上层外梢
-    for (let b = 0; b < 4; b++) {
-      const a = (b / 4) * Math.PI * 2 + seed * 0.61 + rnd() * 0.5;
-      const bloom = new THREE.Mesh(twinSprigGeo, shrubFrostBloomMat);
-      bloom.position.set(
-        Math.cos(a) * width * (0.20 + rnd() * 0.14),
-        height * (0.58 + rnd() * 0.24),
-        Math.sin(a) * depth * (0.20 + rnd() * 0.14)
-      );
-      const bSc = baseDim * (0.30 + rnd() * 0.12);
-      bloom.scale.set(bSc, bSc * 0.88, bSc * 0.88);
-      bloom.rotation.set((rnd() - 0.5) * 0.45, a + 0.4, (rnd() - 0.5) * 0.4);
-      crown.add(bloom);
-    }
-
-    g.add(crown);
-    softShrubs.push({ group: crown, phase: seed * 0.83 });
+    softShrubs.push({ group: cluster, phase: seed * 0.83 });
     return g;
   }
 
@@ -445,44 +292,8 @@ export function enhanceNear(THREE, ctx, built) {
   midGroup.name = 'academy_gate_midground_polish';
   group.add(midGroup);
 
-  // 2.1.1 主校门斜角雪瓷哥特重门石拱券（隐去孤立黄菱形，贴合门楼石墩）
-  const mainGateArch = H.createExtrudedGothicArch(tracker, {
-    width: 5.66,
-    height: 8.15,
-    frameWidth: 0.42,
-    depth: 0.52,
-    springRatio: 0.64,
-    color: 0xd4e1f0,
-    accentColor: 0xf0d284,
-    tracery: false,
-    stainedGlass: false,
-    pillarBases: true,
-    withShadow: false,
-  });
-  stripIsolatedOctaGems(mainGateArch);
-  mainGateArch.position.set(0, 0.42, -7.12);
-  midGroup.add(mainGateArch);
-  gothicArches.push(mainGateArch);
-
-  // 2.1.3 东侧学院连廊入口外圈斜角哥特石拱券
-  const cloisterGothicArch = H.createExtrudedGothicArch(tracker, {
-    width: 2.68,
-    height: 6.22,
-    frameWidth: 0.32,
-    depth: 0.44,
-    springRatio: 0.66,
-    color: 0xd4e1f0,
-    accentColor: 0xf0d284,
-    tracery: false,
-    stainedGlass: false,
-    pillarBases: true,
-    withShadow: true,
-  });
-  stripIsolatedOctaGems(cloisterGothicArch);
-  cloisterGothicArch.position.set(19.12, 0, 0.2);
-  cloisterGothicArch.rotation.y = -Math.PI * 0.5;
-  midGroup.add(cloisterGothicArch);
-  gothicArches.push(cloisterGothicArch);
+  // 2.1.1 主校门双塔墩与锻铁尖拱卷草门楣、东侧连廊簇柱哥特尖拱均已由 academy_gate.js 单一高精度实景构建，
+  //       此处不再叠加重复 mainGateArch / cloisterGothicArch，彻底消除与主门塔墩、连廊簇柱及门牌吊链的穿模重影！
 
   // 院墙外翼脚下低矮立体雪松灌丛（0 交叉硬纸板 X 十字！）
   const wallBaseShrubSpecs = [
@@ -722,11 +533,15 @@ export function enhanceNear(THREE, ctx, built) {
     const rain = typeof env.rainIntensity === 'number' ? env.rainIntensity : 0;
     const flash = typeof env.lightningFlash === 'number' ? env.lightningFlash : 0;
 
-    // 1. 立体灌木微风摇曳
+    // 1. 3A 体积雪柏灌木微风摇曳
     const swayAmp = 0.016 + wind * 0.032;
     for (let i = 0; i < softShrubs.length; i++) {
       const sh = softShrubs[i];
-      sh.group.rotation.z = Math.sin(elapsed * 1.6 + sh.phase) * swayAmp * 0.65;
+      if (sh.group && typeof sh.group.update === 'function') {
+        sh.group.update(elapsed, env);
+      } else if (sh.group) {
+        sh.group.rotation.z = Math.sin(elapsed * 1.6 + sh.phase) * swayAmp * 0.65;
+      }
     }
 
     // 2. 哥特石拱更新

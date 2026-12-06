@@ -542,7 +542,15 @@ function createClearSandTidepool(THREE, tracker, {
   uv.needsUpdate = true;
   geo.rotateX(-Math.PI * 0.5);
 
-  const uniforms = {
+  const fogUniforms = THREE.UniformsUtils && THREE.UniformsLib && THREE.UniformsLib.fog
+    ? THREE.UniformsUtils.clone(THREE.UniformsLib.fog)
+    : {
+        fogDensity: { value: 0.00025 },
+        fogNear: { value: 1 },
+        fogFar: { value: 2000 },
+        fogColor: { value: new THREE.Color(0x000000) },
+      };
+  const uniforms = Object.assign(fogUniforms, {
     uTime: { value: 0 },
     uNight: { value: 0.85 },
     uDusk: { value: 0.0 },
@@ -550,25 +558,30 @@ function createClearSandTidepool(THREE, tracker, {
     uOpacity: { value: 0.36 },
     uRippleCenter: { value: new THREE.Vector2(0.5, 0.5) },
     uRippleAge: { value: 10.0 },
-  };
+  });
   const mat = tracker.mat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    fog: true,
     polygonOffset: true,
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3,
     uniforms,
     vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
       varying vec2 vUv;
       varying vec3 vWorldPos;
       void main() {
         vUv = uv;
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
       }
     `,
     fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
       uniform float uTime;
       uniform float uNight;
       uniform float uDusk;
@@ -582,7 +595,7 @@ function createClearSandTidepool(THREE, tracker, {
         vec2 p = (vUv - 0.5) * 2.0;
         float r = length(p);
         // 柔和径向透沙羽化边缘（中心清透显白沙，边沿渐隐入湿沙）
-        float edgeFeather = smoothstep(1.0, 0.38, r);
+        float edgeFeather = smoothstep(1.0, 0.36, r);
         if (edgeFeather <= 0.002) discard;
 
         // 极低对比柔和月光微涟漪（彻底杜绝任何斜向斑马纹！）
@@ -592,13 +605,15 @@ function createClearSandTidepool(THREE, tracker, {
         float shimmer = 0.90 + 0.10 * gentleWave;
 
         vec3 V = normalize(cameraPosition - vWorldPos);
-        float fresnel = 0.25 + 0.55 * pow(1.0 - clamp(V.y, 0.0, 1.0), 2.2);
+        // 物理 Schlick Fresnel（与新版 3A 海面光学体系统一）
+        float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
+        float viewGrazing = 0.24 + 0.58 * pow(1.0 - clamp(V.y, 0.0, 1.0), 2.2);
 
-        // 清澈浅蓝月光水色（低对比通透浅天蓝 + 柔和银月映辉）
-        vec3 shallowBlue = mix(vec3(0.42, 0.62, 0.82), vec3(0.58, 0.72, 0.88), uNight * 0.6);
-        vec3 moonSheen = mix(vec3(0.74, 0.87, 0.98), vec3(0.92, 0.82, 0.76), uDusk * 0.65);
-        float moonPatch = exp(-dot(p - vec2(0.08, -0.14), p - vec2(0.08, -0.14)) * 2.6) * 0.34;
-        vec3 col = mix(shallowBlue, moonSheen, clamp(fresnel * 0.42 + moonPatch, 0.0, 0.72)) * shimmer;
+        // 物理线性空间清澈浅蓝月光水色（经 tonemapping + colorspace 输出后通透显白沙、绝不泛白过曝）
+        vec3 shallowBlue = mix(vec3(0.14, 0.33, 0.56), vec3(0.12, 0.24, 0.44), uNight * 0.65);
+        vec3 moonSheen = mix(vec3(0.42, 0.64, 0.88), vec3(0.74, 0.52, 0.40), uDusk * 0.68);
+        float moonPatch = exp(-dot(p - vec2(0.08, -0.14), p - vec2(0.08, -0.14)) * 2.6) * 0.32;
+        vec3 col = mix(shallowBlue, moonSheen, clamp(fresnel * 0.58 + viewGrazing * 0.26 + moonPatch, 0.0, 0.72)) * shimmer;
 
         // 主角踏水触发的轻盈同心水波纹
         float stepRing = 0.0;
@@ -606,18 +621,21 @@ function createClearSandTidepool(THREE, tracker, {
           float rd = length(vUv - uRippleCenter);
           float rad = uRippleAge * 0.36;
           stepRing = exp(-pow((rd - rad) * 28.0, 2.0)) * (1.0 - uRippleAge / 1.8) * 0.36;
-          col += vec3(0.84, 0.94, 1.0) * stepRing;
+          col += vec3(0.60, 0.78, 0.94) * stepRing;
         }
 
-        float alpha = clamp((uOpacity * (0.62 + 0.38 * fresnel) + stepRing * 0.45 + uRain * 0.08) * edgeFeather, 0.0, 0.44);
+        float alpha = clamp((uOpacity * (0.60 + 0.40 * viewGrazing) + stepRing * 0.42 + uRain * 0.08) * edgeFeather, 0.0, 0.44);
         gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
       }
     `,
   }));
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = y;
-  mesh.renderOrder = 2;
+  mesh.renderOrder = 4;
   g.add(mesh);
 
   let lastTime = 0;
@@ -652,6 +670,19 @@ export function enhanceNear(THREE, ctx, built) {
   const tracker = H.createTracker();
   const group = new THREE.Group();
   group.name = 'beach_near_layer';
+
+  const sampleCliffY =
+    built && built.group && built.group.userData && typeof built.group.userData.sampleCliffY === 'function'
+      ? built.group.userData.sampleCliffY
+      : (wx, wz) => {
+          const vx = wx - 0.5;
+          const vz = wz + 0.3;
+          const distWalk = Math.abs(vz - 0.2);
+          const walkBlend = THREE.MathUtils.smoothstep(distWalk, 2.0, 2.8);
+          const hill = Math.sin(vx * 0.22) * 0.18 + Math.cos(vz * 0.45) * 0.12;
+          const eastRise = vx > 15.5 && vz < -3.2 ? (vx - 15.5) * 0.08 : 0;
+          return hill * walkBlend * 0.7 + eastRise - 0.006;
+        };
   const softHydrangeaTex = createSoftCoastalHydrangeaTexNear(THREE, tracker, 7711);
   const softenBlueBush = (cluster, styleName) => {
     if (!cluster || styleName !== 'frostBloom' || !softHydrangeaTex) return;
@@ -700,6 +731,9 @@ export function enhanceNear(THREE, ctx, built) {
     roughness: 0.88,
     metalness: 0.03,
   }));
+  if (typeof H.applyWetShoreShader === 'function') {
+    H.applyWetShoreShader(coastalReefMat, { waterY: -3.4, cacheTag: 'beach_near_reef' });
+  }
 
   const seaPineBarkMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x3a2c22,
@@ -727,7 +761,7 @@ export function enhanceNear(THREE, ctx, built) {
   const seaGlowJewelMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xe0f2fe,
     emissive: new THREE.Color(0x7dd3fc),
-    emissiveIntensity: 1.25,
+    emissiveIntensity: 0.92,
     roughness: 0.14,
     metalness: 0.18,
   }));
@@ -786,44 +820,47 @@ export function enhanceNear(THREE, ctx, built) {
     });
   }
 
-  // 在原 4 处周边换装细腻手绘多层滨海冰花/蔷薇/常春藤灌丛（精调坐标彻底避开西石灯笼与前景铸铁路灯，零穿模）
+  // 在原 4 处周边换装细腻手绘多层滨海冰花/蔷薇/常春藤灌丛（精调第 3 簇移至 -4.48, -2.46，彻底脱离木栈道护栏与海崖栅栏零穿插！）
   const replacedCoveClumps = [
     { x: -10.65, y: 0.062, z: 2.38, styleA: 'frostBloom', styleB: 'ivy', w: 1.32, h: 0.88, seed: 811 },
     { x: -10.35, y: 0.018, z: -2.42, styleA: 'ivy', styleB: 'frostBloom', w: 1.24, h: 0.84, seed: 812 },
-    { x: -5.38, y: 0.018, z: -2.62, styleA: 'frostBloom', styleB: 'rose', w: 1.12, h: 0.76, seed: 813 },
+    { x: -4.48, y: 0.018, z: -2.46, styleA: 'frostBloom', styleB: 'rose', w: 0.84, h: 0.60, seed: 813, accentOx: 0.12, accentOz: 0.08 },
     { x: -12.15, y: 0.012, z: 2.95, styleA: 'ivy', styleB: 'frostBloom', w: 1.18, h: 0.76, seed: 814 },
   ];
   for (let i = 0; i < replacedCoveClumps.length; i++) {
     const rc = replacedCoveClumps[i];
+    const rcY = sampleCliffY(rc.x, rc.z) + (rc.y - 0.018);
     const bushMain = H.createLayeredFoliageCluster(tracker, {
       variant: 'bush',
       style: rc.styleA,
       width: rc.w,
       height: rc.h,
-      depth: rc.w * 0.85,
+      depth: rc.w * 0.82,
       layers: 7,
       swayAmp: 0.048,
       seed: rc.seed,
       withShadow: true,
     });
     softenBlueBush(bushMain, rc.styleA);
-    bushMain.position.set(rc.x, rc.y, rc.z);
+    bushMain.position.set(rc.x, rcY, rc.z);
     group.add(bushMain);
     foliageAnimators.push(bushMain);
 
     const bushAccent = H.createLayeredFoliageCluster(tracker, {
       variant: 'flowerbed',
       style: rc.styleB,
-      width: rc.w * 0.78,
-      height: rc.h * 0.72,
-      depth: rc.w * 0.70,
+      width: rc.w * 0.72,
+      height: rc.h * 0.68,
+      depth: rc.w * 0.66,
       layers: 5,
       swayAmp: 0.052,
       seed: rc.seed + 29,
       withShadow: false,
     });
     softenBlueBush(bushAccent, rc.styleB);
-    bushAccent.position.set(rc.x + (i % 2 === 0 ? 0.28 : -0.26), rc.y, rc.z + 0.14);
+    const ox = rc.accentOx !== undefined ? rc.accentOx : (i % 2 === 0 ? 0.28 : -0.26);
+    const oz = rc.accentOz !== undefined ? rc.accentOz : 0.14;
+    bushAccent.position.set(rc.x + ox, sampleCliffY(rc.x + ox, rc.z + oz) + (rc.y - 0.018), rc.z + oz);
     group.add(bushAccent);
     foliageAnimators.push(bushAccent);
   }
@@ -1016,20 +1053,23 @@ export function enhanceNear(THREE, ctx, built) {
   ];
   for (let i = 0; i < fgRockSpecs.length; i++) {
     const rk = fgRockSpecs[i];
+    const rkGroundY = sampleCliffY(rk.x, rk.z);
     const rockMesh = new THREE.Mesh(
       createSculptedCoastalRockGeo(THREE, tracker, rk.rx, rk.ry, rk.rz, rk.s),
       coastalReefMat
     );
-    rockMesh.position.set(rk.x, rk.y, rk.z);
+    rockMesh.position.set(rk.x, rkGroundY + rk.y - 0.05, rk.z);
     rockMesh.receiveShadow = true;
     group.add(rockMesh);
 
     // 紧贴主岩脚的自然伴生碎岩块，打破单体孤岩感
+    const compX = rk.x + (rk.x < 0 ? rk.rx * 0.62 : -rk.rx * 0.62);
+    const compZ = rk.z - rk.rz * 0.28;
     const companionRock = new THREE.Mesh(
       createSculptedCoastalRockGeo(THREE, tracker, rk.rx * 0.42, rk.ry * 0.46, rk.rz * 0.44, rk.s + 3.7),
       coastalReefMat
     );
-    companionRock.position.set(rk.x + (rk.x < 0 ? rk.rx * 0.62 : -rk.rx * 0.62), rk.y - 0.02, rk.z - rk.rz * 0.28);
+    companionRock.position.set(compX, sampleCliffY(compX, compZ) + rk.y - 0.07, compZ);
     companionRock.rotation.y = i * 1.15 + 0.4;
     companionRock.receiveShadow = true;
     group.add(companionRock);
@@ -1038,9 +1078,9 @@ export function enhanceNear(THREE, ctx, built) {
       w: rk.rx * 2.45,
       d: rk.rz * 2.45,
       opacity: 0.44,
-      y: 0.012,
+      y: 0,
     });
-    sh.position.set(rk.x, 0.012, rk.z);
+    sh.position.set(rk.x, rkGroundY + 0.014, rk.z);
     group.add(sh);
 
     if (rk.pebbles) {
@@ -1075,7 +1115,9 @@ export function enhanceNear(THREE, ctx, built) {
         const ang = (gi / gritCount) * Math.PI * 2 + gritRng() * 0.7;
         const rad = spreadR * (0.58 + gritRng() * 0.42);
         const sc = 0.35 + gritRng() * 0.23;
-        gritDummy.position.set(rk.x + Math.cos(ang) * rad, 0.012, rk.z - 0.14 + Math.sin(ang) * rad);
+        const px = rk.x + Math.cos(ang) * rad;
+        const pz = rk.z - 0.14 + Math.sin(ang) * rad;
+        gritDummy.position.set(px, sampleCliffY(px, pz) + 0.012, pz);
         gritDummy.rotation.set((gritRng() - 0.5) * 0.24, gritRng() * Math.PI * 2, (gritRng() - 0.5) * 0.24);
         gritDummy.scale.set(sc * (0.9 + gritRng() * 0.24), sc, sc * (0.85 + gritRng() * 0.24));
         gritDummy.updateMatrix();
@@ -1102,20 +1144,23 @@ export function enhanceNear(THREE, ctx, built) {
         withShadow: false,
       });
       softenBlueBush(crevice, rk.bush);
-      crevice.position.set(rk.x + (rk.x < 0 ? rk.rx * 0.56 : -rk.rx * 0.56), -0.02, rk.z - 0.18);
+      const bx = rk.x + (rk.x < 0 ? rk.rx * 0.56 : -rk.rx * 0.56);
+      const bz = rk.z - 0.18;
+      crevice.position.set(bx, sampleCliffY(bx, bz) - 0.03, bz);
       group.add(crevice);
       foliageAnimators.push(crevice);
     }
   }
 
-  // 前景南侧两翼白石观海低栏柱与绳索护栏段（中央 [-10.8, +7.2] 彻底敞开供野花坡与 4 机位通透取景）
+  // 前景南侧两翼白石观海低栏柱与绳索护栏段（逐柱按 sampleCliffY 落座并向下延伸基座 0.18m 深埋地形，分段顺坡连接彻底消除 6-13cm 浮空！）
   const lowParapetSegments = [
     [-17.4, -10.8],
     [7.4, 12.6],
     [15.8, 19.6],
   ];
   const bollardProfile = [
-    new THREE.Vector2(0.002, 0.0),
+    new THREE.Vector2(0.002, -0.18),
+    new THREE.Vector2(0.195, -0.18),
     new THREE.Vector2(0.19, 0.0),
     new THREE.Vector2(0.18, 0.10),
     new THREE.Vector2(0.125, 0.18),
@@ -1128,23 +1173,27 @@ export function enhanceNear(THREE, ctx, built) {
   ];
   const bollardGeo = tracker.geo(new THREE.LatheGeometry(bollardProfile, 12));
   const bollardCapGeo = tracker.geo(new THREE.OctahedronGeometry(0.055, 0));
-  const curbGeo = tracker.geo(new THREE.BoxGeometry(1, 0.14, 0.24));
+  const curbGeo = tracker.geo(new THREE.BoxGeometry(1, 0.34, 0.24));
   const railBarGeo = tracker.geo(new THREE.CylinderGeometry(0.028, 0.028, 1, 8));
   railBarGeo.rotateZ(Math.PI * 0.5);
 
   const bollardCoords = [];
-  const curbSpecs = [];
+  const curbSubSpans = [];
   const railZ = fgEdgeZ + 0.08; // 3.60
 
   for (let s = 0; s < lowParapetSegments.length; s++) {
     const [x0, x1] = lowParapetSegments[s];
     const len = x1 - x0;
-    const mid = (x0 + x1) * 0.5;
-    curbSpecs.push({ x: mid, len });
     const count = Math.max(3, Math.round(len / 1.85) + 1);
+    const segPts = [];
     for (let k = 0; k < count; k++) {
       const bx = x0 + (k / (count - 1)) * len;
-      bollardCoords.push(bx);
+      const by = sampleCliffY(bx, railZ);
+      bollardCoords.push({ x: bx, y: by });
+      segPts.push({ x: bx, y: by });
+    }
+    for (let k = 0; k < segPts.length - 1; k++) {
+      curbSubSpans.push({ a: segPts[k], b: segPts[k + 1] });
     }
   }
 
@@ -1152,35 +1201,44 @@ export function enhanceNear(THREE, ctx, built) {
   const bollardInst = new THREE.InstancedMesh(bollardGeo, whiteStoneMat, bollardCoords.length);
   const capInst = new THREE.InstancedMesh(bollardCapGeo, goldAccentMat, bollardCoords.length);
   for (let i = 0; i < bollardCoords.length; i++) {
-    const bx = bollardCoords[i];
-    tmpObj.position.set(bx, 0, railZ);
+    const { x: bx, y: by } = bollardCoords[i];
+    tmpObj.position.set(bx, by, railZ);
     tmpObj.rotation.set(0, 0, 0);
     tmpObj.scale.set(1, 1, 1);
     tmpObj.updateMatrix();
     bollardInst.setMatrixAt(i, tmpObj.matrix);
 
-    tmpObj.position.set(bx, 0.96, railZ);
+    tmpObj.position.set(bx, by + 0.96, railZ);
     tmpObj.updateMatrix();
     capInst.setMatrixAt(i, tmpObj.matrix);
 
-    const bsh = H.createContactShadowDecal(tracker, { w: 0.62, d: 0.62, opacity: 0.36, y: 0.011 });
-    bsh.position.set(bx, 0.011, railZ);
+    const bsh = H.createContactShadowDecal(tracker, { w: 0.62, d: 0.62, opacity: 0.36, y: 0 });
+    bsh.position.set(bx, by + 0.014, railZ);
     group.add(bsh);
   }
   bollardInst.instanceMatrix.needsUpdate = true;
   capInst.instanceMatrix.needsUpdate = true;
   group.add(bollardInst, capInst);
 
-  for (let i = 0; i < curbSpecs.length; i++) {
-    const cs = curbSpecs[i];
+  for (let i = 0; i < curbSubSpans.length; i++) {
+    const { a, b } = curbSubSpans[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const spanLen = Math.hypot(dx, dy);
+    const slope = Math.atan2(dy, dx);
+    const midX = (a.x + b.x) * 0.5;
+    const midY = (a.y + b.y) * 0.5;
+
     const curb = new THREE.Mesh(curbGeo, whiteStoneMat);
-    curb.scale.set(cs.len + 0.25, 1, 1);
-    curb.position.set(cs.x, 0.07, railZ);
+    curb.scale.set(spanLen + 0.14, 1, 1);
+    curb.position.set(midX, midY - 0.03, railZ);
+    curb.rotation.z = slope;
     curb.receiveShadow = true;
 
     const topRail = new THREE.Mesh(railBarGeo, goldAccentMat);
-    topRail.scale.set(cs.len, 1, 1);
-    topRail.position.set(cs.x, 0.72, railZ);
+    topRail.scale.set(spanLen, 1, 1);
+    topRail.position.set(midX, midY + 0.72, railZ);
+    topRail.rotation.z = slope;
     group.add(curb, topRail);
   }
 
@@ -1188,31 +1246,77 @@ export function enhanceNear(THREE, ctx, built) {
    * 【二】R3 中景海滨别墅露台、观海拱窗与灯塔石桥拱门解积木化
    * ========================================================================== */
 
-  // 1. 别墅外廊 4 跨斜角尖拱石券（衔接 5 根科林斯白柱，坐标精确匹配 scenes/beach.js villaGroup @ (-16.8, 0, -4.9)）
+  // 1. 别墅外廊 4 跨柱侧耳座起拱哥特尖拱券（拱跨收束于 5 根科林斯白柱净空之间：柱身半径 0.21 -> 内缘 ±1.015，
+  //    拱外半宽 0.97 起拱于 y = 4.32 柱侧耳座、拱顶 5.44 承托檐口，彻底消除拱脚穿入石柱内部与碰撞白色木栏杆！）
   const villaPorticoBays = [-20.475, -18.025, -15.575, -13.125];
+  const porticoArchOuterW = 0.97;
+  const porticoArchInnerW = 0.79;
+  const porticoArchRise = 1.12; // 4.32 -> 5.44
+  const porticoArchShape = new THREE.Shape();
+  porticoArchShape.moveTo(-porticoArchOuterW, 0);
+  porticoArchShape.quadraticCurveTo(-porticoArchOuterW, porticoArchRise * 0.64, 0, porticoArchRise);
+  porticoArchShape.quadraticCurveTo(porticoArchOuterW, porticoArchRise * 0.64, porticoArchOuterW, 0);
+  porticoArchShape.lineTo(porticoArchInnerW, 0);
+  porticoArchShape.quadraticCurveTo(porticoArchInnerW, (porticoArchRise - 0.18) * 0.64, 0, porticoArchRise - 0.18);
+  porticoArchShape.quadraticCurveTo(-porticoArchInnerW, (porticoArchRise - 0.18) * 0.64, -porticoArchInnerW, 0);
+  porticoArchShape.closePath();
+  const porticoArchGeo = tracker.geo(new THREE.ExtrudeGeometry(porticoArchShape, {
+    depth: 0.26,
+    bevelEnabled: true,
+    bevelThickness: 0.032,
+    bevelSize: 0.024,
+    bevelSegments: 2,
+    curveSegments: 20,
+  }));
+  porticoArchGeo.translate(0, 0, -0.13);
+
+  const porticoGoldRimShape = new THREE.Shape();
+  porticoGoldRimShape.moveTo(-(porticoArchInnerW + 0.04), 0);
+  porticoGoldRimShape.quadraticCurveTo(-(porticoArchInnerW + 0.04), (porticoArchRise - 0.14) * 0.64, 0, porticoArchRise - 0.14);
+  porticoGoldRimShape.quadraticCurveTo(porticoArchInnerW + 0.04, (porticoArchRise - 0.14) * 0.64, porticoArchInnerW + 0.04, 0);
+  porticoGoldRimShape.lineTo(porticoArchInnerW, 0);
+  porticoGoldRimShape.quadraticCurveTo(porticoArchInnerW, (porticoArchRise - 0.18) * 0.64, 0, porticoArchRise - 0.18);
+  porticoGoldRimShape.quadraticCurveTo(-porticoArchInnerW, (porticoArchRise - 0.18) * 0.64, -porticoArchInnerW, 0);
+  porticoGoldRimShape.closePath();
+  const porticoGoldRimGeo = tracker.geo(new THREE.ExtrudeGeometry(porticoGoldRimShape, {
+    depth: 0.30,
+    bevelEnabled: false,
+    curveSegments: 18,
+  }));
+  porticoGoldRimGeo.translate(0, 0, -0.15);
+
+  const impostBracketGeo = tracker.geo(new THREE.BoxGeometry(0.18, 0.14, 0.30));
+  const impostLowerGeo = tracker.geo(new THREE.BoxGeometry(0.12, 0.10, 0.24));
+  const keystoneGeo = tracker.geo(new THREE.BoxGeometry(0.16, 0.22, 0.34));
+
   for (let i = 0; i < villaPorticoBays.length; i++) {
-    const arch = H.createExtrudedGothicArch(tracker, {
-      width: 1.90,
-      height: 4.90,
-      frameWidth: 0.24,
-      depth: 0.36,
-      springRatio: 0.78,
-      color: 0xf1f6fd,
-      accentColor: 0xe8c776,
-      tracery: false,
-      stainedGlass: false,
-      pillarBases: false,
-      withShadow: false,
+    const bayX = villaPorticoBays[i];
+    const bayG = new THREE.Group();
+    bayG.position.set(bayX, 4.32, -2.88);
+    const archMesh = new THREE.Mesh(porticoArchGeo, whiteStoneMat);
+    archMesh.castShadow = true;
+    archMesh.receiveShadow = true;
+    const goldRim = new THREE.Mesh(porticoGoldRimGeo, goldAccentMat);
+    const keystone = new THREE.Mesh(keystoneGeo, whiteStoneMat);
+    keystone.position.set(0, porticoArchRise - 0.04, 0);
+    bayG.add(archMesh, goldRim, keystone);
+    // 左右柱侧雕花起拱耳座（贴合圆柱外侧面 ±1.015，绝不落入柱心！）
+    [-1, 1].forEach((sgn) => {
+      const impTop = new THREE.Mesh(impostBracketGeo, whiteStoneMat);
+      impTop.position.set(sgn * 0.92, -0.07, 0);
+      const impBot = new THREE.Mesh(impostLowerGeo, goldAccentMat);
+      impBot.position.set(sgn * 0.95, -0.17, 0);
+      bayG.add(impTop, impBot);
     });
-    arch.position.set(villaPorticoBays[i], 0.52, -2.88);
-    group.add(arch);
+    group.add(bayG);
   }
 
   // 2. 别墅 3 扇法式落地拱窗保留 scenes/beach.js 原生半圆石券套与凹进窗框，彻底消除双拱窗重影！
 
-  // 3. 灯塔雪白石栈桥入口观海哥特白石拱门（跨立于 causewayGroup 起点 (13.2, -0.04, -3.15)，零挡路零重叠）
+  // 3. 灯塔雪白石栈桥入口观海哥特白石拱门（按 sampleCliffY 落座并补建埋地石墩，零浮空零重叠）
   const causewayArchGroup = new THREE.Group();
-  causewayArchGroup.position.set(13.2, -0.04, -3.15);
+  const causewayArchGroundY = sampleCliffY(13.2, -3.15);
+  causewayArchGroup.position.set(13.2, causewayArchGroundY, -3.15);
   const causewayArch = H.createExtrudedGothicArch(tracker, {
     width: 2.34,
     height: 4.18,
@@ -1227,6 +1331,12 @@ export function enhanceNear(THREE, ctx, built) {
     withShadow: true,
   });
   causewayArchGroup.add(causewayArch);
+  // 拱门双脚埋地石基墩（延伸至 -0.24m 深扎崖坡确保零漏缝）
+  [-1.31, 1.31].forEach((fx) => {
+    const footing = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.46, 0.28, 0.56)), whiteStoneMat);
+    footing.position.set(fx, -0.12, 0);
+    causewayArchGroup.add(footing);
+  });
 
   // 拱顶星盘指南冠饰与冰晶自发光宝珠（零 PointLight）
   const compassRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.28, 0.025, 8, 22)), goldAccentMat);
@@ -1239,18 +1349,25 @@ export function enhanceNear(THREE, ctx, built) {
   group.add(causewayArchGroup);
 
   // 4. 海风轻扬的雪瓷白半透露台帷幔与东段领地皇家蓝纹章旗（H.createDrapedFabricBanner）
-  //    (a) 别墅外廊 4 幅雪瓷半透束腰海风帷幔（缩短收束至底缘 y = 1.58 >= 1.45，彻底杜绝穿栏与底角暗黑折影）
-  const curtainXs = [-21.38, -19.52, -14.08, -12.22];
+  //    (a) 别墅外廊 4 幅雪瓷半透束腰海风帷幔（移至柱间内侧净空区 x = [-21.04, -19.91, -13.69, -12.56], z = -3.08,
+  //        挂于 y = 4.30 香槟金帘杆下，底缘 1.58 > 1.42 木栏杆顶，距石柱 >= 17.5cm，彻底告别穿柱/穿拱/穿栏！）
+  [[-20.475], [-13.125]].forEach(([bx]) => {
+    const rod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.016, 0.016, 1.98, 8)), goldAccentMat);
+    rod.rotation.z = Math.PI * 0.5;
+    rod.position.set(bx, 4.30, -3.08);
+    group.add(rod);
+  });
+  const curtainXs = [-21.04, -19.91, -13.69, -12.56];
   for (let i = 0; i < curtainXs.length; i++) {
     const drape = H.createDrapedFabricBanner(tracker, {
       style: 'curtain',
-      width: 0.68,
-      height: 3.78,
+      width: 0.50,
+      height: 2.72,
       primaryColor: '#f2f7ff',
       accentColor: '#e8c776',
       emblem: 'none',
       pleats: 5,
-      foldDepth: 0.08,
+      foldDepth: 0.06,
       swallowtail: false,
       tieBack: true,
       fringe: false,
@@ -1264,7 +1381,7 @@ export function enhanceNear(THREE, ctx, built) {
       drape.clothMesh.material.emissive = new THREE.Color(0x2d4160);
       drape.clothMesh.material.emissiveIntensity = 0.16;
     }
-    drape.position.set(curtainXs[i], 5.32, -2.96);
+    drape.position.set(curtainXs[i], 4.30, -3.08);
     group.add(drape);
     bannerAnimators.push({ banner: drape, phase: i * 1.15, mult: 0.92 });
   }
@@ -1294,19 +1411,20 @@ export function enhanceNear(THREE, ctx, built) {
     bannerAnimators.push({ banner: b, phase: 4.2 + i * 1.35, mult: 1.0 });
   }
 
-  //    (c) 东海崖观景段独立雕花白石旗柱（别墅侧已精简为单组高精刺绣壁挂旗，避免立面杂乱）
+  //    (c) 东海崖观景段独立雕花白石旗柱（按 sampleCliffY 落座并向下埋地 0.18m 确保零浮空）
   const standardPoleGeo = tracker.geo(new THREE.CylinderGeometry(0.036, 0.052, 3.85, 8));
-  const standardBaseGeo = tracker.geo(new THREE.CylinderGeometry(0.18, 0.24, 0.34, 8));
+  const standardBaseGeo = tracker.geo(new THREE.CylinderGeometry(0.18, 0.25, 0.52, 8));
   const standardFinialGeo = tracker.geo(new THREE.OctahedronGeometry(0.088, 0));
   const coastalStandards = [
     { x: 16.25, z: -2.15, primary: '#1e40af', accent: '#f3d27a', emblem: 'fleur' },
   ];
   for (let i = 0; i < coastalStandards.length; i++) {
     const cs = coastalStandards[i];
+    const csGroundY = sampleCliffY(cs.x, cs.z);
     const sg = new THREE.Group();
-    sg.position.set(cs.x, 0, cs.z);
+    sg.position.set(cs.x, csGroundY, cs.z);
     const base = new THREE.Mesh(standardBaseGeo, whiteStoneMat);
-    base.position.y = 0.17;
+    base.position.y = 0.08;
     const pole = new THREE.Mesh(standardPoleGeo, forgedIronMat);
     pole.position.y = 1.98;
     const finial = new THREE.Mesh(standardFinialGeo, goldAccentMat);
@@ -1327,7 +1445,7 @@ export function enhanceNear(THREE, ctx, built) {
     });
     b.position.set(0, 3.66, 0.12);
     sg.add(b);
-    sg.add(H.createContactShadowDecal(tracker, { w: 0.92, d: 0.92, opacity: 0.38, y: 0.011 }));
+    sg.add(H.createContactShadowDecal(tracker, { w: 0.92, d: 0.92, opacity: 0.38, y: 0.014 }));
     group.add(sg);
     bannerAnimators.push({ banner: b, phase: 7.4 + i * 1.6, mult: 1.18 });
   }
@@ -1355,14 +1473,14 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   const puddleConfigs = [
-    // 白沙湾唯一清澈透沙单潮池（移至 -6.95, 1.46, rx=1.05, rz=0.60 彻底脱离浮木沙堆，自定义清澈透沙浅蓝水洼着色器）
-    { x: -6.95, y: 0.066, z: 1.46, rx: 1.05, rz: 0.60, col: 0x8cc2ec, baseOp: 0.36, alwaysRipple: true, seed: 31, wetSandHalo: true, clearSandPool: true },
+    // 白沙湾唯一清澈透沙单潮池（按 sampleCliffY 动态贴合白沙湾顶面）
+    { x: -6.95, y: sampleCliffY(-6.95, 1.46) + 0.072, z: 1.46, rx: 1.05, rz: 0.60, col: 0x8cc2ec, baseOp: 0.36, alwaysRipple: true, seed: 31, wetSandHalo: true, clearSandPool: true },
     // 海滨别墅白石露台微湿镜面（terraceDeck 顶面 y = 0.15）
     { x: -17.85, y: 0.162, z: -0.55, rx: 1.44, rz: 0.88, col: 0xa6cef5, baseOp: 0.34, alwaysRipple: false, seed: 63 },
-    // 崖顶石板小径中央潮露镜洼（主道旁，呼应月光与主角踏水涟漪）
-    { x: 0.65, y: 0.022, z: 0.88, rx: 1.42, rz: 0.82, col: 0x92c5f4, baseOp: 0.34, alwaysRipple: false, seed: 79 },
-    // 东段灯塔观景步道湿润洼地（倒映旋转灯塔长光）
-    { x: 10.55, y: 0.022, z: -0.75, rx: 1.44, rz: 0.84, col: 0x88c4f4, baseOp: 0.36, alwaysRipple: false, seed: 97 },
+    // 崖顶石板小径中央潮露镜洼（按 sampleCliffY 精准贴地）
+    { x: 0.65, y: sampleCliffY(0.65, 0.88) + 0.022, z: 0.88, rx: 1.42, rz: 0.82, col: 0x92c5f4, baseOp: 0.34, alwaysRipple: false, seed: 79 },
+    // 东段灯塔观景步道湿润洼地（按 sampleCliffY 精准贴地）
+    { x: 10.55, y: sampleCliffY(10.55, -0.75) + 0.022, z: -0.75, rx: 1.44, rz: 0.84, col: 0x88c4f4, baseOp: 0.36, alwaysRipple: false, seed: 97 },
   ];
 
   for (let i = 0; i < puddleConfigs.length; i++) {
@@ -1422,7 +1540,7 @@ export function enhanceNear(THREE, ctx, built) {
       width: w,
       depth: d,
       opacity,
-      y,
+      y: 0,
       shape,
       color: 0x0d1728,
     });
@@ -1437,8 +1555,8 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   // (b) 别墅石砌露台边缘、石阶与星夜晚宴圆桌 + 4 把晚宴椅（露台顶面 y = 0.15）
-  addShadow(-15.5, 0.012, 1.05, 11.4, 1.10, 0.36, 'rect'); // 露台前缘
-  addShadow(-9.68, 0.012, -0.40, 1.85, 2.85, 0.38, 'rect'); // 露台石阶
+  addShadow(-15.5, sampleCliffY(-15.5, 1.05) + 0.014, 1.05, 11.4, 1.10, 0.36, 'rect'); // 露台前缘
+  addShadow(-9.68, sampleCliffY(-9.68, -0.40) + 0.014, -0.40, 1.85, 2.85, 0.38, 'rect'); // 露台石阶
   addShadow(-14.8, 0.160, -1.35, 3.05, 3.05, 0.44, 'oval'); // 晚宴圆桌
   const banquetChairAngles = [0.18, 1.72, 3.32, 4.88];
   for (let i = 0; i < banquetChairAngles.length; i++) {
@@ -1447,18 +1565,18 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   // (c) 连贯木栈观景台、衔接连廊、石踏步、旧浮木与西端滨海指路木牌
-  addShadow(-6.8, 0.014, -1.55, 3.55, 2.95, 0.42, 'rect');
-  addShadow(-9.05, 0.014, -1.42, 2.55, 1.95, 0.38, 'rect'); // 露台-观景台衔接木栈连廊
-  addShadow(-6.8, 0.068, -0.26, 2.20, 0.72, 0.30, 'rect');
-  addShadow(-9.4, 0.068, 1.95, 1.85, 0.56, 0.16, 'oval');
-  addShadow(-20.4, 0.012, -1.65, 0.82, 0.82, 0.38, 'oval');
+  addShadow(-6.8, sampleCliffY(-6.8, -1.55) + 0.014, -1.55, 3.55, 2.95, 0.42, 'rect');
+  addShadow(-9.05, sampleCliffY(-9.05, -1.42) + 0.014, -1.42, 2.55, 1.95, 0.38, 'rect'); // 露台-观景台衔接木栈连廊
+  addShadow(-6.8, sampleCliffY(-6.8, -0.26) + 0.068, -0.26, 2.20, 0.72, 0.30, 'rect');
+  addShadow(-9.4, sampleCliffY(-9.4, 1.95) + 0.068, 1.95, 1.85, 0.56, 0.16, 'oval');
+  addShadow(-20.4, sampleCliffY(-20.4, -1.65) + 0.014, -1.65, 0.82, 0.82, 0.38, 'oval');
 
-  // (d) 崖边观海木长椅（柔化阴影 opacity = 0.22 <= 0.25）、东西双雕花石灯笼、灯塔调频水晶石碑、艾丽丝 NPC
-  addShadow(2.65, 0.012, -1.95, 2.18, 0.96, 0.22, 'oval');
-  addShadow(-3.55, 0.012, -2.88, 1.38, 1.38, 0.42, 'oval');
-  addShadow(8.6, 0.012, -2.45, 1.38, 1.38, 0.42, 'oval');
-  addShadow(13.4, 0.012, -0.95, 1.32, 1.32, 0.42, 'oval');
-  addShadow(-8.65, 0.066, 0.00, 1.05, 0.62, 0.46, 'oval'); // 艾丽丝脚底贴地接触阴影（微退 0.25m 稳踩干沙/木栈沿）
+  // (d) 崖边观海木长椅、东西双雕花石灯笼、灯塔调频水晶石碑、艾丽丝 NPC（全部按 sampleCliffY 精准贴地）
+  addShadow(2.65, sampleCliffY(2.65, -1.95) + 0.014, -1.95, 2.18, 0.96, 0.22, 'oval');
+  addShadow(-3.55, sampleCliffY(-3.55, -1.95) + 0.014, -1.95, 1.38, 1.38, 0.42, 'oval');
+  addShadow(8.6, sampleCliffY(8.6, -1.95) + 0.014, -1.95, 1.38, 1.38, 0.42, 'oval');
+  addShadow(13.4, sampleCliffY(13.4, -0.95) + 0.014, -0.95, 1.32, 1.32, 0.42, 'oval');
+  addShadow(-8.65, sampleCliffY(-8.65, 0.00) + 0.068, 0.00, 1.05, 0.62, 0.46, 'oval'); // 艾丽丝脚底贴地接触阴影
 
   // (d2) 主角希尔维亚双靴贴地柔和椭圆双层接触阴影（实时零 GC 跟随 playerX / playerZ，彻底消除漂浮感）
   const playerContactShadow = new THREE.Group();
@@ -1479,17 +1597,17 @@ export function enhanceNear(THREE, ctx, built) {
     color: 0x0d182d,
   });
   playerContactShadow.add(playerShadowSoft, playerShadowCore);
-  playerContactShadow.position.set(-1.6, 0.022, 0.7);
+  playerContactShadow.position.set(-1.6, sampleCliffY(-1.6, 0.7) + 0.022, 0.7);
   group.add(playerContactShadow);
 
-  // (e) 悬崖北缘 13 根风化旧木栏柱脚接触阴影
+  // (e) 悬崖北缘 13 根风化旧木栏柱脚接触阴影（按 sampleCliffY 与 scenes/beach.js 同步对齐）
   for (let i = 0; i < 13; i++) {
-    const fx = -5.2 + i * 1.4;
+    const fx = -5.00 + i * 1.38;
     const fz = -3.22 + Math.sin(i * 0.65) * 0.22;
-    addShadow(fx, 0.012, fz, 0.56, 0.56, 0.34, 'oval');
+    addShadow(fx, sampleCliffY(fx, fz) + 0.014, fz, 0.56, 0.56, 0.34, 'oval');
   }
 
-  // (f) 既有前景风化海礁与斜风海树底部接触阴影
+  // (f) 既有前景风化海礁与斜风海树底部接触阴影（按 sampleCliffY 精准贴地）
   const existingFgGrounds = [
     [-19.8, 4.4, 2.6, 2.4, 0.38],
     [20.6, 4.2, 2.4, 2.2, 0.38],
@@ -1500,7 +1618,7 @@ export function enhanceNear(THREE, ctx, built) {
   ];
   for (let i = 0; i < existingFgGrounds.length; i++) {
     const [gx, gz, gw, gd, op] = existingFgGrounds[i];
-    addShadow(gx, 0.012, gz, gw, gd, op, 'oval');
+    addShadow(gx, sampleCliffY(gx, gz) + 0.014, gz, gw, gd, op, 'oval');
   }
 
   /* ==========================================================================
@@ -1592,9 +1710,11 @@ export function enhanceNear(THREE, ctx, built) {
     const night = safeEnv.nightFactor !== undefined ? safeEnv.nightFactor : 0.85;
     const lightning = safeEnv.lightningFlash || 0;
 
-    // 1. 拱门星盘冰晶微芒与雨天石材湿润 PBR 响应
-    seaGlowJewelMat.emissiveIntensity = 0.72 + dusk * 0.55 + night * 0.95 + lightning * 1.1
-      + Math.sin(elapsed * 2.6) * 0.18;
+    // 1. 拱门星盘冰晶微芒与雨天石材湿润 PBR 响应（严格控曝 <= 1.26）
+    seaGlowJewelMat.emissiveIntensity = Math.min(
+      1.26,
+      0.56 + dusk * 0.22 + night * 0.36 + lightning * 0.20 + Math.sin(elapsed * 2.6) * 0.10
+    );
     compassGem.rotation.y = elapsed * 0.65;
 
     const wetT = Math.min(1, rain * 1.15);
@@ -1625,11 +1745,11 @@ export function enhanceNear(THREE, ctx, built) {
     const px = typeof safeEnv.playerX === 'number' ? safeEnv.playerX : null;
     const pz = typeof safeEnv.playerZ === 'number' ? safeEnv.playerZ : null;
     if (px !== null && pz !== null) {
-      let groundY = 0.020;
+      let groundY = sampleCliffY(px, pz) + 0.020;
       if (px < -10.1 && px > -20.9 && pz < 1.0 && pz > -3.2) {
         groundY = 0.160; // 别墅白石露台顶面
       } else if (Math.hypot((px + 7.3) / 4.35, (pz - 0.45) / 3.05) < 1.0) {
-        groundY = 0.068; // 白沙贝壳湾顶面
+        groundY = sampleCliffY(px, pz) + 0.068; // 白沙贝壳湾顶面
       }
       playerContactShadow.position.set(px, groundY, pz);
     }

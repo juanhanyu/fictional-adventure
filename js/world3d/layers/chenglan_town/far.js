@@ -424,12 +424,12 @@ function createFarCreekReflections(THREE, tracker) {
     uniforms: {
       uTime: { value: 0 },
       uWind: { value: 0.32 },
-      uWarmStrength: { value: 0.78 },
-      uWaterDeep: { value: new THREE.Color(0x1a5c78) },
-      uSkyReflect: { value: new THREE.Color(0x72b6cf) },
-      uWarmGlow: { value: new THREE.Color(0xffbe68) },
-      uJadeGlow: { value: new THREE.Color(0x88e0d8) },
-      uOpacity: { value: 0.74 },
+      uWarmStrength: { value: 0.92 },
+      uWaterDeep: { value: new THREE.Color(0x062d30) },
+      uSkyReflect: { value: new THREE.Color(0x224b58) },
+      uWarmGlow: { value: new THREE.Color(0xff9638) },
+      uJadeGlow: { value: new THREE.Color(0x168074) },
+      uOpacity: { value: 0.72 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -806,12 +806,12 @@ export function enhanceFar(THREE, ctx, built) {
   const cCloudGlowDusk = new THREE.Color(0xffbe7c);
   const cCloudGlowNight = new THREE.Color(0x7ea2d4);
 
-  const cWaterDeepDay = new THREE.Color(0x1f6e86);
-  const cWaterDeepDusk = new THREE.Color(0x1b5c78);
-  const cWaterDeepNight = new THREE.Color(0x0e2a44);
-  const cSkyReflDay = new THREE.Color(0x88cde0);
-  const cSkyReflDusk = new THREE.Color(0xe6a67c);
-  const cSkyReflNight = new THREE.Color(0x2e5178);
+  const cWaterDeepDay = new THREE.Color(0x094446);
+  const cWaterDeepDusk = new THREE.Color(0x062d30);
+  const cWaterDeepNight = new THREE.Color(0x031a22);
+  const cSkyReflDay = new THREE.Color(0x2c6674);
+  const cSkyReflDusk = new THREE.Color(0x224b58);
+  const cSkyReflNight = new THREE.Color(0x122b3a);
 
   const tmpColA = new THREE.Color();
   const tmpColB = new THREE.Color();

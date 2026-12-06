@@ -168,8 +168,10 @@ export function enhanceNear(THREE, ctx, built) {
     anchor = 'center',
     bracketDepth = 0,
     bracketMat = mats.forgedIron,
+    rodOverhang = 0.14,
+    finialScale = 1.0,
   }) {
-    const rodLen = width + 0.14;
+    const rodLen = width + rodOverhang;
     const rodY = anchor === 'top' ? 0.032 : (height * 0.5 + 0.032);
     const rodGrp = new THREE.Group();
     const bar = new THREE.Mesh(
@@ -183,6 +185,7 @@ export function enhanceNear(THREE, ctx, built) {
     [-1, 1].forEach((side) => {
       const fin = new THREE.Mesh(compactFinialProto, mats.agedBrass);
       fin.rotation.z = -side * Math.PI * 0.5;
+      if (finialScale !== 1.0) fin.scale.setScalar(finialScale);
       fin.position.set(side * (rodLen * 0.5), rodY, 0);
       rodGrp.add(fin);
     });
@@ -347,32 +350,42 @@ export function enhanceNear(THREE, ctx, built) {
   fgIronBand.position.set(0, 8.88, frontArchZ);
   fgGroup.add(fgTopBeam, fgIronBand);
 
-  // 左右前景外移收窄「澄岚水镇官方徽旗」（H.createHeraldicBannerMesh · banner_chenglan_town，紧贴外侧主柱边、1:2 黄金比例零拉伸，100% 释放右侧北林地图板！）
+  // 左右前景「澄岚水镇官方徽旗」（H.createHeraldicBannerMesh · banner_chenglan_town）
+  // 居中贴固于 4 根双联拱柱正面（宽 0.605–0.655m），缩窄旗幅至 0.44m 使横杆含矛头总宽 <= 0.60m 绝不探入空拱洞，
+  // 高度 y=4.96 严避 midStrap(4.15) 与柱头(6.18)，锻铁挂臂锚入柱身彻底消除 18cm 浮空！
   const fgBannerSpecs = [
-    { x: -12.14, y: 4.72, phase: 0.4 },
-    { x: -5.94,  y: 4.72, phase: 1.5 }, // 外移收窄左前景水镇官方徽旗（内缘 -5.60，与原主跨畅通度一致）
-    { x: 6.74,   y: 4.72, phase: 2.7 }, // 外移收窄右前景水镇官方徽旗（内缘 +6.40，完全避让北林地图板！）
-    { x: 12.94,  y: 4.72, phase: 3.9 },
+    { x: -12.60, y: 4.96, phase: 0.4 },
+    { x: -6.22,  y: 4.96, phase: 1.5 },
+    { x: 7.02,   y: 4.96, phase: 2.7 },
+    { x: 13.42,  y: 4.96, phase: 3.9 },
   ];
   for (let i = 0; i < fgBannerSpecs.length; i++) {
     const bs = fgBannerSpecs[i];
     const banner = H.createHeraldicBannerMesh(tracker, {
       textureKey: 'banner_chenglan_town',
-      width: 0.68,
-      height: 1.42,
+      width: 0.44,
+      height: 0.98,
       hemStyle: 'straight',
       pleats: 3,
-      foldDepth: 0.046,
+      foldDepth: 0.030,
       withRod: false,
       withFringe: true,
       withBrackets: false,
       goldColor: 0xd8ad56,
       anchor: 'center',
     });
-    addCompactBannerRod(banner, { width: 0.68, height: 1.42, anchor: 'center', bracketDepth: 0 });
-    banner.position.set(bs.x, bs.y, frontArchZ - 0.46);
+    addCompactBannerRod(banner, {
+      width: 0.44,
+      height: 0.98,
+      anchor: 'center',
+      bracketDepth: 0.11,
+      bracketMat: mats.forgedIron,
+      rodOverhang: 0.04,
+      finialScale: 0.50,
+    });
+    banner.position.set(bs.x, bs.y, frontArchZ + 0.39);
     fgGroup.add(banner);
-    registerFabric(banner, bs.phase, 0.56);
+    registerFabric(banner, bs.phase, 0.42);
   }
 
   // =========================================================================
@@ -382,26 +395,49 @@ export function enhanceNear(THREE, ctx, built) {
   midGroup.name = 'chenglan_guild_mid_architecture';
   group.add(midGroup);
 
-  // 2a. 3 扇高拱窗增补斜角石木哥特拱框、阶梯石窗台与锻铁拱心石（wx = -12.9, -2.4, +7.9）
+  // 2a. 3 扇高拱窗外切同心精雕半圆石木拱套、阶梯石窗台与锻铁拱心石（wx = -12.9, -2.4, +7.9）
+  // 严格与 scenes/chenglan_guild.js 半圆拱窗 (springY=8.99, 木拱外径=1.36) 及 far.js 扇窗洞 (r=1.13) 同心外切，
+  // 彻底移除切穿圆窗与放射窗棂的尖拱及冗余 tracery！
   const highWinXs = [-12.9, -2.4, 7.9];
-  const winKeystoneGeo = tracker.geo(new THREE.BoxGeometry(0.28, 0.38, 0.28));
+  const winKeystoneGeo = tracker.geo(new THREE.BoxGeometry(0.26, 0.34, 0.22));
+  const winBaseY = 6.22;
+  const winSpringLocalY = 8.99 - winBaseY; // 2.77，与圆窗圆心 y=8.99 严格同心！
+  const winOuterR = 1.54;
+  const winInnerR = 1.36;
+  const winArchShape = new THREE.Shape();
+  winArchShape.moveTo(-winOuterR, 0);
+  winArchShape.lineTo(-winOuterR, winSpringLocalY);
+  winArchShape.absarc(0, winSpringLocalY, winOuterR, Math.PI, 0, true);
+  winArchShape.lineTo(winOuterR, 0);
+  winArchShape.lineTo(winInnerR, 0);
+  winArchShape.lineTo(winInnerR, winSpringLocalY);
+  winArchShape.absarc(0, winSpringLocalY, winInnerR, 0, Math.PI, false);
+  winArchShape.lineTo(-winInnerR, 0);
+  winArchShape.closePath();
+  const winSurroundGeo = tracker.geo(new THREE.ExtrudeGeometry(winArchShape, {
+    depth: 0.14,
+    bevelEnabled: true,
+    bevelThickness: 0.022,
+    bevelSize: 0.018,
+    bevelSegments: 2,
+    curveSegments: 28,
+  }));
+  winSurroundGeo.translate(0, 0, -0.07);
+  const winGoldBeadGeo = tracker.geo(new THREE.TorusGeometry(winInnerR + 0.02, 0.018, 8, 28, Math.PI));
+
+  // 窗帘杆壁锚托架复用几何（严格从后墙室内面 z=-5.985 前伸托实帘杆，彻底根治 32cm 悬空！）
+  const drapeWallPlateGeo = tracker.geo(new THREE.BoxGeometry(0.055, 0.14, 0.028));
+  const drapeCollarGeo = tracker.geo(new THREE.TorusGeometry(0.028, 0.008, 6, 10));
+  drapeCollarGeo.rotateY(Math.PI * 0.5);
+
   for (let i = 0; i < highWinXs.length; i++) {
     const wx = highWinXs[i];
-    const winArch = H.createExtrudedGothicArch(tracker, {
-      width: 2.38,
-      height: 3.96,
-      frameWidth: 0.22,
-      depth: 0.20,
-      springRatio: 0.68,
-      color: 0x6e513a,
-      accentColor: 0xd8ad56,
-      tracery: true,
-      pillarBases: false,
-      withShadow: false,
-    });
-    upgradeArchSurface(winArch, 'wood');
-    winArch.position.set(wx, 6.22, -5.78);
-    midGroup.add(winArch);
+    const winArch = new THREE.Mesh(winSurroundGeo, mats.warmOakTrim);
+    winArch.position.set(wx, winBaseY, -5.91);
+    winArch.receiveShadow = true;
+    const winGoldBead = new THREE.Mesh(winGoldBeadGeo, mats.agedBrass);
+    winGoldBead.position.set(wx, 8.99, -5.82);
+    midGroup.add(winArch, winGoldBead);
 
     // 雕石挑檐窗台与底部双石托架（第 3 扇窗 wx=7.9 左托架避让迁至 x=6.8 的主立柱）
     if (i !== 2) {
@@ -418,31 +454,51 @@ export function enhanceNear(THREE, ctx, built) {
     );
     sillCorbelR.position.set(wx + 1.15, 6.02, -5.80);
     const keystone = new THREE.Mesh(winKeystoneGeo, mats.forgedIron);
-    keystone.position.set(wx, 10.12, -5.72);
+    keystone.position.set(wx, 8.99 + (winInnerR + winOuterR) * 0.5, -5.84);
     midGroup.add(sillCorbelR, keystone);
 
-    // 高窗两侧厚重皇家蓝暖金束腰窗帷（第 3 扇窗左侧收窄贴靠立柱右缘 x=7.26，彻底零穿柱！）
+    // 高窗两侧厚重皇家蓝暖金束腰窗帷（后移紧贴后墙 z=-5.88，补装双锻铁墙锚帘杆托架锚入后墙 -5.985，严避石拱套与主立柱！）
     for (let side = -1; side <= 1; side += 2) {
       const isRightWinLeftSide = (i === 2 && side === -1);
-      const drapeW = isRightWinLeftSide ? 0.38 : 0.52;
+      const drapeW = isRightWinLeftSide ? 0.34 : 0.44;
+      const drapeH = 2.86;
+      const drapeY = 7.66;
+      const drapeZ = isRightWinLeftSide ? -5.84 : -5.88;
       const drape = H.createDrapedFabricBanner(tracker, {
         style: 'curtain',
         width: drapeW,
-        height: 2.86,
+        height: drapeH,
         primaryColor: '#1b3e7e',
         accentColor: '#d9a94e',
         emblem: 'none',
         pleats: isRightWinLeftSide ? 3 : 4,
-        foldDepth: 0.075,
+        foldDepth: 0.048,
         tieBack: true,
         fringe: true,
         withRod: true,
         anchor: 'center',
       });
-      const drapeX = isRightWinLeftSide ? 7.26 : (wx + side * 1.48);
-      drape.position.set(drapeX, 7.66, -5.66);
+      const drapeX = isRightWinLeftSide ? 7.22 : (wx + side * 1.78);
+      drape.position.set(drapeX, drapeY, drapeZ);
       midGroup.add(drape);
-      registerFabric(drape, i * 1.7 + (side > 0 ? 0.6 : 0), 0.36);
+      registerFabric(drape, i * 1.7 + (side > 0 ? 0.6 : 0), 0.32);
+
+      // 补装左右 2 组锻铁墙锚帘杆托架（对齐 createDrapedFabricBanner 帘杆中心 rodY = drapeY + drapeH*0.5 + 0.03）
+      const rodWorldY = drapeY + drapeH * 0.5 + 0.03;
+      const wallBackZ = -5.985;
+      const armSpan = Math.max(0.06, drapeZ - wallBackZ);
+      const armGeo = tracker.geo(new THREE.CylinderGeometry(0.012, 0.014, armSpan + 0.015, 8));
+      armGeo.rotateX(Math.PI * 0.5);
+      [-1, 1].forEach((bs) => {
+        const bx = drapeX + bs * (drapeW * 0.44);
+        const wPlate = new THREE.Mesh(drapeWallPlateGeo, mats.forgedIron);
+        wPlate.position.set(bx, rodWorldY, wallBackZ);
+        const wArm = new THREE.Mesh(armGeo, mats.forgedIron);
+        wArm.position.set(bx, rodWorldY, (wallBackZ + drapeZ) * 0.5);
+        const wCollar = new THREE.Mesh(drapeCollarGeo, mats.forgedIron);
+        wCollar.position.set(bx, rodWorldY, drapeZ);
+        midGroup.add(wPlate, wArm, wCollar);
+      });
     }
   }
 
@@ -513,12 +569,12 @@ export function enhanceNear(THREE, ctx, built) {
   // 后端贴紧后墙 z = -5.92，前端 z = -5.70 严密埋入拱门纵深 [-5.76, -5.48] 内部，任何角度零缝隙
   tympanumMesh.position.set(4.8, 0, -5.92);
 
-  // 柜台后壁核心冒险者公会主徽浮雕牌（0.88×0.88 精准坐实于拱心饰板正中）
+  // 柜台后壁核心「冒险者公会」GPT 二次元有字大招牌（sign_adventurer_guild，严格 3:2 比例 1.26×0.84 坐实拱心正中！）
   const counterGuildCrest = H.createHeraldicPlaqueMesh(tracker, {
-    textureKey: 'crest_adventurer_guild',
-    width: 0.88,
-    height: 0.88,
-    depth: 0.065,
+    textureKey: 'sign_adventurer_guild',
+    width: 1.26,
+    height: 0.84,
+    depth: 0.068,
     frameStyle: 'gold',
     frameColor: 0xd8ad56,
     mounting: 'wall',
@@ -580,7 +636,7 @@ export function enhanceNear(THREE, ctx, built) {
   const baroqueStudGeo = tracker.geo(new THREE.SphereGeometry(0.026, 8, 8));
   [-1, 1].forEach((side) => {
     const corbelGrp = new THREE.Group();
-    corbelGrp.position.set(4.8 + side * 0.432, 3.66, -5.685);
+    corbelGrp.position.set(4.8 + side * 0.622, 3.66, -5.685);
     const woodBracket = new THREE.Mesh(buildBaroqueCorbelGeo(side), baroqueWoodMat);
     const goldInlay = new THREE.Mesh(baroqueAccentGeo, baroqueGoldMat);
     goldInlay.position.set(side * 0.092, 0.01, 0.044);
@@ -673,14 +729,14 @@ export function enhanceNear(THREE, ctx, built) {
   dadoPilInst.instanceMatrix.needsUpdate = true;
   midGroup.add(dadoPilInst);
 
-  // 2e. 二层木栏前垂悬官方刺绣挂旗（全员前移 z=-3.86 距 fascia -4.02 留 0.16m 挂臂净空，顶杆严格 y_top<=4.84<=4.86；
-  //     中央水镇官旗东移 x=0.66、旗高收至 1.18m，流苏底 y=3.46 彻底高于悬赏板/急件板屋檐并避开中央吊灯底尖；方形主徽旗 fold<=0.012 防圆形纹章折皱！）
+  // 2e. 二层木栏前垂悬 GPT 二次元动漫官方刺绣挂旗（banner_chenglan_town / banner_royal_capital 交错）
+  // 二层额板 fascia 位于 y ∈ [4.91, 5.05], 前表面 z=-4.02 -> 统一抬升挂杆中心至 y=4.962、内收至 z=-3.93（挂臂 0.10m 严密锚入额板 -4.03），零浮空！
   const mezzBannerSpecs = [
-    { x: -15.4, y: 4.08, z: -3.86, key: 'banner_chenglan_town',   w: 0.70, h: 1.40, fold: 0.044, phase: 0.7 },
-    { x: -10.4, y: 4.36, z: -3.86, key: 'crest_adventurer_guild', w: 0.80, h: 0.84, fold: 0.012, phase: 1.8 },
-    { x: 0.66,  y: 4.19, z: -3.86, key: 'banner_chenglan_town',   w: 0.62, h: 1.18, fold: 0.042, phase: 2.9 },
-    { x: 10.4,  y: 4.36, z: -3.86, key: 'crest_adventurer_guild', w: 0.80, h: 0.84, fold: 0.012, phase: 4.0 },
-    { x: 15.4,  y: 4.08, z: -3.86, key: 'banner_chenglan_town',   w: 0.70, h: 1.40, fold: 0.044, phase: 5.1 },
+    { x: -15.4, y: 4.23, z: -3.93, key: 'banner_chenglan_town', w: 0.70, h: 1.40, fold: 0.040, phase: 0.7 },
+    { x: -10.4, y: 4.31, z: -3.93, key: 'banner_royal_capital', w: 0.62, h: 1.24, fold: 0.038, phase: 1.8 },
+    { x: 0.66,  y: 4.33, z: -3.93, key: 'banner_chenglan_town', w: 0.60, h: 1.20, fold: 0.038, phase: 2.9 },
+    { x: 10.4,  y: 4.31, z: -3.93, key: 'banner_royal_capital', w: 0.62, h: 1.24, fold: 0.038, phase: 4.0 },
+    { x: 15.4,  y: 4.23, z: -3.93, key: 'banner_chenglan_town', w: 0.70, h: 1.40, fold: 0.040, phase: 5.1 },
   ];
   for (let i = 0; i < mezzBannerSpecs.length; i++) {
     const mb = mezzBannerSpecs[i];
@@ -698,12 +754,12 @@ export function enhanceNear(THREE, ctx, built) {
       goldColor: 0xd8ad56,
       anchor: 'center',
     });
-    // 独立前伸挂臂 0.17m（从 z=-3.86 稳固衔接至二层额板下挂托 z=-4.03），横杆宽度收至 width+0.14
+    // 独立前伸挂臂 0.10m（从 z=-3.93 稳固锚入二层额板前表面 z=-4.02），横杆与墙锚板严密贴合额板 y ∈ [4.91, 5.05]
     addCompactBannerRod(ban, {
       width: mb.w,
       height: mb.h,
       anchor: 'center',
-      bracketDepth: 0.17,
+      bracketDepth: 0.10,
       bracketMat: mats.forgedIron,
     });
     ban.position.set(mb.x, mb.y, mb.z);
@@ -711,15 +767,15 @@ export function enhanceNear(THREE, ctx, built) {
     registerFabric(ban, mb.phase, isCrestSquare ? 0.16 : 0.40);
   }
 
-  // 2f. 大厅东西两侧端墙官方挂旗（方形公会主徽旗 foldDepth=0.012 防折皱，全员紧凑横杆 width+0.14！）
+  // 2f. 大厅东西两侧端墙 GPT 二次元动漫官方挂旗（banner_chenglan_town / banner_royal_capital 1:2 黄金比例零拉伸！）
   const sideWallBannerSpecs = [
     // 西侧端墙（x = -17.04，面朝厅内 +X，支架深 0.14m 稳固锚入西墙 -17.175）
-    { x: -17.04, y: 6.72, z: 0.90,  rotY: Math.PI * 0.5,  key: 'crest_adventurer_guild', w: 0.96, h: 1.00, fold: 0.012, phase: 0.9 },
-    { x: -17.04, y: 5.10, z: 4.72,  rotY: Math.PI * 0.5,  key: 'banner_chenglan_town',   w: 0.78, h: 1.56, fold: 0.046, phase: 2.1 },
+    { x: -17.04, y: 6.72, z: 0.90,  rotY: Math.PI * 0.5,  key: 'banner_royal_capital', w: 0.72, h: 1.44, fold: 0.044, phase: 0.9 },
+    { x: -17.04, y: 5.10, z: 4.72,  rotY: Math.PI * 0.5,  key: 'banner_chenglan_town', w: 0.78, h: 1.56, fold: 0.046, phase: 2.1 },
     // 东侧端墙（x = +17.04，面朝厅内 -X，支架深 0.14m 稳固锚入东墙 +17.175）
-    { x: 17.04,  y: 6.72, z: 0.30,  rotY: -Math.PI * 0.5, key: 'crest_adventurer_guild', w: 0.96, h: 1.00, fold: 0.012, phase: 3.3 },
-    { x: 17.04,  y: 4.92, z: -2.55, rotY: -Math.PI * 0.5, key: 'banner_chenglan_town',   w: 0.82, h: 1.64, fold: 0.046, phase: 4.5 },
-    { x: 17.04,  y: 5.10, z: 4.72,  rotY: -Math.PI * 0.5, key: 'banner_chenglan_town',   w: 0.78, h: 1.56, fold: 0.046, phase: 5.7 },
+    { x: 17.04,  y: 6.72, z: 0.30,  rotY: -Math.PI * 0.5, key: 'banner_royal_capital', w: 0.72, h: 1.44, fold: 0.044, phase: 3.3 },
+    { x: 17.04,  y: 4.92, z: -2.55, rotY: -Math.PI * 0.5, key: 'banner_chenglan_town', w: 0.82, h: 1.64, fold: 0.046, phase: 4.5 },
+    { x: 17.04,  y: 5.10, z: 4.72,  rotY: -Math.PI * 0.5, key: 'banner_chenglan_town', w: 0.78, h: 1.56, fold: 0.046, phase: 5.7 },
   ];
   for (let i = 0; i < sideWallBannerSpecs.length; i++) {
     const sb = sideWallBannerSpecs[i];
@@ -792,10 +848,10 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(-6.4, -4.92, 4.35, 2.08, 0.48, { shape: 'rect' });
   addContactShadow(-8.05, -5.18, 1.65, 1.05, 0.40, { shape: 'rect' });
 
-  // 4c. 悬赏委托公告板（主体底座 + 左右立柱脚撑）
-  addContactShadow(-2.2, -4.4, 4.52, 1.32, 0.44, { shape: 'rect' });
-  addContactShadow(-4.15, -4.4, 0.82, 1.22, 0.38, { shape: 'oval', y: 0.011 });
-  addContactShadow(-0.25, -4.4, 0.82, 1.22, 0.38, { shape: 'oval', y: 0.011 });
+  // 4c. 悬赏委托公告板（主体底座 + 左右青石花岗岩石座紧密贴地接触 AO）
+  addContactShadow(-2.2, -4.4, 4.56, 1.34, 0.44, { shape: 'rect', y: 0.008 });
+  addContactShadow(-4.22, -4.4, 0.70, 1.12, 0.52, { shape: 'rect', y: 0.010, color: 0x100904 });
+  addContactShadow(-0.18, -4.4, 0.70, 1.12, 0.52, { shape: 'rect', y: 0.010, color: 0x100904 });
 
   // 4d. 玛莎弧形橡木前台（主柜 + 左右折翼）+ 后方分类档案书架
   addContactShadow(4.8, -4.2, 4.88, 1.68, 0.48, { shape: 'rect' });
@@ -852,57 +908,80 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(-14.32, 0.45, 0.48, 3.16, 0.26, { shape: 'rect', y: 0.007 });
   addContactShadow(14.32, 0.45, 0.48, 3.16, 0.26, { shape: 'rect', y: 0.007 });
 
-  // 4i. 主角希尔维亚双靴柔和双层强接地阴影（与地面橡木圆茶桌同源暖褐光照阴影体系，严格高于 0.012m 红毯面绝不穿透/发虚！）
+  // 4i. 主角西尔维亚双靴在红地毯上紧贴核心接触影（y = carpetTopY + 0.004, depthWrite: false, 中心不透明度 0.52-0.56 柔和外衰，彻底消除近景漂浮贴纸感！）
+  const CARPET_TOP_Y = 0.012;
   const playerShadowGroup = new THREE.Group();
   playerShadowGroup.name = 'sylvia_dual_layer_ground_shadow';
-  playerShadowGroup.position.set(0.4, 0, 0.7);
-  // 外层柔和环境投影（微偏暖光投射方向，匹配茶桌接触阴影色温 0x160e08）
-  const pPenumbra = H.createContactShadowDecal(tracker, {
-    w: 1.68,
-    d: 0.88,
-    opacity: 0.46,
-    y: 0.021,
-    shape: 'oval',
-    color: 0x160e08,
-  });
-  pPenumbra.position.set(0.08, 0.021, -0.05);
-  pPenumbra.renderOrder = 2;
-  // 内层紧实靴底接触 AO 核心 + 左右双靴独立接触暗核
-  const pCore = H.createContactShadowDecal(tracker, {
-    w: 0.98,
-    d: 0.44,
-    opacity: 0.58,
-    y: 0.023,
-    shape: 'oval',
-    color: 0x120a05,
-  });
-  pCore.position.set(0, 0.023, 0.0);
-  pCore.renderOrder = 2;
-  const pBootL = H.createContactShadowDecal(tracker, {
-    w: 0.42,
-    d: 0.26,
-    opacity: 0.54,
-    y: 0.024,
-    shape: 'oval',
-    color: 0x0f0804,
-  });
-  pBootL.position.set(-0.17, 0.024, 0.02);
-  pBootL.renderOrder = 2;
-  const pBootR = H.createContactShadowDecal(tracker, {
-    w: 0.42,
-    d: 0.26,
-    opacity: 0.54,
-    y: 0.024,
-    shape: 'oval',
-    color: 0x0f0804,
-  });
-  pBootR.position.set(0.17, 0.024, -0.01);
-  pBootR.renderOrder = 2;
+  playerShadowGroup.position.set(0.4, CARPET_TOP_Y, 0.7);
+
+  // 自建紧贴靴底双椭圆径向柔衰遮罩贴图（中心密实、向外自然丝滑过渡，杜绝硬边黑块或发虚漂浮）
+  let bootTightAlphaTex = null;
+  if (typeof document !== 'undefined' && document.createElement) {
+    const bc = document.createElement('canvas');
+    bc.width = 128;
+    bc.height = 128;
+    const bg = bc.getContext('2d');
+    if (bg) {
+      bg.clearRect(0, 0, 128, 128);
+      const rg = bg.createRadialGradient(64, 64, 4, 64, 64, 60);
+      rg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+      rg.addColorStop(0.32, 'rgba(255,255,255,0.88)');
+      rg.addColorStop(0.60, 'rgba(255,255,255,0.42)');
+      rg.addColorStop(0.84, 'rgba(255,255,255,0.10)');
+      rg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      bg.fillStyle = rg;
+      bg.fillRect(0, 0, 128, 128);
+      const t = new THREE.CanvasTexture(bc);
+      t.needsUpdate = true;
+      bootTightAlphaTex = tracker.tex(t);
+    }
+  }
+
+  function makeTightContactOval(w, d, opacity, localY, colorHex) {
+    if (bootTightAlphaTex) {
+      const geo = tracker.geo(new THREE.PlaneGeometry(w, d));
+      geo.rotateX(-Math.PI * 0.5);
+      const mat = tracker.mat(new THREE.MeshBasicMaterial({
+        color: colorHex,
+        alphaMap: bootTightAlphaTex,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }));
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = localY;
+      mesh.renderOrder = 3;
+      return mesh;
+    }
+    const fallback = H.createContactShadowDecal(tracker, {
+      w,
+      d,
+      opacity,
+      y: localY,
+      shape: 'oval',
+      color: colorHex,
+    });
+    fallback.renderOrder = 3;
+    return fallback;
+  }
+
+  // 四层紧密接触阴影：柔和外晕 + 双靴中轴连接核 + 左右靴底独立紧贴核心椭圆（基准高度 y = carpetTopY + 0.004）
+  const pPenumbra = makeTightContactOval(1.46, 0.72, 0.34, 0.004, 0x160c07);
+  pPenumbra.position.set(0.05, 0.004, -0.03);
+  const pCore = makeTightContactOval(0.84, 0.34, 0.52, 0.0044, 0x100704);
+  pCore.position.set(0, 0.0044, 0.0);
+  const pBootL = makeTightContactOval(0.34, 0.20, 0.56, 0.0048, 0x0b0503);
+  pBootL.position.set(-0.15, 0.0048, 0.015);
+  const pBootR = makeTightContactOval(0.34, 0.20, 0.56, 0.0048, 0x0b0503);
+  pBootR.position.set(0.15, 0.0048, -0.010);
   playerShadowGroup.add(pPenumbra, pCore, pBootL, pBootR);
   group.add(playerShadowGroup);
 
   // =========================================================================
-  // 5. R7 零 GC 动态帧更新（室内气流轻拂公会垂旗与窗帷 + 湿润地板随昼夜微调 + 同步主角双靴强接地影）
+  // 5. R7 零 GC 动态帧更新（室内气流轻拂公会垂旗与窗帷 + 湿润地板随昼夜微调 + 同步主角双靴紧贴接触影）
   // =========================================================================
   const draftEnv = { windStrength: 0.22 };
   let frameTick = 0;
@@ -924,9 +1003,13 @@ export function enhanceNear(THREE, ctx, built) {
       wetMirrors[i].update(elapsed, env);
     }
 
-    // 精准同步主角脚底双层接地阴影（支持自由探索移动）
+    // 精准同步主角双靴紧贴接触阴影（红地毯上精准贴于 carpetTopY=0.012，地毯外贴于木地板 0.005）
     if (env && typeof env.playerX === 'number' && typeof env.playerZ === 'number') {
-      playerShadowGroup.position.set(env.playerX, 0, env.playerZ);
+      const onCarpet =
+        Math.abs(env.playerX) <= 14.25 &&
+        env.playerZ >= -1.06 &&
+        env.playerZ <= 1.96;
+      playerShadowGroup.position.set(env.playerX, onCarpet ? CARPET_TOP_Y : 0.005, env.playerZ);
     }
 
     frameTick++;

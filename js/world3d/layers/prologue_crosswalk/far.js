@@ -197,8 +197,8 @@ export function enhanceFar(THREE, ctx, built) {
   }
   group.add(backdrop);
 
-  // 3. 在窗外原古槐主干/枝干原位重建高精手绘夏日翠绿羽状槐叶冠与垂坠奶油白槐花穗
-  //    严禁使用 cherry（粉樱）或 frostBloom（蓝冰藤），纯正五月夏日翠绿羽状复叶 + 奶油白垂坠槐花簇
+  // 3. 在窗外原古槐主干/枝干原位全面接入 H.createLayeredFoliageCluster（3D 体积核心 + 球面法线 + 掠角消隐）
+  //    严禁裸 PlaneGeometry(1,1) 纸片交叉卡，严禁使用 cherry（粉樱）或 frostBloom（蓝冰藤），纯正五月翠绿槐叶 + 奶油白垂坠槐花穗
   function makeRng(seed) {
     let a = seed >>> 0;
     return () => {
@@ -207,76 +207,6 @@ export function enhanceFar(THREE, ctx, built) {
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-  }
-
-  function createSummerLocustLeafTex() {
-    const sz = 512;
-    const canvas = makeSafeCanvas(sz, sz);
-    if (!canvas) return null;
-    const c = canvas.getContext('2d');
-    if (!c) return null;
-    c.clearRect(0, 0, sz, sz);
-    const rng = makeRng(74011);
-    const leafGreens = ['#15803d', '#16a34a', '#22c55e', '#4ade80', '#65a30d', '#a3e635'];
-
-    // 绘制多组自然放射状的五月羽状槐叶小枝（深绿底层阴影 + 中绿主体 + 夕阳金绿高光）
-    for (let s = 0; s < 13; s++) {
-      const angle = (s / 13) * Math.PI * 2 + (rng() - 0.5) * 0.35;
-      const dist = 48 + rng() * 112;
-      const sx = sz * 0.5 + Math.cos(angle) * dist * 0.45;
-      const sy = sz * 0.5 + Math.sin(angle) * dist * 0.42;
-      const ex = sz * 0.5 + Math.cos(angle) * (dist + 68);
-      const ey = sz * 0.5 + Math.sin(angle) * (dist + 62);
-
-      c.strokeStyle = 'rgba(38, 72, 34, 0.82)';
-      c.lineWidth = 3.2;
-      c.beginPath();
-      c.moveTo(sx, sy);
-      c.lineTo(ex, ey);
-      c.stroke();
-
-      const pairs = 5 + Math.floor(rng() * 3);
-      for (let p = 0; p <= pairs; p++) {
-        const u = p / pairs;
-        const bx = sx + (ex - sx) * u;
-        const by = sy + (ey - sy) * u;
-        const perp = angle + Math.PI * 0.5;
-        const sides = p === pairs ? [0] : [-1, 1];
-        for (let k = 0; k < sides.length; k++) {
-          const sd = sides[k];
-          const lx = bx + Math.cos(perp) * sd * (15 + rng() * 6);
-          const ly = by + Math.sin(perp) * sd * (15 + rng() * 6);
-          const rx = 18 + rng() * 10;
-          const ry = 10 + rng() * 5;
-          const ci = Math.min(leafGreens.length - 1, Math.floor((u * 0.55 + rng() * 0.55) * leafGreens.length));
-          c.save();
-          c.translate(lx, ly);
-          c.rotate(angle + sd * 0.65 + (rng() - 0.5) * 0.25);
-          const lg = c.createLinearGradient(-rx, 0, rx, 0);
-          lg.addColorStop(0, leafGreens[Math.max(0, ci - 1)]);
-          lg.addColorStop(0.65, leafGreens[ci]);
-          lg.addColorStop(1, '#dcfce7');
-          c.fillStyle = lg;
-          c.beginPath();
-          c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-          c.fill();
-          c.strokeStyle = 'rgba(236, 253, 210, 0.42)';
-          c.lineWidth = 1.1;
-          c.beginPath();
-          c.moveTo(-rx * 0.72, 0);
-          c.lineTo(rx * 0.72, 0);
-          c.stroke();
-          c.restore();
-        }
-      }
-    }
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.ClampToEdgeWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
-    if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
-    tex.needsUpdate = true;
-    return tracker.tex(tex);
   }
 
   function createWhiteLocustRacemeTex() {
@@ -357,123 +287,72 @@ export function enhanceFar(THREE, ctx, built) {
     return tracker.tex(tex);
   }
 
-  const locustLeafTex = createSummerLocustLeafTex();
-  const locustRacemeTex = createWhiteLocustRacemeTex();
-
-  function createLocustFoliageCluster({
-    tex, width, height, depth, layers, color, seed, swayAmp, isRaceme = false,
-  }) {
-    const g = new THREE.Group();
-    const rng = makeRng(seed * 271 + 19);
-    const geo = tracker.geo(new THREE.PlaneGeometry(1, 1));
-    if (isRaceme) geo.translate(0, -0.45, 0);
-    const baseCol = new THREE.Color(color);
-    const count = Math.max(3, Math.min(12, isSoftware ? Math.max(3, layers - 2) : layers));
-    const cards = [];
-
-    for (let i = 0; i < count; i++) {
-      const t = i / Math.max(1, count - 1);
-      const shade = 0.84 + t * 0.22;
-      const mat = tracker.mat(new THREE.MeshStandardMaterial({
-        map: tex,
-        color: baseCol.clone().multiplyScalar(shade),
-        emissive: new THREE.Color(isRaceme ? 0xffe8b0 : 0x1c4a24),
-        emissiveIntensity: isRaceme ? 0.16 : 0.08,
-        transparent: true,
-        alphaTest: 0.28,
-        side: THREE.DoubleSide,
-        roughness: 0.80,
-        metalness: 0.02,
-      }));
-      const mesh = new THREE.Mesh(geo, mat);
-      const scaleW = width * (0.62 + rng() * 0.42);
-      const scaleH = height * (0.66 + rng() * 0.40);
-      mesh.scale.set(scaleW, scaleH, 1);
-      mesh.position.set(
-        (rng() - 0.5) * width * 0.48,
-        isRaceme ? (rng() - 0.3) * height * 0.22 : (rng() - 0.45) * height * 0.44,
-        (rng() - 0.5) * depth * 0.52
-      );
-      const baseRx = (rng() - 0.5) * (isRaceme ? 0.18 : 0.42);
-      const baseRy = (i / count) * Math.PI + (rng() - 0.5) * 0.55;
-      const baseRz = (rng() - 0.5) * (isRaceme ? 0.14 : 0.36);
-      mesh.rotation.set(baseRx, baseRy, baseRz);
-      g.add(mesh);
-      cards.push({ mesh, baseRx, baseRz, phase: rng() * Math.PI * 2, spd: 1.2 + rng() * 0.9 });
-    }
-
-    g.update = (elapsed, env = {}) => {
-      const wind = typeof env.windStrength === 'number' ? env.windStrength : 0.25;
-      const amp = swayAmp * (0.7 + wind * 1.4);
-      for (let i = 0; i < cards.length; i++) {
-        const c = cards[i];
-        c.mesh.rotation.z = c.baseRz + Math.sin(elapsed * c.spd + c.phase) * amp;
-        c.mesh.rotation.x = c.baseRx + Math.cos(elapsed * c.spd * 0.8 + c.phase) * amp * 0.6;
-      }
-    };
-    return g;
-  }
+  const hasPlanALocust = Boolean(
+    built && built.group && typeof built.group.getObjectByName === 'function'
+    && built.group.getObjectByName('prologue_campus_main_locust')
+  );
+  const locustRacemeTex = (!hasPlanALocust && hiddenPlaceholders.length > 0) ? createWhiteLocustRacemeTex() : null;
 
   const outdoorLocustGroup = new THREE.Group();
   outdoorLocustGroup.name = 'prologue_crosswalk_outdoor_locust_crowns';
   group.add(outdoorLocustGroup);
 
+  // 基底场景已全面升级方案 A 3A 国槐树冠与奶油白花穗（prologue_campus_main_locust 等 4 株），
+  // 仅在旧低模占位被隐藏时才回退构建这 11 团远景替代叶冠，彻底消除双层叠冠穿模！
   const locustClusters = [];
-  const outdoorCrownSpecs = [
-    // 主古槐翠绿羽状复叶树冠（原位 center (-5.6, 5.2, -10.8) 周围，严格在窗外远景层）
-    { x: -5.6, y: 6.75, z: -10.9, kind: 'leaf', w: 5.2, h: 3.1, d: 3.6, layers: 10, color: 0xc8f4b6, seed: 701, sway: 0.042 },
-    { x: -7.5, y: 6.05, z: -10.6, kind: 'leaf', w: 3.8, h: 2.5, d: 2.9, layers: 8, color: 0xdaf8c2, seed: 709, sway: 0.048 },
-    { x: -3.7, y: 6.25, z: -10.4, kind: 'leaf', w: 3.9, h: 2.6, d: 2.9, layers: 8, color: 0xe8f4b0, seed: 719, sway: 0.050 },
-    { x: -5.3, y: 7.65, z: -11.2, kind: 'leaf', w: 4.1, h: 2.4, d: 3.0, layers: 8, color: 0xf5e8a2, seed: 727, sway: 0.045 },
-    { x: -4.2, y: 4.85, z: -9.55, kind: 'leaf', w: 2.9, h: 1.9, d: 2.2, layers: 7, color: 0xd4f6ba, seed: 733, sway: 0.056 },
-    // 主古槐垂坠奶油白槐花穗（纯正象牙奶油白花簇，透过教室玻璃窗清晰摇曳）
-    { x: -6.7, y: 5.85, z: -9.85, kind: 'raceme', w: 1.85, h: 1.85, d: 1.15, layers: 6, color: 0xfffef4, seed: 743, sway: 0.058 },
-    { x: -4.75, y: 5.55, z: -9.52, kind: 'raceme', w: 1.95, h: 1.90, d: 1.15, layers: 6, color: 0xfefce8, seed: 751, sway: 0.060 },
-    { x: -3.55, y: 5.15, z: -9.45, kind: 'raceme', w: 1.50, h: 1.68, d: 0.75, layers: 5, color: 0xfffdf2, seed: 757, sway: 0.064 },
-    { x: -6.15, y: 5.65, z: -9.65, kind: 'raceme', w: 1.55, h: 1.65, d: 0.75, layers: 5, color: 0xfffef2, seed: 761, sway: 0.062 },
-    // 第二株远景陪衬古槐（原位 (-9.6, 5.0, -13.2)）
-    { x: -9.6, y: 5.35, z: -13.2, kind: 'leaf', w: 4.4, h: 2.8, d: 3.1, layers: 8, color: 0xbeebb2, seed: 769, sway: 0.038 },
-    { x: -8.3, y: 4.95, z: -12.8, kind: 'leaf', w: 3.1, h: 2.1, d: 2.3, layers: 6, color: 0xebe6a8, seed: 773, sway: 0.044 },
-    { x: -10.5, y: 5.35, z: -12.7, kind: 'raceme', w: 1.75, h: 1.70, d: 1.05, layers: 5, color: 0xfffdf0, seed: 787, sway: 0.052 },
-    // 窗外侧枝梢叶冠（原位 (-2.2, 5.2, -11.4)）
-    { x: -2.25, y: 5.25, z: -11.35, kind: 'leaf', w: 2.75, h: 1.75, d: 1.9, layers: 6, color: 0xcdf0b6, seed: 797, sway: 0.054 },
-  ];
+  const outdoorCrownSpecs = (!hasPlanALocust && hiddenPlaceholders.length > 0) ? [
+    // 主古槐中高层逆光翠绿羽状复叶树冠（同步主槐向 -X/-Z 微移并收缩右侧越界簇，绝不切入教室右侧深棕立柱与顶棚边梁！）
+    { x: -6.15, y: 5.50, z: -11.45, kind: 'leaf', w: 4.4, h: 2.6, d: 3.0, layers: 8, color: 0x3f7546, seed: 701, sway: 0.042 },
+    { x: -7.85, y: 4.85, z: -11.15, kind: 'leaf', w: 3.4, h: 2.2, d: 2.5, layers: 7, color: 0x4c824a, seed: 709, sway: 0.048 },
+    { x: -4.45, y: 4.85, z: -11.10, kind: 'leaf', w: 2.8, h: 1.95, d: 2.2, layers: 7, color: 0x5c8b4e, seed: 719, sway: 0.050 },
+    { x: -5.95, y: 6.35, z: -11.75, kind: 'leaf', w: 3.6, h: 2.1, d: 2.6, layers: 7, color: 0x769652, seed: 727, sway: 0.045 },
+    { x: -4.80, y: 3.85, z: -10.65, kind: 'leaf', w: 2.4, h: 1.6, d: 1.9, layers: 6, color: 0x35643c, seed: 733, sway: 0.054 },
+    // 主古槐垂坠奶油白槐花穗（克制柔和象牙奶油白花簇，严守窗内视野绝不触碰右侧窗柱）
+    { x: -6.95, y: 4.65, z: -10.65, kind: 'raceme', w: 1.50, h: 1.50, d: 0.90, layers: 5, color: 0xf4ecd6, seed: 743, sway: 0.056 },
+    { x: -5.35, y: 4.40, z: -10.55, kind: 'raceme', w: 1.55, h: 1.50, d: 0.90, layers: 5, color: 0xf2e9d0, seed: 751, sway: 0.058 },
+    { x: -4.15, y: 4.10, z: -10.45, kind: 'raceme', w: 1.20, h: 1.35, d: 0.68, layers: 4, color: 0xf0e7cc, seed: 757, sway: 0.060 },
+    // 第二株远景陪衬古槐（原位 (-9.6, 5.0, -13.2)，柔和暮色远林深绿剪影）
+    { x: -9.6, y: 4.85, z: -13.2, kind: 'leaf', w: 4.2, h: 2.6, d: 2.9, layers: 7, color: 0x48764c, seed: 769, sway: 0.038 },
+    { x: -8.3, y: 4.45, z: -12.8, kind: 'leaf', w: 2.9, h: 1.9, d: 2.1, layers: 6, color: 0x628552, seed: 773, sway: 0.044 },
+    // 窗外侧枝梢叶冠（内收至 (-3.85, 4.55, -11.85) 严守窗外安全区，零穿教室右柱与顶棚边梁）
+    { x: -3.85, y: 4.55, z: -11.85, kind: 'leaf', w: 2.05, h: 1.45, d: 1.5, layers: 6, color: 0x457648, seed: 797, sway: 0.052 },
+  ] : [];
 
   for (let i = 0; i < outdoorCrownSpecs.length; i++) {
     const sp = outdoorCrownSpecs[i];
     const isRaceme = sp.kind === 'raceme';
-    const clusterTex = isRaceme ? locustRacemeTex : locustLeafTex;
-    const cluster = clusterTex
-      ? createLocustFoliageCluster({
-          tex: clusterTex,
-          width: sp.w,
-          height: sp.h,
-          depth: sp.d,
-          layers: sp.layers,
-          color: sp.color,
-          seed: sp.seed,
-          swayAmp: sp.sway,
-          isRaceme,
-        })
-      : H.createLayeredFoliageCluster(tracker, {
-          variant: 'canopy',
-          style: 'oak',
-          width: sp.w,
-          height: sp.h,
-          depth: sp.d,
-          layers: isSoftware ? Math.max(4, sp.layers - 2) : sp.layers,
-          color: sp.color,
-          seed: sp.seed,
-          swayAmp: sp.sway,
-          withShadow: false,
-        });
+    const cluster = H.createLayeredFoliageCluster(tracker, {
+      variant: isRaceme ? 'vine' : 'canopy',
+      style: isRaceme ? 'birch' : 'oak',
+      width: sp.w,
+      height: sp.h,
+      depth: sp.d,
+      layers: isSoftware ? Math.max(isRaceme ? 3 : 4, sp.layers - 2) : sp.layers,
+      color: sp.color,
+      seed: sp.seed,
+      swayAmp: sp.sway,
+      withShadow: false,
+    });
+    if (isRaceme && locustRacemeTex) {
+      cluster.traverse((child) => {
+        if (child && child.isMesh && child.material && child.material.map !== locustRacemeTex) {
+          child.material.map = locustRacemeTex;
+          child.material.emissive = new THREE.Color(0xe8c98e);
+          child.material.emissiveIntensity = 0.07;
+          child.material.needsUpdate = true;
+        }
+      });
+    }
     cluster.position.set(sp.x, sp.y, sp.z);
     outdoorLocustGroup.add(cluster);
     locustClusters.push(cluster);
   }
 
   // 4. 双幕分域远景光雾飘带（左暖橙晚霞 vs 右雨夜深蓝灰 + 远方克制霓虹柔焦）
-  const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  let glowTex = null;
+  try {
+    glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  } catch (_) {}
   const warmRibbonTex = createDomainMistRibbonTex(THREE, tracker, 'warm');
   const coolRibbonTex = createDomainMistRibbonTex(THREE, tracker, 'cool');
   const neonBokehTex = createDistantNeonBokehTex(THREE, tracker);
@@ -482,11 +361,11 @@ export function enhanceFar(THREE, ctx, built) {
   const coolRibbons = [];
 
   if (warmRibbonTex) {
-    // 严格约束在左翼 x <= -2.0，绝不溢入右侧雨夜
+    // 严格约束在左翼 x <= -2.0，克制晚霞柔雾透明度防洗白窗外槐树剪影
     const warmSpecs = [
-      { x: -18.5, y: 7.4, z: -37.5, w: 28, h: 6.4, baseOp: 0.22, speed: 0.28, phase: 0.4 },
-      { x: -10.5, y: 11.8, z: -39.5, w: 24, h: 7.2, baseOp: 0.18, speed: 0.22, phase: 2.1 },
-      { x: -24.0, y: 14.6, z: -41.0, w: 30, h: 7.6, baseOp: 0.15, speed: -0.18, phase: 3.8 },
+      { x: -18.5, y: 7.4, z: -37.5, w: 28, h: 6.4, baseOp: 0.14, speed: 0.28, phase: 0.4 },
+      { x: -10.5, y: 11.8, z: -39.5, w: 24, h: 7.2, baseOp: 0.12, speed: 0.22, phase: 2.1 },
+      { x: -24.0, y: 14.6, z: -41.0, w: 30, h: 7.6, baseOp: 0.10, speed: -0.18, phase: 3.8 },
     ];
     for (let i = 0; i < warmSpecs.length; i++) {
       const sp = warmSpecs[i];
@@ -550,22 +429,22 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(distantNeonMesh);
   }
 
-  // 左翼夕阳落晖暖金光晕（位于窗外槐树远后方，透过窗隙柔和漫射）
+  // 左翼夕阳落晖暖金光晕（压低防窗面过曝，衬托窗外立体槐树层次）
   let sunsetAura = null;
   let sunsetAuraMat = null;
   if (glowTex) {
     sunsetAuraMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
-      color: 0xffc06e,
+      color: 0xf2a658,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.14,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
     }));
     sunsetAura = new THREE.Sprite(sunsetAuraMat);
     sunsetAura.position.set(-12.5, 11.2, -39.0);
-    sunsetAura.scale.set(28, 17, 1);
+    sunsetAura.scale.set(24, 15, 1);
     sunsetAura.renderOrder = -5;
     group.add(sunsetAura);
   }
@@ -657,12 +536,12 @@ export function enhanceFar(THREE, ctx, built) {
       r.mesh.position.x = Math.min(-4.0, sp.x + drift + camX * 0.12);
       r.mesh.position.y = sp.y + Math.cos(t * 0.22 + sp.phase) * 0.28;
       r.mat.color.copy(tmpCol);
-      r.mat.opacity = Math.min(0.32, sp.baseOp * (0.88 + duskF * 0.32 + fog * 0.55) + flash * 0.08);
+      r.mat.opacity = Math.min(0.20, sp.baseOp * (0.85 + duskF * 0.24 + fog * 0.40) + flash * 0.06);
     }
 
     if (sunsetAura && sunsetAuraMat) {
       const breath = 0.90 + 0.10 * Math.sin(t * 0.85);
-      sunsetAuraMat.opacity = Math.min(0.36, (0.20 + duskF * 0.10 + (env.sunFactor || 0) * 0.06) * breath);
+      sunsetAuraMat.opacity = Math.min(0.22, (0.12 + duskF * 0.06 + (env.sunFactor || 0) * 0.04) * breath);
       sunsetAura.position.x = Math.min(-6.0, -12.5 + camX * 0.14);
     }
 
@@ -698,6 +577,7 @@ export function enhanceFar(THREE, ctx, built) {
       } catch (_) {}
     }
     hiddenPlaceholders.length = 0;
+    if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }
 

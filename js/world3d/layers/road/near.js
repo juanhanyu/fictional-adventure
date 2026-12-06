@@ -75,12 +75,10 @@ export function enhanceNear(THREE, ctx, built) {
     metalness: 0.04,
   }));
 
-  const snowCapMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xf1f7ff,
-    roughness: 0.56,
+  const snowCapMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xf0f6fe,
+    roughness: 0.82,
     metalness: 0.02,
-    clearcoat: 0.32,
-    clearcoatRoughness: 0.45,
   }));
 
   const ironMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -101,7 +99,7 @@ export function enhanceNear(THREE, ctx, built) {
   const fgLanternGlowMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfff6dc,
     emissive: new THREE.Color(0xffbd59),
-    emissiveIntensity: 1.45,
+    emissiveIntensity: 0.95,
     roughness: 0.16,
   }));
 
@@ -419,36 +417,14 @@ export function enhanceNear(THREE, ctx, built) {
   });
 
   /* ==========================================================================
-   * 【R3】中景主建筑解积木化（驿站茶棚 / 澄岚谷道牌坊 / 北境哨门 / 西界柱）
+   * 【R3】中景主建筑细部补强（严禁与 road.js 茶棚前柱斜撑 / 澄岚牌坊 / 北境哨门石拱 / 西界柱重影穿模）
    * ========================================================================== */
 
-  // 1. 雪松驿站茶棚（世界原点 6.5, 0, -4.8）：
-  //    双跨精雕木石尖拱（置于 z=-2.85，严避前檐招牌 z=-2.48）+ 后墙凹窗拱套 + 斜撑檐托 + 压顶石线脚
+  // 仅保留茶棚后墙暖窗外围凹嵌石木拱窗套（同步茶棚 x=6.90, z=-4.90 后窗中心 5.60, 2.15, -6.82，零穿模）
   const facadeArches = [
-    // (a) 驿站茶棚左跨木石尖拱（x=4.90, z=-2.85, 顶高 0.34+3.10=3.44 收于横梁下方）
     {
-      x: 4.90, y: 0.34, z: -2.85, ry: 0,
-      opts: { width: 2.58, height: 3.12, frameWidth: 0.21, depth: 0.26, springRatio: 0.72, tracery: false, pillarBases: true, color: 0x6f513b, accentColor: 0xdcb45c },
-    },
-    // (b) 驿站茶棚右跨木石尖拱（x=8.10, z=-2.85）
-    {
-      x: 8.10, y: 0.34, z: -2.85, ry: 0,
-      opts: { width: 2.58, height: 3.12, frameWidth: 0.21, depth: 0.26, springRatio: 0.72, tracery: false, pillarBases: true, color: 0x6f513b, accentColor: 0xdcb45c },
-    },
-    // (c) 驿站后墙暖窗凹嵌石木拱窗框（围合 road.js (5.2, 2.0, -6.72) 平板暖窗）
-    {
-      x: 5.20, y: 1.42, z: -6.70, ry: 0,
-      opts: { width: 1.44, height: 1.38, frameWidth: 0.14, depth: 0.20, springRatio: 0.64, tracery: false, pillarBases: false, color: 0xcbd7e6, accentColor: 0xdcb45c },
-    },
-    // (d) 澄岚谷道牌坊斜角木石拱券（统一做旧深雪松木与淡金线脚，告别突兀薄荷绿内框）
-    {
-      x: -1.50, y: 0.02, z: -4.82, ry: 0,
-      opts: { width: 3.44, height: 3.80, frameWidth: 0.26, depth: 0.34, springRatio: 0.68, tracery: false, pillarBases: true, color: 0x6b4e38, accentColor: 0xdcb45c },
-    },
-    // (e) 北境雪松哨门斜角石拱（x=24.42, z=-1.4, ry=-PI/2 严避西面匾额 x=24.08）
-    {
-      x: 24.42, y: 0.02, z: -1.40, ry: -Math.PI * 0.5,
-      opts: { width: 3.16, height: 4.18, frameWidth: 0.26, depth: 0.34, springRatio: 0.68, tracery: false, pillarBases: true, color: 0xb2c2d6, accentColor: 0x93c5fd },
+      x: 5.60, y: 1.52, z: -6.85, ry: 0,
+      opts: { width: 1.68, height: 1.30, frameWidth: 0.12, depth: 0.14, springRatio: 0.68, tracery: false, pillarBases: false, color: 0xcbd7e6, accentColor: 0xdcb45c },
     },
   ];
 
@@ -460,63 +436,32 @@ export function enhanceNear(THREE, ctx, built) {
     group.add(arch);
   }
 
-  // 驿站茶棚木构桁架斜撑、屋脊端饰与夯石台基斜切石缘（消灭平板方块感）
-  const kneeBraceCoords = [
-    // 茶棚前排立柱斜撑
-    { x: 3.62, y: 3.22, z: -2.85, rz: 0.72 },
-    { x: 6.18, y: 3.22, z: -2.85, rz: -0.72 },
-    { x: 6.82, y: 3.22, z: -2.85, rz: 0.72 },
-    { x: 9.38, y: 3.22, z: -2.85, rz: -0.72 },
-    // 澄岚牌坊双柱内侧斜撑
-    { x: -3.20, y: 3.62, z: -4.80, rz: 0.68 },
-    { x: 0.20, y: 3.62, z: -4.80, rz: -0.68 },
-  ];
-  const braceGeo = tracker.geo(new THREE.BoxGeometry(0.12, 0.78, 0.14));
-  for (let i = 0; i < kneeBraceCoords.length; i++) {
-    const kb = kneeBraceCoords[i];
-    const m = new THREE.Mesh(braceGeo, timberTrimMat);
-    m.position.set(kb.x, kb.y, kb.z);
-    m.rotation.z = kb.rz;
-    group.add(m);
-  }
-
-  // 驿站台基前缘斜切石饰条 + 屋脊两端锻铁尖饰
-  const plinthTrim = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(7.38, 0.08, 0.22)), frostPorcelainStoneMat);
-  plinthTrim.position.set(6.5, 0.34, -2.38);
-  const windowSill = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.76, 0.10, 0.26)), frostPorcelainStoneMat);
-  windowSill.position.set(5.2, 1.42, -6.68);
-  group.add(plinthTrim, windowSill);
+  // 驿站后墙暖窗窗台石条 + 屋脊两端黄铜脊刹（精准落在茶棚新屋脊端头 x=2.68/11.12, y=5.08, z=-4.90）
+  const windowSill = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.76, 0.08, 0.24)), frostPorcelainStoneMat);
+  windowSill.position.set(5.60, 1.52, -6.80);
+  group.add(windowSill);
 
   const finialGeo = tracker.geo(new THREE.OctahedronGeometry(0.14, 0));
-  [2.32, 10.68].forEach((fx) => {
+  [2.68, 11.12].forEach((fx) => {
     const fin = new THREE.Mesh(finialGeo, brassMat);
     fin.scale.set(0.75, 1.55, 0.75);
-    fin.position.set(fx, 4.95, -4.80);
+    fin.position.set(fx, 5.08, -4.90);
     group.add(fin);
-  });
-
-  // 西端王都大道双石柱（x=-24.4, z=-0.95 / +0.85）加装精雕石座与铜箍线脚
-  [-0.95, 0.85].forEach((cz) => {
-    const collar = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.60, 0.12, 0.60)), frostPorcelainStoneMat);
-    collar.position.set(-24.4, 2.16, cz);
-    const base = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.68, 0.22, 0.68)), coldStoneMat);
-    base.position.set(-24.4, 0.11, cz);
-    group.add(collar, base);
   });
 
   // 2. 驿站霁馆鹤梅方旗 + 避风粗呢暖帘 + 澄岚牌坊与哨门迎风澄岚织锦长旗（H.createHeraldicBannerMesh，零拉伸）
   const bannerSpecs = [
-    // 雪松驿站左右前柱外侧霁馆鹤梅纹章方旗（crest_jikan_teahouse 1:1 零拉伸，严避正中木招牌）
-    { x: 3.04, y: 3.38, z: -2.62, ry: 0.08,  style: 'heraldic', key: 'crest_jikan_teahouse', w: 0.86, h: 0.88, fringe: true },
-    { x: 9.96, y: 3.38, z: -2.62, ry: -0.08, style: 'heraldic', key: 'crest_jikan_teahouse', w: 0.86, h: 0.88, fringe: true },
+    // 雪松驿站左右前柱外侧霁馆鹤梅纹章方旗（同步茶棚 x=6.90, z=-4.90，严避正中木招牌）
+    { x: 3.44, y: 3.38, z: -2.72, ry: 0.08,  style: 'heraldic', key: 'crest_jikan_teahouse', w: 0.86, h: 0.88, fringe: true },
+    { x: 10.36, y: 3.38, z: -2.72, ry: -0.08, style: 'heraldic', key: 'crest_jikan_teahouse', w: 0.86, h: 0.88, fringe: true },
     // 驿站棚内右侧避风粗呢暖帘（褐红粗呢+淡金系带，增添旅途暖意）
-    { x: 9.48, y: 3.36, z: -3.55, ry: -Math.PI * 0.42, style: 'curtain', w: 1.32, h: 2.82, p: '#6b3226', a: '#ddb66d', emblem: 'none', swallowtail: false, fringe: true },
-    // 澄岚谷道牌坊双侧澄岚水镇织锦长旗（banner_chenglan_town 1:2 零拉伸，底边自带织锦流苏）
-    { x: -3.96, y: 3.88, z: -4.68, ry: 0.12,  style: 'heraldic', key: 'banner_chenglan_town', w: 0.86, h: 1.72, fringe: false },
-    { x: 0.96,  y: 3.88, z: -4.68, ry: -0.12, style: 'heraldic', key: 'banner_chenglan_town', w: 0.86, h: 1.72, fringe: false },
-    // 北境哨门迎风双澄岚卫戍长旗（banner_chenglan_town 1:2 零拉伸）
-    { x: 24.08, y: 4.18, z: -3.56, ry: -Math.PI * 0.5, style: 'heraldic', key: 'banner_chenglan_town', w: 0.90, h: 1.80, fringe: false },
-    { x: 24.08, y: 4.18, z: 0.76,  ry: -Math.PI * 0.5, style: 'heraldic', key: 'banner_chenglan_town', w: 0.90, h: 1.80, fringe: false },
+    { x: 9.88, y: 3.36, z: -3.65, ry: -Math.PI * 0.42, style: 'curtain', w: 1.32, h: 2.82, p: '#6b3226', a: '#ddb66d', emblem: 'none', swallowtail: false, fringe: true },
+    // 澄岚谷道牌坊双侧澄岚水镇织锦长旗（同步牌坊收拢双柱 -3.35/+0.35，零拉伸）
+    { x: -3.76, y: 3.88, z: -4.68, ry: 0.12,  style: 'heraldic', key: 'banner_chenglan_town', w: 0.84, h: 1.68, fringe: false },
+    { x: 0.76,  y: 3.88, z: -4.68, ry: -0.12, style: 'heraldic', key: 'banner_chenglan_town', w: 0.84, h: 1.68, fringe: false },
+    // 北境哨门迎风双风暴苍蓝银翼卫戍长旗（P0-2 对齐 northGate z=+0.1 南北石墩外侧 z=-2.68/+2.88，严避拱洞通路！）
+    { x: 23.86, y: 4.18, z: -2.68, ry: -Math.PI * 0.5, style: 'heraldic', key: 'banner_wind_altar', w: 0.90, h: 1.80, fringe: false },
+    { x: 23.86, y: 4.18, z: 2.88,  ry: -Math.PI * 0.5, style: 'heraldic', key: 'banner_wind_altar', w: 0.90, h: 1.80, fringe: false },
   ];
 
   const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
@@ -556,40 +501,64 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 【R4】沿官道车辙融雪冰洼倒影镜（4 处）+ 全场景建筑与道具接触阴影贴花
+   * 【R4】极寒冻土哑光霜雪压痕斑块（严禁油腻湿黑水洼与肥皂泡涟漪！）+ 全场景接触阴影贴花
    * ========================================================================== */
 
-  // 1. 4 处冷清透亮冻土融雪 / 马车辙冰洼倒影镜（精准沿车辙 z ≈ -1.00 / +1.40 分布，严避所有出口与交互）
-  const puddleConfigs = [
-    { x: -11.35, z: 1.38, rx: 1.92, rz: 0.72, col: 0xa6d2f8, baseOp: 0.74, seed: 81 },
-    { x: -3.85,  z: 1.42, rx: 2.08, rz: 0.76, col: 0x9ccaf5, baseOp: 0.76, seed: 82 },
-    { x: 4.10,   z: -0.96, rx: 2.12, rz: 0.74, col: 0xb4d6f6, baseOp: 0.76, seed: 83 },
-    { x: 15.85,  z: 1.38, rx: 2.05, rz: 0.74, col: 0x96c5f2, baseOp: 0.72, seed: 84 },
-  ];
+  // 1. 4 处柔和羽化冻霜薄雪车辙压痕斑块（哑光 roughness >= 0.78，零 RingGeometry 雨滴白圈、零黑边湿反光）
+  function createFrostPatchTex() {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const cx = c.getContext('2d');
+    if (!cx) return null;
+    cx.clearRect(0, 0, 256, 128);
+    const g = cx.createRadialGradient(128, 64, 10, 128, 64, 118);
+    g.addColorStop(0.0, 'rgba(226, 239, 252, 0.52)');
+    g.addColorStop(0.45, 'rgba(206, 224, 244, 0.32)');
+    g.addColorStop(0.78, 'rgba(186, 208, 234, 0.10)');
+    g.addColorStop(1.0, 'rgba(186, 208, 234, 0.0)');
+    cx.save();
+    cx.translate(128, 64);
+    cx.scale(1.0, 0.52);
+    cx.fillStyle = g;
+    cx.beginPath();
+    cx.arc(0, 0, 118, 0, Math.PI * 2);
+    cx.fill();
+    cx.restore();
+    const tex = new THREE.CanvasTexture(c);
+    if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tracker.tex(tex);
+  }
+  const frostPatchTex = createFrostPatchTex();
+  const frostPatchMat = tracker.mat(new THREE.MeshStandardMaterial({
+    map: frostPatchTex,
+    color: 0xdceafb,
+    transparent: true,
+    opacity: 0.42,
+    roughness: 0.84,
+    metalness: 0.02,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  }));
 
-  for (let i = 0; i < puddleConfigs.length; i++) {
-    const pc = puddleConfigs[i];
-    const puddle = H.createWetPuddleMirror(tracker, {
-      radiusX: pc.rx,
-      radiusZ: pc.rz,
-      color: pc.col,
-      opacity: pc.baseOp,
-      seed: pc.seed,
-      ripples: true,
-      alwaysRipple: false,
-      y: 0.020, // 高于 roadMesh y=0 与 contactShadow y=0.012，绝无 Z-fighting
-    });
-    puddle.position.set(pc.x, 0, pc.z);
-    group.add(puddle);
-    puddleEntries.push({
-      puddle,
-      x: pc.x,
-      z: pc.z,
-      rx: pc.rx,
-      rz: pc.rz,
-      baseOp: pc.baseOp,
-      lastStepRipple: -10,
-    });
+  const frostPatchConfigs = [
+    { x: -11.35, z: 1.42, rx: 1.85, rz: 0.68 },
+    { x: -3.85,  z: 1.46, rx: 1.95, rz: 0.70 },
+    { x: 4.55,   z: -0.96, rx: 1.95, rz: 0.68 },
+    { x: 15.85,  z: 1.42, rx: 1.90, rz: 0.70 },
+  ];
+  for (let i = 0; i < frostPatchConfigs.length; i++) {
+    const fc = frostPatchConfigs[i];
+    const patchGeo = tracker.geo(new THREE.PlaneGeometry(fc.rx * 2.0, fc.rz * 2.0));
+    patchGeo.rotateX(-Math.PI * 0.5);
+    const patchMesh = new THREE.Mesh(patchGeo, frostPatchMat);
+    patchMesh.position.set(fc.x, 0.015, fc.z);
+    patchMesh.renderOrder = 2;
+    group.add(patchMesh);
   }
 
   // 2. 全场景建筑立柱、里程碑、拴马桩、茶棚桌凳、手推车、路灯与界柱接触阴影（y = 0.012 / 0.352）
@@ -609,30 +578,27 @@ export function enhanceNear(THREE, ctx, built) {
   const roadY = 0.012;
   const plinthTopY = 0.352;
 
-  // 驿站茶棚石基台、前阶与棚内炭炉/茶桌/双长凳接触影
-  addShadow(6.5, roadY, -4.8, 7.85, 5.45, 0.42, 'rect');
-  addShadow(6.2, roadY, -2.54, 4.75, 0.88, 0.38, 'rect');
-  addShadow(8.35, plinthTopY, -5.35, 1.95, 1.75, 0.44, 'rect'); // 炭炉
-  addShadow(5.15, plinthTopY, -4.28, 2.25, 1.32, 0.38, 'rect'); // 茶桌
-  addShadow(5.05, plinthTopY, -5.58, 1.95, 0.86, 0.36, 'rect'); // 内凳
-  addShadow(5.10, plinthTopY, -3.18, 1.90, 0.84, 0.36, 'rect'); // 前凳
+  // 驿站茶棚室内炭炉/茶桌/双长凳接触影（同步茶棚 x=6.90, z=-4.90）
+  addShadow(8.75, plinthTopY, -5.45, 1.95, 1.75, 0.44, 'rect'); // 炭炉
+  addShadow(5.55, plinthTopY, -4.38, 2.25, 1.32, 0.38, 'rect'); // 茶桌
+  addShadow(5.45, plinthTopY, -5.68, 1.95, 0.86, 0.36, 'rect'); // 内凳
+  addShadow(5.50, plinthTopY, -3.28, 1.90, 0.84, 0.36, 'rect'); // 前凳
 
   // 拴马桩 + 东移柴火垛 + 储水桶 + 劈柴墩
-  addShadow(11.8, roadY, -3.15, 2.95, 1.55, 0.42, 'rect');
-  addShadow(11.95, roadY, -5.45, 2.15, 1.45, 0.40, 'rect');
-  addShadow(13.00, roadY, -5.20, 0.96, 0.96, 0.38, 'oval');
-  addShadow(11.00, roadY, -5.03, 0.78, 0.78, 0.36, 'oval');
+  addShadow(12.15, roadY, -3.15, 2.95, 1.55, 0.42, 'rect');
+  addShadow(12.35, roadY, -5.45, 2.15, 1.45, 0.40, 'rect');
+  addShadow(13.40, roadY, -5.20, 0.96, 0.96, 0.38, 'oval');
+  addShadow(11.40, roadY, -5.03, 0.78, 0.78, 0.36, 'oval');
 
-  // 古石里程碑 + 东移旅人木手推车 + 「眷寒渔」大雪堆基部（旧重复路牌残影已清理）
-  addShadow(-8.5, roadY, -4.2, 2.30, 1.98, 0.44, 'rect');
-  addShadow(14.85, roadY, -3.85, 2.45, 1.65, 0.42, 'oval');
+  // 东移旅人木手推车 + 「眷寒渔」大雪堆基部
+  addShadow(15.10, roadY, -3.85, 2.45, 1.65, 0.42, 'oval');
   addShadow(-14.2, 0.011, -2.85, 5.4, 3.6, 0.24, 'oval');
 
-  // 澄岚谷道牌坊双柱 + 北境雪松哨门双柱 + 西端界碑与石柱
-  addShadow(-3.55, roadY, -4.8, 1.35, 1.35, 0.44, 'rect');
-  addShadow(0.55, roadY, -4.8, 1.35, 1.35, 0.44, 'rect');
-  addShadow(24.4, roadY, -3.3, 1.25, 1.25, 0.42, 'oval');
-  addShadow(24.4, roadY, 0.5, 1.25, 1.25, 0.42, 'oval');
+  // 澄岚谷道牌坊双柱（收拢至 -3.35/+0.35）+ 北境哨门南北双石墩 + 西端界碑与石柱
+  addShadow(-3.35, roadY, -4.8, 1.30, 1.30, 0.44, 'rect');
+  addShadow(0.35, roadY, -4.8, 1.30, 1.30, 0.44, 'rect');
+  addShadow(24.8, roadY, -2.68, 2.10, 1.65, 0.40, 'rect');
+  addShadow(24.8, roadY, 2.88, 2.10, 1.65, 0.40, 'rect');
   addShadow(-24.2, roadY, 2.2, 1.15, 1.15, 0.38, 'oval');
   addShadow(-24.4, roadY, -0.95, 1.08, 1.08, 0.40, 'rect');
   addShadow(-24.4, roadY, 0.85, 1.08, 1.08, 0.40, 'rect');
@@ -643,7 +609,7 @@ export function enhanceNear(THREE, ctx, built) {
   [[13.55, -2.75], [-11.25, -2.95], [21.8, -2.85]].forEach(([lx, lz]) => {
     addShadow(lx, roadY, lz, 1.12, 1.12, 0.38, 'oval');
   });
-  [[-21.8, -2.9], [-16.8, -2.95], [10.65, -2.65], [16.5, -2.85], [-16.5, 3.45]].forEach(([lx, lz]) => {
+  [[-21.8, -2.9], [-16.8, -2.95], [11.05, -2.65], [16.5, -2.85], [-16.5, 3.45]].forEach(([lx, lz]) => {
     addShadow(lx, roadY, lz, 1.05, 1.05, 0.38, 'oval');
   });
 
@@ -700,9 +666,11 @@ export function enhanceNear(THREE, ctx, built) {
     const night = safeEnv.nightFactor || 0;
     const lightning = safeEnv.lightningFlash || 0;
 
-    // 1. 前景石墩小灯暖光呼吸（零 PointLight）
-    fgLanternGlowMat.emissiveIntensity =
-      0.80 + dusk * 0.85 + night * 1.45 + lightning * 0.85 + Math.sin(elapsed * 3.1) * 0.14;
+    // 1. 前景石墩小灯暖光呼吸（零 PointLight，严控 emissiveIntensity <= 1.35 防过曝）
+    fgLanternGlowMat.emissiveIntensity = Math.min(
+      1.30,
+      0.72 + dusk * 0.25 + night * 0.35 + lightning * 0.20 + Math.sin(elapsed * 3.1) * 0.08
+    );
 
     // 2. 前景枯松斜枝、松针冠簇与垂藤随风摇曳
     for (let i = 0; i < foliageAnimators.length; i++) {
@@ -722,32 +690,8 @@ export function enhanceNear(THREE, ctx, built) {
       ba.banner.sway(elapsed + ba.phase, bannerStrength);
     }
 
-    // 4. 4 处官道车辙融雪冰洼：雨雪透明度联动 + 主角踏水涟漪
-    const px = typeof safeEnv.playerX === 'number' ? safeEnv.playerX : null;
-    const pz = typeof safeEnv.playerZ === 'number' ? safeEnv.playerZ : null;
-    const playerMoved =
-      px !== null &&
-      pz !== null &&
-      prevPlayerX !== null &&
-      Math.hypot(px - prevPlayerX, pz - prevPlayerZ) > 0.015;
-    prevPlayerX = px;
-    prevPlayerZ = pz;
-
-    for (let i = 0; i < puddleEntries.length; i++) {
-      const pe = puddleEntries[i];
-      pe.puddle.update(elapsed, safeEnv);
-      if (pe.puddle.material) {
-        pe.puddle.material.opacity = Math.min(0.92, pe.baseOp * (0.68 + rain * 0.42));
-      }
-      if (playerMoved && elapsed - pe.lastStepRipple > 0.40) {
-        const lx = px - pe.x;
-        const lz = pz - pe.z;
-        if ((lx * lx) / (pe.rx * pe.rx) + (lz * lz) / (pe.rz * pe.rz) < 0.90) {
-          pe.puddle.triggerRipple(lx * 0.65, lz * 0.65);
-          pe.lastStepRipple = elapsed;
-        }
-      }
-    }
+    // 4. 冻霜薄雪车辙压痕斑块昼夜微调（严禁雨滴肥皂泡涟漪与黑湿反光）
+    frostPatchMat.opacity = Math.max(0.20, 0.40 - night * 0.14 - dusk * 0.06);
 
     // 5. 林隙斜射风雪体积微尘粒子动态更新
     for (let i = 0; i < dustAnimators.length; i++) {

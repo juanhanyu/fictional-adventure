@@ -180,42 +180,51 @@ export function enhanceNear(THREE, ctx, built) {
     })),
   };
 
-  /** 生成双靴贴地柔和深靛蓝接触阴影贴图（双鞋底紧实重叠核心 + 平滑外圈羽化，无 DOM 安全降级） */
+  /** 生成双靴贴地柔和深靛黑接触阴影贴图（精确对齐 sylvia_silver 左靴 x=-0.305m / 右靴 x=+0.275m + SRGBColorSpace 防泛灰！） */
   function createTwinBootShadowTex() {
     if (typeof document === 'undefined' || !document.createElement) return null;
+    const w = 256;
+    const h = 128;
     const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 64;
+    c.width = w;
+    c.height = h;
     const g2d = c.getContext('2d');
     if (!g2d) return null;
-    g2d.clearRect(0, 0, 128, 64);
+    g2d.clearRect(0, 0, w, h);
 
-    // 底层连贯柔和深靛蓝足下漫射核（彻底杜绝鞋底漏光与生硬硬边）
+    // 底层连贯柔和深炭靛蓝足下漫射核（配合 SRGBColorSpace 在蓝紫焦散与亮石砖上沉实贴地，绝不发灰漏光）
     const drawEllip = (cx, cy, rx, ry, innerA, midA) => {
       g2d.save();
       g2d.translate(cx, cy);
       g2d.scale(rx, ry);
       const rg = g2d.createRadialGradient(0, 0, 0.04, 0, 0, 1.0);
-      rg.addColorStop(0.0, `rgba(12, 20, 48, ${innerA})`);
-      rg.addColorStop(0.52, `rgba(16, 26, 56, ${midA})`);
-      rg.addColorStop(0.84, `rgba(18, 28, 60, ${(midA * 0.25).toFixed(3)})`);
-      rg.addColorStop(1.0, 'rgba(18, 28, 60, 0)');
+      rg.addColorStop(0.0, `rgba(10, 14, 34, ${innerA})`);
+      rg.addColorStop(0.50, `rgba(12, 18, 42, ${midA})`);
+      rg.addColorStop(0.82, `rgba(14, 20, 46, ${(midA * 0.24).toFixed(3)})`);
+      rg.addColorStop(1.0, 'rgba(14, 20, 46, 0)');
       g2d.fillStyle = rg;
       g2d.beginPath();
       g2d.arc(0, 0, 1.0, 0, Math.PI * 2);
       g2d.fill();
       g2d.restore();
     };
-    drawEllip(64, 32, 58, 27, 0.64, 0.28);
-    // 左靴与右靴贴地深靛蓝实影微核（紧密承托双鞋底与脚跟）
-    drawEllip(44, 31, 25, 16, 0.94, 0.44);
-    drawEllip(84, 31, 25, 16, 0.94, 0.44);
-    drawEllip(64, 31, 22, 14, 0.72, 0.30);
+    // 宽幅连贯裙下软影（覆盖双靴外缘）
+    drawEllip(126, 64, 114, 52, 0.56, 0.24);
+    // 精确对应 1.40m 宽度映射：左靴中心 x=-0.305m (u=0.282 -> cx=72)，右靴中心 x=+0.275m (u=0.696 -> cx=178)
+    drawEllip(72, 62, 48, 30, 0.94, 0.48);
+    drawEllip(178, 62, 48, 30, 0.94, 0.48);
+    // 双靴间柔和桥接暗核（彻底消除双圆分离缝）
+    drawEllip(125, 63, 52, 26, 0.62, 0.26);
 
     const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.generateMipmaps = false;
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
+    if ('SRGBColorSpace' in THREE) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+    }
     tex.needsUpdate = true;
     return tracker.tex(tex);
   }
@@ -337,15 +346,16 @@ export function enhanceNear(THREE, ctx, built) {
   fgCornice.position.set(0, 9.56, frontArchZ);
   fgGroup.add(fgBeam, fgGoldLine, fgCornice);
 
-  // 前景侧跨圣阿斯拉 GPT 纹章分支院旗（H.createHeraldicBannerMesh，零复制粘贴，外移至 ±7.85 严守主视口洁净！）
+  // 前景实心拱柱正面圣阿斯拉 GPT 纹章分支院旗（精准居中挂载于 4 根实心拱柱直柱段正面 x=±18.02/±6.95, y=5.26 <= springY 5.536，100% 零悬空于空拱洞！）
   const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
-  const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.068, 0.068, 0.44));
-  const bracketBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.38, 6));
+  const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.068, 0.068, 0.34));
+  const bracketBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.020, 0.020, 0.32, 6));
+  const bracketPlateGeo = tracker.geo(new THREE.BoxGeometry(0.14, 0.34, 0.04));
   const fgBannerSpecs = [
-    { x: -17.25, y: 6.26, z: frontArchZ - 0.36, ry:  0.12, w: 0.76, h: 1.56, key: 'banner_asra_water', hem: 'swallowtail', fringe: true,  phase: 1.1 },
-    { x:  -7.85, y: 6.28, z: frontArchZ - 0.36, ry: -0.10, w: 0.90, h: 1.42, key: 'banner_asra_grand', hem: 'straight',    fringe: true,  phase: 2.8 },
-    { x:   7.85, y: 6.28, z: frontArchZ - 0.36, ry:  0.10, w: 0.76, h: 1.56, key: 'banner_asra_ice',   hem: 'pointed',     fringe: true,  phase: 4.1 },
-    { x:  17.25, y: 6.26, z: frontArchZ - 0.36, ry: -0.12, w: 0.76, h: 1.56, key: 'banner_asra_dorm',  hem: 'straight',    fringe: false, phase: 3.5 },
+    { x: -18.02, y: 5.26, z: frontArchZ + 0.39, ry: 0, w: 0.76, h: 1.56, key: 'banner_asra_water', hem: 'swallowtail', fringe: true,  phase: 1.1 },
+    { x:  -6.95, y: 5.26, z: frontArchZ + 0.39, ry: 0, w: 0.90, h: 1.42, key: 'banner_asra_grand', hem: 'straight',    fringe: true,  phase: 2.8 },
+    { x:   6.95, y: 5.26, z: frontArchZ + 0.39, ry: 0, w: 0.76, h: 1.56, key: 'banner_asra_ice',   hem: 'pointed',     fringe: true,  phase: 4.1 },
+    { x:  18.02, y: 5.26, z: frontArchZ + 0.39, ry: 0, w: 0.76, h: 1.56, key: 'banner_asra_dorm',  hem: 'straight',    fringe: false, phase: 3.5 },
   ];
 
   for (let i = 0; i < fgBannerSpecs.length; i++) {
@@ -355,11 +365,13 @@ export function enhanceNear(THREE, ctx, built) {
     mount.rotation.y = bs.ry;
 
     const arm = new THREE.Mesh(bracketArmGeo, mats.wroughtIron);
-    arm.position.set(0, 0.03, 0.20);
+    arm.position.set(0, 0.03, -0.16);
     const brace = new THREE.Mesh(bracketBraceGeo, mats.antiqueBrass);
-    brace.position.set(0, -0.11, 0.18);
-    brace.rotation.x = -0.72;
-    mount.add(arm, brace);
+    brace.position.set(0, -0.10, -0.12);
+    brace.rotation.x = 0.72;
+    const plate = new THREE.Mesh(bracketPlateGeo, mats.wroughtIron);
+    plate.position.set(0, -0.07, -0.13);
+    mount.add(arm, brace, plate);
 
     const banner = useHeraldicBanner
       ? H.createHeraldicBannerMesh(tracker, {
@@ -724,19 +736,19 @@ export function enhanceNear(THREE, ctx, built) {
     });
   }
 
-  // 3c. 主角希尔维亚双靴贴地深靛蓝柔和接触阴影（严格 -z 微移紧贴双鞋底、renderOrder 严格高于彩玻光斑 renderOrder=3，杜绝左靴透光悬浮！）
+  // 3c. 主角希尔维亚双靴贴地深靛黑柔和接触阴影（精准对准左靴 x=-0.305m / 右靴 x=+0.275m 与俯角视投影 z=-0.095m，renderOrder 高于彩玻焦散=3，彻底消除左靴漏光悬浮！）
   const playerBootShadowGroup = new THREE.Group();
   playerBootShadowGroup.name = 'cafeteria_player_dual_boot_shadow';
   playerBootShadowGroup.position.set(0, 0, 1.1);
   const playerOuterShadow = H.createContactShadowDecal(tracker, {
-    w: 1.44,
-    d: 0.68,
+    w: 1.56,
+    d: 0.70,
     opacity: 0.42,
-    y: 0.022,
+    y: 0.023,
     shape: 'oval',
-    color: 0x0e183a,
+    color: 0x0a0e22,
   });
-  playerOuterShadow.position.z = -0.07;
+  playerOuterShadow.position.z = -0.095;
   playerOuterShadow.renderOrder = 5;
   playerOuterShadow.traverse((o) => {
     if (o && o.isMesh) o.renderOrder = 5;
@@ -745,18 +757,18 @@ export function enhanceNear(THREE, ctx, built) {
   const twinBootTex = createTwinBootShadowTex();
   const twinBootMat = tracker.mat(new THREE.MeshBasicMaterial({
     ...(twinBootTex ? { map: twinBootTex } : {}),
-    color: twinBootTex ? 0xffffff : 0x0e183a,
+    color: twinBootTex ? 0xffffff : 0x0a0e22,
     transparent: true,
-    opacity: twinBootTex ? 0.68 : 0.48,
+    opacity: twinBootTex ? 0.72 : 0.50,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -4,
     polygonOffsetUnits: -4,
   }));
-  const twinBootGeo = tracker.geo(new THREE.PlaneGeometry(1.08, 0.50));
+  const twinBootGeo = tracker.geo(new THREE.PlaneGeometry(1.40, 0.56));
   twinBootGeo.rotateX(-Math.PI * 0.5);
   const twinBootMesh = new THREE.Mesh(twinBootGeo, twinBootMat);
-  twinBootMesh.position.set(0, 0.024, -0.06);
+  twinBootMesh.position.set(0, 0.026, -0.095);
   twinBootMesh.renderOrder = 6;
   playerBootShadowGroup.add(twinBootMesh);
   floorGroup.add(playerBootShadowGroup);
@@ -778,10 +790,10 @@ export function enhanceNear(THREE, ctx, built) {
   addContactShadow(-20.65, -1.60, 1.05, 2.45, 0.36, { shape: 'rect', y: 0.009 });
   addContactShadow(20.65, 0.40, 1.15, 2.95, 0.36, { shape: 'rect', y: 0.009 });
 
-  // 4) 美食地标：黑板立牌（-5.65,-3.15）、布丁圣地吧台、巴依异国咖喱石砌炉灶（5.35）、大壁炉与木柴篮
+  // 4) 美食地标：黑板立牌（-5.65,-3.15）、布丁圣地吧台、巴依异国咖喱石砌炉灶（5.88）、大壁炉与木柴篮
   addContactShadow(-5.65, -3.15, 1.92, 1.08, 0.42, { shape: 'rect', y: 0.010, rotY: 0.20 });
   addContactShadow(-1.60, -3.20, 4.92, 1.96, 0.46, { shape: 'rect', y: 0.011 });
-  addContactShadow(5.35, -3.35, 3.62, 1.76, 0.46, { shape: 'rect', y: 0.011 });
+  addContactShadow(5.88, -3.35, 3.28, 1.76, 0.46, { shape: 'rect', y: 0.011 });
   addContactShadow(13.80, -3.52, 3.85, 1.56, 0.46, { shape: 'rect', y: 0.011 });
   addContactShadow(15.85, -3.35, 1.15, 1.15, 0.42, { shape: 'oval', y: 0.011 });
 

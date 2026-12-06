@@ -181,14 +181,14 @@ export function enhanceFar(THREE, ctx, built) {
   }));
 
   const lunetteGlassMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xbbe8ff,
-    emissive: new THREE.Color(0x38bdf8),
-    emissiveIntensity: 0.24,
-    roughness: 0.08,
+    color: 0x5ba8f6,
+    emissive: new THREE.Color(0x1658eb),
+    emissiveIntensity: 0.20,
+    roughness: 0.12,
     metalness: 0.06,
-    clearcoat: 1.0,
+    clearcoat: 0.85,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.38,
     depthWrite: false,
     side: THREE.DoubleSide,
   }));
@@ -338,7 +338,7 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(perfWallMesh);
   }
 
-  // 1b. 将 6 扇彩窗与中央玫瑰窗可逆调为清透半透铅条晶璃质感，清晰透出窗外琉璃水庭与瀑布远景
+  // 1b. 保留 6 扇大彩窗与中央玫瑰窗的大教堂级宝石高饱和度与深铅条清晰对比度（严防窗外亮景冲白漂白，100% 可逆还原）
   const translucentGlassMats = [];
   for (let i = 0; i < found.gothicPanes.length; i++) {
     const mat = found.gothicPanes[i].material;
@@ -347,18 +347,24 @@ export function enhanceFar(THREE, ctx, built) {
       opacity: mat.opacity,
       depthWrite: mat.depthWrite,
       emissiveIntensity: mat.emissiveIntensity,
+      colorHex: mat.color ? mat.color.getHex() : null,
+      emissiveHex: mat.emissive ? mat.emissive.getHex() : null,
     };
     mat.transparent = true;
-    mat.opacity = 0.34;
+    mat.opacity = 0.80;
     mat.depthWrite = false;
-    mat.emissiveIntensity = Math.min(0.45, prev.emissiveIntensity || 0.45);
+    if (mat.color) mat.color.setHex(0xb8d0ff);
+    if (mat.emissive) mat.emissive.setHex(0x4b82f6);
+    mat.emissiveIntensity = Math.min(0.62, prev.emissiveIntensity || 0.56);
     mat.needsUpdate = true;
-    translucentGlassMats.push({ mat, baseOp: 0.34, maxEmissive: 0.46 });
+    translucentGlassMats.push({ mat, baseOp: 0.80, maxEmissive: 0.64 });
     restorers.push(() => {
       mat.transparent = prev.transparent;
       mat.opacity = prev.opacity;
       mat.depthWrite = prev.depthWrite;
       mat.emissiveIntensity = prev.emissiveIntensity;
+      if (mat.color && prev.colorHex !== null) mat.color.setHex(prev.colorHex);
+      if (mat.emissive && prev.emissiveHex !== null) mat.emissive.setHex(prev.emissiveHex);
       mat.needsUpdate = true;
     });
   }
@@ -369,18 +375,24 @@ export function enhanceFar(THREE, ctx, built) {
       opacity: rMat.opacity,
       depthWrite: rMat.depthWrite,
       emissiveIntensity: rMat.emissiveIntensity,
+      colorHex: rMat.color ? rMat.color.getHex() : null,
+      emissiveHex: rMat.emissive ? rMat.emissive.getHex() : null,
     };
     rMat.transparent = true;
-    rMat.opacity = 0.44;
+    rMat.opacity = 0.84;
     rMat.depthWrite = false;
-    rMat.emissiveIntensity = Math.min(0.48, prev.emissiveIntensity || 0.48);
+    if (rMat.color) rMat.color.setHex(0xc0d2ff);
+    if (rMat.emissive) rMat.emissive.setHex(0x6280ff);
+    rMat.emissiveIntensity = Math.min(0.60, prev.emissiveIntensity || 0.54);
     rMat.needsUpdate = true;
-    translucentGlassMats.push({ mat: rMat, baseOp: 0.44, maxEmissive: 0.48 });
+    translucentGlassMats.push({ mat: rMat, baseOp: 0.84, maxEmissive: 0.62 });
     restorers.push(() => {
       rMat.transparent = prev.transparent;
       rMat.opacity = prev.opacity;
       rMat.depthWrite = prev.depthWrite;
       rMat.emissiveIntensity = prev.emissiveIntensity;
+      if (rMat.color && prev.colorHex !== null) rMat.color.setHex(prev.colorHex);
+      if (rMat.emissive && prev.emissiveHex !== null) rMat.emissive.setHex(prev.emissiveHex);
       rMat.needsUpdate = true;
     });
   }
@@ -392,10 +404,10 @@ export function enhanceFar(THREE, ctx, built) {
     side: THREE.BackSide,
     uniforms: {
       uTime: { value: 0 },
-      uSkyTop: { value: new THREE.Color(0x0d6fa8) },
-      uSkyEdge: { value: new THREE.Color(0x6ad4f8) },
-      uCausticCol: { value: new THREE.Color(0xdcf7ff) },
-      uOpacity: { value: 0.52 },
+      uSkyTop: { value: new THREE.Color(0x0c4e8a) },
+      uSkyEdge: { value: new THREE.Color(0x4cb0e8) },
+      uCausticCol: { value: new THREE.Color(0xaee6ff) },
+      uOpacity: { value: 0.50 },
       uLightning: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
@@ -419,23 +431,23 @@ export function enhanceFar(THREE, ctx, built) {
       varying vec3 vWorldPos;
 
       void main() {
-        // 琉璃穹顶流动水波焦散折射网络（与 water_class_far.webp 穹顶风格统一）
+        // 琉璃穹顶克制流动水波焦散折射网络（零烧白死白）
         vec2 p = vWorldPos.xz * 0.24;
         float w1 = sin(p.x * 3.1 + uTime * 0.42 + sin(p.y * 2.5 - uTime * 0.34));
         float w2 = cos(p.y * 3.4 - uTime * 0.38 + cos(p.x * 2.6 + uTime * 0.29));
-        float caustic = pow(max(0.0, 1.0 - abs(w1 + w2) * 0.48), 3.2);
+        float caustic = pow(max(0.0, 1.0 - abs(w1 + w2) * 0.48), 3.4);
 
         // 精细窗格菱纹线脚（淡金/雪白玻璃肋影）
         vec2 grid = abs(fract(vec2(vWorldPos.x * 0.35, vWorldPos.z * 0.42)) - 0.5);
         float muntin = smoothstep(0.455, 0.495, max(grid.x, grid.y));
 
         float zenith = smoothstep(8.7, 11.9, vWorldPos.y);
-        vec3 col = mix(uSkyEdge, uSkyTop, zenith * 0.72);
-        col += uCausticCol * caustic * 0.52;
-        col = mix(col, vec3(0.92, 0.96, 1.0), muntin * 0.42);
-        col += vec3(0.85, 0.94, 1.0) * uLightning * 0.55;
+        vec3 col = mix(uSkyEdge, uSkyTop, zenith * 0.76);
+        col += uCausticCol * caustic * 0.26;
+        col = mix(col, vec3(0.86, 0.92, 0.98), muntin * 0.36);
+        col += vec3(0.75, 0.88, 1.0) * uLightning * 0.42;
 
-        float alpha = clamp(uOpacity + caustic * 0.18 + muntin * 0.22, 0.28, 0.86);
+        float alpha = clamp(uOpacity + caustic * 0.14 + muntin * 0.20, 0.28, 0.84);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -505,9 +517,9 @@ export function enhanceFar(THREE, ctx, built) {
     curveRadius: 118,
     fog: true,
     opacity: 1.0,
-    tint: 0xf6fbff,
+    tint: 0xeaf4ff,
     edgeFade: false,
-    emissiveIntensity: 0.64,
+    emissiveIntensity: 0.42,
     parallax: 0.12,
     segsX: 44,
     segsY: 4,
@@ -721,87 +733,87 @@ export function enhanceFar(THREE, ctx, built) {
   const moteHandles = [];
   const densityScale = isSoftware ? 0.65 : 1.0;
 
-  // 5a. 4 扇主哥特高窗斜射入室的体积折射光尘束
+  // 5a. 4 扇主哥特高窗斜射入室的极轻柔圆形水珠光尘微粒（零六角星芒、绝不泛白雾）
   for (let i = 0; i < BACK_GOTHIC_WINDOWS.length; i++) {
     const ws = BACK_GOTHIC_WINDOWS[i];
     if (!ws.main) continue;
     const colors = ws.theme === 'frost'
-      ? [0xbae6fd, 0xe0f2fe, 0xffe9a8, 0x7dd3fc]
-      : [0x7dd3fc, 0xfff3cc, 0xbae6fd, 0xc7e6ff];
+      ? [0x7dd3fc, 0xbae6fd, 0xffe9a8, 0x60a5fa]
+      : [0x60a5fa, 0xf7e3b2, 0x7dd3fc, 0x93c5fd];
     const bm = H.createSunbeamDustMotes(tracker, {
-      count: Math.round(48 * densityScale),
-      width: ws.w * 1.18,
-      height: 6.2,
-      depth: 3.8,
+      count: Math.round(36 * densityScale),
+      width: ws.w * 1.08,
+      height: 5.8,
+      depth: 3.4,
       colors,
-      size: 22,
-      opacity: 0.64,
-      speed: 0.25,
+      size: 15,
+      opacity: 0.36,
+      speed: 0.22,
       seed: 401 + i * 37,
     });
-    bm.group.position.set(ws.x + Math.sin(ws.az) * 1.6, 4.65, -7.85);
+    bm.group.position.set(ws.x + Math.sin(ws.az) * 1.5, 4.65, -7.85);
     bm.group.rotation.set(0.42, 0, ws.az);
     group.add(bm.group);
-    moteHandles.push({ handle: bm, baseOpacity: 0.64, kind: 'interior' });
+    moteHandles.push({ handle: bm, baseOpacity: 0.36, kind: 'interior' });
   }
 
-  // 5b. 中央玫瑰圆窗倾泻至悬浮水球池上方的折射星尘柱
+  // 5b. 中央玫瑰圆窗倾泻至悬浮水球池上方的轻透微光水尘
   const roseMotes = H.createSunbeamDustMotes(tracker, {
-    count: Math.round(52 * densityScale),
-    width: 3.4,
-    height: 5.8,
-    depth: 3.6,
-    colors: [0xffe9a8, 0xfff8e6, 0x7dd3fc, 0xbae6fd],
-    size: 24,
-    opacity: 0.68,
-    speed: 0.22,
+    count: Math.round(34 * densityScale),
+    width: 2.9,
+    height: 5.4,
+    depth: 3.2,
+    colors: [0xf7e3b2, 0xbae6fd, 0x7dd3fc, 0x93c5fd],
+    size: 15,
+    opacity: 0.34,
+    speed: 0.20,
     seed: 613,
   });
   roseMotes.group.position.set(0, 5.45, -7.35);
   roseMotes.group.rotation.set(0.38, 0, 0);
   group.add(roseMotes.group);
-  moteHandles.push({ handle: roseMotes, baseOpacity: 0.68, kind: 'interior' });
+  moteHandles.push({ handle: roseMotes, baseOpacity: 0.34, kind: 'interior' });
 
   // 5c. 窗外琉璃水庭轻盈漂浮的水雾星露微光粒子（z = -14.3，严格窗外）
   const extDewMotes = H.createSunbeamDustMotes(tracker, {
-    count: Math.round(96 * densityScale),
+    count: Math.round(72 * densityScale),
     width: 48,
     height: 9.2,
     depth: 3.2,
-    colors: [0xe0f2fe, 0x7dd3fc, 0xfff5d6, 0xbae6fd],
-    size: 26,
-    opacity: 0.66,
+    colors: [0xbae6fd, 0x7dd3fc, 0xf7e3b2, 0x93c5fd],
+    size: 18,
+    opacity: 0.44,
     speed: 0.18,
     seed: 733,
   });
   extDewMotes.group.position.set(0, 6.4, -14.3);
   group.add(extDewMotes.group);
-  moteHandles.push({ handle: extDewMotes, baseOpacity: 0.66, kind: 'exterior' });
+  moteHandles.push({ handle: extDewMotes, baseOpacity: 0.44, kind: 'exterior' });
 
-  // 5d. 窗洞与玫瑰窗克制柔光晕精灵（严格收束于窗洞内并削减 75%+ 叠加亮度，彻底杜绝 #FFFFFF 核爆过曝）
+  // 5d. 窗洞与玫瑰窗超克制微晕（<= 0.018，彻底杜绝加色白雾遮盖彩窗深铅条）
   const winGlows = [];
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   for (let i = 0; i < BACK_GOTHIC_WINDOWS.length; i++) {
     const ws = BACK_GOTHIC_WINDOWS[i];
     const spMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
-      color: ws.theme === 'frost' ? 0xbbe8ff : 0x8cccf8,
+      color: ws.theme === 'frost' ? 0x78c4f8 : 0x5c9cf5,
       transparent: true,
-      opacity: 0.055,
+      opacity: 0.015,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const sp = new THREE.Sprite(spMat);
     sp.position.set(ws.x, ws.y + 0.15, BACK_WALL_FRONT_Z - 0.24);
-    sp.scale.set(ws.w * 1.04, ws.h * 0.78, 1);
+    sp.scale.set(ws.w * 0.96, ws.h * 0.72, 1);
     group.add(sp);
     winGlows.push({ mat: spMat, phase: i * 1.15, mult: 1.0 });
   }
   const roseGlowMat = tracker.mat(new THREE.SpriteMaterial({
     map: glowTex,
-    color: 0xcbeeff,
+    color: 0x7cb8f8,
     transparent: true,
-    opacity: 0.06,
+    opacity: 0.016,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
@@ -860,8 +872,10 @@ export function enhanceFar(THREE, ctx, built) {
     backdrop.update(t, e, camX);
     if (backdrop.material) {
       backdrop.material.emissive.copy(colBackdropEm);
-      backdrop.material.emissiveIntensity =
-        0.54 + sun * 0.24 + dusk * 0.16 + night * 0.12 + lightning * 0.55;
+      backdrop.material.emissiveIntensity = Math.min(
+        0.68,
+        0.34 + sun * 0.14 + dusk * 0.10 + night * 0.08 + lightning * 0.24
+      );
     }
 
     // 6b. 琉璃采光穹顶水波焦散与天顶色温同步
@@ -883,15 +897,18 @@ export function enhanceFar(THREE, ctx, built) {
     if (night > 0.01) tmpCol.lerp(colZenithNight, night * 0.88);
     skyZenithMat.color.copy(tmpCol);
 
-    // 6c. 保持高窗与玫瑰窗清透半透铅条质感，严控自发光上限杜绝白爆
+    // 6c. 保持高窗与玫瑰窗高饱和大教堂深铅条质感，严控自发光上限 <= 0.64 杜绝白爆
     for (let i = 0; i < translucentGlassMats.length; i++) {
       const gm = translucentGlassMats[i];
-      gm.mat.opacity = gm.baseOp + night * 0.08 + dusk * 0.04;
+      gm.mat.opacity = Math.min(0.90, gm.baseOp + night * 0.05 + dusk * 0.03);
       if (typeof gm.mat.emissiveIntensity === 'number' && gm.mat.emissiveIntensity > gm.maxEmissive) {
         gm.mat.emissiveIntensity = gm.maxEmissive;
       }
     }
-    lunetteGlassMat.emissiveIntensity = 0.16 + sun * 0.12 + dusk * 0.12 + night * 0.1 + lightning * 0.35;
+    lunetteGlassMat.emissiveIntensity = Math.min(
+      0.34,
+      0.12 + sun * 0.08 + dusk * 0.06 + night * 0.06 + lightning * 0.12
+    );
 
     // 6d. 窗外水庭倒影池、露台暖灯与冬日雪松微风摆动
     extPoolMat.uniforms.uTime.value = t;
@@ -943,12 +960,12 @@ export function enhanceFar(THREE, ctx, built) {
     tmpCol.copy(colWinDay);
     if (dusk > 0.01) tmpCol.lerp(colWinDusk, dusk * 0.68);
     if (night > 0.01) tmpCol.lerp(colWinNight, night * 0.75);
-    const glowBase = 0.04 + sun * 0.02 + dusk * 0.022 + night * 0.018 + lightning * 0.065;
+    const glowBase = 0.012 + sun * 0.006 + dusk * 0.006 + night * 0.005 + lightning * 0.025;
     for (let i = 0; i < winGlows.length; i++) {
       const wg = winGlows[i];
       const pulse = 0.92 + 0.08 * Math.sin(t * 1.95 + wg.phase);
       wg.mat.color.copy(tmpCol);
-      wg.mat.opacity = Math.min(0.11, glowBase * (wg.mult || 1.0) * pulse);
+      wg.mat.opacity = Math.min(0.032, glowBase * (wg.mult || 1.0) * pulse);
     }
   }
 

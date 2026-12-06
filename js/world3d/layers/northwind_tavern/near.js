@@ -180,14 +180,14 @@ export function enhanceNear(THREE, ctx, built) {
       metalness: 0.06,
     })),
     hearthSlate: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x6e7582,
-      emissive: new THREE.Color(0x2a180c),
-      emissiveIntensity: 0.16,
+      color: 0x625b55,
+      emissive: new THREE.Color(0x22140a),
+      emissiveIntensity: 0.09,
       bumpMap: cloneRepeatMap(ashlarBump, 3, 2),
-      bumpScale: 0.028,
+      bumpScale: 0.032,
       roughnessMap: cloneRepeatMap(ashlarRough, 3, 2),
-      roughness: 0.52,
-      metalness: 0.12,
+      roughness: 0.90,
+      metalness: 0.02,
     })),
     forgedIron: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x353c48,
@@ -492,41 +492,59 @@ export function enhanceNear(THREE, ctx, built) {
   const fgHoopGeo = tracker.geo(new THREE.TorusGeometry(0.356, 0.018, 6, 18));
   fgHoopGeo.rotateX(Math.PI * 0.5);
 
+  // 4 段低矮橡木角栏杆：以实际立柱中心 fgPierXs = [-14.8, -7.4, 7.4, 14.8] 与 z = frontZ 为基准精算起止坐标，
+  // 靠柱端稳固榫入石柱础侧面（半宽 0.342），外端实接落地望柱，中央 14.8m 净空不变！
   const cornerClusterSpecs = [
-    { x: -8.06, z: frontZ + 0.42, dir: -1 },
-    { x: 8.06, z: frontZ + 0.42, dir: 1 },
-    { x: -13.95, z: frontZ + 0.36, dir: 1 },
-    { x: 13.95, z: frontZ + 0.36, dir: -1 },
+    { pierX: -7.4, dir: -1 },
+    { pierX: 7.4, dir: 1 },
+    { pierX: -14.8, dir: 1 },
+    { pierX: 14.8, dir: -1 },
   ];
+  const cornerRailLen = 1.00; // 从 pierX + dir*0.28（深入石柱础 6.2cm）延至外端望柱中心 pierX + dir*1.28
+  const cornerRailTopGeo = tracker.geo(new THREE.BoxGeometry(cornerRailLen, 0.09, 0.14));
+  const cornerRailMidGeo = tracker.geo(new THREE.BoxGeometry(cornerRailLen, 0.07, 0.08));
+  const cornerEndPostGeo = tracker.geo(new THREE.BoxGeometry(0.14, 0.72, 0.14));
+  const cornerBalusterGeo = tracker.geo(new THREE.BoxGeometry(0.065, 0.62, 0.065));
+  const cornerWallPlateGeo = tracker.geo(new THREE.BoxGeometry(0.04, 0.44, 0.16));
+
   for (let i = 0; i < cornerClusterSpecs.length; i++) {
     const cs = cornerClusterSpecs[i];
+    const railCenterX = cs.pierX + cs.dir * 0.78;
     const cg = new THREE.Group();
-    cg.position.set(cs.x, 0, cs.z);
+    cg.position.set(railCenterX, 0, frontZ);
 
-    // 矮橡木角栏段（宽 1.1m, 高 0.68m，只在景框左下/右下角落）
-    const railTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.12, 0.09, 0.14)), mats.fgOak);
+    // 矮橡木角栏段（沿立柱中心线 z = frontZ，内端实插石柱础、外端实接望柱、中段双竖栏落地）
+    const railTop = new THREE.Mesh(cornerRailTopGeo, mats.fgOak);
     railTop.position.set(0, 0.64, 0);
-    const railMid = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.06, 0.07, 0.08)), mats.oakTrim);
+    const railMid = new THREE.Mesh(cornerRailMidGeo, mats.oakTrim);
     railMid.position.set(0, 0.36, 0);
-    const balPost = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.14, 0.72, 0.14)), mats.fgOak);
-    balPost.position.set(cs.dir * 0.52, 0.36, 0);
-    cg.add(railTop, railMid, balPost);
+    const balPost = new THREE.Mesh(cornerEndPostGeo, mats.fgOak);
+    balPost.position.set(cs.dir * 0.50, 0.36, 0);
+    const wallClamp = new THREE.Mesh(cornerWallPlateGeo, mats.forgedIron);
+    wallClamp.position.set(-cs.dir * 0.435, 0.50, 0);
+    const balA = new THREE.Mesh(cornerBalusterGeo, mats.oakTrim);
+    balA.position.set(-cs.dir * 0.14, 0.31, 0);
+    const balB = new THREE.Mesh(cornerBalusterGeo, mats.oakTrim);
+    balB.position.set(cs.dir * 0.18, 0.31, 0);
+    cg.add(railTop, railMid, balPost, wallClamp, balA, balB);
 
-    // 靠柱脚的弧腹橡木角桶（LatheGeometry + 双铁箍）
+    // 靠栏前侧的弧腹橡木角桶（LatheGeometry + 双铁箍，严密贴地 y=0、离立柱石础与角栏均留 >= 7cm 净空零穿模！）
+    const bLocalX = cs.dir * 0.10;
+    const bLocalZ = 0.48;
     const barrel = new THREE.Mesh(fgBarrelGeo, mats.warmOakCarved);
-    barrel.position.set(-cs.dir * 0.24, 0, 0.14);
+    barrel.position.set(bLocalX, 0, bLocalZ);
     barrel.scale.setScalar(0.92);
     const h1 = new THREE.Mesh(fgHoopGeo, mats.forgedIron);
-    h1.position.set(-cs.dir * 0.24, 0.20, 0.14);
+    h1.position.set(bLocalX, 0.20, bLocalZ);
     h1.scale.setScalar(0.90);
     const h2 = new THREE.Mesh(fgHoopGeo, mats.forgedIron);
-    h2.position.set(-cs.dir * 0.24, 0.54, 0.14);
+    h2.position.set(bLocalX, 0.54, bLocalZ);
     h2.scale.setScalar(0.91);
     cg.add(barrel, h1, h2);
 
     fgGroup.add(cg);
-    addContactShadow(cs.x - cs.dir * 0.24, cs.z + 0.14, 0.96, 0.96, 0.44, { shape: 'oval', y: 0.009 });
-    addContactShadow(cs.x, cs.z, 1.35, 0.42, 0.34, { shape: 'rect', y: 0.008 });
+    addContactShadow(railCenterX + bLocalX, frontZ + bLocalZ, 0.96, 0.96, 0.44, { shape: 'oval', y: 0.009 });
+    addContactShadow(railCenterX + cs.dir * 0.05, frontZ, 1.18, 0.36, 0.34, { shape: 'rect', y: 0.008 });
   }
 
   // =========================================================================
@@ -559,18 +577,37 @@ export function enhanceNear(THREE, ctx, built) {
   hearthApron.receiveShadow = true;
   midGroup.add(hearthApron);
 
-  // 防火压边前方的暖橘余光地面反光片（随火舌呼吸微颤）
+  // 灰石地台外缘紧贴木地板的深暗 AO 暗缝（消除灰石地台漂浮接缝感）
+  const apronAoGeo = tracker.geo(new THREE.ShapeGeometry(hearthApronShape, 18));
+  apronAoGeo.rotateX(Math.PI * 0.5);
+  const apronAoMat = tracker.mat(new THREE.MeshBasicMaterial({
+    color: 0x0c0705,
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  }));
+  const hearthApronAoSeam = new THREE.Mesh(apronAoGeo, apronAoMat);
+  hearthApronAoSeam.scale.set(1.035, 1.0, 1.09);
+  hearthApronAoSeam.position.set(-0.6, 0.0085, -2.22);
+  hearthApronAoSeam.renderOrder = 1;
+  midGroup.add(hearthApronAoSeam);
+
+  // 防火压边前方的暖橘余光地面反光片（克制柔光，随火舌呼吸微颤）
   const hearthReflectMat = tracker.mat(new THREE.MeshBasicMaterial({
     map: glowTex,
-    color: 0xffa44c,
+    color: 0xff9a44,
     transparent: true,
-    opacity: 0.30,
+    opacity: 0.19,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
-  const hearthReflect = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(5.0, 2.2)), hearthReflectMat);
+  const hearthReflect = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(4.6, 1.9)), hearthReflectMat);
   hearthReflect.rotation.x = -Math.PI * 0.5;
-  hearthReflect.position.set(-0.6, 0.026, -1.62);
+  hearthReflect.position.set(-0.6, 0.017, -1.68);
+  hearthReflect.renderOrder = 1;
   midGroup.add(hearthReflect);
 
   // 2b. 双暴雪窗内橡木窗台下方雕花橡木托架（移除重影哥特窗拱，保持唯一干净石拱窗洞！）
@@ -582,66 +619,95 @@ export function enhanceNear(THREE, ctx, built) {
     });
   });
 
-  // 2c. 护墙橡木板浮雕嵌板与熟铁角钉（沿后墙非遮挡段，打破平面长条板）
+  // 2c. 护墙板竖向橡木装饰拼条（移除突兀素面棕色空框，尤其清净壁炉右后方 props 右上墙面！）
   {
-    const panelCenters = [-13.7, -9.4, -7.45, -6.15, -3.88, 2.45, 9.15, 10.45, 12.95];
-    const panelOuterGeo = tracker.geo(new THREE.BoxGeometry(1.12, 0.86, 0.045));
-    const panelInnerGeo = tracker.geo(new THREE.BoxGeometry(0.92, 0.66, 0.06));
-    const panelOuterInst = new THREE.InstancedMesh(panelOuterGeo, mats.oakTrim, panelCenters.length);
-    const panelInnerInst = new THREE.InstancedMesh(panelInnerGeo, mats.warmOakCarved, panelCenters.length);
+    const stileXs = [-14.1, -13.1, -9.85, -8.85, -7.8, -6.8, -5.8, -4.5, -3.25, 8.85, 9.8, 10.75, 12.4, 13.5];
+    const stileGeo = tracker.geo(new THREE.BoxGeometry(0.085, 1.18, 0.032));
+    const stileInst = new THREE.InstancedMesh(stileGeo, mats.oakTrim, stileXs.length);
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < panelCenters.length; i++) {
-      dummy.position.set(panelCenters[i], 0.68, backZ + 0.35);
+    for (let i = 0; i < stileXs.length; i++) {
+      dummy.position.set(stileXs[i], 0.68, backZ + 0.352);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      panelOuterInst.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(panelCenters[i], 0.68, backZ + 0.358);
-      dummy.updateMatrix();
-      panelInnerInst.setMatrixAt(i, dummy.matrix);
+      stileInst.setMatrixAt(i, dummy.matrix);
     }
-    panelOuterInst.instanceMatrix.needsUpdate = true;
-    panelInnerInst.instanceMatrix.needsUpdate = true;
-    midGroup.add(panelOuterInst, panelInnerInst);
+    stileInst.instanceMatrix.needsUpdate = true;
+    midGroup.add(stileInst);
   }
 
-  // 2d. 深红鎏金 & 北境冰蓝毛呢纹章挂旗（沿二层回廊封檐梁正面 z=-2.00 垂挂，零穿切二层木楼板、零挡地图/狼盾/窗洞！）
+  // 2d. GPT 二次元动漫风纹章挂旗（统一升级为 banner_wind_altar / banner_royal_capital，1:2 黄金比例零拉伸，贴实封檐梁/山墙并配锻铁墙锚托！）
   const swayingFabrics = [];
   const tapestrySpecs = [
-    // 左端二层回廊封檐梁正面：北境冰蓝银霜燕尾垂旗（top y=5.04 -> bottom y=3.90，完全贴于封檐梁 z=-2.07 前方）
-    { x: -13.65, y: 5.04, z: -2.00, rotY: 0, style: 'banner', anchor: 'top', w: 0.86, h: 1.00, primary: '#1d4f9c', accent: '#d8eeff', emblem: 'crystal', pleats: 3, fold: 0.040, phase: 0.4 },
-    // 壁炉左侧二层回廊封檐梁正面（作战图上空清朗悬垂，与地图留足安全视野间距）：深红鎏金炉火纹章垂旗
-    { x: -3.85, y: 5.04, z: -2.00, rotY: 0, style: 'banner', anchor: 'top', w: 0.84, h: 0.98, primary: '#8c2230', accent: '#f0c975', emblem: 'crest', pleats: 3, fold: 0.040, phase: 1.3 },
-    // 壁炉右侧二层回廊封檐梁正面（银狼盾上空清朗悬垂）：深红鎏金炉火纹章垂旗
-    { x: 2.45, y: 5.04, z: -2.00, rotY: 0, style: 'banner', anchor: 'top', w: 0.84, h: 0.98, primary: '#8c2230', accent: '#f0c975', emblem: 'crest', pleats: 3, fold: 0.040, phase: 2.2 },
-    // 右端二层回廊封檐梁正面（菜单板上空清朗悬垂）：北境冰蓝银霜燕尾垂旗
-    { x: 13.05, y: 5.04, z: -2.00, rotY: 0, style: 'banner', anchor: 'top', w: 0.86, h: 1.00, primary: '#1d4f9c', accent: '#d8eeff', emblem: 'crystal', pleats: 3, fold: 0.040, phase: 3.1 },
-    // 西山墙高处深红纹章挂毯（前移至 z=-1.05，彻底避开二层回廊端头 z=-2.07）
-    { x: -14.96, y: 5.25, z: -1.05, rotY: Math.PI * 0.5, style: 'tapestry', anchor: 'center', w: 1.48, h: 2.15, primary: '#8c2230', accent: '#f0c975', emblem: 'crest', pleats: 4, fold: 0.065, phase: 4.0 },
-    // 东山墙高处北境冰蓝纹章挂毯（前移至 z=-1.05，彻底避开二层回廊端头 z=-2.07）
-    { x: 14.96, y: 5.25, z: -1.05, rotY: -Math.PI * 0.5, style: 'tapestry', anchor: 'center', w: 1.48, h: 2.15, primary: '#1d4f9c', accent: '#d8eeff', emblem: 'crystal', pleats: 4, fold: 0.065, phase: 4.9 },
+    // 左端二层回廊封檐梁正面（梁面 z=-2.07 -> 旗位 z=-2.035 贴实梁面并补双墙锚托）
+    { x: -13.65, y: 5.04, z: -2.035, rotY: 0, rotZ: 0, key: 'banner_wind_altar', anchor: 'top', w: 0.66, h: 1.32, pleats: 4, fold: 0.036, phase: 0.35, swayScale: 0.52, wallGap: 0.035 },
+    // 壁炉左侧二层回廊封檐梁正面
+    { x: -3.85, y: 5.04, z: -2.035, rotY: 0, rotZ: 0, key: 'banner_royal_capital', anchor: 'top', w: 0.66, h: 1.32, pleats: 3, fold: 0.036, phase: 1.15, swayScale: 0.54, wallGap: 0.035 },
+    // 壁炉右侧二层回廊封檐梁正面（严控底缘 >= 3.80 高于银狼盾牌顶，零遮挡！）
+    { x: 2.45, y: 5.04, z: -2.035, rotY: 0, rotZ: 0, key: 'banner_royal_capital', anchor: 'top', w: 0.62, h: 1.24, pleats: 4, fold: 0.034, phase: 2.65, swayScale: 0.42, wallGap: 0.035 },
+    // 右端二层回廊封檐梁正面（严控底缘 >= 3.72 避开菜单墙）
+    { x: 13.05, y: 5.04, z: -2.035, rotY: 0, rotZ: 0, key: 'banner_wind_altar', anchor: 'top', w: 0.66, h: 1.32, pleats: 3, fold: 0.036, phase: 3.45, swayScale: 0.46, wallGap: 0.035 },
+    // 西山墙高处王都皇冠白翼长旗（石墙室内面 x=-15.08, 上墙面 -15.10 -> 内收至 x=-15.04 零浮空零穿石墙！）
+    { x: -15.04, y: 5.25, z: -1.05, rotY: Math.PI * 0.5, rotZ: 0, key: 'banner_royal_capital', anchor: 'center', w: 1.04, h: 2.08, pleats: 4, fold: 0.034, phase: 4.0, swayScale: 0.34, wallGap: 0.060 },
+    // 东山墙高处风暴苍蓝银翼长旗（石墙室内面 x=+15.08, 上墙面 +15.10 -> 内收至 x=+15.04 零浮空零穿石墙！）
+    { x: 15.04, y: 5.25, z: -1.05, rotY: -Math.PI * 0.5, rotZ: 0, key: 'banner_wind_altar', anchor: 'center', w: 1.04, h: 2.08, pleats: 4, fold: 0.034, phase: 5.25, swayScale: 0.32, wallGap: 0.060 },
   ];
+  const bannerWallPlateGeo = tracker.geo(new THREE.BoxGeometry(0.075, 0.16, 0.036));
+  const bannerWallCollarGeo = tracker.geo(new THREE.TorusGeometry(0.030, 0.009, 6, 12));
+  bannerWallCollarGeo.rotateY(Math.PI * 0.5);
+  const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
   for (let i = 0; i < tapestrySpecs.length; i++) {
     const ts = tapestrySpecs[i];
-    const banner = H.createDrapedFabricBanner(tracker, {
-      style: ts.style,
-      width: ts.w,
-      height: ts.h,
-      primaryColor: ts.primary,
-      accentColor: ts.accent,
-      emblem: ts.emblem,
-      pleats: ts.pleats,
-      foldDepth: ts.fold,
-      swallowtail: ts.style === 'banner',
-      tieBack: false,
-      fringe: true,
-      withRod: true,
-      anchor: ts.anchor || 'center',
+    const banner = useHeraldicBanner
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: ts.key,
+          width: ts.w,
+          height: ts.h,
+          hemStyle: 'straight',
+          pleats: ts.pleats,
+          foldDepth: ts.fold,
+          withRod: true,
+          withFringe: true,
+          withBrackets: true,
+          goldColor: 0xd9b366,
+          anchor: ts.anchor || 'center',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: 'banner',
+          width: ts.w,
+          height: ts.h,
+          primaryColor: '#1d4f9c',
+          accentColor: '#e8c776',
+          emblem: 'crest',
+          pleats: ts.pleats,
+          foldDepth: ts.fold,
+          swallowtail: false,
+          tieBack: false,
+          fringe: true,
+          withRod: true,
+          anchor: ts.anchor || 'center',
+        });
+    // 补建左右锻铁墙锚法兰托座（严格贴死背后封檐梁 / 山墙面，彻底消除离墙浮空！）
+    const rodLocalY = ts.anchor === 'top' ? 0.032 : (ts.h * 0.5 + 0.032);
+    const gapZ = ts.wallGap || 0.04;
+    const armLen = gapZ + 0.04;
+    const wallArmGeo = tracker.geo(new THREE.CylinderGeometry(0.013, 0.015, armLen, 8));
+    wallArmGeo.rotateX(Math.PI * 0.5);
+    [-1, 1].forEach((side) => {
+      const bx = side * (ts.w * 0.44);
+      const wallPlate = new THREE.Mesh(bannerWallPlateGeo, mats.forgedIron);
+      wallPlate.position.set(bx, rodLocalY, -gapZ - 0.008);
+      const wallArm = new THREE.Mesh(wallArmGeo, mats.forgedIron);
+      wallArm.position.set(bx, rodLocalY, -armLen * 0.5 + 0.01);
+      const collar = new THREE.Mesh(bannerWallCollarGeo, mats.forgedIron);
+      collar.position.set(bx, rodLocalY, 0);
+      banner.add(wallPlate, wallArm, collar);
     });
     banner.position.set(ts.x, ts.y, ts.z);
     if (ts.rotY) banner.rotation.y = ts.rotY;
+    if (ts.rotZ) banner.rotation.z = ts.rotZ;
     midGroup.add(banner);
     if (typeof banner.update === 'function') {
-      swayingFabrics.push({ handle: banner, phase: ts.phase, scale: ts.style === 'tapestry' ? 0.40 : 0.55 });
+      swayingFabrics.push({ handle: banner, phase: ts.phase, scale: ts.swayScale || 0.45 });
     }
   }
 
@@ -691,36 +757,36 @@ export function enhanceNear(THREE, ctx, built) {
   // (b) 作战图下战情木案几 (-3.88, -2.95)
   addContactShadow(-3.88, -2.95, 2.38, 1.28, 0.44, { shape: 'rect', y: 0.009 });
 
-  // (c) 长吧台底座、背后酒架、3 张高脚吧台凳
+  // (c) 长吧台底座、内收后酒架、3 张微错落高脚吧台凳
   addContactShadow(6.4, -1.58, 5.75, 1.48, 0.48, { shape: 'rect', y: 0.009 });
-  addContactShadow(6.3, -3.32, 4.95, 0.95, 0.40, { shape: 'rect', y: 0.008 });
-  [5.05, 6.45, 7.85].forEach((sx) => {
-    addContactShadow(sx, -0.72, 0.86, 0.86, 0.42, { shape: 'oval', y: 0.009 });
+  addContactShadow(6.06, -3.32, 4.40, 0.95, 0.40, { shape: 'rect', y: 0.008 });
+  [[4.98, -0.62], [6.48, -0.74], [7.78, -0.58]].forEach(([sx, sz]) => {
+    addContactShadow(sx, sz, 0.86, 0.86, 0.42, { shape: 'oval', y: 0.009 });
   });
 
   // (d) 炉畔小圆木桌 (2.45, -0.25)
   addContactShadow(2.45, -0.25, 1.38, 1.38, 0.44, { shape: 'oval', y: 0.009 });
 
-  // (e) 原场景两组橡木长餐桌及南北长凳
+  // (e) 原场景两组橡木长餐桌及南北木椅（与移出主步行走廊后的卡座位同步）
   [
-    { x: -9.1, z: 1.55, rotY: 0.06 },
-    { x: 10.2, z: 1.55, rotY: -0.08 },
+    { x: -10.85, z: 2.92, rotY: 0.04 },
+    { x: 10.85, z: 2.92, rotY: -0.04 },
   ].forEach((tb) => {
-    addContactShadow(tb.x, tb.z, 2.85, 1.52, 0.46, { shape: 'rect', y: 0.009, rotY: tb.rotY });
+    addContactShadow(tb.x, tb.z, 2.85, 1.48, 0.46, { shape: 'rect', y: 0.009, rotY: tb.rotY });
     const s = Math.sin(tb.rotY);
     const c = Math.cos(tb.rotY);
-    [-0.84, 0.84].forEach((bz) => {
-      addContactShadow(tb.x + bz * s, tb.z + bz * c, 2.42, 0.66, 0.38, { shape: 'rect', y: 0.008, rotY: tb.rotY });
+    [-0.72, 0.72].forEach((bz) => {
+      addContactShadow(tb.x + bz * s, tb.z + bz * c, 2.38, 0.62, 0.38, { shape: 'rect', y: 0.008, rotY: tb.rotY });
     });
   });
 
   // (f) 原场景前景角落木桶、雪地皮靴、后墙 8 根原木立柱、两侧前收口柱
-  [-14.55, 14.55].forEach((kx) => {
-    addContactShadow(kx, 2.62, 1.15, 1.15, 0.44, { shape: 'oval', y: 0.009 });
+  [-14.30, 14.30].forEach((kx) => {
+    addContactShadow(kx, 2.50, 1.15, 1.15, 0.44, { shape: 'oval', y: 0.009 });
   });
   addContactShadow(-10.56, -3.14, 0.72, 0.56, 0.34, { shape: 'oval', y: 0.009 });
   [-14.8, -10.5, -5.25, -2.55, 1.35, 5.15, 11.4, 14.8].forEach((px) => {
-    addContactShadow(px, backZ + 0.42, 0.88, 0.82, 0.38, { shape: 'rect', y: 0.008 });
+    addContactShadow(px, backZ + 0.42, 0.90, 0.84, 0.50, { shape: 'rect', y: 0.008 });
   });
   [-15.23, 15.23].forEach((ex) => {
     addContactShadow(ex, 2.72, 1.05, 1.05, 0.42, { shape: 'rect', y: 0.008 });
@@ -761,11 +827,11 @@ export function enhanceNear(THREE, ctx, built) {
       const sc = 1.68 + 0.16 * flick;
       fl.halo.scale.set(sc, sc, 1);
     }
-    mats.amberGlass.emissiveIntensity = 0.88 * warmBoost * (0.94 + 0.06 * Math.sin(elapsed * 7.6));
+    mats.amberGlass.emissiveIntensity = Math.min(1.22, 0.88 * warmBoost * (0.94 + 0.06 * Math.sin(elapsed * 7.6)));
 
-    // 4b. 壁炉前防火石板暖橘余光呼吸
+    // 4b. 壁炉前防火石板暖橘余光呼吸（克制防洗白地毯与主角接触影）
     const hFlick = 0.88 + 0.08 * Math.sin(elapsed * 11.2) + 0.04 * Math.cos(elapsed * 17.5);
-    hearthReflectMat.opacity = 0.28 * hFlick + night * 0.06;
+    hearthReflectMat.opacity = 0.16 * hFlick + night * 0.04;
 
     // 4c. 纹章挂毯室内暖气流轻柔微摆（软渲染隔帧分批）
     const nFab = swayingFabrics.length;
@@ -816,6 +882,7 @@ export function enhanceNear(THREE, ctx, built) {
     fgLanterns.length = 0;
     swayingFabrics.length = 0;
     puddleEntries.length = 0;
+    if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }
 

@@ -19,7 +19,7 @@ const REVEAL_BACK_Z = -6.92;
 const REVEAL_DEPTH = BACK_WALL_FRONT_Z - REVEAL_BACK_Z; // 1.12m 厚石拱券纵深
 
 // 严密对齐 cellar.js 6 根石墩 [-14.2, -8.8, -3.4, 2.0, 7.4, 12.6] 之间的五跨深窖拱廊洞口
-// 其中 Bay 2（cx = -0.68）拱肩高度经三角校核严格低于高气窗 ventGroup（x∈[-3.06,-1.34], y>=5.16）
+// 旧后墙透气窗由本层可逆隐藏并迁移至实体西外墙高处，杜绝隔墙窗洞与 2 号拱框穿模
 const GALLERY_BAYS = [
   { id: 'bay0', cx: -11.50, halfW: 1.66, springY: 3.55, apexY: 5.42 },
   { id: 'bay1', cx: -6.10, halfW: 1.66, springY: 3.55, apexY: 5.42 },
@@ -60,13 +60,15 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 1. 探测 cellar.js 后墙、踢脚石台、桶形拱顶后垂边与薄圆环，执行可逆五跨开拱
+  // 1. 探测 cellar.js 后墙、踢脚石台、桶形拱顶后垂边、薄圆环与旧后墙透气窗，执行可逆五跨开拱
   // =========================================================================
   const found = {
     backWall: null,
     plinthBack: null,
     vaultCeiling: null,
     blindRings: [],
+    backWallVent: null,
+    backWallVentShaft: null,
   };
 
   if (built && built.group) {
@@ -74,10 +76,42 @@ export function enhanceFar(THREE, ctx, built) {
     const tmpWorld = new THREE.Vector3();
 
     built.group.traverse((obj) => {
-      if (!obj || !obj.isMesh || !obj.geometry) return;
+      if (!obj) return;
+
+      // 优先探测旧后墙透气窗分组（已被深窖远廊取代，避免穿撞 2 号拱框与室外穿帮）
+      if (obj.name === 'cellar_back_wall_vent') {
+        found.backWallVent = obj;
+        return;
+      }
+      if (!found.backWallVent && obj.isGroup && obj !== built.group) {
+        obj.getWorldPosition(tmpWorld);
+        if (
+          Math.abs(tmpWorld.x - (-2.15)) < 0.22 &&
+          Math.abs(tmpWorld.y - 5.72) < 0.22 &&
+          Math.abs(tmpWorld.z - (-5.78)) < 0.22
+        ) {
+          found.backWallVent = obj;
+          return;
+        }
+      }
+
+      if (!obj.isMesh || !obj.geometry) return;
       const gType = obj.geometry.type;
       const p = obj.geometry.parameters || {};
       obj.getWorldPosition(tmpWorld);
+
+      if (
+        obj.name === 'cellar_back_wall_vent_shaft' ||
+        (
+          !found.backWallVentShaft &&
+          obj.userData && obj.userData.isVolumetricShaft &&
+          Math.abs(tmpWorld.x - (-2.15)) < 0.28 &&
+          Math.abs(tmpWorld.z - (-3.35)) < 0.35
+        )
+      ) {
+        found.backWallVentShaft = obj;
+        return;
+      }
 
       if (gType === 'BoxGeometry') {
         if (
@@ -361,6 +395,129 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(trimmedVault);
   }
 
+  // 1d. P0-2 修复：可逆隐藏被深窖远廊取代的旧后墙透气窗与光束，并在实体西外墙高处重建
+  //     （x = -16.46, y = 5.38, z = 1.45，位于长廊暗阶门拱顶上方 1.56m，严避厨房门与全部拱框）
+  let westVentGlowMat = null;
+  let westVentShaft = null;
+  if (found.backWallVent) hideTemporarily(found.backWallVent);
+  if (found.backWallVentShaft) hideTemporarily(found.backWallVentShaft);
+
+  if (found.backWall) {
+    const westVentGroup = new THREE.Group();
+    westVentGroup.name = 'cellar_west_wall_vent';
+    westVentGroup.position.set(-16.46, 5.38, 1.45);
+    westVentGroup.rotation.y = Math.PI * 0.5;
+
+    const ventOuterShape = new THREE.Shape();
+    ventOuterShape.moveTo(-0.78, -0.36);
+    ventOuterShape.lineTo(0.78, -0.36);
+    ventOuterShape.lineTo(0.78, 0.04);
+    ventOuterShape.absarc(0, 0.04, 0.78, 0, Math.PI, false);
+    ventOuterShape.closePath();
+
+    const ventHole = new THREE.Path();
+    ventHole.moveTo(-0.56, -0.22);
+    ventHole.lineTo(0.56, -0.22);
+    ventHole.lineTo(0.56, 0.04);
+    ventHole.absarc(0, 0.04, 0.56, 0, Math.PI, false);
+    ventHole.closePath();
+    ventOuterShape.holes.push(ventHole);
+
+    const westSurroundGeo = tracker.geo(new THREE.ExtrudeGeometry(ventOuterShape, {
+      depth: 0.30,
+      bevelEnabled: true,
+      bevelThickness: 0.04,
+      bevelSize: 0.032,
+      bevelSegments: 2,
+      curveSegments: 16,
+    }));
+    westSurroundGeo.translate(0, 0, -0.30);
+    const westSurround = new THREE.Mesh(westSurroundGeo, revealStoneMat);
+
+    const westSill = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.74, 0.13, 0.40)), revealStoneMat);
+    westSill.position.set(0, -0.38, -0.08);
+
+    const westCavityMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x1c2536,
+      roughness: 0.94,
+      metalness: 0.04,
+      side: THREE.BackSide,
+    }));
+    const westCavity = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.16, 0.86, 0.44)), westCavityMat);
+    westCavity.position.set(0, 0.12, -0.24);
+
+    const westOpenShape = new THREE.Shape();
+    westOpenShape.moveTo(-0.57, -0.23);
+    westOpenShape.lineTo(0.57, -0.23);
+    westOpenShape.lineTo(0.57, 0.04);
+    westOpenShape.absarc(0, 0.04, 0.57, 0, Math.PI, false);
+    westOpenShape.closePath();
+    const westBackGeo = tracker.geo(new THREE.ShapeGeometry(westOpenShape, 16));
+    westVentGlowMat = tracker.mat(new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uOpacity: { value: 0.36 },
+        uTint: { value: new THREE.Color(0x88b4e8) },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vPos;
+        void main() {
+          vPos = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        uniform vec3 uTint;
+        varying vec2 vPos;
+        void main() {
+          float nx = vPos.x / 0.57;
+          float ny = (vPos.y + 0.23) / 0.84;
+          float center = 1.0 - smoothstep(0.14, 1.08, length(vec2(nx * 0.84, (ny - 0.52) * 1.15)));
+          float skyGrad = smoothstep(0.0, 0.95, ny);
+          vec3 deepNight = vec3(0.09, 0.15, 0.27);
+          vec3 col = mix(deepNight, uTint, 0.35 + 0.62 * center * skyGrad);
+          float alpha = clamp((0.45 + 0.55 * center) * uOpacity, 0.0, 0.88);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    }));
+    const westBack = new THREE.Mesh(westBackGeo, westVentGlowMat);
+    westBack.position.set(0, 0, -0.38);
+
+    const grilleZ = -0.14;
+    [-0.28, 0, 0.28].forEach((gx) => {
+      const topY = 0.04 + Math.sqrt(Math.max(0.01, 0.55 * 0.55 - gx * gx));
+      const barH = topY + 0.23;
+      const vBar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.015, 0.015, barH, 6)), deepIronMat);
+      vBar.position.set(gx, -0.23 + barH * 0.5, grilleZ);
+      const boss = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.040, 0.040, 0.040)), deepIronMat);
+      boss.position.set(gx, 0.06, grilleZ);
+      westVentGroup.add(vBar, boss);
+    });
+    const westTransom = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(1.12, 0.030, 0.030)), deepIronMat);
+    westTransom.position.set(0, 0.06, grilleZ);
+    const westArchBar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.52, 0.015, 6, 18, Math.PI)), deepIronMat);
+    westArchBar.position.set(0, 0.04, grilleZ);
+
+    westVentGroup.add(westSurround, westSill, westCavity, westBack, westTransom, westArchBar);
+    group.add(westVentGroup);
+
+    if (typeof H.createVolumetricShaft === 'function') {
+      westVentShaft = H.createVolumetricShaft(tracker, {
+        topR: 0.34,
+        botR: 1.25,
+        height: 6.4,
+        color: 0x9ec5f8,
+        opacity: 0.052,
+      });
+      westVentShaft.mesh.position.set(-14.1, 3.05, 1.45);
+      westVentShaft.mesh.rotation.set(0, 0, 0.72);
+      group.add(westVentShaft.mesh);
+    }
+  }
+
   // =========================================================================
   // 2. 深窖远景曲面全景画幅（assets/world3d/backdrops/cellar_far.webp）
   //    几何校核：width=44, curveRadius=78 => thetaMax=0.282 rad =>
@@ -505,7 +662,7 @@ export function enhanceFar(THREE, ctx, built) {
     { x: -0.68, y: 2.6, z: -7.3, w: 3.2, h: 3.8, d: 2.2, count: 28, colors: [0x93c5fd, 0xdbeafe, 0xf5deb3], seed: 611 },
     { x: 4.70, y: 2.7, z: -7.4, w: 3.4, h: 4.0, d: 2.2, count: 32, colors: [0x7dd3fc, 0xbae6fd, 0xe2e8f0], seed: 641 },
     { x: 10.00, y: 2.6, z: -7.3, w: 3.2, h: 3.8, d: 2.2, count: 28, colors: [0x7dd3fc, 0x93c5fd, 0xe0f2fe], seed: 677 },
-    { x: -2.15, y: 3.4, z: -4.25, w: 1.9, h: 3.8, d: 1.8, count: 24, colors: [0xcbd5e1, 0xbae6fd, 0xfef3c7], seed: 701 },
+    { x: -13.8, y: 3.45, z: 1.45, w: 2.2, h: 3.2, d: 1.8, count: 22, colors: [0xcbd5e1, 0xbae6fd, 0xfef3c7], seed: 701 },
   ];
   const moteHandles = [];
   for (let i = 0; i < moteSpecs.length; i++) {
@@ -570,7 +727,17 @@ export function enhanceFar(THREE, ctx, built) {
     depthMistMat.uniforms.uOpacity.value = 0.08 + fog * 0.07 + night * 0.03;
     depthMistMat.uniforms.uLightning.value = lightning;
 
-    // 5c. 远廊轻盈体积浮尘更新
+    // 5c. 西外墙透气窗冷月辉光与柔和月光束昼夜联动
+    if (westVentGlowMat) {
+      westVentGlowMat.uniforms.uOpacity.value = Math.min(0.84, 0.30 + sun * 0.20 + lightning * 0.45);
+      westVentGlowMat.uniforms.uTint.value.setHex(dusk > 0.4 ? 0xe0b484 : 0x88b4e8);
+    }
+    if (westVentShaft && typeof westVentShaft.setState === 'function') {
+      const ventOp = 0.040 + sun * 0.032 + night * 0.028 + lightning * 0.16;
+      westVentShaft.setState(dusk > 0.4 ? 0xf2c088 : 0x9ec5f8, ventOp, elapsed);
+    }
+
+    // 5d. 远廊轻盈体积浮尘更新
     for (let i = 0; i < moteHandles.length; i++) {
       moteHandles[i].update(safeDt, elapsed, e);
     }

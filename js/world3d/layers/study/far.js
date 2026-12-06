@@ -3,12 +3,12 @@
  * 三层精修 · 远景层（R1 + R7）— 公爵府 · 三千册图书室（study）
  *
  * 核心层次：
- * 1. 无损探测 scenes/study.js 后墙（z=-5.55）与双哥特彩绘花窗（x=±5.35），
- *    实施可逆透窗开孔、深石窗洞内衬与半透彩璃改造（dispose() 100% 原样复原）。
- * 2. 挂载微弧全景画幅 assets/world3d/backdrops/study_far.webp 于窗外远景（全弧严格 z < -8.8，零穿墙漏边）。
- * 3. 构建窗外北境银装雪松视差树林、雪石檐台栏杆、暮蓝薄雾过渡光幕与高空星穹层次。
- * 4. 沿双哥特彩窗与右侧星月高窗门布置多层丁达尔金尘/冰蓝星尘粒子（H.createSunbeamDustMotes）及窗外飘雪微粒。
- * 5. 零新增 PointLight、零每帧 GC、全量 tracker 托管释放。
+ * 1. 无损探测 scenes/study.js 后墙（z=-5.55）与两扇公爵府极简菱格清透主窗（x=±5.35），
+ *    实施可逆透窗开孔、深石窗洞内衬与清透半透明改造（opacity=0.46, depthWrite=false，零物理透射，dispose() 100% 原样复原）。
+ * 2. 挂载户外雪原庭院微弧全景画幅 assets/world3d/backdrops/garden_far.webp 与自然黄昏晚霞渐层天幕于窗外远景（全弧严格 z < -8.6，零穿墙漏边）。
+ * 3. 构建正对两扇主窗清晰可见的多分支立体阔叶庭院乔木（oak / birch / frost，零塑料锥体树）、雪石檐台栏杆与暮霞大气薄雾层。
+ * 4. 沿两扇清透菱格主窗与右侧星月高窗门布置多层丁达尔金尘/雪白星尘粒子（H.createSunbeamDustMotes）及窗外飘雪微粒。
+ * 5. 零新增 PointLight、零每帧 GC、零外部模块引入、全量 tracker 托管释放。
  */
 
 const BACK_WALL_Z = -5.55;
@@ -17,10 +17,10 @@ const BACK_WALL_WIDTH = 36.0;
 const BACK_WALL_MIN_Y = 0.0;
 const BACK_WALL_HEIGHT = 11.4;
 
-// 与 scenes/study.js 中单层完整哥特尖拱彩窗 winL (-5.35) 和 winR (+5.35) 1:1 精确对齐
+// 与 scenes/study.js 中两扇公爵府极简菱格清透尖拱主窗 winL (-5.35) 和 winR (+5.35) 1:1 精确对齐
 const STUDY_WINDOWS = [
-  { id: 'winL', x: -5.35, y: 4.66, w: 2.4, h: 6.2, bottomY: 1.56, archSpringY: 6.9, archApexY: 8.77, theme: 'starry', az: 0.12 },
-  { id: 'winR', x: 5.35, y: 4.66, w: 2.4, h: 6.2, bottomY: 1.56, archSpringY: 6.9, archApexY: 8.77, theme: 'cobalt', az: -0.12 },
+  { id: 'winL', x: -5.35, y: 4.66, w: 2.4, h: 6.2, bottomY: 1.56, archSpringY: 6.9, archApexY: 8.77, theme: 'manor_minimal', az: 0.12 },
+  { id: 'winR', x: 5.35, y: 4.66, w: 2.4, h: 6.2, bottomY: 1.56, archSpringY: 6.9, archApexY: 8.77, theme: 'manor_minimal', az: -0.12 },
 ];
 
 export function enhanceFar(THREE, ctx, built) {
@@ -98,13 +98,14 @@ export function enhanceFar(THREE, ctx, built) {
       }
 
       if (
-        (gType === 'ShapeGeometry' || gType === 'PlaneGeometry') &&
-        obj.material &&
-        obj.material.isMeshStandardMaterial &&
-        obj.material.emissiveMap &&
-        Math.abs(tmpWorld.z - (-5.27)) < 0.25 &&
-        Math.abs(Math.abs(tmpWorld.x) - 5.35) < 0.4 &&
-        Math.abs(tmpWorld.y - 4.66) < 0.8
+        obj.name === 'study_gothic_window_pane' ||
+        ((gType === 'ShapeGeometry' || gType === 'PlaneGeometry') &&
+          obj.material &&
+          obj.material.isMeshStandardMaterial &&
+          (obj.material.emissiveMap || obj.material.map) &&
+          Math.abs(tmpWorld.z - (-5.27)) < 0.25 &&
+          Math.abs(Math.abs(tmpWorld.x) - 5.35) < 0.4 &&
+          Math.abs(tmpWorld.y - 4.66) < 0.8)
       ) {
         found.windowPanes.push(obj);
       }
@@ -194,59 +195,137 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(piercedWall);
   }
 
-  // 1b. 单层哥特彩窗采用浓郁宝石琉璃半透度（0.82），保留完整饱和彩绘画面同时柔和透出窗外雪夜天光，绝不双层重影打架！
+  // 1b. 两扇公爵府极简菱格主窗设为清透半透明材质（transparent: true, opacity: 0.46, depthWrite: false，零物理透射），
+  //     让淡雪白/浅冰蓝菱格铅条清晰可读，同时通透映出窗外黄昏晚霞天幕与立体分枝庭院乔木，dispose() 100% 原样复原！
   const translucentPanes = [];
+  const seenGlassMats = new Set();
   for (let i = 0; i < found.windowPanes.length; i++) {
-    const mat = found.windowPanes[i].material;
+    const pane = found.windowPanes[i];
+    const mat = pane && pane.material;
+    if (!mat || seenGlassMats.has(mat)) continue;
+    seenGlassMats.add(mat);
     const prev = {
       transparent: mat.transparent,
       opacity: mat.opacity,
       depthWrite: mat.depthWrite,
+      renderOrder: pane.renderOrder,
     };
     mat.transparent = true;
-    mat.opacity = 0.82;
-    mat.depthWrite = true;
+    mat.opacity = 0.46;
+    mat.depthWrite = false;
     mat.needsUpdate = true;
+    pane.renderOrder = 2;
     translucentPanes.push(mat);
     restorers.push(() => {
       mat.transparent = prev.transparent;
       mat.opacity = prev.opacity;
       mat.depthWrite = prev.depthWrite;
       mat.needsUpdate = true;
+      pane.renderOrder = prev.renderOrder;
     });
   }
 
   // ===========================================================================
-  // 2. 窗外微弧全景远景画幅（assets/world3d/backdrops/study_far.webp）
-  //    几何校验：width=58, curveRadius=104 => thetaMax=0.2788 rad =>
-  //    deltaZ = (1 - cos(0.2788))*104 = 4.02m；中心放 z=-13.2 =>
-  //    最前弧端 z = -9.18 < BACK_WALL_Z - 3.6，零穿墙、零漏边，抬高构图直对双高窗！
+  // 2. 窗外户外微弧全景画幅（assets/world3d/backdrops/garden_far.webp）+ 自然黄昏晚霞渐层天幕
+  //    彻底告别室内图书室底图误现窗外！
+  //    几何校验：width=74, curveRadius=132 => thetaMax=0.2803 rad =>
+  //    deltaZ = (1 - cos(0.2803))*132 = 5.15m；中心放 z=-17.6 =>
+  //    最前弧端 z = -12.45 < BACK_WALL_Z - 6.9，且在树林区 x∈[-15,15] 处 z <= -16.75，零穿墙、零切树、零漏边！
   // ===========================================================================
   const backdrop = H.createPaintedBackdropPlane(tracker, {
-    url: 'assets/world3d/backdrops/study_far.webp',
-    fallbackType: 'night',
-    width: 58,
-    height: 19.8,
-    curveRadius: 104,
+    url: 'assets/world3d/backdrops/garden_far.webp',
+    fallbackType: 'garden',
+    width: 74,
+    height: 26.0,
+    curveRadius: 132,
     fog: true,
     opacity: 1.0,
-    tint: 0xecf4ff,
+    tint: 0xf4e8e0,
     edgeFade: false,
-    emissiveIntensity: 0.56,
+    emissiveIntensity: 0.44,
     parallax: 0.1,
     segsX: 36,
     segsY: 4,
     depthWrite: true,
   });
-  backdrop.group.position.set(0, 6.85, -13.2);
+  backdrop.group.position.set(0, 5.9, -17.6);
   group.add(backdrop.group);
 
+  // 2b. 窗外自然黄昏晚霞渐层天穹幕（z = -16.85，严格位于全林后缘之外，上段柔融暖杏橘霞/桃紫暮空，下段平滑渐透露出庭院林线与雪山）
+  const extSunsetSkyMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uZenithColor: { value: new THREE.Color(0x253f7a) },
+      uMidColor: { value: new THREE.Color(0xb67da6) },
+      uHorizonColor: { value: new THREE.Color(0xf6b37a) },
+      uOpacity: { value: 0.72 },
+      uLightning: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uZenithColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uHorizonColor;
+      uniform float uOpacity;
+      uniform float uLightning;
+      varying vec2 vUv;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      void main() {
+        // 下方留透远山与树林，中上空柔美铺展黄昏晚霞与舒卷暮云
+        float skyMask = smoothstep(0.18, 0.62, vUv.y);
+        float c1 = noise(vec2(vUv.x * 6.0 + uTime * 0.015, vUv.y * 3.4));
+        float c2 = noise(vec2(vUv.x * 12.5 - uTime * 0.01, vUv.y * 6.2 + 1.9));
+        float cloud = smoothstep(0.38, 0.78, c1 * 0.65 + c2 * 0.35);
+
+        float midMix = smoothstep(0.24, 0.62, vUv.y);
+        float topMix = smoothstep(0.56, 0.96, vUv.y);
+        vec3 sky = mix(uHorizonColor, uMidColor, midMix);
+        sky = mix(sky, uZenithColor, topMix);
+        // 晚霞云层暖金镶边（克制防白爆）
+        vec3 cloudCol = mix(uHorizonColor * 1.06, vec3(0.98, 0.86, 0.76), 0.35);
+        sky = mix(sky, cloudCol, cloud * 0.34 * (1.0 - topMix * 0.65));
+        if (uLightning > 0.01) {
+          sky += vec3(0.75, 0.88, 1.0) * uLightning * 0.55;
+        }
+        gl_FragColor = vec4(sky, skyMask * uOpacity);
+      }
+    `,
+  }));
+  const extSunsetSkyPlane = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(52.0, 16.5)), extSunsetSkyMat);
+  extSunsetSkyPlane.position.set(0, 6.9, -16.85);
+  group.add(extSunsetSkyPlane);
+
   // ===========================================================================
-  // 3. 窗外 3D 北境雪林视差层（石砌积雪外檐、层叠雪松剪影、暮蓝薄雾光幕与繁星）
-  //    严格布置于 z ∈ [-11.4, -6.05]，留空高窗中上段令远景弧幕与雪林星穹清晰通透
+  // 3. 窗外 3D 庭院立体分枝乔木与积雪露台护栏视差层
+  //    R8：适配 Option A 大体积树冠，全林中心后推至 z ∈ [-13.30, -12.25]，确保每棵树
+  //    Box3.setFromObject(tree).max.z 均严格 <= outerGlassZ - 0.85 且完全退让于 2F 露台白色栏杆（z = -6.86）之后，
+  //    零穿透栏杆与窗玻，同时正对两扇主窗（x=±5.35）可见丰茂立体分枝阔叶乔木并在窗上部留出 ~1/3 蓝天/晚霞！
   // ===========================================================================
   const exteriorGroup = new THREE.Group();
-  exteriorGroup.name = 'study_exterior_winter_forest';
+  exteriorGroup.name = 'study_exterior_courtyard_trees';
   group.add(exteriorGroup);
 
   const extStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -257,30 +336,12 @@ export function enhanceFar(THREE, ctx, built) {
   const extSnowCapMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xf0f7ff,
     emissive: new THREE.Color(0x93c5fd),
-    emissiveIntensity: 0.24,
-    roughness: 0.52,
+    emissiveIntensity: 0.16,
+    roughness: 0.56,
     metalness: 0.04,
   }));
-  const cedarTrunkMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x242029,
-    roughness: 0.9,
-  }));
-  const cedarMidMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x26415c,
-    emissive: new THREE.Color(0x1e3a5f),
-    emissiveIntensity: 0.22,
-    roughness: 0.84,
-    flatShading: true,
-  }));
-  const cedarFarMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x3a5b82,
-    emissive: new THREE.Color(0x3b6ba5),
-    emissiveIntensity: 0.28,
-    roughness: 0.88,
-    flatShading: true,
-  }));
 
-  // 3a. 窗外石砌积雪外檐与细石护栏（位于两扇彩窗外侧底部，z = -6.28）
+  // 3a. 窗外石砌积雪外檐与细石护栏（位于两扇主窗外侧底部，z = -6.28）
   const ledgeY = 1.48;
   const extLedge = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(20.0, 0.26, 1.45)), extStoneMat);
   extLedge.position.set(0, ledgeY, -6.28);
@@ -294,82 +355,105 @@ export function enhanceFar(THREE, ctx, built) {
   railSnowExt.position.set(0, ledgeY + 0.79, -6.78);
   exteriorGroup.add(railBarExt, railSnowExt);
 
-  const extBalGeo = tracker.geo(new THREE.CylinderGeometry(0.04, 0.055, 0.58, 7));
+  const extBalGeo = tracker.geo(new THREE.CylinderGeometry(0.04, 0.055, 0.58, 10));
   for (let bx = -9.2; bx <= 9.21; bx += 0.74) {
     const b = new THREE.Mesh(extBalGeo, extStoneMat);
     b.position.set(bx, ledgeY + 0.42, -6.78);
     exteriorGroup.add(b);
   }
 
-  // 3b. 多层 3D 北境雪松剪影树阵（夹窗分布于中下视野，清晰留出高窗上拱处的远景弧幕与雪夜苍穹）
-  const trunkGeo = tracker.geo(new THREE.CylinderGeometry(0.11, 0.24, 1.0, 7));
-  const boughGeo = tracker.geo(new THREE.ConeGeometry(1.0, 1.0, 7));
-  const snowTierGeo = tracker.geo(new THREE.ConeGeometry(0.92, 0.44, 7));
-
-  const snowCedars = [
-    // 左窗外侧夹框与低坡雪松（不遮挡 x=-5.35 窗心上部）
-    { x: -8.65, z: -8.1, h: 6.4, r: 1.38, far: false, swayPhase: 0.4 },
-    { x: -7.1, z: -7.65, h: 5.2, r: 1.15, far: false, swayPhase: 1.2 },
-    { x: -5.45, z: -9.85, h: 4.9, r: 1.25, far: true, swayPhase: 2.1 },
-    { x: -3.75, z: -7.85, h: 5.4, r: 1.18, far: false, swayPhase: 2.9 },
-    { x: -2.25, z: -9.6, h: 6.5, r: 1.42, far: true, swayPhase: 3.7 },
-    // 中央远景低松过渡
-    { x: 0.0, z: -10.35, h: 6.2, r: 1.48, far: true, swayPhase: 4.5 },
-    // 右窗外侧夹框与低坡雪松（不遮挡 x=+5.35 窗心上部）
-    { x: 2.35, z: -9.55, h: 6.4, r: 1.4, far: true, swayPhase: 0.8 },
-    { x: 3.8, z: -7.8, h: 5.3, r: 1.16, far: false, swayPhase: 1.7 },
-    { x: 5.4, z: -9.8, h: 4.8, r: 1.24, far: true, swayPhase: 2.5 },
-    { x: 7.15, z: -7.6, h: 5.2, r: 1.14, far: false, swayPhase: 3.3 },
-    { x: 8.75, z: -8.2, h: 6.5, r: 1.4, far: false, swayPhase: 4.1 },
+  // 3b. 正对两扇主窗清晰可见的 3D 立体分枝庭院乔木（全部使用 H.createStylizedTree Option A 阔叶多分支骨架 oak/birch/frost，零塑料锥体树！）
+  //     透视投影与安全净距校核（R8）：
+  //     - 相机在 (0, 4.35, 15.8) 望过 x=±5.35 窗口（outerGlassZ=-5.265），z=-12.3 处窗口视域落在 x∈[±5.5, ±8.8], y∈[0.6, 10.3]
+  //     - 全 8 棵树实时 Box3.setFromObject(tree).max.z <= -7.07（距窗玻 >=1.81m >> 0.85m，距 2F 白色栏杆后缘 z=-6.86 亦有 >=0.21m 净距；逐顶点真实树冠更退至 z <= -8.48！）
+  const courtyardTrees = [
+    // 左窗正对与错落景深立体分枝乔木（oak 优雅主枝斜入左窗 + birch 远景错落 + frost 外翼补全斜机位）
+    { x: -10.85, y: 0.40, z: -12.50, scale: 1.00, far: false, swayPhase: 0.4, rotY: 0.35, style: 'frost' },
+    { x:  -7.65, y: 0.45, z: -12.30, scale: 0.96, far: false, swayPhase: 1.2, rotY: 1.18, style: 'oak' },
+    { x:  -5.15, y: 0.35, z: -13.15, scale: 0.94, far: true,  swayPhase: 2.1, rotY: 2.65, style: 'birch' },
+    // 中央远景立体分枝乔木（斜视角 left/right 机位视差补全）
+    { x:  -2.25, y: 0.35, z: -13.30, scale: 0.96, far: true,  swayPhase: 2.9, rotY: 0.92, style: 'oak' },
+    { x:   2.25, y: 0.35, z: -13.30, scale: 0.96, far: true,  swayPhase: 3.7, rotY: 3.85, style: 'birch' },
+    // 右窗正对与错落景深立体分枝乔木（birch 与左窗不对称呼应 + oak 错落 + frost 外翼补全）
+    { x:   5.25, y: 0.35, z: -13.15, scale: 0.94, far: true,  swayPhase: 0.8, rotY: 1.95, style: 'oak' },
+    { x:   7.55, y: 0.45, z: -12.25, scale: 0.96, far: false, swayPhase: 1.7, rotY: 4.15, style: 'birch' },
+    { x:  10.80, y: 0.40, z: -12.55, scale: 1.00, far: false, swayPhase: 3.3, rotY: 0.62, style: 'frost' },
   ];
 
-  const swayingCedars = [];
-  for (let i = 0; i < snowCedars.length; i++) {
-    const sc = snowCedars[i];
-    const treeGroup = new THREE.Group();
-    treeGroup.position.set(sc.x, 0.85, sc.z);
+  const swayingTrees = [];
+  const hasStylizedTree = typeof H.createStylizedTree === 'function';
+  const hasLayeredFoliage = typeof H.createLayeredFoliageCluster === 'function';
+  const fallbackTrunkMat = hasStylizedTree
+    ? null
+    : tracker.mat(new THREE.MeshStandardMaterial({ color: 0x4b3628, roughness: 0.88 }));
 
-    const trunkH = sc.h * 0.42;
-    const trunk = new THREE.Mesh(trunkGeo, cedarTrunkMat);
-    trunk.scale.set(1, trunkH, 1);
-    trunk.position.y = trunkH * 0.5;
-    treeGroup.add(trunk);
-
-    const boughMat = sc.far ? cedarFarMat : cedarMidMat;
-    const tiers = 5;
-    for (let t = 0; t < tiers; t++) {
-      const ratio = t / (tiers - 1);
-      const tierY = sc.h * (0.28 + ratio * 0.64);
-      const tierR = sc.r * (1.0 - ratio * 0.62);
-      const tierH = sc.h * (0.28 - ratio * 0.025);
-
-      const bough = new THREE.Mesh(boughGeo, boughMat);
-      bough.position.y = tierY;
-      bough.scale.set(tierR, tierH, tierR);
-      bough.rotation.y = i * 0.7 + t * 0.45;
-      treeGroup.add(bough);
-
-      // 覆雪冠顶（柔和积雪反射月光与暮霞）
-      const snowCap = new THREE.Mesh(snowTierGeo, extSnowCapMat);
-      snowCap.position.y = tierY + tierH * 0.24;
-      snowCap.scale.set(tierR * 0.88, tierH * 0.66, tierR * 0.88);
-      snowCap.rotation.y = bough.rotation.y + 0.2;
-      treeGroup.add(snowCap);
+  for (let i = 0; i < courtyardTrees.length; i++) {
+    const tc = courtyardTrees[i];
+    if (hasStylizedTree) {
+      const tree = H.createStylizedTree(tracker, {
+        style: tc.style,
+        scale: tc.scale,
+        seed: 317 + i * 31,
+      });
+      const treeRoot = tree.group || tree;
+      treeRoot.name = `study_exterior_tree_${i}_${tc.style}`;
+      treeRoot.position.set(tc.x, tc.y, tc.z);
+      treeRoot.rotation.y = tc.rotY;
+      exteriorGroup.add(treeRoot);
+      swayingTrees.push({
+        group: treeRoot,
+        update: typeof tree.update === 'function' ? tree.update : null,
+        phase: tc.swayPhase,
+        amp: tc.far ? 0.008 : 0.013,
+      });
+    } else if (hasLayeredFoliage) {
+      const treeGroup = new THREE.Group();
+      treeGroup.name = `study_exterior_tree_${i}_${tc.style}`;
+      treeGroup.position.set(tc.x, tc.y, tc.z);
+      treeGroup.rotation.y = tc.rotY;
+      const trunkCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.18 * tc.scale, 1.6 * tc.scale, 0.08 * tc.scale),
+        new THREE.Vector3(0.06 * tc.scale, 3.1 * tc.scale, -0.05 * tc.scale),
+      ]);
+      const trunk = new THREE.Mesh(
+        tracker.geo(new THREE.TubeGeometry(trunkCurve, 10, 0.14 * tc.scale, 8, false)),
+        fallbackTrunkMat
+      );
+      treeGroup.add(trunk);
+      const canopy = H.createLayeredFoliageCluster(tracker, {
+        variant: 'canopy',
+        style: 'oak',
+        width: 3.1 * tc.scale,
+        height: 2.8 * tc.scale,
+        depth: 2.9 * tc.scale,
+        layers: 9,
+        color: tc.style === 'birch' ? 0xd9e8c8 : (tc.style === 'frost' ? 0xc2def4 : 0x9ec4a4),
+        swayAmp: 0.016,
+        withShadow: false,
+        seed: 317 + i * 31,
+      });
+      canopy.position.y = 3.8 * tc.scale;
+      treeGroup.add(canopy);
+      exteriorGroup.add(treeGroup);
+      swayingTrees.push({
+        group: treeGroup,
+        update: typeof canopy.update === 'function' ? canopy.update : null,
+        phase: tc.swayPhase,
+        amp: tc.far ? 0.008 : 0.013,
+      });
     }
-
-    exteriorGroup.add(treeGroup);
-    swayingCedars.push({ group: treeGroup, phase: sc.swayPhase, amp: sc.far ? 0.01 : 0.016 });
   }
 
-  // 3c. 窗外暮蓝薄雾与星月天光大气过渡层（z = -6.08，柔化雪林与背景弧幕衔接）
+  // 3c. 窗外暮霞薄雾大气过渡层（z = -6.08，轻盈柔化空气纵深，克制透明度绝不糊死窗外立体乔木）
   const extMistMat = tracker.mat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
-      uTopColor: { value: new THREE.Color(0x1f3a72) },
-      uBotColor: { value: new THREE.Color(0x9bc4f2) },
-      uOpacity: { value: 0.22 },
+      uTopColor: { value: new THREE.Color(0x3a4d82) },
+      uBotColor: { value: new THREE.Color(0xf0b284) },
+      uOpacity: { value: 0.16 },
       uLightning: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
@@ -426,7 +510,7 @@ export function enhanceFar(THREE, ctx, built) {
   const moteDensity = isSoftware ? 0.65 : 1.0;
   const moteHandles = [];
 
-  // 4a. 沿双哥特花窗斜射入室的柔和丁达尔金尘书香粒子（克制不透明度防窗面白爆）
+  // 4a. 沿两扇清透菱格主窗斜射入室的柔和丁达尔暖金雪白书尘粒子（克制不透明度防窗面白爆）
   for (let i = 0; i < STUDY_WINDOWS.length; i++) {
     const ws = STUDY_WINDOWS[i];
     const beamMotes = H.createSunbeamDustMotes(tracker, {
@@ -434,19 +518,17 @@ export function enhanceFar(THREE, ctx, built) {
       width: ws.w * 0.92,
       height: 5.4,
       depth: 2.1,
-      colors: ws.theme === 'starry'
-        ? [0xffe7a8, 0xfff5db, 0x93c5fd, 0xbae6fd]
-        : [0xffe49e, 0xbae6fd, 0xe0f2fe, 0xfff7df],
+      colors: [0xfff5db, 0xffe4b0, 0xdbeafe, 0xe8f4ff],
       size: 16,
-      opacity: 0.34,
+      opacity: 0.30,
       speed: 0.22,
       seed: 411 + i * 37,
     });
-    // 严格沿后墙彩窗（z≈-5.0, y≈7.2）斜向下射向中景地面（z≈-1.2, y≈0.2），彻底避让双水晶吊灯
+    // 严格沿后墙清透主窗（z≈-5.0, y≈7.2）斜向下射向中景地面（z≈-1.2, y≈0.2），彻底避让双水晶吊灯
     beamMotes.group.position.set(ws.x + Math.sin(ws.az) * 0.55, 3.25, -3.15);
     beamMotes.group.rotation.set(-0.42, 0, ws.az);
     group.add(beamMotes.group);
-    moteHandles.push({ handle: beamMotes, baseOpacity: 0.34, kind: 'interior' });
+    moteHandles.push({ handle: beamMotes, baseOpacity: 0.30, kind: 'interior' });
   }
 
   // 4b. 右侧星月露台高窗门斜入室内的银蓝星尘光雾
@@ -520,22 +602,31 @@ export function enhanceFar(THREE, ctx, built) {
   // ===========================================================================
   // 5. 零 GC 预分配颜色 scratch 与实时帧更新
   // ===========================================================================
-  const colMistTopDawn = new THREE.Color(0x4a7cc8);
-  const colMistTopDusk = new THREE.Color(0x2b2d68);
-  const colMistTopNight = new THREE.Color(0x0b1738);
+  const colSkyZenithDawn = new THREE.Color(0x5288d6);
+  const colSkyZenithDusk = new THREE.Color(0x253f7a);
+  const colSkyZenithNight = new THREE.Color(0x0a1636);
 
-  const colMistBotDawn = new THREE.Color(0xdbeafe);
-  const colMistBotDusk = new THREE.Color(0x9a89cf);
+  const colSkyMidDawn = new THREE.Color(0xaed2f6);
+  const colSkyMidDusk = new THREE.Color(0xb87ea8);
+  const colSkyMidNight = new THREE.Color(0x1b3466);
+
+  const colSkyHorDawn = new THREE.Color(0xffe6cc);
+  const colSkyHorDusk = new THREE.Color(0xf6b37a);
+  const colSkyHorNight = new THREE.Color(0x2f538c);
+
+  const colMistTopDawn = new THREE.Color(0x5d8cd4);
+  const colMistTopDusk = new THREE.Color(0x3b4d82);
+  const colMistTopNight = new THREE.Color(0x0d1a3d);
+
+  const colMistBotDawn = new THREE.Color(0xe6f2ff);
+  const colMistBotDusk = new THREE.Color(0xf0b284);
   const colMistBotNight = new THREE.Color(0x2c5296);
 
   const colSnowIce = new THREE.Color(0xeaf6ff);
   const colSnowDusk = new THREE.Color(0xffdfc2);
 
-  const colWinDawn = new THREE.Color(0xdbeafe);
-  const colWinDusk = new THREE.Color(0xffcfa0);
-  const colWinNight = new THREE.Color(0x7dd3fc);
-
   const tmpTop = new THREE.Color();
+  const tmpMid = new THREE.Color();
   const tmpBot = new THREE.Color();
   const tmpCol = new THREE.Color();
 
@@ -549,22 +640,43 @@ export function enhanceFar(THREE, ctx, built) {
     const wind = typeof e.windStrength === 'number' ? e.windStrength : 0.26;
     const lightning = e.lightningFlash || 0;
 
-    // 5a. 更新窗外微弧全景画幅（精准跟随镜头 X 视差 + 昼夜调色）
+    // 5a. 更新窗外户外全景画幅（精准跟随镜头 X 视差 + 昼夜调色）
     const rawCamX = typeof e.cameraX === 'number' ? e.cameraX : (e.playerX || 0);
     const camX = THREE.MathUtils.clamp(rawCamX, camMeta.minX ?? -10.5, camMeta.maxX ?? 10.5);
     backdrop.update(elapsed, e, camX);
 
     if (backdrop.material) {
       backdrop.material.emissiveIntensity =
-        0.42 + sun * 0.24 + dusk * 0.18 + night * 0.16 + lightning * 0.55;
+        0.36 + sun * 0.22 + dusk * 0.18 + night * 0.12 + lightning * 0.50;
     }
 
-    // 5b. 窗外暮蓝薄雾大气过渡层
+    // 5a2. 更新窗外自然黄昏晚霞渐层天穹幕
+    tmpTop.copy(colSkyZenithDawn);
+    tmpMid.copy(colSkyMidDawn);
+    tmpBot.copy(colSkyHorDawn);
+    if (dusk > 0.01) {
+      tmpTop.lerp(colSkyZenithDusk, dusk * 0.92);
+      tmpMid.lerp(colSkyMidDusk, dusk * 0.92);
+      tmpBot.lerp(colSkyHorDusk, dusk * 0.92);
+    }
+    if (night > 0.01) {
+      tmpTop.lerp(colSkyZenithNight, night * 0.92);
+      tmpMid.lerp(colSkyMidNight, night * 0.92);
+      tmpBot.lerp(colSkyHorNight, night * 0.92);
+    }
+    extSunsetSkyMat.uniforms.uTime.value = elapsed;
+    extSunsetSkyMat.uniforms.uZenithColor.value.copy(tmpTop);
+    extSunsetSkyMat.uniforms.uMidColor.value.copy(tmpMid);
+    extSunsetSkyMat.uniforms.uHorizonColor.value.copy(tmpBot);
+    extSunsetSkyMat.uniforms.uOpacity.value = Math.min(0.84, 0.32 + dusk * 0.44 + night * 0.36);
+    extSunsetSkyMat.uniforms.uLightning.value = lightning;
+
+    // 5b. 窗外暮霞薄雾大气过渡层（克制透明度，保证立体分枝乔木清晰可见）
     tmpTop.copy(colMistTopDawn);
     tmpBot.copy(colMistBotDawn);
     if (dusk > 0.01) {
-      tmpTop.lerp(colMistTopDusk, dusk * 0.85);
-      tmpBot.lerp(colMistBotDusk, dusk * 0.72);
+      tmpTop.lerp(colMistTopDusk, dusk * 0.88);
+      tmpBot.lerp(colMistBotDusk, dusk * 0.85);
     }
     if (night > 0.01) {
       tmpTop.lerp(colMistTopNight, night * 0.92);
@@ -573,14 +685,17 @@ export function enhanceFar(THREE, ctx, built) {
     extMistMat.uniforms.uTime.value = elapsed;
     extMistMat.uniforms.uTopColor.value.copy(tmpTop);
     extMistMat.uniforms.uBotColor.value.copy(tmpBot);
-    extMistMat.uniforms.uOpacity.value = 0.16 + fog * 0.26 + dusk * 0.09 + night * 0.1;
+    extMistMat.uniforms.uOpacity.value = Math.min(0.32, 0.11 + fog * 0.18 + dusk * 0.06 + night * 0.08);
     extMistMat.uniforms.uLightning.value = lightning;
 
-    // 5c. 窗外雪松随北境微风舒缓摇曳
+    // 5c. 窗外立体分枝庭院乔木随北境微风舒缓摇曳 + 实时树冠风动 Shader 更新
     const windMul = 0.65 + wind * 1.45;
-    for (let i = 0; i < swayingCedars.length; i++) {
-      const sc = swayingCedars[i];
-      sc.group.rotation.z = Math.sin(elapsed * 0.95 + sc.phase) * sc.amp * windMul;
+    for (let i = 0; i < swayingTrees.length; i++) {
+      const tc = swayingTrees[i];
+      if (tc.update) {
+        tc.update(elapsed + tc.phase, e);
+      }
+      tc.group.rotation.z = Math.sin(elapsed * 0.95 + tc.phase) * tc.amp * windMul;
     }
 
     // 5d. 室内外体积光尘粒子群

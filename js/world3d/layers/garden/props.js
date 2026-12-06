@@ -700,6 +700,117 @@ function createWatercolorPaletteTex(THREE, tracker) {
   return tracker.tex(tex);
 }
 
+/** 4. 手绘水彩速写草稿纸 CanvasTexture（雪瓷喷泉淡铅笔草图 + 水彩试色晕斑 + 爱丽丝风铃草涂鸦） */
+function createSketchSheetTex(THREE, tracker, variant = 0) {
+  const w = 256;
+  const h = 340;
+  const c = makeSafeCanvas(w, h);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  // 象牙冷压水彩纸底色与极淡纸纹
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0.0, '#fbf8ef');
+  bg.addColorStop(0.6, '#f6f0e2');
+  bg.addColorStop(1.0, '#ede5d4');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // 极细边框压痕
+  ctx.strokeStyle = 'rgba(130, 118, 102, 0.18)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(10, 10, w - 20, h - 20);
+
+  if (variant === 0) {
+    // 淡铅笔喷泉构图速写 + 天蓝水彩试色晕染
+    const wash = ctx.createRadialGradient(132, 138, 10, 132, 138, 92);
+    wash.addColorStop(0.0, 'rgba(125, 200, 248, 0.34)');
+    wash.addColorStop(0.6, 'rgba(176, 218, 250, 0.16)');
+    wash.addColorStop(1.0, 'rgba(176, 218, 250, 0)');
+    ctx.fillStyle = wash;
+    ctx.fillRect(24, 34, w - 48, 210);
+
+    ctx.strokeStyle = 'rgba(66, 84, 114, 0.56)';
+    ctx.lineWidth = 1.8;
+    // 喷泉轮廓线稿
+    ctx.beginPath();
+    ctx.ellipse(128, 218, 72, 18, 0, 0, Math.PI * 2);
+    ctx.moveTo(116, 214); ctx.lineTo(122, 116);
+    ctx.moveTo(140, 214); ctx.lineTo(134, 116);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(128, 174, 44, 11, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(128, 136, 26, 7, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 水弧铅笔虚线
+    ctx.strokeStyle = 'rgba(52, 110, 198, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(128, 114); ctx.quadraticCurveTo(86, 90, 74, 172);
+    ctx.moveTo(128, 114); ctx.quadraticCurveTo(170, 90, 182, 172);
+    ctx.stroke();
+
+    // 右下角 3 枚水彩试色块（普鲁士蓝、蔷薇粉、香槟金）
+    const swatches = ['rgba(30,64,175,0.48)', 'rgba(219,88,128,0.44)', 'rgba(220,180,92,0.48)'];
+    swatches.forEach((sc, i) => {
+      ctx.fillStyle = sc;
+      ctx.beginPath();
+      ctx.ellipse(64 + i * 54, 286, 18, 9, -0.12, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else {
+    // 爱丽丝涂鸦：玫瑰拱门草线 + 小风铃草 + 细字笔记线条
+    const wash = ctx.createRadialGradient(118, 152, 8, 118, 152, 82);
+    wash.addColorStop(0.0, 'rgba(248, 178, 200, 0.28)');
+    wash.addColorStop(0.65, 'rgba(166, 204, 250, 0.18)');
+    wash.addColorStop(1.0, 'rgba(166, 204, 250, 0)');
+    ctx.fillStyle = wash;
+    ctx.fillRect(24, 44, w - 48, 220);
+
+    ctx.strokeStyle = 'rgba(72, 82, 108, 0.52)';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.arc(128, 154, 62, Math.PI, 0);
+    ctx.moveTo(66, 154); ctx.lineTo(66, 236);
+    ctx.moveTo(190, 154); ctx.lineTo(190, 236);
+    ctx.stroke();
+
+    // 淡蓝风铃草小简笔画
+    ctx.strokeStyle = 'rgba(42, 104, 212, 0.58)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(128, 246);
+    ctx.quadraticCurveTo(132, 198, 156, 168);
+    ctx.stroke();
+    [182, 198, 214].forEach((by, bi) => {
+      ctx.fillStyle = 'rgba(116, 168, 246, 0.50)';
+      ctx.beginPath();
+      ctx.arc(150 - bi * 8, by, 7, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 底部手写细线
+    ctx.strokeStyle = 'rgba(84, 72, 62, 0.34)';
+    ctx.lineWidth = 1.2;
+    for (let ln = 0; ln < 3; ln++) {
+      ctx.beginPath();
+      ctx.moveTo(46, 272 + ln * 16);
+      ctx.lineTo(198 - ln * 24, 272 + ln * 16);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
 /**
  * 公爵府雪瓷玫瑰花园核心道具与微交互增强入口
  */
@@ -1064,13 +1175,11 @@ export function enhanceProps(THREE, ctx, built) {
   }));
   if (typeof H.injectGrazingFadeFoliageShader === 'function') {
     H.injectGrazingFadeFoliageShader(planterLeafMat, {
-      grazingFade: true,
-      edgeMin: 0.14,
-      edgeMax: 0.34,
+      grazingFade: false,
       doubleSideSphericalNormal: true,
       sssColor: 0xdff7b8,
       sssStrength: 0.34,
-      cacheTag: 'planter_leaf',
+      cacheTag: 'planter_leaf_v2',
     });
   }
 
@@ -1439,18 +1548,299 @@ export function enhanceProps(THREE, ctx, built) {
   );
   teaAreaGroup.add(teaTable);
 
-  // 2. 三姐妹雪瓷下午茶具组（H.createTeaServiceSet：3 只茶杯 + 三层点心架 + 热气）
-  const teaService = H.createTeaServiceSet(tracker, {
-    scale: 1.02,
-    includeStand: true,
-    cups: 3,
-    laceDoily: true,
-    withSteam: true,
-    porcelainColor: 0xf8fbff,
-    goldColor: 0xe6c472,
-    accentBlue: 0x1658eb,
-  });
-  teaService.position.set(2.15, PATH_Y + 0.794, 1.92);
+  // 2. R8 P0-1：三姐妹雪瓷下午茶具组（精修重排彻底清零茶杯与茶壶穿模，3 只杯距茶壶心均 >= 0.35m，三层架马卡龙升级真实双壳+奶油夹心+盘面微影！）
+  const teaService = (() => {
+    const g = new THREE.Group();
+    g.name = 'garden_sisters_tea_service';
+
+    const teaPorcelainMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0xf8fbff,
+      roughness: 0.14,
+      metalness: 0.04,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.08,
+    }));
+    const teaGoldMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xe6c472,
+      roughness: 0.24,
+      metalness: 0.88,
+    }));
+    const teaBlueMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x1658eb,
+      roughness: 0.32,
+      metalness: 0.20,
+    }));
+    const teaLiquidMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0x9a4814,
+      roughness: 0.08,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.88,
+    }));
+
+    // (a) 描金雪瓷茶壶（位于西偏北象限 (-0.17, 0, -0.04)，rotY=-0.35 使壶嘴优雅朝东南、提手朝西北）
+    const potGroup = new THREE.Group();
+    potGroup.name = 'tea_teapot';
+    potGroup.position.set(-0.17, 0, -0.04);
+    potGroup.rotation.y = -0.35;
+
+    const potProfile = [
+      new THREE.Vector2(0.002, 0.0),
+      new THREE.Vector2(0.068, 0.0),
+      new THREE.Vector2(0.062, 0.015),
+      new THREE.Vector2(0.115, 0.055),
+      new THREE.Vector2(0.125, 0.105),
+      new THREE.Vector2(0.102, 0.155),
+      new THREE.Vector2(0.068, 0.185),
+      new THREE.Vector2(0.076, 0.198),
+      new THREE.Vector2(0.065, 0.205),
+    ];
+    potGroup.add(new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(potProfile, 28)), teaPorcelainMat));
+
+    const lidProfile = [
+      new THREE.Vector2(0.066, 0.198),
+      new THREE.Vector2(0.058, 0.222),
+      new THREE.Vector2(0.028, 0.238),
+      new THREE.Vector2(0.002, 0.242),
+    ];
+    potGroup.add(new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(lidProfile, 24)), teaPorcelainMat));
+    const finial = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.016, 12, 10)), teaGoldMat);
+    finial.position.y = 0.256;
+    const potBand = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.124, 0.0045, 8, 32)), teaGoldMat);
+    potBand.rotation.x = Math.PI * 0.5;
+    potBand.position.y = 0.102;
+    const potBlueBand = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.074, 0.004, 8, 28)), teaBlueMat);
+    potBlueBand.rotation.x = Math.PI * 0.5;
+    potBlueBand.position.y = 0.194;
+    potGroup.add(finial, potBand, potBlueBand);
+
+    const spoutCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.095, 0.065, 0),
+      new THREE.Vector3(0.155, 0.088, 0),
+      new THREE.Vector3(0.175, 0.158, 0),
+      new THREE.Vector3(0.208, 0.196, 0),
+    ]);
+    potGroup.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(spoutCurve, 18, 0.013, 10, false)), teaPorcelainMat));
+    const spoutTip = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.014, 0.003, 8, 16)), teaGoldMat);
+    spoutTip.position.set(0.208, 0.196, 0);
+    spoutTip.rotation.y = Math.PI * 0.4;
+    potGroup.add(spoutTip);
+
+    const handleCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.072, 0.176, 0),
+      new THREE.Vector3(-0.158, 0.188, 0),
+      new THREE.Vector3(-0.182, 0.122, 0),
+      new THREE.Vector3(-0.146, 0.064, 0),
+      new THREE.Vector3(-0.098, 0.056, 0),
+    ]);
+    potGroup.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(handleCurve, 18, 0.010, 8, false)), teaPorcelainMat));
+    potGroup.add(makeSoftShadow(0.29, 0.29, 0.34, 0.002, 'oval'));
+    g.add(potGroup);
+
+    // (b) 三层描金点心架（位于东北象限 (0.22, 0, -0.15)，距茶壶心 0.405m，双壳圆顶马卡龙+奶油夹心+盘面微影）
+    const standGroup = new THREE.Group();
+    standGroup.name = 'tea_pastry_stand';
+    standGroup.position.set(0.22, 0, -0.15);
+
+    const stemProfile = [
+      new THREE.Vector2(0.002, 0),
+      new THREE.Vector2(0.066, 0),
+      new THREE.Vector2(0.046, 0.024),
+      new THREE.Vector2(0.012, 0.052),
+      new THREE.Vector2(0.010, 0.44),
+      new THREE.Vector2(0.018, 0.46),
+      new THREE.Vector2(0.002, 0.47),
+    ];
+    standGroup.add(new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(stemProfile, 18)), teaGoldMat));
+    const topLoop = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.032, 0.006, 8, 22)), teaGoldMat);
+    topLoop.position.y = 0.50;
+    standGroup.add(topLoop);
+
+    // 真实法式双壳圆顶马卡龙共享 LatheGeometry（下壳 + 奶油夹心层 + 上壳弧顶与酥脆裙边 pied）
+    const macBotShellGeo = tracker.geo(new THREE.LatheGeometry([
+      new THREE.Vector2(0.002, 0.000),
+      new THREE.Vector2(0.021, 0.000),
+      new THREE.Vector2(0.0255, 0.0032),
+      new THREE.Vector2(0.0248, 0.0076),
+      new THREE.Vector2(0.0264, 0.0096), // 下壳酥边 pied
+      new THREE.Vector2(0.0225, 0.0102),
+      new THREE.Vector2(0.002, 0.0102),
+    ], 18));
+    const macTopShellGeo = tracker.geo(new THREE.LatheGeometry([
+      new THREE.Vector2(0.002, 0.0144),
+      new THREE.Vector2(0.0225, 0.0144),
+      new THREE.Vector2(0.0264, 0.0154), // 上壳酥边 pied
+      new THREE.Vector2(0.0252, 0.0184),
+      new THREE.Vector2(0.0222, 0.0224),
+      new THREE.Vector2(0.0145, 0.0252),
+      new THREE.Vector2(0.002, 0.0262),
+    ], 18));
+    const macCreamCoreGeo = tracker.geo(new THREE.CylinderGeometry(0.0228, 0.0228, 0.0056, 16));
+    const macCreamPipeGeo = tracker.geo(new THREE.TorusGeometry(0.0226, 0.0038, 8, 18));
+    macCreamPipeGeo.rotateX(Math.PI * 0.5);
+
+    const macaronSpecs = [
+      { shell: 0xf7b2c6, cream: 0xfff8ee }, // 覆盆子樱粉 + 香草奶油
+      { shell: 0xa6d2fa, cream: 0xf6fbff }, // 冰晶海盐蓝 + 鲜奶霜
+      { shell: 0xfee59e, cream: 0xfffaf0 }, // 柠檬蜂蜜金 + 淡奶酪
+      { shell: 0xd8c4f8, cream: 0xfbf7ff }, // 薰衣草淡紫 + 奶油
+      { shell: 0xb7dfa8, cream: 0xfdf9ef }, // 开心果嫩绿 + 白巧奶油
+      { shell: 0xfbc7a4, cream: 0xfff5ea }, // 白桃蜜杏 + 鲜奶油
+    ];
+    const creamMats = macaronSpecs.map((ms) => tracker.mat(new THREE.MeshStandardMaterial({
+      color: ms.cream,
+      roughness: 0.42,
+      metalness: 0.02,
+    })));
+    const shellMats = macaronSpecs.map((ms) => tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: ms.shell,
+      roughness: 0.34,
+      metalness: 0.02,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.38,
+    })));
+
+    const tiers = [
+      { y: 0.06, r: 0.172, treats: 6 },
+      { y: 0.22, r: 0.136, treats: 5 },
+      { y: 0.37, r: 0.102, treats: 3 },
+    ];
+    tiers.forEach((tier, ti) => {
+      const plateProfile = [
+        new THREE.Vector2(0.012, 0),
+        new THREE.Vector2(tier.r * 0.78, 0.004),
+        new THREE.Vector2(tier.r, 0.022),
+        new THREE.Vector2(tier.r * 0.96, 0.024),
+        new THREE.Vector2(tier.r * 0.75, 0.008),
+        new THREE.Vector2(0.012, 0.008),
+      ];
+      const plate = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(plateProfile, 32)), teaPorcelainMat);
+      plate.position.y = tier.y;
+      const rim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(tier.r * 0.985, 0.0032, 8, 32)), teaGoldMat);
+      rim.rotation.x = Math.PI * 0.5;
+      rim.position.y = tier.y + 0.023;
+      standGroup.add(plate, rim);
+
+      for (let m = 0; m < tier.treats; m++) {
+        const a = (m / tier.treats) * Math.PI * 2 + ti * 0.55;
+        const pr = tier.r * 0.54;
+        const mx = Math.cos(a) * pr;
+        const mz = Math.sin(a) * pr;
+        const specIdx = (m + ti * 2) % macaronSpecs.length;
+
+        const macGrp = new THREE.Group();
+        macGrp.position.set(mx, tier.y + 0.0082, mz);
+        macGrp.rotation.y = a + 0.4;
+        const botShell = new THREE.Mesh(macBotShellGeo, shellMats[specIdx]);
+        const topShell = new THREE.Mesh(macTopShellGeo, shellMats[specIdx]);
+        const creamCore = new THREE.Mesh(macCreamCoreGeo, creamMats[specIdx]);
+        creamCore.position.y = 0.0124;
+        const creamPipe = new THREE.Mesh(macCreamPipeGeo, creamMats[specIdx]);
+        creamPipe.position.y = 0.0124;
+        // 每枚马卡龙正下方紧贴瓷盘面的柔和 Contact Shadow 微影
+        const plateShadow = makeSoftShadow(0.072, 0.072, 0.24, 0.0012, 'oval');
+        macGrp.add(plateShadow, botShell, creamCore, creamPipe, topShell);
+        standGroup.add(macGrp);
+      }
+    });
+    standGroup.add(makeSoftShadow(0.36, 0.36, 0.36, 0.002, 'oval'));
+    g.add(standGroup);
+
+    // (c) 3 只雪瓷描金茶杯 + 杯碟 + 鎏金茶匙（全部移至桌沿空闲象限，距茶壶心分别为 0.352m / 0.396m / 0.551m >= 0.30m，零穿模！）
+    const saucerGeo = tracker.geo(new THREE.LatheGeometry([
+      new THREE.Vector2(0.002, 0),
+      new THREE.Vector2(0.044, 0),
+      new THREE.Vector2(0.078, 0.016),
+      new THREE.Vector2(0.075, 0.019),
+      new THREE.Vector2(0.042, 0.005),
+      new THREE.Vector2(0.002, 0.005),
+    ], 24));
+    const cupGeo = tracker.geo(new THREE.LatheGeometry([
+      new THREE.Vector2(0.002, 0.006),
+      new THREE.Vector2(0.026, 0.006),
+      new THREE.Vector2(0.038, 0.028),
+      new THREE.Vector2(0.048, 0.062),
+      new THREE.Vector2(0.045, 0.064),
+      new THREE.Vector2(0.035, 0.028),
+      new THREE.Vector2(0.023, 0.011),
+      new THREE.Vector2(0.002, 0.011),
+    ], 24));
+    const cupHandleGeo = tracker.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.044, 0.056, 0),
+      new THREE.Vector3(0.068, 0.052, 0),
+      new THREE.Vector3(0.064, 0.024, 0),
+      new THREE.Vector3(0.036, 0.020, 0),
+    ]), 12, 0.0045, 8, false));
+    const cupRimGeo = tracker.geo(new THREE.TorusGeometry(0.0465, 0.0022, 8, 24));
+    const saucerRimGeo = tracker.geo(new THREE.TorusGeometry(0.076, 0.0018, 6, 24));
+    const teaDiscGeo = tracker.geo(new THREE.CircleGeometry(0.040, 20));
+    teaDiscGeo.rotateX(-Math.PI * 0.5);
+    const spoonGeo = tracker.geo(new THREE.BoxGeometry(0.088, 0.004, 0.009));
+
+    const cupSpecs = [
+      { name: 'tea_cup_north', x: -0.08, z: -0.38, rotY: 0.25 },
+      { name: 'tea_cup_south', x: -0.06, z: 0.34,  rotY: -0.55 },
+      { name: 'tea_cup_east',  x: 0.31,  z: 0.23,  rotY: 1.05 },
+    ];
+    for (let i = 0; i < cupSpecs.length; i++) {
+      const cs = cupSpecs[i];
+      const cg = new THREE.Group();
+      cg.name = cs.name;
+      cg.position.set(cs.x, 0, cs.z);
+      cg.rotation.y = cs.rotY;
+      const saucer = new THREE.Mesh(saucerGeo, teaPorcelainMat);
+      const saucerRim = new THREE.Mesh(saucerRimGeo, teaGoldMat);
+      saucerRim.rotation.x = Math.PI * 0.5;
+      saucerRim.position.y = 0.0175;
+      const cup = new THREE.Mesh(cupGeo, teaPorcelainMat);
+      const handle = new THREE.Mesh(cupHandleGeo, teaPorcelainMat);
+      const rim = new THREE.Mesh(cupRimGeo, teaGoldMat);
+      rim.rotation.x = Math.PI * 0.5;
+      rim.position.y = 0.063;
+      const tea = new THREE.Mesh(teaDiscGeo, teaLiquidMat);
+      tea.position.y = 0.048;
+      const spoon = new THREE.Mesh(spoonGeo, teaGoldMat);
+      spoon.position.set(-0.01, 0.014, 0.054);
+      spoon.rotation.y = 0.25;
+      cg.add(saucer, saucerRim, cup, handle, rim, tea, spoon, makeSoftShadow(0.19, 0.19, 0.28, 0.002, 'oval'));
+      g.add(cg);
+    }
+
+    // (d) 茶壶嘴袅袅升腾的柔和白汽（单调递增时钟驱动）
+    const steamWisps = [];
+    const steamTex = safeGetTex(() => worldTex && typeof worldTex.glowDisc === 'function' && worldTex.glowDisc());
+    const spoutWorldX = -0.17 + Math.cos(-0.35) * 0.208;
+    const spoutWorldZ = -0.04 - Math.sin(-0.35) * 0.208;
+    for (let i = 0; i < 3; i++) {
+      const sm = tracker.mat(new THREE.SpriteMaterial({
+        map: steamTex,
+        color: 0xf4f9ff,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      }));
+      const sp = new THREE.Sprite(sm);
+      sp.position.set(spoutWorldX, 0.22 + i * 0.07, spoutWorldZ);
+      sp.scale.set(0.10, 0.15, 1);
+      g.add(sp);
+      steamWisps.push({ sprite: sp, mat: sm, phase: i * 2.1 });
+    }
+
+    g.scale.setScalar(1.02);
+    g.update = (elapsed = 0) => {
+      for (let i = 0; i < steamWisps.length; i++) {
+        const sw = steamWisps[i];
+        const cycle = ((elapsed * 0.32 + sw.phase) % 1.0);
+        sw.sprite.position.y = 0.20 + cycle * 0.28;
+        sw.sprite.position.x = spoutWorldX + Math.sin(elapsed * 1.8 + sw.phase) * 0.022;
+        sw.sprite.position.z = spoutWorldZ + Math.cos(elapsed * 1.4 + sw.phase) * 0.016;
+        sw.sprite.scale.set(0.065 + cycle * 0.095, 0.095 + cycle * 0.135, 1);
+        sw.mat.opacity = Math.sin(cycle * Math.PI) * 0.24;
+      }
+    };
+    return g;
+  })();
+  teaService.position.set(2.15, PATH_Y + 0.792, 1.92);
   teaService.rotation.y = 0.28;
   teaAreaGroup.add(teaService);
 
@@ -1501,7 +1891,7 @@ export function enhanceProps(THREE, ctx, built) {
 
   // 4. 配套欧式巴洛克四弯腿雕花雪瓷边几（彻底告别“白方块+圆锥”！）+ 植物图鉴与手写茶会笔记
   const sideTable = new THREE.Group();
-  sideTable.position.set(3.48, PATH_Y, 2.38);
+  sideTable.position.set(3.30, PATH_Y, 2.38);
   {
     // 圆角倒角优雅雪瓷桌面（ExtrudeGeometry，柔和弧角无生硬方块感）
     const topSh = new THREE.Shape();
@@ -1592,7 +1982,7 @@ export function enhanceProps(THREE, ctx, built) {
     seed: 29,
     withShadow: true,
   });
-  floraBooks.position.set(3.40, PATH_Y + 0.586, 2.38);
+  floraBooks.position.set(3.22, PATH_Y + 0.586, 2.38);
   floraBooks.rotation.y = -0.32;
   teaAreaGroup.add(floraBooks);
 
@@ -1801,58 +2191,123 @@ export function enhanceProps(THREE, ctx, built) {
     paintStool.add(stoolFrame, stoolCushion, stoolGoldPiping, stretcherRing, crossA, crossB, centerFinial);
   }
 
-  // 椭圆手绘木调色盘
+  // R8 P0-3：椭圆手绘木调色盘（收敛至真实手握尺寸并移至左前象限，与右侧 3 只颜料罐与左后洗笔杯留足清晰间隙！）
   const paletteTex = createWatercolorPaletteTex(THREE, tracker);
   const paletteMesh = new THREE.Mesh(
-    tracker.geo(new THREE.CylinderGeometry(0.155, 0.155, 0.012, 22)),
-    tracker.mat(new THREE.MeshStandardMaterial({ map: paletteTex, color: 0xffffff, roughness: 0.56 }))
+    tracker.geo(new THREE.CylinderGeometry(0.125, 0.125, 0.011, 28)),
+    tracker.mat(new THREE.MeshStandardMaterial({ map: paletteTex, color: 0xffffff, roughness: 0.54 }))
   );
-  paletteMesh.scale.set(1.20, 1, 0.86);
-  paletteMesh.position.set(-0.055, 0.498, 0.04);
-  paletteMesh.rotation.y = 0.45;
-  paintStool.add(paletteMesh);
+  paletteMesh.scale.set(1.18, 1, 0.84);
+  paletteMesh.position.set(-0.078, 0.497, 0.062);
+  paletteMesh.rotation.y = 0.42;
+  const paletteShadow = makeSoftShadow(0.32, 0.24, 0.22, 0.4922, 'oval');
+  paletteShadow.position.set(-0.078, 0.4922, 0.062);
+  paletteShadow.rotation.y = 0.42;
+  paintStool.add(paletteShadow, paletteMesh);
 
-  // 3 只玻璃颜料瓶（普鲁士蓝、茜红、淡金）
+  // R8 P0-3：3 只 LatheGeometry 收颈圆肩玻璃颜料罐（移至圆凳右/右后空白处，距调色盘边缘留白 >= 4.8cm 彻底零穿插！）
   const glassBottleMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xeef8ff, roughness: 0.10, metalness: 0.05, clearcoat: 1.0, transparent: true, opacity: 0.54,
+    color: 0xeef8ff,
+    roughness: 0.10,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    transparent: true,
+    opacity: 0.56,
   }));
   const pigmentSpecs = [
-    { x: 0.115, z: -0.075, col: 0x1e40af },
-    { x: 0.162, z: -0.008, col: 0xbe123c },
-    { x: 0.105, z: 0.068,  col: 0xdcb45c },
+    { x: 0.118, z: -0.095, col: 0x1e40af },
+    { x: 0.158, z: -0.022, col: 0xbe123c },
+    { x: 0.132, z: 0.058,  col: 0xdcb45c },
   ];
-  const bottleGeo = tracker.geo(new THREE.CylinderGeometry(0.023, 0.025, 0.070, 10));
-  const corkGeo = tracker.geo(new THREE.CylinderGeometry(0.013, 0.011, 0.022, 8));
-  const inkGeo = tracker.geo(new THREE.CylinderGeometry(0.018, 0.019, 0.040, 10));
+  const bottleLatheGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.002, 0.000),
+    new THREE.Vector2(0.022, 0.000),
+    new THREE.Vector2(0.024, 0.006),
+    new THREE.Vector2(0.024, 0.044),
+    new THREE.Vector2(0.019, 0.054),
+    new THREE.Vector2(0.013, 0.062),
+    new THREE.Vector2(0.015, 0.068),
+    new THREE.Vector2(0.012, 0.070),
+  ], 18));
+  const corkGeo = tracker.geo(new THREE.CylinderGeometry(0.0125, 0.010, 0.020, 12));
+  const inkGeo = tracker.geo(new THREE.CylinderGeometry(0.019, 0.0195, 0.038, 16));
   pigmentSpecs.forEach((ps) => {
-    const outer = new THREE.Mesh(bottleGeo, glassBottleMat);
-    outer.position.set(ps.x, 0.526, ps.z);
-    const ink = new THREE.Mesh(inkGeo, tracker.mat(new THREE.MeshStandardMaterial({ color: ps.col, roughness: 0.35 })));
-    ink.position.set(ps.x, 0.514, ps.z);
+    const outer = new THREE.Mesh(bottleLatheGeo, glassBottleMat);
+    outer.position.set(ps.x, 0.491, ps.z);
+    const ink = new THREE.Mesh(inkGeo, tracker.mat(new THREE.MeshStandardMaterial({ color: ps.col, roughness: 0.32 })));
+    ink.position.set(ps.x, 0.513, ps.z);
     const cork = new THREE.Mesh(corkGeo, honeyWoodMat);
-    cork.position.set(ps.x, 0.568, ps.z);
-    paintStool.add(ink, outer, cork);
+    cork.position.set(ps.x, 0.566, ps.z);
+    const bSh = makeSoftShadow(0.064, 0.064, 0.24, 0.4922, 'oval');
+    bSh.position.set(ps.x, 0.4922, ps.z);
+    paintStool.add(bSh, ink, outer, cork);
   });
 
-  // 雪瓷洗笔水杯 + 2 支斜插水彩细笔
-  const rinseCup = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.046, 0.036, 0.092, 16)), porcelainMat);
-  rinseCup.position.set(-0.105, 0.536, -0.105);
+  // R8 P0-3：带真实 5.5mm 杯壁厚度、圈足与 3cm 可见深内腔的 LatheGeometry 雪瓷洗笔杯 + 2 支带金属笔箍水彩细笔
+  const rinseCupGroup = new THREE.Group();
+  rinseCupGroup.name = 'paint_rinse_cup';
+  rinseCupGroup.position.set(-0.052, 0.491, -0.128);
+  const rinseCupProfile = [
+    new THREE.Vector2(0.002, 0.000),
+    new THREE.Vector2(0.034, 0.000),
+    new THREE.Vector2(0.036, 0.005),
+    new THREE.Vector2(0.033, 0.011), // 圈足收腰
+    new THREE.Vector2(0.043, 0.046),
+    new THREE.Vector2(0.0475, 0.092),
+    new THREE.Vector2(0.0465, 0.098), // 圆润杯口外唇
+    new THREE.Vector2(0.0425, 0.099), // 5.5mm 真实杯壁厚度顶沿
+    new THREE.Vector2(0.0405, 0.093), // 内壁入口
+    new THREE.Vector2(0.0365, 0.048), // 深入陶瓷内腔
+    new THREE.Vector2(0.029, 0.015),
+    new THREE.Vector2(0.002, 0.013),
+  ];
+  const rinseCup = new THREE.Mesh(tracker.geo(new THREE.LatheGeometry(rinseCupProfile, 28)), porcelainMat);
+  rinseCup.castShadow = true;
+  rinseCup.receiveShadow = true;
+  const rinseGoldRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.0445, 0.0024, 8, 28)), goldMat);
+  rinseGoldRim.rotation.x = Math.PI * 0.5;
+  rinseGoldRim.position.y = 0.098;
+  // 内腔偏下泛蓝清澈洗笔水面（y=0.066，上方露出 3.2cm 真实釉面内壁深度！）
   const rinseWater = new THREE.Mesh(
-    tracker.geo(new THREE.CircleGeometry(0.040, 14)),
-    tracker.mat(new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.14 }))
+    tracker.geo(new THREE.CircleGeometry(0.0375, 24)),
+    tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0x7dd3fc,
+      roughness: 0.10,
+      metalness: 0.04,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.84,
+    }))
   );
   rinseWater.rotation.x = -Math.PI * 0.5;
-  rinseWater.position.set(-0.105, 0.574, -0.105);
-  [-0.012, 0.014].forEach((bx, bi) => {
-    const brush = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.004, 0.006, 0.24, 6)), walnutMat);
-    brush.position.set(-0.105 + bx, 0.598, -0.105 + (bi === 0 ? 0.01 : -0.01));
-    brush.rotation.z = bi === 0 ? 0.28 : -0.22;
-    paintStool.add(brush);
+  rinseWater.position.y = 0.066;
+
+  // 2 支带黄铜笔箍与柔锥毛尖的水彩细笔（准确斜倚于杯底与内壁口沿之间，零穿杯壁）
+  const ferruleGeo = tracker.geo(new THREE.CylinderGeometry(0.0046, 0.0048, 0.026, 10));
+  const bristleGeo = tracker.geo(new THREE.ConeGeometry(0.0044, 0.018, 10));
+  const bristleMat = tracker.mat(new THREE.MeshStandardMaterial({ color: 0x1e3a6e, roughness: 0.55 }));
+  [
+    { x: -0.004, z: 0.006, rx: 0.08, rz: 0.20, handleCol: walnutMat },
+    { x: 0.006,  z: -0.005, rx: -0.07, rz: -0.17, handleCol: honeyWoodMat },
+  ].forEach((bs) => {
+    const bGrp = new THREE.Group();
+    bGrp.position.set(bs.x, 0.015, bs.z);
+    bGrp.rotation.set(bs.rx, 0, bs.rz);
+    const shaft = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.0032, 0.0048, 0.195, 8)), bs.handleCol);
+    shaft.position.y = 0.125;
+    const ferrule = new THREE.Mesh(ferruleGeo, goldMat);
+    ferrule.position.y = 0.028;
+    const tip = new THREE.Mesh(bristleGeo, bristleMat);
+    tip.rotation.x = Math.PI;
+    tip.position.y = 0.008;
+    bGrp.add(shaft, ferrule, tip);
+    rinseCupGroup.add(bGrp);
   });
+  rinseCupGroup.add(rinseCup, rinseGoldRim, rinseWater, makeSoftShadow(0.11, 0.11, 0.28, 0.0012, 'oval'));
 
   paintStool.add(
-    rinseCup,
-    rinseWater,
+    rinseCupGroup,
     makeSoftShadow(0.84, 0.84, 0.36, 0.006, 'oval')
   );
   easelAreaGroup.add(paintStool);
@@ -1960,43 +2415,76 @@ export function enhanceProps(THREE, ctx, built) {
     goldRim.rotation.x = Math.PI * 0.5;
     goldRim.position.y = 0.545;
 
-    // 2. 体积化 3D 多瓣有机叶核 + 切向包覆弧面叶冠（调用 3A Zero-片片引擎，零透空、零十字纸片！）
+    // 2. R8 P0-2：缩容深林绿哑光暗核心 + 72 片高密度三层 3D 实体弧弯卵叶包覆（彻底告别光秃塑料球与棱球内核！）
     const shrubCrown = new THREE.Group();
     shrubCrown.position.y = 0.52;
 
-    const coreBush = H.createLayeredFoliageCluster(tracker, {
-      variant: 'bush',
-      style: 'ivy',
-      width: 0.58,
-      height: 0.36,
-      depth: 0.58,
-      layers: 7,
-      seed: seed + 11,
-      color: 0xf4fff2,
-      swayAmp: 0.020,
-      withShadow: false,
+    const planterDarkCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x163923,
+      roughness: 0.96,
+      metalness: 0.0,
+    }));
+    const planterCoreGeo = tracker.geo(new THREE.SphereGeometry(0.115, 10, 8));
+    [
+      [0, 0.14, 0, 1.18, 0.96, 1.18],
+      [-0.09, 0.10, 0.07, 0.88, 0.78, 0.88],
+      [0.09, 0.11, -0.06, 0.88, 0.78, 0.88],
+    ].forEach(([cx, cy, cz, sx, sy, sz]) => {
+      const cMesh = new THREE.Mesh(planterCoreGeo, planterDarkCoreMat);
+      cMesh.position.set(cx, cy, cz);
+      cMesh.scale.set(sx, sy, sz);
+      shrubCrown.add(cMesh);
     });
-    coreBush.position.y = -0.01;
-    shrubCrown.add(coreBush);
 
-    // 22 片宽润弧曲卵形环盆垂裙叶片（带手绘叶脉贴图 + 球面法线 + 掠角淡隐，优雅托举花球并遮严盆口！）
-    const leafCount = 22;
+    // 72 片高密三层 3D 弧弯卵形叶片（内层深绿 -> 中层常青 -> 外层暖嫩绿垂裙，完全包裹盆口且打破圆球感！）
+    const leafCount = 72;
     const leafInst = new THREE.InstancedMesh(planterLeafGeo, planterLeafMat, leafCount);
     const lDum = new THREE.Object3D();
     const lCol = new THREE.Color();
-    const leafTints = [0xe8f9df, 0xd8f0d0, 0xf2fce8, 0xcbe8c8, 0xe0f5d8];
+    const innerLeafTints = [0x92ba8d, 0x82ad82];
+    const midLeafTints = [0xbfe2b4, 0xcde9be];
+    const outerLeafTints = [0xe4f7d8, 0xf2fce8];
     const golden = 2.399963229728653;
     for (let i = 0; i < leafCount; i++) {
-      const isUpper = i >= 12;
-      const a = (i / (isUpper ? 10 : 12)) * Math.PI * 2 + (isUpper ? 0.35 : 0) + (pRng() - 0.5) * 0.28;
-      const rad = isUpper ? (0.16 + pRng() * 0.07) : (0.19 + pRng() * 0.06);
-      const ly = isUpper ? (0.16 + pRng() * 0.08) : (0.04 + pRng() * 0.05);
-      lDum.position.set(Math.cos(a) * rad, ly, Math.sin(a) * rad);
-      lDum.rotation.set(isUpper ? (0.85 + pRng() * 0.30) : (1.18 + pRng() * 0.24), Math.atan2(Math.cos(a), Math.sin(a)), (pRng() - 0.5) * 0.25);
-      lDum.scale.setScalar((isUpper ? 0.96 : 1.12) + pRng() * 0.24);
+      let rad, ly, tiltX, yawY, sc, tintList;
+      if (i < 24) {
+        // 环盆底裙宽阔外展叶（严密遮盖盆口与泥土）
+        const a = (i / 24) * Math.PI * 2 + (pRng() - 0.5) * 0.24;
+        rad = 0.17 + pRng() * 0.075;
+        ly = 0.03 + pRng() * 0.065;
+        tiltX = 1.12 + pRng() * 0.28;
+        yawY = Math.atan2(Math.cos(a), Math.sin(a));
+        sc = 1.06 + pRng() * 0.24;
+        tintList = midLeafTints;
+        lDum.position.set(Math.cos(a) * rad, ly, Math.sin(a) * rad);
+      } else if (i < 48) {
+        // 中层饱满立体叶冠
+        const k = i - 24;
+        const a = k * golden + (pRng() - 0.5) * 0.32;
+        rad = 0.11 + pRng() * 0.09;
+        ly = 0.10 + (k / 24) * 0.16 + (pRng() - 0.5) * 0.03;
+        tiltX = 0.72 + pRng() * 0.36;
+        yawY = Math.atan2(Math.cos(a), Math.sin(a));
+        sc = 0.96 + pRng() * 0.24;
+        tintList = i % 3 === 0 ? innerLeafTints : midLeafTints;
+        lDum.position.set(Math.cos(a) * rad, ly, Math.sin(a) * rad);
+      } else {
+        // 外层受光蓬松新叶与花间衬叶
+        const k = i - 48;
+        const a = k * golden + 0.8 + (pRng() - 0.5) * 0.35;
+        rad = 0.07 + pRng() * 0.12;
+        ly = 0.18 + (k / 24) * 0.14 + (pRng() - 0.5) * 0.03;
+        tiltX = 0.45 + pRng() * 0.42;
+        yawY = Math.atan2(Math.cos(a), Math.sin(a));
+        sc = 0.84 + pRng() * 0.24;
+        tintList = outerLeafTints;
+        lDum.position.set(Math.cos(a) * rad, ly, Math.sin(a) * rad);
+      }
+      lDum.rotation.set(tiltX, yawY, (pRng() - 0.5) * 0.34);
+      lDum.scale.setScalar(sc);
       lDum.updateMatrix();
       leafInst.setMatrixAt(i, lDum.matrix);
-      lCol.setHex(leafTints[i % leafTints.length]);
+      lCol.setHex(tintList[i % tintList.length]);
       leafInst.setColorAt(i, lCol);
     }
     leafInst.instanceMatrix.needsUpdate = true;
@@ -2074,7 +2562,6 @@ export function enhanceProps(THREE, ctx, built) {
     foliageItems.push({
       update(elapsed, env) {
         const w = (env && typeof env.windStrength === 'number') ? env.windStrength : 0.28;
-        if (typeof coreBush.update === 'function') coreBush.update(elapsed, env);
         shrubCrown.rotation.z = Math.sin(elapsed * 1.55 + seed) * (0.012 + w * 0.020);
         shrubCrown.rotation.x = Math.cos(elapsed * 1.25 + seed) * (0.008 + w * 0.014);
       },
@@ -2085,7 +2572,7 @@ export function enhanceProps(THREE, ctx, built) {
   // A. R4 P0-2：东侧凉亭南前沿开阔石板坪园艺器物组（彻底移出喷泉范围，全距喷泉心 >= 8.2m、凉亭 >= 4.3m、零撞长椅茶案）
   const eastWateringCan = buildCopperWateringCan(7.56, PATH_Y, 0.34, -0.48);
   eastWateringCan.name = 'garden_east_watering_can';
-  const eastRosePlanter = buildPorcelainRosePlanter(7.52, PATH_Y, -0.16, { style: 'frostBloom', scale: 0.96, seed: 61 });
+  const eastRosePlanter = buildPorcelainRosePlanter(6.38, PATH_Y, -0.46, { style: 'frostBloom', scale: 0.96, seed: 61 });
   eastRosePlanter.name = 'garden_east_rose_planter';
   group.add(eastWateringCan, eastRosePlanter);
 
@@ -2287,8 +2774,8 @@ export function enhanceProps(THREE, ctx, built) {
   gardenCrate.add(makeSoftShadow(0.80, 0.60, 0.34, 0.006, 'oval'));
   group.add(gardenCrate);
 
-  // 茶案与画架旁各添一只饱满绣球/月季雪瓷花盆（P0-1：左侧盆外移至 x=-2.84 与水彩画架净距 >= 0.38m！）
-  group.add(buildPorcelainRosePlanter(4.52, PATH_Y, 2.36, { style: 'rose', scale: 0.92, seed: 73 }));
+  // 茶案与画架旁各添一只饱满绣球/月季雪瓷花盆（R8 P0-3：东盆同步微移至 x=4.06 留出茶案弯脖路灯净空！）
+  group.add(buildPorcelainRosePlanter(4.06, PATH_Y, 2.50, { style: 'rose', scale: 0.86, seed: 73 }));
   group.add(buildPorcelainRosePlanter(-2.84, PATH_Y, 2.36, { style: 'frostBloom', scale: 0.92, seed: 83 }));
 
   // B. 东侧霜玫瑰白石花钵园艺角（x = 12.35, z = 2.28，供微交互 3 聚焦呼应）
@@ -2357,10 +2844,10 @@ export function enhanceProps(THREE, ctx, built) {
   floatPetalInst.position.set(0, 0.678, -4.2);
   group.add(floatPetalInst);
 
-  // D. 4 盏车床雕花深青铁艺花灯（外移错开中景黄金视线 + 完整雪瓷八角石基座 + 柔和暖黄渐变灯罩）
+  // D. 4 盏车床雕花深青铁艺花灯（R8 P0-3：右侧茶案弯脖灯移至 (4.82, 2.48) 且 ry=0.86π 朝内转向茶案，彻底避开右前景白石拱门柱体与攀爬藤！）
   const glowDiscTex = safeGetTex(() => worldTex && typeof worldTex.glowDisc === 'function' && worldTex.glowDisc());
   const lanternSpecs = [
-    { x: 5.25,  z: 2.42,  style: 'curved',   height: 2.68, ry: Math.PI * 0.20, tag: 'tea' },
+    { x: 4.82,  z: 2.48,  style: 'curved',   height: 2.68, ry: Math.PI * 0.86, tag: 'tea' },
     { x: -3.72, z: 2.42,  style: 'curved',   height: 2.68, ry: -0.16,          tag: 'easel' },
     { x: 11.65, z: -1.35, style: 'standing', height: 3.05, ry: 0.0,            tag: 'plaza' },
     { x: 13.45, z: 2.36,  style: 'curved',   height: 2.72, ry: Math.PI * 0.82, tag: 'rose' },
@@ -2437,8 +2924,6 @@ export function enhanceProps(THREE, ctx, built) {
     // 沿南北雪瓷路缘石缝隙的小碎鹅卵石
     { x: -11.5, z: 3.04,  opts: { type: 'pebbles', count: 24, width: 12.0, depth: 0.42, scale: 0.72, color: 0x8b9ab0, seed: 301 } },
     { x: 9.8,   z: 3.04,  opts: { type: 'pebbles', count: 24, width: 12.0, depth: 0.42, scale: 0.72, color: 0x8b9ab0, seed: 307 } },
-    // 画架旁被晨风吹落的 4 张水彩速写稿纸（普鲁士蓝封纹）
-    { x: -1.04, z: 1.88,  opts: { type: 'papers', count: 4, radius: 0.72, scale: 0.86, color: 0x1658eb, y: PATH_Y + 0.012, seed: 401 } },
   ];
 
   scatterSpecs.forEach((sc) => {
@@ -2446,6 +2931,54 @@ export function enhanceProps(THREE, ctx, built) {
     cluster.position.set(sc.x, 0, sc.z);
     group.add(cluster);
     scatterClusters.push(cluster);
+  });
+
+  // R8 P0-3：画架旁地面 2 张精雕水彩速写草稿纸（2–3mm 非对称自然卷边微弧 + 手绘铅笔草图纹 + 极淡冷灰蓝接地微影！）
+  const sketchSheetSpecs = [
+    { x: -1.16, z: 1.72, ry: 0.34, variant: 0, curlCornerX: 1, curlCornerZ: 1, curlH: 0.0028 },
+    { x: -0.78, z: 1.84, ry: -0.48, variant: 1, curlCornerX: -1, curlCornerZ: 1, curlH: 0.0024 },
+  ];
+  sketchSheetSpecs.forEach((sp, si) => {
+    const sheetGrp = new THREE.Group();
+    sheetGrp.name = `garden_sketch_sheet_${si}`;
+    sheetGrp.position.set(sp.x, PATH_Y, sp.z);
+    sheetGrp.rotation.y = sp.ry;
+
+    const w = 0.26;
+    const h = 0.34;
+    const sheetGeo = tracker.geo(new THREE.PlaneGeometry(w, h, 8, 8));
+    sheetGeo.rotateX(-Math.PI * 0.5);
+    const pAttr = sheetGeo.attributes.position;
+    for (let i = 0; i < pAttr.count; i++) {
+      const px = pAttr.getX(i);
+      const pz = pAttr.getZ(i);
+      const nx = px / (w * 0.5); // -1..1
+      const nz = pz / (h * 0.5); // -1..1
+      // 主角一角自然向上微卷 2.4–2.8mm，其余边角极柔和贴地起伏 ~0.6mm
+      const cornerFactor = Math.max(0, (nx * sp.curlCornerX + 1) * 0.5) * Math.max(0, (nz * sp.curlCornerZ + 1) * 0.5);
+      const oppFactor = Math.max(0, (-nx * sp.curlCornerX + 1) * 0.5) * Math.max(0, (-nz * sp.curlCornerZ + 1) * 0.5);
+      const curlY = Math.pow(cornerFactor, 2.2) * sp.curlH + Math.pow(oppFactor, 2.6) * 0.0009 + Math.sin(nx * 2.1 + nz * 1.4) * 0.0003;
+      pAttr.setY(i, 0.0026 + Math.max(0, curlY));
+    }
+    pAttr.needsUpdate = true;
+    sheetGeo.computeVertexNormals();
+
+    const sheetTex = createSketchSheetTex(THREE, tracker, sp.variant);
+    const sheetMat = tracker.mat(new THREE.MeshStandardMaterial({
+      map: sheetTex,
+      color: 0xffffff,
+      roughness: 0.88,
+      metalness: 0.01,
+      side: THREE.DoubleSide,
+    }));
+    const sheetMesh = new THREE.Mesh(sheetGeo, sheetMat);
+    sheetMesh.receiveShadow = true;
+
+    // 紧贴纸面正下方的极淡接地微影（兼顾卷边处柔阴影）
+    const sheetShadow = makeSoftShadow(w + 0.055, h + 0.055, 0.17, 0.0012, 'rect');
+    sheetShadow.position.set(0.006 * sp.curlCornerX, 0.0012, 0.006 * sp.curlCornerZ);
+    sheetGrp.add(sheetShadow, sheetMesh);
+    group.add(sheetGrp);
   });
 
   /* ==========================================================================

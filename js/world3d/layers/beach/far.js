@@ -255,12 +255,13 @@ function createSeaMistHorizonTex(THREE, tracker, {
 }
 
 /**
- * 构建海面月虹星辉延伸波光带（GLSL Shader）
- * 铺展在 y = -3.23, z: -15.5 ~ -69.5，与 scenes/beach.js 银白月道互补：
- * 在广阔海面上织出金色与冰青交织的月虹碎光、远海波鳞与星辉海道。
+ * 构建远海天际月虹星辉微晕带（GLSL Shader）
+ * 收束至远海过渡区 y = -3.32, z: -34.0 ~ -70.0（完全让开近中海 3A 水面月道、灯塔倒影与礁岩浪沫），
+ * 与新版 H.createWaterPlane（fadeZ: [-58, -70]）及 beach_far.webp 远海星辉平滑融接，
+ * 补齐 tonemapping / colorspace 管线并严格控光防过曝。
  */
 function createMoonbowSeaShimmerBand(THREE, tracker) {
-  const geo = tracker.geo(new THREE.PlaneGeometry(114, 54, 12, 24));
+  const geo = tracker.geo(new THREE.PlaneGeometry(116, 36, 16, 20));
   geo.rotateX(-Math.PI * 0.5);
 
   const mat = tracker.mat(new THREE.ShaderMaterial({
@@ -271,7 +272,7 @@ function createMoonbowSeaShimmerBand(THREE, tracker) {
     uniforms: {
       uTime: { value: 0 },
       uWind: { value: 0.30 },
-      uIntensity: { value: 0.78 },
+      uIntensity: { value: 0.30 },
       uGoldColor: { value: new THREE.Color(0xffe19c) },
       uCyanColor: { value: new THREE.Color(0x7dd3fc) },
       uIrisColor: { value: new THREE.Color(0xc4b5fd) },
@@ -305,52 +306,54 @@ function createMoonbowSeaShimmerBand(THREE, tracker) {
       }
 
       void main() {
-        // vUv.y: 0 远海平线(z=-69.5) -> 1 近海(z=-15.5)，远近两端加宽柔边淡出消除硬断层
-        float distFade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-        float sideFade = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+        // 远近双端宽幅柔羽：近海 z=-34..-44 渐入让开中近海 3A 水面，远端 z=-58..-70 同步新水面 fadeZ 无痕融入弧幕
+        float nearFade = smoothstep(-34.0, -44.0, vWorldPos.z);
+        float farFade = smoothstep(-70.0, -58.0, vWorldPos.z);
+        float distFade = nearFade * farFade;
+        float sideFade = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
+        if (distFade * sideFade < 0.002) discard;
 
-        float spd = 0.68 + uWind * 0.95;
-        float sway = sin(vWorldPos.z * 0.11 - uTime * (0.65 * spd)) * 1.6;
+        float spd = 0.68 + uWind * 0.90;
+        float sway = sin(vWorldPos.z * 0.11 - uTime * (0.62 * spd)) * 1.5;
 
-        // 两条柔滑交织的月虹光道：中右主月虹海道（呼应 beach_far.webp 波光）+ 东侧灯塔映水微辉
-        float dMain = abs(vWorldPos.x - 4.6 + sway) / mix(20.0, 10.5, 1.0 - vUv.y);
-        float dTower = abs(vWorldPos.x - 16.0 - sway * 0.55) / mix(13.0, 7.2, 1.0 - vUv.y);
-        float dWest = abs(vWorldPos.x + 15.0 + sway * 0.45) / 15.0;
+        // 柔和克制的远海月虹极光微带（仅烘托远海天际月虹虹彩，不叠压新海面原生月道与灯塔倒影柱）
+        float dMain = abs(vWorldPos.x - 4.2 + sway) / 22.0;
+        float dWest = abs(vWorldPos.x + 16.0 + sway * 0.45) / 16.5;
+        float mainEnv = exp(-dMain * dMain * 1.45);
+        float westEnv = exp(-dWest * dWest * 2.10) * 0.30;
+        float horizonGlow = exp(-pow((vWorldPos.z + 56.0) / 8.5, 2.0)) * 0.34;
 
-        float mainEnv = exp(-dMain * dMain * 1.55);
-        float towerEnv = exp(-dTower * dTower * 1.85) * 0.55;
-        float westEnv = exp(-dWest * dWest * 2.2) * 0.26;
-        float horizonGlow = exp(-pow((vUv.y - 0.22) * 3.8, 2.0)) * 0.36;
+        // 错相低频柔滑涌浪波光
+        float w1 = sin(vWorldPos.z * 1.10 - uTime * (1.55 * spd) + sin(vWorldPos.x * 0.22 + uTime * 0.55) * 1.3);
+        float w2 = cos(vWorldPos.z * 2.05 - uTime * (2.10 * spd) - vWorldPos.x * 0.29 + sin(vWorldPos.z * 0.38) * 0.85);
+        float crest = pow(clamp(0.5 + 0.32 * w1 + 0.18 * w2, 0.0, 1.0), 2.5);
 
-        // 错相低频柔滑涌浪波光（彻底告别高频铁丝网格与方块像素噪点）
-        float w1 = sin(vWorldPos.z * 1.15 - uTime * (1.65 * spd) + sin(vWorldPos.x * 0.24 + uTime * 0.6) * 1.4);
-        float w2 = cos(vWorldPos.z * 2.15 - uTime * (2.25 * spd) - vWorldPos.x * 0.31 + sin(vWorldPos.z * 0.42) * 0.9);
-        float w3 = sin(vWorldPos.z * 3.45 + uTime * (2.55 * spd) + vWorldPos.x * 0.46);
-        float crest = pow(clamp(0.5 + 0.30 * w1 + 0.14 * w2 + 0.08 * w3, 0.0, 1.0), 2.4);
-
-        // 柔和星辉波鳞（平滑高斯而非硬 step 方格）
-        vec2 gUv = vec2(vWorldPos.x * 0.85, vWorldPos.z * 1.15 - uTime * (1.35 * spd));
+        // 柔和星辉波鳞（平滑高斯微点，零方格噪点）
+        vec2 gUv = vec2(vWorldPos.x * 0.82, vWorldPos.z * 1.08 - uTime * (1.28 * spd));
         vec2 gId = floor(gUv);
         vec2 gF = fract(gUv) - 0.5;
         float gRnd = hash21(gId);
-        float glint = smoothstep(0.76, 0.96, gRnd) * exp(-dot(gF, gF) * 18.0) * pow(max(0.0, w1 * 0.5 + 0.5), 1.4);
+        float glint = smoothstep(0.78, 0.96, gRnd) * exp(-dot(gF, gF) * 20.0) * pow(max(0.0, w1 * 0.5 + 0.5), 1.4);
 
-        // 冰青 + 暖金 + 淡紫月虹色带柔和交错
-        float rainbowWave = 0.5 + 0.5 * sin(vWorldPos.x * 0.12 + vWorldPos.z * 0.08 - uTime * 0.65);
-        vec3 roadCol = mix(uCyanColor, uGoldColor, clamp(towerEnv * 0.82 + rainbowWave * 0.42, 0.0, 1.0));
-        roadCol = mix(roadCol, uIrisColor, smoothstep(0.14, 0.52, 1.0 - vUv.y) * 0.26 * (1.0 - rainbowWave));
-        roadCol += vec3(0.75, 0.88, 1.0) * uFlash * 0.42;
+        // 冰青 + 香槟金 + 淡紫月虹色带柔和交错（克制线性亮度防过曝）
+        float rainbowWave = 0.5 + 0.5 * sin(vWorldPos.x * 0.11 + vWorldPos.z * 0.08 - uTime * 0.62);
+        vec3 roadCol = mix(uCyanColor, uGoldColor, clamp(rainbowWave * 0.46, 0.0, 1.0));
+        roadCol = mix(roadCol, uIrisColor, smoothstep(-44.0, -60.0, vWorldPos.z) * 0.34 * (1.0 - rainbowWave));
+        roadCol += vec3(0.55, 0.70, 0.95) * uFlash * 0.32;
 
-        float roadWeight = mainEnv + towerEnv + westEnv;
-        float alpha = (roadWeight * (0.12 + crest * 0.48 + glint * 0.45) + horizonGlow * (0.28 + crest * 0.34))
+        float roadWeight = mainEnv + westEnv;
+        float alpha = (roadWeight * (0.10 + crest * 0.36 + glint * 0.38) + horizonGlow * (0.24 + crest * 0.28))
           * distFade * sideFade * uIntensity;
-        gl_FragColor = vec4(roadCol * (0.82 + glint * 0.52), clamp(alpha, 0.0, 0.58));
+        gl_FragColor = vec4(roadCol * (0.68 + glint * 0.38), clamp(alpha, 0.0, 0.26));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   }));
 
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0, -3.23, -42.5);
+  mesh.position.set(0, -3.32, -52.0);
+  mesh.renderOrder = 3;
   return { mesh, material: mat };
 }
 
@@ -886,8 +889,8 @@ export function enhanceFar(THREE, ctx, built) {
     if (night > 0.01) tmpColB.lerp(cSeaCyanNight, night * 0.92);
     uSea.uCyanColor.value.copy(tmpColB);
 
-    const seaGlow = (0.34 + sun * 0.36 + dusk * 0.44 + night * 0.62) * (1.0 - fog * 0.44);
-    uSea.uIntensity.value = THREE.MathUtils.clamp(seaGlow + lightning * 0.28, 0.16, 0.96);
+    const seaGlow = (0.14 + sun * 0.14 + dusk * 0.20 + night * 0.28) * (1.0 - fog * 0.44);
+    uSea.uIntensity.value = THREE.MathUtils.clamp(seaGlow + lightning * 0.18, 0.08, 0.46);
 
     // 5. 夜空微闪烁星座光点更新
     const uStar = constellationStars.material.uniforms;

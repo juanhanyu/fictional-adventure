@@ -785,6 +785,19 @@ export function enhanceProps(THREE, ctx, built) {
   const group = new THREE.Group();
   group.name = 'beach_props_layer';
 
+  const sampleCliffY =
+    built && built.group && built.group.userData && typeof built.group.userData.sampleCliffY === 'function'
+      ? built.group.userData.sampleCliffY
+      : (wx, wz) => {
+          const vx = wx - 0.5;
+          const vz = wz + 0.3;
+          const distWalk = Math.abs(vz - 0.2);
+          const walkBlend = THREE.MathUtils.smoothstep(distWalk, 2.0, 2.8);
+          const hill = Math.sin(vx * 0.22) * 0.18 + Math.cos(vz * 0.45) * 0.12;
+          const eastRise = vx > 15.5 && vz < -3.2 ? (vx - 15.5) * 0.08 : 0;
+          return hill * walkBlend * 0.7 + eastRise - 0.006;
+        };
+
   function cloneTex(srcTex, rx = 1, ry = 1) {
     if (!srcTex || typeof srcTex.clone !== 'function') return null;
     const t = srcTex.clone();
@@ -981,17 +994,43 @@ export function enhanceProps(THREE, ctx, built) {
   const scatterClusters = [];
   const interactMarkers = [];
 
-  // 0. 可逆清理落在野餐毯保护区内的基底野花草甸实例（scenes/beach.js meadow InstancedMesh），
-  //    杜绝高草叶片捅穿野餐布面，dispose() 时 100% 恢复原矩阵
+  // 0. 可逆清理落在白色长椅、木画架+圆凳、蓝白野餐布、全部路灯基座、大灰岩与木栈道边界保护区内的基底野花草甸实例
+  //    （所有家具/基座 footprint 严格外扩 >= 0.35m + 草叶弯弧半径，修复旋转角符号并根治家具穿草，dispose() 时 100% 恢复原矩阵）
   const meadowRestorers = [];
   const PICNIC_CX = -2.95;
   const PICNIC_CZ = 1.95;
   const PICNIC_ROT_Y = 0.16;
-  const PICNIC_COS = Math.cos(-PICNIC_ROT_Y);
-  const PICNIC_SIN = Math.sin(-PICNIC_ROT_Y);
-  // 毯面尺寸 2.38 × 1.78（半宽 1.19, 半深 0.89），外扩 ~0.38m 防止风摆草卡片斜插边缘
-  const CLEAR_HALF_X = 1.58;
-  const CLEAR_HALF_Z = 1.26;
+  const PICNIC_COS = Math.cos(PICNIC_ROT_Y);
+  const PICNIC_SIN = Math.sin(PICNIC_ROT_Y);
+  // 毯面尺寸 2.46 × 1.86（半宽 1.23, 半深 0.93），外扩 >= 0.78m（> 0.35m + 草叶半径），杜绝右下角及四边穿草
+  const CLEAR_HALF_X = 2.02;
+  const CLEAR_HALF_Z = 1.72;
+
+  function isInPropGrassExclusion(wx, wz) {
+    // 1) 蓝白野餐布旋转包围盒（修正 Three.js Y 轴逆旋转符号：lx = dx*cos - dz*sin, lz = dx*sin + dz*cos）
+    const dx = wx - PICNIC_CX;
+    const dz = wz - PICNIC_CZ;
+    const lx = dx * PICNIC_COS - dz * PICNIC_SIN;
+    const lz = dx * PICNIC_SIN + dz * PICNIC_COS;
+    if (Math.abs(lx) < CLEAR_HALF_X && Math.abs(lz) < CLEAR_HALF_Z) return true;
+    // 2) 海崖白色长椅 (2.65, -1.95) 严格剔除包围盒（1.84×0.76 外扩 >= 0.80m）
+    if (Math.abs(wx - 2.65) < 1.72 && Math.abs(wz + 1.95) < 1.18) return true;
+    // 3) 木画架 (4.30, -1.12) + 速写本 + 写生圆凳 (5.26, -0.90) 严格剔除包围盒
+    if (wx > 2.75 && wx < 5.20 && wz > -2.18 && wz < 0.12) return true;
+    if (Math.hypot(wx - 5.26, wz + 0.90) < 1.05) return true;
+    // 4) 扁平大灰岩 (-3.72, 0.06) 与木栈道/连廊边界
+    if (Math.hypot(wx + 3.72, wz - 0.06) < 1.55) return true;
+    if (wx > -9.05 && wx < -4.55 && wz > -3.55 && wz < 0.66) return true;
+    if (wx > -11.38 && wx < -7.30 && wz > -2.97 && wz < 0.15) return true;
+    // 5) 全部路灯基座（3 盏黑铁雕花路灯 + 2 盏白石柱路灯 + 调频石碑）
+    if (Math.hypot(wx + 1.35, wz + 2.18) < 0.98) return true;
+    if (Math.hypot(wx - 3.78, wz + 2.52) < 0.95) return true;
+    if (Math.hypot(wx - 15.25, wz + 1.65) < 0.95) return true;
+    if (Math.hypot(wx + 3.55, wz + 1.95) < 1.00) return true;
+    if (Math.hypot(wx - 8.6, wz + 1.95) < 1.00) return true;
+    if (Math.hypot(wx - 13.4, wz + 0.95) < 1.05) return true;
+    return false;
+  }
 
   if (built && built.group && typeof built.group.traverse === 'function') {
     built.group.updateMatrixWorld(true);
@@ -1016,12 +1055,7 @@ export function enhanceProps(THREE, ctx, built) {
         obj.getMatrixAt(i, tmpInstMat);
         tmpWorldMat.multiplyMatrices(obj.matrixWorld, tmpInstMat);
         tmpPos.setFromMatrixPosition(tmpWorldMat);
-        const dx = tmpPos.x - PICNIC_CX;
-        const dz = tmpPos.z - PICNIC_CZ;
-        // 将草簇坐标旋入野餐毯局部坐标系（逆绕 Y 轴旋转 -PICNIC_ROT_Y）
-        const lx = dx * PICNIC_COS - dz * PICNIC_SIN;
-        const lz = dx * PICNIC_SIN + dz * PICNIC_COS;
-        if (Math.abs(lx) < CLEAR_HALF_X && Math.abs(lz) < CLEAR_HALF_Z) {
+        if (isInPropGrassExclusion(tmpPos.x, tmpPos.z)) {
           savedEntries.push({ idx: i, mat: tmpInstMat.clone() });
           obj.setMatrixAt(i, tmpHideMat);
         }
@@ -1045,7 +1079,7 @@ export function enhanceProps(THREE, ctx, built) {
    * ========================================================================== */
   const picnicGroup = new THREE.Group();
   picnicGroup.name = 'beach_picnic_spread';
-  picnicGroup.position.set(PICNIC_CX, 0, PICNIC_CZ);
+  picnicGroup.position.set(PICNIC_CX, sampleCliffY(PICNIC_CX, PICNIC_CZ), PICNIC_CZ);
   picnicGroup.rotation.y = PICNIC_ROT_Y;
   group.add(picnicGroup);
 
@@ -1365,29 +1399,28 @@ export function enhanceProps(THREE, ctx, built) {
   picnicGroup.add(vaseGroup);
 
   /* ==========================================================================
-   * 【二】英雄道具组 B：潮池贝壳标本与月光漂流瓶 @ (-4.35, 0, -0.78)
-   *    坐落于白沙湾东侧浅潮池旁的湿润扁平玄武岩潮石上，避开观贝栈台与既有 5 枚月虹螺，
-   *    完全以定制 LatheGeometry / ExtrudeGeometry 打造，零 PointLight。
+   * 【二】英雄道具组 B：潮池贝壳标本与月光漂流瓶 @ (-3.72, 0.045, +0.06)
+   *    向右前方沙地平移 1.05m 彻底脱离木栈道右缘与斜护栏，敞口小木盒、漂流瓶与海螺全部居中平放于大灰岩平坦顶面！
    * ========================================================================== */
   const tidalGroup = new THREE.Group();
   tidalGroup.name = 'beach_tidal_bottle_specimens';
-  tidalGroup.position.set(-4.35, 0.06, -0.78); // 精准坐落于白沙湾 sandCove 顶面 y = 0.06，零埋入零悬空
-  tidalGroup.rotation.y = 0.28;
+  tidalGroup.position.set(-3.72, sampleCliffY(-3.72, 0.06) + 0.03, 0.06); // 平移至开阔沙地，按 sampleCliffY 精准贴地
+  tidalGroup.rotation.y = 0.18;
   group.add(tidalGroup);
 
-  // 1. 自然断层平顶海蚀灰岩台座（多尺度岩纹 + 棱角阶面自然咬合，彻底告别橡皮泥垫）
-  const tidalMainRock = new THREE.Mesh(createSmoothTidalRockGeo(THREE, tracker, 0.84, 0.30, 0.64, 4.1, 0.56), wetTideRockMat);
+  // 1. 自然断层平顶海蚀灰岩台座（多尺度岩纹 + 棱角阶面自然咬合，顶面平台 y ≈ 0.290）
+  const tidalMainRock = new THREE.Mesh(createSmoothTidalRockGeo(THREE, tracker, 0.82, 0.30, 0.62, 4.1, 0.56), wetTideRockMat);
   tidalMainRock.position.set(0.0, 0.12, 0.0);
   tidalMainRock.receiveShadow = true;
   tidalMainRock.castShadow = true;
 
-  const tidalShoulderL = new THREE.Mesh(createSmoothTidalRockGeo(THREE, tracker, 0.44, 0.21, 0.38, 7.6, 0.50), wetTideRockMat);
-  tidalShoulderL.position.set(-0.56, 0.08, 0.24);
+  const tidalShoulderL = new THREE.Mesh(createSmoothTidalRockGeo(THREE, tracker, 0.38, 0.20, 0.34, 7.6, 0.50), wetTideRockMat);
+  tidalShoulderL.position.set(-0.50, 0.07, 0.20);
   tidalShoulderL.rotation.y = 0.65;
   tidalShoulderL.receiveShadow = true;
 
-  const tidalShoulderR = new THREE.Mesh(createSmoothTidalRockGeo(THREE, tracker, 0.40, 0.19, 0.36, 11.2, 0.48), wetTideRockMat);
-  tidalShoulderR.position.set(0.56, 0.07, -0.22);
+  const tidalShoulderR = new THREE.Mesh(createSmoothTidalRockGeo(THREE, tracker, 0.36, 0.18, 0.32, 11.2, 0.48), wetTideRockMat);
+  tidalShoulderR.position.set(0.50, 0.06, -0.18);
   tidalShoulderR.rotation.y = -0.48;
   tidalShoulderR.receiveShadow = true;
 
@@ -1395,13 +1428,13 @@ export function enhanceProps(THREE, ctx, built) {
     tidalMainRock,
     tidalShoulderL,
     tidalShoulderR,
-    H.createContactShadowDecal(tracker, { w: 2.28, d: 1.78, opacity: 0.44, y: 0.014 })
+    H.createContactShadowDecal(tracker, { w: 2.18, d: 1.68, opacity: 0.42, y: 0.012 })
   );
 
-  // 2. 合理精致比例的透明软木塞月光漂流瓶（缩小至 56% 手掌真实尺度，复古浅海绿青玻璃柔和微光，零过曝蓝水桶）
+  // 2. 合理精致比例的透明软木塞月光漂流瓶（居中平放于大灰岩平坦顶面 y ≈ 0.290 上）
   const bottlePivot = new THREE.Group();
-  bottlePivot.position.set(-0.20, 0.334, 0.08);
-  bottlePivot.rotation.set(0.14, 0.32, -0.96);
+  bottlePivot.position.set(0.06, 0.332, 0.14);
+  bottlePivot.rotation.set(0.14, 0.28, -0.96);
   bottlePivot.scale.setScalar(0.56);
 
   const bottleProfile = [
@@ -1547,26 +1580,26 @@ export function enhanceProps(THREE, ctx, built) {
   }));
 
   const spiralConch = createLatheSpiralConch(THREE, tracker, pearlConchMat, brassMat);
-  spiralConch.position.set(0.24, 0.315, 0.16);
+  spiralConch.position.set(0.28, 0.314, -0.12);
   spiralConch.rotation.y = -0.55;
   spiralConch.scale.setScalar(0.56);
 
   const scallopA = createFlutedScallopShell(THREE, tracker, scallopCreamMat);
-  scallopA.position.set(0.18, 0.285, -0.20);
+  scallopA.position.set(-0.24, 0.292, 0.18);
   scallopA.rotation.y = 0.62;
-  scallopA.scale.setScalar(0.76);
+  scallopA.scale.setScalar(0.74);
 
   const scallopB = createFlutedScallopShell(THREE, tracker, scallopBlueMat);
-  scallopB.position.set(0.38, 0.285, -0.06);
+  scallopB.position.set(0.30, 0.292, 0.16);
   scallopB.rotation.y = -0.84;
-  scallopB.scale.setScalar(0.68);
+  scallopB.scale.setScalar(0.66);
 
   tidalGroup.add(spiralConch, scallopA, scallopB);
 
-  // 4. 敞盖迷你木质标本匣 + 绒布垫层 + 黄铜袖珍放大镜
+  // 4. 敞盖迷你木质标本匣 + 绒布垫层 + 黄铜袖珍放大镜（居中平放于大灰岩平坦顶面内，零悬边零穿插）
   const specBox = new THREE.Group();
-  specBox.position.set(-0.34, 0.290, -0.26);
-  specBox.rotation.y = 0.42;
+  specBox.position.set(-0.18, 0.290, -0.10);
+  specBox.rotation.y = 0.24;
   const sbBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.32, 0.065, 0.22)), walnutMat);
   sbBase.position.y = 0.032;
   const sbVelvet = new THREE.Mesh(
@@ -1592,11 +1625,22 @@ export function enhanceProps(THREE, ctx, built) {
    *    所有灯柱严格 withLight: false、画架 withPointLight: false，零新增 PointLight！
    * ========================================================================== */
 
-  // 1. 3 盏海崖防风雕花观景灯柱（右路灯移至白长椅与画架之间的净空投影槽 (3.45, 0, -2.42)，弯臂微朝右前，与长椅/画架/灯塔大门三者彻底呼吸留白！）
+  // 1. 3 盏海崖防风雕花观景灯柱（彻底离开大灰岩/木栈道/灌木纠缠区，全部移至平地独立稳固雕刻石座上！）
+  const lanternPedStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xdce4ee,
+    bumpMap: ashlarBump,
+    bumpScale: 0.022,
+    roughnessMap: ashlarRough,
+    roughness: 0.68,
+    metalness: 0.04,
+  }));
+  const lanternPedLowerGeo = tracker.geo(new THREE.CylinderGeometry(0.26, 0.34, 0.30, 8));
+  const lanternPedUpperGeo = tracker.geo(new THREE.CylinderGeometry(0.20, 0.25, 0.08, 8));
+
   const lanternSpecs = [
-    { x: 3.45, y: 0.0, z: -2.42, style: 'curved', height: 2.95, ry: -0.48, tag: 'easel' },
-    { x: -4.85, y: 0.02, z: -1.85, style: 'curved', height: 2.95, ry: -0.35, tag: 'picnic' },
-    { x: 15.25, y: 0.0, z: -1.65, style: 'standing', height: 3.15, ry: 0.0, tag: 'east' },
+    { x: 3.78, y: sampleCliffY(3.78, -2.52), z: -2.52, style: 'curved', height: 2.95, ry: -0.48, tag: 'easel', stoneBase: true },
+    { x: -1.35, y: sampleCliffY(-1.35, -2.18), z: -2.18, style: 'curved', height: 2.95, ry: -0.22, tag: 'picnic', stoneBase: true },
+    { x: 15.25, y: sampleCliffY(15.25, -1.65), z: -1.65, style: 'standing', height: 3.15, ry: 0.0, tag: 'east', stoneBase: true },
   ];
   const carvedLanterns = [];
   const glowPoolGeo = tracker.geo(new THREE.CircleGeometry(1.42, 24));
@@ -1604,6 +1648,30 @@ export function enhanceProps(THREE, ctx, built) {
 
   for (let i = 0; i < lanternSpecs.length; i++) {
     const ls = lanternSpecs[i];
+    const postY = ls.stoneBase ? (ls.y + 0.17) : ls.y;
+    if (ls.stoneBase) {
+      const pedGroup = new THREE.Group();
+      pedGroup.name = `carved_lantern_stone_pedestal_${i}`;
+      pedGroup.position.set(ls.x, ls.y, ls.z);
+      const pedLow = new THREE.Mesh(lanternPedLowerGeo, lanternPedStoneMat);
+      pedLow.position.y = -0.03; // 向下埋入地形 0.18m 确保坡面零漏缝，顶面仍精确为 +0.12
+      pedLow.castShadow = true;
+      pedLow.receiveShadow = true;
+      const pedUp = new THREE.Mesh(lanternPedUpperGeo, lanternPedStoneMat);
+      pedUp.position.y = 0.15;
+      pedUp.castShadow = true;
+      pedUp.receiveShadow = true;
+      const pedTrim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.21, 0.012, 6, 16)), brassMat);
+      pedTrim.rotation.x = Math.PI * 0.5;
+      pedTrim.position.y = 0.185;
+      pedGroup.add(
+        pedLow,
+        pedUp,
+        pedTrim,
+        H.createContactShadowDecal(tracker, { w: 0.96, d: 0.96, opacity: 0.42, y: 0.012 })
+      );
+      group.add(pedGroup);
+    }
     const post = H.createCarvedLanternPost(tracker, {
       height: ls.height,
       style: ls.style,
@@ -1611,10 +1679,10 @@ export function enhanceProps(THREE, ctx, built) {
       ironColor: 0x324056,
       goldTrim: true,
       withLight: false, // 严格零新增 PointLight
-      withShadow: true,
+      withShadow: !ls.stoneBase,
       scale: 1.0,
     });
-    post.position.set(ls.x, ls.y, ls.z);
+    post.position.set(ls.x, postY, ls.z);
     post.rotation.y = ls.ry;
     // 升级铸铁月光微高光 + 磨砂琥珀渐变灯罩 + 管控内置叠加光晕精灵，彻底消除纯白过曝灯块
     const frostedGlassMats = [];
@@ -1675,22 +1743,22 @@ export function enhanceProps(THREE, ctx, built) {
   // 2. 海崖写生木质画架 + H.createOrnateFramePainting（微左前移至 4.30,-1.12 彻底让出右侧灯塔石堡、三级石阶与拱门视线！）
   const easelGroup = new THREE.Group();
   easelGroup.name = 'beach_seascape_easel';
-  easelGroup.position.set(4.30, 0, -1.12);
+  easelGroup.position.set(4.30, sampleCliffY(4.30, -1.12), -1.12);
   easelGroup.rotation.y = -0.28;
   group.add(easelGroup);
 
-  // 人字核桃木前双腿 + 后倾撑腿 + 横向托板
-  const easelLegGeo = tracker.geo(new THREE.BoxGeometry(0.062, 1.98, 0.056));
+  // 人字核桃木前双腿 + 后倾撑腿 + 横向托板（腿脚略下延 0.08m 扎入草地零浮空）
+  const easelLegGeo = tracker.geo(new THREE.BoxGeometry(0.062, 2.06, 0.056));
   [-0.36, 0.36].forEach((lx) => {
     const leg = new THREE.Mesh(easelLegGeo, walnutMat);
-    leg.position.set(lx, 0.94, 0.10);
+    leg.position.set(lx, 0.90, 0.10);
     leg.rotation.x = -0.15;
     leg.rotation.z = lx < 0 ? -0.10 : 0.10;
     leg.castShadow = true;
     easelGroup.add(leg);
   });
-  const rearLeg = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.058, 1.92, 0.056)), walnutMat);
-  rearLeg.position.set(0, 0.90, -0.44);
+  const rearLeg = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.058, 2.00, 0.056)), walnutMat);
+  rearLeg.position.set(0, 0.86, -0.44);
   rearLeg.rotation.x = 0.36;
   rearLeg.castShadow = true;
   const centerSpine = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.068, 1.66, 0.048)), honeyOakMat);
@@ -1814,9 +1882,9 @@ export function enhanceProps(THREE, ctx, built) {
     easelGroup.add(tube);
   }
 
-  // 3. 画架旁旋木写生圆凳（微调至 (5.26, 0, -0.90) 舒展留白，彻底让出灯塔大门与三级石阶）
+  // 3. 画架旁旋木写生圆凳（按 sampleCliffY 落座并略下延三腿稳扎草地）
   const stoolGroup = new THREE.Group();
-  stoolGroup.position.set(5.26, 0, -0.90);
+  stoolGroup.position.set(5.26, sampleCliffY(5.26, -0.90), -0.90);
   stoolGroup.rotation.y = 0.22;
   group.add(stoolGroup);
 
@@ -1824,11 +1892,11 @@ export function enhanceProps(THREE, ctx, built) {
   stoolTop.position.y = 0.50;
   stoolTop.castShadow = true;
   stoolTop.receiveShadow = true;
-  const stoolLegGeo = tracker.geo(new THREE.CylinderGeometry(0.016, 0.024, 0.52, 8));
+  const stoolLegGeo = tracker.geo(new THREE.CylinderGeometry(0.016, 0.024, 0.58, 8));
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.35;
     const leg = new THREE.Mesh(stoolLegGeo, walnutMat);
-    leg.position.set(Math.cos(a) * 0.14, 0.25, Math.sin(a) * 0.14);
+    leg.position.set(Math.cos(a) * 0.14, 0.22, Math.sin(a) * 0.14);
     leg.rotation.z = -Math.cos(a) * 0.14;
     leg.rotation.x = Math.sin(a) * 0.14;
     stoolGroup.add(leg);
@@ -1919,7 +1987,7 @@ export function enhanceProps(THREE, ctx, built) {
     { x: 6.72, y: 0.012, z: -2.28, variant: 'flowerbed', style: 'rose', w: 1.38, h: 0.64, d: 0.82, seed: 502 },
     { x: -11.45, y: 0.012, z: 1.48, variant: 'bush', style: 'wisteria', w: 1.12, h: 0.70, d: 0.84, seed: 503 },
     { x: 15.85, y: 0.012, z: -2.48, variant: 'flowerbed', style: 'frostBloom', w: 1.48, h: 0.68, d: 0.90, seed: 504 },
-    { x: 1.55, y: 0.012, z: -2.72, variant: 'flowerbed', style: 'frostBloom', w: 1.15, h: 0.52, d: 0.72, seed: 505 },
+    { x: 0.75, y: 0.012, z: -2.42, variant: 'flowerbed', style: 'frostBloom', w: 1.02, h: 0.48, d: 0.62, seed: 505 },
     { x: 3.15, y: 0.012, z: 2.38, variant: 'bush', style: 'ivy', w: 1.24, h: 0.58, d: 0.84, seed: 506 },
   ];
   for (let i = 0; i < coastalFlowerSpecs.length; i++) {
@@ -1936,7 +2004,7 @@ export function enhanceProps(THREE, ctx, built) {
       withShadow: true,
     });
     softenBlueShrub(fc, cf.style);
-    fc.position.set(cf.x, cf.y, cf.z);
+    fc.position.set(cf.x, sampleCliffY(cf.x, cf.z) - 0.015, cf.z);
     group.add(fc);
     foliageItems.push(fc);
   }
@@ -1951,7 +2019,7 @@ export function enhanceProps(THREE, ctx, built) {
   for (let i = 0; i < scatterSpecs.length; i++) {
     const sc = scatterSpecs[i];
     const cl = H.createGroundScatterCluster(tracker, sc.opts);
-    cl.position.set(sc.x, 0, sc.z);
+    cl.position.set(sc.x, sampleCliffY(sc.x, sc.z), sc.z);
     group.add(cl);
     scatterClusters.push(cl);
   }
@@ -1977,7 +2045,7 @@ export function enhanceProps(THREE, ctx, built) {
     flatShading: true,
   }));
   const angularGritZones = [
-    { cx: -4.55, cz: -0.58, y: 0.062, count: 8, radius: 1.05, seed: 601 },
+    { cx: -3.72, cz: 0.06, y: 0.046, count: 8, radius: 1.02, seed: 601 },
     { cx: 2.4, cz: -0.65, y: 0.015, count: 12, width: 8.6, depth: 1.1, seed: 603 },
   ];
   const agDummy = new THREE.Object3D();
@@ -1999,7 +2067,7 @@ export function enhanceProps(THREE, ctx, built) {
         pz = gz.cz + Math.sin(ang) * rad;
       }
       const sc = 0.35 + grng() * 0.23;
-      agDummy.position.set(px, gz.y, pz);
+      agDummy.position.set(px, sampleCliffY(px, pz) + gz.y, pz);
       agDummy.rotation.set((grng() - 0.5) * 0.22, grng() * Math.PI * 2, (grng() - 0.5) * 0.22);
       agDummy.scale.set(sc * (0.88 + grng() * 0.26), sc, sc * (0.86 + grng() * 0.24));
       agDummy.updateMatrix();
@@ -2019,9 +2087,9 @@ export function enhanceProps(THREE, ctx, built) {
     [-5.18, -1.18], [-4.86, -0.32], [-5.28, 0.56], [-5.58, 1.38], [-5.96, 1.98],
     [-6.55, 2.26], [-7.28, 2.34], [-8.02, 2.22], [-8.76, 2.38], [-9.42, 2.52],
     [-7.84, 1.16], [-6.12, 1.12], [-6.48, 1.88], [-7.62, 1.86],
-    // 潮石脚边（8 枚，贴紧 tidalMainRock / tidalShoulder 周围）
-    [-3.68, -0.96], [-3.82, -0.34], [-4.22, -0.14], [-4.78, -0.22],
-    [-5.12, -0.62], [-4.95, -1.24], [-4.38, -1.42], [-3.85, -1.36],
+    // 潮石脚边（8 枚，贴紧平移后的 tidalMainRock (-3.72, +0.06) 周围）
+    [-3.05, -0.12], [-3.18, 0.50], [-3.58, 0.70], [-4.15, 0.62],
+    [-4.48, 0.22], [-4.32, -0.40], [-3.75, -0.58], [-3.22, -0.52],
   ];
   const shoreGritRng = makePropRng(71923);
   const shoreGritInst = new THREE.InstancedMesh(tracker.geo(angularGritGeo.clone()), angularGritMat, coveShoreGritSpecs.length);
@@ -2031,7 +2099,7 @@ export function enhanceProps(THREE, ctx, built) {
     const rNorm = Math.hypot((gx + 7.3) / 4.8, (gz - 0.45) / 3.45);
     const tDrop = Math.min(1, Math.max(0, (rNorm - 0.55) / 0.45));
     const smoothDrop = tDrop * tDrop * (3 - 2 * tDrop);
-    const sandY = 0.056 * (1 - smoothDrop) + 0.012;
+    const sandY = sampleCliffY(gx, gz) + 0.058 * (1 - smoothDrop) + 0.014;
     const sc = 0.36 + shoreGritRng() * 0.28;
     agDummy.position.set(gx, sandY, gz);
     agDummy.rotation.set((shoreGritRng() - 0.5) * 0.24, shoreGritRng() * Math.PI * 2, (shoreGritRng() - 0.5) * 0.24);
@@ -2096,7 +2164,8 @@ export function enhanceProps(THREE, ctx, built) {
   const curbCol = new THREE.Color();
   for (let i = 0; i < curbStonePositions.length; i++) {
     const [cx, cz, sc, ry] = curbStonePositions[i];
-    curbDummy.position.set(cx, 0.028, cz);
+    const cGroundY = sampleCliffY(cx, cz);
+    curbDummy.position.set(cx, cGroundY + 0.024, cz);
     curbDummy.rotation.set(((i % 3) - 1) * 0.08, ry, (((i + 1) % 3) - 1) * 0.07);
     curbDummy.scale.set(sc * (0.92 + (i % 3) * 0.10), sc * (0.80 + (i % 3) * 0.14), sc * (0.86 + (i % 2) * 0.18));
     curbDummy.updateMatrix();
@@ -2105,8 +2174,8 @@ export function enhanceProps(THREE, ctx, built) {
     const warmBias = (i % 2 === 0) ? 1.03 : 0.96;
     curbCol.setRGB(tone * warmBias, tone * 0.98, tone * (2.0 - warmBias) * 0.94);
     curbInst.setColorAt(i, curbCol);
-    const cSh = H.createContactShadowDecal(tracker, { w: 0.42 * sc, d: 0.32 * sc, opacity: 0.34, y: 0.014 });
-    cSh.position.set(cx, 0.014, cz);
+    const cSh = H.createContactShadowDecal(tracker, { w: 0.42 * sc, d: 0.32 * sc, opacity: 0.34, y: 0 });
+    cSh.position.set(cx, cGroundY + 0.014, cz);
     group.add(cSh);
   }
   curbInst.instanceMatrix.needsUpdate = true;
@@ -2176,17 +2245,17 @@ export function enhanceProps(THREE, ctx, built) {
     group.add(mk.group);
     interactMarkers.push({ mk, x, z, ringMesh, ringMat, gemMesh, baseOp: 0.22 });
   }
-  addPropMarker(-4.15, 0.072, -0.35, 0x7dd3fc); // 精准贴于白沙湾 sandCove 顶面 y = 0.06 之上
-  addPropMarker(-2.15, 0.022, 1.55, 0xfde68a);
-  addPropMarker(4.65, 0.022, -0.15, 0x93c5fd);
+  addPropMarker(-3.72, sampleCliffY(-3.72, -0.62) + 0.056, -0.62, 0x7dd3fc); // 随大灰岩右前移至开阔沙地沿，按 sampleCliffY 精准贴地
+  addPropMarker(-2.15, sampleCliffY(-2.15, 1.55) + 0.022, 1.55, 0xfde68a);
+  addPropMarker(4.65, sampleCliffY(4.65, -0.15) + 0.022, -0.15, 0x93c5fd);
 
   const interactables = [
     {
       id: 'beach_tidal_bottle',
       label: '查看潮池贝壳标本与月光漂流瓶',
       prompt: '按 [E] 查看潮石上的贝壳标本与月光漂流瓶',
-      x: -4.15,
-      z: -0.35,
+      x: -3.72,
+      z: -0.62,
       radius: 1.65,
       onInteract({ notify, playSfx, triggerAtmospherePulse } = {}) {
         fxState.bottleTimer = fxState.bottleTotal;
@@ -2195,7 +2264,7 @@ export function enhanceProps(THREE, ctx, built) {
           scheduleEvent(0.24, () => playSfx('chime'));
         }
         if (typeof triggerAtmospherePulse === 'function') {
-          triggerAtmospherePulse({ color: 0x7dd3fc, intensity: 4.0, x: -4.35, y: 1.1, z: -0.78 });
+          triggerAtmospherePulse({ color: 0x7dd3fc, intensity: 4.0, x: -3.72, y: 1.1, z: 0.06 });
         }
         const msg = bottleLines[fxState.bottleIdx % bottleLines.length];
         fxState.bottleIdx++;
@@ -2323,9 +2392,9 @@ export function enhanceProps(THREE, ctx, built) {
       const a = sp.ang + elapsed * (0.65 + bottleBoost * 1.2);
       const r = sp.rad + Math.sin(elapsed * 1.8 + sp.phase) * 0.025;
       sp.mesh.position.set(
-        -0.20 + Math.cos(a) * r,
+        0.06 + Math.cos(a) * r,
         sp.baseY + Math.sin(elapsed * 2.2 + sp.phase) * 0.045 + bottleBoost * 0.12,
-        0.08 + Math.sin(a) * r
+        0.14 + Math.sin(a) * r
       );
       sp.mesh.rotation.y = elapsed * 2.4 + sp.phase;
     }

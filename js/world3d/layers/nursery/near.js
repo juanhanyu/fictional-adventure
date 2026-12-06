@@ -332,6 +332,13 @@ export function enhanceNear(THREE, ctx, built) {
       }
     }
 
+    // 双联拱肩实心雪瓷墙墩（严密衔接柱头 y=4.44 至檐口 y=7.14，宽度 0.92m 绝不侵入拱洞，实心承托拱肩圆牌与背面小挂旗！）
+    if (isCoupled) {
+      const spandrelWall = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.92, 2.70, 0.44)), mats.marbleRelief);
+      spandrelWall.position.set(px, 5.79, frontArchZ);
+      fgGroup.add(spandrelWall);
+    }
+
     // 拱肩处皇家蓝鎏金星徽圆牌
     const medDisc = new THREE.Mesh(medDiscGeo, mats.royalCelestial);
     medDisc.position.set(px, 6.42, frontArchZ + 0.25);
@@ -375,16 +382,20 @@ export function enhanceNear(THREE, ctx, built) {
     fgGroup.add(studInst);
   }
 
-  // 前景淡蓝奶白鎏金纱帘垂幔（暗槽隐藏悬挂 withRod: false 零穿柱；细柔缎带环半径 <= 0.14 紧贴收腰布褶）
-  const fgCurtainZ = frontArchZ - 0.36;
+  // 前景淡蓝奶白鎏金纱帘垂幔（启杆配贴柱金属托架、前移紧贴拱柱背 z=3.96，顶部收口柱头 y=4.41 下方零切拱弧！）
+  const fgCurtainZ = frontArchZ - 0.29;
   const fgCurtainConfigs = [
-    { x: -13.66, w: 0.48, side: -1, col: '#c8def7', phase: 0.3 },
-    { x: -6.22, w: 0.48, side: 1, col: '#d5e6fa', phase: 1.1 },
-    { x: -5.12, w: 0.46, side: -1, col: '#c8def7', phase: 1.8 }, // hero 左侧框景主纱帘（紧贴拱柱，完整让出扶手椅）
-    { x: 5.12, w: 0.46, side: 1, col: '#c8def7', phase: 2.5 },   // hero 右侧框景主纱帘（左右典雅对称）
-    { x: 6.22, w: 0.48, side: -1, col: '#d5e6fa', phase: 3.3 },
-    { x: 13.66, w: 0.48, side: 1, col: '#c8def7', phase: 4.1 },
+    { x: -13.70, w: 0.48, side: -1, col: '#c8def7', phase: 0.3 },
+    { x: -6.04, w: 0.48, side: 1, col: '#d5e6fa', phase: 1.1 },
+    { x: -5.30, w: 0.46, side: -1, col: '#c8def7', phase: 1.8 }, // hero 左侧框景主纱帘（紧贴拱柱，完整让出扶手椅）
+    { x: 5.30, w: 0.46, side: 1, col: '#c8def7', phase: 2.5 },   // hero 右侧框景主纱帘（左右典雅对称）
+    { x: 6.04, w: 0.48, side: -1, col: '#d5e6fa', phase: 3.3 },
+    { x: 13.70, w: 0.48, side: 1, col: '#c8def7', phase: 4.1 },
   ];
+  const rodBracketArmGeo = tracker.geo(new THREE.CylinderGeometry(0.013, 0.015, 0.16, 8));
+  rodBracketArmGeo.rotateX(Math.PI * 0.5);
+  const rodBracketFlangeGeo = tracker.geo(new THREE.CylinderGeometry(0.036, 0.038, 0.018, 12));
+  rodBracketFlangeGeo.rotateX(Math.PI * 0.5);
   // 贴腰柔缎带环（按收腰最窄截面收紧至 r = 0.082，对齐布心零悬空探出）+ 微型系结与柔和垂带
   const sashBandGeo = tracker.geo(new THREE.TorusGeometry(0.082, 0.010, 8, 24));
   const sashKnotGeo = tracker.geo(new THREE.SphereGeometry(0.018, 8, 8));
@@ -403,8 +414,8 @@ export function enhanceNear(THREE, ctx, built) {
 
   for (let i = 0; i < fgCurtainConfigs.length; i++) {
     const cc = fgCurtainConfigs[i];
-    const curtainH = 6.10;
-    const curtainCenterY = 3.06;
+    const curtainH = 4.36;
+    const curtainCenterY = 2.20;
     const curtain = H.createDrapedFabricBanner(tracker, {
       style: 'curtain',
       width: cc.w,
@@ -416,14 +427,30 @@ export function enhanceNear(THREE, ctx, built) {
       foldDepth: 0.056,
       tieBack: true,
       fringe: true,
-      withRod: false,
+      withRod: true,
       anchor: 'center',
     });
     curtain.position.set(cc.x, curtainCenterY, fgCurtainZ);
+    // 为顶杆两端补建贴靠拱柱背的香槟金金属托架与贴石法兰圆座（深入 +Z 拱柱背零悬空）
+    const rodLocalY = curtainH * 0.5 + 0.03;
+    const pierDir = cc.side; // cc.side 指向紧邻实心拱柱方向
+    const innerArm = new THREE.Mesh(rodBracketArmGeo, mats.champagneGold);
+    innerArm.position.set(pierDir * (cc.w * 0.34), rodLocalY, 0.08);
+    const innerFlange = new THREE.Mesh(rodBracketFlangeGeo, mats.softGold);
+    innerFlange.position.set(pierDir * (cc.w * 0.34), rodLocalY, 0.13);
+    const outerCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-pierDir * (cc.w * 0.42), rodLocalY, 0.0),
+      new THREE.Vector3(0, rodLocalY + 0.06, 0.055),
+      new THREE.Vector3(pierDir * (cc.w * 0.18), rodLocalY + 0.085, 0.13),
+    ]);
+    const outerArm = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(outerCurve, 10, 0.012, 8, false)), mats.champagneGold);
+    const outerFlange = new THREE.Mesh(rodBracketFlangeGeo, mats.softGold);
+    outerFlange.position.set(pierDir * (cc.w * 0.18), rodLocalY + 0.085, 0.13);
+    curtain.add(innerArm, innerFlange, outerArm, outerFlange);
     fgGroup.add(curtain);
     registerFabric(curtain, cc.phase, 0.52);
 
-    // 紧贴收腰布褶最窄截面（downT = 0.62 => 世界 y = 2.33, 布心 z = fgCurtainZ + 0.092）
+    // 紧贴收腰布褶最窄截面（downT = 0.62）
     const waistY = curtainCenterY - 0.12 * curtainH;
     const waistZ = fgCurtainZ + 0.092;
     const sashBand = new THREE.Mesh(sashBandGeo, mats.satinRibbon);
@@ -443,7 +470,7 @@ export function enhanceNear(THREE, ctx, built) {
     fgGroup.add(sashBand, sashKnot, tailL, tailR);
   }
 
-  // 上缘拱肩皇家蓝描金斜垂帷幔（轻点三跨拱角，不侵入中央视野）
+  // 上缘拱肩皇家蓝描金斜垂帷幔（启杆配双托架紧贴拱背 z=3.97，零浮空！）
   const fgSwagBays = [
     { bayX: -9.96, offX: 3.12 },
     { bayX: 0.0, offX: 4.35 },
@@ -463,10 +490,17 @@ export function enhanceNear(THREE, ctx, built) {
         foldDepth: 0.07,
         tieBack: false,
         fringe: true,
-        withRod: false,
+        withRod: true,
         anchor: 'center',
       });
-      swag.position.set(sb.bayX + side * sb.offX, 6.22, frontArchZ - 0.34);
+      for (const bx of [-0.56, 0.56]) {
+        const sArm = new THREE.Mesh(rodBracketArmGeo, mats.champagneGold);
+        sArm.position.set(bx, 0.36, 0.08);
+        const sFlange = new THREE.Mesh(rodBracketFlangeGeo, mats.softGold);
+        sFlange.position.set(bx, 0.36, 0.13);
+        swag.add(sArm, sFlange);
+      }
+      swag.position.set(sb.bayX + side * sb.offX, 6.22, frontArchZ - 0.28);
       swag.rotation.z = side * 0.42;
       fgGroup.add(swag);
       registerFabric(swag, bi * 1.4 + (side > 0 ? 0.6 : 0), 0.28);
@@ -578,46 +612,60 @@ export function enhanceNear(THREE, ctx, built) {
   // 护墙板与后墙壁柱统一保留 nursery.js 原生凡尔赛真倒角护墙板与科林斯凹槽壁柱，避免双重网格互切与冗余过绘
   const pilasterXs = [-14.2, -7.55, -3.25, 3.25, 7.55, 14.2];
 
-  // 2f. 威斯特利亚童趣星月/银莲挂毯与仪仗小旗（所有槽位均与 props.js 油画完全错开零重叠）
+  // 2f. 维斯特利亚公爵府皇家蓝银莲动漫丝绸挂毯与仪仗小旗（H.createHeraldicBannerMesh + banner_vesteria_hallway，零重叠原位保持）
   const tapestryGroup = new THREE.Group();
   tapestryGroup.name = 'nursery_near_wisteria_tapestries';
   group.add(tapestryGroup);
 
   const tapestrySpecs = [
     // 后墙最西/最东对称银晶纹章挂毯
-    { x: -13.0, y: 3.65, z: -4.86, rotY: 0, style: 'tapestry', w: 1.06, h: 2.38, primary: '#2563eb', accent: '#e8c776', emblem: 'crystal', pleats: 4, fold: 0.065, phase: 0.4 },
-    { x: 13.0, y: 3.65, z: -4.86, rotY: 0, style: 'tapestry', w: 1.06, h: 2.38, primary: '#2563eb', accent: '#e8c776', emblem: 'crystal', pleats: 4, fold: 0.065, phase: 1.2 },
+    { x: -13.0, y: 3.65, z: -4.86, rotY: 0, textureKey: 'banner_vesteria_hallway', w: 1.06, h: 2.28, pleats: 4, fold: 0.058, phase: 0.4 },
+    { x: 13.0, y: 3.65, z: -4.86, rotY: 0, textureKey: 'banner_vesteria_hallway', w: 1.06, h: 2.28, pleats: 4, fold: 0.058, phase: 1.2 },
     // 左侧衣柜圆镜上方（y = 5.25，完整让出圆镜顶 y = 3.4）蓝金家纹小旗
-    { x: -10.8, y: 5.25, z: -4.86, rotY: 0, style: 'banner', w: 1.14, h: 1.56, primary: '#1e4fc2', accent: '#e8c776', emblem: 'crest', pleats: 3, fold: 0.055, phase: 1.9 },
+    { x: -10.8, y: 5.25, z: -4.86, rotY: 0, textureKey: 'banner_vesteria_hallway', w: 0.84, h: 1.56, pleats: 3, fold: 0.048, phase: 1.9 },
     // 东西两侧墙南半段（z = +2.85，完美避开门扉 z ∈ [-1.1, +1.9] 与北侧 props 挂画 z = -2.95）
-    { x: -14.50, y: 3.62, z: 2.85, rotY: Math.PI * 0.5, style: 'tapestry', w: 1.24, h: 2.48, primary: '#2563eb', accent: '#e8c776', emblem: 'crystal', pleats: 4, fold: 0.07, phase: 3.1 },
-    { x: 14.50, y: 3.62, z: 2.85, rotY: -Math.PI * 0.5, style: 'tapestry', w: 1.24, h: 2.48, primary: '#2563eb', accent: '#e8c776', emblem: 'crystal', pleats: 4, fold: 0.07, phase: 3.9 },
-    // 前景双联石柱高处仪仗星月小挂旗（严格收束在柱宽内不侵占通廊视野）
-    { x: -5.67, y: 5.56, z: frontArchZ - 0.34, rotY: 0, style: 'banner', w: 0.50, h: 1.40, primary: '#1d4ed8', accent: '#e8c776', emblem: 'crystal', pleats: 3, fold: 0.045, phase: 0.9 },
-    { x: 5.67, y: 5.56, z: frontArchZ - 0.34, rotY: 0, style: 'banner', w: 0.50, h: 1.40, primary: '#1d4ed8', accent: '#e8c776', emblem: 'crystal', pleats: 3, fold: 0.045, phase: 2.2 },
+    { x: -14.50, y: 3.62, z: 2.85, rotY: Math.PI * 0.5, textureKey: 'banner_vesteria_hallway', w: 1.20, h: 2.46, pleats: 4, fold: 0.064, phase: 3.1 },
+    { x: 14.50, y: 3.62, z: 2.85, rotY: -Math.PI * 0.5, textureKey: 'banner_vesteria_hallway', w: 1.20, h: 2.46, pleats: 4, fold: 0.064, phase: 3.9 },
+    // 前景双联石柱高处仪仗星月小挂旗（rotY: Math.PI 令支架朝 +Z 深插双联拱肩实墙背，零悬空反指！）
+    { x: -5.67, y: 5.56, z: frontArchZ - 0.30, rotY: Math.PI, textureKey: 'banner_vesteria_hallway', w: 0.52, h: 1.32, pleats: 3, fold: 0.040, phase: 0.9 },
+    { x: 5.67, y: 5.56, z: frontArchZ - 0.30, rotY: Math.PI, textureKey: 'banner_vesteria_hallway', w: 0.52, h: 1.32, pleats: 3, fold: 0.040, phase: 2.2 },
   ];
 
   for (let i = 0; i < tapestrySpecs.length; i++) {
     const ts = tapestrySpecs[i];
-    const tap = H.createDrapedFabricBanner(tracker, {
-      style: ts.style,
-      width: ts.w,
-      height: ts.h,
-      primaryColor: ts.primary,
-      accentColor: ts.accent,
-      emblem: ts.emblem,
-      pleats: ts.pleats,
-      foldDepth: ts.fold,
-      swallowtail: ts.style === 'banner',
-      tieBack: false,
-      fringe: true,
-      withRod: true,
-      anchor: 'center',
-    });
+    const tap = typeof H.createHeraldicBannerMesh === 'function'
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: ts.textureKey,
+          width: ts.w,
+          height: ts.h,
+          hemStyle: 'straight',
+          pleats: ts.pleats,
+          foldDepth: ts.fold,
+          withRod: true,
+          withFringe: false,
+          withBrackets: true,
+          goldColor: 0xe8c776,
+          anchor: 'center',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: 'banner',
+          width: ts.w,
+          height: ts.h,
+          primaryColor: '#2563eb',
+          accentColor: '#e8c776',
+          emblem: 'crystal',
+          pleats: ts.pleats,
+          foldDepth: ts.fold,
+          swallowtail: false,
+          tieBack: false,
+          fringe: false,
+          withRod: true,
+          anchor: 'center',
+        });
     tap.position.set(ts.x, ts.y, ts.z);
     if (ts.rotY) tap.rotation.y = ts.rotY;
     tapestryGroup.add(tap);
-    registerFabric(tap, ts.phase, ts.style === 'tapestry' ? 0.38 : 0.55);
+    registerFabric(tap, ts.phase, 0.45);
   }
 
   // =========================================================================

@@ -125,6 +125,7 @@ export function enhanceFar(THREE, ctx, built) {
   const found = {
     farCloisterWall: null,
     farRail: null,
+    snowGround: null,
     westBackWall: null,
     eastBackWall: null,
     highWindowPanes: [],
@@ -139,6 +140,11 @@ export function enhanceFar(THREE, ctx, built) {
       const gType = obj.geometry.type;
       const p = obj.geometry.parameters || {};
       obj.getWorldPosition(tmpW);
+
+      if (gType === 'PlaneGeometry' && Math.abs((p.width || 0) - 82) < 1.0 && tmpW.z < -4.2) {
+        found.snowGround = obj;
+        return;
+      }
 
       if (gType === 'BoxGeometry') {
         // 1a. 遮挡中庭与钟塔视线的粗糙远墙（68 × 7.2 × 0.8 @ z = -22.5）
@@ -186,9 +192,10 @@ export function enhanceFar(THREE, ctx, built) {
     });
   }
 
-  // 可逆隐藏遮挡全景画幅的远墙与粗块矮墙
+  // 可逆隐藏遮挡全景画幅的远墙、粗块矮墙与窗外纯灰雪板（dispose() 100% 复原）
   hideReversibly(found.farCloisterWall);
   hideReversibly(found.farRail);
+  hideReversibly(found.snowGround);
 
   // 高窗内壁深石窗套与雪瓷材质（统一由 tracker 释放）
   const revealStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -300,9 +307,9 @@ export function enhanceFar(THREE, ctx, built) {
   // ==========================================================================
   // 2. 圣阿斯拉雪庭手绘高清远景全景幕（academy_cloister_far.webp · 100% 释放原画魅力！）
   //    精密射线相位对齐：
-  //    - 原画右侧哥特蓝顶大钟塔 (u≈0.805) + 雪瓷喷泉 (u≈0.77) 正对右落地窗 C 位！
-  //    - 原画左侧雪庭蓝顶哥特连廊与雪松林 (u≈0.25..0.38) 正对左落地窗 C 位！
-  //    - 原画中景前景石柱 (u≈0.54) 严密藏于中央水系教室后壁实墙背后，零重影！
+  //    - 原画右侧哥特蓝顶大钟塔 (u≈0.805) 精准对准右落地窗上大格黄金中轴 (X≈9.22)！
+  //    - 原画左侧雪庭蓝顶哥特连廊与雪松林 (u≈0.23..0.30) 正对左落地窗 C 位！
+  //    - 原画中景前景石柱 (u≈0.54) 严密藏于中央水系教室后壁实墙背后 (X≈+0.21)，零重影！
   //    - 后方加挂广角延展幕保障东西高窗与端拱门无边穿帮。
   // ==========================================================================
   const wideBackdrop = H.createPaintedBackdropPlane(tracker, {
@@ -341,230 +348,409 @@ export function enhanceFar(THREE, ctx, built) {
     segsX: 36,
     segsY: 6,
   });
-  backdrop.position.set(-1.95, 1.05, -24.5);
+  backdrop.position.set(-1.15, 1.05, -24.5);
   if (backdrop.mesh) {
     backdrop.mesh.renderOrder = -10;
   }
   group.add(backdrop);
 
   // ==========================================================================
-  // 3. 近中庭低矮雪瓷四叶镂空石栏与雪坡景深（拆除遮挡原画 90% 的粗糙 3D 乐高钟塔、翼楼与挡窗树！）
+  // 3. 英雄级 3D 窗外雪庭多级雪瓷喷泉 + 涌动冰晶水柱（精准锚定 hero 相机穿过右窗无柱遮挡中下开窗区！）
+  //    3D 射线几何锁定（hero 相机 [0, 4.8, 14.8125] -> 右窗中挺右侧净开窗 X∈[4.01,4.84], Y∈[1.36,3.16]）：
+  //    - 在 z = -12.2 焦段，无遮挡下大格视域为 X∈[5.77, 6.96], Y∈[-0.12, 2.44]；
+  //    - 喷泉中心 (6.36, -0.10, -12.2)，scale=1.06，大池外径 0.54m (X∈[5.82,6.90])，水柱顶 y≈2.38 (<2.44)，
+  //      完整落入无遮挡右窗开口内且不被前柱、后柱、窗中挺、窗台花瓶或雪松遮挡！
   // ==========================================================================
-  const courtyardRefine = new THREE.Group();
-  courtyardRefine.name = 'academy_cloister_far_courtyard_rail';
-  group.add(courtyardRefine);
-
-  const applyFarAO = (geo, opts = {}) => {
-    if (H && typeof H.applyVerticalCavityAO === 'function' && geo) {
-      H.applyVerticalCavityAO(geo, { shadowColor: 0x586f96, maxDarken: 0.30, ...opts });
-    }
-    return geo;
+  const farFoliage = [];
+  const farTrees = [];
+  const fountainAnim = {
+    plumeGroup: null,
+    sprayCrown: null,
+    ripples: [],
+    waterStreamMat: null,
+    plumeOuterMat: null,
+    glowSpriteMat: null,
   };
 
-  const extStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe8f0fa,
-    roughness: 0.56,
-    metalness: 0.05,
-  }));
-  const extStoneMatAO = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xe8f0fa,
-    roughness: 0.58,
-    metalness: 0.05,
-    vertexColors: true,
-  }));
-  const extTrimMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xcbd8ec,
-    roughness: 0.60,
-    metalness: 0.06,
-  }));
-  const extTrimMatAO = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xcddaf0,
-    roughness: 0.62,
-    metalness: 0.06,
-    vertexColors: true,
-  }));
-  const extSnowMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xf4f9ff,
-    roughness: 0.68,
-    metalness: 0.02,
-    emissive: new THREE.Color(0xdbeafe),
-    emissiveIntensity: 0.06,
-  }));
-  const extRoyalBlueMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x1a46a8,
-    roughness: 0.40,
-    metalness: 0.18,
-  }));
-  const extRoofSlateMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x1d4ed8,
-    roughness: 0.36,
-    metalness: 0.22,
-  }));
-  const extWindowGlowMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xfff0c8,
-    emissive: new THREE.Color(0xffd27a),
-    emissiveIntensity: 0.52,
-    roughness: 0.30,
-  }));
-  const extGoldMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xd8b15a,
-    roughness: 0.34,
-    metalness: 0.90,
-    envMapIntensity: 1.32,
-  }));
+  {
+    const applyFountainAO = (geo, opts = {}) => {
+      if (H && typeof H.applyVerticalCavityAO === 'function' && geo) {
+        H.applyVerticalCavityAO(geo, {
+          shadowColor: 0x526b94,
+          maxDarken: 0.34,
+          ...opts,
+        });
+      }
+      return geo;
+    };
 
-  // 3a. 优雅雪瓷真·镂空哥特四叶中庭石栏（z = -8.5，替换原粗糙灰盒与救生圈圆环）
-  const railZ = -8.5;
-  const railBase = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(54, 0.22, 0.42)), extTrimMat);
-  railBase.position.set(0, 0.09, railZ);
-  const railCoping = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(54, 0.14, 0.46)), extStoneMat);
-  railCoping.position.set(0, 1.04, railZ);
-  const railSnowCap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(53.4, 0.065, 0.32)), extSnowMat);
-  railSnowCap.position.set(0, 1.14, railZ + 0.02);
-  courtyardRefine.add(railBase, railCoping, railSnowCap);
-
-  // 真镂空哥特四叶石栏格（Shape + Hole ExtrudeGeometry + InstancedMesh 批渲染）
-  const farPanelShape = new THREE.Shape();
-  farPanelShape.moveTo(-0.34, -0.36);
-  farPanelShape.lineTo(0.34, -0.36);
-  farPanelShape.lineTo(0.34, 0.36);
-  farPanelShape.lineTo(-0.34, 0.36);
-  farPanelShape.closePath();
-  const farHole = new THREE.Path();
-  for (let k = 0; k < 4; k++) {
-    const ba = (k / 4) * Math.PI * 2;
-    const cx = Math.cos(ba) * 0.105;
-    const cy = Math.sin(ba) * 0.105;
-    for (let s = 0; s <= 8; s++) {
-      const a = ba - Math.PI * 0.60 + (s / 8) * Math.PI * 1.20;
-      const px = cx + Math.cos(a) * 0.115;
-      const py = cy + Math.sin(a) * 0.115;
-      if (k === 0 && s === 0) farHole.moveTo(px, py);
-      else farHole.lineTo(px, py);
+    const carvedRaw = worldTex && typeof worldTex.carvedMarble === 'function' ? worldTex.carvedMarble('porcelain') : null;
+    const fMarbleTex = carvedRaw && typeof carvedRaw.clone === 'function' ? tracker.tex(carvedRaw.clone()) : null;
+    if (fMarbleTex) {
+      fMarbleTex.wrapS = THREE.RepeatWrapping;
+      fMarbleTex.wrapT = THREE.RepeatWrapping;
+      fMarbleTex.repeat.set(1, 1);
+      fMarbleTex.needsUpdate = true;
     }
-    const ma = ba + Math.PI * 0.25;
-    farHole.lineTo(Math.cos(ma) * 0.11, Math.sin(ma) * 0.11);
-  }
-  farHole.closePath();
-  farPanelShape.holes.push(farHole);
-  const farPiercedGeo = applyFarAO(tracker.geo(new THREE.ExtrudeGeometry(farPanelShape, {
-    depth: 0.16,
-    bevelEnabled: true,
-    bevelThickness: 0.014,
-    bevelSize: 0.012,
-    bevelSegments: 1,
-    curveSegments: 10,
-  })), { bottomBand: 0.24, bottomStrength: 0.24, topBand: 0.18, topStrength: 0.14, downwardStrength: 0.24 });
-  farPiercedGeo.translate(0, 0, -0.08);
 
-  const farPanelXs = [];
-  for (let x = -25.2; x <= 25.21; x += 0.84) farPanelXs.push(x);
-  const farPanelInst = new THREE.InstancedMesh(farPiercedGeo, extStoneMatAO, farPanelXs.length);
-  const balColGeo = applyFarAO(tracker.geo(new THREE.CylinderGeometry(0.044, 0.056, 0.76, 8)), {
-    bottomBand: 0.24, bottomStrength: 0.22, topBand: 0.24, topStrength: 0.20,
-  });
-  const balColInst = new THREE.InstancedMesh(balColGeo, extTrimMatAO, farPanelXs.length);
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < farPanelXs.length; i++) {
-    const bx = farPanelXs[i];
-    dummy.position.set(bx, 0.58, railZ);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    farPanelInst.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(bx + 0.42, 0.58, railZ);
-    dummy.updateMatrix();
-    balColInst.setMatrixAt(i, dummy.matrix);
-  }
-  farPanelInst.instanceMatrix.needsUpdate = true;
-  balColInst.instanceMatrix.needsUpdate = true;
-  courtyardRefine.add(farPanelInst, balColInst);
+    const fStoneAO = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xf0f6ff,
+      ...(fMarbleTex ? { map: fMarbleTex } : {}),
+      roughness: 0.44,
+      metalness: 0.05,
+      vertexColors: true,
+      fog: false,
+    }));
+    const fTrimAO = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xd6e4f6,
+      ...(fMarbleTex ? { map: fMarbleTex } : {}),
+      roughness: 0.50,
+      metalness: 0.06,
+      vertexColors: true,
+      fog: false,
+    }));
+    const fSnowMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xf4faff,
+      emissive: new THREE.Color(0xdbeafe),
+      emissiveIntensity: 0.14,
+      roughness: 0.66,
+      metalness: 0.02,
+      fog: false,
+    }));
+    const fRoyalBlueMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x1b4fb8,
+      roughness: 0.34,
+      metalness: 0.20,
+      fog: false,
+    }));
+    const fGoldMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xdab35c,
+      roughness: 0.28,
+      metalness: 0.88,
+      fog: false,
+    }));
+    const fWaterPoolMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0x4cc4f8,
+      emissive: new THREE.Color(0x0284c7),
+      emissiveIntensity: 0.34,
+      roughness: 0.08,
+      metalness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      transparent: true,
+      opacity: 0.90,
+      fog: false,
+    }));
+    const fWaterStreamMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0xd8f5ff,
+      emissive: new THREE.Color(0x56c8ff),
+      emissiveIntensity: 0.42,
+      roughness: 0.10,
+      metalness: 0.04,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.78,
+      fog: false,
+    }));
+    const fPlumeCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xf4fcff,
+      emissive: new THREE.Color(0xa5e6ff),
+      emissiveIntensity: 0.48,
+      roughness: 0.14,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.88,
+      fog: false,
+    }));
+    const fIcicleMat = tracker.mat(new THREE.MeshPhysicalMaterial({
+      color: 0xdaf4ff,
+      emissive: new THREE.Color(0x7dd3fc),
+      emissiveIntensity: 0.30,
+      roughness: 0.12,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.84,
+      fog: false,
+    }));
+    fountainAnim.waterStreamMat = fWaterStreamMat;
+    fountainAnim.plumeOuterMat = fPlumeCoreMat;
 
-  // 中庭栏杆主石墩 + 实体落地石花台（注入 H.applyVerticalCavityAO 反塑料凹槽层次！）
-  const urnProfile = [
-    new THREE.Vector2(0.002, 0.0),
-    new THREE.Vector2(0.24, 0.0),
-    new THREE.Vector2(0.18, 0.09),
-    new THREE.Vector2(0.12, 0.19),
-    new THREE.Vector2(0.26, 0.35),
-    new THREE.Vector2(0.32, 0.49),
-    new THREE.Vector2(0.28, 0.55),
-    new THREE.Vector2(0.22, 0.47),
-  ];
-  const urnGeo = applyFarAO(tracker.geo(new THREE.LatheGeometry(urnProfile, 16)), {
-    bottomBand: 0.28, bottomStrength: 0.24, downwardStrength: 0.26,
-  });
-  const pierFootGeo = applyFarAO(tracker.geo(new THREE.BoxGeometry(0.84, 0.24, 0.84)), { bottomBand: 0.40, bottomStrength: 0.24 });
-  const pierGeo = applyFarAO(tracker.geo(new THREE.BoxGeometry(0.68, 1.06, 0.68)), { bottomBand: 0.22, bottomStrength: 0.22, topBand: 0.18, topStrength: 0.16 });
-  const pierInsetGeo = applyFarAO(tracker.geo(new THREE.BoxGeometry(0.50, 0.68, 0.71)), { bottomBand: 0.24, bottomStrength: 0.20, topBand: 0.24, topStrength: 0.20 });
-  const pierCorbelGeo = applyFarAO(tracker.geo(new THREE.BoxGeometry(0.16, 0.34, 0.78)), { bottomBand: 0.36, bottomStrength: 0.22, downwardStrength: 0.24 });
-  const pierCapGeo = applyFarAO(tracker.geo(new THREE.BoxGeometry(0.78, 0.15, 0.78)), { bottomBand: 0.40, bottomStrength: 0.24, downwardStrength: 0.26 });
-  const pierBlueGeo = tracker.geo(new THREE.BoxGeometry(0.72, 0.11, 0.72));
-  const farFoliage = [];
+    const fountain = new THREE.Group();
+    fountain.name = 'academy_cloister_courtyard_fountain';
+    fountain.position.set(6.36, -0.10, -12.2);
+    fountain.scale.setScalar(1.06);
 
-  const courtyardPierXs = [-21.0, -13.0, -7.1, 7.1, 13.0, 21.0];
-  for (let i = 0; i < courtyardPierXs.length; i++) {
-    const px = courtyardPierXs[i];
-    const foot = new THREE.Mesh(pierFootGeo, extTrimMatAO);
-    foot.position.set(px, 0.08, railZ);
-    const pier = new THREE.Mesh(pierGeo, extStoneMatAO);
-    pier.position.set(px, 0.70, railZ);
-    const inset = new THREE.Mesh(pierInsetGeo, extTrimMatAO);
-    inset.position.set(px, 0.68, railZ);
-    const blueBand = new THREE.Mesh(pierBlueGeo, extRoyalBlueMat);
-    blueBand.position.set(px, 1.04, railZ);
-    const cap = new THREE.Mesh(pierCapGeo, extTrimMatAO);
-    cap.position.set(px, 1.28, railZ);
-    const corbelL = new THREE.Mesh(pierCorbelGeo, extTrimMatAO);
-    corbelL.position.set(px - 0.31, 1.04, railZ);
-    const corbelR = new THREE.Mesh(pierCorbelGeo, extTrimMatAO);
-    corbelR.position.set(px + 0.31, 1.04, railZ);
-    courtyardRefine.add(foot, pier, inset, blueBand, cap, corbelL, corbelR);
+    // 3.1 雪庭八角过渡雪坪基台（柔和接地，与背景雪庭无缝衔接）
+    const courtPad = new THREE.Mesh(
+      applyFountainAO(tracker.geo(new THREE.CylinderGeometry(0.64, 0.74, 0.08, 8)), {
+        bottomBand: 0.45, bottomStrength: 0.22,
+      }),
+      fSnowMat
+    );
+    courtPad.rotation.y = Math.PI / 8;
+    courtPad.position.y = 0.02;
+    fountain.add(courtPad);
 
-    if (Math.abs(px) < 15) {
-      const urn = new THREE.Mesh(urnGeo, extStoneMatAO);
-      urn.position.set(px, 1.35, railZ);
-      const urnCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.24, 0.022, 6, 16)), extRoyalBlueMat);
-      urnCollar.rotation.x = Math.PI * 0.5;
-      urnCollar.position.set(px, 1.38, railZ);
-      courtyardRefine.add(urn, urnCollar);
+    // 3.2 底层八角雪瓷大水池（外径 0.50m，确保完全处于无遮挡右窗开口内且两侧留白透气）
+    const poolFoot = new THREE.Mesh(
+      applyFountainAO(tracker.geo(new THREE.CylinderGeometry(0.49, 0.51, 0.10, 8)), {
+        bottomBand: 0.42, bottomStrength: 0.28,
+      }),
+      fTrimAO
+    );
+    poolFoot.rotation.y = Math.PI / 8;
+    poolFoot.position.y = 0.09;
 
-      const sprig = H.createLayeredFoliageCluster(tracker, {
-        variant: 'flowerbed',
-        style: i % 2 === 0 ? 'snowPine' : 'oak',
-        width: 0.62,
-        height: 0.38,
-        depth: 0.52,
-        layers: 5,
-        color: 0xdff2ec,
-        swayAmp: 0.028,
-        withShadow: false,
-        seed: 701 + i * 19,
-      });
-      sprig.position.set(px, 1.74, railZ);
-      courtyardRefine.add(sprig);
-      farFoliage.push(sprig);
+    const poolWall = new THREE.Mesh(
+      applyFountainAO(tracker.geo(new THREE.CylinderGeometry(0.46, 0.47, 0.28, 8)), {
+        bottomBand: 0.25, bottomStrength: 0.24, topBand: 0.20, topStrength: 0.18,
+      }),
+      fStoneAO
+    );
+    poolWall.rotation.y = Math.PI / 8;
+    poolWall.position.y = 0.26;
+
+    const poolBlueBelt = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.472, 0.472, 0.055, 8)), fRoyalBlueMat);
+    poolBlueBelt.rotation.y = Math.PI / 8;
+    poolBlueBelt.position.y = 0.25;
+
+    const poolCoping = new THREE.Mesh(
+      applyFountainAO(tracker.geo(new THREE.TorusGeometry(0.45, 0.052, 8, 8)), {
+        bottomBand: 0.40, bottomStrength: 0.24, downwardStrength: 0.26,
+      }),
+      fStoneAO
+    );
+    poolCoping.rotation.set(Math.PI * 0.5, 0, Math.PI / 8);
+    poolCoping.position.y = 0.41;
+
+    const poolSnowRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.455, 0.026, 6, 8)), fSnowMat);
+    poolSnowRim.rotation.set(Math.PI * 0.5, 0, Math.PI / 8);
+    poolSnowRim.position.y = 0.452;
+
+    const poolWater = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.415, 24)), fWaterPoolMat);
+    poolWater.rotation.x = -Math.PI * 0.5;
+    poolWater.position.y = 0.375;
+
+    fountain.add(poolFoot, poolWall, poolBlueBelt, poolCoping, poolSnowRim, poolWater);
+
+    // 池壁八角鎏金星徽饰钉
+    const studGeo = tracker.geo(new THREE.OctahedronGeometry(0.028, 0));
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const st = new THREE.Mesh(studGeo, fGoldMat);
+      st.scale.set(0.9, 1.2, 0.45);
+      st.position.set(Math.cos(a) * 0.445, 0.25, Math.sin(a) * 0.445);
+      st.rotation.y = -a + Math.PI * 0.5;
+      fountain.add(st);
+    }
+
+    // 双道动态扩散冰蓝水波涟漪环
+    for (let r = 0; r < 2; r++) {
+      const rMat = tracker.mat(new THREE.MeshBasicMaterial({
+        color: 0xc2f0ff,
+        transparent: true,
+        opacity: 0.46,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      }));
+      const rMesh = new THREE.Mesh(tracker.geo(new THREE.RingGeometry(0.11, 0.16, 24)), rMat);
+      rMesh.rotation.x = -Math.PI * 0.5;
+      rMesh.position.y = 0.384 + r * 0.004;
+      fountain.add(rMesh);
+      fountainAnim.ripples.push({ mesh: rMesh, mat: rMat, phase: r * 0.5 });
+    }
+
+    // 3.3 中央雕刻水柱 + 中层大莲瓣石盆 + 上层小石盆 + 鎏金喷水花蕾
+    const lowerPed = new THREE.Mesh(
+      applyFountainAO(tracker.geo(new THREE.LatheGeometry([
+        new THREE.Vector2(0.004, 0.35),
+        new THREE.Vector2(0.18, 0.35),
+        new THREE.Vector2(0.15, 0.44),
+        new THREE.Vector2(0.10, 0.58),
+        new THREE.Vector2(0.125, 0.72),
+        new THREE.Vector2(0.095, 0.86),
+        new THREE.Vector2(0.16, 0.94),
+      ], 16)), { bottomBand: 0.28, bottomStrength: 0.24 }),
+      fStoneAO
+    );
+
+    const midBasin = new THREE.Mesh(
+      applyFountainAO(tracker.geo(new THREE.LatheGeometry([
+        new THREE.Vector2(0.004, 0.90),
+        new THREE.Vector2(0.16, 0.92),
+        new THREE.Vector2(0.31, 0.99),
+        new THREE.Vector2(0.37, 1.07),
+        new THREE.Vector2(0.35, 1.11),
+        new THREE.Vector2(0.28, 1.05),
+      ], 20)), { bottomBand: 0.36, bottomStrength: 0.26, downwardStrength: 0.28 }),
+      fStoneAO
+    );
+    const midBasinRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.355, 0.018, 8, 24)), fGoldMat);
+    midBasinRim.rotation.x = Math.PI * 0.5;
+    midBasinRim.position.y = 1.09;
+    const midBasinWater = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.325, 20)), fWaterPoolMat);
+    midBasinWater.rotation.x = -Math.PI * 0.5;
+    midBasinWater.position.y = 1.06;
+
+    // 上层雕花石柱与精致小石盆
+    const upperPed = new THREE.Mesh(
+      applyFountainAO(tracker.geo(new THREE.LatheGeometry([
+        new THREE.Vector2(0.004, 1.04),
+        new THREE.Vector2(0.105, 1.04),
+        new THREE.Vector2(0.072, 1.20),
+        new THREE.Vector2(0.088, 1.36),
+        new THREE.Vector2(0.068, 1.48),
+      ], 14)), { bottomBand: 0.28, bottomStrength: 0.22 }),
+      fStoneAO
+    );
+    const topBasin = new THREE.Mesh(
+      applyFountainAO(tracker.geo(new THREE.LatheGeometry([
+        new THREE.Vector2(0.004, 1.44),
+        new THREE.Vector2(0.10, 1.46),
+        new THREE.Vector2(0.195, 1.52),
+        new THREE.Vector2(0.225, 1.58),
+        new THREE.Vector2(0.205, 1.60),
+      ], 16)), { bottomBand: 0.36, bottomStrength: 0.24, downwardStrength: 0.24 }),
+      fStoneAO
+    );
+    const topBasinRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.215, 0.014, 8, 20)), fGoldMat);
+    topBasinRim.rotation.x = Math.PI * 0.5;
+    topBasinRim.position.y = 1.59;
+    const topBasinWater = new THREE.Mesh(tracker.geo(new THREE.CircleGeometry(0.195, 16)), fWaterPoolMat);
+    topBasinWater.rotation.x = -Math.PI * 0.5;
+    topBasinWater.position.y = 1.57;
+
+    // 顶部鎏金冰星出水花蕾
+    const spoutFinial = new THREE.Mesh(
+      tracker.geo(new THREE.LatheGeometry([
+        new THREE.Vector2(0.004, 1.55),
+        new THREE.Vector2(0.068, 1.57),
+        new THREE.Vector2(0.052, 1.67),
+        new THREE.Vector2(0.026, 1.75),
+        new THREE.Vector2(0.004, 1.78),
+      ], 12)),
+      fGoldMat
+    );
+    fountain.add(lowerPed, midBasin, midBasinRim, midBasinWater, upperPed, topBasin, topBasinRim, topBasinWater, spoutFinial);
+
+    // 盆沿晶莹冬日小冰凌（点缀中层石盆下沿）
+    const icicleGeo = tracker.geo(new THREE.ConeGeometry(0.016, 0.11, 6));
+    icicleGeo.rotateX(Math.PI);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+      const ic = new THREE.Mesh(icicleGeo, fIcicleMat);
+      ic.position.set(Math.cos(a) * 0.34, 1.00, Math.sin(a) * 0.34);
+      ic.scale.set(1.0, 0.8 + (k % 3) * 0.22, 1.0);
+      fountain.add(ic);
+    }
+
+    // 3.4 涌动冰晶水柱（总高严控至局部 y = 2.34 => 世界 y = 2.18 < 横棂投影 2.33，完整无遮挡！）
+    const plumeGroup = new THREE.Group();
+    plumeGroup.position.set(0, 1.74, 0);
+    const plumeCore = new THREE.Mesh(
+      tracker.geo(new THREE.LatheGeometry([
+        new THREE.Vector2(0.004, 0.0),
+        new THREE.Vector2(0.030, 0.02),
+        new THREE.Vector2(0.044, 0.20),
+        new THREE.Vector2(0.056, 0.42),
+        new THREE.Vector2(0.038, 0.56),
+        new THREE.Vector2(0.004, 0.60),
+      ], 14)),
+      fPlumeCoreMat
+    );
+    const plumeSheath = new THREE.Mesh(
+      tracker.geo(new THREE.LatheGeometry([
+        new THREE.Vector2(0.004, 0.02),
+        new THREE.Vector2(0.046, 0.06),
+        new THREE.Vector2(0.068, 0.24),
+        new THREE.Vector2(0.088, 0.44),
+        new THREE.Vector2(0.052, 0.56),
+        new THREE.Vector2(0.004, 0.59),
+      ], 14)),
+      fWaterStreamMat
+    );
+    plumeGroup.add(plumeCore, plumeSheath);
+
+    // 顶部 6 道优雅外绽喷水花弧（从水柱顶绽开落回上层小石盆）
+    const sprayCrown = new THREE.Group();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const sprayCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ca * 0.015, 0.46, sa * 0.015),
+        new THREE.Vector3(ca * 0.11, 0.55, sa * 0.11),
+        new THREE.Vector3(ca * 0.17, 0.28, sa * 0.17),
+        new THREE.Vector3(ca * 0.175, -0.16, sa * 0.175),
+      ]);
+      sprayCrown.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(sprayCurve, 12, 0.013, 6, false)), fWaterStreamMat));
+    }
+    plumeGroup.add(sprayCrown);
+    fountain.add(plumeGroup);
+    fountainAnim.plumeGroup = plumeGroup;
+    fountainAnim.sprayCrown = sprayCrown;
+
+    // 3.5 双层 16 道抛物线弧落叠水水帘（上盆->中盆、中盆->大水池，轮廓澄明立体！）
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const upperFall = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ca * 0.20, 1.57, sa * 0.20),
+        new THREE.Vector3(ca * 0.27, 1.38, sa * 0.27),
+        new THREE.Vector3(ca * 0.30, 1.06, sa * 0.30),
+      ]);
+      fountain.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(upperFall, 10, 0.013, 6, false)), fWaterStreamMat));
+
+      const a2 = a + Math.PI / 8;
+      const ca2 = Math.cos(a2), sa2 = Math.sin(a2);
+      const lowerFall = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ca2 * 0.34, 1.07, sa2 * 0.34),
+        new THREE.Vector3(ca2 * 0.39, 0.78, sa2 * 0.39),
+        new THREE.Vector3(ca2 * 0.38, 0.38, sa2 * 0.38),
+      ]);
+      fountain.add(new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(lowerFall, 12, 0.015, 6, false)), fWaterStreamMat));
+    }
+
+    // 3.6 喷泉水柱温和冰蓝微光精灵（克制不烧白）
+    const fGlowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+    if (fGlowTex) {
+      const fGlowMat = tracker.mat(new THREE.SpriteMaterial({
+        map: fGlowTex,
+        color: 0x9be6ff,
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      }));
+      const fGlow = new THREE.Sprite(fGlowMat);
+      fGlow.position.set(0, 1.88, 0);
+      fGlow.scale.set(1.15, 1.45, 1);
+      fountain.add(fGlow);
+      fountainAnim.glowSpriteMat = fGlowMat;
+    }
+
+    group.add(fountain);
+
+    // 3.7 两侧退让的覆雪松树（严格让开喷泉视线锥 X∈[5.90, 7.25]，从两侧烘托雪庭纵深而不挡喷泉！）
+    if (typeof H.createStylizedTree === 'function') {
+      const flankPineSpecs = [
+        { x: 4.45, y: -0.18, z: -16.4, scale: 0.96, seed: 701 },
+        { x: 9.25, y: -0.18, z: -15.8, scale: 1.04, seed: 719 },
+      ];
+      for (let i = 0; i < flankPineSpecs.length; i++) {
+        const fp = flankPineSpecs[i];
+        const tr = H.createStylizedTree(tracker, { style: 'snowPine', scale: fp.scale, seed: fp.seed });
+        tr.group.position.set(fp.x, fp.y, fp.z);
+        group.add(tr.group);
+        farTrees.push(tr);
+      }
     }
   }
-
-  // （已彻底拆除遮挡绝美手绘原画的粗糙 3D bellTower、farWing、fountain 与贴片管状树，
-  //   透过清透水晶窗 100% 释放 academy_cloister_far.webp 中的手绘哥特钟塔、中庭喷泉与雪松连廊！）
-
-  // 窗外雪庭柔雪矮坡与自然雪堆（z = -9.6..-12.8，增强透窗地面纵深过渡）
-  const courtyardSnowScatter = H.createGroundScatterCluster(tracker, {
-    type: 'snow',
-    count: isSoftware ? 18 : 30,
-    width: 44,
-    depth: 5.5,
-    scale: 1.45,
-    color: 0xf2f8ff,
-    seed: 911,
-  });
-  courtyardSnowScatter.position.set(0, -0.06, -11.4);
-  courtyardRefine.add(courtyardSnowScatter);
 
   // ==========================================================================
-  // 4. 雪庭远雾飘带 + 圣晶钟塔微闪圣晶光晕与天穹星辉（R1 & R7）
+  // 4. 雪庭远雾飘带（退至喷泉后方 z=-19..21 彻底不蒙白喷泉！）+ 圣晶钟塔微闪星辉
   // ==========================================================================
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   const mistTex = createSnowMistRibbonTex(THREE, tracker);
@@ -572,10 +758,10 @@ export function enhanceFar(THREE, ctx, built) {
 
   if (mistTex) {
     const ribbonSpecs = [
-      { x: -16.5, y: 2.8, z: -13.2, w: 22, h: 4.8, baseOp: 0.16, phase: 0.4 },
-      { x: -3.2,  y: 3.1, z: -14.0, w: 26, h: 5.4, baseOp: 0.18, phase: 1.9 },
-      { x: 10.5,  y: 3.4, z: -13.6, w: 24, h: 5.2, baseOp: 0.17, phase: 3.3 },
-      { x: 4.5,   y: 6.4, z: -15.4, w: 30, h: 5.8, baseOp: 0.12, phase: 4.8 },
+      { x: -16.5, y: 4.1, z: -16.5, w: 22, h: 4.2, baseOp: 0.08, phase: 0.4 },
+      { x: -3.2,  y: 4.6, z: -18.5, w: 22, h: 4.0, baseOp: 0.07, phase: 1.9 },
+      { x: 11.2,  y: 5.4, z: -20.2, w: 20, h: 3.6, baseOp: 0.045, phase: 3.3 },
+      { x: 5.2,   y: 7.4, z: -20.8, w: 24, h: 4.4, baseOp: 0.055, phase: 4.8 },
     ];
     for (let i = 0; i < ribbonSpecs.length; i++) {
       const sp = ribbonSpecs[i];
@@ -595,9 +781,9 @@ export function enhanceFar(THREE, ctx, built) {
     }
   }
 
-  // 手绘主钟塔尖顶与表盘极柔圣光微辉（零生硬 3D 环圈，轻柔烘托原画哥特钟塔！）
+  // 手绘主钟塔尖顶与表盘极柔圣光微辉（与校准后的 backdrop 钟塔 X=9.22 精确同步！）
   const spireAuraGroup = new THREE.Group();
-  const SPIRE_BASE_X = 8.42;
+  const SPIRE_BASE_X = 9.22;
   spireAuraGroup.position.set(SPIRE_BASE_X, 8.65, -23.6);
   group.add(spireAuraGroup);
 
@@ -637,12 +823,12 @@ export function enhanceFar(THREE, ctx, built) {
     spireAuraGroup.add(spireClockGlow);
   }
 
-  // 两扇真透景落地拱窗与两扇高窗外侧柔和天光溢出精灵
+  // 两扇真透景落地拱窗与两扇高窗外侧柔和天光溢出精灵（大幅降低右窗白雾遮蔽以凸显清晰 3D 雪庭喷泉！）
   const windowLightSprites = [];
   if (glowTex) {
     const winGlowSpecs = [
-      { x: -3.95, y: 4.4, z: -4.45, sx: 4.8, sy: 7.4, baseOp: 0.24, phase: 0.5 },
-      { x: 3.95,  y: 4.4, z: -4.45, sx: 4.8, sy: 7.4, baseOp: 0.24, phase: 2.1 },
+      { x: -3.95, y: 4.5, z: -4.45, sx: 4.6, sy: 7.0, baseOp: 0.16, phase: 0.5 },
+      { x: 3.95,  y: 4.8, z: -4.45, sx: 4.2, sy: 6.4, baseOp: 0.08, phase: 2.1 },
       { x: -13.0, y: 5.8, z: -4.35, sx: 3.6, sy: 3.8, baseOp: 0.20, phase: 3.6 },
       { x: 13.0,  y: 5.8, z: -4.35, sx: 3.6, sy: 3.8, baseOp: 0.20, phase: 4.9 },
     ];
@@ -767,9 +953,35 @@ export function enhanceFar(THREE, ctx, built) {
       }
     }
 
-    // 2. 中庭栏杆雪松/霜花花钵微风摇曳
+    // 2. 窗外雪庭多级喷泉冰晶水柱脉动、水波涟漪与退让覆雪松树微风摇曳
     for (let i = 0; i < farFoliage.length; i++) {
       farFoliage[i].update(t, e);
+    }
+    for (let i = 0; i < farTrees.length; i++) {
+      farTrees[i].update(t, e);
+    }
+    if (fountainAnim.plumeGroup) {
+      const jetWave = 0.94 + 0.08 * Math.sin(t * 4.2) + 0.04 * Math.sin(t * 7.6);
+      fountainAnim.plumeGroup.scale.set(0.96 + 0.05 * Math.cos(t * 3.8), jetWave, 0.96 + 0.05 * Math.cos(t * 3.8));
+      fountainAnim.plumeGroup.rotation.y = t * 0.45;
+    }
+    if (fountainAnim.sprayCrown) {
+      fountainAnim.sprayCrown.rotation.y = -t * 0.65;
+    }
+    for (let i = 0; i < fountainAnim.ripples.length; i++) {
+      const rp = fountainAnim.ripples[i];
+      const cyc = (t * 0.48 + rp.phase) % 1.0;
+      rp.mesh.scale.setScalar(0.55 + cyc * 1.95);
+      rp.mat.opacity = (1.0 - cyc) * (0.44 + nightF * 0.22);
+    }
+    if (fountainAnim.waterStreamMat) {
+      fountainAnim.waterStreamMat.emissiveIntensity = 0.36 + duskF * 0.14 + nightF * 0.28 + Math.sin(t * 5.0) * 0.06;
+    }
+    if (fountainAnim.plumeOuterMat) {
+      fountainAnim.plumeOuterMat.emissiveIntensity = 0.42 + duskF * 0.12 + nightF * 0.26 + Math.cos(t * 4.5) * 0.06;
+    }
+    if (fountainAnim.glowSpriteMat) {
+      fountainAnim.glowSpriteMat.opacity = Math.min(0.42, (0.18 + duskF * 0.08 + nightF * 0.16) * (0.92 + 0.08 * Math.sin(t * 2.8)));
     }
 
     // 3. 远景雪庭雾带缓慢漂移与色温联动

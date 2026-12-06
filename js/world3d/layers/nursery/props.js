@@ -897,13 +897,32 @@ export function enhanceProps(THREE, ctx, built) {
 
   const dropCord = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.005, 0.005, 0.14, 6)), mats.softGold);
   dropCord.position.y = -0.07;
+  const crownHub = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.020, 10, 8)), mats.gold);
+  crownHub.position.y = -0.14;
   const outerRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.24, 0.011, 8, 32)), mats.gold);
   outerRing.rotation.x = Math.PI * 0.5;
   outerRing.position.y = -0.14;
   const innerRing = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.145, 0.008, 8, 24)), mats.silverRim);
   innerRing.rotation.x = Math.PI * 0.5;
   innerRing.position.y = -0.16;
-  chimeCrownPivot.add(dropCord, outerRing, innerRing);
+  // 补建 4 根十字鎏金主辐条 + 4 根斜拉细银辐条，严密承托 outerRing 与 innerRing 零悬空！
+  const outerSpokeGeo = tracker.geo(new THREE.CylinderGeometry(0.0045, 0.0045, 0.48, 6));
+  const spokeX = new THREE.Mesh(outerSpokeGeo, mats.gold);
+  spokeX.rotation.z = Math.PI * 0.5;
+  spokeX.position.y = -0.14;
+  const spokeZ = new THREE.Mesh(outerSpokeGeo, mats.gold);
+  spokeZ.rotation.x = Math.PI * 0.5;
+  spokeZ.position.y = -0.14;
+  chimeCrownPivot.add(dropCord, crownHub, outerRing, innerRing, spokeX, spokeZ);
+  for (let si = 0; si < 4; si++) {
+    const sa = (si / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const strutCurve = new THREE.LineCurve3(
+      new THREE.Vector3(0, -0.14, 0),
+      new THREE.Vector3(Math.cos(sa) * 0.145, -0.16, Math.sin(sa) * 0.145)
+    );
+    const strut = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(strutCurve, 4, 0.0038, 6, false)), mats.silverRim);
+    chimeCrownPivot.add(strut);
+  }
 
   // 中央倒角鎏金弯月（ExtrudeGeometry 精雕新月）
   const moonShape = new THREE.Shape();

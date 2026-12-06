@@ -120,7 +120,7 @@ export function enhanceNear(THREE, ctx, built) {
   const group = new THREE.Group();
   group.name = 'dream_duel_arena_near_layer';
 
-  const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
+  const glowTex = worldTex?.glowDisc?.() || null;
 
   const mats = {
     gold: tracker.mat(new THREE.MeshStandardMaterial({
@@ -210,22 +210,22 @@ export function enhanceNear(THREE, ctx, built) {
 
   const shadowColor = 0x0b1630;
   const shadowSpecs = [
-    // 记忆晶门台阶、双主柱（±2.20）与两侧冰晶翼（z = -5.5）
-    { x: 0.0,   z: -4.05, w: 7.4,  d: 4.1,  op: 0.40, y: 0.009, shape: 'rect' },
-    { x: -2.20, z: -5.50, w: 1.85, d: 1.85, op: 0.46, y: 0.011, shape: 'rect' },
-    { x: 2.20,  z: -5.50, w: 1.85, d: 1.85, op: 0.46, y: 0.011, shape: 'rect' },
-    { x: -3.26, z: -5.25, w: 1.80, d: 1.80, op: 0.36, y: 0.010, shape: 'oval' },
-    { x: 3.26,  z: -5.25, w: 1.80, d: 1.80, op: 0.36, y: 0.010, shape: 'oval' },
+    // 记忆晶门厚实主台阶底阶贴地阴影（z ∈ [-5.85, -2.85]）、双主柱柱础阴影（抬升至 step2 顶面 y = 0.50 之上）与外偏 0.38m 贴地裂纹冰晶簇阴影
+    { x: 0.0,   z: -4.35, w: 7.6,  d: 3.65, op: 0.44, y: 0.009, shape: 'rect' },
+    { x: -2.20, z: -5.45, w: 1.48, d: 1.38, op: 0.46, y: 0.512, shape: 'oval' },
+    { x: 2.20,  z: -5.45, w: 1.48, d: 1.38, op: 0.46, y: 0.512, shape: 'oval' },
+    { x: -3.68, z: -5.22, w: 1.68, d: 1.56, op: 0.44, y: 0.010, shape: 'oval' },
+    { x: 3.68,  z: -5.22, w: 1.68, d: 1.56, op: 0.44, y: 0.010, shape: 'oval' },
     // 3 处侧翼出口地标脚（星光残柱门 / 梦境光镜 / 星辉裂隙）
     { x: -14.2, z: -1.45, w: 3.1,  d: 1.65, op: 0.40, y: 0.009, shape: 'rect', ry: Math.PI * 0.42 },
     { x: -14.2, z: 1.55,  w: 1.95, d: 1.95, op: 0.42, y: 0.009, shape: 'oval' },
     { x: 14.2,  z: 0.20,  w: 2.25, d: 1.85, op: 0.34, y: 0.009, shape: 'oval' },
-    // 5 处基底核心微交互法坛/晶柱/时流仪/观景栏/星碑基座
-    { x: -3.2,  z: 0.90,  w: 2.15, d: 2.15, op: 0.44, y: 0.010, shape: 'oval' },
-    { x: 3.4,   z: 0.90,  w: 2.15, d: 2.15, op: 0.44, y: 0.010, shape: 'oval' },
-    { x: 9.2,   z: -0.90, w: 2.05, d: 2.05, op: 0.43, y: 0.010, shape: 'oval' },
-    { x: -8.6,  z: 1.60,  w: 2.45, d: 1.55, op: 0.38, y: 0.009, shape: 'oval' },
-    { x: -9.4,  z: -1.10, w: 1.65, d: 1.35, op: 0.42, y: 0.010, shape: 'rect', ry: 0.35 },
+    // 5 处基底核心微交互法坛/万向节晶柱/时流仪/星盘凝望台/记忆残响星碑基座
+    { x: -3.2,  z: 0.90,  w: 2.25, d: 2.25, op: 0.48, y: 0.010, shape: 'oval' },
+    { x: 3.4,   z: 0.90,  w: 2.25, d: 2.25, op: 0.48, y: 0.010, shape: 'oval' },
+    { x: 9.2,   z: -0.90, w: 2.10, d: 2.10, op: 0.44, y: 0.010, shape: 'oval' },
+    { x: -8.6,  z: 1.60,  w: 2.35, d: 2.35, op: 0.42, y: 0.009, shape: 'oval' },
+    { x: -9.4,  z: -1.10, w: 1.85, d: 1.50, op: 0.46, y: 0.010, shape: 'rect', ry: 0.35 },
   ];
 
   const contactShadows = [];
@@ -256,10 +256,10 @@ export function enhanceNear(THREE, ctx, built) {
     const duskF = env.duskFactor ?? 0;
     const flash = env.lightningFlash ?? 0;
 
-    // 1. 替换后的高精折光棱晶簇缓转、呼吸与折射闪耀
-    const prismGlow = 0.42 + nightF * 0.22 + duskF * 0.12 + flash * 0.85;
+    // 1. 替换后的高精折光棱晶簇缓转、呼吸与折射闪耀（严控 emissiveIntensity <= 0.72 防过曝死白）
+    const prismGlow = Math.min(0.72, 0.42 + nightF * 0.16 + duskF * 0.08 + flash * 0.14);
     mats.icePrism.emissiveIntensity = prismGlow;
-    mats.icePrismSub.emissiveIntensity = prismGlow * 0.78;
+    mats.icePrismSub.emissiveIntensity = Math.min(0.62, prismGlow * 0.78);
 
     for (let i = 0; i < replacedPrisms.length; i++) {
       const rp = replacedPrisms[i];
@@ -292,6 +292,7 @@ export function enhanceNear(THREE, ctx, built) {
       } catch (_) {}
     }
     hiddenPlaceholders.length = 0;
+    if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }
 

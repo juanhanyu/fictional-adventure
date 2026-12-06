@@ -208,9 +208,10 @@ export function enhanceNear(THREE, ctx, built) {
     fgGroup.add(arch);
   }
 
-  // 双联石柱接缝处增补雪瓷大理石半圆线脚、香槟金柱头与雕花托架（外移至 ±7.16）
+  // 双联石柱接缝处增补雪瓷大理石半圆线脚、拱肩实心壁柱、香槟金柱头与雕花托架（外移至 ±7.16）
   const coupledPierXs = [-7.16, 7.16];
   const seamShaftGeo = tracker.geo(new THREE.BoxGeometry(0.18, 4.62, 0.66));
+  const seamSpandrelGeo = tracker.geo(new THREE.BoxGeometry(0.66, 2.28, 0.64));
   const seamBaseGeo = tracker.geo(new THREE.BoxGeometry(1.14, 0.24, 0.76));
   const seamCapGeo = tracker.geo(new THREE.BoxGeometry(1.20, 0.24, 0.76));
   const seamGoldGeo = tracker.geo(new THREE.BoxGeometry(1.26, 0.068, 0.80));
@@ -222,6 +223,8 @@ export function enhanceNear(THREE, ctx, built) {
     const px = coupledPierXs[i];
     const shaft = new THREE.Mesh(seamShaftGeo, mats.marbleRelief);
     shaft.position.set(px, 2.31, frontArchZ);
+    const spandrelPier = new THREE.Mesh(seamSpandrelGeo, mats.marbleRelief);
+    spandrelPier.position.set(px, 5.96, frontArchZ);
     const base = new THREE.Mesh(seamBaseGeo, mats.marblePlinth);
     base.position.set(px, 0.12, frontArchZ);
     const cap = new THREE.Mesh(seamCapGeo, mats.plasterCream);
@@ -233,7 +236,7 @@ export function enhanceNear(THREE, ctx, built) {
     const boss = new THREE.Mesh(spandrelBossGeo, mats.sculptGold);
     boss.position.set(px, 6.45, frontArchZ + 0.35);
     boss.scale.set(1.0, 1.0, 0.45);
-    fgGroup.add(shaft, base, cap, goldBand, medallion, boss);
+    fgGroup.add(shaft, spandrelPier, base, cap, goldBand, medallion, boss);
   }
 
   // 东西端头雪瓷收边壁柱与顶部连续宫廷檐口横梁（严丝合缝衔接到 y = 7.6 天花板）
@@ -269,85 +272,128 @@ export function enhanceNear(THREE, ctx, built) {
     bannerHandle.clothMesh.material = physMat;
   }
 
-  // 前景皇家蓝与象牙金边垂坠落地丝绒窗帷（内侧一对紧贴双联石柱外移至 ±6.74 并微收宽至 0.56m，彻底避开 hero 极左右下角截断碎片感！）
-  const fgCurtainZ = frontArchZ - 0.24;
+  // 前景皇家蓝与象牙金边垂坠落地丝绒窗帷（移至拱柱内净面 z=3.95 并面向室内 rotY=PI，配鎏金墙托杆座彻底消除切穿石拱/双联柱！）
+  const fgCurtainZ = frontArchZ - 0.40; // 3.95m，彻底净避石拱与双联石柱背面(>=4.02m)
+  const fgCurtainH = 4.64;
+  const fgCurtainCenterY = 2.48; // 顶杆 y=4.80，底缘 y=0.16
   const fgCurtainConfigs = [
-    { x: -14.68, w: 0.72, side: -1, primary: '#1849b8', accent: '#f2d896', phase: 0.3 },
-    { x: -7.90, w: 0.66, side: 1, primary: '#1849b8', accent: '#f2d896', phase: 1.2 },
-    { x: -6.74, w: 0.56, side: -1, primary: '#1849b8', accent: '#f2d896', phase: 2.1 },
-    { x: 6.74, w: 0.56, side: 1, primary: '#1849b8', accent: '#f2d896', phase: 3.0 },
-    { x: 7.90, w: 0.66, side: -1, primary: '#1849b8', accent: '#f2d896', phase: 3.9 },
-    { x: 14.68, w: 0.72, side: 1, primary: '#1849b8', accent: '#f2d896', phase: 4.8 },
+    { x: -14.68, w: 0.72, side: -1, anchorX: -15.02, primary: '#1849b8', accent: '#f2d896', phase: 0.3 },
+    { x: -7.84, w: 0.66, side: 1, anchorX: -7.52, primary: '#1849b8', accent: '#f2d896', phase: 1.2 },
+    { x: -6.82, w: 0.56, side: -1, anchorX: -7.04, primary: '#1849b8', accent: '#f2d896', phase: 2.1 },
+    { x: 6.82, w: 0.56, side: 1, anchorX: 7.04, primary: '#1849b8', accent: '#f2d896', phase: 3.0 },
+    { x: 7.84, w: 0.66, side: -1, anchorX: 7.52, primary: '#1849b8', accent: '#f2d896', phase: 3.9 },
+    { x: 14.68, w: 0.72, side: 1, anchorX: 15.02, primary: '#1849b8', accent: '#f2d896', phase: 4.8 },
   ];
 
   const tieRingGeo = tracker.geo(new THREE.TorusGeometry(0.19, 0.020, 8, 18));
   const tieBossGeo = tracker.geo(new THREE.SphereGeometry(0.042, 10, 10));
   const tieTasselGeo = tracker.geo(new THREE.ConeGeometry(0.038, 0.20, 8));
   const tieCordGeo = tracker.geo(new THREE.CylinderGeometry(0.011, 0.015, 0.13, 6));
+  const fgRodArmGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.016, 0.14, 8));
+  fgRodArmGeo.rotateX(Math.PI * 0.5);
+  const fgRodPlateGeo = tracker.geo(new THREE.CylinderGeometry(0.048, 0.054, 0.026, 12));
+  fgRodPlateGeo.rotateX(Math.PI * 0.5);
 
   for (let i = 0; i < fgCurtainConfigs.length; i++) {
     const cc = fgCurtainConfigs[i];
     const curtain = H.createDrapedFabricBanner(tracker, {
       style: 'curtain',
       width: cc.w,
-      height: 4.72,
+      height: fgCurtainH,
       primaryColor: cc.primary,
       accentColor: cc.accent,
       emblem: 'none',
       pleats: 6,
-      foldDepth: 0.105,
+      foldDepth: 0.060,
       tieBack: true,
       fringe: true,
       withRod: true,
       anchor: 'center',
     });
     upgradeVelvetDrapeSheen(curtain, 0x6fa8ff);
-    curtain.position.set(cc.x, 2.54, fgCurtainZ);
+    curtain.position.set(cc.x, fgCurtainCenterY, fgCurtainZ);
+    curtain.rotation.y = Math.PI;
     fgGroup.add(curtain);
     registerFabric(curtain, cc.phase, 0.60);
 
-    // 鎏金束腰绳穗组件（按帷幕宽度自适应收束）
+    // 锚固于拱柱背面的鎏金罗马杆托架与墙花底盘（z=3.95 直连石柱背面 z=4.08）
+    const rodY = fgCurtainCenterY + fgCurtainH * 0.5 + 0.02;
+    const rodArm = new THREE.Mesh(fgRodArmGeo, mats.sculptGold);
+    rodArm.position.set(cc.anchorX, rodY, fgCurtainZ + 0.07);
+    const rodPlate = new THREE.Mesh(fgRodPlateGeo, mats.champagneGold);
+    rodPlate.position.set(cc.anchorX, rodY, fgCurtainZ + 0.12);
+    const rodSpan = Math.abs(cc.x - cc.anchorX) + cc.w * 0.46;
+    const rodBar = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, rodSpan, 8)), mats.sculptGold);
+    rodBar.rotation.z = Math.PI * 0.5;
+    rodBar.position.set((cc.anchorX + (cc.x - cc.side * cc.w * 0.46)) * 0.5, rodY, fgCurtainZ + 0.01);
+    fgGroup.add(rodArm, rodPlate, rodBar);
+
+    // 鎏金束腰绳穗组件（位于面向室内的 -Z 侧，按帷幕宽度自适应收束）
     const tieOffX = cc.w * 0.32;
     const tieRing = new THREE.Mesh(tieRingGeo, mats.sculptGold);
     tieRing.rotation.x = Math.PI * 0.5;
     tieRing.scale.set(cc.w / 0.68, 0.52, 1.0);
-    tieRing.position.set(cc.x, 1.98, fgCurtainZ + 0.03);
+    tieRing.position.set(cc.x, 1.92, fgCurtainZ - 0.03);
 
     const innerCord = new THREE.Mesh(tieCordGeo, mats.royalCord);
-    innerCord.position.set(cc.x - cc.side * tieOffX, 1.88, fgCurtainZ + 0.06);
+    innerCord.position.set(cc.x - cc.side * tieOffX, 1.82, fgCurtainZ - 0.06);
 
     const tieBoss = new THREE.Mesh(tieBossGeo, mats.gildedBrass);
-    tieBoss.position.set(cc.x - cc.side * tieOffX, 1.98, fgCurtainZ + 0.06);
+    tieBoss.position.set(cc.x - cc.side * tieOffX, 1.92, fgCurtainZ - 0.06);
 
     const tieTassel = new THREE.Mesh(tieTasselGeo, mats.sculptGold);
-    tieTassel.position.set(cc.x - cc.side * tieOffX, 1.72, fgCurtainZ + 0.06);
+    tieTassel.position.set(cc.x - cc.side * tieOffX, 1.66, fgCurtainZ - 0.06);
 
     fgGroup.add(tieRing, innerCord, tieBoss, tieTassel);
   }
 
-  // 拱肩上缘象牙奶油金边垂幔（随主跨同步外移至 ±5.78，高悬于 y=6.12 绝不遮挡）
+  // 拱肩上缘象牙奶油金边垂幔（移至内净面 z=3.95、反斜角贴合拱肩曲率，并配双端鎏金墙花托座钉牢石拱零悬空）
   [-11.30, 0.0, 11.30].forEach((bayX, bi) => {
     const offset = bi === 1 ? 5.78 : 2.95;
+    const swagW = bi === 1 ? 1.44 : 1.18;
+    const swagY = bi === 1 ? 5.46 : 5.64;
+    const swagSlope = bi === 1 ? 0.32 : 0.46;
     [-1, 1].forEach((side) => {
       const swag = H.createDrapedFabricBanner(tracker, {
         style: 'curtain',
-        width: bi === 1 ? 1.44 : 1.18,
+        width: swagW,
         height: 0.62,
         primaryColor: '#f5ebd8',
         accentColor: '#e8c776',
         emblem: 'none',
         pleats: 4,
-        foldDepth: 0.068,
+        foldDepth: 0.048,
         tieBack: false,
         fringe: true,
-        withRod: false,
+        withRod: true,
         anchor: 'center',
       });
       upgradeVelvetDrapeSheen(swag, 0xfff8e7);
-      swag.position.set(bayX + side * offset, 6.12, frontArchZ - 0.34);
-      swag.rotation.z = side * 0.38;
+      const sx = bayX + side * offset;
+      const rotZ = -side * swagSlope;
+      swag.position.set(sx, swagY, fgCurtainZ);
+      swag.rotation.order = 'ZYX';
+      swag.rotation.set(0, Math.PI, rotZ);
       fgGroup.add(swag);
       registerFabric(swag, bi * 1.4 + (side > 0 ? 0.6 : 0.0), 0.30);
+
+      // 双端鎏金垂幔固定销座（直连实心石拱背面 z=4.08）
+      const halfSpan = swagW * 0.40;
+      const topH = 0.31;
+      [-1, 1].forEach((endS) => {
+        const lx = endS * halfSpan;
+        const ly = topH;
+        const wx = sx + lx * Math.cos(rotZ) - ly * Math.sin(rotZ);
+        const wy = swagY + lx * Math.sin(rotZ) + ly * Math.cos(rotZ);
+        const pinArm = new THREE.Mesh(fgRodArmGeo, mats.sculptGold);
+        pinArm.position.set(wx, wy, fgCurtainZ + 0.07);
+        const pinPlate = new THREE.Mesh(fgRodPlateGeo, mats.champagneGold);
+        pinPlate.position.set(wx, wy, fgCurtainZ + 0.12);
+        const pinBoss = new THREE.Mesh(tieBossGeo, mats.gildedBrass);
+        pinBoss.scale.setScalar(0.75);
+        pinBoss.position.set(wx, wy, fgCurtainZ - 0.01);
+        fgGroup.add(pinArm, pinPlate, pinBoss);
+      });
     });
   });
 
@@ -476,40 +522,54 @@ export function enhanceNear(THREE, ctx, built) {
     midFacadeGroup.add(collar, ribL, ribR, corbel);
   }
 
-  // 2f. 威斯特利亚皇家蓝香槟金花纹织锦挂毯（H.createDrapedFabricBanner，悬挂于侧墙空段与前景高柱）
+  // 2f. 维斯特利亚皇家蓝银莲剑徽动漫丝绸挂毯与前景仪仗垂旗（H.createHeraldicBannerMesh + banner_vesteria_hallway）
   const tapestryGroup = new THREE.Group();
   tapestryGroup.name = 'parlor_near_wisteria_tapestries';
   group.add(tapestryGroup);
 
   const tapestrySpecs = [
     // 西侧墙空墙段（避开育婴室门与长廊门）
-    { x: -ROOM_W * 0.5 + 0.18, y: 3.68, z: -4.22, rotY: Math.PI * 0.5, style: 'banner', w: 0.96, h: 2.65, primary: '#1648b8', accent: '#f2d896', emblem: 'crystal', phase: 0.4 },
-    { x: -ROOM_W * 0.5 + 0.18, y: 3.68, z: 3.18, rotY: Math.PI * 0.5, style: 'tapestry', w: 1.24, h: 2.72, primary: '#1d4ea8', accent: '#f2d896', emblem: 'crest', phase: 1.3 },
+    { x: -ROOM_W * 0.5 + 0.18, y: 3.68, z: -4.22, rotY: Math.PI * 0.5, textureKey: 'banner_vesteria_hallway', w: 0.96, h: 2.30, pleats: 3, fold: 0.055, phase: 0.4 },
+    { x: -ROOM_W * 0.5 + 0.18, y: 3.68, z: 3.18, rotY: Math.PI * 0.5, textureKey: 'banner_vesteria_hallway', w: 1.18, h: 2.52, pleats: 4, fold: 0.065, phase: 1.3 },
     // 东侧墙空墙段（避开宴会厅双开门 z=0.2）
-    { x: ROOM_W * 0.5 - 0.18, y: 3.68, z: -3.98, rotY: -Math.PI * 0.5, style: 'banner', w: 0.96, h: 2.65, primary: '#1648b8', accent: '#f2d896', emblem: 'crystal', phase: 2.2 },
-    { x: ROOM_W * 0.5 - 0.18, y: 3.68, z: 3.45, rotY: -Math.PI * 0.5, style: 'banner', w: 0.96, h: 2.65, primary: '#1648b8', accent: '#f2d896', emblem: 'crystal', phase: 3.1 },
-    // 前景双联石柱高位仪仗旗（随柱外移至 ±7.16，高悬 y=5.56 不占视野）
-    { x: -7.16, y: 5.56, z: frontArchZ - 0.36, rotY: 0, style: 'banner', w: 0.64, h: 1.66, primary: '#1648b8', accent: '#f2d896', emblem: 'crystal', phase: 0.9 },
-    { x: 7.16, y: 5.56, z: frontArchZ - 0.36, rotY: 0, style: 'banner', w: 0.64, h: 1.66, primary: '#1648b8', accent: '#f2d896', emblem: 'crystal', phase: 2.6 },
+    { x: ROOM_W * 0.5 - 0.18, y: 3.68, z: -3.98, rotY: -Math.PI * 0.5, textureKey: 'banner_vesteria_hallway', w: 0.96, h: 2.30, pleats: 3, fold: 0.055, phase: 2.2 },
+    { x: ROOM_W * 0.5 - 0.18, y: 3.68, z: 3.45, rotY: -Math.PI * 0.5, textureKey: 'banner_vesteria_hallway', w: 0.96, h: 2.30, pleats: 3, fold: 0.055, phase: 3.1 },
+    // 前景双联石柱高位仪仗旗（翻正 rotY: Math.PI 使挂架向 +Z 严密插入拱肩石柱背面 z=4.03，零浮空）
+    { x: -7.16, y: 5.66, z: frontArchZ - 0.44, rotY: Math.PI, textureKey: 'banner_vesteria_hallway', w: 0.66, h: 1.52, pleats: 3, fold: 0.042, phase: 0.9 },
+    { x: 7.16, y: 5.66, z: frontArchZ - 0.44, rotY: Math.PI, textureKey: 'banner_vesteria_hallway', w: 0.66, h: 1.52, pleats: 3, fold: 0.042, phase: 2.6 },
   ];
 
   for (let i = 0; i < tapestrySpecs.length; i++) {
     const ts = tapestrySpecs[i];
-    const tap = H.createDrapedFabricBanner(tracker, {
-      style: ts.style,
-      width: ts.w,
-      height: ts.h,
-      primaryColor: ts.primary,
-      accentColor: ts.accent,
-      emblem: ts.emblem,
-      pleats: ts.style === 'tapestry' ? 4 : 3,
-      foldDepth: ts.style === 'tapestry' ? 0.075 : 0.06,
-      swallowtail: ts.style === 'banner',
-      tieBack: false,
-      fringe: true,
-      withRod: true,
-      anchor: 'center',
-    });
+    const tap = typeof H.createHeraldicBannerMesh === 'function'
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: ts.textureKey,
+          width: ts.w,
+          height: ts.h,
+          hemStyle: 'straight',
+          pleats: ts.pleats,
+          foldDepth: ts.fold,
+          withRod: true,
+          withFringe: false,
+          withBrackets: true,
+          goldColor: 0xe2c375,
+          anchor: 'center',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: 'banner',
+          width: ts.w,
+          height: ts.h,
+          primaryColor: '#1648b8',
+          accentColor: '#f2d896',
+          emblem: 'crystal',
+          pleats: ts.pleats,
+          foldDepth: ts.fold,
+          swallowtail: false,
+          tieBack: false,
+          fringe: false,
+          withRod: true,
+          anchor: 'center',
+        });
     tap.position.set(ts.x, ts.y, ts.z);
     if (ts.rotY) tap.rotation.y = ts.rotY;
     tapestryGroup.add(tap);

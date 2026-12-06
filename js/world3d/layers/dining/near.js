@@ -278,9 +278,10 @@ export function enhanceNear(THREE, ctx, built) {
     fgGroup.add(arch);
   }
 
-  // 双联石柱接缝处增设雪瓷大理石线脚柱身、鎏金柱头带、拱肩纹章宝石与顶部托架
+  // 双联石柱接缝处增设雪瓷大理石线脚柱身、拱肩实心壁柱、鎏金柱头带、拱肩纹章宝石与顶部托架
   const coupledPierXs = [-6.72, 6.72];
   const seamShaftGeo = tracker.geo(new THREE.BoxGeometry(0.18, 4.96, 0.72));
+  const seamSpandrelGeo = tracker.geo(new THREE.BoxGeometry(0.84, 2.50, 0.56));
   const seamBaseGeo = tracker.geo(new THREE.BoxGeometry(1.36, 0.24, 0.84));
   const seamCapGeo = tracker.geo(new THREE.BoxGeometry(1.42, 0.24, 0.84));
   const seamGoldBandGeo = tracker.geo(new THREE.BoxGeometry(1.48, 0.07, 0.88));
@@ -291,6 +292,9 @@ export function enhanceNear(THREE, ctx, built) {
     const px = coupledPierXs[i];
     const shaft = new THREE.Mesh(seamShaftGeo, mats.marbleRelief);
     shaft.position.set(px, 2.48, frontArchZ);
+    // 拱肩实心壁柱：前面 4.51 严密承托宝石，背面 3.95 供高悬仪仗吊旗(z=3.86, rotY=PI)托架牢靠插入
+    const spandrelPier = new THREE.Mesh(seamSpandrelGeo, mats.marbleRelief);
+    spandrelPier.position.set(px, 6.45, frontArchZ + 0.08);
     const base = new THREE.Mesh(seamBaseGeo, mats.marblePlinth);
     base.position.set(px, 0.12, frontArchZ);
     const cap = new THREE.Mesh(seamCapGeo, mats.carvedStoneTrim);
@@ -302,7 +306,7 @@ export function enhanceNear(THREE, ctx, built) {
     const gem = new THREE.Mesh(seamGemGeo, mats.champagneGold);
     gem.position.set(px, 7.18, frontArchZ + 0.36);
     gem.scale.set(0.84, 1.32, 0.44);
-    fgGroup.add(shaft, base, cap, goldBand, corbel, gem);
+    fgGroup.add(shaft, spandrelPier, base, cap, goldBand, corbel, gem);
   }
 
   // 前景顶部连续雕花檐口横梁与鎏金饰带，严密衔接 y = 8.4 藻井天花（高仰角亦无悬浮）
@@ -323,18 +327,18 @@ export function enhanceNear(THREE, ctx, built) {
   fgCrown.position.set(0, 8.38, frontArchZ);
   fgGroup.add(fgFrieze, fgGoldLine, fgCrown);
 
-  // 前景皇家蓝鎏金丝绒礼仪束腰垂幔（贴合前景拱柱内缘 z = frontArchZ - 0.14，配鎏金挂架，垂地至 y ≈ 0.03，零梳齿棒）
-  const fgCurtainZ = frontArchZ - 0.14;
-  const fgCurtainH = 5.02;
-  const fgCurtainCenterY = 2.54; // 顶缘 5.05（贴合拱座），底缘 0.03（优雅垂地）
-  const fgWaistY = fgCurtainCenterY - 0.12 * fgCurtainH; // 严格对齐 createDrapedFabricBanner downT=0.62 束腰位（1.938m）
+  // 前景皇家蓝鎏金丝绒礼仪束腰垂幔（移至拱内净面 z=3.84、面向室内 rotY=PI、收至拱洞净空并补鎏金墙柱杆托，彻底消除切穿前景石拱！）
+  const fgCurtainZ = frontArchZ - 0.31; // 3.84m，净避实心前景石拱
+  const fgCurtainH = 4.84;
+  const fgCurtainCenterY = 2.45; // 顶杆 4.87 < 柱头底 4.90，底缘 0.03（优雅垂地）
+  const fgWaistY = fgCurtainCenterY - 0.12 * fgCurtainH; // 严格对齐 createDrapedFabricBanner downT=0.62 束腰位
   const fgCurtainSpecs = [
-    { x: -14.64, w: 0.84, side: -1, pierX: -15.06, phase: 0.3 },
-    { x: -7.62, w: 0.84, side: 1, pierX: -7.24, phase: 1.1 },
-    { x: -5.80, w: 0.84, side: -1, pierX: -6.20, phase: 1.9 },
-    { x: 5.80, w: 0.84, side: 1, pierX: 6.20, phase: 2.7 },
-    { x: 7.62, w: 0.84, side: -1, pierX: 7.24, phase: 3.5 },
-    { x: 14.64, w: 0.84, side: 1, pierX: 15.06, phase: 4.3 },
+    { x: -14.60, w: 0.80, side: -1, pierX: -15.06, phase: 0.3 },
+    { x: -7.68, w: 0.80, side: 1, pierX: -7.24, phase: 1.1 },
+    { x: -5.74, w: 0.80, side: -1, pierX: -6.20, phase: 1.9 },
+    { x: 5.74, w: 0.80, side: 1, pierX: 6.20, phase: 2.7 },
+    { x: 7.68, w: 0.80, side: -1, pierX: 7.24, phase: 3.5 },
+    { x: 14.60, w: 0.80, side: 1, pierX: 15.06, phase: 4.3 },
   ];
 
   const tieRingGeo = tracker.geo(new THREE.TorusGeometry(0.24, 0.022, 8, 20));
@@ -353,8 +357,10 @@ export function enhanceNear(THREE, ctx, built) {
   ], 14));
   const bracketMountGeo = tracker.geo(new THREE.CylinderGeometry(0.068, 0.074, 0.055, 14));
   bracketMountGeo.rotateZ(Math.PI * 0.5);
-  const bracketArmGeo = tracker.geo(new THREE.CylinderGeometry(0.02, 0.024, 0.18, 10));
+  const bracketArmGeo = tracker.geo(new THREE.CylinderGeometry(0.018, 0.020, 0.16, 10));
   bracketArmGeo.rotateX(Math.PI * 0.5);
+  const swagPinPlateGeo = tracker.geo(new THREE.CylinderGeometry(0.052, 0.058, 0.030, 12));
+  swagPinPlateGeo.rotateX(Math.PI * 0.5);
 
   for (let i = 0; i < fgCurtainSpecs.length; i++) {
     const cc = fgCurtainSpecs[i];
@@ -366,7 +372,7 @@ export function enhanceNear(THREE, ctx, built) {
       accentColor: '#e8c776',
       emblem: 'none',
       pleats: 5,
-      foldDepth: 0.10,
+      foldDepth: 0.060,
       tieBack: true,
       fringe: false,
       withRod: true,
@@ -374,57 +380,83 @@ export function enhanceNear(THREE, ctx, built) {
     });
     applyCustomFabricTex(curtain, velvetCurtainTex);
     curtain.position.set(cc.x, fgCurtainCenterY, fgCurtainZ);
+    curtain.rotation.y = Math.PI;
     fgGroup.add(curtain);
     registerFabric(curtain, cc.phase, 0.42);
 
-    // 锚定拱柱内壁的鎏金挂杆托架与墙花底座
-    const rodY = fgCurtainCenterY + fgCurtainH * 0.5 + 0.03;
+    // 锚定拱柱内壁与石拱背面的鎏金挂杆托架、回转托臂与墙花底座
+    const rodY = fgCurtainCenterY + fgCurtainH * 0.5 + 0.02;
     const mountPlate = new THREE.Mesh(bracketMountGeo, mats.champagneGold);
-    mountPlate.position.set(cc.pierX, rodY, fgCurtainZ + 0.06);
-    const arm = new THREE.Mesh(bracketArmGeo, mats.antiqueBrass);
-    arm.position.set(cc.pierX - cc.side * 0.06, rodY, fgCurtainZ + 0.06);
-    fgGroup.add(mountPlate, arm);
+    mountPlate.position.set(cc.pierX, rodY, fgCurtainZ + 0.02);
+    const sideTieLen = Math.abs(cc.pierX - cc.x) + cc.w * 0.46;
+    const sideTie = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.015, 0.015, sideTieLen, 8)), mats.antiqueBrass);
+    sideTie.rotation.z = Math.PI * 0.5;
+    sideTie.position.set((cc.pierX + (cc.x - cc.side * cc.w * 0.46)) * 0.5, rodY, fgCurtainZ);
+    const rearArm = new THREE.Mesh(bracketArmGeo, mats.antiqueBrass);
+    rearArm.position.set(cc.pierX, rodY, fgCurtainZ + 0.08);
+    fgGroup.add(mountPlate, sideTie, rearArm);
 
-    // 严格对齐束腰高度（fgWaistY）的鎏金绳环与 Lathe 编织丝穗
+    // 严格对齐束腰高度（fgWaistY）的鎏金绳环与 Lathe 编织丝穗（位于面向室内的 -Z 侧）
     const ring = new THREE.Mesh(tieRingGeo, mats.champagneGold);
     ring.rotation.x = Math.PI * 0.5;
-    ring.scale.set(1.12, 0.54, 1.0);
-    ring.position.set(cc.x, fgWaistY, fgCurtainZ + 0.06);
+    ring.scale.set(1.06, 0.50, 1.0);
+    ring.position.set(cc.x, fgWaistY, fgCurtainZ - 0.04);
     const boss = new THREE.Mesh(tieBossGeo, mats.antiqueBrass);
-    boss.position.set(cc.x + cc.side * 0.28, fgWaistY, fgCurtainZ + 0.08);
+    boss.position.set(cc.x + cc.side * 0.26, fgWaistY, fgCurtainZ - 0.07);
     const tassel = new THREE.Mesh(tieTasselGeo, mats.champagneGold);
-    tassel.position.set(cc.x + cc.side * 0.28, fgWaistY - 0.28, fgCurtainZ + 0.08);
+    tassel.position.set(cc.x + cc.side * 0.26, fgWaistY - 0.28, fgCurtainZ - 0.07);
     fgGroup.add(ring, boss, tassel);
   }
 
-  // 上缘拱肩斜挂皇家蓝鎏金丝绒垂幔（贴近拱廊内侧，禁用梳齿流苏）
+  // 上缘拱肩斜挂皇家蓝鎏金丝绒垂幔（移至拱内净面 z=3.84，按拱肩斜率反置 rotZ，配挂杆与双端鎏金墙花托座钉牢实心石拱）
   const swagBays = [
-    { bayX: -11.15, offX: 2.98 },
-    { bayX: 0.0, offX: 5.06 },
-    { bayX: 11.15, offX: 2.98 },
+    { bayX: -11.15, offX: 2.98, w: 1.48, y: 6.36, slope: 0.52 },
+    { bayX: 0.0, offX: 5.06, w: 1.72, y: 6.22, slope: 0.38 },
+    { bayX: 11.15, offX: 2.98, w: 1.48, y: 6.36, slope: 0.52 },
   ];
   for (let b = 0; b < swagBays.length; b++) {
     const sb = swagBays[b];
     for (const side of [-1, 1]) {
       const swag = H.createDrapedFabricBanner(tracker, {
         style: 'curtain',
-        width: b === 1 ? 1.72 : 1.48,
+        width: sb.w,
         height: 0.72,
         primaryColor: '#133a94',
         accentColor: '#e8c776',
         emblem: 'none',
         pleats: 4,
-        foldDepth: 0.065,
+        foldDepth: 0.045,
         tieBack: false,
         fringe: false,
-        withRod: false,
+        withRod: true,
         anchor: 'center',
       });
       applyCustomFabricTex(swag, velvetCurtainTex);
-      swag.position.set(sb.bayX + side * sb.offX, 6.62, frontArchZ - 0.16);
-      swag.rotation.z = side * 0.42;
+      const sx = sb.bayX + side * sb.offX;
+      const rotZ = -side * sb.slope;
+      swag.position.set(sx, sb.y, fgCurtainZ);
+      swag.rotation.order = 'ZYX';
+      swag.rotation.set(0, Math.PI, rotZ);
       fgGroup.add(swag);
       registerFabric(swag, b * 1.7 + (side > 0 ? 0.65 : 0.0), 0.24);
+
+      // 双端鎏金垂幔固定托座（直连实心前景石拱背面 z=3.92）
+      const halfSpan = sb.w * 0.40;
+      const topH = 0.36;
+      [-1, 1].forEach((endS) => {
+        const lx = endS * halfSpan;
+        const ly = topH;
+        const wx = sx + lx * Math.cos(rotZ) - ly * Math.sin(rotZ);
+        const wy = sb.y + lx * Math.sin(rotZ) + ly * Math.cos(rotZ);
+        const pinArm = new THREE.Mesh(bracketArmGeo, mats.antiqueBrass);
+        pinArm.position.set(wx, wy, fgCurtainZ + 0.08);
+        const pinPlate = new THREE.Mesh(swagPinPlateGeo, mats.champagneGold);
+        pinPlate.position.set(wx, wy, fgCurtainZ + 0.12);
+        const pinBoss = new THREE.Mesh(tieBossGeo, mats.champagneGold);
+        pinBoss.scale.setScalar(0.68);
+        pinBoss.position.set(wx, wy, fgCurtainZ - 0.01);
+        fgGroup.add(pinArm, pinPlate, pinBoss);
+      });
     }
   }
 
@@ -581,14 +613,14 @@ export function enhanceNear(THREE, ctx, built) {
       textureKey: 'crest_vesteria_master', w: 1.80, h: 1.86, hemStyle: 'straight', withFringe: false,
       pleats: 3, fold: 0.05, phase: 3.1, draftScale: 0.28,
     },
-    // 前景双联拱柱高处维斯特利亚皇家蓝仪仗燕尾吊旗（贴近拱廊内侧，零遮挡中央视野）
+    // 前景双联拱柱高处维斯特利亚皇家蓝仪仗燕尾吊旗（翻正 rotY: Math.PI 贴靠 z=3.86，托架向 +Z 严密插入拱肩石柱背面 z=3.95）
     {
-      x: -6.72, y: 6.12, z: frontArchZ - 0.34, rotY: 0,
+      x: -6.72, y: 6.24, z: 3.86, rotY: Math.PI,
       textureKey: 'banner_vesteria_hallway', w: 0.72, h: 1.88, hemStyle: 'swallowtail', withFringe: true,
       pleats: 3, fold: 0.045, phase: 3.9, draftScale: 0.42,
     },
     {
-      x: 6.72, y: 6.12, z: frontArchZ - 0.34, rotY: 0,
+      x: 6.72, y: 6.24, z: 3.86, rotY: Math.PI,
       textureKey: 'banner_vesteria_hallway', w: 0.72, h: 1.88, hemStyle: 'swallowtail', withFringe: true,
       pleats: 3, fold: 0.045, phase: 4.6, draftScale: 0.42,
     },
@@ -646,49 +678,85 @@ export function enhanceNear(THREE, ctx, built) {
   floorTrimGroup.name = 'dining_near_floor_refinement';
   group.add(floorTrimGroup);
 
-  // 3a. 绯红宴会大地毯（w=20.6, d=5.9, z=-0.35 => x∈[-10.3,+10.3], z∈[-3.30,+2.60], 顶面 y=0.028）
-  //     保留极薄齐平织金压边（已删除平地黄铜楼梯压毯杆与 18 个方盒卡扣）
+  // 3a. 绯红宴会大地毯（w=20.6, d=5.9, z=-0.35 => x∈[-10.3,+10.3], z∈[-3.30,+2.60], 顶面 y=0.010m）
+  //     保留极薄齐平织金压边（顶面 y=0.012m，低于接触阴影 0.016-0.018m 与主角靴影 0.030m）
   const CARPET_W = 20.6;
   const CARPET_D = 5.9;
   const CARPET_Z = -0.35;
-  const carpetEdgeXGeo = tracker.geo(new THREE.BoxGeometry(CARPET_W + 0.04, 0.006, 0.042));
-  const carpetEdgeZGeo = tracker.geo(new THREE.BoxGeometry(0.042, 0.006, CARPET_D + 0.04));
+  const carpetEdgeXGeo = tracker.geo(new THREE.BoxGeometry(CARPET_W + 0.04, 0.004, 0.042));
+  // 左右织金压边精准夹在南北压边内缘之间（长度 CARPET_D - 0.102），四角零共面重叠 Z-fighting
+  const carpetEdgeZGeo = tracker.geo(new THREE.BoxGeometry(0.042, 0.004, CARPET_D - 0.102));
 
   for (const sz of [-1, 1]) {
     const bar = new THREE.Mesh(carpetEdgeXGeo, mats.champagneGold);
-    bar.position.set(0, 0.029, CARPET_Z + sz * (CARPET_D * 0.5 - 0.03));
+    bar.position.set(0, 0.010, CARPET_Z + sz * (CARPET_D * 0.5 - 0.03));
     floorTrimGroup.add(bar);
   }
   for (const sx of [-1, 1]) {
     const bar = new THREE.Mesh(carpetEdgeZGeo, mats.champagneGold);
-    bar.position.set(sx * (CARPET_W * 0.5 - 0.03), 0.029, CARPET_Z);
+    bar.position.set(sx * (CARPET_W * 0.5 - 0.03), 0.010, CARPET_Z);
     floorTrimGroup.add(bar);
   }
 
-  // 3c. 全场景精准接触阴影（注意：落于大地毯 y=0.028 上方的桌椅阴影置于 y=0.031..0.034，地毯外置于 y=0.011）
+  // 3c. 全场景精准接触阴影（落于大地毯 y=0.010m 上方的桌椅双层接触 AO，彻底压实长桌腿与 12 把高背餐椅腿在红地毯上的接地感！）
   const TABLE_CX = 0.3;
-  const TABLE_CZ = -1.42;
-  const TABLE_D = 1.24;
+  const TABLE_CZ = -1.48;
+  const TABLE_D = 1.44;
 
-  // 1) 中央大长餐桌整体底部软环境光遮蔽 + 8 根红木鎏金桌腿咬地核心影
-  addContactShadow(TABLE_CX, TABLE_CZ, 13.75, 2.08, 0.44, { shape: 'rect', y: 0.031 });
+  // 1) 中央大长餐桌整体底部软环境光遮蔽 + 8 根红木鎏金桌腿双层咬地核心 AO
+  addContactShadow(TABLE_CX, TABLE_CZ, 13.85, 2.32, 0.52, { shape: 'rect', y: 0.014, color: 0x090307 });
   const legXs = [-5.8, -2.0, 2.0, 5.8];
   const legZs = [-TABLE_D * 0.38, TABLE_D * 0.38];
   for (let ix = 0; ix < legXs.length; ix++) {
     for (let iz = 0; iz < legZs.length; iz++) {
-      addContactShadow(TABLE_CX + legXs[ix], TABLE_CZ + legZs[iz], 0.46, 0.46, 0.38, {
+      const wx = TABLE_CX + legXs[ix];
+      const wz = TABLE_CZ + legZs[iz];
+      addContactShadow(wx, wz, 0.54, 0.54, 0.44, {
         shape: 'oval',
-        y: 0.034,
+        y: 0.015,
+        color: 0x0a0408,
       });
+      const legCore = addContactShadow(wx, wz, 0.25, 0.25, 0.80, {
+        shape: 'oval',
+        y: 0.0165,
+        color: 0x050205,
+      });
+      legCore.renderOrder = 3;
     }
   }
 
-  // 2) 全部 12 把贵族高背餐椅接触阴影（西公爵主椅 + 东贵宾椅 + 后排 10 把餐椅）
-  addContactShadow(-6.95, TABLE_CZ, 0.96, 0.96, 0.46, { shape: 'rect', y: 0.033 });
-  addContactShadow(7.55, TABLE_CZ, 0.96, 0.96, 0.46, { shape: 'rect', y: 0.033 });
-  const backChairXs = [-5.4, -4.3, -3.2, -2.1, -1.18, 1.48, 2.58, 3.68, 4.78, 5.88];
+  // 2) 全部 12 把贵族高背餐椅双层接触阴影（整体软底影 + 逐条椅腿金脚套紧咬红地毯的核心 Contact AO！）
+  const headChairXs = [-6.95, 7.55];
+  for (let h = 0; h < headChairXs.length; h++) {
+    const hcx = headChairXs[h];
+    addContactShadow(hcx, TABLE_CZ, 1.04, 1.04, 0.52, { shape: 'rect', y: 0.015, color: 0x090307 });
+    // 主椅旋转 ±90° 后 4 条腿世界偏移为 (±0.252, ±0.277)
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const lx = hcx + sx * 0.252;
+        const lz = TABLE_CZ + sz * 0.277;
+        addContactShadow(lx, lz, 0.34, 0.34, 0.42, { shape: 'oval', y: 0.0155, color: 0x090307 });
+        const footCore = addContactShadow(lx, lz, 0.19, 0.19, 0.78, { shape: 'oval', y: 0.0165, color: 0x050205 });
+        footCore.renderOrder = 3;
+      }
+    }
+  }
+  const backChairXs = [-5.18, -4.16, -3.14, -2.12, -1.10, 1.46, 2.52, 3.58, 4.64, 5.70];
+  const backChairZ = TABLE_CZ - 1.04;
   for (let i = 0; i < backChairXs.length; i++) {
-    addContactShadow(backChairXs[i], TABLE_CZ - 0.94, 0.78, 0.78, 0.43, { shape: 'rect', y: 0.033 });
+    const bcx = backChairXs[i];
+    addContactShadow(bcx, backChairZ, 0.84, 0.84, 0.48, { shape: 'rect', y: 0.015, color: 0x090307 });
+    // 宾椅 4 条独立椅腿脚套偏移 (±0.227, ±0.210)
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const footCore = addContactShadow(bcx + sx * 0.227, backChairZ + sz * 0.210, 0.18, 0.18, 0.74, {
+          shape: 'oval',
+          y: 0.0165,
+          color: 0x050205,
+        });
+        footCore.renderOrder = 3;
+      }
+    }
   }
 
   // 3) 百年红木银器酒柜（x=10.6, z=-4.38）与 2 座鲜花白瓷壁龛
@@ -704,7 +772,7 @@ export function enhanceNear(THREE, ctx, built) {
   // 5) 4 扇雕花出口门扉门槛接地软影
   addContactShadow(-HALL_W * 0.5 + 0.42, 1.1, 0.72, 2.35, 0.36, { shape: 'rect', y: 0.012 });
   addContactShadow(-HALL_W * 0.5 + 0.42, -1.4, 0.72, 2.35, 0.36, { shape: 'rect', y: 0.012 });
-  addContactShadow(0.0, BACK_Z + 0.35, 3.05, 0.85, 0.36, { shape: 'rect', y: 0.031 });
+  addContactShadow(0.0, BACK_Z + 0.35, 3.05, 0.85, 0.36, { shape: 'rect', y: 0.016 });
   addContactShadow(HALL_W * 0.5 - 0.42, 0.3, 0.72, 2.55, 0.36, { shape: 'rect', y: 0.012 });
 
   // 6) 前景拱廊双联石柱与端柱增强接触阴影

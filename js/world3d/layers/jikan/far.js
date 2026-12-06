@@ -245,12 +245,23 @@ export function enhanceFar(THREE, ctx, built) {
     color: 0xd8eee9,
     emissive: new THREE.Color(0x1f3d42),
     emissiveIntensity: 0.16,
-    transparent: true,
-    alphaTest: 0.26,
+    vertexColors: true,
+    alphaTest: 0.28,
     side: THREE.DoubleSide,
     roughness: 0.80,
     metalness: 0.02,
   }));
+  if (typeof H.injectGrazingFadeFoliageShader === 'function') {
+    H.injectGrazingFadeFoliageShader(bambooLeafMat, {
+      grazingFade: true,
+      edgeMin: 0.14,
+      edgeMax: 0.36,
+      doubleSideSphericalNormal: true,
+      sssColor: 0xbcece0,
+      sssStrength: 0.30,
+      cacheTag: 'jikan_far_bamboo',
+    });
+  }
 
   // 纤细车削带节竹竿（直径减细 38%，告别粗直工地竖杆感）
   const caneProfile = [new THREE.Vector2(0.046, 0.0)];
@@ -263,7 +274,32 @@ export function enhanceFar(THREE, ctx, built) {
   }
   caneProfile.push(new THREE.Vector2(0.026, 1.0));
   const caneSculptGeo = tracker.geo(new THREE.LatheGeometry(caneProfile, 7));
-  const leafCardGeo = tracker.geo(new THREE.PlaneGeometry(1.75, 1.60));
+  // 远竹叶卡升级为轻拱弯曲曲面 + 球面法线（配合 injectGrazingFadeFoliageShader 消除侧视纸片刃边与黑切）
+  const leafCardGeo = (() => {
+    const g = new THREE.PlaneGeometry(1.75, 1.60, 3, 3);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) / (1.75 * 0.5);
+      const v = p.getY(i) / (1.60 * 0.5);
+      const r2 = Math.min(1.45, u * u + v * v);
+      p.setZ(i, (1.0 - r2 * 0.72) * 0.16 + (1.0 - v * v) * 0.04);
+    }
+    p.needsUpdate = true;
+    g.computeVertexNormals();
+    if (typeof H.applySphericalFoliageNormals === 'function') {
+      H.applySphericalFoliageNormals(g, { x: 0, y: -0.10, z: -0.65 }, {
+        upBias: 0.35,
+        innerAO: 0.80,
+        outerAO: 1.05,
+        innerTint: [0.90, 0.98, 1.04],
+        outerTint: [1.00, 1.02, 0.99],
+      });
+    } else {
+      const colArr = new Float32Array(p.count * 3).fill(1.0);
+      g.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+    }
+    return tracker.geo(g);
+  })();
 
   // 竹丛严格分布于极左右外缘 |x| >= 12.6，释放中央 [-11.5, +11.5] 完整雪山暮空全景
   const bambooGroveSpecs = [

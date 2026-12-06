@@ -128,15 +128,49 @@ export function enhanceFar(THREE, ctx, built) {
     roughness: 0.44,
     metalness: 0.82,
   }));
-  const glassSheenMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-    color: 0xf4f9ff,
-    emissive: new THREE.Color(0xffe0aa),
-    emissiveIntensity: 0.04,
-    roughness: 0.12,
+  // 淡冰蓝晨雾高窗渐变贴图（顶部晨雾蓝 #8CB9DE -> 中部冰雾蓝 #B8D9EE -> 下缘柔雾白蓝 #DBE7EE，防顶部高窗纯白烧穿！）
+  let highWinFrostGradTex = null;
+  if (typeof document !== 'undefined' && document.createElement) {
+    const wc = document.createElement('canvas');
+    wc.width = 256;
+    wc.height = 256;
+    const wg = wc.getContext('2d');
+    if (wg) {
+      const grad = wg.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0.0, '#85b5dc');
+      grad.addColorStop(0.42, '#add0ea');
+      grad.addColorStop(0.78, '#cae1f1');
+      grad.addColorStop(1.0, '#dce6ec');
+      wg.fillStyle = grad;
+      wg.fillRect(0, 0, 256, 256);
+      // 细微晨雾水汽斑纹与窗格暗框压边
+      for (let i = 0; i < 14; i++) {
+        const mx = (i * 59 + 24) % 256;
+        const my = (i * 43 + 30) % 256;
+        const rg = wg.createRadialGradient(mx, my, 4, mx, my, 42);
+        rg.addColorStop(0, i % 2 === 0 ? 'rgba(214,236,250,0.22)' : 'rgba(110,162,206,0.18)');
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        wg.fillStyle = rg;
+        wg.beginPath(); wg.arc(mx, my, 42, 0, Math.PI * 2); wg.fill();
+      }
+      wg.strokeStyle = 'rgba(46,32,22,0.32)';
+      wg.lineWidth = 6;
+      wg.strokeRect(3, 3, 250, 250);
+      const t = new THREE.CanvasTexture(wc);
+      if ('SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
+      t.needsUpdate = true;
+      highWinFrostGradTex = tracker.tex(t);
+    }
+  }
+  const glassSheenMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xd4e9f7,
+    map: highWinFrostGradTex,
+    emissive: new THREE.Color(0x8bc3e8),
+    emissiveIntensity: 0.05,
+    roughness: 0.24,
     metalness: 0.04,
-    clearcoat: 0.85,
     transparent: true,
-    opacity: 0.08,
+    opacity: 0.34,
     depthWrite: false,
   }));
 
@@ -202,45 +236,64 @@ export function enhanceFar(THREE, ctx, built) {
       const soffit = new THREE.Mesh(soffitGeo, revealPlasterMat);
       soffit.position.set(ws.x, ws.springY, revealCenterZ);
 
-      // 外深层橡木与锻铁十字/放射扇窗棂（位于 z = -6.30，营造深窗洞前后视差层次）
+      // 外深层清晰橡木主副窗格分隔与锻铁放射扇窗棂（位于 z = -6.30，营造立体清晰木窗格并防止高窗泛白烧穿！）
       const outerZ = BACK_WALL_CENTER_Z - 0.14;
       const mullionV = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(0.065, rectH + hw, 0.07)),
+        tracker.geo(new THREE.BoxGeometry(0.085, rectH + hw, 0.08)),
         outerTimberMat
       );
       mullionV.position.set(ws.x, ws.bottomY + (rectH + hw) * 0.5, outerZ);
 
+      // 左右副竖木窗棂（形成清晰 4 列古典木窗格分隔）
+      const subMullionGeo = tracker.geo(new THREE.BoxGeometry(0.052, rectH + hw * 0.82, 0.068));
+      [-0.56, 0.56].forEach((ox) => {
+        const subV = new THREE.Mesh(subMullionGeo, outerTimberMat);
+        subV.position.set(ws.x + ox, ws.bottomY + (rectH + hw * 0.82) * 0.5, outerZ);
+        group.add(subV);
+      });
+
       const transomTop = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(hw * 2.02, 0.075, 0.085)),
+        tracker.geo(new THREE.BoxGeometry(hw * 2.02, 0.088, 0.09)),
         outerTimberMat
       );
       transomTop.position.set(ws.x, ws.springY, outerZ);
 
-      const transomMid = new THREE.Mesh(
-        tracker.geo(new THREE.BoxGeometry(hw * 2.0, 0.055, 0.065)),
+      const transomMidHi = new THREE.Mesh(
+        tracker.geo(new THREE.BoxGeometry(hw * 2.0, 0.062, 0.072)),
         outerTimberMat
       );
-      transomMid.position.set(ws.x, ws.bottomY + rectH * 0.52, outerZ);
+      transomMidHi.position.set(ws.x, ws.bottomY + rectH * 0.66, outerZ);
 
-      // 拱顶三道铁艺放射细棂
-      const spokeGeo = tracker.geo(new THREE.BoxGeometry(0.032, hw * 0.96, 0.045));
-      for (let s = -1; s <= 1; s++) {
-        if (s === 0) continue;
-        const ang = s * 0.62;
+      const transomMidLo = new THREE.Mesh(
+        tracker.geo(new THREE.BoxGeometry(hw * 2.0, 0.062, 0.072)),
+        outerTimberMat
+      );
+      transomMidLo.position.set(ws.x, ws.bottomY + rectH * 0.33, outerZ);
+
+      // 拱顶半圆同心木拱棂 + 4 道放射铁艺细棂
+      const fanArc = new THREE.Mesh(
+        tracker.geo(new THREE.TorusGeometry(hw * 0.54, 0.028, 6, 20, Math.PI)),
+        outerTimberMat
+      );
+      fanArc.position.set(ws.x, ws.springY, outerZ);
+      group.add(fanArc);
+
+      const spokeGeo = tracker.geo(new THREE.BoxGeometry(0.036, hw * 0.96, 0.05));
+      [-1.02, -0.52, 0.52, 1.02].forEach((ang) => {
         const spoke = new THREE.Mesh(spokeGeo, outerIronMat);
         spoke.position.set(ws.x + Math.sin(ang) * hw * 0.48, ws.springY + Math.cos(ang) * hw * 0.48, outerZ);
         spoke.rotation.z = -ang;
         group.add(spoke);
-      }
+      });
 
-      // 极清透外层温润玻璃反光薄片（绝不遮挡窗外水巷远景）
+      // 淡冰蓝晨雾渐变半透玻璃膜（清晰呈现淡冰蓝晨雾过渡，防窗外亮区烧穿成纯白！）
       const sheen = new THREE.Mesh(
         tracker.geo(new THREE.PlaneGeometry(hw * 1.96, rectH + hw * 0.92)),
         glassSheenMat
       );
       sheen.position.set(ws.x, ws.bottomY + (rectH + hw * 0.92) * 0.5, BACK_WALL_CENTER_Z - 0.06);
 
-      group.add(leftRev, rightRev, botRev, soffit, mullionV, transomTop, transomMid, sheen);
+      group.add(leftRev, rightRev, botRev, soffit, mullionV, transomTop, transomMidHi, transomMidLo, sheen);
     }
 
     const cutoutGeo = tracker.geo(new THREE.ShapeGeometry(wallShape, 20));
@@ -251,7 +304,7 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(cutoutMesh);
   }
 
-  // 1b. 将原 3 扇不透明窗玻璃转为清透半透窗璃，完整透出窗外澄岚水巷远景与晨暮光影
+  // 1b. 将原 3 扇窗玻璃转为淡冰蓝晨雾半透窗璃，既透出窗外澄岚水巷深景又保持柔和冰蓝晨雾层次防纯白烧穿
   for (let i = 0; i < found.windowMats.length; i++) {
     const mat = found.windowMats[i];
     const prev = {
@@ -261,9 +314,9 @@ export function enhanceFar(THREE, ctx, built) {
       roughness: mat.roughness,
     };
     mat.transparent = true;
-    mat.opacity = 0.15;
+    mat.opacity = 0.30;
     mat.depthWrite = false;
-    mat.roughness = 0.14;
+    mat.roughness = 0.22;
     mat.needsUpdate = true;
     restorers.push(() => {
       mat.transparent = prev.transparent;
@@ -501,13 +554,13 @@ export function enhanceFar(THREE, ctx, built) {
   // ---------------------------------------------------------------------------
   // 5. 零 GC 预分配颜色 scratch 与动态帧更新
   // ---------------------------------------------------------------------------
-  const colDawnMist = new THREE.Color(0xffe9c8);
-  const colDuskMist = new THREE.Color(0xf6b888);
-  const colNightMist = new THREE.Color(0x567ab8);
+  const colDawnMist = new THREE.Color(0xc2dff2);
+  const colDuskMist = new THREE.Color(0xf0b88a);
+  const colNightMist = new THREE.Color(0x5276b4);
 
-  const colWinDawn = new THREE.Color(0xfff0cc);
-  const colWinDusk = new THREE.Color(0xffbd7a);
-  const colWinNight = new THREE.Color(0x8ec8f8);
+  const colWinDawn = new THREE.Color(0xb8dbf2);
+  const colWinDusk = new THREE.Color(0xf2b578);
+  const colWinNight = new THREE.Color(0x78b4e8);
 
   const colFlurryDay = new THREE.Color(0xfff4dd);
   const colFlurryNight = new THREE.Color(0xcce8ff);
@@ -522,21 +575,22 @@ export function enhanceFar(THREE, ctx, built) {
     const wind = typeof e.windStrength === 'number' ? e.windStrength : 0.25;
     const lightning = e.lightningFlash || 0;
 
-    // 5a. 更新窗外全景微弧画幅（平滑响应镜头 X 视差与昼夜冷暖）
+    // 5a. 更新窗外全景微弧画幅（控曝防高窗顶部天空过曝发白）
     const rawCamX = typeof e.cameraX === 'number' ? e.cameraX : (e.playerX || 0);
     const camX = THREE.MathUtils.clamp(rawCamX, camMeta.minX ?? -10.8, camMeta.maxX ?? 10.8);
     backdrop.update(elapsed, e, camX);
 
     if (backdrop.material) {
       backdrop.material.emissiveIntensity =
-        0.20 + sun * 0.10 + dusk * 0.09 + night * 0.07 + lightning * 0.30;
+        0.13 + sun * 0.06 + dusk * 0.06 + night * 0.05 + lightning * 0.22;
     }
 
-    // 5b. 保持半透高窗清透度（控曝不炸白，完整呈现高清手绘 chenglan_guild_far.webp 远景）
-    const glassOp = 0.09 + night * 0.05 + dusk * 0.02;
+    // 5b. 保持半透高窗淡冰蓝晨雾渐变显色（控曝防纯白烧穿，透出窗外水巷层次）
+    const glassOp = 0.28 + sun * 0.04 + night * 0.06 + dusk * 0.03;
     for (let i = 0; i < found.windowMats.length; i++) {
       found.windowMats[i].opacity = glassOp;
     }
+    glassSheenMat.opacity = 0.30 + sun * 0.06 + dusk * 0.04;
 
     // 5c. 窗外水巷极柔薄雾
     tmpCol.copy(colDawnMist);

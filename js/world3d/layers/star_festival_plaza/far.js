@@ -777,14 +777,14 @@ export function enhanceFar(THREE, ctx, built) {
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      // 夜晚与黄昏高星辉通透，白天略微柔和避免违和
+      // 夜晚与黄昏高星辉通透，白天略微柔和避免违和（闪电峰值严格 <= 1.15 防过曝）
       const dayEmit = 0.66 + sun * 0.08;
       const duskEmit = 0.82;
       const nightEmit = 0.84;
       let emit = THREE.MathUtils.lerp(dayEmit, duskEmit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightEmit, night);
       emit *= (1.0 - fog * 0.16);
-      backdrop.material.emissiveIntensity = emit + lightning * 0.45;
+      backdrop.material.emissiveIntensity = Math.min(1.15, emit + lightning * 0.30);
     }
 
     // 1.5 下缘蓝紫大气柔和雾带随昼夜/雾雨平滑联动

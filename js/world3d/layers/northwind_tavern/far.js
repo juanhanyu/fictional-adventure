@@ -338,11 +338,21 @@ export function enhanceFar(THREE, ctx, built) {
     metalness: 0.05,
   }));
   const snowLedgeMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0xeef7ff,
-    emissive: new THREE.Color(0x7cb8e8),
-    emissiveIntensity: 0.26,
-    roughness: 0.56,
+    color: 0xffffff,
+    vertexColors: true,
+    emissive: new THREE.Color(0x528bc0),
+    emissiveIntensity: 0.16,
+    roughness: 0.72,
     metalness: 0.02,
+  }));
+  const icicleMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0xd4eeff,
+    emissive: new THREE.Color(0x6fb8e8),
+    emissiveIntensity: 0.18,
+    roughness: 0.22,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.76,
   }));
   const outerGrilleMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x2c3542,
@@ -352,49 +362,102 @@ export function enhanceFar(THREE, ctx, built) {
     metalness: 0.78,
   }));
 
+  /** 构建风吹形成的自然非对称结霜雪檐几何（彻底替换对称棉花球 SphereGeometry！） */
+  function buildAsymmetricSnowCorniceGeo(spanW, isLeftWin) {
+    const geo = new THREE.BoxGeometry(spanW, 0.12, 0.26, 28, 4, 4);
+    const pos = geo.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    const cCrest = new THREE.Color(0xf7fbff);
+    const cShade = new THREE.Color(0xcce4f8);
+    const cTmp = new THREE.Color();
+    const seedPhase = isLeftWin ? 0.65 : 2.85;
+    for (let vi = 0; vi < pos.count; vi++) {
+      const vx = pos.getX(vi);
+      const vy = pos.getY(vi);
+      const vz = pos.getZ(vi);
+      const u = Math.max(0, Math.min(1, (vx / spanW) + 0.5)); // 严格钳位 [0, 1] 防 Float32 精度越界导致 Math.pow NaN
+      // 非对称风积雪轮廓：迎风角厚实堆叠，背风侧自然滑落低伏，叠加不规则风蚀波脊
+      const windPile = isLeftWin
+        ? (0.35 + 1.15 * Math.pow(Math.max(0, 1.0 - u), 1.55) + 0.48 * Math.exp(-Math.pow((u - 0.76) / 0.14, 2)))
+        : (0.28 + 1.08 * Math.pow(u, 1.48) + 0.42 * Math.exp(-Math.pow((u - 0.22) / 0.16, 2)));
+      const edgeTaper = Math.max(0, Math.sin(u * Math.PI));
+      const ripple = 0.16 * Math.sin(u * Math.PI * 5.2 + seedPhase) + 0.09 * Math.cos(u * Math.PI * 9.5 - seedPhase);
+      const topHeight = Math.max(0.012, (0.045 + 0.075 * windPile + ripple * 0.035) * (0.25 + 0.75 * Math.pow(edgeTaper, 0.45)));
+      const zFrac = (vz / 0.26) + 0.5; // 0 back .. 1 front
+      const yNorm = (vy / 0.12) + 0.5; // 0 bottom .. 1 top
+      const shapedY = yNorm > 0.5
+        ? (-0.06 + topHeight * (0.65 + 0.35 * Math.sin(zFrac * Math.PI)))
+        : (-0.06 + (yNorm * 0.04) - (zFrac > 0.7 ? 0.015 * Math.sin(u * Math.PI * 7.0 + seedPhase) : 0));
+      const overhangZ = vz + (yNorm > 0.5 ? 0.032 * windPile * (zFrac - 0.4) : 0);
+      pos.setXYZ(vi, vx, shapedY, overhangZ);
+
+      const shadeF = Math.max(0, Math.min(1, yNorm * 0.72 + (1.0 - zFrac) * 0.18 + 0.12));
+      cTmp.copy(cShade).lerp(cCrest, shadeF);
+      cols[vi * 3] = cTmp.r;
+      cols[vi * 3 + 1] = cTmp.g;
+      cols[vi * 3 + 2] = cTmp.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geo.computeVertexNormals();
+    return tracker.geo(geo);
+  }
+
   for (let i = 0; i < TAVERN_WINDOWS.length; i++) {
     const win = TAVERN_WINDOWS[i];
     const wg = new THREE.Group();
     wg.position.set(win.x, win.y, BACK_WALL_Z);
 
-    // 深石窗洞四壁内衬（延伸至外墙 z = -4.24，斜角观窗层次厚实）
-    const revDepth = 0.56;
-    const revZ = -0.14;
-    const sideGeo = tracker.geo(new THREE.BoxGeometry(0.14, win.h + 0.06, revDepth));
-    const topBotGeo = tracker.geo(new THREE.BoxGeometry(win.w + 0.24, 0.14, revDepth));
+    // 外墙深石窗套四壁（严格阶梯错开 X/Y/Z，与自身转角及基础场景室内石窗龛零共面 Z-fighting！）
+    const sideDepth = 0.22;
+    const sideZ = -0.54;
+    const headDepth = 0.24;
+    const headZ = -0.53;
+    const sideGeo = tracker.geo(new THREE.BoxGeometry(0.16, win.h - 0.02, sideDepth));
+    const topBotGeo = tracker.geo(new THREE.BoxGeometry(win.w + 0.36, 0.14, headDepth));
 
     const rLeft = new THREE.Mesh(sideGeo, revealStoneMat);
-    rLeft.position.set(-win.w * 0.5 - 0.03, 0, revZ);
+    rLeft.position.set(-win.w * 0.5 - 0.07, 0, sideZ);
     const rRight = new THREE.Mesh(sideGeo, revealStoneMat);
-    rRight.position.set(win.w * 0.5 + 0.03, 0, revZ);
+    rRight.position.set(win.w * 0.5 + 0.07, 0, sideZ);
     const rTop = new THREE.Mesh(topBotGeo, revealStoneMat);
-    rTop.position.set(0, win.h * 0.5 + 0.03, revZ);
+    rTop.position.set(0, win.h * 0.5 + 0.07, headZ);
     const rBot = new THREE.Mesh(topBotGeo, revealStoneMat);
-    rBot.position.set(0, -win.h * 0.5 - 0.03, revZ);
+    rBot.position.set(0, -win.h * 0.5 - 0.07, headZ);
 
-    // 窗外石台上的蓬松积雪棱（窗台下缘绝不侵占视野）
+    // 外挑阶梯石窗台 + 自然非对称结霜雪檐 + 零星参差细冰凌（彻底告别 4 坨对称棉花球！）
     const outerSill = new THREE.Mesh(
-      tracker.geo(new THREE.BoxGeometry(win.w + 0.36, 0.16, 0.44)),
+      tracker.geo(new THREE.BoxGeometry(win.w + 0.44, 0.14, 0.34)),
       revealStoneMat
     );
-    outerSill.position.set(0, -win.h * 0.5 - 0.08, -0.36);
+    outerSill.position.set(0, -win.h * 0.5 - 0.215, -0.57);
 
-    const snowDrift = new THREE.Mesh(
-      tracker.geo(new THREE.SphereGeometry(0.42, 12, 8)),
+    const snowCornice = new THREE.Mesh(
+      buildAsymmetricSnowCorniceGeo(win.w * 0.96, i === 0),
       snowLedgeMat
     );
-    snowDrift.scale.set(win.w * 0.88, 0.22, 0.48);
-    snowDrift.position.set(0, -win.h * 0.5 + 0.02, -0.38);
+    snowCornice.position.set(0, -win.h * 0.5 + 0.02, -0.54);
+
+    // 窗台外沿非对称参差晶莹小冰凌
+    const icicleSpecs = i === 0
+      ? [[-1.18, 0.16], [-0.94, 0.22], [-0.62, 0.12], [0.46, 0.14], [0.92, 0.19]]
+      : [[-0.86, 0.14], [-0.34, 0.11], [0.58, 0.18], [0.88, 0.24], [1.14, 0.15]];
+    for (let k = 0; k < icicleSpecs.length; k++) {
+      const [ix, ilen] = icicleSpecs[k];
+      const icicle = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.018, ilen, 5)), icicleMat);
+      icicle.rotation.x = Math.PI;
+      icicle.position.set(ix, -win.h * 0.5 - 0.28 - ilen * 0.45, -0.70);
+      wg.add(icicle);
+    }
 
     // 外窗框四角锻铁角铁卷饰（严格贴边，中央视野 100% 通透）
     const cornerGeo = tracker.geo(new THREE.BoxGeometry(0.22, 0.055, 0.055));
     [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([sx, sy]) => {
       const cBar = new THREE.Mesh(cornerGeo, outerGrilleMat);
-      cBar.position.set(sx * (win.w * 0.5 - 0.12), sy * (win.h * 0.5 - 0.08), -0.30);
+      cBar.position.set(sx * (win.w * 0.5 - 0.12), sy * (win.h * 0.5 - 0.08), -0.44);
       wg.add(cBar);
     });
 
-    wg.add(rLeft, rRight, rTop, rBot, outerSill, snowDrift);
+    wg.add(rLeft, rRight, rTop, rBot, outerSill, snowCornice);
     group.add(wg);
   }
 
@@ -662,18 +725,24 @@ export function enhanceFar(THREE, ctx, built) {
     winBackglows.push({ mat: bgMat, phase: i * 1.9 });
 
     const mote = H.createSunbeamDustMotes(tracker, {
-      count: Math.round(42 * snowScale),
-      width: 3.2,
-      height: 3.8,
-      depth: 2.5,
-      colors: [0xbae6fd, 0xe0f2fe, 0x93c5fd, 0xffdf9e],
-      size: 19,
-      opacity: 0.56,
-      speed: 0.28,
+      count: Math.round((i === 0 ? 30 : 22) * snowScale),
+      width: i === 0 ? 2.5 : 1.9,
+      height: i === 0 ? 3.0 : 2.5,
+      depth: i === 0 ? 1.8 : 1.4,
+      colors: [0xbae6fd, 0xe0f2fe, 0x93c5fd, 0xf0f9ff],
+      size: 7.2,
+      opacity: 0.30,
+      speed: 0.24,
       seed: 910 + i * 37,
     });
-    mote.position.set(win.x + (i === 0 ? 0.35 : -0.35), 2.35, -2.05);
-    mote.rotation.set(0.38, 0, win.az);
+    if (i === 0) {
+      mote.position.set(win.x + 0.28, 2.32, -2.35);
+      mote.rotation.set(-0.42, 0, -win.az);
+    } else {
+      // 右窗光尘随右窗柔化丁达尔光束顺风向右侧楼梯通道收束，严避吧台区域！
+      mote.position.set(win.x + 0.50, 2.62, -2.62);
+      mote.rotation.set(-0.36, 0, 0.16);
+    }
     group.add(mote);
     winMotes.push(mote);
   }
@@ -736,8 +805,10 @@ export function enhanceFar(THREE, ctx, built) {
       if (night > 0.15) {
         backdrop.material.color.lerp(colBackdropBrightNight, 0.52);
       }
-      backdrop.material.emissiveIntensity =
-        0.64 + sun * 0.24 + dusk * 0.18 + night * 0.20 + lightning * 0.65;
+      backdrop.material.emissiveIntensity = Math.min(
+        1.22,
+        0.64 + sun * 0.24 + dusk * 0.18 + night * 0.20 + lightning * 0.55
+      );
     }
 
     // 6b. 寒蓝雪雾与极光幕帘
@@ -803,6 +874,7 @@ export function enhanceFar(THREE, ctx, built) {
     distantLampSprites.length = 0;
     winBackglows.length = 0;
     winMotes.length = 0;
+    if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }
 

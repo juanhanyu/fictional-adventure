@@ -114,8 +114,8 @@ function createHorizonFogVeil(THREE, tracker, { width, height, radius }) {
     uniforms: {
       uFogColor: { value: new THREE.Color(0x21355e) },
       uFireColor: { value: new THREE.Color(0xd95826) },
-      uOpacity: { value: 0.32 },
-      uFireGlow: { value: 0.28 },
+      uOpacity: { value: 0.30 },
+      uFireGlow: { value: 0.18 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -381,7 +381,7 @@ function createFirePulseGlowMesh(THREE, tracker, { width, height, radius, center
     fog: false,
     uniforms: {
       uTime: { value: 0 },
-      uIntensity: { value: 0.72 },
+      uIntensity: { value: 0.42 },
       uWind: { value: 0.65 },
       uCenter: { value: new THREE.Vector2(centerU, centerV) },
     },
@@ -401,24 +401,24 @@ function createFirePulseGlowMesh(THREE, tracker, { width, height, radius, center
 
       void main() {
         vec2 d = vUv - uCenter;
-        // 烈焰随北风微微向右上方倾斜拉长
+        // 烈焰随北风微微向右上方倾斜拉长（收束径向扩散，避免与手绘火场叠加烧白）
         d.x -= max(0.0, d.y) * (0.28 + uWind * 0.16);
-        float dist = length(vec2(d.x * 2.35, d.y * 1.48));
+        float dist = length(vec2(d.x * 2.75, d.y * 1.72));
         float turb = sin(vUv.x * 16.0 - uTime * 3.1 + vUv.y * 9.0) * 0.14
                    + cos(vUv.y * 14.0 - uTime * 4.8) * 0.10;
-        float glow = exp(-dist * dist * (4.6 - turb * 0.85));
+        float glow = exp(-dist * dist * (4.8 - turb * 0.85));
         float flicker = 0.82 + 0.11 * sin(uTime * 5.7) + 0.07 * cos(uTime * 11.3 + vUv.x * 6.0);
         float edge = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x)
                    * smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
 
-        vec3 cCrimson = vec3(0.86, 0.16, 0.04);
-        vec3 cAmber   = vec3(1.00, 0.44, 0.08);
-        vec3 cGold    = vec3(1.00, 0.82, 0.36);
+        vec3 cCrimson = vec3(0.84, 0.16, 0.04);
+        vec3 cAmber   = vec3(0.96, 0.42, 0.08);
+        vec3 cGold    = vec3(0.98, 0.76, 0.32);
 
         vec3 col = mix(cCrimson, cAmber, smoothstep(0.14, 0.56, glow));
         col = mix(col, cGold, smoothstep(0.62, 0.96, glow));
 
-        float alpha = clamp(glow * edge * flicker * uIntensity * 0.58, 0.0, 0.78);
+        float alpha = clamp(glow * edge * flicker * uIntensity * 0.34, 0.0, 0.38);
         if (alpha < 0.004) discard;
         gl_FragColor = vec4(col, alpha);
       }
@@ -472,11 +472,11 @@ function createDistantManorLightStars(THREE, tracker, rng, { baseX, zBase }) {
         if (pick < 0.34) tmpCol.copy(cFireRed);
         else if (pick < 0.72) tmpCol.copy(cFireOrg);
         else tmpCol.copy(cFireHot);
-        sizes[idx] = 7.5 + rng() * 12.5;
+        sizes[idx] = 4.8 + rng() * 7.2;
         speeds[idx] = 4.2 + rng() * 5.8;
       } else {
         tmpCol.copy(pick > 0.88 ? cWinIce : cWinGold);
-        sizes[idx] = 4.8 + rng() * 7.2;
+        sizes[idx] = 3.6 + rng() * 5.0;
         speeds[idx] = 1.2 + rng() * 2.1;
       }
 
@@ -502,7 +502,7 @@ function createDistantManorLightStars(THREE, tracker, rng, { baseX, zBase }) {
     fog: false,
     uniforms: {
       uTime: { value: 0 },
-      uIntensity: { value: 0.92 },
+      uIntensity: { value: 0.56 },
       uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1 },
     },
     vertexShader: /* glsl */ `
@@ -521,7 +521,7 @@ function createDistantManorLightStars(THREE, tracker, rng, { baseX, zBase }) {
         vTwinkle = 0.58 + 0.30 * w1 + 0.14 * w2;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float dist = max(14.0, -mv.z);
-        gl_PointSize = clamp(aSize * uPixelRatio * (46.0 / dist) * (0.88 + 0.22 * vTwinkle), 2.0, 28.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (44.0 / dist) * (0.88 + 0.22 * vTwinkle), 1.6, 16.0);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -534,9 +534,9 @@ function createDistantManorLightStars(THREE, tracker, rng, { baseX, zBase }) {
         float d = length(p);
         if (d > 0.5) discard;
         float core = exp(-d * d * 24.0);
-        float halo = smoothstep(0.5, 0.03, d) * 0.45;
-        float alpha = clamp((core + halo) * vTwinkle * uIntensity, 0.0, 1.0);
-        vec3 col = mix(vColor, vec3(1.0, 0.96, 0.84), core * 0.48);
+        float halo = smoothstep(0.5, 0.03, d) * 0.26;
+        float alpha = clamp((core * 0.78 + halo) * vTwinkle * uIntensity, 0.0, 0.68);
+        vec3 col = mix(vColor, vec3(1.0, 0.94, 0.80), core * 0.36);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -549,9 +549,113 @@ function createDistantManorLightStars(THREE, tracker, rng, { baseX, zBase }) {
 }
 
 /**
- * 构建 GPU 驱动的高空斜飞火星余烬 + 暴雪飞雪双色微粒流（零每帧 CPU 循环与零 GC）
+ * P1-2：绘制 3D 雪坡后缘与 2D 远景火海城堡之间的中景剪影寒松灌木过渡带 + 微暖低雾贴图
+ * 中央大门方向自然下凹保持通透，左右错落剪影寒松与迎火暖琥珀薄雾完美软化坡缘断层硬线。
  */
-function createFarEmberAndSnowStream(THREE, tracker, rng, count = 220) {
+function createMidgroundPineTransitionTex(THREE, tracker, seed = 889) {
+  const w = 1024;
+  const h = 256;
+  const c = makeSafeCanvas(w, h);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const rng = makeSeededRng(seed);
+
+  ctx.clearRect(0, 0, w, h);
+
+  // 1. 底层极柔微暖低雾过渡带（左迎火侧柔和琥珀橙，右侧寒夜深靛蓝，彻底软化地平硬线）
+  for (let i = 0; i < 28; i++) {
+    const cx = rng() * w;
+    const u = cx / w;
+    const cy = h * (0.58 + rng() * 0.28);
+    const rx = 74 + rng() * 135;
+    const ry = 18 + rng() * 28;
+    const fireWarm = Math.exp(-Math.pow((u - 0.34) / 0.26, 2));
+    const r = Math.round(44 + fireWarm * 172);
+    const g = Math.round(68 + fireWarm * 44);
+    const b = Math.round(118 - fireWarm * 68);
+    const fogGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
+    fogGrad.addColorStop(0.0, `rgba(${r},${g},${b},${(0.18 + rng() * 0.12).toFixed(3)})`);
+    fogGrad.addColorStop(0.6, `rgba(${r},${g},${b},${(0.08 + rng() * 0.06).toFixed(3)})`);
+    fogGrad.addColorStop(1.0, `rgba(${r},${g},${b},0)`);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    ctx.fillStyle = fogGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 2. 错落低矮寒松与覆雪灌木剪影带（中央 u ∈ [0.36, 0.62] 下凹留出通透主堡景窗）
+  for (let x = 18; x < w - 18; x += 11) {
+    const u = x / w;
+    const gateNotch = Math.exp(-Math.pow((u - 0.49) / 0.16, 2));
+    const maxH = h * (0.52 - gateNotch * 0.36);
+    const th = maxH * (0.48 + rng() * 0.56);
+    const tw = 9 + rng() * 14;
+    const baseY = h * 0.88;
+    const fireEdge = Math.exp(-Math.pow((u - 0.32) / 0.24, 2));
+
+    // 多层锯齿针叶树冠暗剪影
+    ctx.fillStyle = 'rgba(13, 21, 38, 0.84)';
+    for (let tier = 0; tier < 3; tier++) {
+      const tf = tier / 3;
+      const ty = baseY - th * (0.30 + tf * 0.66);
+      const tSpan = tw * (1.0 - tf * 0.42);
+      const tBase = baseY - th * (tf * 0.48);
+      ctx.beginPath();
+      ctx.moveTo(x - tSpan, tBase);
+      ctx.lineTo(x, ty);
+      ctx.lineTo(x + tSpan, tBase);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 迎火侧极细暖琥珀反光微边 / 右侧冷月雪冠微光
+    ctx.strokeStyle = fireEdge > 0.28
+      ? `rgba(255, 148, 72, ${(0.24 + fireEdge * 0.34).toFixed(3)})`
+      : 'rgba(186, 224, 255, 0.26)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x - tw * 0.52, baseY - th * 0.46);
+    ctx.lineTo(x, baseY - th);
+    ctx.lineTo(x + tw * 0.42, baseY - th * 0.54);
+    ctx.stroke();
+  }
+
+  // 四周羽化遮罩（零边界切线）
+  ctx.globalCompositeOperation = 'destination-in';
+  const mx = ctx.createLinearGradient(0, 0, w, 0);
+  mx.addColorStop(0.0, 'rgba(255,255,255,0)');
+  mx.addColorStop(0.08, 'rgba(255,255,255,1)');
+  mx.addColorStop(0.92, 'rgba(255,255,255,1)');
+  mx.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = mx;
+  ctx.fillRect(0, 0, w, h);
+
+  const my = ctx.createLinearGradient(0, 0, 0, h);
+  my.addColorStop(0.0, 'rgba(255,255,255,0)');
+  my.addColorStop(0.18, 'rgba(255,255,255,1)');
+  my.addColorStop(0.76, 'rgba(255,255,255,1)');
+  my.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = my;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(c);
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/**
+ * 构建 GPU 驱动的高空斜飞细小暖橙火星余烬 + 细腻圆点微雪双色微粒流（P1-1：粒子尺寸缩至原 35%，零塑料星芒）
+ */
+function createFarEmberAndSnowStream(THREE, tracker, rng, count = 165) {
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
@@ -565,7 +669,7 @@ function createFarEmberAndSnowStream(THREE, tracker, rng, count = 220) {
   const tmpCol = new THREE.Color();
 
   for (let i = 0; i < count; i++) {
-    const isEmber = i < Math.floor(count * 0.56);
+    const isEmber = i < Math.floor(count * 0.54);
     positions[i * 3] = (rng() - 0.5) * 84;
     positions[i * 3 + 1] = 1.5 + rng() * 24;
     positions[i * 3 + 2] = -33.5 + rng() * 14.0;
@@ -573,10 +677,10 @@ function createFarEmberAndSnowStream(THREE, tracker, rng, count = 220) {
     if (isEmber) {
       const p = rng();
       tmpCol.copy(p < 0.35 ? cEmberA : p < 0.76 ? cEmberB : cEmberC);
-      sizes[i] = 5.5 + rng() * 9.5;
+      sizes[i] = 2.0 + rng() * 3.2;
     } else {
       tmpCol.copy(rng() > 0.4 ? cSnowA : cSnowB);
-      sizes[i] = 4.0 + rng() * 6.5;
+      sizes[i] = 1.5 + rng() * 2.3;
     }
 
     colors[i * 3] = tmpCol.r;
@@ -601,8 +705,8 @@ function createFarEmberAndSnowStream(THREE, tracker, rng, count = 220) {
     uniforms: {
       uTime: { value: 0 },
       uWind: { value: 0.72 },
-      uEmberIntensity: { value: 0.95 },
-      uSnowIntensity: { value: 0.72 },
+      uEmberIntensity: { value: 0.68 },
+      uSnowIntensity: { value: 0.56 },
       uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1 },
     },
     vertexShader: /* glsl */ `
@@ -632,16 +736,16 @@ function createFarEmberAndSnowStream(THREE, tracker, rng, count = 220) {
           p.y = 2.0 + cycle * 22.5 + cos(uTime * 2.3 + phase * 12.0) * 0.9;
           vAlpha = sin(cycle * 3.14159) * (0.65 + 0.35 * sin(uTime * 9.5 + phase * 30.0));
         } else {
-          // 暴雪雪沫：自右上方斜掠向左下方
+          // 细柔微雪：自右上方斜掠向左下方
           float cycle = fract(phase + uTime * 0.095 * spd * w);
           p.x = mix(42.0, -42.0, fract(phase * 1.71 + cycle * 0.72)) + sin(uTime * 1.4 + phase * 15.0) * 1.2;
           p.y = 26.0 - cycle * 24.5;
-          vAlpha = sin(cycle * 3.14159) * 0.78;
+          vAlpha = sin(cycle * 3.14159) * 0.70;
         }
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float dist = max(12.0, -mv.z);
-        gl_PointSize = clamp(aSize * uPixelRatio * (38.0 / dist), 1.8, 22.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (34.0 / dist), 1.2, 7.6);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -654,13 +758,15 @@ function createFarEmberAndSnowStream(THREE, tracker, rng, count = 220) {
 
       void main() {
         vec2 c = gl_PointCoord - vec2(0.5);
-        float d = length(c);
+        // 火星轻微斜拉丝，雪花纯细柔圆点（零星芒）
+        vec2 shaped = vKind > 0.5 ? vec2(c.x * 0.85 + c.y * 0.52, (-c.x * 0.52 + c.y * 0.85) * 2.15) : c;
+        float d = length(shaped);
         if (d > 0.5) discard;
-        float core = smoothstep(0.5, 0.04, d);
-        float hot = exp(-d * d * 26.0);
+        float core = smoothstep(0.5, 0.06, d);
+        float hot = exp(-d * d * 28.0);
         float mult = vKind > 0.5 ? uEmberIntensity : uSnowIntensity;
-        float alpha = clamp((core * 0.65 + hot * 0.65) * vAlpha * mult, 0.0, 1.0);
-        vec3 col = mix(vColor, vec3(1.0, 0.97, 0.92), hot * 0.45);
+        float alpha = clamp((core * 0.58 + hot * 0.55) * vAlpha * mult, 0.0, 0.92);
+        vec3 col = mix(vColor, vec3(1.0, 0.96, 0.88), hot * 0.40);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -810,7 +916,7 @@ export function enhanceFar(THREE, ctx, built) {
     tint: 0xffffff,
     edgeFade: false,
     emissiveMap: null,
-    emissiveIntensity: 0.92,
+    emissiveIntensity: 0.84,
     parallax: 0.12,
     segsX: 44,
     segsY: 8,
@@ -914,8 +1020,8 @@ export function enhanceFar(THREE, ctx, built) {
           float fireZone = exp(-pow((vUv.x - 0.30) / 0.22, 2.0));
           float underLit = (1.0 - vUv.y * 0.72) * fireZone * uFireStrength;
           vec3 col = texel.rgb * uColdTint;
-          col = mix(col, texel.rgb * uFireTint, clamp(underLit * 0.92, 0.0, 0.92));
-          col += uFireCore * pow(clamp(underLit, 0.0, 1.0), 2.0) * texel.a * 0.45;
+          col = mix(col, texel.rgb * uFireTint, clamp(underLit * 0.88, 0.0, 0.88));
+          col += uFireCore * pow(clamp(underLit, 0.0, 1.0), 2.0) * texel.a * 0.26;
 
           float alpha = texel.a * sideFade * vertFade * uOpacity;
           if (alpha < 0.004) discard;
@@ -940,8 +1046,8 @@ export function enhanceFar(THREE, ctx, built) {
       tex: smokeTexA,
       repeatX: 1.5,
       speed: -0.012,
-      baseOpacity: 0.44,
-      fireBias: 1.05,
+      baseOpacity: 0.38,
+      fireBias: 0.78,
       renderOrder: -7,
     }));
   }
@@ -955,23 +1061,45 @@ export function enhanceFar(THREE, ctx, built) {
       tex: smokeTexB,
       repeatX: 1.8,
       speed: -0.017,
-      baseOpacity: 0.34,
-      fireBias: 1.15,
+      baseOpacity: 0.28,
+      fireBias: 0.84,
       renderOrder: -6,
     }));
-    // 谷底冷雾与火光微映飘带（衔接悬崖与远方庄园山坡）
+    // 谷底冷雾与火光微映飘带（严控不透明度 <= 0.12，绝不在近景糊白块）
     cloudBands.push(buildFirelitCloudBand({
       zPos: -28.6,
-      yPos: 0.65,
+      yPos: 0.75,
       width: 84,
-      height: 6.4,
+      height: 5.4,
       tex: smokeTexB,
       repeatX: 2.1,
       speed: 0.014,
-      baseOpacity: 0.24,
-      fireBias: 0.68,
+      baseOpacity: 0.11,
+      fireBias: 0.58,
       renderOrder: -5,
     }));
+  }
+
+  /* ==========================================================================
+   * 4.5 P1-2：3D 雪坡后缘与 2D 远景火海城堡之间的中景剪影寒松灌木+微暖低雾过渡幕（z = -22.8）
+   * ========================================================================== */
+  const midPineTransTex = createMidgroundPineTransitionTex(THREE, tracker, 889);
+  let midPineTransition = null;
+  if (midPineTransTex) {
+    const transGeo = createConcentricArcGeo(THREE, tracker, 68, 7.2, ARC_CENTER_Z - (-22.8), 32, 2);
+    const transMat = tracker.mat(new THREE.MeshBasicMaterial({
+      map: midPineTransTex,
+      color: 0xdbe6f6,
+      transparent: true,
+      opacity: 0.76,
+      depthWrite: false,
+      fog: true,
+    }));
+    const transMesh = new THREE.Mesh(transGeo, transMat);
+    transMesh.position.set(1.8, 1.65, -22.8);
+    transMesh.renderOrder = -4;
+    group.add(transMesh);
+    midPineTransition = { mesh: transMesh, mat: transMat, baseX: 1.8 };
   }
 
   /* ==========================================================================
@@ -1015,9 +1143,9 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   /* ==========================================================================
-   * 6. 高空随风斜飞火星余烬与暴雪飞雪双色微粒流（R7）
+   * 6. 高空随风斜飞细小火星余烬与柔和圆点微雪双色微粒流（P1-1）
    * ========================================================================== */
-  const emberSnowStream = createFarEmberAndSnowStream(THREE, tracker, rng, 220);
+  const emberSnowStream = createFarEmberAndSnowStream(THREE, tracker, rng, 165);
   group.add(emberSnowStream.points);
 
   /* ==========================================================================
@@ -1101,9 +1229,9 @@ export function enhanceFar(THREE, ctx, built) {
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      // 保持暴雪夜全景庄园与火光壮阔可见度，随火势微颤呼吸
-      const baseEmit = 0.84 + night * 0.14 + dusk * 0.08 - fog * 0.14;
-      backdrop.material.emissiveIntensity = baseEmit * (0.96 + 0.04 * fireBreath) + lightning * 0.42;
+      // 保持暴雪夜全景庄园与火光壮阔可见度，随火势微颤呼吸并严格防过曝
+      const baseEmit = 0.78 + night * 0.10 + dusk * 0.06 - fog * 0.12;
+      backdrop.material.emissiveIntensity = Math.min(1.18, baseEmit * (0.96 + 0.04 * fireBreath) + lightning * 0.28);
     }
 
     // 1.5 同心下缘大气雾融合幕
@@ -1113,7 +1241,7 @@ export function enhanceFar(THREE, ctx, built) {
       0.16,
       0.66
     );
-    horizonFogVeil.mat.uniforms.uFireGlow.value = (0.24 + nightWeight * 0.14) * fireBreath * (1.0 - fog * 0.35);
+    horizonFogVeil.mat.uniforms.uFireGlow.value = (0.15 + nightWeight * 0.09) * fireBreath * (1.0 - fog * 0.35);
     horizonFogVeil.mesh.position.x = BACKDROP_BASE_X * 0.6 + smoothCamX * 0.22;
 
     // 2. 同心火映雪岭谷雾层（轻柔衬托不遮盖主殿）
@@ -1151,28 +1279,32 @@ export function enhanceFar(THREE, ctx, built) {
       cb.mat.uniforms.uFireTint.value.copy(tmpColB);
       cb.mat.uniforms.uFireStrength.value = cb.fireBias * fireBreath * (0.72 + nightWeight * 0.38);
       cb.mat.uniforms.uOpacity.value = THREE.MathUtils.clamp(
-        cb.baseOpacity * (0.86 + fog * 0.34 + rain * 0.16) + lightning * 0.12,
-        0.12,
-        0.68
+        cb.baseOpacity * (0.86 + fog * 0.28) + lightning * 0.08,
+        0.08,
+        i === 2 ? 0.14 : 0.56
       );
       cb.mesh.position.x = cb.baseX + smoothCamX * (0.22 - i * 0.04);
     }
+    if (midPineTransition) {
+      midPineTransition.mesh.position.x = midPineTransition.baseX + smoothCamX * 0.08;
+      midPineTransition.mat.opacity = THREE.MathUtils.clamp(0.74 - fog * 0.16, 0.45, 0.82);
+    }
 
-    // 4. 左翼火海呼吸光晕 + 远景灯火/焰芯星点 + 冷月光晕（视差紧贴全景弧幕总移速，杜绝漫游漂移）
+    // 4. 左翼火海呼吸光晕 + 远景灯火/焰芯星点 + 冷月光晕（收敛加法叠加强度防止远庄园火海烧白）
     firePulseGlow.mat.uniforms.uTime.value = elapsed;
     firePulseGlow.mat.uniforms.uWind.value = wind;
     firePulseGlow.mat.uniforms.uIntensity.value = THREE.MathUtils.clamp(
-      (0.66 + night * 0.34 + dusk * 0.18) * fireBreath * (1.0 - fog * 0.24),
-      0.32,
-      1.15
+      (0.36 + night * 0.20 + dusk * 0.10) * fireBreath * (1.0 - fog * 0.24),
+      0.18,
+      0.62
     );
     firePulseGlow.mesh.position.x = BACKDROP_BASE_X + smoothCamX * 0.35;
 
     manorLightStars.material.uniforms.uTime.value = elapsed;
     manorLightStars.material.uniforms.uIntensity.value = THREE.MathUtils.clamp(
-      (0.58 + night * 0.48 + dusk * 0.24) * fireBreath * (1.0 - fog * 0.32),
-      0.24,
-      1.28
+      (0.38 + night * 0.26 + dusk * 0.14) * fireBreath * (1.0 - fog * 0.32),
+      0.18,
+      0.72
     );
     manorLightStars.points.position.x = smoothCamX * 0.34;
 
@@ -1190,9 +1322,9 @@ export function enhanceFar(THREE, ctx, built) {
     emberSnowStream.material.uniforms.uTime.value = elapsed;
     emberSnowStream.material.uniforms.uWind.value = wind;
     emberSnowStream.material.uniforms.uEmberIntensity.value = THREE.MathUtils.clamp(
-      (0.76 + night * 0.30 + dusk * 0.14) * fireBreath,
-      0.35,
-      1.25
+      (0.58 + night * 0.22 + dusk * 0.10) * fireBreath,
+      0.28,
+      0.88
     );
     emberSnowStream.material.uniforms.uSnowIntensity.value = THREE.MathUtils.clamp(
       0.56 + rain * 0.42 + fog * 0.22,

@@ -485,12 +485,12 @@ function buildWelcomePavilion(THREE, tracker, H, worldTex, mats) {
   plinthTrim.position.y = 0.145;
   root.add(plinthA, plinthB, plinthTrim);
 
-  // 两侧雕花胡桃木立柱、石柱袜与鎏金斜撑
+  // 两侧雕花胡桃木立柱、石柱袜与鎏金斜撑（立柱上延直抵屋顶承重横梁，杜绝屋顶浮空！）
   [-0.98, 0.98].forEach((px) => {
     const sock = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.24, 0.34, 0.24)), mats.porcelain);
     sock.position.set(px, 0.40, 0);
-    const post = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.15, 2.52, 0.15)), mats.walnut);
-    post.position.set(px, 1.66, 0);
+    const post = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.15, 2.58, 0.15)), mats.walnut);
+    post.position.set(px, 1.69, 0);
     post.castShadow = true;
     const cap = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.23, 0.09, 0.23)), mats.gold);
     cap.position.set(px, 2.86, 0);
@@ -524,27 +524,101 @@ function buildWelcomePavilion(THREE, tracker, H, worldTex, mats) {
   });
   ornateBoard.position.set(0, 1.72, 0.064);
 
-  // 在巴洛克鎏金框与丝绒内衬之中精准嵌入高精「圣阿斯拉星穹纹章 + 十二岁新生分院公告」画板
-  const sortingTex = createSortingBoardTexture(THREE, tracker);
+  // 在巴洛克鎏金框与丝绒内衬之中精准嵌入 GPT 二次元动漫羊皮纸公告底图（sign_market_board）+ 透明精雕学院顶牌（plaque_asra_library）
+  const sortingTex = worldTex && typeof worldTex.heraldryTexture === 'function'
+    ? worldTex.heraldryTexture('sign_market_board')
+    : createSortingBoardTexture(THREE, tracker);
   let boardFaceMat = null;
   if (sortingTex) {
     boardFaceMat = tracker.mat(new THREE.MeshStandardMaterial({
       map: sortingTex,
       emissiveMap: sortingTex,
       emissive: new THREE.Color(0x93c5fd),
-      emissiveIntensity: 0.14,
-      roughness: 0.46,
+      emissiveIntensity: 0.12,
+      roughness: 0.48,
       metalness: 0.05,
     }));
-    const boardFace = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(1.48, 1.02)), boardFaceMat);
+    const boardFace = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(1.48, 1.11)), boardFaceMat);
+    boardFace.name = 'academy_gate_welcome_sign_board';
     boardFace.position.z = 0.036;
     ornateBoard.add(boardFace);
   }
+  if (H && typeof H.createHeraldicPlaqueMesh === 'function') {
+    const hdrW = 1.24;
+    const hdrH = 0.62;
+    const hdrPlaque = H.createHeraldicPlaqueMesh(tracker, {
+      textureKey: 'plaque_asra_library',
+      width: hdrW,
+      height: hdrH,
+      depth: 0.035,
+      title: '',
+      subtitle: '',
+      labelPlate: false,
+      frameStyle: 'gold',
+      mounting: 'wall',
+    });
+    for (let i = 0; i < hdrPlaque.children.length; i++) {
+      const ch = hdrPlaque.children[i];
+      if (ch && ch !== hdrPlaque.plateMesh) ch.visible = false;
+    }
+    if (hdrPlaque.plateMesh) {
+      const fw = Math.min(hdrW, hdrH) * 0.095;
+      const innerW = Math.max(0.10, hdrW * 0.5 - fw) * 2.02;
+      const innerH = Math.max(0.08, hdrH * 0.5 - fw) * 2.02;
+      hdrPlaque.plateMesh.scale.set(hdrW / innerW, hdrH / innerH, 1);
+      hdrPlaque.plateMesh.position.set(0, 0, 0.018);
+      const pm = hdrPlaque.plateMesh.material;
+      if (pm) {
+        pm.color.setHex(0xffffff);
+        pm.transparent = true;
+        pm.alphaTest = 0.16;
+        pm.depthWrite = true;
+        pm.roughness = 0.50;
+        pm.metalness = 0.14;
+        pm.needsUpdate = true;
+      }
+    }
+    const hc = makeSafeCanvas(1024, 512);
+    const hctx = hc && hc.getContext ? hc.getContext('2d') : null;
+    if (hctx) {
+      hctx.clearRect(0, 0, 1024, 512);
+      hctx.textAlign = 'center';
+      hctx.textBaseline = 'middle';
+      hctx.lineJoin = 'round';
+      hctx.font = '700 72px "Noto Serif SC", "Songti SC", "Microsoft YaHei", Georgia, serif';
+      hctx.strokeStyle = 'rgba(4, 10, 28, 0.94)';
+      hctx.lineWidth = 6;
+      hctx.strokeText('迎新分院告示', 512, 279, 690);
+      hctx.fillStyle = '#fff4cf';
+      hctx.fillText('迎新分院告示', 512, 279, 690);
+      hctx.font = '700 28px "Cinzel", Georgia, serif';
+      hctx.lineWidth = 3.5;
+      hctx.strokeText('SAINT ASRA SORTING', 512, 347, 640);
+      hctx.fillStyle = '#bae6fd';
+      hctx.fillText('SAINT ASRA SORTING', 512, 347, 640);
+      const hTex = createCanvasTex(THREE, tracker, hc);
+      const hMat = tracker.mat(new THREE.MeshBasicMaterial({
+        map: hTex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }));
+      const hPlane = new THREE.Mesh(tracker.geo(new THREE.PlaneGeometry(hdrW, hdrH)), hMat);
+      hPlane.position.set(0, 0, 0.032);
+      hPlane.renderOrder = 4;
+      hdrPlaque.add(hPlane);
+    }
+    hdrPlaque.name = 'academy_gate_welcome_header_plaque';
+    hdrPlaque.position.set(0, 0.44, 0.044);
+    ornateBoard.add(hdrPlaque);
+  }
   root.add(ornateBoard);
 
-  // 双坡皇家蓝瓦小亭屋顶 + 香槟金脊饰 + 檐口柔雪
+  // 双坡皇家蓝瓦小亭屋顶 + 香槟金脊饰 + 严密坐实柱顶的横梁/山墙封板/承脊柱（零浮空！）
   const roofGroup = new THREE.Group();
-  roofGroup.position.set(0, 3.04, 0);
+  roofGroup.position.set(0, 2.88, 0);
   const slopeGeo = tracker.geo(new THREE.BoxGeometry(2.58, 0.10, 0.88));
   const roofFront = new THREE.Mesh(slopeGeo, mats.slateRoof);
   roofFront.position.set(0, 0.14, 0.34);
@@ -558,10 +632,32 @@ function buildWelcomePavilion(THREE, tracker, H, worldTex, mats) {
   const crestFinial = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.08, 0.34, 12)), mats.gold);
   crestFinial.position.set(0, 0.54, 0);
   const eaveTrimF = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.58, 0.06, 0.08)), mats.walnut);
-  eaveTrimF.position.set(0, -0.02, 0.72);
+  eaveTrimF.position.set(0, -0.04, 0.72);
   const eaveTrimB = eaveTrimF.clone();
   eaveTrimB.position.z = -0.72;
-  roofGroup.add(roofFront, roofBack, ridge, crestFinial, eaveTrimF, eaveTrimB);
+  // 压实柱顶 cap (y=2.86) 与 topRail (y=2.84) 的承重主横梁 + 两侧三角胡桃木山墙板 + 承脊柱 + 前后横挑梁
+  const roofTieBeam = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(2.36, 0.11, 0.22)), mats.walnut);
+  roofTieBeam.position.set(0, 0.01, 0);
+  const pavGableShape = new THREE.Shape();
+  pavGableShape.moveTo(-0.72, -0.03);
+  pavGableShape.lineTo(0, 0.33);
+  pavGableShape.lineTo(0.72, -0.03);
+  pavGableShape.closePath();
+  const pavGableGeo = tracker.geo(new THREE.ExtrudeGeometry(pavGableShape, { depth: 0.12, bevelEnabled: false }));
+  pavGableGeo.translate(0, 0, -0.06);
+  const kingPostGeo = tracker.geo(new THREE.BoxGeometry(0.14, 0.34, 0.14));
+  const crossBeamGeo = tracker.geo(new THREE.BoxGeometry(0.12, 0.08, 1.44));
+  [-0.98, 0.98].forEach((gx) => {
+    const gable = new THREE.Mesh(pavGableGeo, mats.walnut);
+    gable.rotation.y = Math.PI * 0.5;
+    gable.position.set(gx, 0, 0);
+    const kingPost = new THREE.Mesh(kingPostGeo, mats.walnut);
+    kingPost.position.set(gx, 0.17, 0);
+    const crossBeam = new THREE.Mesh(crossBeamGeo, mats.walnut);
+    crossBeam.position.set(gx, -0.01, 0);
+    roofGroup.add(gable, kingPost, crossBeam);
+  });
+  roofGroup.add(roofFront, roofBack, ridge, crestFinial, eaveTrimF, eaveTrimB, roofTieBeam);
   root.add(roofGroup);
 
   // 前侧迎新导览搁架（放一叠入学折页与黄铜小镇纸）

@@ -20,7 +20,7 @@ function makeSafeCanvas(w, h) {
 }
 
 /**
- * 绘制王都前景市集细织彩色条纹帆布贴图（含编织纬线质感与下摆金丝扇贝滚边）
+ * 绘制王都前景市集单色皇家丝绒提花锦缎贴图（彻底消灭现代糖果条纹！改用深绒底色 + 暗纹菱格提花 + 鎏金滚边）
  */
 function createCanopyCanvasTex(THREE, tracker, {
   primaryHex = '#1658eb',
@@ -33,35 +33,52 @@ function createCanopyCanvasTex(THREE, tracker, {
   const ctx = c.getContext('2d');
   if (!ctx) return null;
 
-  const stripes = 8;
-  const sw = 256 / stripes;
-  for (let i = 0; i < stripes; i++) {
-    ctx.fillStyle = i % 2 === 0 ? primaryHex : ivoryHex;
-    ctx.fillRect(i * sw, 0, sw, 256);
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(18,30,60,0.06)';
-    ctx.fillRect(i * sw + 2, 0, 3, 256);
-    ctx.fillStyle = 'rgba(230,193,102,0.22)';
-    ctx.fillRect(i * sw + sw - 2, 0, 2, 256);
+  // 皇家丝绒单色底面（带柔和垂坠明暗渐变，0 条纹！）
+  const grad = ctx.createLinearGradient(0, 0, 0, 224);
+  grad.addColorStop(0.0, primaryHex);
+  grad.addColorStop(0.65, primaryHex);
+  grad.addColorStop(1.0, borderHex);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // 精致暗纹菱格提花（Damask Trellis）与中心四芒星徽纹
+  ctx.strokeStyle = 'rgba(230,193,102,0.16)';
+  ctx.lineWidth = 1.5;
+  const step = 32;
+  for (let y = 0; y < 224; y += step) {
+    for (let x = 0; x < 256; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x + step * 0.5, y + 3);
+      ctx.lineTo(x + step - 3, y + step * 0.5);
+      ctx.lineTo(x + step * 0.5, y + step - 3);
+      ctx.lineTo(x + 3, y + step * 0.5);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(247,242,230,0.10)';
+      ctx.fillRect(x + step * 0.5 - 2, y + step * 0.5 - 2, 4, 4);
+    }
   }
 
-  // 细织帆布经纬微纹
-  ctx.fillStyle = 'rgba(255,255,255,0.045)';
-  for (let y = 0; y < 256; y += 5) ctx.fillRect(0, y, 256, 1.5);
-  ctx.fillStyle = 'rgba(0,0,0,0.05)';
-  for (let x = 0; x < 256; x += 6) ctx.fillRect(x, 0, 1, 256);
+  // 细织锦缎经纬微纹
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  for (let y = 0; y < 224; y += 4) ctx.fillRect(0, y, 256, 1.2);
+  ctx.fillStyle = 'rgba(0,0,0,0.045)';
+  for (let x = 0; x < 256; x += 5) ctx.fillRect(x, 0, 1, 224);
 
-  // 底部皇家金丝织带与深色收边
+  // 底部皇家香槟金织带与深色收边
   ctx.fillStyle = accentHex;
-  ctx.fillRect(0, 224, 256, 10);
+  ctx.fillRect(0, 218, 256, 10);
+  ctx.fillStyle = ivoryHex;
+  ctx.fillRect(0, 228, 256, 3);
   ctx.fillStyle = borderHex;
-  ctx.fillRect(0, 234, 256, 22);
+  ctx.fillRect(0, 231, 256, 25);
   ctx.fillStyle = '#fef3c7';
   for (let x = 16; x < 256; x += 32) {
     ctx.beginPath();
-    ctx.moveTo(x, 239);
-    ctx.lineTo(x + 5, 245);
-    ctx.lineTo(x, 251);
-    ctx.lineTo(x - 5, 245);
+    ctx.moveTo(x, 237);
+    ctx.lineTo(x + 5, 243);
+    ctx.lineTo(x, 249);
+    ctx.lineTo(x - 5, 243);
     ctx.closePath();
     ctx.fill();
   }
@@ -139,10 +156,10 @@ function createNpcBootsContactShadowTex(THREE, tracker) {
 
   ctx.clearRect(0, 0, w, h);
 
-  // 柔和晨光方向广域椭圆投影（向右下微偏呼应主光方向）
+  // 柔和晨光方向广域椭圆投影（呼应 dawn 太阳位置 [-18,20,14]，投影向右后方 +X/-Z 微偏！）
   ctx.save();
-  ctx.translate(68, 66);
-  ctx.scale(1.04, 0.56);
+  ctx.translate(69, 60);
+  ctx.scale(1.06, 0.56);
   const outer = ctx.createRadialGradient(0, 0, 8, 0, 0, 56);
   outer.addColorStop(0.0, 'rgba(10, 20, 42, 0.78)');
   outer.addColorStop(0.46, 'rgba(14, 26, 52, 0.46)');
@@ -154,8 +171,8 @@ function createNpcBootsContactShadowTex(THREE, tracker) {
   ctx.fill();
   ctx.restore();
 
-  // 左右双靴底核心紧贴暗影（精准匹配诺艾尔双靴站距）
-  [-22, 22].forEach((ox) => {
+  // 左右双靴底核心紧贴暗影（精准匹配诺艾尔双靴站距并稳压脚底）
+  [-21, 21].forEach((ox) => {
     ctx.save();
     ctx.translate(64 + ox, 66);
     ctx.scale(1.08, 0.60);
@@ -534,8 +551,8 @@ export function enhanceNear(THREE, ctx, built) {
     [-21.4, -19.7],
     [-17.9, -14.2],
     [-11.8, -7.2],
-    [-6.4, -4.70],
-    [7.85, 11.6],
+    [-6.65, -5.25], // 外科精修：缩短右端并由右侧白石矮端柱(-5.25)完整收口，距雪瓷白大花盆(-3.85, xMin=-4.48)留出 0.60m 清晰空隙！
+    [8.25, 11.6],   // 对称外移左端柱远离右侧雪瓷大花盆(6.95, xMax=7.58)留足 0.50m 清晰空隙
     [13.8, 17.7],
     [19.5, 21.4],
   ];
@@ -648,33 +665,59 @@ export function enhanceNear(THREE, ctx, built) {
   });
 
   /* ==========================================================================
-   * 【三】R3 精简优雅的商行纹章垂旗（移除造成浮空棱锥与重影的叠层拱框，充分展现雪瓷凹槽柱！）
+   * 【三】R3 精简优雅的王都二楼纹章垂旗（静态审计 P0 修复：退贴二层立柱/实墙面 z=-6.71，补实心锻铁墙锚托直锚二层实墙 z=-6.94，接入 banner_royal_capital！）
    * ========================================================================== */
   const arcadeBannerSpecs = [
-    // 左右远端商廊点缀垂旗（避开中央凯旋门与近景凹槽柱，保留宽阔疏朗的建筑立面节奏）
-    { x: -9.40, y: 7.25, z: -6.48, w: 0.72, h: 2.38, p: '#1658eb', a: '#e6c166', emblem: 'crystal' },
-    { x: -14.00, y: 7.25, z: -6.48, w: 0.72, h: 2.38, p: '#0f766e', a: '#f0cf7b', emblem: 'fleur' },
-    { x: 9.40, y: 7.25, z: -6.48, w: 0.72, h: 2.38, p: '#1658eb', a: '#e6c166', emblem: 'crystal' },
-    { x: 14.00, y: 7.25, z: -6.48, w: 0.72, h: 2.38, p: '#841b39', a: '#f0cf7b', emblem: 'fleur' },
+    // 左右对称二楼皇家纹章长旗：挂杆在二层立柱前表面 (-6.75) 外侧 0.04m 处 (z=-6.71)，杜绝 27-44cm 离墙浮空！
+    { x: -9.40, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#1658eb', a: '#e6c166', emblem: 'crystal' },
+    { x: -14.00, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#0f766e', a: '#f0cf7b', emblem: 'fleur' },
+    { x: 9.40, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#1658eb', a: '#e6c166', emblem: 'crystal' },
+    { x: 14.00, y: 7.52, z: -6.71, w: 0.72, h: 1.94, p: '#841b39', a: '#f0cf7b', emblem: 'fleur' },
   ];
 
+  const bannerMountArmGeo = tracker.geo(new THREE.BoxGeometry(0.042, 0.042, 0.28));
+  const bannerWallPlateGeo = tracker.geo(new THREE.CylinderGeometry(0.062, 0.062, 0.028, 10));
   for (let i = 0; i < arcadeBannerSpecs.length; i++) {
     const ab = arcadeBannerSpecs[i];
-    const b = H.createDrapedFabricBanner(tracker, {
-      style: 'banner',
-      width: ab.w,
-      height: ab.h,
-      primaryColor: ab.p,
-      accentColor: ab.a,
-      emblem: ab.emblem,
-      swallowtail: true,
-      fringe: true,
-      withRod: true,
-      anchor: 'top',
-    });
+    const b = typeof H.createHeraldicBannerMesh === 'function'
+      ? H.createHeraldicBannerMesh(tracker, {
+        textureKey: 'banner_royal_capital',
+        width: ab.w,
+        height: ab.h,
+        hemStyle: 'swallowtail',
+        pleats: 3,
+        foldDepth: 0.036,
+        withRod: true,
+        withFringe: true,
+        withBrackets: true,
+        anchor: 'top',
+      })
+      : H.createDrapedFabricBanner(tracker, {
+        style: 'banner',
+        width: ab.w,
+        height: ab.h,
+        primaryColor: ab.p,
+        accentColor: ab.a,
+        emblem: ab.emblem,
+        swallowtail: true,
+        fringe: true,
+        withRod: true,
+        anchor: 'top',
+      });
     b.position.set(ab.x, ab.y, ab.z);
     group.add(b);
     bannerAnimators.push({ banner: b, phase: 2.4 + i * 0.92 });
+
+    // 左右双锻铁墙锚托臂（从挂杆 z=-6.71 直锚入二层实墙 z=-6.94 + 紧贴墙面锚固金座板）
+    const armHalfX = ab.w * 0.42;
+    [-armHalfX, armHalfX].forEach((ox) => {
+      const arm = new THREE.Mesh(bannerMountArmGeo, forgedIronMat);
+      arm.position.set(ab.x + ox, ab.y + 0.025, ab.z - 0.13);
+      const wallPlate = new THREE.Mesh(bannerWallPlateGeo, brassGoldMat);
+      wallPlate.rotation.x = Math.PI * 0.5;
+      wallPlate.position.set(ab.x + ox, ab.y + 0.025, -6.925);
+      group.add(arm, wallPlate);
+    });
   }
 
   /* ==========================================================================
@@ -734,7 +777,7 @@ export function enhanceNear(THREE, ctx, built) {
   playerShadowMesh.renderOrder = 4;
   group.add(playerShadowMesh);
 
-  // NPC 诺艾尔（新坐标 x: 4.75, z: 1.05）专属高对比双靴贴地接触阴影（匹配希尔维亚扎根质感！）
+  // NPC 诺艾尔（新坐标 x: 4.90, z: 1.05）专属高对比双靴贴地接触阴影（y=0.015 紧贴石板零视差浮空，严格匹配希尔维亚扎根质感！）
   const npcBootsShadowTex = createNpcBootsContactShadowTex(THREE, tracker);
   const npcShadowGeo = tracker.geo(new THREE.PlaneGeometry(1.38, 0.90));
   npcShadowGeo.rotateX(-Math.PI * 0.5);
@@ -749,7 +792,7 @@ export function enhanceNear(THREE, ctx, built) {
     polygonOffsetUnits: -5,
   }));
   const npcShadowMesh = new THREE.Mesh(npcShadowGeo, npcShadowMat);
-  npcShadowMesh.position.set(4.80, 0.034, 1.09);
+  npcShadowMesh.position.set(4.92, 0.015, 1.03);
   npcShadowMesh.renderOrder = 6;
   group.add(npcShadowMesh);
 
@@ -793,10 +836,15 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(18.2, platY, -3.32, 4.45, 2.15, 0.42, 'rect');
   addShadow(15.1, platY, -2.95, 2.45, 0.95, 0.40, 'rect');
 
-  // 东侧零片片体积红枫树池 + 稳坐平整大理石台面（y=0.12 -> platY=0.132）的东西复古木长椅
-  addShadow(8.25, platY, -4.05, 2.55, 2.55, 0.46, 'oval');
+  // 东侧零片片体积红枫树池（同步新坐标 7.35, -4.18 与精巧半径 r=0.88m）+ 稳坐平整大理石台面的东西复古木长椅
+  addShadow(7.35, platY, -4.18, 2.18, 2.18, 0.46, 'oval');
   addShadow(5.05, platY, -3.55, 2.28, 1.18, 0.46, 'rect');
   addShadow(-7.55, platY, -3.52, 2.28, 1.18, 0.46, 'rect');
+
+  // 前景铁栏石柱立墩底脚柔和接触阴影（稳固扎根雪瓷石板）
+  for (let i = 0; i < stonePierXs.length; i++) {
+    addShadow(stonePierXs[i], plazaY, railZ, 0.56, 0.56, 0.34, 'rect');
+  }
 
   // 精简后仅保留的 2 座远西与东侧宽敞通道双头路灯底座
   [[-15.20, -2.10], [14.35, -2.15]].forEach(([lx, lz]) => addShadow(lx, plazaY, lz, 1.06, 1.06, 0.38, 'oval'));

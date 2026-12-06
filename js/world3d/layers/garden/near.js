@@ -63,10 +63,26 @@ function createNearRoseBloomGeo(THREE, tracker, H) {
   const tVec = new THREE.Vector3();
 
   const rings = [
-    { count: 4, r: 0.015, pw: 0.056, ph: 0.068, tilt: 0.36, yOff: 0.014, angOff: 0.0, cup: 0.018, shade: 0.78 },
-    { count: 5, r: 0.034, pw: 0.078, ph: 0.090, tilt: 0.80, yOff: 0.004, angOff: 0.34, cup: 0.022, shade: 0.94 },
-    { count: 6, r: 0.052, pw: 0.094, ph: 0.100, tilt: 1.20, yOff: -0.006, angOff: 0.66, cup: 0.024, shade: 1.05 },
+    { count: 4, r: 0.015, pw: 0.056, ph: 0.068, tilt: 0.36, yOff: 0.018, angOff: 0.0, cup: 0.018, shade: 0.78 },
+    { count: 5, r: 0.034, pw: 0.078, ph: 0.090, tilt: 0.80, yOff: 0.008, angOff: 0.34, cup: 0.022, shade: 0.94 },
+    { count: 6, r: 0.052, pw: 0.094, ph: 0.100, tilt: 1.20, yOff: -0.002, angOff: 0.66, cup: 0.024, shade: 1.05 },
   ];
+
+  // 底部 5 片贴合花托的小绿萼片与短花梗（锚点在原点 y=0，直接稳插实心藤条无浮空断口）
+  const calyxProto = new THREE.ConeGeometry(0.026, 0.038, 6);
+  calyxProto.rotateX(Math.PI);
+  const cPos = calyxProto.attributes.position;
+  const cIdx = calyxProto.index ? calyxProto.index.array : null;
+  for (let vi = 0; vi < cPos.count; vi++) {
+    positions.push(cPos.getX(vi), cPos.getY(vi) - 0.004, cPos.getZ(vi));
+    colors.push(0.28, 0.46, 0.24);
+  }
+  if (cIdx) {
+    for (let ii = 0; ii < cIdx.length; ii++) indices.push(cIdx[ii]);
+  } else {
+    for (let ii = 0; ii < cPos.count; ii++) indices.push(ii);
+  }
+  calyxProto.dispose();
 
   for (let ri = 0; ri < rings.length; ri++) {
     const rg = rings[ri];
@@ -113,26 +129,28 @@ function createNearRoseBloomGeo(THREE, tracker, H) {
   return geo;
 }
 
-/** 立体三叶月季复叶簇几何（圆润弧弯复叶 + 完整叶脉 UV + 叶柄至叶尖柔和顶点色渐变 + 球面法线！） */
+/** R8 P0-2：圆润弧弯立体三叶月季复叶簇几何（带实体短叶柄锚点于原点 + 3 片圆润自然下垂卵叶 + 叶脉 UV + 球面法线，0 硬边菱形剪纸片！） */
 function createNearRoseLeafClusterGeo(THREE, tracker, H) {
   const sh = new THREE.Shape();
   sh.moveTo(0, 0);
-  sh.bezierCurveTo(0.052, 0.025, 0.064, 0.088, 0.048, 0.135);
-  sh.bezierCurveTo(0.032, 0.168, 0.015, 0.186, 0, 0.195);
-  sh.bezierCurveTo(-0.015, 0.186, -0.032, 0.168, -0.048, 0.135);
-  sh.bezierCurveTo(-0.064, 0.088, -0.052, 0.025, 0, 0);
+  sh.bezierCurveTo(0.034, 0.016, 0.054, 0.058, 0.044, 0.106);
+  sh.bezierCurveTo(0.034, 0.138, 0.016, 0.156, 0, 0.162);
+  sh.bezierCurveTo(-0.016, 0.156, -0.034, 0.138, -0.044, 0.106);
+  sh.bezierCurveTo(-0.054, 0.058, -0.034, 0.016, 0, 0);
 
-  const single = new THREE.ShapeGeometry(sh, 5);
+  const single = new THREE.ShapeGeometry(sh, 6);
   const sPos = single.attributes.position;
   const sUvs = new Float32Array(sPos.count * 2);
   for (let i = 0; i < sPos.count; i++) {
     const x = sPos.getX(i);
     const y = sPos.getY(i);
-    const t = Math.max(0, Math.min(1, y / 0.195));
-    sUvs[i * 2] = Math.max(0, Math.min(1, 0.5 + x / 0.128));
+    const t = Math.max(0, Math.min(1, y / 0.162));
+    sUvs[i * 2] = Math.max(0, Math.min(1, 0.5 + x / 0.112));
     sUvs[i * 2 + 1] = t;
-    const z = -(x * x) * 3.6 + Math.sin(t * Math.PI) * 0.028 - t * t * 0.034;
-    sPos.setZ(i, z);
+    // 自然弧形杯弯 + 叶尖柔美下垂拱弧（多段真实 3D 曲面）
+    const midribFold = -(x * x) * 4.4;
+    const archDroop = Math.sin(t * Math.PI * 0.85) * 0.032 - t * t * 0.056;
+    sPos.setZ(i, midribFold + archDroop);
   }
   const sIdx = single.index ? single.index.array : null;
 
@@ -147,10 +165,27 @@ function createNearRoseLeafClusterGeo(THREE, tracker, H) {
   const pV = new THREE.Vector3();
   const scV = new THREE.Vector3();
 
+  // 实体短叶柄（锚点严格在原点 0,0,0，直接嵌合在实心藤条表面，0 浮空）
+  const petiole = new THREE.CylinderGeometry(0.0042, 0.0062, 0.052, 5);
+  petiole.translate(0, 0.024, 0);
+  const ptPos = petiole.attributes.position;
+  const ptIdx = petiole.index ? petiole.index.array : null;
+  for (let vi = 0; vi < ptPos.count; vi++) {
+    positions.push(ptPos.getX(vi), ptPos.getY(vi), ptPos.getZ(vi));
+    uvs.push(0.5, 0.08);
+    colors.push(0.52, 0.64, 0.48);
+  }
+  if (ptIdx) {
+    for (let ii = 0; ii < ptIdx.length; ii++) indices.push(ptIdx[ii]);
+  } else {
+    for (let ii = 0; ii < ptPos.count; ii++) indices.push(ii);
+  }
+  petiole.dispose();
+
   const leaflets = [
-    { pos: [0, 0.02, 0.01], rot: [0.35, 0, 0], sc: 1.06, shade: 1.02 },
-    { pos: [-0.025, 0.0, 0], rot: [0.58, 0.35, 0.85], sc: 0.84, shade: 0.90 },
-    { pos: [0.025, 0.0, 0], rot: [0.58, -0.35, -0.85], sc: 0.84, shade: 0.90 },
+    { pos: [0, 0.044, 0.006], rot: [0.32, 0, 0], sc: 1.04, shade: 1.04 },
+    { pos: [-0.016, 0.024, 0.002], rot: [0.54, 0.38, 0.92], sc: 0.82, shade: 0.90 },
+    { pos: [0.016, 0.024, 0.002], rot: [0.54, -0.38, -0.92], sc: 0.82, shade: 0.90 },
   ];
 
   for (let li = 0; li < leaflets.length; li++) {
@@ -418,13 +453,11 @@ export function enhanceNear(THREE, ctx, built) {
   }));
   if (typeof H.injectGrazingFadeFoliageShader === 'function') {
     H.injectGrazingFadeFoliageShader(roseLeafMat, {
-      grazingFade: true,
-      edgeMin: 0.14,
-      edgeMax: 0.34,
+      grazingFade: false,
       doubleSideSphericalNormal: true,
       sssColor: 0xdff7b8,
       sssStrength: 0.36,
-      cacheTag: 'near_arch_leaf',
+      cacheTag: 'near_arch_leaf_v2',
     });
   }
 
@@ -445,56 +478,6 @@ export function enhanceNear(THREE, ctx, built) {
       sssColor: 0xffe4ec,
       sssStrength: 0.34,
       cacheTag: 'near_arch_rose',
-    });
-  }
-
-  const microSprigGeo = createCrossedMicroSprigGeo(THREE, tracker, 0.52, 0.46, H);
-  const sakuraSprigTex = safeGetTex(() => worldTex && typeof worldTex.serratedLeafCluster === 'function' && worldTex.serratedLeafCluster('cherry'));
-  const emeraldSprigTex = safeGetTex(() => worldTex && typeof worldTex.serratedLeafCluster === 'function' && worldTex.serratedLeafCluster('oak'));
-
-  const sakuraSprigMat = tracker.mat(new THREE.MeshStandardMaterial({
-    map: sakuraSprigTex,
-    color: 0xffffff,
-    vertexColors: true,
-    emissive: new THREE.Color(0xfff0f5),
-    emissiveIntensity: 0.08,
-    alphaTest: 0.34,
-    side: THREE.DoubleSide,
-    roughness: 0.72,
-    metalness: 0.01,
-  }));
-  if (typeof H.injectGrazingFadeFoliageShader === 'function') {
-    H.injectGrazingFadeFoliageShader(sakuraSprigMat, {
-      grazingFade: true,
-      edgeMin: 0.14,
-      edgeMax: 0.36,
-      doubleSideSphericalNormal: true,
-      sssColor: 0xffe6f2,
-      sssStrength: 0.36,
-      cacheTag: 'near_sakura_sprig',
-    });
-  }
-
-  const emeraldSprigMat = tracker.mat(new THREE.MeshStandardMaterial({
-    map: emeraldSprigTex,
-    color: 0xffffff,
-    vertexColors: true,
-    emissive: new THREE.Color(0x284e2e),
-    emissiveIntensity: 0.06,
-    alphaTest: 0.34,
-    side: THREE.DoubleSide,
-    roughness: 0.74,
-    metalness: 0.01,
-  }));
-  if (typeof H.injectGrazingFadeFoliageShader === 'function') {
-    H.injectGrazingFadeFoliageShader(emeraldSprigMat, {
-      grazingFade: true,
-      edgeMin: 0.14,
-      edgeMax: 0.36,
-      doubleSideSphericalNormal: true,
-      sssColor: 0xdff7b8,
-      sssStrength: 0.36,
-      cacheTag: 'near_emerald_sprig',
     });
   }
 
@@ -568,7 +551,7 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   // 共享精细雕花凹槽立柱条与阶梯柱础轮廓
-  const fluteStripGeo = tracker.geo(new THREE.BoxGeometry(0.034, 3.05, 0.024));
+  const fluteStripGeo = tracker.geo(new THREE.BoxGeometry(0.032, 1.0, 0.008));
   const colPlinthBotGeo = tracker.geo(new THREE.BoxGeometry(0.66, 0.18, 0.72));
   const colPlinthMidGeo = tracker.geo(new THREE.BoxGeometry(0.56, 0.14, 0.62));
   const colPlinthTopGeo = tracker.geo(new THREE.BoxGeometry(0.48, 0.09, 0.54));
@@ -590,7 +573,7 @@ export function enhanceNear(THREE, ctx, built) {
     wing.rotation.y = rotY;
     const wingRng = makeNearRng(seed * 97 + 13);
 
-    // 1. 斜角精雕雪瓷石拱骨架（H.createExtrudedGothicArch）
+    // 1. 斜角精雕雪瓷石拱骨架（关闭 pillarBases，彻底消除圆形柱头/柱础从方柱鼓出穿模！）
     const arch = H.createExtrudedGothicArch(tracker, {
       width,
       height,
@@ -601,15 +584,32 @@ export function enhanceNear(THREE, ctx, built) {
       accentColor: 0xf0d998,
       tracery: false,
       stainedGlass: false,
-      pillarBases: true,
+      pillarBases: false,
       withShadow: false,
     });
     wing.add(arch);
 
+    // 精确同步 createExtrudedGothicArch 真实石雕外包络（含斜角与内凹券阶）
+    const innerHalfW = Math.max(0.45, width * 0.5);
+    const fw = Math.max(0.14, frameWidth);
+    const outerHalfW = innerHalfW + fw;
+    const springY = Math.max(0.5, height * 0.60);
+    const outerApexY = Math.max(springY + 0.6, height);
+    const innerApexY = Math.max(springY + 0.35, outerApexY - fw * 1.15);
+    const innerRise = innerApexY - springY;
+    const halfSpan = innerHalfW + fw * 0.5;
+    const bevelX = Math.min(0.055, fw * 0.18);
+    const bevelZ = Math.min(0.065, depth * 0.16);
+    const stepHalfZ = (depth * 1.16) * 0.5 + 0.032;
+    const trueHalfX = fw * 0.5 + bevelX;
+    const trueHalfZ = Math.max(depth * 0.5 + bevelZ, stepHalfZ);
+
     // 2. 双柱古典垂直雕刻凹槽（Fluting）+ 多层阶梯柱础收口 + 柱头线脚
-    const halfSpan = width * 0.5 + frameWidth * 0.5;
-    const springY = height * 0.60;
-    const fluteHalfZ = depth * 0.5 + 0.042;
+    const fluteBotY = 0.78;
+    const fluteTopY = springY - 0.19;
+    const fluteH = Math.max(1.2, fluteTopY - fluteBotY);
+    const fluteMidY = (fluteBotY + fluteTopY) * 0.5;
+    const fluteFaceZ = trueHalfZ + 0.002;
     [-halfSpan, halfSpan].forEach((px) => {
       // 多层阶梯古典柱础收口（Plinth + Base Moldings）
       const pBot = new THREE.Mesh(colPlinthBotGeo, stoneTrimMat);
@@ -630,13 +630,15 @@ export function enhanceNear(THREE, ctx, built) {
       cAbacus.position.set(px, springY + 0.01, 0);
       wing.add(pBot, pMid, pTop, pGold, cNeck, cGold, cAbacus);
 
-      // 柱身前后两面 4 条古典垂直雕刻凹槽（Fluting）
+      // 柱身前后两面 4 条古典垂直雕刻凹槽（严格贴合 trueHalfZ + 0.002，起止严避柱础与柱头）
       for (let f = -1.5; f <= 1.5; f += 1) {
         const fx = px + f * 0.072;
         const flFront = new THREE.Mesh(fluteStripGeo, fluteShadowMat);
-        flFront.position.set(fx, 2.26, fluteHalfZ);
+        flFront.scale.y = fluteH;
+        flFront.position.set(fx, fluteMidY, fluteFaceZ);
         const flBack = new THREE.Mesh(fluteStripGeo, fluteShadowMat);
-        flBack.position.set(fx, 2.26, -fluteHalfZ);
+        flBack.scale.y = fluteH;
+        flBack.position.set(fx, fluteMidY, -fluteFaceZ);
         wing.add(flFront, flBack);
       }
     });
@@ -667,13 +669,36 @@ export function enhanceNear(THREE, ctx, built) {
     });
     wing.add(basePlinth, baseCap, wingShadow);
 
-    // 4. 内侧深青锻铁拱衬肋与优雅矮花格栅栏
-    const innerArchIron = new THREE.Mesh(
-      tracker.geo(new THREE.TorusGeometry(width * 0.49, 0.028, 8, 28, Math.PI)),
-      ironMat
-    );
-    innerArchIron.position.set(0, height * 0.58, 0);
-    wing.add(innerArchIron);
+    // 4. 精确匹配哥特二次贝塞尔尖拱的对称双段锻铁内衬肋（内缩 0.03m，彻底取代穿洞半圆铁管！）
+    const ironInset = 0.03;
+    const ironHalfW = Math.max(0.35, innerHalfW - ironInset);
+    const ironApexY = Math.max(springY + 0.30, innerApexY - ironInset);
+    const ironRise = ironApexY - springY;
+    [-1, 1].forEach((sideSign) => {
+      const ribPts = [];
+      const p0x = sideSign * ironHalfW;
+      const p0y = springY;
+      const p1x = sideSign * ironHalfW;
+      const p1y = springY + ironRise * 0.62;
+      const p2x = 0;
+      const p2y = ironApexY;
+      const segSamples = 18;
+      for (let s = 0; s <= segSamples; s++) {
+        const u = s / segSamples;
+        const omt = 1 - u;
+        const bx = omt * omt * p0x + 2 * omt * u * p1x + u * u * p2x;
+        const by = omt * omt * p0y + 2 * omt * u * p1y + u * u * p2y;
+        ribPts.push(new THREE.Vector3(bx, by, 0));
+      }
+      const ribCurve = new THREE.CatmullRomCurve3(ribPts, false, 'centripetal');
+      wing.add(new THREE.Mesh(
+        tracker.geo(new THREE.TubeGeometry(ribCurve, 24, 0.024, 8, false)),
+        ironMat
+      ));
+    });
+    const apexIronBoss = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.044, 0)), goldMat);
+    apexIronBoss.position.set(0, ironApexY, 0);
+    wing.add(apexIronBoss);
 
     const railTop = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(width + 0.04, 0.048, 0.062)), ironMat);
     railTop.position.set(0, 0.96, 0);
@@ -695,119 +720,479 @@ export function enhanceNear(THREE, ctx, built) {
       }
     }
 
-    // 5. 自然贴合拱柱与拱肩的精细立体月季叶藤 + 多层卷瓣玫瑰小簇（彻底告别红鸭蛋/白鹅蛋/深蓝插片！）
+    // 5. 圆角矩形 + 三维底座阶梯精确 SDF 贴面攀爬玫瑰藤（从地面 y=0.02 平滑攀援入土，0 穿石柱、0 浮空、0 反扎入大理石叶片！）
     const innerSign = x < 0 ? 1 : -1;
     const jambX = innerSign * halfSpan;
-    const vinePts = [];
-    const totalPts = 14;
-    for (let k = 0; k <= totalPts; k++) {
-      const t = k / totalPts;
-      if (t <= 0.72) {
-        // R6 P2：紧贴石柱表面半绕攀爬，自柱础台面 y=0.50 起藤并保持柱顶无缝衔接，消除柱础金线旁叶尖微蹭
-        const u = t / 0.72;
-        const startAng = innerSign > 0 ? Math.PI * 0.35 : Math.PI * 0.65;
-        const ang = u * Math.PI * 2.1 + startAng;
-        const rx = frameWidth * 0.50 + 0.022;
-        const rz = depth * 0.50 + 0.022;
-        vinePts.push(new THREE.Vector3(
-          jambX + Math.cos(ang) * rx,
-          0.50 + u * (springY - 0.42),
-          Math.sin(ang) * rz
-        ));
+    const cornerR = 0.045;
+    const neckHalfX = Math.max(trueHalfX, 0.52 * 0.5);
+    const neckHalfZ = Math.max(trueHalfZ, 0.56 * 0.5);
+    const capHalfX = Math.max(trueHalfX, 0.58 * 0.5);
+    const capHalfZ = Math.max(trueHalfZ, 0.62 * 0.5);
+    const plinthBotHalfX = Math.max(trueHalfX, 0.34);
+    const plinthBotHalfZ = Math.max(trueHalfZ, 0.37);
+    const plinthMidHalfX = Math.max(trueHalfX, 0.29);
+    const plinthMidHalfZ = Math.max(trueHalfZ, 0.32);
+    const plinthTopHalfX = Math.max(trueHalfX, 0.255);
+    const basePlinthHalfZ = (depth + 0.54) * 0.5;
+    const baseCapHalfZ = (depth + 0.66) * 0.5;
+
+    // 底部 6 级石雕底座/柱础实心盒包络（含 pBot 0.34×0.37 裕度），用于精确 3D SDF 零穿石外推
+    const lowerStoneBoxes = [
+      { cx: 0, cy: 0.14, cz: 0, hx: spanW * 0.5, hy: 0.14, hz: basePlinthHalfZ },
+      { cx: 0, cy: 0.33, cz: 0, hx: (spanW + 0.14) * 0.5, hy: 0.05, hz: baseCapHalfZ },
+      { cx: jambX, cy: 0.44, cz: 0, hx: plinthBotHalfX, hy: 0.095, hz: plinthBotHalfZ },
+      { cx: jambX, cy: 0.59, cz: 0, hx: plinthMidHalfX, hy: 0.075, hz: plinthMidHalfZ },
+      { cx: jambX, cy: 0.70, cz: 0, hx: 0.25, hy: 0.050, hz: 0.28 },
+      { cx: jambX, cy: 0.755, cz: 0, hx: 0.26, hy: 0.018, hz: 0.29 },
+    ];
+
+    const evalBoxSDF3D = (px, py, pz, b) => {
+      const dx = px - b.cx;
+      const dy = py - b.cy;
+      const dz = pz - b.cz;
+      const qx = Math.abs(dx) - b.hx;
+      const qy = Math.abs(dy) - b.hy;
+      const qz = Math.abs(dz) - b.hz;
+      const ox = Math.max(qx, 0);
+      const oy = Math.max(qy, 0);
+      const oz = Math.max(qz, 0);
+      const outLen = Math.hypot(ox, oy, oz);
+      const sdf = outLen + Math.min(Math.max(qx, qy, qz), 0);
+      let nx = 0, ny = 0, nz = 0;
+      if (outLen > 1e-6) {
+        nx = (dx >= 0 ? 1 : -1) * (ox / outLen);
+        ny = (dy >= 0 ? 1 : -1) * (oy / outLen);
+        nz = (dz >= 0 ? 1 : -1) * (oz / outLen);
+      } else if (qx >= qy && qx >= qz) {
+        nx = dx >= 0 ? 1 : -1;
+      } else if (qy >= qz) {
+        ny = dy >= 0 ? 1 : -1;
       } else {
-        // 越过柱头优雅延展至拱肩外缘
-        const u = (t - 0.72) / 0.28;
-        const ax = jambX - innerSign * u * (width * 0.36);
-        const ay = springY + 0.08 + Math.sin(u * Math.PI * 0.55) * (height - springY) * 0.58;
-        const az = depth * 0.44 + Math.sin(u * Math.PI) * 0.14;
-        vinePts.push(new THREE.Vector3(ax, ay, az));
+        nz = dz >= 0 ? 1 : -1;
       }
-    }
-    const vineCurve = new THREE.CatmullRomCurve3(vinePts);
-    const vineMesh = new THREE.Mesh(
-      tracker.geo(new THREE.TubeGeometry(vineCurve, 28, 0.019, 6, false)),
-      vineStemMat
+      return { sdf, nx, ny, nz };
+    };
+
+    // 含下部柱础阶梯外扩段（pBot 0.34×0.37 / pMid / pTop / pGold）与上部柱头外扩段（cNeck / cGold / cAbacus）的精确半宽/半深包络函数
+    const pillarHalfExtentsAtY = (yVal) => {
+      if (yVal <= 0.535) {
+        return { hx: plinthBotHalfX, hz: plinthBotHalfZ };
+      }
+      if (yVal < 0.565) {
+        const u = (yVal - 0.535) / 0.030;
+        const s = u * u * (3 - 2 * u);
+        return {
+          hx: plinthBotHalfX + (plinthMidHalfX - plinthBotHalfX) * s,
+          hz: plinthBotHalfZ + (plinthMidHalfZ - plinthBotHalfZ) * s,
+        };
+      }
+      if (yVal <= 0.665) {
+        return { hx: plinthMidHalfX, hz: plinthMidHalfZ };
+      }
+      if (yVal < 0.695) {
+        const u = (yVal - 0.665) / 0.030;
+        const s = u * u * (3 - 2 * u);
+        return {
+          hx: plinthMidHalfX + (plinthTopHalfX - plinthMidHalfX) * s,
+          hz: plinthMidHalfZ + (trueHalfZ - plinthMidHalfZ) * s,
+        };
+      }
+      if (yVal <= 0.772) {
+        return { hx: plinthTopHalfX, hz: trueHalfZ };
+      }
+      if (yVal < 0.792) {
+        const u = (yVal - 0.772) / 0.020;
+        const s = u * u * (3 - 2 * u);
+        return {
+          hx: plinthTopHalfX + (trueHalfX - plinthTopHalfX) * s,
+          hz: trueHalfZ,
+        };
+      }
+      if (yVal >= springY - 0.06 && yVal <= springY + 0.085) {
+        return { hx: capHalfX, hz: capHalfZ };
+      }
+      if (yVal >= springY - 0.115 && yVal < springY - 0.06) {
+        const u = (yVal - (springY - 0.115)) / 0.055;
+        const s = u * u * (3 - 2 * u);
+        return {
+          hx: neckHalfX + (capHalfX - neckHalfX) * s,
+          hz: neckHalfZ + (capHalfZ - neckHalfZ) * s,
+        };
+      }
+      if (yVal >= springY - 0.195 && yVal < springY - 0.115) {
+        return { hx: neckHalfX, hz: neckHalfZ };
+      }
+      if (yVal >= springY - 0.245 && yVal < springY - 0.195) {
+        const u = (yVal - (springY - 0.245)) / 0.050;
+        const s = u * u * (3 - 2 * u);
+        return {
+          hx: trueHalfX + (neckHalfX - trueHalfX) * s,
+          hz: trueHalfZ + (neckHalfZ - trueHalfZ) * s,
+        };
+      }
+      if (yVal > springY + 0.085 && yVal <= springY + 0.15) {
+        const u = 1 - (yVal - (springY + 0.085)) / 0.065;
+        const s = u * u * (3 - 2 * u);
+        return {
+          hx: trueHalfX + (capHalfX - trueHalfX) * s,
+          hz: trueHalfZ + (capHalfZ - trueHalfZ) * s,
+        };
+      }
+      return { hx: trueHalfX, hz: trueHalfZ };
+    };
+
+    // 精确圆角矩形 SDF 与解析外法线计算
+    const evalPillarSDF = (lx, lz, yVal) => {
+      const { hx, hz } = pillarHalfExtentsAtY(yVal);
+      const bx = Math.max(0.02, hx - cornerR);
+      const bz = Math.max(0.02, hz - cornerR);
+      const qx = Math.abs(lx) - bx;
+      const qz = Math.abs(lz) - bz;
+      const ox = Math.max(qx, 0);
+      const oz = Math.max(qz, 0);
+      const sdf = Math.hypot(ox, oz) + Math.min(Math.max(qx, qz), 0) - cornerR;
+      let nx, nz;
+      if (ox > 1e-6 || oz > 1e-6) {
+        const len = Math.hypot(ox, oz) || 1;
+        nx = (lx >= 0 ? 1 : -1) * (ox / len);
+        nz = (lz >= 0 ? 1 : -1) * (oz / len);
+      } else if (qx > qz) {
+        nx = lx >= 0 ? 1 : -1;
+        nz = 0;
+      } else {
+        nx = 0;
+        nz = lz >= 0 ? 1 : -1;
+      }
+      return { sdf, nx, nz };
+    };
+
+    // 精确圆角矩形贴面采样：射线与包络矩形求交后沿核心盒外推 cornerR + offset，处处 SDF === offset
+    const samplePillarSurface = (ang, yVal, offset) => {
+      const { hx, hz } = pillarHalfExtentsAtY(yVal);
+      const bx = Math.max(0.02, hx - cornerR);
+      const bz = Math.max(0.02, hz - cornerR);
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      const tx = Math.abs(ca) > 1e-6 ? hx / Math.abs(ca) : 1e9;
+      const tz = Math.abs(sa) > 1e-6 ? hz / Math.abs(sa) : 1e9;
+      const tBox = Math.min(tx, tz);
+      const px0 = ca * tBox;
+      const pz0 = sa * tBox;
+      const cx = Math.max(-bx, Math.min(bx, px0));
+      const cz = Math.max(-bz, Math.min(bz, pz0));
+      let dx = px0 - cx;
+      let dz = pz0 - cz;
+      const dLen = Math.hypot(dx, dz);
+      if (dLen > 1e-6) {
+        dx /= dLen;
+        dz /= dLen;
+      } else {
+        dx = Math.abs(ca) >= Math.abs(sa) ? (ca >= 0 ? 1 : -1) : 0;
+        dz = dx === 0 ? (sa >= 0 ? 1 : -1) : 0;
+      }
+      const rOut = cornerR + offset;
+      return new THREE.Vector3(jambX + cx + dx * rOut, yVal, cz + dz * rOut);
+    };
+
+    // 精确匹配哥特二次贝塞尔尖拱中线的拱肩贴面采样（az 严格位于 trueHalfZ + tubeR * 0.92 + 0.006）
+    const midArchHalfW = halfSpan;
+    const midArchApexY = (outerApexY + innerApexY) * 0.5;
+    const midArchRise = midArchApexY - springY;
+    const sampleArchShoulder = (u, tubeR = 0.024, radialBias = 0.0) => {
+      const s = Math.max(0, Math.min(1, u));
+      const omt = 1 - s;
+      const p0x = innerSign * (midArchHalfW + radialBias);
+      const p0y = springY + 0.085;
+      const p1x = innerSign * (midArchHalfW + radialBias);
+      const p1y = p0y + (midArchRise + radialBias * 0.45) * 0.62;
+      const p2x = 0;
+      const p2y = midArchApexY + radialBias * 0.40;
+      const ax = omt * omt * p0x + 2 * omt * s * p1x + s * s * p2x;
+      const ay = omt * omt * p0y + 2 * omt * s * p1y + s * s * p2y;
+      const { hz } = pillarHalfExtentsAtY(ay);
+      const az = Math.max(trueHalfZ, hz) + tubeR * 0.92 + 0.006;
+      return new THREE.Vector3(ax, ay, az);
+    };
+
+    // 后置圆角矩形 + 三维石雕底座阶梯 SDF 外推保护：对样条重采样后逐点校验，数学 100% 保证零穿石！
+    const buildSdfProtectedVine = (rawPts, tubeR, resampleCount = 96) => {
+      const baseCurve = new THREE.CatmullRomCurve3(rawPts, false, 'centripetal');
+      const minPillarClear = tubeR * 0.98 + 0.006;
+      const minArchZ = trueHalfZ + tubeR * 0.92 + 0.006;
+      const safePts = [];
+      for (let i = 0; i <= resampleCount; i++) {
+        const pt = baseCurve.getPoint(i / resampleCount);
+        if (pt.y <= springY + 0.14) {
+          for (let pass = 0; pass < 2; pass++) {
+            if (pt.y >= 0.39) {
+              const lx = pt.x - jambX;
+              const lz = pt.z;
+              const { sdf, nx, nz } = evalPillarSDF(lx, lz, pt.y);
+              if (sdf < minPillarClear) {
+                const push = minPillarClear - sdf;
+                pt.x += nx * push;
+                pt.z += nz * push;
+              }
+            }
+            if (pt.y <= 0.84) {
+              for (let bi = 0; bi < lowerStoneBoxes.length; bi++) {
+                const res = evalBoxSDF3D(pt.x, pt.y, pt.z, lowerStoneBoxes[bi]);
+                if (res.sdf < minPillarClear) {
+                  const push = minPillarClear - res.sdf;
+                  pt.x += res.nx * push;
+                  pt.y = Math.max(0.02, pt.y + res.ny * push);
+                  pt.z += res.nz * push;
+                }
+              }
+            }
+          }
+        } else {
+          const { hz } = pillarHalfExtentsAtY(pt.y);
+          const reqZ = Math.max(minArchZ, hz + tubeR * 0.92 + 0.006);
+          if (pt.z < reqZ) pt.z = reqZ;
+        }
+        safePts.push(pt);
+      }
+      return new THREE.CatmullRomCurve3(safePts, false, 'centripetal');
+    };
+
+    // (a) 主粗木藤（自地面 y=0.02 绕柱础正面与阶梯外缘平滑攀援至 y=0.79，再沿圆角矩形 SDF 紧贴螺旋上拱肩）
+    const mainTubeR = 0.024;
+    const mainPillarClear = mainTubeR * 0.98 + 0.006;
+    const mainVinePts = [];
+    const mainBaseLx = -innerSign * 0.15;
+    mainVinePts.push(
+      new THREE.Vector3(jambX + mainBaseLx * 1.00, 0.020, basePlinthHalfZ + mainPillarClear + 0.024),
+      new THREE.Vector3(jambX + mainBaseLx * 0.90, 0.105, basePlinthHalfZ + mainPillarClear + 0.008),
+      new THREE.Vector3(jambX + mainBaseLx * 0.80, 0.200, basePlinthHalfZ + mainPillarClear + 0.006),
+      new THREE.Vector3(jambX + mainBaseLx * 0.72, 0.272, baseCapHalfZ + mainPillarClear + 0.006),
+      new THREE.Vector3(jambX + mainBaseLx * 0.64, 0.335, baseCapHalfZ + mainPillarClear + 0.008),
+      new THREE.Vector3(jambX + mainBaseLx * 0.58, 0.408, baseCapHalfZ + mainPillarClear - 0.002),
+      new THREE.Vector3(jambX + mainBaseLx * 0.52, 0.418, (baseCapHalfZ + plinthBotHalfZ) * 0.5 + mainPillarClear),
+      new THREE.Vector3(jambX + mainBaseLx * 0.45, 0.424, plinthBotHalfZ + mainPillarClear + 0.012),
+      new THREE.Vector3(jambX + mainBaseLx * 0.36, 0.485, plinthBotHalfZ + mainPillarClear + 0.004),
+      new THREE.Vector3(jambX + mainBaseLx * 0.28, 0.548, plinthBotHalfZ + mainPillarClear),
+      new THREE.Vector3(jambX + mainBaseLx * 0.22, 0.578, plinthMidHalfZ + mainPillarClear + 0.005),
+      new THREE.Vector3(jambX + mainBaseLx * 0.15, 0.650, plinthMidHalfZ + mainPillarClear + 0.003),
+      new THREE.Vector3(jambX + mainBaseLx * 0.10, 0.684, plinthMidHalfZ + mainPillarClear),
+      new THREE.Vector3(jambX + mainBaseLx * 0.05, 0.725, trueHalfZ + mainPillarClear + 0.004),
+      new THREE.Vector3(jambX + mainBaseLx * 0.02, 0.762, trueHalfZ + mainPillarClear + 0.002)
     );
-    wing.add(vineMesh);
+    const mainPillarN = 56;
+    const mainStartAng = Math.PI * 0.50;
+    const mainEndAng = Math.PI * 0.50 - innerSign * Math.PI * 4.00; // 左右拱镜像对称，严格收于 +Z 正面中心过渡上拱肩
+    const mainStartY = 0.79;
+    const mainTopY = springY + 0.085;
+    for (let k = 0; k <= mainPillarN; k++) {
+      const u = k / mainPillarN;
+      const ang = mainStartAng + u * (mainEndAng - mainStartAng);
+      mainVinePts.push(samplePillarSurface(ang, mainStartY + u * (mainTopY - mainStartY), mainPillarClear));
+    }
+    const mainArchN = 18;
+    for (let k = 1; k <= mainArchN; k++) {
+      const u = k / mainArchN;
+      mainVinePts.push(sampleArchShoulder(u, mainTubeR, Math.sin(u * Math.PI * 2.0) * 0.035));
+    }
+    const mainVineCurve = buildSdfProtectedVine(mainVinePts, mainTubeR, 128);
+    wing.add(new THREE.Mesh(
+      tracker.geo(new THREE.TubeGeometry(mainVineCurve, 132, mainTubeR, 7, false)),
+      vineStemMat
+    ));
+
+    // (b) 交织副木藤（自地面 y=0.02 沿柱础正面外缘平滑绕上阶梯柱础，再反相贴面螺旋至 +Z 拱肩）
+    const subTubeR = 0.015;
+    const subPillarClear = subTubeR * 0.98 + 0.006;
+    const subVinePts = [];
+    subVinePts.push(
+      new THREE.Vector3(jambX + innerSign * 0.24, 0.020, basePlinthHalfZ + subPillarClear + 0.022),
+      new THREE.Vector3(jambX + innerSign * 0.27, 0.110, basePlinthHalfZ + subPillarClear + 0.006),
+      new THREE.Vector3(jambX + innerSign * 0.30, 0.205, basePlinthHalfZ + subPillarClear + 0.006),
+      new THREE.Vector3(jambX + innerSign * 0.32, 0.274, baseCapHalfZ + subPillarClear + 0.005),
+      new THREE.Vector3(jambX + innerSign * 0.34, 0.335, baseCapHalfZ + subPillarClear + 0.006),
+      new THREE.Vector3(jambX + innerSign * 0.36, 0.402, baseCapHalfZ + subPillarClear - 0.002),
+      new THREE.Vector3(jambX + innerSign * 0.365, 0.410, (baseCapHalfZ + plinthBotHalfZ) * 0.5 + subPillarClear),
+      new THREE.Vector3(jambX + innerSign * 0.365, 0.418, plinthBotHalfZ + subPillarClear + 0.010)
+    );
+    const subPlinthCornerSteps = [
+      [0.46, 0.25],
+      [0.52, 0.28],
+      [0.57, 0.31],
+      [0.63, 0.33],
+      [0.68, 0.35],
+      [0.73, 0.36],
+      [0.76, 0.37],
+    ];
+    for (let k = 0; k < subPlinthCornerSteps.length; k++) {
+      const [sy, angOffPi] = subPlinthCornerSteps[k];
+      subVinePts.push(samplePillarSurface(Math.PI * (0.50 - innerSign * angOffPi), sy, subPillarClear));
+    }
+    const subPillarN = 52;
+    const subStartAng = Math.PI * (0.50 - innerSign * 0.38);
+    const subEndAng = Math.PI * 0.50 - innerSign * (Math.PI * 4.00 + 0.08);
+    const subStartY = 0.79;
+    for (let k = 0; k <= subPillarN; k++) {
+      const u = k / subPillarN;
+      const ang = subStartAng + u * (subEndAng - subStartAng);
+      subVinePts.push(samplePillarSurface(ang, subStartY + u * (mainTopY - subStartY), subPillarClear));
+    }
+    const subArchN = 14;
+    for (let k = 1; k <= subArchN; k++) {
+      const u = (k / subArchN) * 0.74;
+      subVinePts.push(sampleArchShoulder(u, subTubeR, -0.055 + Math.sin(u * Math.PI) * 0.03));
+    }
+    const subVineCurve = buildSdfProtectedVine(subVinePts, subTubeR, 120);
+    wing.add(new THREE.Mesh(
+      tracker.geo(new THREE.TubeGeometry(subVineCurve, 120, subTubeR, 6, false)),
+      vineStemMat
+    ));
+
+    // (c) 2 条贴合拱肩与柱身正面的优雅细支藤（同样过 SDF 外推保护，0 穿石 0 浮空）
+    const brATubeR = 0.012;
+    const branchStartA = sampleArchShoulder(0.06, brATubeR, 0.02);
+    const branchCurveA = buildSdfProtectedVine([
+      branchStartA,
+      sampleArchShoulder(0.28, brATubeR, 0.08),
+      sampleArchShoulder(0.58, brATubeR, 0.10),
+      sampleArchShoulder(0.86, brATubeR, 0.04),
+    ], brATubeR, 28);
+    const brBTubeR = 0.011;
+    const brBClear = brBTubeR * 0.98 + 0.006;
+    const brBPts = [];
+    for (let k = 0; k <= 16; k++) {
+      const u = k / 16;
+      const ang = (innerSign > 0 ? Math.PI * 0.62 : Math.PI * 0.38) - innerSign * u * 0.56;
+      brBPts.push(samplePillarSurface(ang, 1.92 + u * 0.92, brBClear));
+    }
+    const branchCurveB = buildSdfProtectedVine(brBPts, brBTubeR, 24);
+    wing.add(
+      new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(branchCurveA, 28, brATubeR, 6, false)), vineStemMat),
+      new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(branchCurveB, 22, brBTubeR, 5, false)), vineStemMat)
+    );
 
     const leafPalette = [0x265f34, 0x337842, 0x428f4e, 0x204f2b, 0x529e58];
-    const rosePalette = [0xd9264e, 0xf27d95, 0xfff5f0, 0xe84a6f, 0xffece8];
+    // 清雅雪瓷白 / 柔樱粉 / 珊瑚粉 / 浅绯玫瑰主调，契合雪瓷玫瑰花园审美
+    const rosePalette = [0xfff6f2, 0xf7b2c4, 0xfff0ec, 0xe86c8b, 0xfad2dd, 0xd83b62];
     const leafList = [];
     const bloomList = [];
 
-    // 沿整条玫瑰藤密布 56 枚立体三叶月季叶簇 + 16 朵层次错落的多瓣小玫瑰
-    const leafSamples = 56;
-    for (let k = 0; k < leafSamples; k++) {
-      const t = 0.07 + (k / (leafSamples - 1)) * 0.91;
-      const pt = vineCurve.getPoint(t);
-      const outX = pt.x - jambX;
-      const outZ = pt.z;
-      const yaw = Math.atan2(outX, outZ) + (wingRng() - 0.5) * 1.1;
-      const jitterXZ = t <= 0.72 ? 0.048 : 0.085;
-      leafList.push({
-        x: pt.x + (wingRng() - 0.5) * jitterXZ,
-        y: pt.y + (wingRng() - 0.5) * 0.068,
-        z: pt.z + (wingRng() - 0.5) * jitterXZ,
-        rx: 0.35 + (wingRng() - 0.5) * 0.65,
-        ry: yaw,
-        rz: (wingRng() - 0.5) * 0.85,
-        sc: (0.85 + wingRng() * 0.48) * (t > 0.72 ? 1.18 : 1.0),
-        col: leafPalette[Math.floor(wingRng() * leafPalette.length)],
-      });
-    }
-    // 拱肩补充 3D 体积化绿叶内核与自然舒展月季叶底（自然融于雪瓷石柱，零剪纸硬边与空洞！）
-    const shoulderPt = vineCurve.getPoint(0.84);
-    if (typeof H.createLayeredFoliageCluster === 'function') {
-      const shoulderCore = H.createLayeredFoliageCluster(tracker, {
-        variant: 'canopy',
-        style: 'ivy',
-        width: 0.54,
-        height: 0.42,
-        depth: 0.36,
-        layers: 6,
-        seed: seed + 19,
-        color: 0xecfce6,
-        swayAmp: 0.014,
-        withShadow: false,
-      });
-      shoulderCore.position.set(shoulderPt.x, shoulderPt.y, shoulderPt.z + 0.04);
-      wing.add(shoulderCore);
-      shrubAnimators.push(shoulderCore);
-    }
-    for (let k = 0; k < 18; k++) {
-      const a = (k / 18) * Math.PI * 2 + wingRng() * 0.4;
-      const r = 0.08 + wingRng() * 0.24;
-      leafList.push({
-        x: shoulderPt.x + Math.cos(a) * r,
-        y: shoulderPt.y + (wingRng() - 0.4) * 0.28,
-        z: shoulderPt.z + Math.sin(a) * r * 0.65 + 0.04,
-        rx: 0.3 + wingRng() * 0.6,
-        ry: a,
-        rz: (wingRng() - 0.5) * 0.7,
-        sc: 0.95 + wingRng() * 0.45,
-        col: leafPalette[Math.floor(wingRng() * leafPalette.length)],
-      });
+    const upAxis = new THREE.Vector3(0, 1, 0);
+    const tmpNormal = new THREE.Vector3();
+    const tmpTangent = new THREE.Vector3();
+    const tmpSide = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpRollQ = new THREE.Quaternion();
+    const tmpTiltQ = new THREE.Quaternion();
+    const tmpMat = new THREE.Matrix4();
+    const tmpEuler = new THREE.Euler();
+
+    // 严格使用圆角矩形/阶梯石墩三维解析外法线 n（拱肩取 (0, 0, 1)），杜绝叶片反扎入大理石或石阶！
+    function computeArchOutNormal(pt, outVec) {
+      if (pt.y > springY + 0.14) {
+        return outVec.set(0, 0, 1);
+      }
+      if (pt.y <= 0.80) {
+        let sx = 0, sy = 0, sz = 0, wSum = 0;
+        for (let bi = 0; bi < lowerStoneBoxes.length; bi++) {
+          const res = evalBoxSDF3D(pt.x, pt.y, pt.z, lowerStoneBoxes[bi]);
+          if (res.sdf < 0.14) {
+            const w = 1 / Math.max(0.015, Math.max(0, res.sdf));
+            sx += res.nx * w;
+            sy += Math.max(0, res.ny) * w;
+            sz += res.nz * w;
+            wSum += w;
+          }
+        }
+        if (wSum > 1e-4) {
+          return outVec.set(sx, sy, sz).normalize();
+        }
+      }
+      const { nx, nz } = evalPillarSDF(pt.x - jambX, pt.z, pt.y);
+      return outVec.set(nx, 0, nz).normalize();
     }
 
-    const bloomCount = 16;
-    for (let k = 0; k < bloomCount; k++) {
-      const t = 0.12 + (k / (bloomCount - 1)) * 0.84;
-      const pt = vineCurve.getPoint(t);
-      const outDirX = pt.x - jambX;
-      const outDirZ = pt.z;
-      const len = Math.max(0.01, Math.hypot(outDirX, outDirZ));
-      const pushOut = t <= 0.72 ? 0.036 : 0.058;
-      bloomList.push({
-        x: pt.x + (outDirX / len) * pushOut + (wingRng() - 0.5) * 0.042,
-        y: pt.y + (wingRng() - 0.5) * 0.05,
-        z: pt.z + (outDirZ / len) * pushOut + (t <= 0.72 ? 0.016 : 0.03),
-        rx: 0.55 + (wingRng() - 0.5) * 0.45,
-        ry: Math.atan2(outDirX, outDirZ) + (wingRng() - 0.5) * 0.6,
-        rz: (wingRng() - 0.5) * 0.4,
-        sc: 0.74 + wingRng() * 0.42,
-        col: rosePalette[k % rosePalette.length],
-      });
+    function populateAlongVine(curve, leafN, bloomN, stemR, tMin = 0.04, tMax = 0.96) {
+      for (let k = 0; k < leafN; k++) {
+        const t = tMin + (k / Math.max(1, leafN - 1)) * (tMax - tMin);
+        const pt = curve.getPoint(t);
+        curve.getTangent(t, tmpTangent);
+        computeArchOutNormal(pt, tmpNormal);
+        // 叶柄根部严格锚定在 pt + n * (stemR * 0.88)，零穿石、零离体浮空！
+        const sideSign = k % 2 === 0 ? 1 : -1;
+        tmpSide.crossVectors(tmpNormal, tmpTangent);
+        if (tmpSide.lengthSq() < 1e-6) tmpSide.set(0, 1, 0);
+        else tmpSide.normalize();
+        const anchorOff = stemR * 0.88;
+        const ax = pt.x + tmpNormal.x * anchorOff;
+        const ay = pt.y + tmpNormal.y * anchorOff;
+        const az = pt.z + tmpNormal.z * anchorOff;
+
+        // 复叶 +Y 生长轴强制满足 dot(growDir, n) >= 0.65，严禁任何叶片反扎入大理石！
+        const growDir = tmpSide.clone().multiplyScalar(sideSign * 0.36)
+          .addScaledVector(tmpNormal, 0.88)
+          .addScaledVector(tmpTangent, (wingRng() - 0.5) * 0.24)
+          .normalize();
+        if (pt.y < 0.25 && growDir.y < -0.10) {
+          growDir.y = -0.10;
+          growDir.normalize();
+        }
+        const dotN = growDir.dot(tmpNormal);
+        if (dotN < 0.65) {
+          growDir.addScaledVector(tmpNormal, 0.72 - dotN).normalize();
+        }
+        tmpQuat.setFromUnitVectors(upAxis, growDir);
+        tmpRollQ.setFromAxisAngle(growDir, (wingRng() - 0.5) * 0.60);
+        tmpQuat.premultiply(tmpRollQ);
+        tmpEuler.setFromQuaternion(tmpQuat, 'XYZ');
+
+        leafList.push({
+          x: ax,
+          y: ay,
+          z: az,
+          rx: tmpEuler.x,
+          ry: tmpEuler.y,
+          rz: tmpEuler.z,
+          sc: 0.78 + wingRng() * 0.34,
+          col: leafPalette[Math.floor(wingRng() * leafPalette.length)],
+        });
+      }
+
+      for (let k = 0; k < bloomN; k++) {
+        const t = tMin + 0.04 + (k / Math.max(1, bloomN - 1)) * Math.max(0.08, (tMax - tMin) - 0.08);
+        const pt = curve.getPoint(t);
+        computeArchOutNormal(pt, tmpNormal);
+        // 花萼底座严格按解析外法线稳坐于 pt + n * (stemR * 0.88)，零浮空！
+        const pushOut = stemR * 0.88;
+        const faceDir = tmpNormal.clone();
+        faceDir.y += 0.14;
+        faceDir.normalize();
+        if (faceDir.dot(tmpNormal) < 0.65) {
+          faceDir.copy(tmpNormal);
+        }
+        tmpQuat.setFromUnitVectors(upAxis, faceDir);
+        tmpTiltQ.setFromAxisAngle(faceDir, wingRng() * Math.PI * 2);
+        tmpQuat.premultiply(tmpTiltQ);
+        tmpEuler.setFromQuaternion(tmpQuat, 'XYZ');
+
+        bloomList.push({
+          x: pt.x + tmpNormal.x * pushOut,
+          y: pt.y + tmpNormal.y * pushOut,
+          z: pt.z + tmpNormal.z * pushOut,
+          rx: tmpEuler.x,
+          ry: tmpEuler.y,
+          rz: tmpEuler.z,
+          sc: 0.76 + wingRng() * 0.36,
+          col: rosePalette[(k + seed) % rosePalette.length],
+        });
+      }
     }
+
+    populateAlongVine(mainVineCurve, 52, 15, mainTubeR, 0.03, 0.96);
+    populateAlongVine(subVineCurve, 36, 9, subTubeR, 0.03, 0.95);
+    populateAlongVine(branchCurveA, 16, 5, brATubeR, 0.08, 0.95);
+    populateAlongVine(branchCurveB, 10, 2, brBTubeR, 0.10, 0.92);
+
+    // unused temp var guard
+    void tmpMat;
 
     buildInstanced(wing, roseLeafClusterGeo, roseLeafMat, leafList, (o, it, idx, inst) => {
       o.position.set(it.x, it.y, it.z);
@@ -825,13 +1210,13 @@ export function enhanceNear(THREE, ctx, built) {
       inst.setColorAt(idx, tmpColor);
     }, false);
 
-    // 6. 内侧柱身精致欧式深青铁艺+淡金挂灯
+    // 6. 内侧柱身精致欧式深青铁艺+淡金挂灯（挂臂稳焊于柱面）
     if (hasLantern) {
-      const lx = jambX - innerSign * 0.42;
+      const lx = jambX - innerSign * 0.44;
       const lz = depth * 0.34;
       const armCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(jambX - innerSign * 0.14, 3.06, lz),
-        new THREE.Vector3(jambX - innerSign * 0.30, 3.16, lz),
+        new THREE.Vector3(jambX - innerSign * 0.175, 3.06, lz),
+        new THREE.Vector3(jambX - innerSign * 0.32, 3.16, lz),
         new THREE.Vector3(lx, 3.08, lz),
       ]);
       const arm = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(armCurve, 10, 0.018, 6, false)), ironMat);
@@ -861,10 +1246,10 @@ export function enhanceNear(THREE, ctx, built) {
   addBaroqueRoseArchWing(-21.8, fgEdgeZ + 1.40, 0.42, { width: 2.25, height: 5.85, hasLantern: false, seed: 301 });
   addBaroqueRoseArchWing(21.8, fgEdgeZ + 1.40, -0.42, { width: 2.25, height: 5.85, hasLantern: false, seed: 401 });
 
-  // 2. 分段雕花白石/深青铁艺前景低栏
+  // 2. 分段雕花白石/深青铁艺前景低栏（内端收至 ±8.55，与左右前景玫瑰拱门底座留出清晰净空！）
   const lowRailBays = [
-    [-10.25, -8.30],
-    [8.30, 10.25],
+    [-10.25, -8.55],
+    [8.55, 10.25],
   ];
   const curbTransforms = [];
   const barTransforms = [];
@@ -918,7 +1303,7 @@ export function enhanceNear(THREE, ctx, built) {
     o.position.set(it.x, it.y, it.z);
   });
 
-  // 3. 左上/右上自然探入镜的体积化霜梅/玫瑰小枝（彻底移除竖条门帘 vine 与大黑洞花片！）
+  // 3. R8 P0-2：左上/右上实心分叉枝干 + 严锚定 3D 弯叶与多层卷瓣白/粉玫瑰（彻底告别浮空交叉纸片！）
   function addVolumetricCornerBough({ rootX, rootY, rootZ, dirSign, seedBase, reach = 2.65 }) {
     const pivot = new THREE.Group();
     pivot.position.set(rootX, rootY, rootZ);
@@ -935,69 +1320,79 @@ export function enhanceNear(THREE, ctx, built) {
       new THREE.Vector3(dirSign * reach * 0.58, -0.34, -0.22),
       new THREE.Vector3(dirSign * reach * 0.82, -0.52, -0.30),
     ]);
+    const twigA = new THREE.CatmullRomCurve3([
+      mainCurve.getPoint(0.54),
+      new THREE.Vector3(dirSign * reach * 0.74, 0.16, -0.02),
+      new THREE.Vector3(dirSign * reach * 0.94, 0.04, -0.08),
+    ]);
+    const twigB = new THREE.CatmullRomCurve3([
+      subCurve.getPoint(0.42),
+      new THREE.Vector3(dirSign * reach * 0.56, -0.56, -0.06),
+      new THREE.Vector3(dirSign * reach * 0.72, -0.70, -0.10),
+    ]);
     pivot.add(
-      new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(mainCurve, 14, 0.068, 7, false)), plumBarkMat),
-      new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(subCurve, 10, 0.042, 6, false)), plumBarkMat)
+      new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(mainCurve, 18, 0.058, 7, false)), plumBarkMat),
+      new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(subCurve, 14, 0.036, 6, false)), plumBarkMat),
+      new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(twigA, 10, 0.022, 6, false)), plumBarkMat),
+      new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(twigB, 10, 0.020, 6, false)), plumBarkMat)
     );
 
-    // 细碎蓬松的多角度小枝叶团（单团 0.44~0.62m，0 侧视扁纸条、顶暖底柔明暗梯度！）
-    const sakuraSprigs = [];
-    const greenSprigs = [];
+    const boughLeaves = [];
     const cornerBlooms = [];
+    const greenColors = [0x2a6938, 0x3a8248, 0x529c56, 0x6cb468];
+    const roseCols = [0xfff6f4, 0xf8bccb, 0xffecee, 0xe87a98, 0xfff9f6];
+    const upV = new THREE.Vector3(0, 1, 0);
+    const dirV = new THREE.Vector3();
+    const qV = new THREE.Quaternion();
+    const eV = new THREE.Euler();
 
-    const sakuraColors = [0xfff7fa, 0xffe6f0, 0xffd7e8, 0xfff0e6, 0xffeef6];
-    const greenColors = [0x90c878, 0x72b062, 0x589652, 0xa8d88e];
-    const roseCols = [0xfff5f2, 0xf6a6b8, 0xdc3b5f];
-
-    for (let i = 0; i < 34; i++) {
-      const onSub = i % 3 === 0;
-      const curve = onSub ? subCurve : mainCurve;
-      const t = 0.22 + rng() * 0.78;
-      const pt = curve.getPoint(t);
-      const r = 0.12 + rng() * 0.44;
-      const a = rng() * Math.PI * 2;
-      const ox = Math.cos(a) * r;
-      const oy = (rng() - 0.35) * 0.36;
-      const oz = Math.sin(a) * r * 0.72;
-      const item = {
-        x: pt.x + ox,
-        y: pt.y + oy,
-        z: pt.z + oz,
-        rx: (rng() - 0.5) * 0.85,
-        ry: rng() * Math.PI * 2,
-        rz: (rng() - 0.5) * 0.75,
-        sc: 0.78 + rng() * 0.42,
-      };
-      if (i % 4 === 0) {
-        item.col = greenColors[Math.floor(rng() * greenColors.length)];
-        greenSprigs.push(item);
-      } else {
-        item.col = sakuraColors[Math.floor(rng() * sakuraColors.length)];
-        sakuraSprigs.push(item);
+    const branches = [
+      { curve: mainCurve, r: 0.045, leaves: 24, blooms: 10 },
+      { curve: subCurve, r: 0.030, leaves: 16, blooms: 7 },
+      { curve: twigA, r: 0.018, leaves: 12, blooms: 6 },
+      { curve: twigB, r: 0.016, leaves: 10, blooms: 5 },
+    ];
+    for (let bi = 0; bi < branches.length; bi++) {
+      const br = branches[bi];
+      for (let i = 0; i < br.leaves; i++) {
+        const t = 0.14 + (i / Math.max(1, br.leaves - 1)) * 0.84;
+        const pt = br.curve.getPoint(t);
+        const ang = i * 2.39996 + rng() * 0.5;
+        dirV.set(Math.cos(ang) * 0.65, Math.sin(ang) * 0.55 - 0.15, 0.52).normalize();
+        qV.setFromUnitVectors(upV, dirV);
+        eV.setFromQuaternion(qV, 'XYZ');
+        boughLeaves.push({
+          x: pt.x + dirV.x * br.r,
+          y: pt.y + dirV.y * br.r,
+          z: pt.z + dirV.z * br.r,
+          rx: eV.x,
+          ry: eV.y,
+          rz: eV.z,
+          sc: 1.05 + rng() * 0.45,
+          col: greenColors[Math.floor(rng() * greenColors.length)],
+        });
       }
-      if (i % 4 === 1) {
+      for (let i = 0; i < br.blooms; i++) {
+        const t = 0.18 + (i / Math.max(1, br.blooms - 1)) * 0.80;
+        const pt = br.curve.getPoint(t);
+        const ang = i * 2.39996 + 0.9;
+        dirV.set(Math.cos(ang) * 0.42, Math.sin(ang) * 0.45 - 0.12, 0.78).normalize();
+        qV.setFromUnitVectors(upV, dirV);
+        eV.setFromQuaternion(qV, 'XYZ');
         cornerBlooms.push({
-          x: item.x,
-          y: item.y - 0.05,
-          z: item.z + 0.05,
-          rx: 0.65 + (rng() - 0.5) * 0.5,
-          ry: rng() * Math.PI * 2,
-          rz: (rng() - 0.5) * 0.5,
-          sc: 0.75 + rng() * 0.38,
-          col: roseCols[i % roseCols.length],
+          x: pt.x + dirV.x * (br.r + 0.014),
+          y: pt.y + dirV.y * (br.r + 0.014),
+          z: pt.z + dirV.z * (br.r + 0.014),
+          rx: eV.x,
+          ry: eV.y,
+          rz: eV.z,
+          sc: 1.05 + rng() * 0.52,
+          col: roseCols[(i + bi) % roseCols.length],
         });
       }
     }
 
-    buildInstanced(pivot, microSprigGeo, sakuraSprigMat, sakuraSprigs, (o, it, idx, inst) => {
-      o.position.set(it.x, it.y, it.z);
-      o.rotation.set(it.rx, it.ry, it.rz);
-      o.scale.setScalar(it.sc);
-      tmpColor.setHex(it.col);
-      inst.setColorAt(idx, tmpColor);
-    }, false);
-
-    buildInstanced(pivot, microSprigGeo, emeraldSprigMat, greenSprigs, (o, it, idx, inst) => {
+    buildInstanced(pivot, roseLeafClusterGeo, roseLeafMat, boughLeaves, (o, it, idx, inst) => {
       o.position.set(it.x, it.y, it.z);
       o.rotation.set(it.rx, it.ry, it.rz);
       o.scale.setScalar(it.sc);
@@ -1023,27 +1418,130 @@ export function enhanceNear(THREE, ctx, built) {
   addVolumetricCornerBough({ rootX: -23.4, rootY: 6.10, rootZ: 5.75, dirSign: 1, seedBase: 311, reach: 2.45 });
   addVolumetricCornerBough({ rootX: 23.4, rootY: 6.10, rootZ: 5.75, dirSign: -1, seedBase: 411, reach: 2.45 });
 
-  // 前景拱门外侧安全草坪低矮饱满 3D 体积化玫瑰灌木（调用 3A H.createFloweringShrub：真 3D 内核 + 弧面叶冠 + 立体花萼！）
+  // R8 P0-2：前景拱门外侧高密 3D 弯叶花灌木（深绿缩容暗核心 + 92 枚立体弯叶簇 + 20 朵卷瓣白/粉玫瑰，彻底告别塑料球与棱球内核！）
+  const shrubDarkCoreMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x173a24,
+    roughness: 0.96,
+    metalness: 0.0,
+  }));
+  const shrubCorePartGeo = tracker.geo(new THREE.SphereGeometry(0.18, 12, 8));
+  function buildNearLushRoseShrub(bx, bz, palette, seed) {
+    const sg = new THREE.Group();
+    sg.position.set(bx, 0, bz);
+    const sRng = makeNearRng(seed);
+    const foliageGrp = new THREE.Group();
+    sg.add(foliageGrp);
+
+    // 1. 仅占半径 ~48% 的多小团深林绿哑光内暗核（只遮透光，绝不凸出表层！）
+    const coreOffsets = [
+      [0, 0.22, 0, 1.35, 0.95, 1.20],
+      [-0.20, 0.17, 0.10, 1.05, 0.80, 0.95],
+      [0.20, 0.18, -0.08, 1.08, 0.82, 0.96],
+      [0.02, 0.20, 0.16, 0.96, 0.78, 0.92],
+    ];
+    for (let c = 0; c < coreOffsets.length; c++) {
+      const [ox, oy, oz, sx, sy, sz] = coreOffsets[c];
+      const cm = new THREE.Mesh(shrubCorePartGeo, shrubDarkCoreMat);
+      cm.position.set(ox, oy, oz);
+      cm.scale.set(sx, sy, sz);
+      foliageGrp.add(cm);
+    }
+
+    // 2. 高密三层立体弧弯月季复叶（内深绿 -> 中常青 -> 外暖嫩绿，完全包覆并打破球形轮廓）
+    const leafSamples = [];
+    const roseSamples = [];
+    const innerCols = [0x1c4b2b, 0x245c34];
+    const midCols = [0x30743f, 0x3c8648];
+    const outerCols = [0x509d54, 0x66b060];
+    const upV = new THREE.Vector3(0, 1, 0);
+    const dirV = new THREE.Vector3();
+    const qV = new THREE.Quaternion();
+    const eV = new THREE.Euler();
+    const golden = 2.399963229728653;
+
+    const totalLeaves = 92;
+    for (let i = 0; i < totalLeaves; i++) {
+      const tier = i < 28 ? 0 : (i < 62 ? 1 : 2);
+      const frac = (i + 0.5) / totalLeaves;
+      const uy = 0.08 + (1.0 - frac) * 0.92;
+      const sinP = Math.sqrt(Math.max(0, 1.0 - uy * uy));
+      const th = i * golden + (sRng() - 0.5) * 0.5;
+      const ux = sinP * Math.cos(th);
+      const uz = sinP * Math.sin(th);
+      const rScale = tier === 0 ? 0.30 : (tier === 1 ? 0.42 : 0.50);
+      const rx = 0.98 * rScale * (0.86 + sRng() * 0.28);
+      const ry = 0.66 * rScale * (0.88 + sRng() * 0.26);
+      const rz = 0.86 * rScale * (0.86 + sRng() * 0.28);
+      dirV.set(ux, uy + 0.38, uz).normalize();
+      qV.setFromUnitVectors(upV, dirV);
+      eV.setFromQuaternion(qV, 'XYZ');
+      const pal = tier === 0 ? innerCols : (tier === 1 ? midCols : outerCols);
+      leafSamples.push({
+        x: ux * rx,
+        y: 0.06 + uy * ry,
+        z: uz * rz,
+        rx: eV.x + (sRng() - 0.5) * 0.25,
+        ry: eV.y + (sRng() - 0.5) * 0.45,
+        rz: eV.z + (sRng() - 0.5) * 0.25,
+        sc: (tier === 0 ? 1.18 : (tier === 1 ? 1.08 : 0.96)) * (0.88 + sRng() * 0.28),
+        col: pal[i % pal.length],
+      });
+    }
+
+    const totalRoses = 20;
+    for (let i = 0; i < totalRoses; i++) {
+      const frac = (i + 0.5) / totalRoses;
+      const uy = 0.28 + (1.0 - frac) * 0.70;
+      const sinP = Math.sqrt(Math.max(0, 1.0 - uy * uy));
+      const th = i * golden + 0.7 + (sRng() - 0.5) * 0.4;
+      const ux = sinP * Math.cos(th);
+      const uz = sinP * Math.sin(th);
+      dirV.set(ux, uy + 0.42, uz).normalize();
+      qV.setFromUnitVectors(upV, dirV);
+      eV.setFromQuaternion(qV, 'XYZ');
+      roseSamples.push({
+        x: ux * (0.34 + sRng() * 0.09),
+        y: 0.10 + uy * (0.28 + sRng() * 0.08),
+        z: uz * (0.30 + sRng() * 0.08),
+        rx: eV.x,
+        ry: eV.y,
+        rz: eV.z,
+        sc: 0.88 + sRng() * 0.42,
+        col: palette[i % palette.length],
+      });
+    }
+
+    buildInstanced(foliageGrp, roseLeafClusterGeo, roseLeafMat, leafSamples, (o, it, idx, inst) => {
+      o.position.set(it.x, it.y, it.z);
+      o.rotation.set(it.rx, it.ry, it.rz);
+      o.scale.setScalar(it.sc);
+      tmpColor.setHex(it.col);
+      inst.setColorAt(idx, tmpColor);
+    }, false);
+    buildInstanced(foliageGrp, roseBloomGeo, roseBloomMat, roseSamples, (o, it, idx, inst) => {
+      o.position.set(it.x, it.y, it.z);
+      o.rotation.set(it.rx, it.ry, it.rz);
+      o.scale.setScalar(it.sc);
+      tmpColor.setHex(it.col);
+      inst.setColorAt(idx, tmpColor);
+    }, false);
+
+    sg.add(H.createContactShadowDecal(tracker, { w: 1.24, d: 1.08, opacity: 0.34, y: 0.010, color: 0x20364a }));
+    sg.update = (elapsed, env) => {
+      const w = (env && typeof env.windStrength === 'number') ? env.windStrength : 0.28;
+      foliageGrp.rotation.z = Math.sin(elapsed * 1.42 + seed) * (0.012 + w * 0.022);
+      foliageGrp.rotation.x = Math.cos(elapsed * 1.15 + seed) * (0.008 + w * 0.014);
+    };
+    return sg;
+  }
+
   [
-    { x: -9.50, z: 5.95, palette: [0xfff6f2, 0xf5a3b8, 0xdd335c] },
-    { x: 9.50,  z: 5.95, palette: [0xd9264e, 0xf27d95, 0xfff5f0] },
-    { x: -8.15, z: 4.12, palette: [0xfff6f2, 0xb8dcff, 0xf27d95] },
-    { x: 8.15,  z: 4.12, palette: [0xfff5f0, 0xf27d95, 0xd9264e] },
+    { x: -9.90, z: 6.10, palette: [0xfff6f2, 0xf7b2c4, 0xe86c8b] },
+    { x: 9.90,  z: 6.10, palette: [0xfff5f0, 0xf5a3b8, 0xd83b62] },
+    { x: -8.15, z: 4.12, palette: [0xfff6f2, 0xb8dcff, 0xf5a8be] },
+    { x: 8.15,  z: 4.12, palette: [0xfff5f0, 0xf7b2c4, 0xdf587b] },
   ].forEach((fb, idx) => {
-    const shrub = H.createFloweringShrub(tracker, {
-      style: 'rose',
-      width: 1.08,
-      height: 0.72,
-      depth: 0.94,
-      layers: 8,
-      seed: 5117 + idx * 23,
-      color: 0xf4fff2,
-      blossomColors: fb.palette,
-      blossomCount: 14,
-      swayAmp: 0.026,
-      withShadow: true,
-    });
-    shrub.position.set(fb.x, 0, fb.z);
+    const shrub = buildNearLushRoseShrub(fb.x, fb.z, fb.palette, 5117 + idx * 23);
     fgGroup.add(shrub);
     shrubAnimators.push(shrub);
   });
@@ -1088,9 +1586,9 @@ export function enhanceNear(THREE, ctx, built) {
     if (typeof archObj.update === 'function') gothicArchAnimators.push(archObj);
   }
 
-  // 2. 侧翼小礼拜堂、起居室、餐厅精雕腰线与檐口（不与主宅 mansionBg 自带腰线重叠）
+  // 2. 侧翼小礼拜堂、起居室、餐厅精雕腰线与檐口（corniceSpecs[0] 上抬至 y=3.44 彻底避开礼拜堂拱心石 Y<=3.32！）
   const corniceSpecs = [
-    { x: -6.8, y: 3.16, z: -4.42, w: 4.68, h: 0.22, d: 0.72, mat: stoneTrimMat },
+    { x: -6.8, y: 3.44, z: -4.56, w: 4.68, h: 0.18, d: 0.52, mat: stoneTrimMat },
     { x: -6.8, y: 7.52, z: -4.42, w: 4.82, h: 0.26, d: 0.78, mat: porcelainMat },
     { x: -17.4, y: 6.12, z: -3.22, w: 4.14, h: 0.26, d: 0.42, mat: stoneTrimMat },
     { x: -13.6, y: 5.76, z: -3.42, w: 3.72, h: 0.22, d: 0.38, mat: stoneTrimMat },
@@ -1103,32 +1601,62 @@ export function enhanceNear(THREE, ctx, built) {
     midGroup.add(m);
   }
 
-  // 3. 皇家蓝与淡金威斯特利亚庭院垂旗（H.createDrapedFabricBanner）
+  // 3. 皇家蓝与淡金威斯特利亚庭院垂旗（礼拜堂双旗升级接入新版 banner_vesteria_chapel + 铁艺挂臂入墙零浮空；练武场双旗对齐外移石墩零穿帽！）
   const bannerSpecs = [
-    { x: -8.85, y: 6.45, z: -3.55, ry: 0, w: 0.76, h: 2.25, p: '#1658eb', a: '#f0d998', emblem: 'crystal' },
-    { x: -4.75, y: 6.45, z: -3.55, ry: 0, w: 0.76, h: 2.25, p: '#1658eb', a: '#f0d998', emblem: 'crystal' },
-    { x: 13.05, y: 4.55, z: -3.35, ry: 0.12, w: 0.70, h: 2.10, p: '#1e40af', a: '#f0d998', emblem: 'crest' },
-    { x: 18.15, y: 4.55, z: -3.35, ry: -0.12, w: 0.70, h: 2.10, p: '#1e40af', a: '#f0d998', emblem: 'fleur' },
+    { x: -8.85, y: 6.45, z: -3.57, ry: 0, w: 0.78, h: 2.28, p: '#1658eb', a: '#f0d998', emblem: 'crystal', wallMount: true, wallZ: -3.66, textureKey: 'banner_vesteria_chapel' },
+    { x: -4.75, y: 6.45, z: -3.57, ry: 0, w: 0.78, h: 2.28, p: '#1658eb', a: '#f0d998', emblem: 'crystal', wallMount: true, wallZ: -3.66, textureKey: 'banner_vesteria_chapel' },
+    { x: 12.52, y: 4.24, z: -3.14, ry: 0, w: 0.70, h: 2.02, p: '#1e40af', a: '#f0d998', emblem: 'crest',   wallMount: true, wallZ: -3.22 },
+    { x: 18.68, y: 4.24, z: -3.14, ry: 0, w: 0.70, h: 2.02, p: '#1e40af', a: '#f0d998', emblem: 'fleur',   wallMount: true, wallZ: -3.22 },
     { x: -13.6, y: 9.25, z: -10.82, ry: 0, w: 0.90, h: 2.85, p: '#1658eb', a: '#f0d998', emblem: 'crest' },
     { x: -7.4,  y: 9.25, z: -10.82, ry: 0, w: 0.90, h: 2.85, p: '#1658eb', a: '#f0d998', emblem: 'crystal' },
   ];
+  const bannerBracketGeo = tracker.geo(new THREE.BoxGeometry(0.042, 0.042, 0.24));
+  const bannerFlangeGeo = tracker.geo(new THREE.BoxGeometry(0.11, 0.12, 0.032));
   for (let i = 0; i < bannerSpecs.length; i++) {
     const bs = bannerSpecs[i];
-    const banner = H.createDrapedFabricBanner(tracker, {
-      style: 'banner',
-      width: bs.w,
-      height: bs.h,
-      primaryColor: bs.p,
-      accentColor: bs.a,
-      emblem: bs.emblem,
-      swallowtail: true,
-      fringe: true,
-      withRod: true,
-      anchor: 'top',
-    });
+    const useHeraldic = Boolean(bs.textureKey) && typeof H.createHeraldicBannerMesh === 'function';
+    const banner = useHeraldic
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: bs.textureKey,
+          width: bs.w,
+          height: bs.h,
+          hemStyle: 'pointed',
+          pleats: 3,
+          foldDepth: 0.042,
+          withRod: true,
+          withFringe: true,
+          withBrackets: false,
+          goldColor: 0xf0d998,
+          anchor: 'top',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: 'banner',
+          width: bs.w,
+          height: bs.h,
+          primaryColor: bs.p,
+          accentColor: bs.a,
+          emblem: bs.emblem,
+          swallowtail: true,
+          fringe: true,
+          withRod: true,
+          anchor: 'top',
+        });
     banner.position.set(bs.x, bs.y, bs.z);
     if (bs.ry) banner.rotation.y = bs.ry;
     midGroup.add(banner);
+    if (bs.wallMount) {
+      const mountY = bs.y + (useHeraldic ? 0.032 : 0.02);
+      const wallZ = typeof bs.wallZ === 'number' ? bs.wallZ : (bs.z - 0.11);
+      const span = Math.max(0.12, (bs.z - wallZ) + 0.06);
+      [-bs.w * 0.42, bs.w * 0.42].forEach((ox) => {
+        const brk = new THREE.Mesh(bannerBracketGeo, ironMat);
+        brk.scale.z = span / 0.24;
+        brk.position.set(bs.x + ox, mountY, bs.z - span * 0.5 + 0.01);
+        const flg = new THREE.Mesh(bannerFlangeGeo, ironMat);
+        flg.position.set(bs.x + ox, mountY, wallZ + 0.012);
+        midGroup.add(brk, flg);
+      });
+    }
     bannerAnimators.push({ banner, phase: i * 1.1 });
   }
 
@@ -1213,9 +1741,9 @@ export function enhanceNear(THREE, ctx, built) {
   plazaGoldInlay.receiveShadow = true;
   midGroup.add(plazaTrimRing, plazaGoldInlay);
 
-  // 前景 3 处椭圆雪瓷花坛石边框（R5 P0-2：1 号收紧至 cx=1.95,rx=3.20，2 号东移至 cx=10.7,rx=1.55，100% 脱离右拱阶座且与 garden.js 严丝合缝！）
+  // 前景 3 处椭圆雪瓷花坛石边框（R8 P0-2：1 号后移收敛至 cz=4.14,rx=2.95,rz=0.66，远离镜头最底缘发糊带且与 garden.js 严丝合缝！）
   [
-    { cx: 1.95,  cz: 4.46, rx: 3.20, rz: 0.96, segs: 56 },
+    { cx: 1.95,  cz: 4.14, rx: 2.95, rz: 0.66, segs: 56 },
     { cx: 10.7,  cz: 4.15, rx: 1.55, rz: 0.62, segs: 40 },
     { cx: -12.6, cz: 4.12, rx: 2.38, rz: 0.66, segs: 44 },
   ].forEach((ed) => {
@@ -1285,15 +1813,17 @@ export function enhanceNear(THREE, ctx, built) {
   [[-12.6, -3.5], [11.4, -3.6]].forEach(([lx, lz]) => {
     addShadow(lx, 0.016, lz, 1.22, 1.22, 0.36, 'oval');
   });
-  // 左下半月雪瓷白石台面基缘柔影（R4 P2-2：同步收径右移后的 frontBellBed）
-  addShadow(-3.65, 0.012, 4.35, 4.15, 2.05, 0.28, 'oval');
+  // 左下半月雪瓷白石台面基缘柔影（R8 P0-2：同步后移收敛后的 frontBellBed r=1.56）
+  addShadow(-3.65, 0.012, 4.08, 3.45, 1.65, 0.28, 'oval');
   // 6 座建筑门廊台阶与柱脚
   addShadow(-21.95, 0.048, 0.2, 2.5, 5.5, 0.36, 'oval');
   addShadow(-17.4, 0.046, -2.85, 3.5, 1.70, 0.34, 'oval');
   addShadow(-13.6, 0.046, -3.05, 3.0, 1.50, 0.34, 'oval');
   addShadow(-6.8, 0.046, -3.65, 4.9, 2.20, 0.38, 'oval');
-  addShadow(13.55, 0.046, -3.7, 1.75, 1.85, 0.38, 'oval');
-  addShadow(17.65, 0.046, -3.7, 1.75, 1.85, 0.38, 'oval');
+  addShadow(12.52, 0.046, -3.7, 1.55, 1.75, 0.36, 'oval');
+  addShadow(13.55, 0.046, -3.7, 1.45, 1.65, 0.32, 'oval');
+  addShadow(17.65, 0.046, -3.7, 1.45, 1.65, 0.32, 'oval');
+  addShadow(18.68, 0.046, -3.7, 1.55, 1.75, 0.36, 'oval');
   addShadow(22.65, 0.046, -2.15, 2.0, 2.0, 0.38, 'oval');
   addShadow(22.65, 0.046, 2.95, 2.0, 2.0, 0.38, 'oval');
 

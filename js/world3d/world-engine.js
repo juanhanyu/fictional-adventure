@@ -23,6 +23,7 @@ import { createWorldTextureLibrary } from './world-textures.js';
 import { createWorldHelpers } from './world-helpers.js';
 import { createWorldAtmosphere, TIME_PRESETS, MOON_PHASES, WEATHER_MODES } from './world-atmosphere.js';
 import { createSpriteActor } from './world-player.js';
+import * as worldModels from './world-models.js';
 import { LAYER_MANIFEST } from './layers/manifest.js';
 
 const SOFTWARE_RE = /SwiftShader|llvmpipe|Software|Basic Render|Mesa OffScreen|Google SwiftShader/i;
@@ -70,7 +71,7 @@ if (LAYER_MANIFEST && typeof LAYER_MANIFEST === 'object') {
 /**
  * Lightweight HD-2D Tilt-Shift Circular Bokeh + Subtle Split-Toning + Soft Luminous Vignette Shader.
  * Runs in linear HDR space right after UnrealBloomPass and before OutputPass:
- * - Middle walking promenade (screenY 0.36–0.70) stays strictly 100% razor-sharp (0 extra taps)
+ * - Middle walking promenade (screenY 0.16–0.88) stays strictly 100% razor-sharp (0 extra taps)
  * - Upper (far) and lower (near) viewport edges receive creamy 13-tap circular bokeh
  * - Subtle cool-shadow / warm-highlight split-toning enhances filmic depth without oversaturation
  * - Skipped automatically under SwiftShader software rendering to keep FPS smooth
@@ -82,9 +83,9 @@ function createWorldTiltShiftShader(width, height) {
       tDiffuse: { value: null },
       uResolution: { value: new THREE.Vector2(Math.max(1, width), Math.max(1, height)) },
       uStrength: { value: 1.0 },
-      uFocusCenter: { value: 0.53 },
-      uFocusBandHalf: { value: 0.17 },
-      uBlurRadiusPx: { value: 4.8 },
+      uFocusCenter: { value: 0.52 },
+      uFocusBandHalf: { value: 0.36 },
+      uBlurRadiusPx: { value: 2.3 },
       uSplitToneStrength: { value: 0.56 },
       uShadowTint: { value: new THREE.Color(0.955, 0.982, 1.045) },
       uHighlightTint: { value: new THREE.Color(1.036, 1.012, 0.965) },
@@ -127,27 +128,27 @@ function createWorldTiltShiftShader(width, height) {
         vec2 sampleUv = clamp(baseUv + offsetUv, vec2(0.001), vec2(0.999));
         vec3 s = texture2D(tDiffuse, sampleUv).rgb;
         float lum = getLuma(s);
-        float bokehGain = 1.0 + smoothstep(0.60, 2.15, lum) * 1.15 * coc;
+        float bokehGain = 1.0 + smoothstep(0.88, 2.40, lum) * 0.42 * coc;
         float w = baseWeight * bokehGain;
         sumColor += s * w;
         sumWeight += w;
       }
 
       void main() {
-        // screenY: 0.0 = top far sky/spires, 0.36–0.70 = 100% razor-sharp protagonist promenade, 1.0 = bottom foreground
+        // screenY: 0.0 = top far sky/spires, 0.16–0.88 = 100% razor-sharp protagonist promenade, 1.0 = bottom foreground
         float screenY = 1.0 - vUv.y;
 
         float topStart = clamp(uFocusCenter - uFocusBandHalf, 0.04, 0.94);
-        float topFull  = max(0.0, topStart - 0.28);
+        float topFull  = max(0.0, topStart - 0.18);
         float botStart = clamp(uFocusCenter + uFocusBandHalf, 0.06, 0.96);
-        float botFull  = min(1.0, botStart + 0.22);
+        float botFull  = min(1.0, botStart + 0.16);
 
         // Strict edge0 < edge1 guards for cross-driver WebGL stability
-        float farCoc  = 1.0 - smoothstep(min(topFull, topStart - 0.001), topStart, screenY);
-        float nearCoc = smoothstep(botStart, max(botStart + 0.001, botFull), screenY) * 0.96;
+        float farCoc  = (1.0 - smoothstep(min(topFull, topStart - 0.001), topStart, screenY)) * 0.70;
+        float nearCoc = smoothstep(botStart, max(botStart + 0.001, botFull), screenY) * 0.45;
         float coc = max(farCoc, nearCoc) * clamp(uStrength, 0.0, 2.0);
 
-        // Mild optical corner falloff strictly outside the sharp band (coc == 0 inside 0.36–0.70)
+        // Mild optical corner falloff strictly outside the sharp band (coc == 0 inside 0.16–0.88)
         float dx = vUv.x - 0.5;
         coc = clamp(coc * (1.0 + 0.16 * dx * dx), 0.0, 1.5);
 
@@ -464,6 +465,14 @@ class WorldStage3DController {
         onTextureUpdated: () => this._requestImmediateRender(),
       });
       this.helpers = createWorldHelpers(THREE, this.texLib, this.worldTex);
+      if (this.helpers && typeof this.helpers === 'object') {
+        if (!Object.isExtensible(this.helpers)) {
+          this.helpers = Object.assign({}, this.helpers);
+        }
+        this.helpers.mountGLBOrFallback = worldModels.mountGLBOrFallback;
+        this.helpers.MODEL_CATALOG = worldModels.MODEL_CATALOG;
+        this.helpers.worldModels = worldModels;
+      }
       this.atmosphere = createWorldAtmosphere(THREE, this.renderer, this.scene, this.camera, this.worldTex, {
         isSoftware: this.isSoftware,
         onThunder: () => this.audio.playSfx('thunder'),
@@ -582,21 +591,21 @@ class WorldStage3DController {
     const u = this.tiltShiftPass.uniforms;
     switch (this.inspectPreset) {
       case 'near':
-        u.uFocusCenter.value = 0.58;
-        u.uFocusBandHalf.value = 0.26;
+        u.uFocusCenter.value = 0.54;
+        u.uFocusBandHalf.value = 0.36;
         break;
       case 'props':
-        u.uFocusCenter.value = 0.52;
-        u.uFocusBandHalf.value = 0.28;
+        u.uFocusCenter.value = 0.50;
+        u.uFocusBandHalf.value = 0.40;
         break;
       case 'far':
-        u.uFocusCenter.value = 0.40;
-        u.uFocusBandHalf.value = 0.28;
+        u.uFocusCenter.value = 0.44;
+        u.uFocusBandHalf.value = 0.34;
         break;
       case 'hero':
       default:
-        u.uFocusCenter.value = 0.53;
-        u.uFocusBandHalf.value = 0.17;
+        u.uFocusCenter.value = 0.52;
+        u.uFocusBandHalf.value = 0.36;
         break;
     }
   }
@@ -1121,12 +1130,13 @@ class WorldStage3DController {
 
     const H = this.helpers;
     const wb = this.walkBounds || { minX: -16, maxX: 16, minZ: -2.4, maxZ: 2.8 };
-    const isInterior = Boolean(meta && meta.isInterior);
+    const isInt = Boolean(sceneMeta?.isInterior ?? meta?.isInterior);
     const cinemaTracker = H.createTracker();
     const cinemaGroup = new THREE.Group();
     cinemaGroup.name = '__world3d_cinema_enhancements__';
 
     const localDisposers = [];
+    const wetUpdaterSet = new Set();
     const shaftUpdaterSet = new Set();
     const existingShaftXs = [];
     let existingShaftCount = 0;
@@ -1134,27 +1144,30 @@ class WorldStage3DController {
 
     // 1. Scan built scene + 3-layer plugins for existing volumetric shafts & wet overlays
     built.group.updateMatrixWorld(true);
-    built.group.traverse((obj) => {
-      if (!obj || !obj.userData) return;
-      const ud = obj.userData;
-      if (ud.isWetGroundSheenOverlay || ud.isWetGroundOverlay) {
+    built.group.traverse((o) => {
+      if (!o || !o.userData) return;
+      const ud = o.userData;
+      if (o.userData?.isWetGroundOverlay || o.userData?.isWetGroundSheenOverlay) {
         hasExistingWetOverlay = true;
         if (typeof ud.update === 'function') {
-          this.cinemaUpdaters.push((elapsed, env) => ud.update(elapsed, env));
+          wetUpdaterSet.add(ud.update);
         }
       }
       if (ud.isVolumetricShaft) {
         existingShaftCount++;
-        this._tmpShaftWorldPos.setFromMatrixPosition(obj.matrixWorld);
+        this._tmpShaftWorldPos.setFromMatrixPosition(o.matrixWorld);
         existingShaftXs.push(this._tmpShaftWorldPos.x);
         if (typeof ud.update === 'function') {
           shaftUpdaterSet.add(ud.update);
         }
       }
     });
+    for (const fn of wetUpdaterSet) {
+      this.cinemaUpdaters.push((elapsed, env) => fn(elapsed, env));
+    }
 
-    // 2. Outdoor scenes (!meta.isInterior): auto-mount global rain/night wet-ground reflection sheen
-    if (!isInterior && !hasExistingWetOverlay && typeof H.createWetGroundSheenOverlay === 'function') {
+    // 2. Outdoor scenes (!isInt): auto-mount global rain/night wet-ground reflection sheen
+    if (!isInt && !hasExistingWetOverlay && typeof H.createWetGroundSheenOverlay === 'function') {
       try {
         const centerX = (wb.minX + wb.maxX) * 0.5;
         const centerZ = (wb.minZ + wb.maxZ) * 0.5 + 0.35;
@@ -1199,9 +1212,9 @@ class WorldStage3DController {
       this._hasWetGroundOverlay = true;
     }
 
-    // 3. Windowed interiors (meta.isInterior && not cellar/secret): reinforce up to 3 angled 35° high-window shafts
+    // 3. Windowed interiors (isInt && not cellar/secret): reinforce up to 3 angled 35° high-window shafts
     if (
-      isInterior &&
+      isInt &&
       !WINDOWLESS_INTERIOR_SCENES.has(sceneId) &&
       existingShaftCount < 3 &&
       typeof H.createVolumetricShaft === 'function'
@@ -1452,10 +1465,21 @@ class WorldStage3DController {
       this.currentMeta = sceneMeta;
       this.activeRegionTab = meta.region;
 
+      let H = this.helpers;
+      if (H && typeof H === 'object') {
+        if (!Object.isExtensible(H)) {
+          H = Object.assign({}, H);
+        }
+        H.mountGLBOrFallback = worldModels.mountGLBOrFallback;
+        H.MODEL_CATALOG = worldModels.MODEL_CATALOG;
+        H.worldModels = worldModels;
+      }
+
       const ctx = {
         texLib: this.texLib,
         worldTex: this.worldTex,
-        H: this.helpers,
+        models: worldModels,
+        H,
         meta,
         sceneMeta,
         isSoftware: this.isSoftware,
@@ -1874,10 +1898,31 @@ class WorldStage3DController {
     return this.worldTex?.getPendingLoadCount?.() || 0;
   }
 
+  getPendingModelCount() {
+    return worldModels.getPendingModelCount();
+  }
+
   async waitForAssetsReady(timeoutMs = 8000) {
     try {
-      const res = await this.worldTex?.whenAllLoaded?.(timeoutMs);
-      return res !== undefined ? res : this.getPendingTextureCount() === 0;
+      const [texRes, modelRes] = await Promise.all([
+        this.worldTex?.whenAllLoaded
+          ? this.worldTex.whenAllLoaded(timeoutMs)
+          : Promise.resolve({ pending: 0, timedOut: false }),
+        worldModels.whenAllModelsLoaded(timeoutMs),
+      ]);
+      const pendingTextures = typeof texRes === 'object' && texRes !== null
+        ? (texRes.pending ?? this.getPendingTextureCount())
+        : this.getPendingTextureCount();
+      const pendingModels = typeof modelRes === 'object' && modelRes !== null
+        ? (modelRes.pending ?? worldModels.getPendingModelCount())
+        : worldModels.getPendingModelCount();
+      const timedOut = Boolean((texRes && texRes.timedOut) || (modelRes && modelRes.timedOut));
+      return {
+        pending: pendingTextures + pendingModels,
+        pendingTextures,
+        pendingModels,
+        timedOut,
+      };
     } finally {
       this._requestImmediateRender();
     }
@@ -1902,6 +1947,7 @@ class WorldStage3DController {
       wetGroundOverlay: this._hasWetGroundOverlay,
       volumetricShaftCount: this.cinemaShaftUpdaters.length,
       pendingTextures: this.getPendingTextureCount(),
+      pendingModels: worldModels.getPendingModelCount(),
     };
   }
 }

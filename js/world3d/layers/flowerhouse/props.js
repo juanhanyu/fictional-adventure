@@ -9,12 +9,12 @@
  * - 零新增 PointLight（0 盏）
  * - 严守冬日雪瓷配色（冷白/冰蓝/冷翠/香槟淡金，零亮粉/零粉色）；保留全部 2 处新增 [E] 交互
  *
- * R4 精修升级：
- * 1. 英雄玉瓷花台：柔化为冰瓷淡蓝釉雕纹嵌带；钵口加微隆起柔润苔藓垫 + 18 片外倾 55°–75° 宽叶铃兰叶彻底盖死黑土，
- *    删除贴壁半透霉渍绿卡改用 6 支 3D 立体弧形垂蔓细茎与微雕心形叶；
- * 2. 艾诺修剪工作台：垂巾升级为 48 段波形几何扇贝蕾丝边；紫铜水壶内收至 x=-0.68、茶具内收至 x=0.60；
- * 3. 4 盏悬垂花篮整体下移 0.60m 避开顶部 HUD，升级为实体雪瓷雕纹托碗 + 12 肋锻铁篮骨 + 更饱满垂瀑花球；
- * 4. 全部已有 castShadow 家具接触影压低至 <= 0.12 防叠死黑；保持 0 新增 PointLight 与全部 2 处 [E] 交互。
+ * R6 外科手术精修升级：
+ * 1. 英雄玉瓷花台：彻底删除盆口内低模墨绿圆球团，替换为严密贴合白瓷内径（0 缝隙）的深棕褐颗粒营养土微隆基座
+ *    （程序化颗粒土漫反射 + Sobel 法线/凹凸，roughness=0.95）、自然贴地低矮碎苔与三层加密宽叶；
+ *    盆口外侧垂藤升级为 8 条 36 段平滑曲线细茎与高分段 3D 弯曲心形叶脉叶片；
+ * 2. 地面交互光圈默认 100% 隐藏（visible=false, uOpacity=0），完整保留 [E] 交互功能，还大理石棋盘地砖洁净无圈；
+ * 3. 完整保留 R5 标杆级艾诺修剪工作台、4 盏悬垂花篮、丁达尔光尘与轻薄水雾。
  */
 
 const BELLFLOWER_PEDESTAL_NOTES = [
@@ -184,6 +184,550 @@ function makePedMossTex(THREE, tracker) {
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tracker.tex(tex);
+}
+
+/** 3D 绒感苔丘专用细密微颗粒凹凸贴图（彻底消灭光滑反光绿果冻感！） */
+function makePedMossBumpTex(THREE, tracker) {
+  const sz = 256;
+  const c = makeSafeCanvas(sz, sz);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#787878';
+  ctx.fillRect(0, 0, sz, sz);
+
+  let s = 91827;
+  const nextRng = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = 0; i < 1600; i++) {
+    const px = nextRng() * sz;
+    const py = nextRng() * sz;
+    const r = 1.2 + nextRng() * 4.5;
+    const lum = Math.floor(45 + nextRng() * 195);
+    ctx.fillStyle = `rgba(${lum},${lum},${lum},0.48)`;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/** 焊接 LatheGeometry phi=0/2π 接缝法线并可选翻转 Math.PI 隐藏 UV 接缝 */
+function weldLatheSeamNormals(geo, profileLen, segments, hideBack = true) {
+  if (!geo || !geo.attributes || !geo.attributes.normal) return geo;
+  const norm = geo.attributes.normal;
+  if (norm.count >= (segments + 1) * profileLen) {
+    const lastCol = segments * profileLen;
+    for (let p = 0; p < profileLen; p++) {
+      const i0 = p;
+      const i1 = lastCol + p;
+      let nx = norm.getX(i0) + norm.getX(i1);
+      let ny = norm.getY(i0) + norm.getY(i1);
+      let nz = norm.getZ(i0) + norm.getZ(i1);
+      const len = Math.hypot(nx, ny, nz);
+      if (len > 1e-6 && Number.isFinite(len)) {
+        nx /= len; ny /= len; nz /= len;
+      } else {
+        nx = 0; ny = 1; nz = 0;
+      }
+      norm.setXYZ(i0, nx, ny, nz);
+      norm.setXYZ(i1, nx, ny, nz);
+    }
+    norm.needsUpdate = true;
+  }
+  if (hideBack) geo.rotateY(Math.PI);
+  return geo;
+}
+
+/** 深棕褐湿润颗粒营养土 PBR 程序化贴图（漫反射 + 高频颗粒凹凸 + Sobel 切线法线，roughness >= 0.94） */
+function makeRichPottingSoilTextures(THREE, tracker) {
+  const sz = 512;
+  const c = makeSafeCanvas(sz, sz);
+  const hC = makeSafeCanvas(sz, sz);
+  const nC = makeSafeCanvas(sz, sz);
+  if (!c || !hC || !nC) return null;
+  const ctx = c.getContext('2d');
+  const hctx = hC.getContext('2d');
+  const nctx = nC.getContext('2d');
+  if (!ctx || !hctx || !nctx) return null;
+
+  let s = 20261206;
+  const rng = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // 深棕褐腐殖营养土底色 + 中灰高度场基底
+  ctx.fillStyle = '#2d1f16';
+  ctx.fillRect(0, 0, sz, sz);
+  hctx.fillStyle = '#787878';
+  hctx.fillRect(0, 0, sz, sz);
+
+  // 1. 柔和湿润土块明暗底斑
+  const soilWashes = [
+    'rgba(34, 22, 15, 0.54)',
+    'rgba(58, 39, 27, 0.48)',
+    'rgba(72, 49, 34, 0.42)',
+    'rgba(44, 30, 20, 0.50)',
+  ];
+  for (let i = 0; i < 180; i++) {
+    const px = rng() * sz;
+    const py = rng() * sz;
+    const r = 14 + rng() * 34;
+    const g = ctx.createRadialGradient(px, py, 2, px, py, r);
+    g.addColorStop(0, soilWashes[i % soilWashes.length]);
+    g.addColorStop(1, 'rgba(45, 31, 22, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    const hlum = Math.floor(82 + rng() * 88);
+    const hg = hctx.createRadialGradient(px, py, 1, px, py, r * 0.85);
+    hg.addColorStop(0, `rgba(${hlum},${hlum},${hlum},0.35)`);
+    hg.addColorStop(1, 'rgba(120,120,120,0)');
+    hctx.fillStyle = hg;
+    hctx.beginPath();
+    hctx.arc(px, py, r * 0.85, 0, Math.PI * 2);
+    hctx.fill();
+  }
+
+  // 2. 1800 颗多尺度腐殖团粒、松软泥炭细块与微粒凹凸
+  const clodPalette = ['#241710', '#332217', '#422c1e', '#523826', '#61432e', '#2b1d14'];
+  for (let i = 0; i < 1800; i++) {
+    const px = rng() * sz;
+    const py = rng() * sz;
+    const rx = 1.6 + rng() * 5.4;
+    const ry = rx * (0.62 + rng() * 0.65);
+    const rot = rng() * Math.PI;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(rot);
+    ctx.fillStyle = clodPalette[Math.floor(rng() * clodPalette.length)];
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const hVal = Math.floor(35 + rng() * 210);
+    hctx.fillStyle = `rgba(${hVal},${hVal},${hVal},0.62)`;
+    hctx.beginPath();
+    hctx.ellipse(px, py, rx * 0.95, ry * 0.95, rot, 0, Math.PI * 2);
+    hctx.fill();
+  }
+
+  // 3. 细碎泥炭植物根纤与极少量暖褐矿粒/珍珠岩微屑（让近景一眼读出真实园艺营养土！）
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 160; i++) {
+    const fx = rng() * sz;
+    const fy = rng() * sz;
+    const ang = rng() * Math.PI * 2;
+    const len = 5 + rng() * 14;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(92, 66, 46, 0.56)' : 'rgba(66, 46, 32, 0.62)';
+    ctx.lineWidth = 1.0 + rng() * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy);
+    ctx.lineTo(fx + Math.cos(ang) * len, fy + Math.sin(ang) * len);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 240; i++) {
+    const gx = rng() * sz;
+    const gy = rng() * sz;
+    const gr = 0.9 + rng() * 2.1;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(138, 118, 96, 0.58)' : 'rgba(112, 88, 66, 0.52)';
+    ctx.beginPath();
+    ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+    ctx.fill();
+    hctx.fillStyle = 'rgba(235,235,235,0.72)';
+    hctx.beginPath();
+    hctx.arc(gx, gy, gr, 0, Math.PI * 2);
+    hctx.fill();
+  }
+
+  // 4. Sobel 梯度从高度场计算高频颗粒法线贴图（确保真凹凸立体颗粒感）
+  const hData = hctx.getImageData(0, 0, sz, sz).data;
+  const nImg = nctx.createImageData(sz, sz);
+  const nd = nImg.data;
+  const strength = 2.6;
+  const sampleH = (x, y) => {
+    const wx = ((x % sz) + sz) % sz;
+    const wy = ((y % sz) + sz) % sz;
+    return hData[(wy * sz + wx) * 4] / 255.0;
+  };
+  for (let y = 0; y < sz; y++) {
+    for (let x = 0; x < sz; x++) {
+      const tl = sampleH(x - 1, y - 1);
+      const tc = sampleH(x,     y - 1);
+      const tr = sampleH(x + 1, y - 1);
+      const ml = sampleH(x - 1, y);
+      const mr = sampleH(x + 1, y);
+      const bl = sampleH(x - 1, y + 1);
+      const bc = sampleH(x,     y + 1);
+      const br = sampleH(x + 1, y + 1);
+      const dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * strength;
+      const dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * strength;
+      let nx = -dx;
+      let ny = -dy;
+      let nz = 1.0;
+      const invLen = 1.0 / Math.hypot(nx, ny, nz);
+      nx *= invLen;
+      ny *= invLen;
+      nz *= invLen;
+      const idx = (y * sz + x) * 4;
+      nd[idx]     = Math.max(0, Math.min(255, Math.round((nx * 0.5 + 0.5) * 255)));
+      nd[idx + 1] = Math.max(0, Math.min(255, Math.round((ny * 0.5 + 0.5) * 255)));
+      nd[idx + 2] = Math.max(0, Math.min(255, Math.round((nz * 0.5 + 0.5) * 255)));
+      nd[idx + 3] = 255;
+    }
+  }
+  nctx.putImageData(nImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1.6, 1.6);
+  if ('SRGBColorSpace' in THREE) map.colorSpace = THREE.SRGBColorSpace;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(hC);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(1.6, 1.6);
+  bumpMap.needsUpdate = true;
+
+  const normalMap = new THREE.CanvasTexture(nC);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(1.6, 1.6);
+  normalMap.needsUpdate = true;
+
+  return {
+    map: tracker.tex(map),
+    bumpMap: tracker.tex(bumpMap),
+    normalMap: tracker.tex(normalMap),
+  };
+}
+
+/** 垂藤用高精度自然心形/椭圆常春藤单叶贴图（细腻羽状叶脉 + 柔边翡翠渐变，告别纯色三角纸片！） */
+function makeSingleHeartLeafTex(THREE, tracker) {
+  const sz = 128;
+  const c = makeSafeCanvas(sz, sz);
+  if (!c) return null;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, sz, sz);
+
+  ctx.save();
+  ctx.beginPath();
+  // 叶柄基部位于底部 (0.5, 0.94)，双侧圆润心形叶耳 -> 饱满椭圆叶腹 -> 优雅柔和叶尖 (0.5, 0.06)
+  ctx.moveTo(sz * 0.50, sz * 0.90);
+  ctx.bezierCurveTo(sz * 0.24, sz * 0.98, sz * 0.06, sz * 0.72, sz * 0.14, sz * 0.46);
+  ctx.bezierCurveTo(sz * 0.20, sz * 0.26, sz * 0.36, sz * 0.14, sz * 0.50, sz * 0.05);
+  ctx.bezierCurveTo(sz * 0.64, sz * 0.14, sz * 0.80, sz * 0.26, sz * 0.86, sz * 0.46);
+  ctx.bezierCurveTo(sz * 0.94, sz * 0.72, sz * 0.76, sz * 0.98, sz * 0.50, sz * 0.90);
+  ctx.closePath();
+  ctx.clip();
+
+  const grad = ctx.createLinearGradient(0, sz, 0, 0);
+  grad.addColorStop(0.0, '#1f553b');
+  grad.addColorStop(0.38, '#2d7250');
+  grad.addColorStop(0.76, '#439268');
+  grad.addColorStop(1.0, '#6db88e');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, sz, sz);
+
+  // 柔和中轴明暗折面模拟自然叶片微拱受光
+  const foldGrad = ctx.createLinearGradient(0, 0, sz, 0);
+  foldGrad.addColorStop(0.0, 'rgba(14, 42, 28, 0.26)');
+  foldGrad.addColorStop(0.46, 'rgba(180, 238, 208, 0.16)');
+  foldGrad.addColorStop(0.50, 'rgba(218, 250, 234, 0.30)');
+  foldGrad.addColorStop(0.54, 'rgba(24, 64, 44, 0.16)');
+  foldGrad.addColorStop(1.0, 'rgba(14, 42, 28, 0.26)');
+  ctx.fillStyle = foldGrad;
+  ctx.fillRect(0, 0, sz, sz);
+
+  // 细腻羽状主脉与 4 对弧形侧脉
+  ctx.strokeStyle = 'rgba(210, 246, 226, 0.52)';
+  ctx.lineWidth = 2.0;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(sz * 0.50, sz * 0.90);
+  ctx.lineTo(sz * 0.50, sz * 0.10);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(196, 240, 218, 0.36)';
+  ctx.lineWidth = 1.2;
+  const ribs = [
+    [0.74, 0.24, 0.62],
+    [0.58, 0.20, 0.42],
+    [0.42, 0.26, 0.26],
+    [0.26, 0.34, 0.15],
+  ];
+  for (let i = 0; i < ribs.length; i++) {
+    const [sy, ex, ey] = ribs[i];
+    ctx.beginPath();
+    ctx.moveTo(sz * 0.50, sz * sy);
+    ctx.quadraticCurveTo(sz * (0.50 - (0.50 - ex) * 0.55), sz * (sy - 0.04), sz * ex, sz * ey);
+    ctx.moveTo(sz * 0.50, sz * sy);
+    ctx.quadraticCurveTo(sz * (0.50 + (0.50 - ex) * 0.55), sz * (sy - 0.04), sz * (1.0 - ex), sz * ey);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
+/** 构造高分段自然弯曲 3D 心形/椭圆垂藤叶片（8x10 细腻拱曲 + 浅 V 叶脉槽，彻底告别三角纸片！） */
+function createNaturalHeartLeafGeo(THREE, tracker) {
+  const geo = new THREE.PlaneGeometry(0.088, 0.100, 8, 10);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const rawX = pos.getX(i); // -0.044..0.044
+    const rawY = pos.getY(i); // -0.050..0.050
+    const u = rawX / 0.044;   // -1..1
+    const t = Math.max(0, Math.min(1, (rawY + 0.050) / 0.100)); // 0 叶基 -> 1 叶尖
+
+    // 饱满心形/卵圆宽度包络（基部圆润不捏尖，叶尖优雅收束）
+    const env = Math.sin(Math.pow(t, 0.52) * Math.PI) * (0.94 + 0.14 * Math.sin(t * Math.PI));
+    const baseNotch = (1.0 - Math.min(1, t * 4.5)) * (1.0 - u * u) * 0.008;
+    const nx = rawX * Math.max(0.08, env);
+    const along = t * 0.100 - baseNotch;
+    // 沿叶长柔和下垂弧弯 + 沿叶宽浅 V 槽立体微翘
+    const archOut = Math.sin(t * Math.PI * 0.80) * 0.020 - Math.pow(t, 2.3) * 0.015;
+    const vCrease = (Math.abs(u) * 0.009 - (1.0 - u * u) * 0.004) * Math.sin(t * Math.PI);
+    pos.setXYZ(i, nx, along, archOut + vCrease);
+  }
+  geo.computeVertexNormals();
+  return tracker.geo(geo);
+}
+
+/** 构建严格贴合白瓷盆内径（零白壁缝隙！）的微隆圆盘营养土基座 + 贴地低矮自然碎苔（零低模墨绿圆球！） */
+function createPottingSoilBedGeos(THREE, tracker, rimRadius = 0.456, domeRise = 0.036, skirtDepth = 0.085, seed = 4421) {
+  let s = seed >>> 0;
+  const rng = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // 1. 高分段微隆圆盘营养土基座（外缘严格锁在 r = rimRadius, y = 0，外带向下封闭裙边彻底密合盆内壁）
+  const rings = 16;
+  const segs = 40;
+  const topVertCount = 1 + rings * segs;
+  const skirtVertCount = segs * 2;
+  const totalV = topVertCount + skirtVertCount;
+  const sPos = new Float32Array(totalV * 3);
+  const sUv = new Float32Array(totalV * 2);
+  const sIdx = [];
+
+  const soilSurfaceY = (x, z) => {
+    const r = Math.hypot(x, z);
+    const rn = Math.min(1, r / rimRadius);
+    const baseDome = Math.cos(rn * Math.PI * 0.5) * domeRise;
+    // 自然细腻土粒微起伏，边缘严格衰减至 0 确保 100% 密合白瓷壁
+    const fadeEdge = Math.pow(Math.max(0, 1.0 - rn * rn), 1.25);
+    const microRelief = (
+      Math.sin(x * 22.0 + z * 17.0) * 0.0038 +
+      Math.cos(x * 35.0 - z * 29.0) * 0.0026 +
+      Math.sin((x + z) * 48.0) * 0.0014
+    ) * fadeEdge;
+    return Math.max(-0.002, baseDome + microRelief);
+  };
+
+  // 中心点
+  sPos[0] = 0;
+  sPos[1] = soilSurfaceY(0, 0);
+  sPos[2] = 0;
+  sUv[0] = 0.5;
+  sUv[1] = 0.5;
+
+  for (let ri = 1; ri <= rings; ri++) {
+    const frac = ri / rings;
+    const rad = rimRadius * frac;
+    for (let si = 0; si < segs; si++) {
+      const a = (si / segs) * Math.PI * 2;
+      const vx = Math.cos(a) * rad;
+      const vz = Math.sin(a) * rad;
+      const vy = ri === rings ? 0.0 : soilSurfaceY(vx, vz);
+      const vi = 1 + (ri - 1) * segs + si;
+      sPos[vi * 3] = vx;
+      sPos[vi * 3 + 1] = vy;
+      sPos[vi * 3 + 2] = vz;
+      sUv[vi * 2] = 0.5 + (vx / (rimRadius * 2.0));
+      sUv[vi * 2 + 1] = 0.5 + (vz / (rimRadius * 2.0));
+    }
+  }
+
+  // 顶面索引（法线严格朝上 +Y）
+  for (let si = 0; si < segs; si++) {
+    const next = (si + 1) % segs;
+    sIdx.push(0, 1 + next, 1 + si);
+  }
+  for (let ri = 1; ri < rings; ri++) {
+    const rowA = 1 + (ri - 1) * segs;
+    const rowB = 1 + ri * segs;
+    for (let si = 0; si < segs; si++) {
+      const next = (si + 1) % segs;
+      sIdx.push(rowA + si, rowA + next, rowB + next);
+      sIdx.push(rowA + si, rowB + next, rowB + si);
+    }
+  }
+
+  // 向下封闭圆盘裙边（杜绝斜视角看穿底缝）
+  const skirtBase = topVertCount;
+  for (let si = 0; si < segs; si++) {
+    const a = (si / segs) * Math.PI * 2;
+    const vx = Math.cos(a) * rimRadius;
+    const vz = Math.sin(a) * rimRadius;
+    const vt = skirtBase + si * 2;
+    const vb = vt + 1;
+    sPos[vt * 3] = vx; sPos[vt * 3 + 1] = 0.0;        sPos[vt * 3 + 2] = vz;
+    sPos[vb * 3] = vx; sPos[vb * 3 + 1] = -skirtDepth; sPos[vb * 3 + 2] = vz;
+    sUv[vt * 2] = si / segs; sUv[vt * 2 + 1] = 1.0;
+    sUv[vb * 2] = si / segs; sUv[vb * 2 + 1] = 0.0;
+  }
+  for (let si = 0; si < segs; si++) {
+    const next = (si + 1) % segs;
+    const t0 = skirtBase + si * 2;
+    const b0 = t0 + 1;
+    const t1 = skirtBase + next * 2;
+    const b1 = t1 + 1;
+    sIdx.push(t0, t1, b1, t0, b1, b0);
+  }
+
+  const soilGeo = new THREE.BufferGeometry();
+  soilGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+  soilGeo.setAttribute('uv', new THREE.BufferAttribute(sUv, 2));
+  soilGeo.setIndex(sIdx);
+  soilGeo.computeVertexNormals();
+
+  // 2. 低矮自然不规则碎苔薄斑（严格贴地 h <= 0.011m、绝非圆球！仅点缀土表约 30% 面积）
+  const patchCount = 8;
+  const pSegs = 14;
+  const vPerP = 1 + pSegs;
+  const pPos = new Float32Array(patchCount * vPerP * 3);
+  const pCol = new Float32Array(patchCount * vPerP * 3);
+  const pUv = new Float32Array(patchCount * vPerP * 2);
+  const pIdx = [];
+  const mossTones = [
+    [0.25, 0.49, 0.34],
+    [0.30, 0.55, 0.38],
+    [0.22, 0.44, 0.31],
+    [0.34, 0.58, 0.41],
+  ];
+
+  for (let p = 0; p < patchCount; p++) {
+    const pa = p * 2.39996 + rng() * 0.5;
+    const dist = rimRadius * (0.28 + rng() * 0.44);
+    const pr = rimRadius * (0.14 + rng() * 0.11);
+    const cx = Math.cos(pa) * Math.min(dist, rimRadius - pr - 0.012);
+    const cz = Math.sin(pa) * Math.min(dist, rimRadius - pr - 0.012);
+    const tone = mossTones[p % mossTones.length];
+    const vOff = p * vPerP;
+    const centerY = soilSurfaceY(cx, cz) + 0.0085 + rng() * 0.003;
+
+    pPos[vOff * 3] = cx;
+    pPos[vOff * 3 + 1] = centerY;
+    pPos[vOff * 3 + 2] = cz;
+    pCol[vOff * 3] = tone[0] * 1.08;
+    pCol[vOff * 3 + 1] = tone[1] * 1.08;
+    pCol[vOff * 3 + 2] = tone[2] * 1.08;
+    pUv[vOff * 2] = 0.5;
+    pUv[vOff * 2 + 1] = 0.5;
+
+    for (let si = 0; si < pSegs; si++) {
+      const a = (si / pSegs) * Math.PI * 2;
+      const jag = 0.68 + 0.36 * Math.sin(a * 3.0 + p * 1.9) + 0.18 * Math.cos(a * 5.0 - p);
+      let wx = cx + Math.cos(a) * pr * jag;
+      let wz = cz + Math.sin(a) * pr * jag;
+      const rCheck = Math.hypot(wx, wz);
+      if (rCheck > rimRadius - 0.008) {
+        const sc = (rimRadius - 0.008) / rCheck;
+        wx *= sc;
+        wz *= sc;
+      }
+      const wy = soilSurfaceY(wx, wz) + 0.0018;
+      const vi = vOff + 1 + si;
+      pPos[vi * 3] = wx;
+      pPos[vi * 3 + 1] = wy;
+      pPos[vi * 3 + 2] = wz;
+      pCol[vi * 3] = tone[0] * 0.78;
+      pCol[vi * 3 + 1] = tone[1] * 0.78;
+      pCol[vi * 3 + 2] = tone[2] * 0.78;
+      pUv[vi * 2] = 0.5 + Math.cos(a) * 0.45;
+      pUv[vi * 2 + 1] = 0.5 + Math.sin(a) * 0.45;
+
+      const next = (si + 1) % pSegs;
+      pIdx.push(vOff, vOff + 1 + next, vOff + 1 + si);
+    }
+  }
+  const mossPatchGeo = new THREE.BufferGeometry();
+  mossPatchGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  mossPatchGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
+  mossPatchGeo.setAttribute('uv', new THREE.BufferAttribute(pUv, 2));
+  mossPatchGeo.setIndex(pIdx);
+  mossPatchGeo.computeVertexNormals();
+
+  // 3. 56 簇超低矮细腻碎苔细草芽（点缀于深棕营养土与碎苔斑之间，自然蓬松零塑料球！）
+  const tuftCount = 56;
+  const bladesPerTuft = 3;
+  const totalB = tuftCount * bladesPerTuft;
+  const tPos = new Float32Array(totalB * 9);
+  const tCol = new Float32Array(totalB * 9);
+  let bi = 0;
+  for (let t = 0; t < tuftCount; t++) {
+    const a = t * 2.39996 + rng() * 0.55;
+    const rad = Math.sqrt((t + 0.5) / tuftCount) * (rimRadius * 0.90);
+    const tx = Math.cos(a) * rad;
+    const tz = Math.sin(a) * rad;
+    const ty = soilSurfaceY(tx, tz) + 0.002;
+    for (let k = 0; k < bladesPerTuft; k++) {
+      const ba = (k / bladesPerTuft) * Math.PI * 2 + rng() * 0.9;
+      const bw = 0.005 + rng() * 0.004;
+      const bh = 0.016 + rng() * 0.016;
+      const lean = 0.008 + rng() * 0.011;
+      const cx = Math.cos(ba), sz = Math.sin(ba);
+      const px = -sz * bw, pz = cx * bw;
+      const v0 = bi * 9;
+      tPos[v0]     = tx - px;       tPos[v0 + 1] = ty;      tPos[v0 + 2] = tz - pz;
+      tPos[v0 + 3] = tx + px;       tPos[v0 + 4] = ty;      tPos[v0 + 5] = tz + pz;
+      tPos[v0 + 6] = tx + cx * lean; tPos[v0 + 7] = ty + bh; tPos[v0 + 8] = tz + sz * lean;
+
+      tCol[v0]     = 0.16; tCol[v0 + 1] = 0.34; tCol[v0 + 2] = 0.23;
+      tCol[v0 + 3] = 0.16; tCol[v0 + 4] = 0.34; tCol[v0 + 5] = 0.23;
+      tCol[v0 + 6] = 0.32; tCol[v0 + 7] = 0.58; tCol[v0 + 8] = 0.40;
+      bi++;
+    }
+  }
+  const mossTuftGeo = new THREE.BufferGeometry();
+  mossTuftGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
+  mossTuftGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
+  mossTuftGeo.computeVertexNormals();
+
+  return {
+    soilGeo: tracker.geo(soilGeo),
+    mossPatchGeo: tracker.geo(mossPatchGeo),
+    mossTuftGeo: tracker.geo(mossTuftGeo),
+  };
 }
 
 /** 实体雪瓷/浮雕编织吊篮托碗贴图 */
@@ -745,6 +1289,9 @@ export function enhanceProps(THREE, ctx) {
   const snowPorcelainTex = makeSnowPorcelainTex(THREE, tracker);
   const icePorcelainEnamelTex = makeIcePorcelainEnamelTex(THREE, tracker);
   const pedMossTex = makePedMossTex(THREE, tracker);
+  const pedMossBumpTex = makePedMossBumpTex(THREE, tracker);
+  const pottingSoilTex = makeRichPottingSoilTextures(THREE, tracker);
+  const singleHeartLeafTex = makeSingleHeartLeafTex(THREE, tracker);
   const basketPorcelainTex = makeBasketPorcelainTex(THREE, tracker);
   const ainoRunnerTex = makeAinoLinenRunnerTex(THREE, tracker);
   const heroLeafTex = makeBellflowerLeafTex(THREE, tracker);
@@ -790,12 +1337,36 @@ export function enhanceProps(THREE, ctx) {
     pedMossMat: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xffffff,
       ...(pedMossTex ? { map: pedMossTex } : { color: 0x3b7a52 }),
-      roughness: 0.94,
-      metalness: 0.01,
+      ...(pedMossBumpTex ? { bumpMap: pedMossBumpTex, bumpScale: 0.022 } : {}),
+      roughness: 0.97,
+      metalness: 0.0,
+    })),
+    pottingSoilMat: tracker.mat(new THREE.MeshStandardMaterial({
+      color: pottingSoilTex ? 0xffffff : 0x3a261a,
+      ...(pottingSoilTex && pottingSoilTex.map ? { map: pottingSoilTex.map } : {}),
+      ...(pottingSoilTex && pottingSoilTex.normalMap ? { normalMap: pottingSoilTex.normalMap, normalScale: new THREE.Vector2(0.85, 0.85) } : {}),
+      ...(pottingSoilTex && pottingSoilTex.bumpMap ? { bumpMap: pottingSoilTex.bumpMap, bumpScale: 0.028 } : {}),
+      roughness: 0.95,
+      metalness: 0.0,
+    })),
+    mossPatchMat: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      ...(pedMossBumpTex ? { bumpMap: pedMossBumpTex, bumpScale: 0.020 } : {}),
+      vertexColors: true,
+      roughness: 0.96,
+      metalness: 0.0,
+    })),
+    velvetMossFuzzMat: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.96,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
     })),
     pedVineLeafMat: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0x3b8658,
-      roughness: 0.46,
+      color: singleHeartLeafTex ? 0xffffff : 0x367d54,
+      ...(singleHeartLeafTex ? { map: singleHeartLeafTex, transparent: true, alphaTest: 0.24 } : {}),
+      roughness: 0.48,
       metalness: 0.02,
       side: THREE.DoubleSide,
     })),
@@ -1042,8 +1613,11 @@ export function enhanceProps(THREE, ctx) {
     new THREE.Vector2(0.41, 1.06),
     new THREE.Vector2(0.002, 1.03),
   ];
+  const pedBodyGeo = new THREE.LatheGeometry(pedProfile, 28);
+  pedBodyGeo.computeVertexNormals();
+  weldLatheSeamNormals(pedBodyGeo, pedProfile.length, 28, true);
   const pedBody = new THREE.Mesh(
-    tracker.geo(new THREE.LatheGeometry(pedProfile, 24)),
+    tracker.geo(pedBodyGeo),
     mats.porcelainGlaze
   );
   pedBody.castShadow = true;
@@ -1088,116 +1662,172 @@ export function enhanceProps(THREE, ctx) {
     bellflowerPedestal.add(stud);
   }
 
-  // 下沉暗腐殖土 + 钵口微隆起柔润丝绒苔藓垫（彻底封死黑土饼！）+ 18 片外倾 55°–75° 宽叶铃兰叶
-  // + 6 支 3D 立体弧形细茎垂蔓（彻底删除 6 张贴壁发霉绿渍半透卡！）
-  const pedSoil = new THREE.Mesh(
-    tracker.geo(new THREE.CylinderGeometry(0.41, 0.35, 0.05, 20)),
-    mats.dampSoil
-  );
-  pedSoil.position.y = 1.015;
-  bellflowerPedestal.add(pedSoil);
+  // 严格贴合白瓷盆内径（零白壁缝隙！）的微隆深棕褐颗粒营养土基座（roughness=0.95）+ 低矮贴地自然碎苔（彻底删除低模墨绿圆球团！）
+  // 白瓷内壁线性插值：(r=0.41, y=1.06) -> (r=0.47, y=1.15)，在 y=1.115 处内壁精确半径 r=0.4467m、外壁 r=0.4975m
+  // 营养土基座边缘设为 r=0.456m @ y=1.115（稳嵌入内壁 9mm 彻底零缝隙，且距外壁保留 41mm 绝不穿出），中心微隆至 y=1.151！
+  const pedSoilGeos = createPottingSoilBedGeos(THREE, tracker, 0.456, 0.036, 0.085, 4421);
+  const pedSoilMound = new THREE.Mesh(pedSoilGeos.soilGeo, mats.pottingSoilMat);
+  pedSoilMound.name = 'pedestal_potting_soil_mound';
+  pedSoilMound.position.y = 1.115;
+  pedSoilMound.receiveShadow = true;
+  pedSoilMound.userData = {
+    isPottingSoil: true,
+    rimRadius: 0.456,
+    innerWallRadiusAtEdge: 0.4467,
+    topEdgeY: 1.115,
+    centerTopY: 1.151,
+  };
+  const pedMossPatches = new THREE.Mesh(pedSoilGeos.mossPatchGeo, mats.mossPatchMat);
+  pedMossPatches.name = 'pedestal_moss_patches';
+  pedMossPatches.position.y = 1.115;
+  pedMossPatches.receiveShadow = true;
+  const pedMossFuzz = new THREE.Mesh(pedSoilGeos.mossTuftGeo, mats.velvetMossFuzzMat);
+  pedMossFuzz.name = 'pedestal_moss_tufts';
+  pedMossFuzz.position.y = 1.115;
+  bellflowerPedestal.add(pedSoilMound, pedMossPatches, pedMossFuzz);
 
-  const pedMossDomeGeo = tracker.geo(new THREE.SphereGeometry(0.455, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.54));
-  pedMossDomeGeo.scale(1.0, 0.24, 1.0);
-  const pedMossDome = new THREE.Mesh(pedMossDomeGeo, mats.pedMossMat);
-  pedMossDome.position.y = 1.045;
-  pedMossDome.receiveShadow = true;
-  bellflowerPedestal.add(pedMossDome);
-
-  // 优雅宽叶下垂溢沿铃兰叶几何（保留平行叶脉 UV，柔和 S 拱舒展溢过瓷沿）
-  const pedBroadLeafGeo = tracker.geo(new THREE.PlaneGeometry(0.185, 0.56, 5, 9));
+  // 高拱喷泉弧线铃兰宽叶几何（陡峭高拱越过金边碗口 y=1.15/r=0.504，完全出沿后再优雅柔垂，0 顶点刺穿白瓷外壁！）
+  const pedBroadLeafGeo = tracker.geo(new THREE.PlaneGeometry(0.168, 0.62, 5, 11));
   {
     const blp = pedBroadLeafGeo.attributes.position;
     for (let i = 0; i < blp.count; i++) {
       const lx = blp.getX(i);
       const ly = blp.getY(i);
-      const t = Math.max(0, Math.min(1, (ly + 0.28) / 0.56));
-      const wProf = Math.sin(Math.pow(t, 0.62) * Math.PI) * (0.98 - 0.10 * t);
-      const nx = lx * wProf * 1.08;
-      const ny = t * 0.48 - Math.pow(t, 2.5) * 0.16;
-      const nz = Math.pow(t, 1.55) * 0.34 + Math.abs(nx) * 0.14;
-      blp.setXYZ(i, nx, ny, nz);
+      const t = Math.max(0, Math.min(1, (ly + 0.31) / 0.62));
+      const wProf = Math.sin(Math.pow(t, 0.60) * Math.PI) * (0.96 - 0.12 * t);
+      const nx = lx * wProf * 1.05;
+      const archY = 0.28 * Math.sin(Math.pow(t, 0.72) * Math.PI * 0.86) + 0.060 * t - 0.125 * Math.pow(t, 4.2);
+      const reachZ = 0.46 * Math.pow(t, 1.18) + Math.abs(nx) * 0.12;
+      blp.setXYZ(i, nx, archY, reachZ);
     }
     pedBroadLeafGeo.computeVertexNormals();
   }
 
-  // 外圈 18 片外倾 55°–75°（0.96–1.31 rad）优雅下垂溢沿宽叶铃兰叶，彻底盖死钵口土面
-  for (let l = 0; l < 18; l++) {
-    const a = (l / 18) * Math.PI * 2 + (l % 2) * 0.11;
-    const tilt = 0.96 + (l % 3) * 0.17; // 55° / 65° / 75°
-    const rad = 0.16 + (l % 3) * 0.036;
+  // 底层基部加密宽叶几何（紧凑托覆营养土与碗口内沿，叶基扎入土表并轻拱过金边，饱满自然零空洞）
+  const pedCollarLeafGeo = tracker.geo(new THREE.PlaneGeometry(0.152, 0.44, 5, 9));
+  {
+    const clp = pedCollarLeafGeo.attributes.position;
+    for (let i = 0; i < clp.count; i++) {
+      const lx = clp.getX(i);
+      const ly = clp.getY(i);
+      const t = Math.max(0, Math.min(1, (ly + 0.22) / 0.44));
+      const wProf = Math.sin(Math.pow(t, 0.56) * Math.PI) * (0.98 - 0.10 * t);
+      const nx = lx * wProf * 1.06;
+      const archY = 0.16 * Math.sin(Math.pow(t, 0.70) * Math.PI * 0.88) + 0.032 * t - 0.085 * Math.pow(t, 4.0);
+      const reachZ = 0.34 * Math.pow(t, 1.14) + Math.abs(nx) * 0.10;
+      clp.setXYZ(i, nx, archY, reachZ);
+    }
+    pedCollarLeafGeo.computeVertexNormals();
+  }
+
+  // 底层 14 片紧贴土面的基部加密宽叶（形成饱满丰富的根冠层次，稳稳遮掩叶茎衔接处）
+  for (let l = 0; l < 14; l++) {
+    const a = (l / 14) * Math.PI * 2 + 0.19 + (l % 3) * 0.06;
+    const rad = 0.185 + (l % 3) * 0.038;
+    const collarLeaf = new THREE.Mesh(pedCollarLeafGeo, mats.bellLeaf);
+    collarLeaf.position.set(Math.cos(a) * rad, 1.124 + (l % 2) * 0.008, Math.sin(a) * rad);
+    collarLeaf.rotation.order = 'YXZ';
+    collarLeaf.rotation.set(0.03 + (l % 3) * 0.035, -a + Math.PI * 0.5, (l % 2 === 0 ? 0.05 : -0.05));
+    collarLeaf.scale.setScalar(0.88 + (l % 3) * 0.08);
+    bellflowerPedestal.add(collarLeaf);
+  }
+  // 中圈 20 片高拱喷泉宽叶铃兰叶（叶基深植营养土，高拱越过金边碗口后轻垂于外侧，100% 零穿白瓷壁！）
+  for (let l = 0; l < 20; l++) {
+    const a = (l / 20) * Math.PI * 2 + (l % 2) * 0.09;
+    const tilt = 0.03 + (l % 3) * 0.042;
+    const rad = 0.125 + (l % 3) * 0.032;
     const leaf = new THREE.Mesh(pedBroadLeafGeo, mats.bellLeaf);
-    leaf.position.set(Math.cos(a) * rad, 1.115 - (l % 2) * 0.012, Math.sin(a) * rad);
+    leaf.position.set(Math.cos(a) * rad, 1.132 + (l % 2) * 0.010, Math.sin(a) * rad);
     leaf.rotation.order = 'YXZ';
-    leaf.rotation.set(tilt, -a + Math.PI * 0.5, (l % 2 === 0 ? 0.07 : -0.07));
-    leaf.scale.setScalar(0.90 + (l % 3) * 0.10);
+    leaf.rotation.set(tilt, -a + Math.PI * 0.5, (l % 2 === 0 ? 0.06 : -0.06));
+    leaf.scale.setScalar(0.90 + (l % 3) * 0.08);
     bellflowerPedestal.add(leaf);
   }
-  // 内圈 10 片半立舒展铃兰叶托举花茎，形成饱满立体叶冠
-  for (let l = 0; l < 10; l++) {
-    const a = (l / 10) * Math.PI * 2 + 0.26;
+  // 内圈 12 片高挺舒展护茎铃兰叶紧裹花茎，形成丰润立体叶冠
+  for (let l = 0; l < 12; l++) {
+    const a = (l / 12) * Math.PI * 2 + 0.24;
     const innerLeaf = new THREE.Mesh(lanceLeafGeo, mats.bellLeaf);
-    innerLeaf.position.set(Math.cos(a) * 0.095, 1.12, Math.sin(a) * 0.095);
+    innerLeaf.position.set(Math.cos(a) * 0.078, 1.138, Math.sin(a) * 0.078);
     innerLeaf.rotation.order = 'YXZ';
-    innerLeaf.rotation.set(0.36 + (l % 3) * 0.14, -a + Math.PI * 0.5, 0);
+    innerLeaf.rotation.set(0.10 + (l % 3) * 0.06, -a + Math.PI * 0.5, 0);
     innerLeaf.scale.setScalar(0.84 + (l % 2) * 0.10);
     bellflowerPedestal.add(innerLeaf);
   }
 
-  // 6 支 3D 立体弧形细茎垂蔓（越过瓷沿 r=0.525 悬垂于钵外壁外侧，零贴壁穿模霉渍！）
-  const pedMiniIvyLeafGeo = tracker.geo(new THREE.PlaneGeometry(0.068, 0.078, 3, 3));
-  {
-    const mlp = pedMiniIvyLeafGeo.attributes.position;
-    for (let i = 0; i < mlp.count; i++) {
-      const mx = mlp.getX(i);
-      const my = mlp.getY(i);
-      const t = Math.max(0, Math.min(1, (my + 0.039) / 0.078));
-      const heartW = Math.sin(Math.pow(t, 0.58) * Math.PI) * (1.05 - 0.18 * t);
-      mlp.setXYZ(i, mx * heartW, t * 0.078, Math.pow(t, 1.4) * 0.018 + Math.abs(mx) * 0.18);
-    }
-    pedMiniIvyLeafGeo.computeVertexNormals();
-  }
-  const pedBudGeo = tracker.geo(new THREE.SphereGeometry(0.012, 8, 6));
-  for (let tr = 0; tr < 6; tr++) {
-    const ta = (tr / 6) * Math.PI * 2 + 0.28;
-    const dropLen = 0.30 + (tr % 3) * 0.07;
+  // 8 条高分段平滑曲线垂藤（TubeGeometry 36 段 >= 24 段，centripetal 平滑曲线零折角）+ 8x10 3D 弯曲心形叶脉叶片（彻底消除折线与三角纸片！）
+  const pedHeartLeafGeo = createNaturalHeartLeafGeo(THREE, tracker);
+  const pedPetioleGeo = tracker.geo(new THREE.CylinderGeometry(0.0018, 0.0022, 0.022, 5));
+  const pedBudGeo = tracker.geo(new THREE.SphereGeometry(0.011, 10, 8));
+  const vineTangent = new THREE.Vector3();
+  const vineOutDir = new THREE.Vector3();
+  const vineSideDir = new THREE.Vector3();
+  const vineBasisMat = new THREE.Matrix4();
+  const vineQuat = new THREE.Quaternion();
+  const vineLocalEuler = new THREE.Euler();
+  const vineLocalQuat = new THREE.Quaternion();
+  const vineDropSpecs = [0.34, 0.44, 0.28, 0.40, 0.32, 0.46, 0.30, 0.38];
+
+  for (let tr = 0; tr < 8; tr++) {
+    const ta = (tr / 8) * Math.PI * 2 + 0.22 + (tr % 2) * 0.08;
+    const dropLen = vineDropSpecs[tr];
+    const swaySign = tr % 2 === 0 ? 1 : -1;
     const trailPivot = new THREE.Group();
+    trailPivot.name = `pedestal_trailing_vine_${tr}`;
     trailPivot.rotation.y = ta;
 
     const vineCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.32, 1.12, 0.00),
-      new THREE.Vector3(0.47, 1.168, 0.01),
-      new THREE.Vector3(0.535, 1.135, 0.02),
-      new THREE.Vector3(0.555, 1.02 - dropLen * 0.25, -0.015),
-      new THREE.Vector3(0.545, 1.02 - dropLen * 0.65, 0.025),
-      new THREE.Vector3(0.525, 1.02 - dropLen, 0.005),
-    ]);
-    const vineStem = new THREE.Mesh(
-      tracker.geo(new THREE.TubeGeometry(vineCurve, 18, 0.0058, 6, false)),
-      mats.bellStem
-    );
+      new THREE.Vector3(0.28,  1.102, 0.000), // 根部深埋深棕营养土中
+      new THREE.Vector3(0.39,  1.168, 0.004 * swaySign), // 破土平滑弧升
+      new THREE.Vector3(0.492, 1.198, 0.010 * swaySign), // 丝滑高拱越过金边碗口 (y=1.15, r=0.504)
+      new THREE.Vector3(0.546, 1.142, 0.015 * swaySign), // 圆润转出至瓷壁外侧（0 折角！）
+      new THREE.Vector3(0.558, 1.035 - dropLen * 0.24, 0.024 * swaySign),
+      new THREE.Vector3(0.548, 1.035 - dropLen * 0.62, -0.018 * swaySign),
+      new THREE.Vector3(0.532, 1.035 - dropLen,        0.014 * swaySign),
+    ], false, 'centripetal', 0.5);
+
+    const vineStemGeo = tracker.geo(new THREE.TubeGeometry(vineCurve, 36, 0.0052, 8, false));
+    const vineStem = new THREE.Mesh(vineStemGeo, mats.bellStem);
+    vineStem.userData = { isPedestalTrailingVine: true, tubularSegments: 36 };
     trailPivot.add(vineStem);
 
-    for (let k = 0; k < 6; k++) {
-      const u = 0.28 + (k / 5) * 0.68;
+    const leafCount = 9 + (tr % 2);
+    for (let k = 0; k < leafCount; k++) {
+      const u = 0.28 + (k / (leafCount - 1)) * 0.68;
       const pt = vineCurve.getPoint(u);
+      vineCurve.getTangent(u, vineTangent).normalize();
       const side = k % 2 === 0 ? 1 : -1;
-      const ivLeaf = new THREE.Mesh(pedMiniIvyLeafGeo, mats.pedVineLeafMat);
-      ivLeaf.position.set(pt.x + 0.012, pt.y, pt.z + side * 0.018);
-      ivLeaf.rotation.set(0.95 + (k % 2) * 0.22, Math.PI * 0.5 + side * 0.52, side * 0.35);
-      ivLeaf.scale.setScalar(1.08 - k * 0.09);
+
+      // 基于曲线切线构造顺滑外展坐标系，使每片心形叶自然贴茎向瓷壁外侧优雅舒展
+      vineOutDir.set(1, 0.16, side * 0.36).normalize();
+      vineSideDir.crossVectors(vineTangent, vineOutDir).normalize();
+      vineOutDir.crossVectors(vineSideDir, vineTangent).normalize();
+      vineBasisMat.makeBasis(vineSideDir, vineTangent, vineOutDir);
+      vineQuat.setFromRotationMatrix(vineBasisMat);
+
+      const leafScale = (1.06 - (k / leafCount) * 0.42) * (0.94 + (tr % 3) * 0.05);
+      const petiole = new THREE.Mesh(pedPetioleGeo, mats.bellStem);
+      petiole.position.set(pt.x + 0.008, pt.y - 0.003, pt.z + side * 0.008);
+      petiole.rotation.set(side * 0.65, 0, -0.78);
+      trailPivot.add(petiole);
+
+      const ivLeaf = new THREE.Mesh(pedHeartLeafGeo, mats.pedVineLeafMat);
+      ivLeaf.position.set(pt.x + 0.015, pt.y - 0.005, pt.z + side * 0.015);
+      vineLocalEuler.set(0.32 + (k % 3) * 0.10, side * 0.46, side * 0.28);
+      vineLocalQuat.setFromEuler(vineLocalEuler);
+      ivLeaf.quaternion.copy(vineQuat).multiply(vineLocalQuat);
+      ivLeaf.scale.setScalar(leafScale);
       trailPivot.add(ivLeaf);
 
-      if (k === 2 || k === 5) {
+      if (k === 3 || k === leafCount - 2) {
         const bud = new THREE.Mesh(pedBudGeo, mats.heroBellMat);
-        bud.position.set(pt.x + 0.022, pt.y - 0.012, pt.z + side * 0.024);
+        bud.position.set(pt.x + 0.022, pt.y - 0.014, pt.z + side * 0.020);
         trailPivot.add(bud);
       }
     }
     bellflowerPedestal.add(trailPivot);
   }
 
-  // 7 枝高矮错落 S 型垂茎的晶莹北极铃兰（39 朵 16 边微卷口精致花铃）
+  // 7 枝高矮错落 S 型垂茎的晶莹北极铃兰（39 朵 16 边微卷口精致花铃，稳植于微隆营养土 y=1.132！）
   const heroStemPivots = [];
   const heroStemSpecs = [
     { x:  0.00, z:  0.00, yaw: 0.35, h: 0.64, r: 0.25, bells: 6, sc: 1.04 },
@@ -1211,7 +1841,7 @@ export function enhanceProps(THREE, ctx) {
   for (let i = 0; i < heroStemSpecs.length; i++) {
     const hs = heroStemSpecs[i];
     const pivot = new THREE.Group();
-    pivot.position.set(hs.x, 1.08, hs.z);
+    pivot.position.set(hs.x, 1.132, hs.z);
     pivot.rotation.y = hs.yaw;
     pivot.rotation.x = 0.08;
     pivot.add(buildBellflowerSprig(hs.h, hs.r, hs.bells, hs.sc));
@@ -1452,9 +2082,9 @@ export function enhanceProps(THREE, ctx) {
   twineSpool.position.set(-0.52, surfaceY + 0.035, 0.24);
   ainoTable.add(twineSpool);
 
-  // 2e. 透明玻璃铃兰标本罩（右移至 x=-0.20, z=-0.23，与紫铜壶及壶嘴彻底净空 >= 0.30m！）
+  // 2e. 透明玻璃铃兰标本罩（稳置 x=-0.30, z=-0.22，左避紫铜壶、右留白于修剪笔记！）
   const clocheGroup = new THREE.Group();
-  clocheGroup.position.set(-0.20, surfaceY, -0.23);
+  clocheGroup.position.set(-0.30, surfaceY, -0.22);
   const clocheBase = new THREE.Mesh(
     tracker.geo(new THREE.CylinderGeometry(0.118, 0.128, 0.026, 20)),
     mats.walnutDark
@@ -1495,32 +2125,33 @@ export function enhanceProps(THREE, ctx) {
   );
   ainoTable.add(clocheGroup);
 
-  // 2f. 艾诺的精装温室修剪笔记与植物图鉴叠书 + 精致白瓷茶具（内收至 x=0.60 稳落台面内侧）
+  // 2f. 艾诺的精装温室修剪笔记与植物图鉴叠书 + 精致白瓷茶具（茶碟与摊开书页严格净距 >= 13cm，彻底零重叠！）
   const ainoLedger = H.createDetailedBookstack(tracker, {
     count: 3,
     openBook: true,
     openLayout: 'beside',
+    leaning: 0,
     bookmark: true,
     withShadow: false,
-    scale: 0.72,
+    scale: 0.60,
     seed: 604,
   });
-  ainoLedger.position.set(0.10, surfaceY, -0.06);
-  ainoLedger.rotation.y = -0.14;
+  ainoLedger.position.set(-0.04, surfaceY, -0.02);
+  ainoLedger.rotation.y = 0.06;
   ainoTable.add(ainoLedger);
 
   const conservatoryTea = H.createTeaServiceSet(tracker, {
-    scale: 0.76,
+    scale: 0.62,
     includeStand: false,
     cups: 2,
-    laceDoily: true,
+    laceDoily: false,
     withSteam: false,
     porcelainColor: 0xf4f9ff,
     goldColor: 0xe2c47c,
     accentBlue: 0x1658eb,
   });
-  conservatoryTea.position.set(0.60, surfaceY, -0.02);
-  conservatoryTea.rotation.y = -0.45;
+  conservatoryTea.position.set(0.72, surfaceY, -0.04);
+  conservatoryTea.rotation.y = 0.22;
   ainoTable.add(conservatoryTea);
 
   // 2g. 下层置物架 4 盆迷你铃兰小育苗（精细缩小至 sc 0.62~0.72，顶部距桌底裙边留足 > 23cm 清爽净空，100% 零穿模！）
@@ -1580,9 +2211,9 @@ export function enhanceProps(THREE, ctx) {
   });
 
   // ===========================================================================
-  // 3. 东西外翼对称白瓷铃兰花钵（室内户外维多利亚路灯柱已彻底删除！）
+  // 3. 东西外翼对称白瓷铃兰花钵（焊缝转背 + 3D 绒感苔丘 + 高拱铃兰叶零穿瓷壁！）
   // ===========================================================================
-  const wingUrnGeo = tracker.geo(new THREE.LatheGeometry([
+  const wingUrnPts = [
     new THREE.Vector2(0.002, 0.0),
     new THREE.Vector2(0.22, 0.0),
     new THREE.Vector2(0.18, 0.06),
@@ -1591,7 +2222,12 @@ export function enhanceProps(THREE, ctx) {
     new THREE.Vector2(0.32, 0.50),
     new THREE.Vector2(0.29, 0.53),
     new THREE.Vector2(0.24, 0.46),
-  ], 18));
+  ];
+  const wingUrnRaw = new THREE.LatheGeometry(wingUrnPts, 24);
+  wingUrnRaw.computeVertexNormals();
+  weldLatheSeamNormals(wingUrnRaw, wingUrnPts.length, 24, true);
+  const wingUrnGeo = tracker.geo(wingUrnRaw);
+  const wingSoilGeos = createPottingSoilBedGeos(THREE, tracker, 0.278, 0.022, 0.052, 7319);
 
   [-11.4, 11.4].forEach((wx, wi) => {
     const ug = new THREE.Group();
@@ -1600,32 +2236,41 @@ export function enhanceProps(THREE, ctx) {
       new THREE.Mesh(wingUrnGeo, mats.porcelainGlaze),
       H.createContactShadowDecal(tracker, { w: 0.92, d: 0.92, opacity: 0.12, y: 0.009, color: 0x24384e })
     );
-    const rim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.305, 0.010, 8, 22)), mats.champagneGold);
+    const rim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.305, 0.010, 8, 26)), mats.champagneGold);
     rim.rotation.x = Math.PI * 0.5;
     rim.position.y = 0.51;
     ug.add(rim);
 
-    // 钵内立体北极铃兰簇（立体花茎 + 细叶，零平面纸卡）
+    const wSoil = new THREE.Mesh(wingSoilGeos.soilGeo, mats.pottingSoilMat);
+    wSoil.position.y = 0.502;
+    const wMossPatch = new THREE.Mesh(wingSoilGeos.mossPatchGeo, mats.mossPatchMat);
+    wMossPatch.position.y = 0.502;
+    const wMossFuzz = new THREE.Mesh(wingSoilGeos.mossTuftGeo, mats.velvetMossFuzzMat);
+    wMossFuzz.position.y = 0.502;
+    ug.add(wSoil, wMossPatch, wMossFuzz);
+
+    // 钵内立体北极铃兰簇（高拱叶越过金边碗口，零穿瓷壁）
     for (let s = 0; s < 4; s++) {
       const sa = (s / 4) * Math.PI * 2 + wi * 0.5;
       const sprig = buildBellflowerSprig(0.42, 0.22, 4, 0.85);
-      sprig.position.set(Math.cos(sa) * 0.08, 0.46, Math.sin(sa) * 0.08);
+      sprig.position.set(Math.cos(sa) * 0.08, 0.514, Math.sin(sa) * 0.08);
       sprig.rotation.y = sa;
       ug.add(sprig);
       const lf = new THREE.Mesh(lanceLeafGeo, mats.bellLeaf);
-      lf.position.set(Math.cos(sa) * 0.10, 0.46, Math.sin(sa) * 0.10);
-      lf.rotation.set(0.26, -sa + Math.PI * 0.5, 0);
-      lf.scale.setScalar(0.65);
+      lf.position.set(Math.cos(sa) * 0.08, 0.518, Math.sin(sa) * 0.08);
+      lf.rotation.order = 'YXZ';
+      lf.rotation.set(0.14, -sa + Math.PI * 0.5, 0);
+      lf.scale.setScalar(0.62);
       ug.add(lf);
     }
     group.add(ug);
   });
 
   // ===========================================================================
-  // 4. 4 盏悬垂花篮（整体下移 0.60m 避开顶部 HUD + 实体雪瓷雕纹编织托碗 + 饱满垂瀑花球！）
+  // 4. 4 盏悬垂花篮（左右外篮内收至 x=±7.0 并下沉至 y=5.20，彻底避开左右顶部 HUD 与吊灯细铜杆！）
   //    3 根吊链精确锚定篮口外缘 r=0.56, y=0.37 鎏金环并四元数精确汇聚于主链底端挂钩 y=1.18，100% 零穿模！
   // ===========================================================================
-  const basketBowlGeo = tracker.geo(new THREE.LatheGeometry([
+  const basketBowlPts = [
     new THREE.Vector2(0.002, 0.00),
     new THREE.Vector2(0.14, 0.015),
     new THREE.Vector2(0.30, 0.065),
@@ -1635,7 +2280,11 @@ export function enhanceProps(THREE, ctx) {
     new THREE.Vector2(0.52, 0.39),
     new THREE.Vector2(0.46, 0.24),
     new THREE.Vector2(0.002, 0.12),
-  ], 24));
+  ];
+  const basketBowlRaw = new THREE.LatheGeometry(basketBowlPts, 24);
+  basketBowlRaw.computeVertexNormals();
+  weldLatheSeamNormals(basketBowlRaw, basketBowlPts.length, 24, true);
+  const basketBowlGeo = tracker.geo(basketBowlRaw);
   const basketMossFillGeo = tracker.geo(new THREE.SphereGeometry(0.51, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52));
   basketMossFillGeo.scale(1.0, 0.34, 1.0);
   const basketRibCurve = new THREE.CatmullRomCurve3([
@@ -1653,16 +2302,21 @@ export function enhanceProps(THREE, ctx) {
     new THREE.Vector2(0.076, 0.01),
   ], 12));
 
-  // 下移 0.60m 避开顶部 HUD：basketBody.position.y = -4.15，三链汇于局部 y = 1.18（pivot y = -2.97）
-  // 主链长 2.97m 严格从纵梁 y = 0 垂至 y = -2.97 挂钩节点，绝不刺入花球！
-  const basketDropY = -4.15;
+  // 对称弧形高差排布：外侧两篮内收至 x=±7.0, dropY=-5.25（篮底 y=5.20），彻底离开左右 HUD 与吊灯杆 >=15.6% 屏宽；
+  // 内侧两篮位于 x=±3.5, dropY=-4.75（篮底 y=5.70），呼应玻璃穹顶拱弧；主链严格止于三链汇聚挂钩 y=1.18！
   const hookLocalY = 1.18;
-  const mainChainLen = -(basketDropY + hookLocalY); // 2.97m
   const rimAnchorR = 0.56;
   const rimAnchorY = 0.37;
   const hangerChainLen = Math.hypot(rimAnchorR, hookLocalY - rimAnchorY); // ~0.9847m
 
-  const chainGeo = tracker.geo(new THREE.CylinderGeometry(0.012, 0.012, mainChainLen, 6));
+  const basketSpecs = [
+    { x: -7.0, dropY: -5.25, z: -6.95 },
+    { x: -3.5, dropY: -4.75, z: -6.95 },
+    { x:  3.5, dropY: -4.75, z: -6.95 },
+    { x:  7.0, dropY: -5.25, z: -6.95 },
+  ];
+  const chainGeoOuter = tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, -(-5.25 + hookLocalY), 6));
+  const chainGeoInner = tracker.geo(new THREE.CylinderGeometry(0.011, 0.011, -(-4.75 + hookLocalY), 6));
   const hangerChainGeo = tracker.geo(new THREE.CylinderGeometry(0.0085, 0.0085, hangerChainLen, 6));
   const rimEyeletGeo = tracker.geo(new THREE.TorusGeometry(0.026, 0.007, 6, 12));
   const hookRingGeo = tracker.geo(new THREE.TorusGeometry(0.046, 0.011, 8, 16));
@@ -1684,21 +2338,22 @@ export function enhanceProps(THREE, ctx) {
   const chainDir = new THREE.Vector3();
   const chainMid = new THREE.Vector3();
 
-  const basketXs = [-10.5, -4.2, 4.2, 10.5];
   const hangingBaskets = [];
-  for (let i = 0; i < basketXs.length; i++) {
-    const bx = basketXs[i];
+  for (let i = 0; i < basketSpecs.length; i++) {
+    const bs = basketSpecs[i];
+    const mainChainLen = -(bs.dropY + hookLocalY);
+    const isOuter = i === 0 || i === basketSpecs.length - 1;
     const pivot = new THREE.Group();
-    pivot.position.set(bx, 10.45, -6.95);
+    pivot.position.set(bs.x, 10.45, bs.z);
 
     // 顶部纵梁鎏金锚环 + 主悬链（严格止于三链汇聚挂钩节点！）
     const topAnchor = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.06, 0.014, 6, 14)), mats.champagneGold);
-    const topChain = new THREE.Mesh(chainGeo, mats.champagneGold);
+    const topChain = new THREE.Mesh(isOuter ? chainGeoOuter : chainGeoInner, mats.champagneGold);
     topChain.position.y = -mainChainLen * 0.5;
     pivot.add(topAnchor, topChain);
 
     const basketBody = new THREE.Group();
-    basketBody.position.y = basketDropY;
+    basketBody.position.y = bs.dropY;
 
     // 实体雪瓷编织雕花托碗 + 内衬丝绒苔藓垫 + 12 肋雪白锻铁笼骨 + 三层鎏金箍环 + 底部鎏金花蕾尖饰
     basketBody.add(new THREE.Mesh(basketBowlGeo, mats.basketBowlPorcelain));
@@ -1967,15 +2622,32 @@ export function enhanceProps(THREE, ctx) {
     },
   ];
 
+  // P0-1: 全部地面交互指示光圈默认 100% 隐藏（visible=false, uOpacity=0），完整保留 [E] 交互功能，还大理石棋盘地砖洁净无圈！
   const interactMarkers = [];
+  function hideFloorMarker(mk) {
+    if (!mk) return;
+    if (mk.group) {
+      mk.group.visible = false;
+      mk.group.userData.isFloorMarker = true;
+    }
+    if (mk.ring) {
+      mk.ring.visible = false;
+      if (mk.ring.material && mk.ring.material.uniforms && mk.ring.material.uniforms.uOpacity) {
+        mk.ring.material.uniforms.uOpacity.value = 0;
+      }
+    }
+    if (mk.gem) mk.gem.visible = false;
+  }
+
   const interactables = interactDefs.map((d) => {
     const mk = H.createFloorMarker(tracker, {
       color: d.markerColor,
       radius: 0.54,
       isPortal: false,
-      opacity: 0.16,
+      opacity: 0,
     });
     mk.group.position.set(d.x, 0, d.z);
+    hideFloorMarker(mk);
     group.add(mk.group);
     interactMarkers.push(mk);
     return {
@@ -2065,12 +2737,12 @@ export function enhanceProps(THREE, ctx) {
       mv.mat.opacity = Math.sin(cyc * Math.PI) * veilAlphaBase;
     }
 
-    // 7f. 茶具、手札与 2 处新增 [E] 地标更新
+    // 7f. 茶具、手札更新；地面光圈严格维持默认 100% 隐藏（保留 [E] 交互触发）
     for (let i = 0; i < updaters.length; i++) {
       updaters[i](safeDt, elapsed, e);
     }
     for (let i = 0; i < interactMarkers.length; i++) {
-      interactMarkers[i].update(elapsed + i * 0.95);
+      hideFloorMarker(interactMarkers[i]);
     }
   }
 

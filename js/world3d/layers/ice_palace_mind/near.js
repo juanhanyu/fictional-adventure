@@ -199,11 +199,12 @@ export function enhanceNear(THREE, ctx, built) {
       emissiveIntensity: 0.18,
     })),
     gold: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xf3dca0,
-      metalness: 0.50,
-      roughness: 0.28,
-      emissive: new THREE.Color(0x6b5320),
-      emissiveIntensity: 0.28,
+      color: 0xf6df9b,
+      metalness: 0.74,
+      roughness: 0.22,
+      emissive: new THREE.Color(0x6b501a),
+      emissiveIntensity: 0.22,
+      envMapIntensity: 0.96,
     })),
     clearIce: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0xdff2ff,
@@ -324,22 +325,23 @@ export function enhanceNear(THREE, ctx, built) {
     gothicArches.push(wingArch);
   }
 
-  // 2.2 前排 6 根哥特冰柱垂落皇家蓝金星纱长幔
-  //     彻底删除与 scenes 柱础穿模的重叠八角基座；长幔精准悬于 y = 6.96（严格避开 y=7.38 midCorbel 托座）
-  //     并前探至 z = fp.z + fp.r * 1.56 彻底远离柱身束环与附晶柱
+  // 2.2 前排 6 根哥特冰柱垂落 GPT 二次元动漫长旗（banner_asra_ice / banner_asra_grand 1:2 黄金比例零拉伸！）
+  //     彻底删除与 scenes 柱础穿模的重叠八角基座；长旗精准悬于 y = 6.96（严格避开 y=7.38 midCorbel 托座）
+  //     并前探至 z = fp.z + fp.r * 1.56 彻底远离柱身束环与附晶柱，严留 >= 0.50m 吊灯净空！
   const frontPillars = [
-    { x: -15.6, z: -5.6, h: 11.8, r: 0.62, primary: '#1658eb', accent: '#f3dca0', emblem: 'crystal', phase: 0.0 },
-    { x: -9.6,  z: -5.6, h: 12.6, r: 0.65, primary: '#2563eb', accent: '#f3dca0', emblem: 'star',    phase: 1.1 },
-    { x: -4.2,  z: -5.8, h: 13.4, r: 0.68, primary: '#1658eb', accent: '#f3dca0', emblem: 'crystal', phase: 2.2 },
-    { x: 4.6,   z: -5.8, h: 13.4, r: 0.68, primary: '#1658eb', accent: '#f3dca0', emblem: 'crystal', phase: 3.3 },
-    { x: 10.0,  z: -5.6, h: 12.6, r: 0.65, primary: '#2563eb', accent: '#f3dca0', emblem: 'star',    phase: 4.4 },
-    { x: 16.0,  z: -5.6, h: 11.8, r: 0.62, primary: '#1658eb', accent: '#f3dca0', emblem: 'crystal', phase: 5.5 },
+    { x: -15.6, z: -5.6, h: 11.8, r: 0.62, key: 'banner_asra_ice',   phase: 0.0 },
+    { x: -9.6,  z: -5.6, h: 12.6, r: 0.65, key: 'banner_asra_grand', phase: 1.1 },
+    { x: -4.2,  z: -5.8, h: 13.4, r: 0.68, key: 'banner_asra_ice',   phase: 2.2 },
+    { x: 4.6,   z: -5.8, h: 13.4, r: 0.68, key: 'banner_asra_ice',   phase: 3.3 },
+    { x: 10.0,  z: -5.6, h: 12.6, r: 0.65, key: 'banner_asra_grand', phase: 4.4 },
+    { x: 16.0,  z: -5.6, h: 11.8, r: 0.62, key: 'banner_asra_ice',   phase: 5.5 },
   ];
 
   const bracketArmGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.036, 0.68, 12));
   bracketArmGeo.rotateX(Math.PI * 0.5);
   const bracketBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, 0.56, 10));
   const bracketCapGeo = tracker.geo(new THREE.OctahedronGeometry(0.055, 0));
+  const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
 
   for (let i = 0; i < frontPillars.length; i++) {
     const fp = frontPillars[i];
@@ -356,20 +358,39 @@ export function enhanceNear(THREE, ctx, built) {
     finialCap.position.set(0, 0.03, 0.04);
     bannerMount.add(arm, brace, finialCap);
 
-    const banner = H.createDrapedFabricBanner(tracker, {
-      style: 'banner',
-      width: 0.66,
-      height: 2.48,
-      primaryColor: fp.primary,
-      accentColor: fp.accent,
-      emblem: fp.emblem,
-      pleats: 4,
-      foldDepth: 0.058,
-      swallowtail: true,
-      fringe: true,
-      withRod: true,
-      anchor: 'top',
-    });
+    const banner = useHeraldicBanner
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: fp.key,
+          width: 0.92,
+          height: 1.84,
+          hemStyle: 'straight',
+          pleats: 3,
+          foldDepth: 0.052,
+          withRod: true,
+          withFringe: false,
+          withBrackets: false,
+          goldColor: 0xe6c87a,
+          anchor: 'top',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: 'banner',
+          width: 0.92,
+          height: 1.84,
+          primaryColor: '#1658eb',
+          accentColor: '#f3dca0',
+          emblem: 'crystal',
+          pleats: 4,
+          foldDepth: 0.058,
+          swallowtail: false,
+          fringe: true,
+          withRod: true,
+          anchor: 'top',
+        });
+    if (banner.clothMat && banner.artTex) {
+      banner.clothMat.emissiveMap = banner.artTex;
+      banner.clothMat.emissive = new THREE.Color(0x93c5fd);
+      banner.clothMat.emissiveIntensity = 0.12;
+    }
     bannerMount.add(banner);
     midGroup.add(bannerMount);
     drapedBanners.push({ banner, phase: fp.phase });
@@ -395,9 +416,9 @@ export function enhanceNear(THREE, ctx, built) {
     { x: 5.2,   z: -13.0, w: 3.15, d: 3.15, op: 0.42, y: 0.012, shape: 'oval' },
     { x: 11.6,  z: -12.8, w: 3.00, d: 3.00, op: 0.40, y: 0.012, shape: 'oval' },
     { x: 18.4,  z: -12.8, w: 2.90, d: 2.90, op: 0.40, y: 0.012, shape: 'oval' },
-    // 中央冰晶宝座台、记忆观测台、时停日晷(x=-8.2)、冰凌竖琴、前世观景石座、前世棱镜圣龛
-    { x: 0.2,   z: -3.15, w: 6.30, d: 6.30, op: 0.44, y: 0.014, shape: 'oval' },
-    { x: -3.5,  z: -0.55, w: 1.75, d: 1.75, op: 0.38, y: 0.020, shape: 'oval' },
+    // 中央冰晶宝座台、记忆观测台、时停日晷(x=-8.2)、冰凌竖琴、前世观景石座、前世棱镜圣龛（落于圆台 y=0.021 内者抬高至 0.025）
+    { x: 0.2,   z: -3.15, w: 6.30, d: 6.30, op: 0.44, y: 0.025, shape: 'oval' },
+    { x: -3.5,  z: -0.55, w: 1.75, d: 1.75, op: 0.38, y: 0.025, shape: 'oval' },
     { x: -8.2,  z: -0.50, w: 2.05, d: 2.05, op: 0.40, y: 0.020, shape: 'oval' },
     { x: 6.8,   z: -0.40, w: 2.15, d: 2.15, op: 0.40, y: 0.020, shape: 'oval' },
     { x: 12.6,  z: -1.55, w: 1.45, d: 1.45, op: 0.38, y: 0.014, shape: 'oval' },
@@ -408,13 +429,13 @@ export function enhanceNear(THREE, ctx, built) {
     { x: -17.85, z: 2.0,  w: 1.55, d: 2.40, op: 0.42, y: 0.020, shape: 'rect' },
     { x: 16.55,  z: 1.95, w: 2.65, d: 2.65, op: 0.40, y: 0.020, shape: 'oval' },
     { x: 17.20,  z: -1.4, w: 2.10, d: 2.10, op: 0.34, y: 0.020, shape: 'oval' },
-    // 步道北缘 6 盏雪瓷冰莲灯座脚
-    { x: -13.0, z: -2.62, w: 0.92, d: 0.92, op: 0.32, y: 0.012, shape: 'oval' },
-    { x: -6.6,  z: -2.62, w: 0.92, d: 0.92, op: 0.32, y: 0.012, shape: 'oval' },
-    { x: -2.8,  z: -2.62, w: 0.92, d: 0.92, op: 0.32, y: 0.012, shape: 'oval' },
-    { x: 3.2,   z: -2.62, w: 0.92, d: 0.92, op: 0.32, y: 0.012, shape: 'oval' },
-    { x: 8.6,   z: -2.62, w: 0.92, d: 0.92, op: 0.32, y: 0.012, shape: 'oval' },
-    { x: 13.8,  z: -2.62, w: 0.92, d: 0.92, op: 0.32, y: 0.012, shape: 'oval' },
+    // 步道北缘 6 盏雪瓷冰莲灯座脚（与主场景对称坐标 [-13.0, -6.6, -3.0, 3.4, 7.0, 13.4] 精准对齐；-3.0 与 3.4 落于圆台 y=0.021 内）
+    { x: -13.0, z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
+    { x: -6.6,  z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
+    { x: -3.0,  z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.025, shape: 'oval' },
+    { x: 3.4,   z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.025, shape: 'oval' },
+    { x: 7.0,   z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
+    { x: 13.4,  z: -2.62, w: 0.92, d: 0.92, op: 0.34, y: 0.012, shape: 'oval' },
     // 4 组精雕前景远角冰晶簇压影
     { x: -16.2,  z: 4.90, w: 1.85, d: 1.85, op: 0.34, y: 0.012, shape: 'oval' },
     { x: -10.8,  z: 5.50, w: 1.35, d: 1.35, op: 0.32, y: 0.012, shape: 'oval' },
@@ -486,6 +507,7 @@ export function enhanceNear(THREE, ctx, built) {
       } catch (_) {}
     }
     hiddenPlaceholders.length = 0;
+    if (group.parent) group.parent.remove(group);
     tracker.dispose();
   }
 

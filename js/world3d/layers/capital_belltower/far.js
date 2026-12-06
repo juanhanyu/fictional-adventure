@@ -372,9 +372,9 @@ function createDistantAtticWindowStars(THREE, tracker, rng) {
         float halo = smoothstep(0.5, 0.05, d) * 0.40;
         float flare = (exp(-abs(p.x) * 28.0) * exp(-abs(p.y) * 7.5) +
                        exp(-abs(p.y) * 28.0) * exp(-abs(p.x) * 7.5)) * 0.22;
-        float alpha = clamp((core + halo + flare) * vTwinkle * uIntensity, 0.0, 1.0);
-        vec3 col = mix(vColor, vec3(1.0, 0.96, 0.86), core * 0.52);
-        gl_FragColor = vec4(col * (0.92 + core * 0.38), alpha);
+        float alpha = clamp((core + halo + flare) * vTwinkle * uIntensity, 0.0, 0.92);
+        vec3 col = mix(vColor, vec3(0.98, 0.90, 0.74), core * 0.44);
+        gl_FragColor = vec4(min(col * (0.84 + core * 0.14), vec3(0.95)), alpha);
       }
     `,
   }));
@@ -714,7 +714,7 @@ export function enhanceFar(THREE, ctx, built) {
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
       emit *= (1.0 - fog * 0.14);
-      backdrop.material.emissiveIntensity = emit + lightning * 0.62;
+      backdrop.material.emissiveIntensity = Math.min(0.95, emit + lightning * 0.30);
     }
 
     // 2. 2 层翻涌雨云带滚动 + 闪电照亮云缘
@@ -758,8 +758,8 @@ export function enhanceFar(THREE, ctx, built) {
 
     // 4. 远处阁楼暖黄灯窗星点微闪烁
     atticWindowStars.material.uniforms.uTime.value = elapsed;
-    const starGlow = (0.20 + dusk * 0.68 + night * 1.05) * (1.0 - fog * 0.36) * (1.0 - rain * 0.12);
-    atticWindowStars.material.uniforms.uIntensity.value = THREE.MathUtils.clamp(starGlow, 0.16, 1.30);
+    const starGlow = (0.18 + dusk * 0.58 + night * 0.84) * (1.0 - fog * 0.36) * (1.0 - rain * 0.12);
+    atticWindowStars.material.uniforms.uIntensity.value = THREE.MathUtils.clamp(starGlow, 0.14, 0.94);
     atticWindowStars.points.position.x = smoothCamX * 0.16;
   }
 

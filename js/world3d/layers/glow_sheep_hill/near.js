@@ -11,7 +11,7 @@
  *         跨溪木拱桥南北石墩台与北岸风化哥特星拱门（H.createExtrudedGothicArch）、
  *         迎风圆石台冰霜雕石压顶与低矮符文界桩、山脊风车哥特拱门套与北境蓝银纹章帷旗（H.createDrapedFabricBanner）、
  *         西坡风化星仪古碑框
- *   - R4: 4 处高反光星河融雪水洼（H.createWetPuddleMirror + 星光倒影微闪 + 主角踏水涟漪）
+ *   - R4: 4 处柔和 2D FBM 冰融/星光镜洼（纯 2D 各向同性星云镜影 + 主角踏水涟漪，彻底消除夜晚条形码琥珀路灯切片纹）
  *         与原场景既有石灯/长椅/风铃桩/牧笛桩/石台/绞盘/木篱笆/路牌全面铺设 H.createContactShadowDecal
  *   - R6 审图纠偏：可逆隐藏原场景 34 株低模二十面体棒状星花占位（dispose 100% 复原），
  *         原位替换为精致弯茎五瓣星光蓝/淡金花簇与柔光露珠
@@ -143,6 +143,250 @@ function applyWorldNormalMossShader(THREE, mat) {
   };
 }
 
+function makePuddleRng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/**
+ * 柔和 2D FBM 冰融/星光镜洼（纯 2D 各向同性涟漪与云星镜影 + 霜露柔边 + 主角踏水/雨滴同心涟漪）
+ * 彻底消除传统城市湿水洼在夜晚产生的周期性条形码琥珀路灯切片纹！
+ */
+function createStarlightMirrorPuddle(THREE, tracker, {
+  radiusX = 1.25,
+  radiusZ = 0.60,
+  color = 0x326fa6,
+  opacity = 0.56,
+  seed = 19,
+  y = 0.022,
+} = {}) {
+  const g = new THREE.Group();
+  const rng = makePuddleRng(seed * 613 + 29);
+
+  // 有机谐波扰动无硬边轮廓（36 段二次贝塞尔平滑闭合）
+  const p1 = rng() * Math.PI * 2;
+  const p2 = rng() * Math.PI * 2;
+  const p3 = rng() * Math.PI * 2;
+  const contourPts = [];
+  const segs = 36;
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const mod = 1.0
+      + 0.18 * Math.cos(2 * a + p1)
+      + 0.12 * Math.sin(3 * a + p2)
+      + 0.07 * Math.cos(5 * a + p3);
+    contourPts.push(new THREE.Vector2(Math.cos(a) * radiusX * mod, Math.sin(a) * radiusZ * mod));
+  }
+
+  const shape = new THREE.Shape();
+  const lastPt = contourPts[contourPts.length - 1];
+  shape.moveTo((lastPt.x + contourPts[0].x) * 0.5, (lastPt.y + contourPts[0].y) * 0.5);
+  for (let i = 0; i < contourPts.length; i++) {
+    const curr = contourPts[i];
+    const next = contourPts[(i + 1) % contourPts.length];
+    shape.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
+  }
+  shape.closePath();
+
+  const puddleGeo = tracker.geo(new THREE.ShapeGeometry(shape, 16));
+  puddleGeo.computeBoundingBox();
+  const bb = puddleGeo.boundingBox;
+  const spanX = Math.max(0.01, bb.max.x - bb.min.x);
+  const spanY = Math.max(0.01, bb.max.y - bb.min.y);
+  const uvAttr = puddleGeo.attributes.uv;
+  const posAttr = puddleGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    uvAttr.setXY(i, (posAttr.getX(i) - bb.min.x) / spanX, (posAttr.getY(i) - bb.min.y) / spanY);
+  }
+  uvAttr.needsUpdate = true;
+  puddleGeo.rotateX(-Math.PI * 0.5);
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uOpacity: { value: opacity },
+    uRain: { value: 0 },
+    uNight: { value: 1.0 },
+    uDusk: { value: 0.0 },
+    uSeed: { value: (seed % 97) * 0.37 },
+    uTint: { value: new THREE.Color(color) },
+    uRippleCenter: { value: new THREE.Vector2(0.5, 0.5) },
+    uRippleAge: { value: 9.0 },
+  };
+
+  const puddleMat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+    uniforms,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform float uRain;
+      uniform float uNight;
+      uniform float uDusk;
+      uniform float uSeed;
+      uniform vec3 uTint;
+      uniform vec2 uRippleCenter;
+      uniform float uRippleAge;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.5);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+      float fbm2d(vec2 p) {
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        float v = 0.0;
+        float amp = 0.52;
+        for (int i = 0; i < 3; i++) {
+          v += amp * vnoise(p);
+          p = rot * p * 2.12 + vec2(3.7, 1.9);
+          amp *= 0.48;
+        }
+        return v;
+      }
+
+      void main() {
+        vec2 cUv = vUv - vec2(0.5);
+        float radialD = length(cUv * 2.0);
+
+        // 纯 2D FBM 有机扰动平滑二次羽化岸缘（彻底零硬切圈、零条形码）
+        float shoreNoise = fbm2d(vUv * 5.0 + uSeed) * 0.24;
+        float shoreMask = 1.0 - smoothstep(0.26, 0.96, radialD + shoreNoise - 0.08);
+        shoreMask = shoreMask * shoreMask;
+        if (shoreMask <= 0.004) discard;
+
+        vec2 wp = vWorldPos.xz;
+        float t = uTime * 0.42;
+
+        // 双尺度各向同性 2D FBM 缓动水面涟漪（无任何 1D 水平/垂直周期条纹）
+        float nA = fbm2d(wp * 2.1 + vec2(t * 0.34, -t * 0.26) + uSeed);
+        float nB = fbm2d(wp * 4.0 + vec2(-t * 0.38, t * 0.29) - uSeed * 1.3);
+        float rippleMod = (nA * 0.62 + nB * 0.38) - 0.5;
+
+        // 主角踏水同心星光涟漪
+        float stepWave = 0.0;
+        if (uRippleAge < 1.35) {
+          float rd = length(vUv - uRippleCenter);
+          float front = uRippleAge * 0.42;
+          float ring = exp(-pow((rd - front) * 24.0, 2.0)) * (1.0 - uRippleAge / 1.35);
+          stepWave = ring * 0.52;
+        }
+
+        // 降雨细密 2D 圆环雨滴涟漪
+        float rainRing = 0.0;
+        if (uRain > 0.04) {
+          vec2 rCell = wp * 2.35;
+          vec2 rId = floor(rCell);
+          vec2 rG = fract(rCell) - 0.5;
+          float rPh = fract(uTime * 1.45 + hash21(rId + uSeed));
+          float rEnv = smoothstep(0.0, 0.14, rPh) * (1.0 - rPh);
+          rainRing = smoothstep(0.048, 0.0, abs(length(rG) - rPh * 0.38)) * rEnv * uRain * 0.42;
+        }
+
+        // 柔和菲涅尔星夜暗镜反射：深幽夜蓝水底 -> 掠射角映出星河冰青天光与柔云倒影
+        vec3 viewV = normalize(cameraPosition - vWorldPos);
+        float fresnel = 0.16 + 0.84 * pow(1.0 - clamp(viewV.y, 0.0, 1.0), 2.7);
+
+        vec3 deepWater = mix(vec3(0.048, 0.105, 0.165), vec3(0.026, 0.058, 0.115), uNight);
+        vec3 nightSky = mix(vec3(0.28, 0.52, 0.78), uTint, 0.45);
+        vec3 daySky = mix(vec3(0.56, 0.74, 0.88), uTint, 0.30);
+        vec3 duskSky = vec3(0.46, 0.44, 0.62);
+        vec3 skyRefl = mix(mix(daySky, nightSky, uNight), duskSky, uDusk * 0.52);
+
+        // 柔和 2D FBM 星云/月影团块倒影（绝无条形码或城市琥珀路灯切片）
+        float cloudPatch = smoothstep(0.26, 0.82, fbm2d(wp * 0.92 + vec2(rippleMod * 0.48, rippleMod * 0.36)));
+        vec3 col = mix(deepWater, skyRefl, clamp(fresnel * (0.40 + cloudPatch * 0.48), 0.0, 0.80));
+
+        // 极克制的星夜倒影星尘微点（随波轻微晃动，仅夜/暮隐约可见，防过曝）
+        vec2 starGrid = (wp + vec2(rippleMod * 0.12, -rippleMod * 0.10)) * 5.2;
+        vec2 sCell = floor(starGrid);
+        vec2 sF = fract(starGrid) - 0.5;
+        float sSeed = hash21(sCell + uSeed * 3.1);
+        if (sSeed > 0.915) {
+          vec2 sJit = (vec2(hash21(sCell + 2.3), hash21(sCell + 8.7)) - 0.5) * 0.52;
+          float sDot = smoothstep(0.11, 0.015, length(sF - sJit));
+          float sTwinkle = 0.55 + 0.45 * sin(uTime * 2.4 + sSeed * 52.0);
+          vec3 sCol = sSeed > 0.965 ? vec3(0.92, 0.86, 0.64) : vec3(0.68, 0.88, 0.98);
+          float sVis = clamp(uNight * 0.85 + uDusk * 0.30, 0.0, 1.0) * (1.0 - uRain * 0.55);
+          col += sCol * sDot * sTwinkle * sVis * 0.28 * shoreMask;
+        }
+
+        // 冰融微霜柔边过渡（极轻柔浅冰青，贴合岸缘）
+        float frostEdge = smoothstep(0.56, 0.86, radialD + shoreNoise - 0.08) * shoreMask;
+        col = mix(col, vec3(0.64, 0.82, 0.94), frostEdge * 0.18);
+        col += vec3(0.66, 0.86, 0.98) * (stepWave + rainRing);
+
+        float rainGloss = 1.0 + uRain * 0.22;
+        float alpha = clamp(shoreMask * uOpacity * (0.68 + fresnel * 0.32) * rainGloss, 0.0, 0.78);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  }));
+
+  const puddleMesh = new THREE.Mesh(puddleGeo, puddleMat);
+  puddleMesh.position.y = y;
+  puddleMesh.renderOrder = 2;
+  g.add(puddleMesh);
+
+  let lastElapsed = 0;
+  function triggerRipple(localX = 0, localZ = 0) {
+    uniforms.uRippleCenter.value.set(
+      THREE.MathUtils.clamp(0.5 + localX / Math.max(0.5, radiusX * 2), 0.15, 0.85),
+      THREE.MathUtils.clamp(0.5 + localZ / Math.max(0.5, radiusZ * 2), 0.15, 0.85)
+    );
+    uniforms.uRippleAge.value = 0.0;
+  }
+
+  function update(elapsed = 0, env = null) {
+    const dtStep = Math.max(0, Math.min(0.1, elapsed - lastElapsed));
+    lastElapsed = elapsed;
+    uniforms.uTime.value = elapsed;
+    if (uniforms.uRippleAge.value < 2.0) {
+      uniforms.uRippleAge.value += dtStep;
+    }
+    if (env) {
+      uniforms.uRain.value = typeof env.rainIntensity === 'number' ? env.rainIntensity : 0;
+      uniforms.uNight.value = env.nightFactor ?? 1.0;
+      uniforms.uDusk.value = env.duskFactor ?? 0.0;
+    }
+  }
+
+  g.mesh = puddleMesh;
+  g.material = puddleMat;
+  g.uniforms = uniforms;
+  g.triggerRipple = triggerRipple;
+  g.update = update;
+  return g;
+}
+
 export function enhanceNear(THREE, ctx, built) {
   const { H, worldTex, meta, sceneMeta, isSoftware } = ctx || {};
   if (!THREE || !H || typeof H.createTracker !== 'function') {
@@ -191,12 +435,30 @@ export function enhanceNear(THREE, ctx, built) {
   applyWorldNormalMossShader(THREE, weatheredRockMat);
 
   const rockGrassBladeMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x3b8668,
-    emissive: new THREE.Color(0x0d2b20),
-    emissiveIntensity: 0.16,
-    roughness: 0.78,
+    color: 0x35646f,
+    vertexColors: true,
+    emissive: new THREE.Color(0x163540),
+    emissiveIntensity: 0.26,
+    roughness: 0.88,
+    metalness: 0.0,
+    envMapIntensity: 0.22,
     side: THREE.DoubleSide,
   }));
+  rockGrassBladeMat.customProgramCacheKey = () => 'w3d_gsh_near_sky_tuft_v1';
+  rockGrassBladeMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTuftSkyNormV;\n')
+      .replace(
+        '#include <defaultnormal_vertex>',
+        '#include <defaultnormal_vertex>\nvTuftSkyNormV = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));\n'
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTuftSkyNormV;\n')
+      .replace(
+        '#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, vTuftSkyNormV, 0.84));\n'
+      );
+  };
 
   const pineBarkMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0x382820,
@@ -354,9 +616,11 @@ export function enhanceNear(THREE, ctx, built) {
 
     for (let i = 0; i < starFlowerSites.length; i++) {
       const site = starFlowerSites[i];
-      // 双重严格排斥：绝对禁止木桥桥面/台阶/桥墩、星溪水体与石板主步径内长花！
+      // 双重严格排斥：绝对禁止木桥桥面/台阶/桥墩、星溪水体、篝火半径 1.30m/茶桌半径 1.25m 与石板主步径内长花！
       if (Math.abs(site.x + 6.2) < 2.4 && site.z < -1.2) continue;
       if (site.z < -2.62 && site.z > -7.8) continue;
+      if (Math.hypot(site.x - 2.26, site.z + 1.24) < 1.30) continue;
+      if (Math.hypot(site.x - 0.78, site.z + 1.29) < 1.25) continue;
       const pathZ = Math.sin(((site.x + 17.6) / 35.2) * Math.PI * 2.25 + 0.5) * 0.95 + (site.x < -8.8 ? 0.55 : 0);
       if (Math.abs(site.z - pathZ) < 0.90) continue;
 
@@ -462,28 +726,43 @@ export function enhanceNear(THREE, ctx, built) {
     return gStone;
   })());
 
-  // 岩石基脚立体交叉小草簇几何（扎根石脚，彻底告别亮绿橡皮泥帽子！）
+  // 岩石基脚立体弧弯小草簇几何（P0-2：朝上顶点法线 (0,1,0) 正常接月光 + 柔弯叶形，彻底告别死黑剪纸三角！）
   const rockFootTuftGeo = tracker.geo((() => {
     const pos = [];
+    const norm = [];
+    const col = [];
     const idx = [];
-    const blades = 5;
+    const blades = 7;
     for (let b = 0; b < blades; b++) {
-      const a = (b / blades) * Math.PI * 2 + 0.25;
+      const a = (b / blades) * Math.PI * 2 + 0.25 + (b % 2) * 0.18;
       const ca = Math.cos(a), sa = Math.sin(a);
-      const px = -sa * 0.022, pz = ca * 0.022;
-      const ox = ca * 0.03, oz = sa * 0.03;
-      const h = 0.17 + (b % 3) * 0.05;
-      const lean = 0.09 + (b % 2) * 0.04;
-      const base = b * 3;
+      const px = -sa * 0.020, pz = ca * 0.020;
+      const ox = ca * 0.032, oz = sa * 0.032;
+      const h = 0.16 + (b % 3) * 0.055;
+      const midLean = 0.045 + (b % 2) * 0.022;
+      const tipLean = 0.12 + (b % 3) * 0.038;
+      const base = b * 5;
       pos.push(ox - px, 0, oz - pz);
       pos.push(ox + px, 0, oz + pz);
-      pos.push(ox + ca * lean, h, oz + sa * lean);
-      idx.push(base, base + 1, base + 2);
+      pos.push(ox + ca * midLean - px * 0.56, h * 0.52, oz + sa * midLean - pz * 0.56);
+      pos.push(ox + ca * midLean + px * 0.56, h * 0.52, oz + sa * midLean + pz * 0.56);
+      pos.push(ox + ca * tipLean, h * 0.96, oz + sa * tipLean);
+      const nx = ca * 0.10, ny = 0.995, nz = sa * 0.10;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      for (let v = 0; v < 5; v++) {
+        norm.push(nx / nLen, ny / nLen, nz / nLen);
+      }
+      const shade = [0.78, 0.78, 0.94, 0.94, 1.08];
+      for (let v = 0; v < 5; v++) {
+        col.push(shade[v] * 0.95, shade[v] * 1.02, shade[v] * 1.04);
+      }
+      idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
-    g.computeVertexNormals();
     return g;
   })());
 
@@ -690,26 +969,71 @@ export function enhanceNear(THREE, ctx, built) {
    *   - 保留干净石砌桥台 + 桥北低矮苔藓田园石界柱 + 外移 1.5m 防剪影贴边的山脊纹章旗
    * ========================================================================== */
 
-  // 3.1 跨溪木拱桥（x = -6.2, z = -5.1）深暖青石半埋草土桥台（告别惨白盖板，彻底移除北岸孤立白柱消防栓！）
-  const bridgePierGeo = tracker.geo(new THREE.BoxGeometry(2.44, 0.78, 0.72));
-  const bridgeCapGeo = tracker.geo(new THREE.BoxGeometry(2.54, 0.11, 0.80));
+  // 3.1 P0-4：跨溪木拱桥（x = -6.2, z = -5.1）倒角凿面阶梯砌石桥台（废除生硬裸方块盒子，配转角隅石、倒角盖石与岸脚苔岩！）
+  const bridgeCapShape = new THREE.Shape();
+  bridgeCapShape.moveTo(-1.26, -0.39);
+  bridgeCapShape.lineTo(1.26, -0.39);
+  bridgeCapShape.lineTo(1.26, 0.39);
+  bridgeCapShape.lineTo(-1.26, 0.39);
+  bridgeCapShape.closePath();
+  const bridgeCapGeo = tracker.geo(new THREE.ExtrudeGeometry(bridgeCapShape, {
+    depth: 0.09,
+    bevelEnabled: true,
+    bevelThickness: 0.024,
+    bevelSize: 0.024,
+    bevelSegments: 2,
+  }));
+  bridgeCapGeo.rotateX(-Math.PI * 0.5);
+
+  const bridgeBlockGeo = tracker.geo((() => {
+    const g = new THREE.BoxGeometry(0.64, 0.28, 0.42, 3, 2, 2);
+    const gp = g.attributes.position;
+    for (let v = 0; v < gp.count; v++) {
+      let vx = gp.getX(v), vy = gp.getY(v), vz = gp.getZ(v);
+      const soft = Math.max(0, (Math.abs(vx) / 0.32) * (Math.abs(vy) / 0.14) + (Math.abs(vy) / 0.14) * (Math.abs(vz) / 0.21) - 1.25) * 0.08;
+      vx *= (1 - soft);
+      vy *= (1 - soft);
+      vz *= (1 - soft);
+      gp.setXYZ(v, vx, vy, vz);
+    }
+    gp.needsUpdate = true;
+    g.computeVertexNormals();
+    return g;
+  })());
   [
     { x: -6.2, y: -0.44, z: -2.56 },
     { x: -6.2, y: -0.44, z: -7.74 },
-  ].forEach((bp) => {
+  ].forEach((bp, bpIdx) => {
     const pg = new THREE.Group();
+    pg.name = `bridge_masonry_abutment_${bpIdx}`;
     pg.position.set(bp.x, bp.y, bp.z);
-    const body = new THREE.Mesh(bridgePierGeo, weatheredRockMat);
+    // 3 层错缝倒角砌石墩体（彻底告别裸 BoxGeometry！）
+    for (let row = 0; row < 3; row++) {
+      const cols = row === 1 ? 3 : 4;
+      for (let c = 0; c < cols; c++) {
+        const bx = (c - (cols - 1) * 0.5) * (row === 1 ? 0.74 : 0.58);
+        const st = new THREE.Mesh(bridgeBlockGeo, (row + c) % 2 === 0 ? weatheredRockMat : warmBridgeStoneMat);
+        st.position.set(bx, -0.22 + row * 0.24, (c % 2 === 0 ? 0.02 : -0.02));
+        st.scale.set(row === 1 ? 1.12 : 0.94, 0.92, 1.56);
+        st.receiveShadow = true;
+        pg.add(st);
+      }
+    }
     const cap = new THREE.Mesh(bridgeCapGeo, warmBridgeStoneMat);
-    cap.position.y = 0.42;
-    // 桥台两角半埋小草簇自然衔接泥土
-    [-1.16, 1.16].forEach((mx) => {
+    cap.position.y = 0.38;
+    cap.receiveShadow = true;
+    // 桥台两角半埋苔岩与弧弯小草簇自然融地
+    [-1.24, 1.24].forEach((mx, sideIdx) => {
+      const rock = new THREE.Mesh(sculptedBorderStoneGeo, weatheredRockMat);
+      rock.position.set(mx, 0.12, 0.16);
+      rock.scale.set(0.68, 0.52, 0.62);
+      rock.rotation.y = sideIdx * 1.9 + bpIdx;
       const tuft = new THREE.Mesh(rockFootTuftGeo, rockGrassBladeMat);
-      tuft.position.set(mx, 0.36, 0.24);
-      tuft.scale.setScalar(1.25);
-      pg.add(tuft);
+      tuft.position.set(mx * 0.94, 0.36, 0.24);
+      tuft.scale.setScalar(1.22);
+      pg.add(rock, tuft);
     });
-    pg.add(body, cap);
+    pg.add(cap);
     group.add(pg);
   });
 
@@ -717,6 +1041,9 @@ export function enhanceNear(THREE, ctx, built) {
   const bannerPoleGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.046, 2.78, 8));
   const bannerBaseGeo = tracker.geo(new THREE.CylinderGeometry(0.13, 0.18, 0.22, 8));
   const bannerTipGeo = tracker.geo(new THREE.OctahedronGeometry(0.078, 0));
+  const bannerCollarGeo = tracker.geo(new THREE.CylinderGeometry(0.046, 0.050, 0.068, 8));
+  const bannerBracketGeo = tracker.geo(new THREE.BoxGeometry(0.052, 0.040, 0.122));
+  const bannerSaddleGeo = tracker.geo(new THREE.TorusGeometry(0.035, 0.009, 6, 12));
 
   const bannerSpecs = [
     // 山脊风车石坡台左右翼蓝银纹章旗（外移至 x = 5.95 / 14.05，与风车扇叶零剪影相切！）
@@ -740,7 +1067,15 @@ export function enhanceNear(THREE, ctx, built) {
     base.position.y = 0.11;
     const tip = new THREE.Mesh(bannerTipGeo, goldMat);
     tip.position.y = 2.83;
-    pg.add(pole, base, tip);
+    // 锻铁抱箍 + 水平挑杆 + 横杆托环：将旗杆（z=0）与旗顶横杆（y=2.61, z=0.10）刚性锚接（零浮空）
+    const collar = new THREE.Mesh(bannerCollarGeo, ironMat);
+    collar.position.set(0, 2.61, 0);
+    const bracket = new THREE.Mesh(bannerBracketGeo, ironMat);
+    bracket.position.set(0, 2.61, 0.048);
+    const saddle = new THREE.Mesh(bannerSaddleGeo, goldMat);
+    saddle.rotation.y = Math.PI * 0.5;
+    saddle.position.set(0, 2.61, 0.10);
+    pg.add(pole, base, tip, collar, bracket, saddle);
 
     const banner = H.createDrapedFabricBanner(tracker, {
       style: 'banner',
@@ -757,38 +1092,45 @@ export function enhanceNear(THREE, ctx, built) {
     banner.position.set(0, 2.58, 0.10);
     pg.add(banner);
     group.add(pg);
-    bannerAnimators.push({ banner, phase: i * 1.35 });
+    bannerAnimators.push({
+      banner,
+      phase: i * 1.95 + 0.4,
+      speedMult: 0.86 + (i % 3) * 0.14,
+      ampMult: 0.88 + ((i + 1) % 3) * 0.12,
+    });
   }
 
   /* ==========================================================================
    * 【R4】地坪星河融雪水镜扎根（4 处高反光有机积水镜面 + 全面接触阴影去悬浮）
    * ========================================================================== */
 
-  // 4.1 4 处深澈星夜水洼（彻底移除溢出灰白油漆 glint 碟片，回归深邃清澈星镜倒影！）
+  // 4.1 4 处雨天湿态 2D FBM 星光镜洼（默认晴夜严格 visible = false 彻底杜绝油斑，仅雨天 rainIntensity >= 0.05 淡入！）
   const puddleSpecs = [
-    // 中央星河水镜
-    { x: 0.42, z: -1.78, rx: 1.18, rz: 0.54, col: 0x1d3f6e, baseOp: 0.46, seed: 19 },
+    // 中央星河水镜（避让前移后的野营矮茶桌与篝火区）
+    { x: -1.45, z: -1.85, rx: 1.12, rz: 0.52, col: 0x2c6399, baseOp: 0.58, seed: 19 },
     // 东溪岸极光水镜
-    { x: 14.35, z: -1.62, rx: 1.18, rz: 0.54, col: 0x22487a, baseOp: 0.44, seed: 31 },
+    { x: 14.35, z: -1.62, rx: 1.18, rz: 0.54, col: 0x326fa6, baseOp: 0.56, seed: 31 },
     // 西草甸星露水洼
-    { x: -10.15, z: 1.52, rx: 1.30, rz: 0.66, col: 0x244278, baseOp: 0.42, seed: 47 },
+    { x: -10.15, z: 1.52, rx: 1.30, rz: 0.66, col: 0x34629c, baseOp: 0.54, seed: 47 },
     // 东草甸星露水洼
-    { x: 9.15, z: 1.56, rx: 1.36, rz: 0.68, col: 0x1e4370, baseOp: 0.44, seed: 61 },
+    { x: 9.15, z: 1.56, rx: 1.36, rz: 0.68, col: 0x2d6996, baseOp: 0.56, seed: 61 },
   ];
 
   for (let i = 0; i < puddleSpecs.length; i++) {
     const ps = puddleSpecs[i];
-    const puddle = H.createWetPuddleMirror(tracker, {
+    const puddle = createStarlightMirrorPuddle(THREE, tracker, {
       radiusX: ps.rx,
       radiusZ: ps.rz,
       color: ps.col,
-      opacity: ps.baseOp,
+      opacity: 0,
       seed: ps.seed,
-      ripples: true,
-      alwaysRipple: false,
       y: 0.022,
     });
     puddle.position.set(ps.x, 0, ps.z);
+    puddle.visible = false;
+    if (puddle.uniforms && puddle.uniforms.uOpacity) {
+      puddle.uniforms.uOpacity.value = 0;
+    }
     group.add(puddle);
 
     puddleEntries.push({
@@ -804,7 +1146,7 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   // 4.2 原场景既有全部立柱、石灯、长椅、石台、绞盘、木篱笆与路牌的接地接触阴影
-  function addShadow(x, y, z, w, d, opacity, shape = 'oval') {
+  function addShadow(x, y, z, w, d, opacity, shape = 'oval', rotY = 0) {
     const sh = H.createContactShadowDecal(tracker, {
       width: w,
       depth: d,
@@ -814,6 +1156,7 @@ export function enhanceNear(THREE, ctx, built) {
       color: 0x0b1526,
     });
     sh.position.set(x, y, z);
+    if (rotY) sh.rotation.y = rotY;
     group.add(sh);
   }
 
@@ -822,8 +1165,8 @@ export function enhanceNear(THREE, ctx, built) {
   [[-18.4, 0.85], [-8.05, -2.28], [-4.35, -2.28], [15.75, -2.25]].forEach(([lx, lz]) => {
     addShadow(lx, gY, lz, 1.18, 1.18, 0.40, 'oval');
   });
-  // 西岸观星雕刻石长椅 & 东坡风铃木标桩 & 霁馆竹灯标桩 & 北风堡路牌
-  addShadow(-9.85, gY, -1.92, 2.45, 1.15, 0.42, 'rect');
+  // 西岸观星雕刻石长椅（与长椅 rotY=0.18 精确对齐柔和外圈 AO）& 东坡风铃木标桩 & 霁馆竹灯标桩 & 北风堡路牌
+  addShadow(-9.85, gY, -1.92, 2.85, 1.48, 0.28, 'oval', 0.18);
   addShadow(13.45, gY, -2.30, 0.96, 0.96, 0.38, 'oval');
   addShadow(-16.1, gY, -2.55, 0.92, 0.92, 0.38, 'oval');
   addShadow(18.1, gY, -1.4, 1.05, 1.05, 0.38, 'oval');
@@ -907,14 +1250,14 @@ export function enhanceNear(THREE, ctx, built) {
       }
     }
 
-    // 4. 北境蓝银纹章帷旗迎风舒展
+    // 4. 北境蓝银纹章帷旗迎风舒展（独立相位、风速与褶幅，避免同步复制感）
     const bannerStrength = 0.48 + wind * 1.55;
     for (let i = 0; i < bannerAnimators.length; i++) {
       const ba = bannerAnimators[i];
-      ba.banner.sway(elapsed + ba.phase, bannerStrength);
+      ba.banner.sway(elapsed * (ba.speedMult || 1.0) + ba.phase, bannerStrength * (ba.ampMult || 1.0));
     }
 
-    // 5. 4 处深澈星夜水洼联动雨涟漪与主角踏水涟漪（无灰白溢出油漆碟片）
+    // 5. 4 处 2D FBM 星光镜洼天气门控：晴夜（rainIntensity < 0.05）严格 visible = false，仅雨天平滑淡入并联动踏水涟漪
     const px = typeof safeEnv.playerX === 'number' ? safeEnv.playerX : null;
     const pz = typeof safeEnv.playerZ === 'number' ? safeEnv.playerZ : null;
     const playerMoved = px !== null && pz !== null && prevPlayerX !== null
@@ -922,11 +1265,27 @@ export function enhanceNear(THREE, ctx, built) {
     prevPlayerX = px;
     prevPlayerZ = pz;
 
+    const weatherStr = String(safeEnv.weather || '').toLowerCase();
+    const isWet = weatherStr !== 'clear' && rain >= 0.05;
+    const wetBlend = isWet ? Math.min(1, (rain - 0.04) / 0.46) : 0;
+
     for (let i = 0; i < puddleEntries.length; i++) {
       const pe = puddleEntries[i];
+      pe.puddle.visible = isWet;
+      if (!isWet) {
+        if (pe.puddle.uniforms && pe.puddle.uniforms.uOpacity) {
+          pe.puddle.uniforms.uOpacity.value = 0;
+        } else if (pe.puddle.material) {
+          pe.puddle.material.opacity = 0;
+        }
+        continue;
+      }
       pe.puddle.update(elapsed, safeEnv);
-      if (pe.puddle.material) {
-        pe.puddle.material.opacity = Math.min(0.56, pe.baseOp * (0.76 + rain * 0.28 + night * 0.12));
+      const targetOp = Math.min(0.62, pe.baseOp * (0.82 + rain * 0.28 + night * 0.14) * wetBlend);
+      if (pe.puddle.uniforms && pe.puddle.uniforms.uOpacity) {
+        pe.puddle.uniforms.uOpacity.value = targetOp;
+      } else if (pe.puddle.material) {
+        pe.puddle.material.opacity = targetOp;
       }
       if (playerMoved && (elapsed - pe.lastStepRipple) > 0.40) {
         const lx = px - pe.x;

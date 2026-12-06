@@ -309,6 +309,40 @@ function createAmberVotiveTexture(THREE, tracker) {
   return tracker.tex(tex);
 }
 
+/** 落地八角宫灯暖琥珀渐变玻璃罩贴图（底深琥珀 -> 中段温润琥珀金 -> 顶柔和蜜金 + 8道竖棱折光压暗，彻底消除中段烧白） */
+function createStandingLanternAmberTexture(THREE, tracker) {
+  const w = 128;
+  const h = 128;
+  const canvas = makeSafeCanvas(w, h);
+  if (!canvas) return null;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+
+  const grad = g.createLinearGradient(0, h, 0, 0);
+  grad.addColorStop(0.0, '#9c5214');
+  grad.addColorStop(0.24, '#cb7b22');
+  grad.addColorStop(0.54, '#e5a344');
+  grad.addColorStop(0.80, '#efc06a');
+  grad.addColorStop(1.0, '#d6973c');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+
+  // 八面琉璃拼接棱边轻压暗，强化玻璃折面与外部香槟金/深铁竖棂对比
+  for (let i = 0; i < 8; i++) {
+    const x = i * 16;
+    g.fillStyle = 'rgba(72, 36, 10, 0.28)';
+    g.fillRect(x, 0, 2, h);
+    g.fillStyle = 'rgba(255, 236, 184, 0.14)';
+    g.fillRect(x + 7, 0, 2, h);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tracker.tex(tex);
+}
+
 /** 精致法式胡桃木实木木纹拼花贴图（赋予观星矮案下层搁板与边框自然木纹质感） */
 function createWalnutGrainTexture(THREE, tracker) {
   const sz = 256;
@@ -444,6 +478,7 @@ export function enhanceProps(THREE, ctx, built) {
 
   const scrollTex = createNorthernStarScrollTexture(THREE, tracker);
   const amberVotiveTex = createAmberVotiveTexture(THREE, tracker);
+  const standingLanternAmberTex = createStandingLanternAmberTexture(THREE, tracker);
   const walnutGrainTex = createWalnutGrainTexture(THREE, tracker);
   const urnBotanicalTex = createUrnBotanicalTextures(THREE, tracker);
   const mats = {
@@ -456,6 +491,38 @@ export function enhanceProps(THREE, ctx, built) {
       metalness: 0.04,
       clearcoat: 0.88,
       clearcoatRoughness: 0.10,
+    })),
+    deskMarbleTop: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xeef4fb,
+      bumpMap: marbleBump,
+      bumpScale: 0.012,
+      roughness: 0.52,
+      metalness: 0.02,
+      envMapIntensity: 0.42,
+    })),
+    deskIvoryTop: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xf0f4fb,
+      emissive: new THREE.Color(0x263858),
+      emissiveIntensity: 0.14,
+      roughness: 0.50,
+      metalness: 0.02,
+      envMapIntensity: 0.42,
+    })),
+    lanternDarkIron: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x2e3f5b,
+      emissive: new THREE.Color(0x0f182a),
+      emissiveIntensity: 0.14,
+      bumpMap: ironBump,
+      bumpScale: 0.018,
+      roughness: 0.44,
+      metalness: 0.56,
+    })),
+    lanternChampagneRib: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xdcb866,
+      emissive: new THREE.Color(0x5a4012),
+      emissiveIntensity: 0.22,
+      roughness: 0.30,
+      metalness: 0.58,
     })),
     ivoryWood: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0xf4f8ff,
@@ -983,13 +1050,15 @@ export function enhanceProps(THREE, ctx, built) {
     return geo;
   }
 
-  const deskTop = new THREE.Mesh(makeSalonTopGeo(deskW * 0.5, deskD, 0.044, 0.015), mats.ivoryWood);
+  const deskTop = new THREE.Mesh(makeSalonTopGeo(deskW * 0.5, deskD, 0.044, 0.015), mats.deskIvoryTop);
+  deskTop.name = 'starchart_desk_ivory_top';
   deskTop.position.y = deskH - 0.014;
   deskTop.castShadow = true;
   deskTop.receiveShadow = true;
   const deskWalnutBorder = new THREE.Mesh(makeSalonTopGeo(deskW * 0.5 - 0.032, deskD - 0.032, 0.012, 0.004), mats.walnut);
   deskWalnutBorder.position.y = deskH - 0.005;
-  const deskInlay = new THREE.Mesh(makeSalonTopGeo(deskW * 0.5 - 0.068, deskD - 0.068, 0.010, 0.004), mats.snowMarble);
+  const deskInlay = new THREE.Mesh(makeSalonTopGeo(deskW * 0.5 - 0.068, deskD - 0.068, 0.010, 0.004), mats.deskMarbleTop);
+  deskInlay.name = 'starchart_desk_marble_top';
   deskInlay.position.y = deskH - 0.001;
   const deskApron = new THREE.Mesh(makeSalonTopGeo(deskW * 0.5 - 0.07, deskD - 0.08, 0.056, 0.006), mats.ivoryWood);
   deskApron.position.y = deskH - 0.058;
@@ -1195,8 +1264,22 @@ export function enhanceProps(THREE, ctx, built) {
   //      全三层合计新增 PointLight 严格 <= 2（仅两盏主翼灯柱在非软渲染下启用）
   // =========================================================================
   const lanternPosts = [];
-  const lanternGlassGeo = tracker.geo(new THREE.CylinderGeometry(0.185, 0.132, 0.38, 8));
-  const lanternRibGeo = tracker.geo(new THREE.CylinderGeometry(0.008, 0.008, 0.40, 6));
+  const lanternGlassGeo = tracker.geo(new THREE.CylinderGeometry(0.180, 0.128, 0.38, 8));
+  const lanternRibGeo = tracker.geo(new THREE.CylinderGeometry(0.0145, 0.0135, 0.41, 8));
+  const lanternOuterIronRibGeo = tracker.geo(new THREE.CylinderGeometry(0.0095, 0.009, 0.41, 6));
+  const lanternWaistGoldGeo = tracker.geo(new THREE.TorusGeometry(0.168, 0.011, 8, 24));
+  lanternWaistGoldGeo.rotateX(Math.PI * 0.5);
+  const lanternWaistIronGeo = tracker.geo(new THREE.TorusGeometry(0.174, 0.0085, 8, 24));
+  lanternWaistIronGeo.rotateX(Math.PI * 0.5);
+  const lanternCandleGeo = tracker.geo(new THREE.LatheGeometry([
+    new THREE.Vector2(0.001, -0.042),
+    new THREE.Vector2(0.028, -0.032),
+    new THREE.Vector2(0.040, -0.004),
+    new THREE.Vector2(0.033, 0.032),
+    new THREE.Vector2(0.017, 0.068),
+    new THREE.Vector2(0.005, 0.095),
+    new THREE.Vector2(0.001, 0.108),
+  ], 10));
   const lanternCradleGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0),
     new THREE.Vector2(0.092, 0.02),
@@ -1225,6 +1308,7 @@ export function enhanceProps(THREE, ctx, built) {
 
   function buildNobleLanternPost(lc) {
     const g = new THREE.Group();
+    g.name = 'balcony_standing_lantern_' + (lc.x < 0 ? 'L' : 'R') + '_' + Math.abs(Math.round(lc.x));
     g.position.set(lc.x, 0, lc.z);
     g.rotation.y = lc.rotY;
 
@@ -1276,62 +1360,89 @@ export function enhanceProps(THREE, ctx, built) {
       g.add(ear);
     }
 
-    // 八角香槟金宝盖与雕花灯骨 + 磨砂暖琥珀琉璃直立宫灯头
+    // 八角香槟金宝盖与加粗香槟金/深铁双层雕花灯骨 + 控曝暖琥珀渐变琉璃直立宫灯头（emissiveIntensity 严格 <= 0.88）
     const head = new THREE.Group();
     head.position.set(0, h + 0.01, 0);
-    const cradle = new THREE.Mesh(lanternCradleGeo, mats.gold);
+    const cradle = new THREE.Mesh(lanternCradleGeo, mats.lanternChampagneRib);
     const hood = new THREE.Mesh(lanternHoodGeo, mats.gold);
     hood.position.y = 0.50;
-    const hoodCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.215, 0.014, 8, 20)), mats.wroughtIron);
+    const hoodCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.215, 0.017, 8, 20)), mats.lanternDarkIron);
     hoodCollar.rotation.x = Math.PI * 0.5;
     hoodCollar.position.y = 0.50;
+    const lowerCollar = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.144, 0.014, 8, 20)), mats.lanternDarkIron);
+    lowerCollar.rotation.x = Math.PI * 0.5;
+    lowerCollar.position.y = 0.125;
+    const waistGoldBand = new THREE.Mesh(lanternWaistGoldGeo, mats.lanternChampagneRib);
+    waistGoldBand.position.y = 0.31;
+    const waistIronBand = new THREE.Mesh(lanternWaistIronGeo, mats.lanternDarkIron);
+    waistIronBand.position.y = 0.31;
     const finial = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.044, 0)), mats.gold);
     finial.scale.set(0.85, 1.55, 0.85);
     finial.position.y = 0.91;
 
     const shadeMat = tracker.mat(new THREE.MeshPhysicalMaterial({
-      color: 0xfff5dc,
-      emissive: new THREE.Color(0xf4be6a),
-      emissiveIntensity: 0.78,
-      roughness: 0.32,
+      color: 0xf0c982,
+      map: standingLanternAmberTex,
+      emissiveMap: standingLanternAmberTex,
+      emissive: new THREE.Color(0xe49636),
+      emissiveIntensity: 0.54,
+      roughness: 0.38,
       metalness: 0.04,
-      clearcoat: 0.65,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.34,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.76,
+      depthWrite: false,
     }));
+    shadeMat.userData = { isStandingLanternGlow: true };
     const glassPane = new THREE.Mesh(lanternGlassGeo, shadeMat);
     glassPane.position.y = 0.31;
-    const innerCandle = new THREE.Mesh(tracker.geo(new THREE.OctahedronGeometry(0.052, 0)), mats.flameMat);
-    innerCandle.scale.set(0.8, 1.5, 0.8);
-    innerCandle.position.y = 0.30;
 
-    head.add(cradle, hood, hoodCollar, finial, glassPane, innerCandle);
+    const candleMat = tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xffd882,
+      emissive: new THREE.Color(0xed9d30),
+      emissiveIntensity: 0.74,
+      roughness: 0.24,
+      metalness: 0.02,
+    }));
+    candleMat.userData = { isStandingLanternGlow: true };
+    const innerCandle = new THREE.Mesh(lanternCandleGeo, candleMat);
+    innerCandle.position.y = 0.27;
+
+    head.add(cradle, hood, hoodCollar, lowerCollar, waistGoldBand, waistIronBand, finial, glassPane, innerCandle);
+    // 加粗 8 根香槟金主竖棂 + 外覆深铁高对比轮廓细肋（严防发光玻璃吃掉竖棂）
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
-      const rib = new THREE.Mesh(lanternRibGeo, mats.gold);
-      rib.position.set(Math.cos(a) * 0.165, 0.31, Math.sin(a) * 0.165);
-      rib.rotation.z = -Math.cos(a) * 0.12;
-      rib.rotation.x = Math.sin(a) * 0.12;
-      head.add(rib);
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const rib = new THREE.Mesh(lanternRibGeo, mats.lanternChampagneRib);
+      rib.position.set(ca * 0.164, 0.31, sa * 0.164);
+      rib.rotation.z = -ca * 0.12;
+      rib.rotation.x = sa * 0.12;
+      const outerIronRib = new THREE.Mesh(lanternOuterIronRibGeo, mats.lanternDarkIron);
+      outerIronRib.position.set(ca * 0.175, 0.31, sa * 0.175);
+      outerIronRib.rotation.z = -ca * 0.12;
+      outerIronRib.rotation.x = sa * 0.12;
+      head.add(rib, outerIronRib);
     }
 
     const haloMat = tracker.mat(new THREE.SpriteMaterial({
       map: glowTex,
-      color: 0xffd58a,
+      color: 0xf2b454,
       transparent: true,
-      opacity: 0.30,
+      opacity: 0.16,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }));
     const halo = new THREE.Sprite(haloMat);
-    halo.position.y = 0.32;
-    halo.scale.set(1.50, 1.50, 1);
+    halo.position.y = 0.31;
+    halo.scale.set(1.12, 1.12, 1);
     head.add(halo);
 
     let light = null;
     if (lc.withLight) {
-      light = new THREE.PointLight(0xffcf82, 2.0, 12, 1.65);
-      light.position.set(0, 0.32, 0.18);
+      light = new THREE.PointLight(0xffc978, 1.55, 12, 1.65);
+      light.position.set(0, 0.28, 0.34);
       head.add(light);
     }
 
@@ -1344,10 +1455,11 @@ export function enhanceProps(THREE, ctx, built) {
         const night = env ? (env.nightFactor ?? 1) : 1;
         const dusk = env ? (env.duskFactor ?? 0) : 0;
         const breath = 0.94 + 0.06 * Math.sin(elapsed * 4.2 + lc.x);
-        const lv = 0.48 + night * 0.48 + dusk * 0.32;
-        shadeMat.emissiveIntensity = 0.72 * lv * breath;
-        haloMat.opacity = Math.min(0.44, 0.28 * lv * breath);
-        if (light) light.intensity = 1.95 * lv * breath;
+        const lv = Math.min(1.05, 0.46 + night * 0.44 + dusk * 0.26);
+        shadeMat.emissiveIntensity = Math.min(0.66, 0.54 * lv * breath);
+        candleMat.emissiveIntensity = Math.min(0.86, 0.74 * lv * breath);
+        haloMat.opacity = Math.min(0.22, 0.16 * lv * breath);
+        if (light) light.intensity = 1.45 * lv * breath;
       },
     };
   }
@@ -1362,11 +1474,11 @@ export function enhanceProps(THREE, ctx, built) {
     lanternPosts.push(buildNobleLanternPost(lanternConfigs[i]));
   }
 
-  // 露台左右出口内侧墙面描金星夜挂画（补强 emissiveMap 防夜色发黑，提亮香槟金画框）
+  // 露台左右出口前侧雪瓷画廊壁面描金星夜挂画（画框背面严贴 ±15.50 实体石墙零悬空，居中于 z=3.05 无窗画廊开间零叠窗！）
   const starryPaintings = [];
   const wallPaintingSpecs = [
-    { x: -15.08, y: 2.88, z: 2.24, ry: Math.PI * 0.5,  w: 1.02, h: 1.24, seed: 11 },
-    { x: 15.08,  y: 2.88, z: 2.24, ry: -Math.PI * 0.5, w: 1.02, h: 1.24, seed: 23 },
+    { x: -15.465, y: 2.94, z: 3.05, ry: Math.PI * 0.5,  w: 1.02, h: 1.24, seed: 11 },
+    { x:  15.465, y: 2.94, z: 3.05, ry: -Math.PI * 0.5, w: 1.02, h: 1.24, seed: 23 },
   ];
   for (let i = 0; i < wallPaintingSpecs.length; i++) {
     const wp = wallPaintingSpecs[i];
@@ -1990,45 +2102,82 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   const banners = [];
+  // 侧翼拱柱双垂旗（x=±10.25 贴紧外拱柱并加鎏金抱柱环与中置横托臂）+ 栏杆双纹章旗（横杆贴紧 z=-2.87 栏板压顶并补鎏金壁座法兰，全员零浮空！）
   const bannerSpecs = [
-    { x: -10.25, y: 2.55, z: -2.58, w: 0.56, h: 1.72, sw: true,  phase: 0.4 },
-    { x: 10.25,  y: 2.55, z: -2.58, w: 0.56, h: 1.72, sw: true,  phase: 1.8 },
-    { x: -5.4,   y: 0.58, z: -2.84, w: 0.76, h: 0.84, sw: false, phase: 3.1 },
-    { x: 5.4,    y: 0.58, z: -2.84, w: 0.76, h: 0.84, sw: false, phase: 4.5 },
+    { x: -10.25, y: 2.55, z: -2.62,  w: 0.64, h: 1.54, textureKey: 'banner_vesteria_hallway', phase: 0.4, mountType: 'column', colZ: -2.88, foldDepth: 0.036 },
+    { x:  10.25, y: 2.55, z: -2.62,  w: 0.64, h: 1.54, textureKey: 'banner_vesteria_hallway', phase: 1.8, mountType: 'column', colZ: -2.88, foldDepth: 0.036 },
+    { x:  -5.40, y: 0.60, z: -2.835, w: 0.76, h: 0.82, textureKey: 'crest_vesteria_master',   phase: 3.1, mountType: 'rail',   railFaceZ: -2.87, foldDepth: 0.030 },
+    { x:   5.40, y: 0.60, z: -2.835, w: 0.76, h: 0.82, textureKey: 'crest_vesteria_master',   phase: 4.5, mountType: 'rail',   railFaceZ: -2.87, foldDepth: 0.030 },
   ];
+  const colBannerCollarGeo = tracker.geo(new THREE.TorusGeometry(0.212, 0.018, 8, 22));
+  colBannerCollarGeo.rotateX(Math.PI * 0.5);
+  const bannerMountFlangeGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.032, 0.016, 10));
+  bannerMountFlangeGeo.rotateX(Math.PI * 0.5);
+
   for (let i = 0; i < bannerSpecs.length; i++) {
     const bs = bannerSpecs[i];
-    const ban = H.createDrapedFabricBanner(tracker, {
-      style: bs.sw ? 'banner' : 'tapestry',
-      width: bs.w,
-      height: bs.h,
-      primaryColor: '#1d4eb8',
-      accentColor: '#e6c678',
-      emblem: 'crystal',
-      pleats: 3,
-      foldDepth: 0.052,
-      swallowtail: bs.sw,
-      tieBack: false,
-      fringe: false,
-      withRod: true,
-      anchor: 'center',
-    });
-    ban.traverse((obj) => {
-      if (!obj.isMesh || !obj.material) return;
-      if (obj === ban.clothMesh) {
-        obj.material.emissive = new THREE.Color(0x183878);
-        obj.material.emissiveIntensity = 0.22;
-      } else {
-        obj.material.emissive = new THREE.Color(0x6b501a);
-        obj.material.emissiveIntensity = 0.36;
-        obj.material.metalness = 0.58;
-      }
-    });
-    const wovenHem = buildBannerWovenHem(bs.w, bs.h, bs.sw);
-    ban.add(wovenHem);
+    const isColMount = bs.mountType === 'column';
+    const ban = typeof H.createHeraldicBannerMesh === 'function'
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: bs.textureKey,
+          width: bs.w,
+          height: bs.h,
+          hemStyle: 'straight',
+          pleats: 3,
+          foldDepth: bs.foldDepth || 0.036,
+          withRod: true,
+          withFringe: false,
+          withBrackets: !isColMount,
+          goldColor: 0xe6c678,
+          anchor: 'center',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: 'banner',
+          width: bs.w,
+          height: bs.h,
+          primaryColor: '#1d4eb8',
+          accentColor: '#e6c678',
+          emblem: 'crystal',
+          pleats: 3,
+          foldDepth: bs.foldDepth || 0.036,
+          swallowtail: false,
+          tieBack: false,
+          fringe: false,
+          withRod: true,
+          anchor: 'center',
+        });
+    if (ban && ban.clothMat && ban.artTex) {
+      ban.clothMat.emissiveMap = ban.artTex;
+      ban.clothMat.emissive = new THREE.Color(0xffffff);
+      ban.clothMat.emissiveIntensity = 0.16;
+      ban.clothMat.needsUpdate = true;
+    }
     ban.position.set(bs.x, bs.y, bs.z);
     group.add(ban);
-    banners.push({ handle: ban, hem: wovenHem, phase: bs.phase });
+
+    const rodY = bs.y + bs.h * 0.5 + 0.032;
+    if (isColMount) {
+      // 抱柱香槟金箍环（严裹柱身 z=-2.88）+ 中置鎏金承力臂直连旗杆中心，彻底消除外悬脱柱托架！
+      const collar = new THREE.Mesh(colBannerCollarGeo, mats.gold);
+      collar.position.set(bs.x, rodY, bs.colZ);
+      const armLen = Math.max(0.08, bs.z - (bs.colZ + 0.19));
+      const arm = new THREE.Mesh(
+        tracker.geo(new THREE.CylinderGeometry(0.015, 0.017, armLen, 8)),
+        mats.gold
+      );
+      arm.rotation.x = Math.PI * 0.5;
+      arm.position.set(bs.x, rodY, bs.z - armLen * 0.5);
+      const hub = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.028, 10, 8)), mats.gold);
+      hub.position.set(bs.x, rodY, bs.z);
+      group.add(collar, arm, hub);
+    } else if (typeof bs.railFaceZ === 'number') {
+      [-bs.w * 0.44, bs.w * 0.44].forEach((ox) => {
+        const flg = new THREE.Mesh(bannerMountFlangeGeo, mats.gold);
+        flg.position.set(bs.x + ox, rodY, bs.railFaceZ + 0.008);
+        group.add(flg);
+      });
+    }
+    banners.push({ handle: ban, hem: null, phase: bs.phase });
   }
 
   // 微风吹落大理石砖缝的蓝白月季花瓣（H.createGroundScatterCluster，色彩纯化为冰白与浅霜蓝）
@@ -2173,7 +2322,7 @@ export function enhanceProps(THREE, ctx, built) {
     },
   ];
 
-  // 地面交互标记：永久隐藏悬浮八面体菱晶，远距 opacity = 0 彻底隐藏，玩家靠近 <= 3.0m 柔和渐显
+  // 地面交互标记：默认静态/巡检态 100% 隐藏（visible=false, uOpacity=0），仅极近交互 < 1.30m 或触发动画瞬间柔和微现
   const interactMarkers = [];
   const interactables = interactDefs.map((d) => {
     const mk = H.createFloorMarker(tracker, {
@@ -2183,6 +2332,7 @@ export function enhanceProps(THREE, ctx, built) {
       opacity: 0.24,
     });
     let ringMat = null;
+    mk.group.userData.isFloorMarker = true;
     mk.group.traverse((obj) => {
       if (!obj.isMesh) return;
       if (obj.geometry && obj.geometry.type === 'OctahedronGeometry') {
@@ -2190,12 +2340,15 @@ export function enhanceProps(THREE, ctx, built) {
       } else if (obj.material && obj.material.uniforms && obj.material.uniforms.uOpacity) {
         ringMat = obj.material;
         ringMat.uniforms.uOpacity.value = 0;
+        obj.visible = false;
       }
     });
+    if (mk.ring) mk.ring.visible = false;
+    if (mk.gem) mk.gem.visible = false;
     mk.group.position.set(d.x, 0, d.z);
     mk.group.visible = false;
     group.add(mk.group);
-    interactMarkers.push({ mk, ringMat, x: d.x, z: d.z });
+    interactMarkers.push({ id: d.id, mk, ringMat, x: d.x, z: d.z });
     return {
       id: d.id,
       label: d.label,
@@ -2249,23 +2402,25 @@ export function enhanceProps(THREE, ctx, built) {
     for (let i = 0; i < updaters.length; i++) {
       updaters[i](safeDt, elapsed, e);
     }
-    // 地面交互光环：远离 > 3.0m 时完全隐藏，靠近 <= 3.0m 柔和渐显
+    // 地面交互光环：默认静态/巡检态 100% 隐藏，仅玩家极近 < 1.30m 或触发交互动画瞬间柔和微现
     for (let i = 0; i < interactMarkers.length; i++) {
       const entry = interactMarkers[i];
       const dist = Math.hypot(playerX - entry.x, playerZ - entry.z);
-      if (dist >= 3.0) {
+      const pulseVal = entry.id === 'star_chart_scroll' ? state.chartPulse : state.teaPulse;
+      const flashBoost = pulseVal > 0.001 ? Math.sin(pulseVal * Math.PI) * 0.65 : 0;
+      const proxRaw = dist < 1.30 ? Math.max(0, Math.min(1, (1.30 - dist) / 0.85)) : 0;
+      const proxFade = proxRaw * proxRaw * (3 - 2 * proxRaw) * 0.72;
+      const fade = Math.max(proxFade, flashBoost);
+      if (fade <= 0.004) {
         if (entry.mk.group.visible) entry.mk.group.visible = false;
+        if (entry.mk.ring && entry.mk.ring.visible) entry.mk.ring.visible = false;
         if (entry.ringMat) entry.ringMat.uniforms.uOpacity.value = 0;
       } else {
-        const raw = Math.max(0, Math.min(1, (3.0 - dist) / 1.6));
-        const fade = raw * raw * (3 - 2 * raw) * raw;
-        if (fade <= 0.004) {
-          if (entry.mk.group.visible) entry.mk.group.visible = false;
-          if (entry.ringMat) entry.ringMat.uniforms.uOpacity.value = 0;
-        } else {
-          if (!entry.mk.group.visible) entry.mk.group.visible = true;
-          entry.mk.update(elapsed + i * 0.85);
-          if (entry.ringMat) entry.ringMat.uniforms.uOpacity.value *= fade;
+        if (!entry.mk.group.visible) entry.mk.group.visible = true;
+        if (entry.mk.ring && !entry.mk.ring.visible) entry.mk.ring.visible = true;
+        entry.mk.update(elapsed + i * 0.85);
+        if (entry.ringMat) {
+          entry.ringMat.uniforms.uOpacity.value = Math.min(0.20, entry.ringMat.uniforms.uOpacity.value * fade);
         }
       }
     }

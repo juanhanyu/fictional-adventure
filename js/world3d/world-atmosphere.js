@@ -1388,6 +1388,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   const tmpLowMistHi = new THREE.Color();
   const tmpGlowDir = new THREE.Vector3(-0.56, 0.24, -0.79).normalize();
   const curSunPos = new THREE.Vector3(-18, 20, 14);
+  const curSunDir = new THREE.Vector3(-18, 20, 14).normalize();
   const tmpSunPos = new THREE.Vector3();
   const camPos = new THREE.Vector3();
   const camRight = new THREE.Vector3(1, 0, 0);
@@ -1509,6 +1510,9 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     keyLight.intensity += (targetKeyInt - keyLight.intensity) * effLerp;
     tmpSunPos.set(tp.sunPos[0], tp.sunPos[1], tp.sunPos[2]);
     curSunPos.lerp(tmpSunPos, effLerp);
+    if (curSunPos.lengthSq() > 1e-8) {
+      curSunDir.copy(curSunPos).normalize();
+    }
     keyLight.position.set(curSunPos.x + camX * 0.4, curSunPos.y, curSunPos.z);
 
     hemiLight.color.lerp(tmpHS, effLerp);
@@ -1846,6 +1850,8 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       sunFactor: state.sunFactor,
       duskFactor: state.duskFactor,
       nightFactor: state.nightFactor,
+      sunDir: curSunDir,
+      sunColor: keyLight.color,
       weather: state.weatherKey,
       rainIntensity: state.rainIntensity,
       fogDensity: state.fogDensity,

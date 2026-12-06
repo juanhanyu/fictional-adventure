@@ -221,9 +221,15 @@ export function enhanceNear(THREE, ctx, built) {
     }
   }
 
-  function addContactShadow(x, z, w, d, opacity = 0.42, { shape = 'oval', y = 0.009, rotY = 0, color = 0x0f182a } = {}) {
+  function addContactShadow(x, z, w, d, opacity = 0.34, { shape = 'oval', y = 0.004, rotY = 0, color = 0x1e2436, name = '' } = {}) {
     const decal = H.createContactShadowDecal(tracker, { w, d, opacity, y, shape, color });
+    if (name) decal.name = name;
     decal.position.set(x, y, z);
+    decal.renderOrder = 3;
+    if (decal.material) {
+      decal.material.depthWrite = false;
+      decal.material.depthTest = true;
+    }
     if (rotY) decal.rotation.y = rotY;
     group.add(decal);
     return decal;
@@ -367,11 +373,12 @@ export function enhanceNear(THREE, ctx, built) {
     winArch.position.set(wx, 1.38, -5.94);
     midGroup.add(winArch);
 
-    // 雕花雪瓷窗台滴水线与鎏金托条
-    const sill = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(3.48, 0.14, 0.42)), mats.marblePlinth);
-    sill.position.set(wx, 1.32, -5.96);
-    const sillGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(3.56, 0.042, 0.46)), mats.champagneGold);
-    sillGold.position.set(wx, 1.24, -5.94);
+    // 雕花雪瓷窗台滴水线与鎏金托条（进深拓宽至 0.62m、顶面严格 y = 1.390，稳稳承托上方窗台矮白瓷金边百合花盆！）
+    const sill = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(3.48, 0.14, 0.62)), mats.marblePlinth);
+    sill.name = `chapel_window_sill_${wx < 0 ? 'L' : 'R'}_${Math.abs(Math.round(wx))}`;
+    sill.position.set(wx, 1.32, -5.86);
+    const sillGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(3.56, 0.042, 0.66)), mats.champagneGold);
+    sillGold.position.set(wx, 1.24, -5.84);
     midGroup.add(sill, sillGold);
   });
 
@@ -515,11 +522,11 @@ export function enhanceNear(THREE, ctx, built) {
   }
   midGroup.add(altarStepGroup);
 
-  // 2h. 黄铜管风琴胡桃木阁哥特完整金框浮雕与花结（与 chapel.js 管风琴新位姿 11.05, 0, -3.28 / rotY -0.24 / scale 0.84, 0.74, 0.84 精确同步，零断弧零悬顶！）
+  // 2h. 黄铜管风琴胡桃木阁哥特完整金框浮雕与花结（与 chapel.js 管风琴新位姿 11.38, 0, -3.28 / rotY -0.24 / scale 0.80, 0.74, 0.81 精确同步，零断弧零悬顶！）
   const organReliefGroup = new THREE.Group();
-  organReliefGroup.position.set(11.05, 0, -3.28);
+  organReliefGroup.position.set(11.38, 0, -3.28);
   organReliefGroup.rotation.y = -0.24;
-  organReliefGroup.scale.set(0.84, 0.74, 0.84);
+  organReliefGroup.scale.set(0.80, 0.74, 0.81);
   const organPanelGeo = tracker.geo(new THREE.BoxGeometry(0.92, 1.88, 0.052));
   const organRosetteGeo = tracker.geo(new THREE.TorusGeometry(0.15, 0.022, 8, 20));
   const organPanelTrimVGeo = tracker.geo(new THREE.BoxGeometry(0.032, 1.38, 0.030));
@@ -574,16 +581,16 @@ export function enhanceNear(THREE, ctx, built) {
     });
   }
 
-  // 删除被管风琴遮挡的 ±14.6 外侧垂旗（全殿保留 ±3.25 与 ±8.65 四面完全对称清晰的簇柱垂旗），收窄 ±8.65 旗宽至 0.88m、紧贴柱面 z=-5.00（支架臂 0.06m）与紧凑横杆（单侧外伸仅 0.10m），绝不刺碰管风琴且零透视甩飞！
+  // 删除被管风琴遮挡的 ±14.6 外侧垂旗（全殿保留 ±3.25 与 ±8.65 四面完全对称清晰的簇柱垂旗），R9 将支架短臂微展至 0.17m、旗面移至 z=-4.86，100% 避开下方 y=4.205 簇柱环箍金珠（z=-4.923），彻底消除挂旗下半部 1/5 处突兀金横杠穿出！
   const bracketPlateGeo = tracker.geo(new THREE.BoxGeometry(0.18, 0.28, 0.045));
-  const bracketArmGeo = tracker.geo(new THREE.CylinderGeometry(0.018, 0.022, 0.06, 8));
+  const bracketArmGeo = tracker.geo(new THREE.CylinderGeometry(0.018, 0.022, 0.17, 8));
   bracketArmGeo.rotateX(Math.PI * 0.5);
   const bracketBraceCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, -0.14, 0.01),
-    new THREE.Vector3(0, -0.07, 0.038),
-    new THREE.Vector3(0, 0.01, 0.062),
+    new THREE.Vector3(0, -0.07, 0.095),
+    new THREE.Vector3(0, 0.01, 0.172),
   ]);
-  const bracketBraceGeo = tracker.geo(new THREE.TubeGeometry(bracketBraceCurve, 8, 0.012, 6, false));
+  const bracketBraceGeo = tracker.geo(new THREE.TubeGeometry(bracketBraceCurve, 10, 0.012, 6, false));
   const bannerWidth = 0.88;
   const compactRodLen = bannerWidth + 0.14; // 1.02m 杆身 + 双端 0.03m 精巧金珠 = 单侧仅 0.10m 外伸
   const compactRodGeo = tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, compactRodLen, 12));
@@ -594,28 +601,28 @@ export function enhanceNear(THREE, ctx, built) {
 
   [-8.65, 8.65].forEach((bx, idx) => {
     const mount = new THREE.Group();
-    mount.position.set(bx, 5.66, -5.06);
+    mount.position.set(bx, 5.66, -5.04);
     const plate = new THREE.Mesh(bracketPlateGeo, mats.antiqueBronze);
     plate.position.set(0, -0.08, 0);
     const arm = new THREE.Mesh(bracketArmGeo, mats.gildedBrass);
-    arm.position.set(0, 0.01, 0.03);
+    arm.position.set(0, 0.01, 0.085);
     const brace = new THREE.Mesh(bracketBraceGeo, mats.champagneGold);
     mount.add(plate, arm, brace);
 
-    // 紧凑锻金横杆（位于 mount z=+0.06 -> 世界 z=-5.00，双侧仅外伸 0.10m，与管风琴保持充裕净空！）
+    // 紧凑锻金横杆（位于 mount z=+0.17 -> 世界 z=-4.87，双侧仅外伸 0.10m，完全避开柱环金珠并与管风琴保持充裕净空！）
     const rod = new THREE.Mesh(compactRodGeo, mats.champagneGold);
-    rod.position.set(0, 0.018, 0.06);
+    rod.position.set(0, 0.018, 0.17);
     mount.add(rod);
     [-1, 1].forEach((side) => {
       const fin = new THREE.Mesh(compactFinialGeo, mats.champagneGold);
       fin.scale.set(1.15, 0.88, 0.88);
-      fin.position.set(side * (compactRodLen * 0.5 + 0.015), 0.018, 0.06);
+      fin.position.set(side * (compactRodLen * 0.5 + 0.015), 0.018, 0.17);
       mount.add(fin);
     });
     for (let r = 0; r < 5; r++) {
       const rx = ((r + 0.5) / 5 - 0.5) * bannerWidth * 0.90;
       const ring = new THREE.Mesh(compactRingGeo, mats.gildedBrass);
-      ring.position.set(rx, 0.010, 0.06);
+      ring.position.set(rx, 0.010, 0.17);
       mount.add(ring);
     }
     midGroup.add(mount);
@@ -655,7 +662,8 @@ export function enhanceNear(THREE, ctx, built) {
       banner.clothMat.emissiveIntensity = 0.26;
       banner.clothMat.needsUpdate = true;
     }
-    banner.position.set(bx, 5.65, -4.99);
+    banner.name = idx === 0 ? 'chapel_outer_banner_L' : 'chapel_outer_banner_R';
+    banner.position.set(bx, 5.65, -4.86);
     midGroup.add(banner);
     registerFabric(banner, idx * 1.35 + 0.4, 0.20);
   });
@@ -679,24 +687,29 @@ export function enhanceNear(THREE, ctx, built) {
       seed: ms.seed,
       ripples: ms.ripples,
       alwaysRipple: false,
-      y: 0.011,
+      y: 0.0032,
     });
     m.position.set(ms.x, 0, ms.z);
     group.add(m);
     mirrorHandles.push(m);
   }
 
-  // 3b. 已彻底清除旧版穿模横竖圆柱红毯铜棍（由 chapel.js 紧贴红毯 <=6mm 扁平镶金边条负责收边，严禁金棍横穿双脚与家具）
+  // 3b. 已彻底清除旧版穿模横竖圆柱红毯铜棍（由 chapel.js 紧贴红毯扁平镶金边条负责收边，严禁金棍横穿双脚与家具）
 
-  // 3c. 全场景接触阴影扎根（彻底消除柱脚/长椅/祭坛/管风琴/烛台/圣水盆漂浮感）
+  // 3c. 全场景接触阴影扎根（R9 统一压至 y = 0.004~0.0045，严格居彩光 0.003 之上、双靴影 0.016 之下，冷紫灰 #1e2436 柔滑羽化！）
   // 全部 10 根前后实心哥特簇柱接触阴影
   for (let i = 0; i < allPierCoords.length; i++) {
     const [px, pz] = allPierCoords[i];
-    addContactShadow(px, pz, 2.08, 2.08, 0.46, { shape: 'oval', y: 0.009 });
+    addContactShadow(px, pz, 2.08, 2.08, 0.36, { shape: 'oval', y: 0.004 });
   }
-  // 前景低矮雕花石栏（精确跨接 ±9.85..±14.6）
-  [-12.225, 12.225].forEach((fx) => {
-    addContactShadow(fx, 4.35, 4.45, 0.82, 0.38, { shape: 'rect', y: 0.009 });
+  // 前景左右两段白色低矮雕花石栏（精确跨接 ±9.85..±14.6，冷紫灰 #1e2436，opacity 0.30，y = 0.004）
+  [-12.225, 12.225].forEach((fx, fi) => {
+    addContactShadow(fx, 4.35, 4.65, 0.78, 0.30, {
+      shape: 'rect',
+      y: 0.004,
+      color: 0x1e2436,
+      name: fi === 0 ? 'chapel_fg_rail_ao_L' : 'chapel_fg_rail_ao_R',
+    });
   });
 
   // 4 排核桃木祈祷长椅（对称收窄左排释放左侧圣画架落地腿视野）
@@ -706,42 +719,42 @@ export function enhanceNear(THREE, ctx, built) {
     { x: 5.45, z: -3.55, len: 3.4 },
     { x: 5.45, z: -2.42, len: 3.4 },
   ].forEach((pew) => {
-    addContactShadow(pew.x, pew.z - 0.06, pew.len + 0.55, 1.32, 0.46, { shape: 'rect', y: 0.009 });
+    addContactShadow(pew.x, pew.z - 0.06, pew.len + 0.55, 1.32, 0.36, { shape: 'rect', y: 0.004 });
   });
 
-  // 圣坛两翼实墙柱旁双圣画架落地三脚接触阴影（与放大后避让长椅的 -8.35 / +8.20, -3.95 精准同步）
-  [-8.35, 8.20].forEach((ex) => {
-    addContactShadow(ex, -4.02, 1.48, 1.24, 0.48, { shape: 'oval', y: 0.010 });
+  // 圣坛两翼实墙柱旁双圣画架落地三脚接触阴影（与 -8.35 / +7.92, -3.95 精准同步）
+  [-8.35, 7.92].forEach((ex) => {
+    addContactShadow(ex, -4.02, ex > 0 ? 1.40 : 1.48, ex > 0 ? 1.18 : 1.24, 0.36, { shape: 'oval', y: 0.0042 });
   });
 
-  // 水晶祭坛三级基座、祭坛主台、左右多叉烛台、百烛祈愿架
-  addContactShadow(0, -3.90, 7.45, 3.65, 0.48, { shape: 'rect', y: 0.008 });
-  addContactShadow(0, -4.47, 3.92, 1.72, 0.42, { shape: 'rect', y: 0.668 });
-  [-2.18, 2.18].forEach((cx) => {
-    addContactShadow(cx, -4.50, 0.78, 0.78, 0.40, { shape: 'oval', y: 0.668 });
+  // 水晶祭坛三级基座、祭坛主台、左右多叉烛台（±2.48, -4.62）与微退内收后的百烛祈愿架（±1.10, -3.13）
+  addContactShadow(0, -3.90, 7.45, 3.65, 0.36, { shape: 'rect', y: 0.004 });
+  addContactShadow(0, -4.47, 3.92, 1.72, 0.34, { shape: 'rect', y: 0.664 });
+  [-2.48, 2.48].forEach((cx) => {
+    addContactShadow(cx, -4.62, 0.74, 0.74, 0.32, { shape: 'oval', y: 0.664 });
+    addContactShadow(cx, -4.62, 0.84, 0.84, 0.30, { shape: 'oval', y: 0.444 });
   });
-  [-1.60, 1.60].forEach((vx) => {
-    addContactShadow(vx, -3.08, 2.48, 0.46, 0.38, { shape: 'rect', y: 0.448, rotY: vx < 0 ? 0.05 : -0.05 });
+  [-1.10, 1.10].forEach((vx) => {
+    addContactShadow(vx, -3.13, 1.48, 0.46, 0.30, { shape: 'rect', y: 0.444, rotY: 0 });
   });
 
-  // 巨型黄铜管风琴底座与车削腿琴凳（与 11.05, -3.28 / rotY -0.24 / scale 0.84, 0.74, 0.84 精确对齐）
-  addContactShadow(11.05, -3.28, 5.25, 2.55, 0.48, { shape: 'rect', y: 0.009, rotY: -0.24 });
-  addContactShadow(10.64, -1.62, 1.62, 0.76, 0.46, { shape: 'rect', y: 0.009, rotY: -0.24 });
+  // 巨型黄铜管风琴底座与车削腿琴凳（与 11.38, -3.28 / rotY -0.24 / scale 0.80, 0.74, 0.81 精确对齐）
+  addContactShadow(11.38, -3.28, 5.00, 2.46, 0.38, { shape: 'rect', y: 0.004, rotY: -0.24 });
+  addContactShadow(10.99, -1.67, 1.54, 0.74, 0.36, { shape: 'rect', y: 0.004, rotY: -0.24 });
 
-  // 西侧圣水盆与东西双侧哥特门廊柱脚
-  addContactShadow(-12.2, -2.55, 1.24, 1.24, 0.45, { shape: 'oval', y: 0.009 });
+  // 东西双侧哥特门廊柱脚（西门圣水盆底座 Contact AO 由 props.js westFont 统一提供 y=0.004 / #1e2436 / 0.30，避免重复叠脏）
   [-16.95, 16.95].forEach((dx) => {
     [-1.15, 1.95].forEach((dz) => {
-      addContactShadow(dx, dz, 1.28, 0.96, 0.42, { shape: 'rect', y: 0.009 });
+      addContactShadow(dx, dz, 1.28, 0.96, 0.34, { shape: 'rect', y: 0.004 });
     });
   });
 
   // 主长毯两侧与后墙护墙板踢脚线柔和咬地影带
   for (let i = 0; i < 6; i++) {
     const sx = -13.0 + i * 5.2;
-    addContactShadow(sx, -0.84, 5.6, 0.36, 0.28, { shape: 'rect', y: 0.007 });
-    addContactShadow(sx, 1.64, 5.6, 0.36, 0.28, { shape: 'rect', y: 0.007 });
-    addContactShadow(sx, -6.12, 5.8, 0.42, 0.30, { shape: 'rect', y: 0.007 });
+    addContactShadow(sx, -0.84, 5.6, 0.36, 0.24, { shape: 'rect', y: 0.0038 });
+    addContactShadow(sx, 1.64, 5.6, 0.36, 0.24, { shape: 'rect', y: 0.0038 });
+    addContactShadow(sx, -6.12, 5.8, 0.42, 0.26, { shape: 'rect', y: 0.0038 });
   }
 
   // =========================================================================

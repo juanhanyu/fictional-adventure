@@ -161,13 +161,12 @@ export function enhanceFar(THREE, ctx, built) {
         return;
       }
 
-      // 4 扇三层哥特彩窗玻璃面 PlaneGeometry(2.4, 4.5) at y=12.1, z=-13.92
+      // 4 扇三层哥特彩窗玻璃面 ShapeGeometry（H.createGothicWindow）at (x=±10.3/±17.6, y≈12.1, z≈-13.92)
       if (
-        gType === 'PlaneGeometry' &&
-        Math.abs((p.width || 0) - 2.4) < 0.12 &&
-        Math.abs((p.height || 0) - 4.5) < 0.15 &&
-        Math.abs(tmpW.y - 12.1) < 0.25 &&
-        Math.abs(tmpW.z - (-13.92)) < 0.3
+        gType === 'ShapeGeometry' &&
+        Math.abs(tmpW.y - 12.1) < 0.3 &&
+        Math.abs(tmpW.z - (-13.92)) < 0.3 &&
+        HIGH_GOTHIC_WINDOWS.some((w) => Math.abs(tmpW.x - w.x) < 0.35)
       ) {
         found.highWinPanes.push(obj);
         return;
@@ -177,7 +176,7 @@ export function enhanceFar(THREE, ctx, built) {
       if (
         gType === 'BoxGeometry' &&
         (p.depth || 1) < 0.12 &&
-        Math.abs((p.width || 0) - 2.61) < 0.16 &&
+        Math.abs((p.width || 0) - 2.54) < 0.24 &&
         Math.abs((p.height || 0) - 4.59) < 0.16 &&
         Math.abs(tmpW.z - (-13.885)) < 0.55 &&
         Math.abs(tmpW.y - 7.415) < 0.35 &&
@@ -362,11 +361,17 @@ export function enhanceFar(THREE, ctx, built) {
       arch.position.set(fw.x, fw.y0 - 0.04, BACK_WALL_Z + 0.05);
       group.add(arch);
 
-      const pane = new THREE.Mesh(
-        tracker.geo(new THREE.PlaneGeometry(fw.halfW * 1.98, fw.apexY - fw.y0)),
-        starGlassSheenMat
-      );
-      pane.position.set(fw.x, (fw.y0 + fw.apexY) * 0.5, BACK_WALL_Z - 0.04);
+      const paneShape = new THREE.Shape();
+      paneShape.moveTo(-fw.halfW, 0);
+      paneShape.lineTo(fw.halfW, 0);
+      paneShape.lineTo(fw.halfW, fw.springY - fw.y0);
+      paneShape.quadraticCurveTo(fw.halfW * 0.96, fw.springY - fw.y0 + fRise * 0.6, 0, fw.apexY - fw.y0);
+      paneShape.quadraticCurveTo(-fw.halfW * 0.96, fw.springY - fw.y0 + fRise * 0.6, -fw.halfW, fw.springY - fw.y0);
+      paneShape.closePath();
+      const paneGeo = tracker.geo(new THREE.ShapeGeometry(paneShape, 18));
+      remapPlanarUv(paneGeo, -fw.halfW, fw.halfW * 2, 0, fw.apexY - fw.y0);
+      const pane = new THREE.Mesh(paneGeo, starGlassSheenMat);
+      pane.position.set(fw.x, fw.y0, BACK_WALL_Z - 0.04);
       group.add(pane);
     }
 
@@ -411,11 +416,17 @@ export function enhanceFar(THREE, ctx, built) {
           brassMat
         );
         giltRail.position.set(ga.x, ga.y0 + 0.86, BACK_WALL_Z + 0.08);
-        const glass = new THREE.Mesh(
-          tracker.geo(new THREE.PlaneGeometry(ga.halfW * 1.98, ga.apexY - ga.y0)),
-          starGlassSheenMat
-        );
-        glass.position.set(ga.x, (ga.y0 + ga.apexY) * 0.5, BACK_WALL_Z - 0.06);
+        const glassShape = new THREE.Shape();
+        glassShape.moveTo(-ga.halfW, 0);
+        glassShape.lineTo(ga.halfW, 0);
+        glassShape.lineTo(ga.halfW, ga.springY - ga.y0);
+        glassShape.quadraticCurveTo(ga.halfW * 0.96, ga.springY - ga.y0 + gRise * 0.6, 0, ga.apexY - ga.y0);
+        glassShape.quadraticCurveTo(-ga.halfW * 0.96, ga.springY - ga.y0 + gRise * 0.6, -ga.halfW, ga.springY - ga.y0);
+        glassShape.closePath();
+        const glassGeo = tracker.geo(new THREE.ShapeGeometry(glassShape, 20));
+        remapPlanarUv(glassGeo, -ga.halfW, ga.halfW * 2, 0, ga.apexY - ga.y0);
+        const glass = new THREE.Mesh(glassGeo, starGlassSheenMat);
+        glass.position.set(ga.x, ga.y0, BACK_WALL_Z - 0.06);
 
         // 纤细垂肋不遮视景，只强调圣阿斯拉星穹落地花窗建筑感
         for (const ox of [-ga.halfW * 0.36, ga.halfW * 0.36]) {
@@ -454,11 +465,16 @@ export function enhanceFar(THREE, ctx, built) {
         withShadow: false,
       });
       archLow.position.set(va.x, va.y0 - 0.04, BACK_WALL_Z + 0.05);
-      const paneLow = new THREE.Mesh(
-        tracker.geo(new THREE.PlaneGeometry(va.halfW * 2.0, va.springY + va.halfW - va.y0)),
-        starGlassSheenMat
-      );
-      paneLow.position.set(va.x, va.y0 + (va.springY + va.halfW - va.y0) * 0.5, BACK_WALL_Z - 0.06);
+      const paneLowShape = new THREE.Shape();
+      paneLowShape.moveTo(-va.halfW, 0);
+      paneLowShape.lineTo(va.halfW, 0);
+      paneLowShape.lineTo(va.halfW, va.springY - va.y0);
+      paneLowShape.absarc(0, va.springY - va.y0, va.halfW, 0, Math.PI, false);
+      paneLowShape.closePath();
+      const paneLowGeo = tracker.geo(new THREE.ShapeGeometry(paneLowShape, 20));
+      remapPlanarUv(paneLowGeo, -va.halfW, va.halfW * 2, 0, va.springY + va.halfW - va.y0);
+      const paneLow = new THREE.Mesh(paneLowGeo, starGlassSheenMat);
+      paneLow.position.set(va.x, va.y0, BACK_WALL_Z - 0.06);
       group.add(archLow, paneLow);
     }
 
@@ -480,8 +496,8 @@ export function enhanceFar(THREE, ctx, built) {
   for (let i = 0; i < found.highWinPanes.length; i++) {
     const mat = found.highWinPanes[i].material;
     if (mat) {
-      makeTranslucentTemporarily(mat, 0.34);
-      translucentGlassMats.push({ mat, baseOp: 0.34 });
+      makeTranslucentTemporarily(mat, 0.62);
+      translucentGlassMats.push({ mat, baseOp: 0.62 });
     }
   }
 
@@ -603,8 +619,8 @@ export function enhanceFar(THREE, ctx, built) {
   const starGemMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xe0f2fe,
     emissive: new THREE.Color(0x60a5fa),
-    emissiveIntensity: 1.5,
-    roughness: 0.12,
+    emissiveIntensity: 0.92,
+    roughness: 0.14,
     metalness: 0.25,
   }));
   const gemGeo = tracker.geo(new THREE.OctahedronGeometry(0.18, 0));
@@ -626,8 +642,8 @@ export function enhanceFar(THREE, ctx, built) {
   const coreStarMat = tracker.mat(new THREE.MeshPhysicalMaterial({
     color: 0xbae6fd,
     emissive: new THREE.Color(0x3b82f6),
-    emissiveIntensity: 1.45,
-    roughness: 0.08,
+    emissiveIntensity: 0.95,
+    roughness: 0.10,
     clearcoat: 1.0,
     transparent: true,
     opacity: 0.92,
@@ -637,12 +653,12 @@ export function enhanceFar(THREE, ctx, built) {
     map: glowTex,
     color: 0x93c5fd,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.34,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
   const coreHalo = new THREE.Sprite(coreHaloMat);
-  coreHalo.scale.set(4.8, 4.8, 1);
+  coreHalo.scale.set(2.35, 2.35, 1);
 
   armillaryPivot.add(ringOuter, ringMid, ringInner, coreStar, coreHalo);
   oculusGroup.add(armillaryPivot);
@@ -777,16 +793,16 @@ export function enhanceFar(THREE, ctx, built) {
   const moteDensity = isSoftware ? 0.68 : 1.0;
   const moteHandles = [];
 
-  // 5a. 从星穹天窗与玫瑰窗倾泻而下的细腻星尘微粒束（克制粒径呈现轻盈星芒微尘）
+  // 5a. 从星穹天窗与玫瑰窗倾泻而下的细腻香槟金微尘束（粒径缩半 50%，#FFE6B0 零纯白雪花圆点）
   const beamConfigs = [
-    { x: -2.4, y: 9.2, z: -5.4, w: 3.6, h: 11.2, d: 4.8, rx: 0.2, rz: 0.06, count: 44, size: 10, op: 0.40, seed: 401, colors: [0xffe49e, 0xfff7dc, 0x93c5fd, 0xbae6fd] },
-    { x: 2.4, y: 9.2, z: -5.4, w: 3.6, h: 11.2, d: 4.8, rx: 0.2, rz: -0.06, count: 44, size: 10, op: 0.40, seed: 419, colors: [0xffe49e, 0xfff7dc, 0x93c5fd, 0xbae6fd] },
-    { x: -10.0, y: 8.6, z: -6.8, w: 3.4, h: 10.0, d: 4.2, rx: 0.28, rz: 0.16, count: 42, size: 9, op: 0.36, seed: 433, colors: [0x93c5fd, 0xe0f2fe, 0xffe49e, 0xc7d2fe] },
-    { x: 10.0, y: 8.6, z: -6.8, w: 3.4, h: 10.0, d: 4.2, rx: 0.28, rz: -0.16, count: 42, size: 9, op: 0.36, seed: 467, colors: [0xffe49e, 0x93c5fd, 0xbae6fd, 0xfff5d6] },
-    { x: -16.8, y: 8.4, z: -7.4, w: 3.0, h: 9.2, d: 3.8, rx: 0.3, rz: 0.2, count: 34, size: 9, op: 0.34, seed: 503, colors: [0xbae6fd, 0xffe8a8, 0x93c5fd] },
-    { x: 16.8, y: 8.4, z: -7.4, w: 3.0, h: 9.2, d: 3.8, rx: 0.3, rz: -0.2, count: 34, size: 9, op: 0.34, seed: 541, colors: [0xffe8a8, 0xbae6fd, 0xc4b5fd] },
+    { x: -2.4, y: 9.2, z: -5.4, w: 3.6, h: 11.2, d: 4.8, rx: 0.2, rz: 0.06, count: 44, size: 5.0, op: 0.30, seed: 401, colors: [0xffe6b0, 0xf6d898, 0xffecbf, 0xe8c882] },
+    { x: 2.4, y: 9.2, z: -5.4, w: 3.6, h: 11.2, d: 4.8, rx: 0.2, rz: -0.06, count: 44, size: 5.0, op: 0.30, seed: 419, colors: [0xffe6b0, 0xf6d898, 0xffecbf, 0xe8c882] },
+    { x: -10.0, y: 8.6, z: -6.8, w: 3.4, h: 10.0, d: 4.2, rx: 0.28, rz: 0.16, count: 42, size: 4.5, op: 0.28, seed: 433, colors: [0xffe6b0, 0xf2d292, 0xffedb8, 0xe6c680] },
+    { x: 10.0, y: 8.6, z: -6.8, w: 3.4, h: 10.0, d: 4.2, rx: 0.28, rz: -0.16, count: 42, size: 4.5, op: 0.28, seed: 467, colors: [0xffe6b0, 0xf2d292, 0xffedb8, 0xe6c680] },
+    { x: -16.8, y: 8.4, z: -7.4, w: 3.0, h: 9.2, d: 3.8, rx: 0.3, rz: 0.2, count: 34, size: 4.5, op: 0.26, seed: 503, colors: [0xffe6b0, 0xf4d698, 0xe8c882] },
+    { x: 16.8, y: 8.4, z: -7.4, w: 3.0, h: 9.2, d: 3.8, rx: 0.3, rz: -0.2, count: 34, size: 4.5, op: 0.26, seed: 541, colors: [0xffe6b0, 0xf4d698, 0xe8c882] },
     // 窗外星穹远景漂浮星芒微尘（严格置于 z = -17.2，丰富透窗纵深）
-    { x: 0.0, y: 10.4, z: -17.2, w: 38.0, h: 10.5, d: 3.6, rx: 0, rz: 0, count: 78, size: 11, op: 0.42, seed: 601, colors: [0xbae6fd, 0x93c5fd, 0xffe69e, 0xe0f2fe], exterior: true },
+    { x: 0.0, y: 10.4, z: -17.2, w: 38.0, h: 10.5, d: 3.6, rx: 0, rz: 0, count: 78, size: 5.5, op: 0.32, seed: 601, colors: [0xffe6b0, 0xf5d799, 0xdbeafe, 0xffecbf], exterior: true },
   ];
 
   for (let i = 0; i < beamConfigs.length; i++) {
@@ -836,10 +852,10 @@ export function enhanceFar(THREE, ctx, built) {
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   const starMat = tracker.mat(new THREE.PointsMaterial({
     map: glowTex,
-    color: 0xdbeafe,
-    size: 0.22,
+    color: 0xffe6b0,
+    size: 0.11,
     transparent: true,
-    opacity: 0.44,
+    opacity: 0.34,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }));
@@ -852,8 +868,8 @@ export function enhanceFar(THREE, ctx, built) {
   const colMistDay = new THREE.Color(0xbce0ff);
   const colMistDusk = new THREE.Color(0xd8b48a);
   const colMistNight = new THREE.Color(0x4c78c8);
-  const colStarDay = new THREE.Color(0xfff1c4);
-  const colStarNight = new THREE.Color(0xbae6fd);
+  const colStarDay = new THREE.Color(0xffe6b0);
+  const colStarNight = new THREE.Color(0xf0d6a0);
   const colBackdropEm = new THREE.Color(0xeef5ff);
   const tmpCol = new THREE.Color();
 
@@ -888,9 +904,9 @@ export function enhanceFar(THREE, ctx, built) {
     ringInner.rotation.z = elapsed * 0.155;
     coreStar.rotation.y = elapsed * 0.55;
     coreStar.rotation.x = Math.sin(elapsed * 0.7) * 0.25;
-    coreStarMat.emissiveIntensity = 1.15 + night * 0.95 + dusk * 0.35 + 0.2 * Math.sin(elapsed * 2.2);
-    starGemMat.emissiveIntensity = 1.1 + night * 0.9 + 0.25 * Math.sin(elapsed * 2.8);
-    coreHaloMat.opacity = Math.min(0.88, 0.42 + night * 0.32 + 0.08 * Math.sin(elapsed * 2.0));
+    coreStarMat.emissiveIntensity = Math.min(1.22, 0.78 + night * 0.28 + dusk * 0.10 + 0.06 * Math.sin(elapsed * 2.2));
+    starGemMat.emissiveIntensity = Math.min(1.20, 0.72 + night * 0.34 + 0.10 * Math.sin(elapsed * 2.8));
+    coreHaloMat.opacity = Math.min(0.46, 0.26 + night * 0.14 + 0.05 * Math.sin(elapsed * 2.0));
 
     // 6c. 穹顶旋升星尘更新（原地写回 Float32Array，零 GC）
     const pArr = starGeo.attributes.position.array;

@@ -5,7 +5,7 @@
  * 严格遵循零 import、零新增 PointLight、不遮挡中央步行通道与 hero/near/props/far 四机位铁律：
  *   - 纠偏替换：可逆隐藏原场景粗糙低模荆棘多面体球块与枯柳硬纸条，原位升级为暗青常春藤与雾柳垂帘（dispose 100% 复原）
  *   - R2 前景框景（z > walkBounds.maxZ）：4 座对称风化哥特残拱石柱 + 扭曲枯藤与暗青常春藤 + InstancedMesh 铸铁矛尖矮围栏
- *   - R3 中景解积木化：引水渠涵洞/青石拱桥/雪林小边门/东石拱牌门/主碑侧翼斜角哥特石拱（PBR ashlar bump/roughness）+ 悼念织带挂幡
+ *   - R3 中景解积木化：引水渠涵洞有机垂藤 + 精准锚定于基底石墩的悼念织带挂幡（零重叠石拱、零穿古墓）
  *   - R4 地坪与扎根：4 处清冷月映积水镜滩（联动踏水涟漪）+ 苔石墓道修边 + 全场石柱/墓碑/石灯/门墩接触阴影贴花
  *   - R7 体积光尘与低空缓行苍蓝幽雾带（update 零每帧 GC）
  */
@@ -84,8 +84,9 @@ export function enhanceNear(THREE, ctx, built) {
     bumpMap: bumpAshlar,
     bumpScale: 0.028,
     roughnessMap: roughAshlar,
-    roughness: 0.78,
-    metalness: 0.06,
+    roughness: 0.80,
+    metalness: 0.04,
+    envMapIntensity: 0.36,
   }));
 
   const paleTombStoneMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -93,8 +94,9 @@ export function enhanceNear(THREE, ctx, built) {
     bumpMap: bumpAshlar,
     bumpScale: 0.022,
     roughnessMap: roughAshlar,
-    roughness: 0.68,
-    metalness: 0.05,
+    roughness: 0.70,
+    metalness: 0.04,
+    envMapIntensity: 0.38,
   }));
 
   const wetMossCapMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -102,7 +104,8 @@ export function enhanceNear(THREE, ctx, built) {
     bumpMap: bumpAshlar,
     bumpScale: 0.030,
     roughness: 0.86,
-    metalness: 0.04,
+    metalness: 0.03,
+    envMapIntensity: 0.30,
   }));
 
   const ironMat = tracker.mat(new THREE.MeshStandardMaterial({
@@ -120,13 +123,31 @@ export function enhanceNear(THREE, ctx, built) {
     metalness: 0.74,
   }));
 
+  // 柔和冷月风化银灰古木（告别死黑剪影）
   const deadVineMat = tracker.mat(new THREE.MeshStandardMaterial({
-    color: 0x26292e,
+    color: 0x4e5d70,
+    emissive: new THREE.Color(0x162436),
+    emissiveIntensity: 0.16,
     bumpMap: bumpWood,
     bumpScale: 0.026,
-    roughness: 0.90,
+    roughness: 0.86,
     metalness: 0.03,
+    envMapIntensity: 0.36,
   }));
+
+  // 为前景垂柳/垂藤叶簇柔和提亮冷银月光边缘并优化 alphaTest 抗锯齿，彻底告别死黑锯齿剪影
+  function applyMoonlitFoliageEdge(cluster, { emissiveHex = 0x2a4562, emissiveInt = 0.24, alphaTest = 0.36 } = {}) {
+    if (!cluster || typeof cluster.traverse !== 'function') return;
+    cluster.traverse((ch) => {
+      if (ch && ch.isMesh && ch.material && ch.material.isMeshStandardMaterial) {
+        ch.material.emissive = new THREE.Color(emissiveHex);
+        ch.material.emissiveIntensity = emissiveInt;
+        ch.material.alphaTest = alphaTest;
+        ch.material.envMapIntensity = 0.44;
+        ch.material.needsUpdate = true;
+      }
+    });
+  }
 
   const sconceGlowMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xf4c278,
@@ -162,65 +183,73 @@ export function enhanceNear(THREE, ctx, built) {
       const grp = children[i];
       if (!grp || !grp.isGroup || !Array.isArray(grp.children)) continue;
 
-      // 匹配 5 簇荆棘丛：仅隐藏内部 5 个低模 Dodecahedron 球块，保留荆棘藤环与尖刺
+      // 匹配 5 簇荆棘丛：仅在基底仍存在低模 Dodecahedron 球块时才可逆隐藏并替换（杜绝原地双重叠模）
       for (let b = 0; b < brambleCenters.length; b++) {
         const [bx, bz, bs] = brambleCenters[b];
         if (Math.abs(grp.position.x - bx) < 0.25 && Math.abs(grp.position.z - bz) < 0.25) {
+          let hiddenCount = 0;
           for (let k = 0; k < grp.children.length; k++) {
             const ch = grp.children[k];
             if (ch && ch.isMesh && ch.geometry && ch.geometry.type === 'DodecahedronGeometry') {
               maskedItems.push({ obj: ch, prevVisible: ch.visible });
               ch.visible = false;
+              hiddenCount++;
             }
           }
-          const bush = H.createLayeredFoliageCluster(tracker, {
-            variant: 'bush',
-            style: 'ivy',
-            width: 1.85 * bs,
-            height: 1.02 * bs,
-            depth: 1.55 * bs,
-            layers: 7,
-            color: 0x4b686a,
-            swayAmp: 0.032,
-            seed: 710 + b * 17,
-            withShadow: true,
-          });
-          bush.position.set(bx, 0, bz);
-          group.add(bush);
-          foliageAnimators.push(bush);
+          if (hiddenCount > 0) {
+            const bush = H.createLayeredFoliageCluster(tracker, {
+              variant: 'bush',
+              style: 'ivy',
+              width: 1.85 * bs,
+              height: 1.02 * bs,
+              depth: 1.55 * bs,
+              layers: 7,
+              color: 0x4b686a,
+              swayAmp: 0.032,
+              seed: 710 + b * 17,
+              withShadow: true,
+            });
+            bush.position.set(bx, 0, bz);
+            group.add(bush);
+            foliageAnimators.push(bush);
+          }
           break;
         }
       }
 
-      // 匹配 3 棵雾中枯柳：仅隐藏硬直矩形 PlaneGeometry 垂片，保留苍老树干与枝臂，换上雾柳垂帘
+      // 匹配 3 棵雾中枯柳：仅在基底仍存在硬直矩形 PlaneGeometry 垂片时才可逆隐藏并替换（杜绝原地双重叠模）
       for (let w = 0; w < willowCenters.length; w++) {
         const [wx, wz, ws] = willowCenters[w];
         if (Math.abs(grp.position.x - wx) < 0.3 && Math.abs(grp.position.z - wz) < 0.3) {
+          let hiddenWillowPlanes = 0;
           for (let k = 0; k < grp.children.length; k++) {
             const ch = grp.children[k];
             if (ch && ch.isMesh && ch.geometry && ch.geometry.type === 'PlaneGeometry') {
               maskedItems.push({ obj: ch, prevVisible: ch.visible });
               ch.visible = false;
+              hiddenWillowPlanes++;
             }
           }
-          for (let cIdx = 0; cIdx < 3; cIdx++) {
-            const ang = (cIdx / 3) * Math.PI * 2 + w * 0.9;
-            const drape = H.createLayeredFoliageCluster(tracker, {
-              variant: 'vine',
-              style: 'ivy',
-              width: 1.85 * ws,
-              height: 3.15 * ws,
-              depth: 0.85 * ws,
-              layers: 6,
-              color: 0x6f8d9c,
-              swayAmp: 0.062,
-              seed: 810 + w * 29 + cIdx,
-              withShadow: false,
-            });
-            drape.position.set(wx + Math.cos(ang) * 1.05 * ws, 4.15 * ws, wz + Math.sin(ang) * 0.95 * ws);
-            drape.rotation.y = ang;
-            group.add(drape);
-            foliageAnimators.push(drape);
+          if (hiddenWillowPlanes > 0) {
+            for (let cIdx = 0; cIdx < 3; cIdx++) {
+              const ang = (cIdx / 3) * Math.PI * 2 + w * 0.9;
+              const drape = H.createLayeredFoliageCluster(tracker, {
+                variant: 'vine',
+                style: 'ivy',
+                width: 1.85 * ws,
+                height: 3.15 * ws,
+                depth: 0.85 * ws,
+                layers: 6,
+                color: 0x6f8d9c,
+                swayAmp: 0.062,
+                seed: 810 + w * 29 + cIdx,
+                withShadow: false,
+              });
+              drape.position.set(wx + Math.cos(ang) * 1.05 * ws, 4.15 * ws, wz + Math.sin(ang) * 0.95 * ws);
+              drape.rotation.y = ang;
+              group.add(drape);
+              foliageAnimators.push(drape);
+            }
           }
           break;
         }
@@ -337,16 +366,16 @@ export function enhanceNear(THREE, ctx, built) {
       wing.add(pk, sp);
     }
 
-    // 缠绕柱身的扭曲黑枯藤（严格外推至 z >= depth * 0.5 + 0.11，彻底消除黑藤穿石裂痕！）
+    // 缠绕柱身的扭曲黑枯藤（紧贴石柱正面 z = depth*0.5 + 0.055 并沿哥特拱肋轨迹收拢，零离柱浮空与穿石）
     const innerSign = x < 0 ? 1 : -1;
     const jambX = innerSign * (width * 0.5 + frameWidth * 0.5);
-    const safeVineZ = depth * 0.5 + 0.13;
+    const safeVineZ = depth * 0.5 + 0.055;
     const vineCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(jambX + innerSign * 0.16, 0.24, safeVineZ + 0.02),
-      new THREE.Vector3(jambX - innerSign * 0.12, 1.52, safeVineZ + 0.05),
-      new THREE.Vector3(jambX + innerSign * 0.14, 2.85, safeVineZ + 0.03),
-      new THREE.Vector3(jambX - innerSign * 0.08, 4.10, safeVineZ + 0.05),
-      new THREE.Vector3(innerSign * 0.28, height - 0.56, safeVineZ + 0.02),
+      new THREE.Vector3(jambX + innerSign * 0.08, 0.24, safeVineZ),
+      new THREE.Vector3(jambX - innerSign * 0.08, 1.52, safeVineZ + 0.015),
+      new THREE.Vector3(jambX + innerSign * 0.07, 2.85, safeVineZ + 0.008),
+      new THREE.Vector3(innerSign * (width * 0.5 + frameWidth * 0.08), 4.10, safeVineZ + 0.012),
+      new THREE.Vector3(innerSign * (width * 0.29), height - 0.56, safeVineZ),
     ]);
     const vineStem = new THREE.Mesh(
       tracker.geo(new THREE.TubeGeometry(vineCurve, 18, 0.036, 6, false)),
@@ -361,32 +390,37 @@ export function enhanceNear(THREE, ctx, built) {
       height: 2.25,
       depth: 0.36,
       layers: 6,
-      color: 0x5c7c79,
+      color: 0x7498a2,
       swayAmp: 0.052,
       seed,
       withShadow: false,
     });
-    pillarIvy.position.set(jambX * 0.76, height * 0.78, safeVineZ + 0.04);
+    applyMoonlitFoliageEdge(pillarIvy, { emissiveHex: 0x26415c, emissiveInt: 0.22, alphaTest: 0.36 });
+    pillarIvy.position.set(jambX * 0.76, height * 0.78, depth * 0.5 + 0.08);
     wing.add(pillarIvy);
     foliageAnimators.push(pillarIvy);
 
-    // 内侧柱身优雅弯臂暗铁壁灯（零 PointLight，柔琥珀芯光不裁剪纯白）
+    // 内侧柱身优雅弯臂暗铁壁灯（零 PointLight，背板与底座深锚贴实石柱表面 depth*0.5 + 0.02 零浮空，柔琥珀芯光不裁剪纯白）
     if (hasSconce) {
+      const mountX = jambX - innerSign * 0.06;
+      const wallZ = depth * 0.5;
+      const sconceBackPlate = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.14, 0.26, 0.08)), ironMat);
+      sconceBackPlate.position.set(mountX, 2.42, wallZ + 0.03);
       const sCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(jambX - innerSign * 0.12, 2.42, safeVineZ - 0.04),
-        new THREE.Vector3(jambX - innerSign * 0.24, 2.66, safeVineZ - 0.02),
-        new THREE.Vector3(jambX - innerSign * 0.36, 2.68, safeVineZ - 0.02),
-        new THREE.Vector3(jambX - innerSign * 0.36, 2.58, safeVineZ - 0.02),
+        new THREE.Vector3(mountX, 2.42, wallZ + 0.02),
+        new THREE.Vector3(jambX - innerSign * 0.22, 2.64, wallZ + 0.055),
+        new THREE.Vector3(jambX - innerSign * 0.34, 2.68, wallZ + 0.065),
+        new THREE.Vector3(jambX - innerSign * 0.34, 2.58, wallZ + 0.065),
       ]);
       const arm = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(sCurve, 12, 0.016, 6, false)), ironMat);
       const cap = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.11, 0.12, 6)), ironMat);
-      cap.position.set(jambX - innerSign * 0.36, 2.60, safeVineZ - 0.02);
+      cap.position.set(jambX - innerSign * 0.34, 2.60, wallZ + 0.065);
       const flameCore = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.075, 0.055, 0.17, 6)), sconceGlowMat);
-      flameCore.position.set(jambX - innerSign * 0.36, 2.46, safeVineZ - 0.02);
+      flameCore.position.set(jambX - innerSign * 0.34, 2.46, wallZ + 0.065);
       const baseCup = new THREE.Mesh(tracker.geo(new THREE.ConeGeometry(0.068, 0.06, 6)), ironMat);
       baseCup.rotation.x = Math.PI;
-      baseCup.position.set(jambX - innerSign * 0.36, 2.35, safeVineZ - 0.02);
-      wing.add(arm, cap, flameCore, baseCup);
+      baseCup.position.set(jambX - innerSign * 0.34, 2.35, wallZ + 0.065);
+      wing.add(sconceBackPlate, arm, cap, flameCore, baseCup);
     }
 
     group.add(wing);
@@ -422,11 +456,12 @@ export function enhanceNear(THREE, ctx, built) {
       height: 1.65,
       depth: 1.48,
       layers: 7,
-      color: 0x6b8aa0,
+      color: 0x86aac0,
       swayAmp: 0.048,
       seed: seedBase + 1,
       withShadow: false,
     });
+    applyMoonlitFoliageEdge(canopy, { emissiveHex: 0x2d4a69, emissiveInt: 0.24, alphaTest: 0.36 });
     canopy.position.set(dirSign * reach * 0.74, -0.22, -0.18);
     pivot.add(canopy);
     foliageAnimators.push(canopy);
@@ -438,11 +473,12 @@ export function enhanceNear(THREE, ctx, built) {
       height: 2.45,
       depth: 0.44,
       layers: 6,
-      color: 0x5c7d7a,
+      color: 0x7aa0ac,
       swayAmp: 0.068,
       seed: seedBase + 2,
       withShadow: false,
     });
+    applyMoonlitFoliageEdge(vine, { emissiveHex: 0x315070, emissiveInt: 0.26, alphaTest: 0.36 });
     vine.position.set(dirSign * reach * 0.86, -0.24, -0.30);
     pivot.add(vine);
     foliageAnimators.push(vine);
@@ -572,71 +608,18 @@ export function enhanceNear(THREE, ctx, built) {
   });
   group.add(culvertIvyGroup);
 
-  // 3. 中景雪林小边门（manor_escape_night @ (-0.6, 0, -2.95)）与东侧雾锁石拱牌门（road @ (19.25, 0, 0.4)）斜角哥特券额
-  const sideGateArch = H.createExtrudedGothicArch(tracker, {
-    width: 2.78,
-    height: 4.55,
-    frameWidth: 0.28,
-    depth: 0.48,
-    springRatio: 0.68,
-    color: 0x94a3b8,
-    accentColor: 0x64748b,
-    tracery: false,
-    stainedGlass: false,
-    pillarBases: true,
-    withShadow: false,
-  });
-  sideGateArch.position.set(-0.6, 0.0, -2.95);
-  group.add(sideGateArch);
-
-  const roadGateArch = H.createExtrudedGothicArch(tracker, {
-    width: 3.92,
-    height: 5.85,
-    frameWidth: 0.36,
-    depth: 0.62,
-    springRatio: 0.64,
-    color: 0x8e9eb4,
-    accentColor: 0x667792,
-    tracery: false,
-    stainedGlass: false,
-    pillarBases: true,
-    withShadow: false,
-  });
-  roadGateArch.position.set(19.25, 0.0, 0.4);
-  roadGateArch.rotation.y = Math.PI * 0.5;
-  group.add(roadGateArch);
-
-  // 4. 公爵墓园主碑 (9.8, 0, -4.2) 两侧风化哥特残拱护廊翼（框托哀悼天使雕像，消灭孤立积木感）
-  [-3.35, 3.35].forEach((ox, idx) => {
-    const flankArch = H.createExtrudedGothicArch(tracker, {
-      width: 1.78,
-      height: 4.35,
-      frameWidth: 0.24,
-      depth: 0.36,
-      springRatio: 0.64,
-      color: 0xbac7d8,
-      accentColor: 0x6b7c96,
-      tracery: true,
-      stainedGlass: false,
-      pillarBases: true,
-      withShadow: true,
-    });
-    flankArch.position.set(9.8 + ox, 0.0, -4.48);
-    flankArch.rotation.y = idx === 0 ? 0.16 : -0.16;
-    group.add(flankArch);
-  });
-
-  // 5. R6 苍白与深蓝悼念织带挂幡（H.createDrapedFabricBanner，冷冽葬仪配色）
+  // 2. R6 苍白与深蓝悼念织带挂幡（已彻底移除与基底 sideGate/roadGate 重叠的冲突双拱及穿古墓护翼，
+  //    所有挂幡严格锚定于基底真实石墩立面，零重拱、零穿墓、零悬空）
   const mourningBanners = [
-    // 主碑两侧哥特护翼（深午夜蓝 + 银白冰晶纹章）
-    { x: 7.75, y: 3.85, z: -4.18, ry: 0.16, w: 0.56, h: 1.95, p: '#18294d', a: '#cbd5e1', emblem: 'crystal' },
-    { x: 11.85, y: 3.85, z: -4.18, ry: -0.16, w: 0.56, h: 1.95, p: '#18294d', a: '#cbd5e1', emblem: 'crystal' },
-    // 墓园入口双柱与后围栏双柱（苍白悼念织带 + 暗银蓝边）
-    { x: 6.20, y: 2.68, z: -3.02, ry: 0.0, w: 0.44, h: 1.55, p: '#d5e0ee', a: '#475569', emblem: 'fleur' },
-    { x: 13.40, y: 2.68, z: -3.02, ry: 0.0, w: 0.44, h: 1.55, p: '#d5e0ee', a: '#475569', emblem: 'fleur' },
-    // 雪林小边门双柱外侧深蓝悼带
-    { x: -2.02, y: 3.05, z: -2.62, ry: 0.08, w: 0.46, h: 1.62, p: '#1d325e', a: '#bfdbfe', emblem: 'crystal' },
-    { x: 0.82, y: 3.05, z: -2.62, ry: -0.08, w: 0.46, h: 1.62, p: '#1d325e', a: '#bfdbfe', emblem: 'crystal' },
+    // 东侧雾锁石拱牌门 roadGate 双石墩西立面（深午夜蓝 + 银白冰晶纹章，面向墓园内部）
+    { x: 18.72, y: 3.38, z: -1.55, ry: -Math.PI * 0.5, w: 0.54, h: 1.88, p: '#18294d', a: '#cbd5e1', emblem: 'crystal' },
+    { x: 18.72, y: 3.38, z: 2.35, ry: -Math.PI * 0.5, w: 0.54, h: 1.88, p: '#18294d', a: '#cbd5e1', emblem: 'crystal' },
+    // 墓园后围栏豁口双石柱（苍白悼念织带 + 暗银蓝边）
+    { x: 6.20, y: 2.52, z: -3.00, ry: 0.0, w: 0.44, h: 1.48, p: '#d5e0ee', a: '#475569', emblem: 'fleur' },
+    { x: 13.40, y: 2.52, z: -3.00, ry: 0.0, w: 0.44, h: 1.48, p: '#d5e0ee', a: '#475569', emblem: 'fleur' },
+    // 雪林小边门 sideGate 双石墩正面深蓝悼带
+    { x: -1.98, y: 2.94, z: -2.62, ry: 0.0, w: 0.44, h: 1.56, p: '#1d325e', a: '#bfdbfe', emblem: 'crystal' },
+    { x: 0.78, y: 2.94, z: -2.62, ry: 0.0, w: 0.44, h: 1.56, p: '#1d325e', a: '#bfdbfe', emblem: 'crystal' },
   ];
   for (let i = 0; i < mourningBanners.length; i++) {
     const bc = mourningBanners[i];
@@ -662,12 +645,12 @@ export function enhanceNear(THREE, ctx, built) {
    * 【三】R4 月映积水镜滩、苔石墓道修边与全场接触阴影扎根
    * ========================================================================== */
 
-  // 1. 4 处清冷月光积水镜滩（柔和冷月微光，彻底柔化前景 puddle[0] 刺目黄条反光）
+  // 1. 4 处清冷温润湿露水滩（粗糙度 >= 0.44、压低镜面清漆与环境反射，彻底消灭 props 左下石板死白过曝反光点与黑机油感）
   const puddleConfigs = [
-    { x: -15.10, z: 1.62, rx: 1.32, rz: 0.64, col: 0x5c80ae, lampCol: 0x547aa8, baseOp: 0.40, seed: 41 },
-    { x: -2.35, z: 1.65, rx: 1.50, rz: 0.76, col: 0x6c94c4, lampCol: 0x6488b8, baseOp: 0.50, seed: 53 },
-    { x: 6.35, z: 0.92, rx: 1.62, rz: 0.80, col: 0x729acc, lampCol: 0x6a8ebc, baseOp: 0.52, seed: 67 },
-    { x: 15.65, z: 1.18, rx: 1.42, rz: 0.72, col: 0x648ab8, lampCol: 0x5e82b0, baseOp: 0.48, seed: 79 },
+    { x: -15.10, z: 1.62, rx: 1.24, rz: 0.58, col: 0x5c7ea8, lampCol: 0x4c6e98, baseOp: 0.24, seed: 41 },
+    { x: -2.35, z: 1.65, rx: 1.38, rz: 0.68, col: 0x6488b4, lampCol: 0x5478a4, baseOp: 0.26, seed: 53 },
+    { x: 6.35, z: 0.92, rx: 1.44, rz: 0.70, col: 0x688db8, lampCol: 0x587ca8, baseOp: 0.26, seed: 67 },
+    { x: 15.65, z: 1.18, rx: 1.32, rz: 0.64, col: 0x5e82ae, lampCol: 0x5074a0, baseOp: 0.24, seed: 79 },
   ];
   for (let i = 0; i < puddleConfigs.length; i++) {
     const pc = puddleConfigs[i];
@@ -680,8 +663,18 @@ export function enhanceNear(THREE, ctx, built) {
       seed: pc.seed,
       ripples: true,
       alwaysRipple: false,
-      y: 0.026,
+      y: 0.024,
     });
+    // 强制提高粗糙度下限并压低 clearcoat / envMapIntensity，杜绝点光源在湿石板上烧出死白镜面点与黑机油斑块
+    if (puddle.material) {
+      puddle.material.roughness = 0.44;
+      puddle.material.metalness = 0.04;
+      puddle.material.clearcoat = 0.14;
+      puddle.material.clearcoatRoughness = 0.48;
+      puddle.material.reflectivity = 0.22;
+      puddle.material.envMapIntensity = 0.24;
+      puddle.material.needsUpdate = true;
+    }
     puddle.position.set(pc.x, 0, pc.z);
     group.add(puddle);
     puddleEntries.push({
@@ -695,27 +688,39 @@ export function enhanceNear(THREE, ctx, built) {
     });
   }
 
-  // 2. 苔石墓道修边条石（InstancedMesh 合批，沿主步道南北缘打破生硬石板平面边）
+  // 2. 苔石墓道修边条石（InstancedMesh 合批，严格避开白色祭坛石台、界碑石座、门墩与桥柱，彻底清零蓝灰条石斜穿祭坛！）
   const curbBlocks = [];
-  const addCurbRun = (x0, x1, z) => {
+  const addCurbRun = (x0, x1, z, skipRanges = []) => {
     const count = Math.max(2, Math.floor((x1 - x0) / 1.15));
     const step = (x1 - x0) / count;
     for (let i = 0; i < count; i++) {
+      const cx = x0 + (i + 0.5) * step;
+      const halfSpan = step * 0.48;
+      let blocked = false;
+      for (let s = 0; s < skipRanges.length; s++) {
+        if (cx + halfSpan > skipRanges[s][0] && cx - halfSpan < skipRanges[s][1]) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
       curbBlocks.push({
-        x: x0 + (i + 0.5) * step,
-        z: z + (((i * 19) % 5) - 2) * 0.015,
-        sx: step * 0.92,
-        sy: 0.10 + (i % 3) * 0.018,
-        sz: 0.24 + (i % 2) * 0.03,
-        ry: (((i * 7) % 5) - 2) * 0.025,
+        x: cx,
+        z: z + (((i * 19) % 5) - 2) * 0.008,
+        sx: step * 0.90,
+        sy: 0.085 + (i % 3) * 0.012,
+        sz: 0.22 + (i % 2) * 0.02,
+        ry: (((i * 7) % 5) - 2) * 0.010,
       });
     }
   };
-  addCurbRun(-19.2, -11.9, -1.78);
-  addCurbRun(-19.2, -11.9, 2.58);
-  addCurbRun(-4.2, -2.1, -1.78);
-  addCurbRun(0.9, 18.6, -1.78);
-  addCurbRun(-4.2, 18.6, 2.58);
+  // 北缘条石：严格绕开利维莫尔镇旧界碑 [-19.8,-18.3]、西桥墩 [-12.2,-11.0]、西门北柱 [0.95,2.25]、献花石龛白色祭坛石台 [12.80,14.80]
+  addCurbRun(-18.2, -12.15, -1.78);
+  addCurbRun(-19.2, -12.15, 2.58);
+  addCurbRun(-3.85, -2.15, -1.78);
+  addCurbRun(2.30, 18.6, -1.78, [[12.80, 14.80]]);
+  // 南缘条石：严格绕开西门南柱 [0.95,2.25] 与桥东柱 [-4.95,-3.85]
+  addCurbRun(-3.85, 18.6, 2.58, [[0.95, 2.25]]);
 
   buildInstanced(new THREE.BoxGeometry(1, 1, 1), mossStoneMat, curbBlocks, (o, it) => {
     o.position.set(it.x, it.sy * 0.5, it.z);
@@ -734,18 +739,18 @@ export function enhanceNear(THREE, ctx, built) {
   addShadow(9.8, -4.2, 6.2, 4.1, 0.52, 'rect', 0.014);
   // 16 座古墓碑与石棺底（含西岸与桥东 4 座开场主视觉墓碑）
   [
-    [-15.0, -5.4, 1.4, 1.0], [-13.1, -4.8, 1.45, 0.9], [-17.6, -8.2, 1.45, 0.9], [-3.4, -4.4, 1.4, 1.0],
-    [4.1, -4.8, 1.5, 0.9], [5.8, -6.4, 1.4, 1.0], [7.1, -4.5, 2.6, 1.5], [3.4, -7.5, 1.4, 1.4],
-    [12.6, -4.9, 1.4, 1.0], [14.9, -6.8, 1.5, 0.9], [16.5, -4.6, 1.4, 1.4], [11.4, -7.8, 2.6, 1.5],
-    [8.2, -8.2, 1.5, 0.9], [17.2, -7.6, 1.4, 1.0], [4.9, -2.95, 1.45, 0.9], [13.8, -2.45, 1.8, 1.65],
+    [-16.15, -5.75, 1.4, 1.0], [-13.1, -4.8, 1.45, 0.9], [-17.6, -8.2, 1.45, 0.9], [-3.4, -4.4, 1.4, 1.0],
+    [4.1, -4.8, 1.5, 0.9], [5.8, -6.4, 1.4, 1.0], [7.1, -4.5, 2.6, 1.5], [2.8, -7.2, 1.4, 1.4],
+    [12.6, -4.9, 1.4, 1.0], [13.4, -8.6, 1.5, 0.9], [18.2, -4.2, 1.4, 1.4], [11.1, -8.1, 2.6, 1.5],
+    [8.3, -8.4, 1.5, 0.9], [17.8, -8.8, 1.4, 1.0], [9.7, -9.6, 1.45, 0.9], [13.8, -2.45, 1.8, 1.65],
   ].forEach(([tx, tz, tw, td]) => addShadow(tx, tz, tw, td, 0.44, 'rect'));
 
-  // 8 座墓园围栏石柱 + 3 处出口门墩 + 4 座桥头石墩
+  // 8 座墓园围栏石柱 + 3 处出口门墩 + 4 座桥头石墩（精准对齐新桥 4 角柱世界坐标）
   [
     [1.6, -3.35], [6.2, -3.35], [13.4, -3.35], [18.6, -3.35],
     [1.6, -1.35], [1.6, 2.35], [7.6, 3.85], [11.8, 3.85],
     [-19.1, -1.35], [-1.95, -2.95], [0.75, -2.95], [19.25, -1.55], [19.25, 2.35],
-    [-11.55, -1.3], [-11.55, 1.7], [-4.45, -1.3], [-4.45, 1.7],
+    [-11.62, -1.26], [-11.62, 1.66], [-4.38, -1.26], [-4.38, 1.66],
   ].forEach(([px, pz]) => addShadow(px, pz, 1.18, 1.18, 0.44, 'rect'));
 
   // 4 盏哥特墓园石灯柱（已移除碰撞的 -3.9,-1.8）+ 3 棵枯柳 + 6 块前景苔石底
@@ -864,8 +869,8 @@ export function enhanceNear(THREE, ctx, built) {
     prevPlayerX = px;
     prevPlayerZ = pz;
 
-    puddleEnvScratch.nightFactor = night * 0.30;
-    puddleEnvScratch.duskFactor = dusk * 0.32;
+    puddleEnvScratch.nightFactor = night * 0.10;
+    puddleEnvScratch.duskFactor = dusk * 0.12;
     puddleEnvScratch.sunFactor = safeEnv.sunFactor || 0;
     puddleEnvScratch.rainIntensity = rain;
 
@@ -873,7 +878,7 @@ export function enhanceNear(THREE, ctx, built) {
       const pe = puddleEntries[i];
       pe.puddle.update(elapsed, puddleEnvScratch);
       if (pe.puddle.material) {
-        pe.puddle.material.opacity = Math.min(0.68, pe.baseOp * (0.76 + rain * 0.35 + night * 0.10));
+        pe.puddle.material.opacity = Math.min(0.36, pe.baseOp * (0.76 + rain * 0.32 + night * 0.06));
       }
       if (playerMoved && (elapsed - pe.lastStepRipple) > 0.42) {
         const lx = px - pe.x;

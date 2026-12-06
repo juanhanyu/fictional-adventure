@@ -96,39 +96,48 @@ export function enhanceNear(THREE, ctx, built) {
       roughness: 0.54,
       metalness: 0.06,
     })),
+    carvedWalnutBase: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0x351f13,
+      ...(walnutWoodTex ? { map: cloneRepeatMap(walnutWoodTex, 2, 2) } : {}),
+      bumpMap: cloneRepeatMap(walnutBump, 2, 2) || walnutBump,
+      bumpScale: 0.034,
+      roughnessMap: cloneRepeatMap(walnutRough, 2, 2) || walnutRough,
+      roughness: 0.64,
+      metalness: 0.04,
+    })),
     ashlarTrim: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xd4dfee,
+      color: 0xc8d2df,
       bumpMap: ashlarBump,
       bumpScale: 0.034,
       roughnessMap: ashlarRough,
-      roughness: 0.58,
-      metalness: 0.07,
+      roughness: 0.60,
+      metalness: 0.04,
     })),
     snowMarble: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xedf3fb,
-      bumpMap: marbleBump,
-      bumpScale: 0.024,
-      roughnessMap: marbleRough,
-      roughness: 0.3,
-      metalness: 0.06,
-    })),
-    marblePlinth: tracker.mat(new THREE.MeshStandardMaterial({
-      color: 0xdbe5f2,
+      color: 0xd4dce6,
       bumpMap: marbleBump,
       bumpScale: 0.028,
       roughnessMap: marbleRough,
-      roughness: 0.38,
-      metalness: 0.06,
+      roughness: 0.54,
+      metalness: 0.03,
+    })),
+    marblePlinth: tracker.mat(new THREE.MeshStandardMaterial({
+      color: 0xc2ccd8,
+      bumpMap: marbleBump,
+      bumpScale: 0.03,
+      roughnessMap: marbleRough,
+      roughness: 0.58,
+      metalness: 0.03,
     })),
     gildedBrass: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xdcb45c,
-      roughness: 0.26,
-      metalness: 0.88,
+      roughness: 0.30,
+      metalness: 0.86,
     })),
     antiqueBronze: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0x8f6934,
-      roughness: 0.36,
-      metalness: 0.84,
+      roughness: 0.48,
+      metalness: 0.74,
     })),
     champagneGold: tracker.mat(new THREE.MeshStandardMaterial({
       color: 0xedd288,
@@ -224,18 +233,18 @@ export function enhanceNear(THREE, ctx, built) {
     core.castShadow = true;
     core.receiveShadow = true;
 
-    // 阶梯斜角线脚雪瓷大理石柱础（底台 + 45° 倒角斜坡 + 顶阶 + 胡桃木过渡座 + 鎏金束腰）
-    const baseMarbleLow = new THREE.Mesh(pierBaseMarbleLowGeo, mats.marblePlinth);
+    // 阶梯倒角线脚深胡桃木雕花柱础（深胡桃木宽基座 + 45° 倒角斜坡 + 古铜暗金线脚箍 + 暖胡桃木收口，杜绝裸灰白块）
+    const baseMarbleLow = new THREE.Mesh(pierBaseMarbleLowGeo, mats.carvedWalnutBase);
     baseMarbleLow.position.y = 0.07;
-    const baseChamfer = new THREE.Mesh(pierBaseChamferGeo, mats.snowMarble);
+    const baseChamfer = new THREE.Mesh(pierBaseChamferGeo, mats.carvedWalnut);
     baseChamfer.rotation.y = Math.PI * 0.25;
     baseChamfer.scale.set(1.02, 1.0, 0.98);
     baseChamfer.position.y = 0.19;
-    const baseMarbleTop = new THREE.Mesh(pierBaseMarbleTopGeo, mats.snowMarble);
+    const baseMarbleTop = new THREE.Mesh(pierBaseMarbleTopGeo, mats.warmWalnut);
     baseMarbleTop.position.y = 0.29;
-    const baseWalnut = new THREE.Mesh(pierBaseWalnutGeo, mats.warmWalnut);
+    const baseWalnut = new THREE.Mesh(pierBaseWalnutGeo, mats.carvedWalnut);
     baseWalnut.position.y = 0.43;
-    const baseGold = new THREE.Mesh(pierBaseGoldGeo, mats.gildedBrass);
+    const baseGold = new THREE.Mesh(pierBaseGoldGeo, mats.antiqueBronze);
     baseGold.position.y = 0.54;
 
     // 顶部雕花檐口柱头与鎏金星纹徽记
@@ -449,7 +458,11 @@ export function enhanceNear(THREE, ctx, built) {
   scrollCorbelGeo.translate(0.08, 0, 0);
 
   const pilasterXs = [-16.3, -13.15, -9.95, -6.78, -3.9, -0.82, 0.82, 3.9, 6.78, 9.95, 13.15, 16.3];
-  const pilBaseGeo = tracker.geo(new THREE.BoxGeometry(0.5, 0.26, 0.58));
+  // 彻底废除书架立柱脚裸灰白 BoxGeometry 方块，升级为胡桃木 PBR 木纹 + 45° 倒角雕花踢脚柱础 + 古铜压线
+  const pilFootLowGeo = tracker.geo(new THREE.BoxGeometry(0.56, 0.11, 0.64));
+  const pilFootBevelGeo = tracker.geo(new THREE.CylinderGeometry(0.32, 0.39, 0.10, 4));
+  const pilFootMouldGeo = tracker.geo(new THREE.BoxGeometry(0.49, 0.12, 0.56));
+  const pilFootBronzeGeo = tracker.geo(new THREE.BoxGeometry(0.52, 0.028, 0.59));
   const pilFluteGeo = tracker.geo(new THREE.CylinderGeometry(0.032, 0.036, 4.2, 8));
   const railRosetteGeo = tracker.geo(new THREE.OctahedronGeometry(0.055, 0));
 
@@ -458,18 +471,27 @@ export function enhanceNear(THREE, ctx, built) {
     // 雕花曲线承托牛腿（替换生硬斜块视觉）
     const scroll = new THREE.Mesh(scrollCorbelGeo, mats.warmWalnut);
     scroll.position.set(px, 4.48, -4.64);
-    // 壁柱底层雪瓷大理石柱础 + 双道竖向半圆木肋
-    const pBase = new THREE.Mesh(pilBaseGeo, mats.marblePlinth);
-    pBase.position.set(px, 0.13, -4.74);
+    // 书架立柱雕花胡桃木倒角踢脚柱础（底部深胡桃木宽脚 + 45° 倒角线脚 + 古铜细腰线 + 上阶暖胡桃木础）
+    const pBaseLow = new THREE.Mesh(pilFootLowGeo, mats.carvedWalnutBase);
+    pBaseLow.position.set(px, 0.055, -4.74);
+    pBaseLow.receiveShadow = true;
+    const pBaseBevel = new THREE.Mesh(pilFootBevelGeo, mats.carvedWalnut);
+    pBaseBevel.rotation.y = Math.PI * 0.25;
+    pBaseBevel.scale.set(1.0, 1.0, 1.12);
+    pBaseBevel.position.set(px, 0.16, -4.74);
+    const pBaseBronze = new THREE.Mesh(pilFootBronzeGeo, mats.antiqueBronze);
+    pBaseBronze.position.set(px, 0.118, -4.74);
+    const pBaseTop = new THREE.Mesh(pilFootMouldGeo, mats.warmWalnut);
+    pBaseTop.position.set(px, 0.26, -4.74);
     const ribL = new THREE.Mesh(pilFluteGeo, mats.warmWalnut);
-    ribL.position.set(px - 0.11, 2.38, -4.56);
+    ribL.position.set(px - 0.11, 2.42, -4.56);
     const ribR = new THREE.Mesh(pilFluteGeo, mats.warmWalnut);
-    ribR.position.set(px + 0.11, 2.38, -4.56);
+    ribR.position.set(px + 0.11, 2.42, -4.56);
     // 二楼栏杆立柱鎏金菱徽
-    const ros = new THREE.Mesh(railRosetteGeo, mats.champagneGold);
+    const ros = new THREE.Mesh(railRosetteGeo, mats.antiqueBronze);
     ros.position.set(px, 5.2, -3.45);
     ros.scale.set(0.85, 1.25, 0.45);
-    midGroup.add(scroll, pBase, ribL, ribR, ros);
+    midGroup.add(scroll, pBaseLow, pBaseBevel, pBaseBronze, pBaseTop, ribL, ribR, ros);
   }
 
   // 二楼回廊檐口下沿连续木雕齿饰（InstancedMesh 高性能微浮雕，避开双花窗前栈桥）
@@ -510,31 +532,42 @@ export function enhanceNear(THREE, ctx, built) {
   hearthGroup.position.set(-11.55, 0, -4.82);
   midGroup.add(hearthGroup);
 
-  // 炉口斜角雪瓷哥特拱套（高度严丝合缝贴齐实际黑色炉口，完整露出上方古典壁炉楣板与家徽浮雕）
+  // 炉口斜角暖石大理石哥特拱套（降低反照率并提升 roughness >= 0.56，彻底杜绝壁炉左上转角与楣板死白烧穿）
   const hearthArch = H.createExtrudedGothicArch(tracker, {
     width: 1.48,
     height: 1.54,
     frameWidth: 0.18,
     depth: 0.20,
     springRatio: 0.66,
-    color: 0xf1f5fc,
-    accentColor: 0xe5c16b,
+    color: 0xd0d8e2,
+    accentColor: 0xb68f48,
     tracery: false,
     pillarBases: true,
     withShadow: false,
   });
+  hearthArch.traverse((child) => {
+    if (child && child.isMesh && child.material && child.material.isMeshStandardMaterial) {
+      if (child.material.metalness < 0.3) {
+        child.material.roughness = Math.max(0.56, child.material.roughness || 0.56);
+        child.material.metalness = 0.03;
+      } else {
+        child.material.roughness = Math.max(0.46, child.material.roughness || 0.46);
+      }
+      child.material.needsUpdate = true;
+    }
+  });
   hearthArch.position.set(0, 0.04, 0.42);
   hearthGroup.add(hearthArch);
 
-  // 雪瓷大理石炉台底板 + 原壁炉顶台金线镶边（移除重叠 mantelMold 防双层过曝）
+  // 暖石大理石炉台底板 + 哑光古铜顶台细边（防壁炉顶线死白反光杠）
   const hearthSlab = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(3.15, 0.08, 1.38)), mats.snowMarble);
   hearthSlab.position.set(0, 0.04, 0.28);
   hearthSlab.receiveShadow = true;
-  const mantelGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(3.00, 0.026, 1.16)), mats.champagneGold);
+  const mantelGold = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(3.00, 0.026, 1.16)), mats.antiqueBronze);
   mantelGold.position.set(0, 2.228, 0.11);
   hearthGroup.add(hearthSlab, mantelGold);
 
-  // 炉楣下齿饰雪瓷雕块
+  // 炉楣下齿饰雕块
   for (let dx = -1.26; dx <= 1.27; dx += 0.28) {
     const dent = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.11, 0.1, 0.12)), mats.ashlarTrim);
     dent.position.set(dx, 2.02, 0.52);
@@ -551,43 +584,12 @@ export function enhanceNear(THREE, ctx, built) {
   [-1.12, -0.56, 0.0, 0.56, 1.12].forEach((fx) => {
     const post = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.028, 0.24, 8)), mats.gildedBrass);
     post.position.set(fx, 0.2, 0.78);
-    const orb = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.04, 8, 8)), mats.champagneGold);
+    const orb = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.04, 8, 8)), mats.antiqueBronze);
     orb.position.set(fx, 0.34, 0.78);
     hearthGroup.add(post, orb);
   });
 
-  // 2f. 东西两侧实体出口门廊补充斜角哥特拱套（提升东西端墙立体建筑感）
-  const westDoorArch = H.createExtrudedGothicArch(tracker, {
-    width: 3.16,
-    height: 6.15,
-    frameWidth: 0.28,
-    depth: 0.32,
-    springRatio: 0.76,
-    color: 0x3b2214,
-    accentColor: 0xe5c16b,
-    tracery: false,
-    pillarBases: true,
-    withShadow: false,
-  });
-  westDoorArch.position.set(-16.72, 0, 0.4);
-  westDoorArch.rotation.y = Math.PI * 0.5;
-  midGroup.add(westDoorArch);
-
-  const eastDoorArch = H.createExtrudedGothicArch(tracker, {
-    width: 3.22,
-    height: 6.35,
-    frameWidth: 0.28,
-    depth: 0.32,
-    springRatio: 0.76,
-    color: 0xe3ebf6,
-    accentColor: 0xe5c16b,
-    tracery: false,
-    pillarBases: true,
-    withShadow: false,
-  });
-  eastDoorArch.position.set(16.72, 0, 0.4);
-  eastDoorArch.rotation.y = -Math.PI * 0.5;
-  midGroup.add(eastDoorArch);
+  // 2f. 东西两侧实体出口门廊保留 study.js 原生胡桃木山花西门与雪瓷半圆拱东露台门，移除冗余双层冲突拱套（零切穿！）
 
   // ===========================================================================
   // 3. R4 地坪修边：长毯黄铜压杆、地毯铜压角与星盘圆毯外缘铜环
@@ -632,20 +634,7 @@ export function enhanceNear(THREE, ctx, built) {
   finialInst.instanceMatrix.needsUpdate = true;
   trimGroup.add(rodInst, clampInst, finialInst);
 
-  // 3b. 公爵书案地毯与中央阅览台毯四角鎏金铜压角（与零重叠地毯边界 1:1 精确对齐）
-  const cornerPlateGeo = tracker.geo(new THREE.BoxGeometry(0.24, 0.014, 0.24));
-  const rectCarpets = [
-    { cx: -6.4, cz: -2.55, hw: 2.54, hd: 1.84 },
-    { cx: 0.0, cz: -2.4, hw: 1.84, hd: 1.74 },
-  ];
-  for (let c = 0; c < rectCarpets.length; c++) {
-    const rc = rectCarpets[c];
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
-      const cp = new THREE.Mesh(cornerPlateGeo, mats.gildedBrass);
-      cp.position.set(rc.cx + sx * rc.hw, 0.022, rc.cz + sz * rc.hd);
-      trimGroup.add(cp);
-    });
-  }
+  // 3b. （已彻底移除方形蓝金地毯外框四角无贴图金属角片，避免冷蓝光反射下在地毯外沿与书架前地板交界处形成灰绿色扁平矩形薄片！）
 
   // 3c. 天球仪星盘圆毯外缘低矮黄铜星环修边（r = 2.25, z = -2.55，与长毯严格留出 0.52m 木地板净缝）
   const armRugRim = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(2.25, 0.022, 8, 56)), mats.gildedBrass);
@@ -657,48 +646,48 @@ export function enhanceNear(THREE, ctx, built) {
   // 4. R4 全面接触阴影贴片（H.createContactShadowDecal）：彻底消除全部悬浮感
   // ===========================================================================
 
-  // 4a. 全部 7 组下层橡木书架 + 双花窗矮柜 + 12 根后墙壁柱
+  // 4a. 全部 7 组下层橡木书架 + 双花窗矮柜 + 12 根后墙壁柱（强化柱脚底部 AO 压暗）
   for (let i = 0; i < lowerShelfXs.length; i++) {
-    addContactShadow(lowerShelfXs[i], -4.64, 3.12, 1.18, 0.44, { shape: 'rect', y: 0.009 });
+    addContactShadow(lowerShelfXs[i], -4.64, 3.12, 1.18, 0.48, { shape: 'rect', y: 0.009 });
   }
   [-5.35, 5.35].forEach((wx) => {
-    addContactShadow(wx, -4.66, 2.95, 1.12, 0.4, { shape: 'rect', y: 0.009 });
+    addContactShadow(wx, -4.66, 2.95, 1.12, 0.42, { shape: 'rect', y: 0.009 });
   });
   for (let i = 0; i < pilasterXs.length; i++) {
-    addContactShadow(pilasterXs[i], -4.52, 0.86, 0.92, 0.42, { shape: 'rect', y: 0.01 });
+    addContactShadow(pilasterXs[i], -4.56, 0.94, 1.02, 0.62, { shape: 'rect', y: 0.01, color: 0x090c14 });
   }
 
-  // 4b. 核心家具补强贴地接触阴影：收束后的中央胡桃木阅览台、公爵书案、高背扶手椅、巴洛克天球仪、西侧壁炉、茶几与窗侧落地长帘
+  // 4b. 核心家具补强贴地接触阴影：中央胡桃木阅览台、公爵书案、高背扶手椅、巴洛克天球仪、西侧壁炉、壁炉圆茶几与窗侧落地长帘
   addContactShadow(0.0, -2.85, 2.24, 2.24, 0.56, { shape: 'oval', y: 0.02 });
   addContactShadow(-6.4, -2.65, 3.92, 1.98, 0.56, { shape: 'rect', y: 0.021 });
   addContactShadow(-6.4, -3.55, 1.46, 1.34, 0.52, { shape: 'oval', y: 0.021 });
   addContactShadow(6.2, -2.65, 2.52, 2.52, 0.56, { shape: 'oval', y: 0.022 });
-  addContactShadow(-11.55, -4.48, 3.45, 1.62, 0.52, { shape: 'rect', y: 0.011 });
-  addContactShadow(-11.55, -2.75, 1.24, 1.24, 0.48, { shape: 'oval', y: 0.011 });
+  addContactShadow(-11.55, -4.48, 3.45, 1.62, 0.54, { shape: 'rect', y: 0.011 });
+  addContactShadow(-12.25, -2.85, 1.24, 1.24, 0.48, { shape: 'oval', y: 0.011 });
 
   // 双哥特彩窗四幅落地皇家蓝长帘底摆软影
   [-6.97, -3.73, 3.73, 6.97].forEach((cx) => {
     addContactShadow(cx, -4.58, 0.96, 0.56, 0.44, { shape: 'oval', y: 0.011 });
   });
 
-  // 4c. 原有 4 盆落地绿植、8 堆典雅古籍书摞、2 座落地多头烛台、2 张前景木凳与东西门阶
+  // 4c. 4 盆落地高大观赏树、8 堆典雅古籍书摞、2 座落地多头烛台、2 张前景木凳与东西门阶（同步最新右翼防穿模坐标）
   [
     [-15.3, -3.5, 1.32],
-    [-9.62, -3.75, 1.15],
-    [10.95, -3.75, 1.15],
-    [15.2, -3.5, 1.32],
+    [-9.62, -3.75, 1.18],
+    [11.72, -3.85, 1.10],
+    [15.2, -3.5, 1.28],
   ].forEach(([px, pz, sz]) => {
-    addContactShadow(px, pz, sz, sz, 0.5, { shape: 'oval', y: 0.011 });
+    addContactShadow(px, pz, sz, sz, 0.54, { shape: 'oval', y: 0.011 });
   });
 
   [
     [-13.6, -2.9], [-8.6, -3.4], [-3.7, -3.45], [3.8, -3.45],
-    [9.75, -3.55], [12.4, -3.2], [-12.2, 3.85], [12.2, 3.85],
+    [10.02, -3.72], [12.88, -3.18], [-12.2, 3.85], [12.2, 3.85],
   ].forEach(([bx, bz]) => {
     addContactShadow(bx, bz, 0.96, 0.9, 0.5, { shape: 'oval', y: 0.011 });
   });
 
-  [[-13.4, -2.5], [11.6, -2.65]].forEach(([cx, cz]) => {
+  [[-13.4, -2.5], [9.86, -2.38]].forEach(([cx, cz]) => {
     addContactShadow(cx, cz, 1.04, 1.04, 0.5, { shape: 'oval', y: 0.011 });
   });
 
@@ -711,7 +700,7 @@ export function enhanceNear(THREE, ctx, built) {
 
   // 4d. 前景外推哥特簇柱接触阴影 + 长毯两侧与后墙踢脚线柔和咬地影带
   [-16.82, -9.05, 9.05, 16.82].forEach((px) => {
-    addContactShadow(px, frontArchZ, 1.16, 1.06, 0.54, { shape: 'rect', y: 0.011 });
+    addContactShadow(px, frontArchZ, 1.24, 1.14, 0.58, { shape: 'rect', y: 0.011, color: 0x0a0d16 });
   });
 
   for (let i = 0; i < 5; i++) {
@@ -721,29 +710,163 @@ export function enhanceNear(THREE, ctx, built) {
     addContactShadow(segX, -5.18, 6.4, 0.42, 0.3, { shape: 'rect', y: 0.008 });
   }
 
-  // 4e. 希尔维亚双靴底扎实贴地接触阴影（紧收双靴核心压实 0x04050a + 柔和短半影，实时贴合出生点与行走坐标）
+  // 4e. 西尔维娅强化四层精准靴影（Layer 1 鞋底核心闭塞压暗 + Layer 2 双靴精准轮廓影 + Layer 3 裙摆柔和过渡影 + Layer 4 方向性长投影）
+  //     toneMapped: false 防止后处理抬灰，严置于 y = carpetTopY + 0.0040..0.0058、depthWrite: false、renderOrder 8..11 严格高于地毯(0)与焦散(2)，
+  //     在深靛蓝地毯上也能压暗鞋底正下方的浅蓝/金黄菱格花纹，牢牢锚定“鞋底焊地”立体感！
+  const buildPlayerShadowTex = (mode) => {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const w = mode === 'coreAO' ? 256 : 128;
+    const h = 128;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    g.clearRect(0, 0, w, h);
+
+    if (mode === 'coreAO') {
+      // Layer 1：最内层鞋底核心闭塞压暗（双靴正下方极深纯黑高原核，直接压死地毯菱格反光）
+      const drawSoleCore = (cx, cy, rx, ry) => {
+        g.save();
+        g.translate(cx, cy);
+        g.scale(rx / 40, ry / 40);
+        const grd = g.createRadialGradient(0, 0, 12, 0, 0, 40);
+        grd.addColorStop(0.0, 'rgba(0, 1, 4, 0.99)');
+        grd.addColorStop(0.56, 'rgba(0, 2, 6, 0.96)');
+        grd.addColorStop(0.78, 'rgba(2, 4, 12, 0.62)');
+        grd.addColorStop(0.94, 'rgba(3, 6, 16, 0.14)');
+        grd.addColorStop(1.0, 'rgba(3, 6, 16, 0.0)');
+        g.fillStyle = grd;
+        g.beginPath();
+        g.arc(0, 0, 40, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      };
+      // 双靴之间微暗连接闭塞带
+      const midGrd = g.createRadialGradient(w * 0.5, h * 0.52, 8, w * 0.5, h * 0.52, w * 0.36);
+      midGrd.addColorStop(0.0, 'rgba(1, 3, 9, 0.72)');
+      midGrd.addColorStop(0.58, 'rgba(2, 5, 14, 0.36)');
+      midGrd.addColorStop(1.0, 'rgba(2, 5, 14, 0.0)');
+      g.fillStyle = midGrd;
+      g.fillRect(0, 0, w, h);
+      // 左右靴底焊地核心核
+      drawSoleCore(w * 0.27, h * 0.52, 52, 34);
+      drawSoleCore(w * 0.73, h * 0.52, 52, 34);
+    } else if (mode === 'bootContour') {
+      // Layer 2：单只靴底精准轮廓影（前掌饱满+后跟微收，高不透明度平顶高原 + 紧凑柔和边缘）
+      g.save();
+      g.translate(w * 0.5, h * 0.5);
+      const grd = g.createRadialGradient(0, 0, 16, 0, 0, 56);
+      grd.addColorStop(0.0, 'rgba(1, 2, 7, 0.97)');
+      grd.addColorStop(0.54, 'rgba(1, 3, 10, 0.92)');
+      grd.addColorStop(0.76, 'rgba(3, 6, 18, 0.54)');
+      grd.addColorStop(0.92, 'rgba(5, 10, 26, 0.14)');
+      grd.addColorStop(1.0, 'rgba(5, 10, 26, 0.0)');
+      g.fillStyle = grd;
+      g.beginPath();
+      g.ellipse(0, 0, 56, 44, 0, 0, Math.PI * 2);
+      g.fill();
+      // 靴跟与前掌微轮廓加固
+      g.fillStyle = 'rgba(0, 1, 4, 0.78)';
+      g.beginPath();
+      g.ellipse(-10, 2, 24, 20, -0.06, 0, Math.PI * 2);
+      g.ellipse(14, -1, 20, 16, 0.06, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    } else if (mode === 'skirtSoft') {
+      // Layer 3：双靴与裙摆底缘柔和过渡环境光遮蔽
+      const grd = g.createRadialGradient(w * 0.5, h * 0.5, 10, w * 0.5, h * 0.5, w * 0.49);
+      grd.addColorStop(0.0, 'rgba(2, 5, 14, 0.84)');
+      grd.addColorStop(0.46, 'rgba(4, 9, 24, 0.58)');
+      grd.addColorStop(0.78, 'rgba(6, 13, 34, 0.20)');
+      grd.addColorStop(1.0, 'rgba(6, 13, 34, 0.0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, w, h);
+    } else {
+      // Layer 4：方向性自然长投影（近靴端浓实、向远端柔和渐散）
+      const grd = g.createRadialGradient(w * 0.5, h * 0.24, 8, w * 0.5, h * 0.54, w * 0.56);
+      grd.addColorStop(0.0, 'rgba(3, 7, 20, 0.66)');
+      grd.addColorStop(0.38, 'rgba(5, 11, 28, 0.40)');
+      grd.addColorStop(0.74, 'rgba(7, 15, 36, 0.12)');
+      grd.addColorStop(1.0, 'rgba(7, 15, 36, 0.0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, w, h);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tracker.tex(tex);
+  };
+
+  // 查询角色所在位置对应的地板/地毯顶面高度，确保四层靴影严格置于 carpetTopY + 0.004 之上（零悬浮、零被地毯/焦散吞没）
+  const resolvePlayerSurfaceY = (px, pz) => {
+    if (Math.hypot(px - 6.2, pz - (-2.55)) <= 2.25) return 0.018;
+    if (px >= -9.0 && px <= -3.8 && pz >= -4.45 && pz <= -0.65) return 0.016;
+    if (px >= -1.9 && px <= 1.9 && pz >= -4.20 && pz <= -0.60) return 0.015;
+    if (px >= -14.5 && px <= 14.5 && pz >= 0.22 && pz <= 1.62) return 0.012;
+    return 0.0;
+  };
+
   const playerFootShadowGroup = new THREE.Group();
   playerFootShadowGroup.name = 'study_player_contact_shadow';
-  const pfCore = H.createContactShadowDecal(tracker, {
-    w: 0.56,
-    d: 0.26,
-    opacity: 0.76,
-    y: 0.028,
-    shape: 'oval',
-    color: 0x04050a,
-  });
-  pfCore.renderOrder = 3;
-  const pfSoft = H.createContactShadowDecal(tracker, {
-    w: 0.96,
-    d: 0.48,
-    opacity: 0.34,
-    y: 0.026,
-    shape: 'oval',
-    color: 0x090c16,
-  });
-  pfSoft.renderOrder = 3;
-  playerFootShadowGroup.add(pfSoft, pfCore);
-  playerFootShadowGroup.position.set(-0.90, 0, 1.35);
+
+  const coreAOTex = buildPlayerShadowTex('coreAO');
+  const bootContourTex = buildPlayerShadowTex('bootContour');
+  const skirtSoftTex = buildPlayerShadowTex('skirtSoft');
+  const castLongTex = buildPlayerShadowTex('castLong');
+
+  if (coreAOTex && bootContourTex && skirtSoftTex && castLongTex) {
+    const mkShadowPlane = (name, w, d, tex, yOff, rotY = 0, ox = 0, oz = 0, ro = 8, polyOff = -4) => {
+      const geo = tracker.geo(new THREE.PlaneGeometry(w, d));
+      geo.rotateX(-Math.PI * 0.5);
+      const mat = tracker.mat(new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 1.0,
+        toneMapped: false,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: polyOff,
+        polygonOffsetUnits: polyOff,
+      }));
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = name;
+      mesh.position.set(ox, yOff, oz);
+      if (rotY) mesh.rotation.y = rotY;
+      mesh.renderOrder = ro;
+      return mesh;
+    };
+    // Layer 4: 方向性自然长投影（y = carpetTopY + 0.0040, renderOrder = 8）
+    const pfLongCast = mkShadowPlane('sylvia_shadow_layer4_cast', 0.98, 1.62, castLongTex, 0.0040, -0.30, 0.22, 0.42, 8, -4);
+    // Layer 3: 双靴与裙摆底缘柔和过渡影（y = carpetTopY + 0.0046, renderOrder = 9）
+    const pfSkirtSoft = mkShadowPlane('sylvia_shadow_layer3_skirt', 0.88, 0.42, skirtSoftTex, 0.0046, 0, 0.0, 0.02, 9, -5);
+    // Layer 2: 左右双靴精准轮廓影（y = carpetTopY + 0.0052, renderOrder = 10）
+    const pfBootL = mkShadowPlane('sylvia_shadow_layer2_bootL', 0.36, 0.22, bootContourTex, 0.0052, -0.08, -0.16, 0.01, 10, -6);
+    const pfBootR = mkShadowPlane('sylvia_shadow_layer2_bootR', 0.36, 0.22, bootContourTex, 0.0052, 0.08, 0.16, 0.01, 10, -6);
+    // Layer 1: 最内层鞋底核心闭塞压暗（y = carpetTopY + 0.0058, renderOrder = 11，在深蓝地毯上压暗浅蓝菱格花纹，焊死地面！）
+    const pfCoreAO = mkShadowPlane('sylvia_shadow_layer1_coreAO', 0.68, 0.24, coreAOTex, 0.0058, 0, 0.0, 0.008, 11, -7);
+    playerFootShadowGroup.add(pfLongCast, pfSkirtSoft, pfBootL, pfBootR, pfCoreAO);
+  } else {
+    const mkFallbackLayer = (name, w, d, opacity, yOff, color, ro, ox = 0, oz = 0, rotY = 0) => {
+      const m = H.createContactShadowDecal(tracker, { w, d, opacity, y: yOff, shape: 'oval', color });
+      m.name = name;
+      m.position.set(ox, yOff, oz);
+      if (rotY) m.rotation.y = rotY;
+      m.renderOrder = ro;
+      if (m.material) {
+        m.material.toneMapped = false;
+        m.material.depthWrite = false;
+      }
+      return m;
+    };
+    const pfLong = mkFallbackLayer('sylvia_shadow_layer4_cast', 0.96, 1.56, 0.52, 0.0040, 0x030714, 8, 0.22, 0.42, -0.30);
+    const pfSkirt = mkFallbackLayer('sylvia_shadow_layer3_skirt', 0.86, 0.40, 0.78, 0.0046, 0x02050e, 9, 0.0, 0.02, 0);
+    const pfBootL = mkFallbackLayer('sylvia_shadow_layer2_bootL', 0.36, 0.22, 0.95, 0.0052, 0x010207, 10, -0.16, 0.01, -0.08);
+    const pfBootR = mkFallbackLayer('sylvia_shadow_layer2_bootR', 0.36, 0.22, 0.95, 0.0052, 0x010207, 10, 0.16, 0.01, 0.08);
+    const pfCoreAO = mkFallbackLayer('sylvia_shadow_layer1_coreAO', 0.64, 0.22, 0.98, 0.0058, 0x000104, 11, 0.0, 0.008, 0);
+    playerFootShadowGroup.add(pfLong, pfSkirt, pfBootL, pfBootR, pfCoreAO);
+  }
+  playerFootShadowGroup.position.set(-0.90, resolvePlayerSurfaceY(-0.90, 1.35), 1.35);
   group.add(playerFootShadowGroup);
 
   // ===========================================================================
@@ -757,6 +880,7 @@ export function enhanceNear(THREE, ctx, built) {
       const px = typeof env.playerX === 'number' ? env.playerX : -0.90;
       const pz = typeof env.playerZ === 'number' ? env.playerZ : 1.35;
       playerFootShadowGroup.position.x = px;
+      playerFootShadowGroup.position.y = resolvePlayerSurfaceY(px, pz);
       playerFootShadowGroup.position.z = pz;
     }
 

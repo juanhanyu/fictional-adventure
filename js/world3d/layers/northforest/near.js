@@ -720,17 +720,18 @@ export function enhanceNear(THREE, ctx, built) {
   const sharedIcicleGeo = tracker.geo(new THREE.LatheGeometry(icicleProfile, 6));
   sharedIcicleGeo.translate(0, -1.0, 0); // 顶缘锚于 y = 0 便于直接自树枝下垂
 
-  function addHangingIcicleCluster(parent, startX, startY, startZ, dirSign, span, count, seedOffset) {
+  function addHangingIcicleCluster(parent, branchCurve, count, seedOffset) {
+    // 严格沿实心主木枝内中段 (u ∈ [0.14, 0.48]) 采样，顶面锚入粗木枝下腹，彻底杜绝最外缘叶尖凭空直垂无依托长冰棱！
     const cluster = new THREE.Group();
+    const pt = new THREE.Vector3();
     for (let i = 0; i < count; i++) {
       const t = i / Math.max(1, count - 1);
-      const ix = startX + dirSign * (t * span);
-      const iy = startY - t * 0.24 - Math.sin(t * Math.PI) * 0.06;
-      const iz = startZ + Math.sin(i * 1.9 + seedOffset) * 0.16;
-      const len = 0.40 + ((i * 37 + seedOffset * 13) % 10) * 0.078;
-      const thick = 0.72 + ((i * 19 + seedOffset) % 5) * 0.12;
+      const u = 0.14 + t * 0.34;
+      branchCurve.getPoint(u, pt);
+      const len = 0.22 + ((i * 37 + seedOffset * 13) % 7) * 0.034;
+      const thick = 0.62 + ((i * 19 + seedOffset) % 4) * 0.10;
       const ic = new THREE.Mesh(sharedIcicleGeo, icicleMat);
-      ic.position.set(ix, iy, iz);
+      ic.position.set(pt.x, pt.y - 0.03, pt.z);
       ic.scale.set(thick, len, thick);
       ic.rotation.y = i * 0.85;
       cluster.add(ic);
@@ -902,15 +903,11 @@ export function enhanceNear(THREE, ctx, built) {
     boughPivot.add(frostMossVine);
     foliageAnimators.push(frostMossVine);
 
-    // 枝腹垂挂晶莹棱柱冰凌簇
+    // 实心粗木枝腹垂挂晶莹短冰棱簇（严禁悬于外缘叶尖之下）
     addHangingIcicleCluster(
       boughPivot,
-      dirSign * reach * 0.24,
-      0.06,
-      -0.10,
-      dirSign,
-      reach * 0.72,
-      8,
+      mainBranchCurve,
+      5,
       seedBase
     );
 
@@ -1021,31 +1018,34 @@ export function enhanceNear(THREE, ctx, built) {
     width: 2.98, height: 5.56, frameWidth: 0.34, depth: 0.44,
     accentColor: 0x5c7c96,
   });
-  // (b) 古根溪桥西桥头风化苍石界门（微东移至 x=-1.55 紧贴桥口并彻底退出 hero 右屏边裁切线！）
+  // (b) 古根溪桥西桥头风化苍石界门（净跨拓至 3.64m 使 subPlinth 内缘 0.15±1.66 彻底退出桥墩枕木 ±1.64，零穿模！）
   addWeatheredForestArch({
     x: -1.55, z: 0.15, ry: Math.PI * 0.5,
-    width: 3.45, height: 4.38, frameWidth: 0.28, depth: 0.38,
+    width: 3.64, height: 4.38, frameWidth: 0.28, depth: 0.38,
     accentColor: 0x5c7c96,
   });
   // (c) 古根溪桥东桥头风化苍石界门
   addWeatheredForestArch({
     x: 6.55, z: 0.15, ry: Math.PI * 0.5,
-    width: 3.45, height: 4.38, frameWidth: 0.28, depth: 0.38,
+    width: 3.64, height: 4.38, frameWidth: 0.28, depth: 0.38,
     accentColor: 0x5c7c96,
   });
 
-  // 2. P1-4: 澄岚公会警示巡林布条与猎人警戒旗（经外挑锻铁支架洁净悬垂，零石拱/枝叶穿插）
-  const bracketPlateGeo = tracker.geo(new THREE.BoxGeometry(0.06, 0.26, 0.14));
-  const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.56, 0.045, 0.045));
-  const bracketStrutGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.46, 6));
+  // 2. P1-4: GPT 二次元动漫风澄岚巡林与北境霜纹垂旗（H.createHeraldicBannerMesh，锻铁支架 100% 垂直贴死石拱柱侧面正中，含矛头全幅零浮空零穿柱！）
+  const bracketPlateGeo = tracker.geo(new THREE.BoxGeometry(0.06, 0.36, 0.16));
+  const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.70, 0.042, 0.042));
+  const bracketStrutGeo = tracker.geo(new THREE.CylinderGeometry(0.014, 0.014, 0.52, 6));
+  const bracketRingGeo = tracker.geo(new THREE.TorusGeometry(0.030, 0.009, 6, 12));
+  bracketRingGeo.rotateY(Math.PI * 0.5);
+  const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
 
+  // 挂旗 0/1 贴死古碑拱左右柱外侧 (x=-8.63/-4.97, z=-4.62)；挂旗 2/3 贴死东西桥头北柱西/东侧面 (x=-1.74/+6.74, z=-1.81)
+  // 墙板位于 ad*0.66 精准嵌入石柱面 2cm，横挑 0.66m 使含矛头旗杆半宽 (<=0.645m) 与石柱保持洁净净空零穿柱！
   const bannerSpecs = [
-    // 爪痕古碑拱柱外侧锻铁挑臂（width=2.98, frame=0.34 -> 拱柱外缘在 -8.63 / -4.97，挑臂净出 0.45m 零穿模）
-    { x: -9.08, y: 3.74, z: -4.32, ry: 0.08, anchorDir: 1, w: 0.54, h: 1.72, p: '#1e3f6e', a: '#93c5fd', emblem: 'crystal', fringe: false },
-    { x: -4.52, y: 3.74, z: -4.32, ry: -0.08, anchorDir: -1, w: 0.54, h: 1.72, p: '#1e3f6e', a: '#93c5fd', emblem: 'crystal', fringe: false },
-    // 古根溪桥西/东石界门外柱外侧锻铁挑臂（西侧同步东移至 x=-1.98，100% 脱离 hero 右屏边腰斩！）
-    { x: -1.98, y: 3.28, z: -2.02, ry: 0.24, anchorDir: 1, w: 0.46, h: 1.48, p: '#8c2838', a: '#e6c276', emblem: 'crest', fringe: true },
-    { x: 7.02, y: 3.28, z: -2.02, ry: -0.24, anchorDir: -1, w: 0.46, h: 1.48, p: '#8c2838', a: '#e6c276', emblem: 'crest', fringe: true },
+    { x: -9.27, y: 3.74, z: -4.62, ry: 0, anchorDir: 1, w: 0.60, h: 1.20, key: 'banner_asra_ice', fringe: false },
+    { x: -4.33, y: 3.74, z: -4.62, ry: 0, anchorDir: -1, w: 0.60, h: 1.20, key: 'banner_asra_ice', fringe: false },
+    { x: -2.38, y: 3.28, z: -1.81, ry: 0, anchorDir: 1, w: 0.56, h: 1.12, key: 'banner_chenglan_town', fringe: true },
+    { x: 7.38, y: 3.28, z: -1.81, ry: 0, anchorDir: -1, w: 0.56, h: 1.12, key: 'banner_chenglan_town', fringe: true },
   ];
   for (let i = 0; i < bannerSpecs.length; i++) {
     const bs = bannerSpecs[i];
@@ -1053,40 +1053,56 @@ export function enhanceNear(THREE, ctx, built) {
     holder.position.set(bs.x, bs.y, bs.z);
     holder.rotation.y = bs.ry;
 
-    // 锻铁悬挑支架（墙板 + 横挑铁杆 + 斜撑）
+    // 锻铁悬挑支架（墙板紧贴并微嵌入石柱侧面 + 横挑铁臂直连挂杆中心 + 斜撑接实墙板底端 + 套环锁住挂杆）
     const ad = bs.anchorDir;
     const plate = new THREE.Mesh(bracketPlateGeo, forgedIronMat);
-    plate.position.set(ad * 0.44, -0.04, -0.04);
+    plate.position.set(ad * 0.66, -0.10, 0);
     const arm = new THREE.Mesh(bracketArmGeo, forgedIronMat);
-    arm.position.set(ad * 0.20, 0.04, -0.02);
+    arm.position.set(ad * 0.33, 0.032, 0);
     const strut = new THREE.Mesh(bracketStrutGeo, forgedIronMat);
-    strut.position.set(ad * 0.26, -0.10, -0.02);
-    strut.rotation.z = ad * -0.82;
-    holder.add(plate, arm, strut);
+    strut.position.set(ad * 0.44, -0.10, 0);
+    strut.rotation.z = ad * -1.04;
+    const ring = new THREE.Mesh(bracketRingGeo, forgedIronMat);
+    ring.position.set(0, 0.032, 0);
+    holder.add(plate, arm, strut, ring);
 
-    const b = H.createDrapedFabricBanner(tracker, {
-      style: 'banner',
-      width: bs.w,
-      height: bs.h,
-      primaryColor: bs.p,
-      accentColor: bs.a,
-      emblem: bs.emblem,
-      swallowtail: true,
-      fringe: bs.fringe,
-      withRod: true,
-      anchor: 'top',
-    });
+    const b = useHeraldicBanner
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: bs.key,
+          width: bs.w,
+          height: bs.h,
+          hemStyle: 'straight',
+          pleats: 3,
+          foldDepth: 0.046,
+          withRod: true,
+          withFringe: bs.fringe,
+          withBrackets: false,
+          goldColor: 0xd8b464,
+          anchor: 'top',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: 'banner',
+          width: bs.w,
+          height: bs.h,
+          primaryColor: '#1e3f6e',
+          accentColor: '#e6c276',
+          emblem: 'crystal',
+          swallowtail: false,
+          fringe: bs.fringe,
+          withRod: true,
+          anchor: 'top',
+        });
     holder.add(b);
     group.add(holder);
     bannerAnimators.push({ banner: b, phase: i * 1.12 });
   }
 
-  // 2 处风折古松树桠独立巡林警示木杆 + 褪色猎人绳旗（避让路灯与侦察石冢）
+  // 2 处风折古松树桠独立巡林警示木杆 + GPT 二次元动漫长旗（严格保留木杆位置避让路灯与侦察石冢）
   const snagPoleGeo = tracker.geo(new THREE.CylinderGeometry(0.042, 0.065, 3.05, 7));
   const snagArmGeo = tracker.geo(new THREE.CylinderGeometry(0.025, 0.032, 0.72, 6));
   [
-    { x: -15.05, z: -3.35, ry: 0.14, p: '#8c2d38', a: '#e2be68', emblem: 'crest' },
-    { x: 13.25, z: -3.15, ry: -0.16, p: '#1f4e5f', a: '#a7f3d0', emblem: 'crystal' },
+    { x: -15.05, z: -3.35, ry: 0.14, key: 'banner_chenglan_town' },
+    { x: 13.25, z: -3.15, ry: -0.16, key: 'banner_wind_altar' },
   ].forEach((sp, idx) => {
     const gy = Math.max(0, sampleTerrainY(sp.x, sp.z));
     const pg = new THREE.Group();
@@ -1101,18 +1117,32 @@ export function enhanceNear(THREE, ctx, built) {
     arm.position.set(0.28, 2.74, 0.04);
     pg.add(pole, arm);
 
-    const b = H.createDrapedFabricBanner(tracker, {
-      style: 'banner',
-      width: 0.44,
-      height: 1.32,
-      primaryColor: sp.p,
-      accentColor: sp.a,
-      emblem: sp.emblem,
-      swallowtail: true,
-      fringe: false,
-      withRod: true,
-      anchor: 'top',
-    });
+    const b = useHeraldicBanner
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: sp.key,
+          width: 0.54,
+          height: 1.08,
+          hemStyle: 'straight',
+          pleats: 3,
+          foldDepth: 0.042,
+          withRod: true,
+          withFringe: false,
+          withBrackets: false,
+          goldColor: 0xd8b464,
+          anchor: 'top',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: 'banner',
+          width: 0.54,
+          height: 1.08,
+          primaryColor: '#1f4e5f',
+          accentColor: '#e2be68',
+          emblem: 'crest',
+          swallowtail: false,
+          fringe: false,
+          withRod: true,
+          anchor: 'top',
+        });
     b.position.set(0.32, 2.70, 0.06);
     pg.add(b);
     pg.add(H.createContactShadowDecal(tracker, { width: 0.96, depth: 0.96, opacity: 0.40 }));

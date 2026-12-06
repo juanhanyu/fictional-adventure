@@ -713,15 +713,17 @@ export function enhanceNear(THREE, ctx, built) {
     flyLow.position.set(side * 16.5, 4.2, -5.0);
     archGroup.add(flyLow);
 
+    // 高位飞扶壁：起脚抬升至实心外墩 wingOuterPier 高位（y = 9.85 > 侧翼彩窗顶 9.70 彻底零穿窗！x = ±17.35 深插外墩 52cm），
+    // span = 6.05 使内端延至 x = ±11.30, y = 12.40 深插主扶壁墩 pier（x ∈ [±7.0, ±11.8]）达 50cm，彻底消灭 35cm 悬空！
     const flyHigh = createFlyingButtress(THREE, tracker, {
-      span: 4.55,
-      rise: 3.35,
+      span: 6.05,
+      rise: 2.55,
       thickness: 0.42,
       side: -side,
       stoneMat: mats.ashlarDark,
       trimMat: mats.marbleTrim,
     });
-    flyHigh.position.set(side * 16.7, 7.6, -5.85);
+    flyHigh.position.set(side * 17.35, 9.85, -5.85);
     archGroup.add(flyHigh);
 
     // 扶壁主尖塔、外翼尖塔与后角石像鬼角柱顶部：精雕黄铜风向标尖饰
@@ -888,16 +890,19 @@ export function enhanceNear(THREE, ctx, built) {
   const useHeraldicBanner = typeof H.createHeraldicBannerMesh === 'function';
   const banners = [];
   const bannerSpecs = [
-    // 背面左右大扶壁中段主旗（左 banner_asra_grand 2:3 零拉伸，右 banner_asra_combat 1:2 零拉伸，顶杆齐平 y=5.55）
-    { x:  -9.4, y: 4.40, z: -4.14, rotY:  0,    w: 1.44, h: 2.24, key: 'banner_asra_grand',  hem: 'straight',    fringe: true, phase: 0.4, windScale: 1.12 },
-    { x:   9.4, y: 4.28, z: -4.14, rotY:  0,    w: 1.24, h: 2.48, key: 'banner_asra_combat', hem: 'pointed',     fringe: true, phase: 1.8, windScale: 1.12 },
-    // 左右后角石像鬼尖塔迎风燕尾长旗（高空迎风翻飞，绝不与主旗复制粘贴！）
-    { x: -16.9, y: 4.75, z: -3.92, rotY:  0.22, w: 1.12, h: 2.34, key: 'banner_asra_ice',    hem: 'swallowtail', fringe: true, phase: 2.7, windScale: 1.42 },
-    { x:  16.9, y: 4.75, z: -3.92, rotY: -0.22, w: 1.12, h: 2.34, key: 'banner_asra_water',  hem: 'swallowtail', fringe: true, phase: 4.1, windScale: 1.42 },
+    // 背面左右大扶壁中段主旗（左 banner_asra_grand 2:3 零拉伸，右 banner_asra_combat 1:2 零拉伸，背板紧贴扶壁正面 z = -4.60）
+    { x:  -9.4, y: 4.40, z: -4.22, rotY:  0,    w: 1.44, h: 2.24, key: 'banner_asra_grand',  hem: 'straight',    fringe: true, phase: 0.4, windScale: 1.12 },
+    { x:   9.4, y: 4.28, z: -4.22, rotY:  0,    w: 1.24, h: 2.48, key: 'banner_asra_combat', hem: 'pointed',     fringe: true, phase: 1.8, windScale: 1.12 },
+    // 左右后角石像鬼锥塔迎风燕尾长旗（按锥轴 ±16.9, -4.8 极坐标内收贴壁，旗底 y = 4.15 避开檐口 4.01，窄双托臂 ±0.14 锚入锥身零浮出！）
+    { x: -16.9 + Math.sin( 0.18) * 0.78, y: 4.95, z: -4.8 + Math.cos( 0.18) * 0.78, rotY:  0.18, w: 0.80, h: 1.60, key: 'banner_asra_ice',   hem: 'swallowtail', fringe: true, phase: 2.7, windScale: 1.42, isTurret: true },
+    { x:  16.9 + Math.sin(-0.18) * 0.78, y: 4.95, z: -4.8 + Math.cos(-0.18) * 0.78, rotY: -0.18, w: 0.80, h: 1.60, key: 'banner_asra_water', hem: 'swallowtail', fringe: true, phase: 4.1, windScale: 1.42, isTurret: true },
   ];
 
   const bracketArmGeo = tracker.geo(new THREE.BoxGeometry(0.10, 0.10, 0.44));
   const bracketPlateGeo = tracker.geo(new THREE.BoxGeometry(0.20, 0.44, 0.05));
+  const turretArmGeo = tracker.geo(new THREE.BoxGeometry(0.075, 0.075, 0.62));
+  const turretPlateGeo = tracker.geo(new THREE.BoxGeometry(0.14, 0.34, 0.05));
+  const turretBraceGeo = tracker.geo(new THREE.CylinderGeometry(0.018, 0.020, 0.52, 6));
   for (let i = 0; i < bannerSpecs.length; i++) {
     const bs = bannerSpecs[i];
     const mount = new THREE.Group();
@@ -935,15 +940,28 @@ export function enhanceNear(THREE, ctx, built) {
       });
     mount.add(ban);
 
-    // 古铜双柱托臂 + 墙锚背板沿旗面法线精准锚接至雪瓷扶壁/角柱，绝对零悬空穿模
+    // 古铜双柱托臂 + 墙锚背板沿旗面法线精准锚接至雪瓷扶壁/锥塔壁面，绝对零悬空穿模与浮出锥塔外
     const rodLocalY = bs.h * 0.5 + 0.032;
-    [-bs.w * 0.36, bs.w * 0.36].forEach((ax) => {
-      const arm = new THREE.Mesh(bracketArmGeo, mats.bronzeBearing);
-      arm.position.set(ax, rodLocalY, -0.20);
-      const plate = new THREE.Mesh(bracketPlateGeo, mats.bronzeBearing);
-      plate.position.set(ax, rodLocalY - 0.10, -0.40);
-      mount.add(arm, plate);
-    });
+    if (bs.isTurret) {
+      [-0.14, 0.14].forEach((ax) => {
+        const arm = new THREE.Mesh(turretArmGeo, mats.bronzeBearing);
+        arm.position.set(ax, rodLocalY, -0.31);
+        const plate = new THREE.Mesh(turretPlateGeo, mats.bronzeBearing);
+        plate.position.set(ax, rodLocalY - 0.10, -0.53);
+        const brace = new THREE.Mesh(turretBraceGeo, mats.bronzeBearing);
+        brace.position.set(ax, rodLocalY - 0.21, -0.25);
+        brace.rotation.x = 0.86;
+        mount.add(arm, plate, brace);
+      });
+    } else {
+      [-bs.w * 0.36, bs.w * 0.36].forEach((ax) => {
+        const arm = new THREE.Mesh(bracketArmGeo, mats.bronzeBearing);
+        arm.position.set(ax, rodLocalY, -0.20);
+        const plate = new THREE.Mesh(bracketPlateGeo, mats.bronzeBearing);
+        plate.position.set(ax, rodLocalY - 0.10, -0.40);
+        mount.add(arm, plate);
+      });
+    }
 
     bannerGroup.add(mount);
     banners.push({ handle: ban, phase: bs.phase, windScale: bs.windScale });

@@ -313,6 +313,7 @@ export function enhanceNear(THREE, ctx, built) {
     foldDepth = 0.088,
     tieBack = true,
     withRod = true,
+    pierSide = 0, // +1 表示石柱在局部 +X 侧，-1 表示在局部 -X 侧
   } = {}) {
     const cg = new THREE.Group();
     const segsX = 24;
@@ -391,9 +392,10 @@ export function enhanceNear(THREE, ctx, built) {
 
     if (withRod) {
       const rodLen = width + 0.24;
+      const rodY = height * 0.5 + 0.026;
       const rod = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.022, 0.022, rodLen, 12)), mats.champagneGold);
       rod.rotation.z = Math.PI * 0.5;
-      rod.position.set(0, height * 0.5 + 0.026, 0);
+      rod.position.set(0, rodY, 0);
       cg.add(rod);
       const finGeo = tracker.geo(new THREE.LatheGeometry([
         new THREE.Vector2(0.002, 0),
@@ -405,8 +407,42 @@ export function enhanceNear(THREE, ctx, built) {
       for (const side of [-1, 1]) {
         const fin = new THREE.Mesh(finGeo, mats.champagneGold);
         fin.rotation.z = -side * Math.PI * 0.5;
-        fin.position.set(side * (rodLen * 0.5), height * 0.5 + 0.026, 0);
+        fin.position.set(side * (rodLen * 0.5), rodY, 0);
         cg.add(fin);
+      }
+      // 两端贴靠前景石柱背与柱头冠板的鎏金金属托架（+Z 方向深入柱背，远离柱正面壁灯！）
+      if (pierSide !== 0) {
+        const innerX = pierSide * (width * 0.36);
+        const outerX = -pierSide * (width * 0.42);
+        // 靠柱侧水平直插托臂 + 贴石法兰盘
+        const innerArm = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.013, 0.015, 0.16, 8)), mats.gildedBrass);
+        innerArm.rotation.x = Math.PI * 0.5;
+        innerArm.position.set(innerX, rodY, 0.08);
+        const innerFlange = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.036, 0.038, 0.018, 12)), mats.champagneGold);
+        innerFlange.rotation.x = Math.PI * 0.5;
+        innerFlange.position.set(innerX, rodY, 0.13);
+        // 靠拱侧弧形上挑悬臂托架，自杆外端斜弯向柱头冠板锚固（零悬空、绝不戳空！）
+        const outerCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(outerX, rodY, 0.0),
+          new THREE.Vector3(outerX * 0.45, rodY + 0.08, 0.055),
+          new THREE.Vector3(pierSide * 0.06, rodY + 0.135, 0.13),
+        ]);
+        const outerArm = new THREE.Mesh(tracker.geo(new THREE.TubeGeometry(outerCurve, 12, 0.012, 8, false)), mats.gildedBrass);
+        const outerFlange = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.034, 0.036, 0.018, 12)), mats.champagneGold);
+        outerFlange.rotation.x = Math.PI * 0.5;
+        outerFlange.position.set(pierSide * 0.06, rodY + 0.135, 0.13);
+        cg.add(innerArm, innerFlange, outerArm, outerFlange);
+      } else {
+        for (const side of [-1, 1]) {
+          const bx = side * (width * 0.42);
+          const arm = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.013, 0.015, 0.16, 8)), mats.gildedBrass);
+          arm.rotation.x = Math.PI * 0.5;
+          arm.position.set(bx, rodY, 0.08);
+          const flange = new THREE.Mesh(tracker.geo(new THREE.CylinderGeometry(0.036, 0.038, 0.018, 12)), mats.champagneGold);
+          flange.rotation.x = Math.PI * 0.5;
+          flange.position.set(bx, rodY, 0.13);
+          cg.add(arm, flange);
+        }
       }
     }
 
@@ -656,7 +692,7 @@ export function enhanceNear(THREE, ctx, built) {
     new THREE.Vector2(0.456, 0.316),
     new THREE.Vector2(0.001, 0.316),
   ], 32), { bottomBand: 0.22, bottomStrength: 0.14, topBand: 0.16, topStrength: 0.10, downwardStrength: 0.16, maxDarken: 0.22 }));
-  const fgCapNeckGoldGeo = tracker.geo(new THREE.TorusGeometry(0.382, 0.011, 8, 32));
+  const fgCapNeckGoldGeo = tracker.geo(new THREE.TorusGeometry(0.396, 0.015, 8, 32));
   fgCapNeckGoldGeo.rotateX(Math.PI * 0.5);
   const capAbacusGeo = createBeveledSlabGeo(0.92, 0.098, 0.72, 0.024, 3, {
     bottomBand: 0.26,
@@ -720,19 +756,19 @@ export function enhanceNear(THREE, ctx, built) {
   fgCrownCornice.position.set(0, 9.50, frontArchZ - 0.08);
   fgGroup.add(fgFrieze, fgGoldFillet, fgCrownCornice);
 
-  // 前景素雅深皇家蓝重磅丝绒束腰垂帘（仅边缘极细单金滚边 + 丝绒 sheen + 顶点褶皱 AO，彻底告别粗黄横条纹！）
+  // 前景素雅深皇家蓝重磅丝绒束腰垂帘（前移贴靠石柱背 z=3.99 并配两端金属托架，远离柱正面 z=4.61 壁灯，零浮空零穿模！）
   const fgCurtainConfigs = [
-    { x: -19.80, w: 0.54, side: 1, phase: 0.4 },
-    { x: -19.00, w: 0.54, side: -1, phase: 1.1 },
-    { x: -7.55, w: 0.54, side: 1, phase: 1.9 },
-    { x: -6.75, w: 0.54, side: -1, phase: 2.5 },
-    { x: 6.75, w: 0.54, side: 1, phase: 3.2 },
-    { x: 7.55, w: 0.54, side: -1, phase: 3.9 },
-    { x: 19.00, w: 0.54, side: 1, phase: 4.6 },
-    { x: 19.80, w: 0.54, side: -1, phase: 5.3 },
+    { x: -19.76, w: 0.50, side: 1, phase: 0.4 },
+    { x: -19.04, w: 0.50, side: -1, phase: 1.1 },
+    { x: -7.51, w: 0.50, side: 1, phase: 1.9 },
+    { x: -6.79, w: 0.50, side: -1, phase: 2.5 },
+    { x: 6.79, w: 0.50, side: 1, phase: 3.2 },
+    { x: 7.51, w: 0.50, side: -1, phase: 3.9 },
+    { x: 19.04, w: 0.50, side: 1, phase: 4.6 },
+    { x: 19.76, w: 0.50, side: -1, phase: 5.3 },
   ];
 
-  const tieBandGeo = tracker.geo(new THREE.TorusGeometry(0.17, 0.013, 8, 20));
+  const tieBandGeo = tracker.geo(new THREE.TorusGeometry(0.16, 0.013, 8, 20));
   const tieBossGeo = tracker.geo(new THREE.SphereGeometry(0.028, 8, 8));
   const tieTasselGeo = tracker.geo(new THREE.LatheGeometry([
     new THREE.Vector2(0.002, 0.0),
@@ -742,33 +778,34 @@ export function enhanceNear(THREE, ctx, built) {
     new THREE.Vector2(0.013, 0.120),
     new THREE.Vector2(0.002, 0.130),
   ], 10));
-  // 置于 frontCurb(<=3.83) 与前景柱(>=4.04)之间的洁净大理石带 z=3.96，帘长 5.28m、底沿优雅悬停于 y=0.06m 零悬空零穿模！
-  const fgCurtainZ = frontArchZ - 0.36;
+  // 前移贴靠前景石柱背面（柱背 4.04，帘心 3.99 仅距 5cm），托架深锚入柱背与柱头冠板，彻底远离柱正面壁灯(z=4.61)！
+  const fgCurtainZ = frontArchZ - 0.33;
 
   fgCurtainConfigs.forEach((cc) => {
     const curtain = createRoyalVelvetCurtain({
       width: cc.w,
-      height: 5.28,
+      height: 5.18,
       pleats: 5,
-      foldDepth: 0.076,
+      foldDepth: 0.068,
       tieBack: true,
       withRod: true,
+      pierSide: cc.side,
     });
-    curtain.position.set(cc.x, 2.70, fgCurtainZ);
+    curtain.position.set(cc.x, 2.65, fgCurtainZ);
     fgGroup.add(curtain);
     registerFabric(curtain, cc.phase, 0.55);
 
     // 帘底柔和贴地接触阴影
-    addContactShadow(cc.x, fgCurtainZ + 0.04, 0.72, 0.34, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
+    addContactShadow(cc.x, fgCurtainZ + 0.04, 0.68, 0.34, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
 
     const tieRing = new THREE.Mesh(tieBandGeo, mats.champagneGold);
     tieRing.rotation.x = Math.PI * 0.5;
     tieRing.scale.set(1.12, 0.50, 1.0);
-    tieRing.position.set(cc.x, 2.07, fgCurtainZ + 0.025);
+    tieRing.position.set(cc.x, 2.03, fgCurtainZ + 0.022);
     const tieBoss = new THREE.Mesh(tieBossGeo, mats.gildedBrass);
-    tieBoss.position.set(cc.x - cc.side * 0.19, 2.07, fgCurtainZ + 0.045);
+    tieBoss.position.set(cc.x - cc.side * 0.18, 2.03, fgCurtainZ + 0.042);
     const tieTassel = new THREE.Mesh(tieTasselGeo, mats.champagneGold);
-    tieTassel.position.set(cc.x - cc.side * 0.19, 1.92, fgCurtainZ + 0.045);
+    tieTassel.position.set(cc.x - cc.side * 0.18, 1.88, fgCurtainZ + 0.042);
     fgGroup.add(tieRing, tieBoss, tieTassel);
   });
 
@@ -949,11 +986,11 @@ export function enhanceNear(THREE, ctx, built) {
     // 后墙西翼空墙段挂毯（东翼 24.25 留给油画静物，零重叠！）
     { x: -23.0, y: 3.22, z: -3.28, rotY: 0, style: 'tapestry', w: 1.14, h: 2.42, pleats: 3, fold: 0.06, phase: 0.6 },
 
-    // 近景精雕柱束外立面纤细仪仗吊旗（黄金比例匹配 banner_vesteria_hallway 唯一母徽，严守 z=frontArchZ+0.34 零穿模！）
-    { x: -19.4, y: 6.48, z: frontArchZ + 0.34, rotY: 0, style: 'banner', w: 0.48, h: 1.12, pleats: 2, fold: 0.028, phase: 0.8 },
-    { x: -7.15, y: 6.48, z: frontArchZ + 0.34, rotY: 0, style: 'banner', w: 0.48, h: 1.12, pleats: 2, fold: 0.028, phase: 2.0 },
-    { x: 7.15, y: 6.48, z: frontArchZ + 0.34, rotY: 0, style: 'banner', w: 0.48, h: 1.12, pleats: 2, fold: 0.028, phase: 3.4 },
-    { x: 19.4, y: 6.48, z: frontArchZ + 0.34, rotY: 0, style: 'banner', w: 0.48, h: 1.12, pleats: 2, fold: 0.028, phase: 4.7 },
+    // 近景实心拱墩柱身正立面上段纤细仪仗吊旗（y=4.38 位于壁灯顶 3.33 之上、柱头 5.04 之下，支架深插 z=4.60 实心石柱身零悬空！）
+    { x: -19.4, y: 4.38, z: frontArchZ + 0.36, rotY: 0, style: 'banner', w: 0.44, h: 0.96, pleats: 2, fold: 0.025, phase: 0.8 },
+    { x: -7.15, y: 4.38, z: frontArchZ + 0.36, rotY: 0, style: 'banner', w: 0.44, h: 0.96, pleats: 2, fold: 0.025, phase: 2.0 },
+    { x: 7.15, y: 4.38, z: frontArchZ + 0.36, rotY: 0, style: 'banner', w: 0.44, h: 0.96, pleats: 2, fold: 0.025, phase: 3.4 },
+    { x: 19.4, y: 4.38, z: frontArchZ + 0.36, rotY: 0, style: 'banner', w: 0.44, h: 0.96, pleats: 2, fold: 0.025, phase: 4.7 },
   ];
 
   tapestrySpecs.forEach((ts) => {
@@ -1000,20 +1037,20 @@ export function enhanceNear(THREE, ctx, built) {
   // 公爵府图书室双级大理石门槛接地定向阴影
   addContactShadow(-8.6, -2.96, 2.92, 0.72, 0.24, { shape: 'rect', y: 0.008, renderOrder: 2 });
 
-  // 4b. 中央花园大拱门科林斯双石柱、雕槽冰霜百合花钵（-0.88 / +3.36）与石门阶定向接触阴影
+  // 4b. 中央花园大拱门科林斯双石柱、雕槽冰霜百合花钵（-0.88 / +3.26）与石门阶定向接触阴影
   addContactShadow(-0.16, -3.08, 1.12, 1.12, 0.28, { shape: 'oval', y: 0.010, renderOrder: 3 });
   addContactShadow(2.96, -3.08, 1.12, 1.12, 0.28, { shape: 'oval', y: 0.010, renderOrder: 3 });
   addContactShadow(-0.88, -2.66, 1.02, 1.08, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
   addContactShadow(-0.88, -2.76, 0.74, 0.74, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
-  addContactShadow(3.36, -2.66, 1.02, 1.08, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
-  addContactShadow(3.36, -2.76, 0.74, 0.74, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
+  addContactShadow(3.26, -2.66, 1.02, 1.08, 0.22, { shape: 'oval', y: 0.009, renderOrder: 3 });
+  addContactShadow(3.26, -2.76, 0.74, 0.74, 0.30, { shape: 'oval', y: 0.012, renderOrder: 4 });
   addContactShadow(1.4, -2.88, 3.96, 1.04, 0.22, { shape: 'rect', y: 0.008, renderOrder: 2 });
 
-  // 4c. 4 尊雕塑骑士底座双层柔和定向 Contact AO 阴影（同步西前景骑士至洁净大理石 z=2.52 与东翼 heroKnight 至 x=7.55, z=-2.15！）
+  // 4c. 4 尊雕塑骑士底座双层柔和定向 Contact AO 阴影（与 hallway.js 精确同步：西前景骑士 z=2.22，东翼 heroKnight x=7.55, z=-2.35！）
   const knightSpecs = [
     { x: -23.2, z: -2.35, rotY: 0.42 },
-    { x: -3.65, z: 2.52, rotY: 0.52 },
-    { x: 7.55, z: -2.15, rotY: -0.34 },
+    { x: -3.65, z: 2.22, rotY: 0.52 },
+    { x: 7.55, z: -2.35, rotY: -0.34 },
     { x: 18.1, z: -2.35, rotY: -0.42 },
   ];
   knightSpecs.forEach((kn) => {
@@ -1023,7 +1060,7 @@ export function enhanceNear(THREE, ctx, built) {
 
   // 4d. 5 张肖像边桌、5 尊圣火盆、2 张长凳与 3 处机关立柱柔和定向接地阴影
   [-21.4, -11.1, -6.1, 8.9, 13.7].forEach((tx) => {
-    addContactShadow(tx, -2.84, 1.86, 0.96, 0.24, { shape: 'oval', y: 0.010, renderOrder: 3 });
+    addContactShadow(tx, -2.82, 1.72, 0.96, 0.24, { shape: 'oval', y: 0.010, renderOrder: 3 });
   });
 
   [
@@ -1178,7 +1215,7 @@ export function enhanceNear(THREE, ctx, built) {
       const midRing = new THREE.Mesh(bollardRingGeo, mats.champagneGold);
       midRing.position.y = 0.38;
       const topRing = new THREE.Mesh(bollardRingGeo, mats.gildedBrass);
-      topRing.scale.setScalar(1.18);
+      topRing.scale.setScalar(1.32);
       topRing.position.y = 0.68;
       const orb = new THREE.Mesh(bollardOrbGeo, mats.crestCrystal);
       orb.position.y = 0.84;

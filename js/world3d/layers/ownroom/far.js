@@ -378,14 +378,14 @@ export function enhanceFar(THREE, ctx, built) {
     balconyGroup.add(pier, cap, orb, roof, halo);
   }
 
-  // 4b. 窗外冰玫瑰垂藤与雪白冰莲阳台花簇（紧贴两窗外框侧翼，浪漫框景绝不遮挡城堡主视线）
+  // 4b. 窗外冰玫瑰垂藤（退贴 z=-5.55 紧贴后墙外表面 -5.52 零悬空）与雪白冰莲石花箱阳台花簇（配雕石骑栏花箱托承零悬挑）
   const swayingFoliage = [];
 
   const vineSpecs = [
-    { x: -5.22, y: 5.75, z: -6.58, w: 0.86, h: 2.25, style: 'wisteria', color: 0xe6f2ff, seed: 21 },
-    { x: -2.38, y: 5.78, z: -6.58, w: 0.84, h: 2.05, style: 'ivy', color: 0xd9eef8, seed: 27 },
-    { x: 7.04, y: 5.88, z: -6.58, w: 0.92, h: 2.35, style: 'wisteria', color: 0xe8f3ff, seed: 33 },
-    { x: 10.56, y: 5.88, z: -6.58, w: 0.92, h: 2.25, style: 'ivy', color: 0xd9eef8, seed: 39 },
+    { x: -5.22, y: 5.75, z: -5.55, w: 0.86, h: 2.25, style: 'wisteria', color: 0xe6f2ff, seed: 21 },
+    { x: -2.38, y: 5.78, z: -5.55, w: 0.84, h: 2.05, style: 'ivy', color: 0xd9eef8, seed: 27 },
+    { x: 7.04, y: 5.88, z: -5.55, w: 0.92, h: 2.35, style: 'wisteria', color: 0xe8f3ff, seed: 33 },
+    { x: 10.56, y: 5.88, z: -5.55, w: 0.92, h: 2.25, style: 'ivy', color: 0xd9eef8, seed: 39 },
   ];
   for (let i = 0; i < vineSpecs.length; i++) {
     const vs = vineSpecs[i];
@@ -394,7 +394,7 @@ export function enhanceFar(THREE, ctx, built) {
       style: vs.style,
       width: vs.w,
       height: vs.h,
-      depth: 0.36,
+      depth: 0.28,
       layers: 4,
       color: vs.color,
       swayAmp: 0.036,
@@ -406,7 +406,7 @@ export function enhanceFar(THREE, ctx, built) {
     swayingFoliage.push(vine);
   }
 
-  // 阳台扶手侧翼冰玫瑰花簇（柔润多层旋瓣花朵，雪白/淡冰蓝调）
+  // 阳台扶手侧翼雕石花箱与冰玫瑰花簇（缩深匹配栏杆并加石花箱托承，严格避让 pierXs 石柱！）
   const frostRoseMat = tracker.mat(new THREE.MeshStandardMaterial({
     color: 0xfcfdff,
     emissive: new THREE.Color(0xbae6fd),
@@ -414,30 +414,56 @@ export function enhanceFar(THREE, ctx, built) {
     roughness: 0.46,
     side: THREE.DoubleSide,
   }));
+  const planterSoilMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x352a24,
+    roughness: 0.94,
+    metalness: 0.02,
+  }));
   const frostBudPetalGeo = tracker.geo(new THREE.SphereGeometry(0.052, 10, 8, 0, Math.PI * 1.4, 0.25, Math.PI * 0.65));
+  const stonePlanterBodyGeo = tracker.geo(new THREE.BoxGeometry(0.64, 0.24, 0.28));
+  const stonePlanterRimGeo = tracker.geo(new THREE.BoxGeometry(0.70, 0.055, 0.32));
+  const stonePlanterGoldGeo = tracker.geo(new THREE.BoxGeometry(0.71, 0.022, 0.33));
+  const stonePlanterSoilGeo = tracker.geo(new THREE.BoxGeometry(0.58, 0.04, 0.22));
+  const stonePlanterFootGeo = tracker.geo(new THREE.BoxGeometry(0.10, 0.12, 0.26));
 
-  const planterXs = [-5.08, -2.52, 7.22, 10.38];
+  const planterXs = [-4.82, -2.78, 7.48, 10.12];
   for (let i = 0; i < planterXs.length; i++) {
     const px = planterXs[i];
+    // 骑坐于阳台栏杆扶手顶面的雪瓷雕石花箱（底部双托座紧扣栏杆，零悬挑！）
+    const pBody = new THREE.Mesh(stonePlanterBodyGeo, extPorcelainMat);
+    pBody.position.set(px, balconyY + 0.90, balconyRailZ);
+    const pRim = new THREE.Mesh(stonePlanterRimGeo, extPorcelainMat);
+    pRim.position.set(px, balconyY + 1.03, balconyRailZ);
+    const pGold = new THREE.Mesh(stonePlanterGoldGeo, goldBeadMat);
+    pGold.position.set(px, balconyY + 0.99, balconyRailZ);
+    const pSoil = new THREE.Mesh(stonePlanterSoilGeo, planterSoilMat);
+    pSoil.position.set(px, balconyY + 1.01, balconyRailZ);
+    balconyGroup.add(pBody, pRim, pGold, pSoil);
+    for (const fx of [-0.22, 0.22]) {
+      const pFoot = new THREE.Mesh(stonePlanterFootGeo, extPorcelainMat);
+      pFoot.position.set(px + fx, balconyY + 0.74, balconyRailZ);
+      balconyGroup.add(pFoot);
+    }
+
     const bloom = H.createLayeredFoliageCluster(tracker, {
       variant: 'flowerbed',
       style: 'frostBloom',
-      width: 0.82,
-      height: 0.58,
-      depth: 0.62,
+      width: 0.62,
+      height: 0.44,
+      depth: 0.26,
       layers: 5,
       color: 0xeef7ff,
       swayAmp: 0.024,
       withShadow: false,
       seed: 61 + i * 13,
     });
-    bloom.position.set(px, balconyY + 0.82, balconyRailZ - 0.05);
+    bloom.position.set(px, balconyY + 1.02, balconyRailZ);
     balconyGroup.add(bloom);
     swayingFoliage.push(bloom);
 
     for (let r = -1; r <= 1; r++) {
       const roseG = new THREE.Group();
-      roseG.position.set(px + r * 0.18, balconyY + 1.08 + (r === 0 ? 0.07 : 0), balconyRailZ + 0.06);
+      roseG.position.set(px + r * 0.16, balconyY + 1.18 + (r === 0 ? 0.06 : 0), balconyRailZ + 0.04);
       for (let p = 0; p < 5; p++) {
         const pt = new THREE.Mesh(frostBudPetalGeo, frostRoseMat);
         pt.rotation.set(0.32, (p / 5) * Math.PI * 2, 0.2);

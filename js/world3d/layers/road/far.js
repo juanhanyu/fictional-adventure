@@ -980,7 +980,7 @@ export function enhanceFar(THREE, ctx, built) {
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
       emit *= (1.0 - fog * 0.14);
-      backdrop.material.emissiveIntensity = emit + lightning * 0.45;
+      backdrop.material.emissiveIntensity = Math.min(1.28, emit + lightning * 0.42);
     }
 
     // 2. 慢移雪原云带更新

@@ -4,11 +4,11 @@
  *
  * 严格零 import 约束：仅导出 enhanceProps(THREE, ctx, built)，完全通过 ctx.H / ctx.worldTex 协作。
  * 核心层次（R5 + R6 + R7 + R8）：
- * 1. R5 英雄级定制核心器物 #1：「实验水晶水盆与悬空折射水球仪」（-2.05, 0, 2.38）：
+ * 1. R5 英雄级定制核心器物 #1：「实验水晶水盆与悬空折射水球仪」（-2.05, 0, 2.98）：
  *    - 倒角八瓣大理石基座（ExtrudeGeometry）+ 车削雪瓷青金柱（LatheGeometry）+ 三足鎏金卷草支脚（TubeGeometry）
  *    - 晶透高釉水晶水盆（LatheGeometry）+ 池底青金刻度深水层 + 动态微涟漪着色水面 + 悬空三环鎏金水球仪
  *    - 侧翼青铜试剂架经实心黄铜抱箍牢牢锚入大理石中柱：5 支水系魔力玻璃试管与 2 支车削水晶滴管
- * 2. R5 英雄级定制核心器物 #2：「安娜导师水系魔导手稿与薄荷红茶实验几」（1.82, 0, 2.38）：
+ * 2. R5 英雄级定制核心器物 #2：「安娜导师水系魔导手稿与薄荷红茶实验几」（1.82, 0, 2.98）：
  *    - 双弧倒角胡桃木镶雪瓷大理石边几 + H.createDetailedBookstack + H.createTeaServiceSet + 车削青花试液瓶
  * 3. R5 描金框潮汐图谱画架与后墙双幅油画（H.createOrnateFramePainting）+ 4 盏纤细雪瓷香槟金室内水晶落地烛台
  * 4. R6 次级微细节：5 尊冬日雪瓷霜叶/常春藤花盆（严禁亮粉）
@@ -239,7 +239,7 @@ export function enhanceProps(THREE, ctx, built) {
     waterOrb: tracker.mat(new THREE.MeshPhysicalMaterial({
       color: 0x7be2ff,
       emissive: new THREE.Color(0x0284c7),
-      emissiveIntensity: 0.62,
+      emissiveIntensity: 0.54,
       roughness: 0.04,
       metalness: 0.1,
       clearcoat: 1.0,
@@ -328,11 +328,11 @@ export function enhanceProps(THREE, ctx, built) {
 
   // =========================================================================
   // 1. R5 英雄级核心细致物品景 #1：「实验水晶水盆与悬空折射水球仪」
-  //    坐标：(-2.05, 0, 2.38)，落于 hero / near / props 三机位黄金左前焦段
+  //    坐标：(-2.05, 0, 2.98)，退居行走区南缘之外（walkBounds.maxZ = 2.25），防穿台并稳落黄金左前焦段
   // =========================================================================
   const heroBasinGroup = new THREE.Group();
   heroBasinGroup.name = 'water_class_hero_hydro_basin';
-  heroBasinGroup.position.set(-2.05, 0, 2.38);
+  heroBasinGroup.position.set(-2.05, 0, 2.98);
   heroBasinGroup.rotation.y = 0.24;
 
   // 1a. 落地接触阴影（严格去悬浮）
@@ -618,7 +618,7 @@ export function enhanceProps(THREE, ctx, built) {
 
   // =========================================================================
   // 2. R5 英雄级核心细致物品景 #2：「安娜导师水系魔导手稿与薄荷红茶实验几」
-  //    坐标：(1.82, 0, 2.38)，与水盆仪左右对称呼应，构筑 props / hero 黄金双主景
+  //    坐标：(1.82, 0, 2.98)，与水盆仪左右对称呼应且完全脱离行走区，构筑 props / hero 黄金双主景
   // =========================================================================
   const legProfile = [
     new THREE.Vector2(0.002, 0.0),
@@ -726,7 +726,7 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   const studyTable = createCarvedStudyTable({ width: 1.58, depth: 0.68, height: 0.80 });
-  studyTable.group.position.set(1.82, 0, 2.38);
+  studyTable.group.position.set(1.82, 0, 2.98);
   studyTable.group.rotation.y = -0.18;
 
   // 左侧：安娜·贝尔导师水系魔导手稿与翻开流体图谱（H.createDetailedBookstack）
@@ -811,13 +811,13 @@ export function enhanceProps(THREE, ctx, built) {
 
   // =========================================================================
   // 3. R5 描金框水系先贤/潮汐图谱油画（H.createOrnateFramePainting）
-  //    ① 中景西翼地面雕花胡桃木画架（-6.35, 0, -2.85，精准填补诺艾儿课桌与控制台之间的空档）
-  //    ②–③ 后墙双窗间空石壁（x = -10.8, +10.8, y = 5.15, z = -10.42）对称挂画
+  //    ① 左前展示角地面雕花胡桃木画架（-7.15, 0, -2.58，略微外移斜置 26°，不再紧堵第一排阶梯护栏）
+  //    ②–③ 后墙双窗间空石壁（x = -10.8, +10.8, y = 5.05, z = -10.56）对称挂画
   //    所有画作 withPointLight: false（保持总新增 PointLight <= 2，顶灯条仍带自发光与暖光晕）
   // =========================================================================
   const hydroEasel = new THREE.Group();
-  hydroEasel.position.set(-6.35, 0, -2.85);
-  hydroEasel.rotation.y = 0.22;
+  hydroEasel.position.set(-7.15, 0, -2.58);
+  hydroEasel.rotation.y = 0.46;
 
   hydroEasel.add(H.createContactShadowDecal(tracker, {
     w: 1.54,
@@ -883,6 +883,7 @@ export function enhanceProps(THREE, ctx, built) {
   group.add(hydroEasel);
 
   const allPaintings = [easelPainting];
+  const paintingLampMats = [];
   // 后墙双幅油画精确居于双窗间无柱完整石壁画龛（±10.8 柱已移除，宽度严控 1.04m 零撞窗框，z=-10.56 贴墙）
   const wallPaintingDefs = [
     { x: -10.8, y: 5.05, z: -10.56, w: 1.04, h: 1.52, subject: 'seascape', seed: 18 },
@@ -899,6 +900,12 @@ export function enhanceProps(THREE, ctx, built) {
       frameColor: 0xe2be68,
       withLightBar: true,
       withPointLight: false,
+    });
+    p.traverse((ch) => {
+      if (ch && ch.isMesh && ch.material && typeof ch.material.emissiveIntensity === 'number' && ch.material.emissiveIntensity > 1.35) {
+        ch.material.emissiveIntensity = 1.05;
+        paintingLampMats.push(ch.material);
+      }
     });
     p.position.set(wp.x, wp.y, wp.z);
     group.add(p);
@@ -1041,10 +1048,10 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   const candelabraSpecs = [
-    { x: -13.6, z: 2.72, scale: 0.96, withLight: false },
-    { x: -4.55, z: 2.72, scale: 1.02, withLight: !isSoftware },
-    { x: 4.55, z: 2.72, scale: 1.02, withLight: !isSoftware },
-    { x: 13.6, z: 2.72, scale: 0.96, withLight: false },
+    { x: -13.6, z: 3.12, scale: 0.96, withLight: false },
+    { x: -4.55, z: 3.12, scale: 1.02, withLight: !isSoftware },
+    { x: 4.55, z: 3.12, scale: 1.02, withLight: !isSoftware },
+    { x: 13.6, z: 3.12, scale: 0.96, withLight: false },
   ];
   const indoorCandelabras = [];
   for (let i = 0; i < candelabraSpecs.length; i++) {
@@ -1076,12 +1083,19 @@ export function enhanceProps(THREE, ctx, built) {
   const urnRimGeo = tracker.geo(new THREE.TorusGeometry(0.242, 0.011, 6, 22));
   urnRimGeo.rotateX(Math.PI * 0.5);
 
+  const urnSoilGeo = tracker.geo(new THREE.SphereGeometry(0.205, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5));
+  const urnSoilMat = tracker.mat(new THREE.MeshStandardMaterial({
+    color: 0x3b2c20,
+    roughness: 0.92,
+    metalness: 0.02,
+  }));
+
   const foliageHandles = [];
   const planterSpecs = [
-    { x: -11.6, z: 2.74, style: 'frostBloom', color: 0xdff4ff, seed: 101 },
-    { x: 11.6, z: 2.74, style: 'frostBloom', color: 0xdff4ff, seed: 113 },
-    { x: -6.95, z: 2.74, style: 'ivy', color: 0xcbe8e0, seed: 127 },
-    { x: 6.95, z: 2.74, style: 'ivy', color: 0xcbe8e0, seed: 139 },
+    { x: -11.6, z: 3.16, style: 'frostBloom', color: 0xdff4ff, seed: 101 },
+    { x: 11.6, z: 3.16, style: 'frostBloom', color: 0xdff4ff, seed: 113 },
+    { x: -6.95, z: 3.16, style: 'ivy', color: 0xcbe8e0, seed: 127 },
+    { x: 6.95, z: 3.16, style: 'ivy', color: 0xcbe8e0, seed: 139 },
     { x: -14.2, z: -3.15, style: 'frostBloom', color: 0xe4f5ff, seed: 151 },
   ];
   for (let i = 0; i < planterSpecs.length; i++) {
@@ -1096,6 +1110,9 @@ export function enhanceProps(THREE, ctx, built) {
     const uBand = new THREE.Mesh(tracker.geo(new THREE.TorusGeometry(0.235, 0.012, 6, 22)), mats.lapis);
     uBand.rotation.x = Math.PI * 0.5;
     uBand.position.y = 0.34;
+    const uSoil = new THREE.Mesh(urnSoilGeo, urnSoilMat);
+    uSoil.scale.set(1, 0.36, 1);
+    uSoil.position.y = 0.415;
     const foliage = H.createLayeredFoliageCluster(tracker, {
       variant: 'flowerbed',
       style: ps.style,
@@ -1113,6 +1130,7 @@ export function enhanceProps(THREE, ctx, built) {
       urn,
       uRim,
       uBand,
+      uSoil,
       foliage,
       H.createContactShadowDecal(tracker, { w: 0.78, d: 0.78, opacity: 0.42, y: 0.008 })
     );
@@ -1121,12 +1139,12 @@ export function enhanceProps(THREE, ctx, built) {
   }
 
   // =========================================================================
-  // 6. R7 前中景体积折射光尘（H.createSunbeamDustMotes）
+  // 6. R7 前中景极轻柔圆形水珠光尘（H.createSunbeamDustMotes，零六角星芒）
   // =========================================================================
   const dustMotes = [];
   const moteSpecs = [
-    { x: -2.05, y: 1.88, z: 2.1, w: 2.4, h: 2.6, d: 2.0, count: isSoftware ? 28 : 42, seed: 501 },
-    { x: 1.65, y: 1.95, z: 1.45, w: 3.2, h: 3.0, d: 2.4, count: isSoftware ? 32 : 48, seed: 607 },
+    { x: -2.05, y: 1.88, z: 2.70, w: 2.2, h: 2.4, d: 1.8, count: isSoftware ? 20 : 30, seed: 501 },
+    { x: 1.65, y: 1.95, z: 1.95, w: 2.8, h: 2.6, d: 2.2, count: isSoftware ? 22 : 34, seed: 607 },
   ];
   for (let i = 0; i < moteSpecs.length; i++) {
     const ms = moteSpecs[i];
@@ -1135,10 +1153,10 @@ export function enhanceProps(THREE, ctx, built) {
       width: ms.w,
       height: ms.h,
       depth: ms.d,
-      colors: [0x7dd3fc, 0xe0f2fe, 0xffe9a8, 0xfff8e6],
-      size: 20,
-      opacity: 0.66,
-      speed: 0.24,
+      colors: [0x7dd3fc, 0xbae6fd, 0xf7e3b2, 0x93c5fd],
+      size: 14,
+      opacity: 0.34,
+      speed: 0.20,
       seed: ms.seed,
     });
     dm.position.set(ms.x, ms.y, ms.z);
@@ -1162,7 +1180,7 @@ export function enhanceProps(THREE, ctx, built) {
       label: '端详实验水晶水盆与折射水球仪',
       prompt: '按 [E] 端详实验水晶水盆与折射水球仪',
       x: -2.15,
-      z: 1.35,
+      z: 1.65,
       radius: 1.65,
       markerColor: 0x7dd3fc,
       onInteract(api) {
@@ -1174,7 +1192,7 @@ export function enhanceProps(THREE, ctx, built) {
           api.playSfx('crystal');
         }
         if (api && typeof api.triggerAtmospherePulse === 'function') {
-          api.triggerAtmospherePulse({ color: 0x7dd3fc, intensity: 4.6, x: -2.05, y: 1.42, z: 2.38 });
+          api.triggerAtmospherePulse({ color: 0x7dd3fc, intensity: 4.6, x: -2.05, y: 1.42, z: 2.98 });
         }
         if (api && typeof api.notify === 'function') {
           api.notify(msg, 4800);
@@ -1186,7 +1204,7 @@ export function enhanceProps(THREE, ctx, built) {
       label: '翻阅安娜导师的水系魔导手稿',
       prompt: '按 [E] 翻阅安娜导师的水系魔导手稿',
       x: 2.05,
-      z: 1.35,
+      z: 1.65,
       radius: 1.65,
       markerColor: 0xe8c468,
       onInteract(api) {
@@ -1198,7 +1216,7 @@ export function enhanceProps(THREE, ctx, built) {
           api.playSfx('chime');
         }
         if (api && typeof api.triggerAtmospherePulse === 'function') {
-          api.triggerAtmospherePulse({ color: 0xffe49e, intensity: 4.0, x: 1.82, y: 1.25, z: 2.38 });
+          api.triggerAtmospherePulse({ color: 0xffe49e, intensity: 4.0, x: 1.82, y: 1.25, z: 2.98 });
         }
         if (api && typeof api.notify === 'function') {
           api.notify(msg, 4800);
@@ -1216,19 +1234,18 @@ export function enhanceProps(THREE, ctx, built) {
       opacity: 0,
     });
     mk.group.position.set(d.x, 0, d.z);
+    mk.group.visible = false;
     let ringMesh = null;
     mk.group.traverse((child) => {
       if (!child || !child.isMesh) return;
-      if (child.geometry && child.geometry.type === 'OctahedronGeometry') {
-        child.visible = false;
-      } else if (child.material && child.material.uniforms && child.material.uniforms.uOpacity) {
+      child.visible = false;
+      if (child.material && child.material.uniforms && child.material.uniforms.uOpacity) {
         ringMesh = child;
         child.material.uniforms.uOpacity.value = 0;
-        child.visible = false;
       }
     });
     group.add(mk.group);
-    interactMarkers.push({ mk, x: d.x, z: d.z, ringMesh, maxOp: 0.24 });
+    interactMarkers.push({ mk, x: d.x, z: d.z, ringMesh, maxOp: 0 });
     return {
       id: d.id,
       label: d.label,
@@ -1294,7 +1311,7 @@ export function enhanceProps(THREE, ctx, built) {
       mb.mesh.scale.setScalar(0.88 + 0.18 * Math.sin(t * 3.4 + i) + basinSurge * 0.28);
     }
 
-    mats.waterOrb.emissiveIntensity = 0.56 + indoorEnv.nightFactor * 0.38 + basinSurge * 0.95;
+    mats.waterOrb.emissiveIntensity = Math.min(1.32, 0.52 + indoorEnv.nightFactor * 0.26 + basinSurge * 0.52);
     mats.basinWater.uniforms.uTime.value = t;
     mats.basinWater.uniforms.uSurge.value = basinSurge;
     mats.basinWater.uniforms.uNight.value = indoorEnv.nightFactor;
@@ -1303,7 +1320,7 @@ export function enhanceProps(THREE, ctx, built) {
     astroHalo.scale.set(haloSc, haloSc, 1);
 
     for (let i = 0; i < reagentMats.length; i++) {
-      reagentMats[i].emissiveIntensity = 0.42 + Math.sin(t * 2.6 + i * 1.2) * 0.1 + basinSurge * 0.65;
+      reagentMats[i].emissiveIntensity = Math.min(1.25, 0.42 + Math.sin(t * 2.6 + i * 1.2) * 0.1 + basinSurge * 0.65);
     }
 
     // 8b. 翻阅手稿暖金柔光脉冲衰减
@@ -1321,6 +1338,9 @@ export function enhanceProps(THREE, ctx, built) {
     for (let i = 0; i < allPaintings.length; i++) {
       allPaintings[i].update(t + i * 0.5, indoorEnv);
     }
+    for (let i = 0; i < paintingLampMats.length; i++) {
+      paintingLampMats[i].emissiveIntensity = Math.min(1.28, paintingLampMats[i].emissiveIntensity * 0.45);
+    }
     for (let i = 0; i < indoorCandelabras.length; i++) {
       indoorCandelabras[i].update(t, indoorEnv);
     }
@@ -1334,22 +1354,10 @@ export function enhanceProps(THREE, ctx, built) {
     for (let i = 0; i < updaters.length; i++) {
       updaters[i](safeDt, t, e);
     }
-    const hasPlayerPos = typeof e.playerX === 'number' && typeof e.playerZ === 'number';
     for (let i = 0; i < interactMarkers.length; i++) {
       const im = interactMarkers[i];
-      let prox = 0;
-      if (hasPlayerPos) {
-        const dist = Math.hypot(e.playerX - im.x, e.playerZ - im.z);
-        const tProx = Math.max(0, Math.min(1, (1.88 - dist) / 0.85));
-        prox = tProx * tProx * (3 - 2 * tProx);
-      }
-      if (prox > 0.005) {
-        im.mk.update(t + i * 0.9);
-        if (im.ringMesh) {
-          im.ringMesh.visible = true;
-          im.ringMesh.material.uniforms.uOpacity.value = im.maxOp * prox;
-        }
-      } else if (im.ringMesh) {
+      if (im.mk && im.mk.group) im.mk.group.visible = false;
+      if (im.ringMesh) {
         im.ringMesh.material.uniforms.uOpacity.value = 0;
         im.ringMesh.visible = false;
       }
@@ -1362,6 +1370,7 @@ export function enhanceProps(THREE, ctx, built) {
     dustMotes.length = 0;
     indoorCandelabras.length = 0;
     allPaintings.length = 0;
+    paintingLampMats.length = 0;
     interactMarkers.length = 0;
     tracker.dispose();
   }

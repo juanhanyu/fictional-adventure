@@ -213,10 +213,13 @@ export function enhanceNear(THREE, ctx, built) {
   const ironCollarGeo = tracker.geo(new THREE.BoxGeometry(1.19, 0.064, 0.74));
   const collarRivetGeo = tracker.geo(new THREE.SphereGeometry(0.019, 7, 6));
   const crestShieldGeo = tracker.geo(new THREE.OctahedronGeometry(0.2, 0));
+  const seamSpandrelGeo = tracker.geo(new THREE.BoxGeometry(0.66, 2.30, 0.70));
 
   coupledPierXs.forEach((px) => {
     const seamShaft = new THREE.Mesh(seamShaftGeo, mats.marblePlinth);
     seamShaft.position.set(px, 2.42, frontArchZ);
+    const seamSpandrel = new THREE.Mesh(seamSpandrelGeo, mats.ashlarWarm);
+    seamSpandrel.position.set(px, 6.19, frontArchZ);
     const seamBase = new THREE.Mesh(seamBaseGeo, mats.darkSlate);
     seamBase.position.set(px, 0.12, frontArchZ);
     const seamBaseStep = new THREE.Mesh(seamBaseStepGeo, mats.ashlarTrim);
@@ -239,7 +242,7 @@ export function enhanceNear(THREE, ctx, built) {
     emblem.position.set(px, 6.72, frontArchZ + 0.38);
     emblem.scale.set(0.85, 1.32, 0.42);
     fgGroup.add(
-      seamShaft, seamBase, seamBaseStep, seamCapLow, seamCapGold, seamCapMid, seamCapTop, seamCapTopGold,
+      seamShaft, seamSpandrel, seamBase, seamBaseStep, seamCapLow, seamCapGold, seamCapMid, seamCapTop, seamCapTopGold,
       collarLow, collarHigh, emblem
     );
 
@@ -252,19 +255,19 @@ export function enhanceNear(THREE, ctx, built) {
       });
     });
 
-    // 上缘斜角深橡木桁架托臂（y = 6.35..7.25，向左右内侧 45° 斜撑，远离 props/far 视线核心）
+    // 上缘斜角深橡木桁架托臂（修正 rotZ = -side * 0.68：下端咬合拱肩立柱，上端咬合 fgStoneCornice 过梁）
     [-1, 1].forEach((side) => {
       const brace = new THREE.Mesh(
         tracker.geo(new THREE.BoxGeometry(0.24, 1.45, 0.26)),
         mats.walnutBeam
       );
-      brace.position.set(px + side * 0.72, 6.72, frontArchZ - 0.18);
-      brace.rotation.z = side * 0.68;
+      brace.position.set(px + side * 0.72, 6.74, frontArchZ - 0.18);
+      brace.rotation.z = -side * 0.68;
       const bracket = new THREE.Mesh(
         tracker.geo(new THREE.BoxGeometry(0.3, 0.14, 0.3)),
         mats.forgedSlateIron
       );
-      bracket.position.set(px + side * 0.42, 6.45, frontArchZ - 0.18);
+      bracket.position.set(px + side * 0.38, 6.28, frontArchZ - 0.18);
       fgGroup.add(brace, bracket);
     });
   });
@@ -324,10 +327,10 @@ export function enhanceNear(THREE, ctx, built) {
   }
 
   [
-    { x: -5.12, y: 6.76, z: frontArchZ - 0.18, phase: 0.4 },
-    { x: 5.12, y: 6.76, z: frontArchZ - 0.18, phase: 2.1 },
-    { x: -6.52, y: 6.76, z: frontArchZ - 0.18, phase: 3.4 },
-    { x: 6.52, y: 6.76, z: frontArchZ - 0.18, phase: 4.7 },
+    { x: -5.12, y: 6.58, z: frontArchZ - 0.18, phase: 0.4 },
+    { x: 5.12, y: 6.58, z: frontArchZ - 0.18, phase: 2.1 },
+    { x: -6.52, y: 6.58, z: frontArchZ - 0.18, phase: 3.4 },
+    { x: 6.52, y: 6.58, z: frontArchZ - 0.18, phase: 4.7 },
   ].forEach((hb) => {
     const bundle = createHangingHerbBundle(hb.phase);
     bundle.position.set(hb.x, hb.y, hb.z);
@@ -390,25 +393,55 @@ export function enhanceNear(THREE, ctx, built) {
   });
 
   // 2b. 红砖拱形烤炉解积木化精修（x = -4.5, z = -4.6）
-  //     外围斜角石拱护券净宽 2.16m、拱顶 3.41m，精准环绕原红砖拱圈且严格位于黄铜测温表盘(y>=3.44)之下，
-  //     同时 100% 避让 1.64m 铸铁炉门铰链开合与烤盘滑出！
+  //     外移为贴靠烤炉正面砖墙(z=1.075..1.11)的同心半圆石护券，内径 1.27m 严避拱脚石(±1.25)与护拱线脚(r=1.212)，
+  //     外径 1.40m 严避石雕 S 托臂(y>=3.26)与黄铜测温表盘(y>=3.38)，彻底消除切穿烤炉拱石与重影穿模！
   const ovenDetailGroup = new THREE.Group();
   ovenDetailGroup.position.set(-4.5, 0, -4.6);
   midFacadeGroup.add(ovenDetailGroup);
 
-  const ovenOuterArch = H.createExtrudedGothicArch(tracker, {
-    width: 2.48,
-    height: 2.24,
-    frameWidth: 0.16,
-    depth: 0.16,
-    springRatio: 0.42,
-    color: 0xe3d7c5,
-    accentColor: 0xd9a84e,
-    tracery: false,
-    pillarBases: false,
-    withShadow: false,
-  });
-  ovenOuterArch.position.set(0, 1.29, 0.95);
+  const ovenOuterArch = new THREE.Group();
+  ovenOuterArch.position.set(0, 0, 1.12);
+  {
+    const archCenterY = 2.18;
+    const baseY = 1.29;
+    const rIn = 1.27;
+    const rOut = 1.40;
+    const stopAngle = (71 * Math.PI) / 180;
+    const segs = 22;
+    [-1, 1].forEach((side) => {
+      const sShape = new THREE.Shape();
+      sShape.moveTo(side * rIn, baseY);
+      sShape.lineTo(side * rOut, baseY);
+      for (let i = 0; i <= segs; i++) {
+        const th = (i / segs) * stopAngle;
+        sShape.lineTo(side * rOut * Math.cos(th), archCenterY + rOut * Math.sin(th));
+      }
+      for (let i = segs; i >= 0; i--) {
+        const th = (i / segs) * stopAngle;
+        sShape.lineTo(side * rIn * Math.cos(th), archCenterY + rIn * Math.sin(th));
+      }
+      sShape.closePath();
+      const wingGeo = tracker.geo(new THREE.ExtrudeGeometry(sShape, {
+        depth: 0.08,
+        bevelEnabled: true,
+        bevelThickness: 0.012,
+        bevelSize: 0.010,
+        bevelSegments: 2,
+      }));
+      wingGeo.translate(0, 0, -0.04);
+      const wingMesh = new THREE.Mesh(wingGeo, mats.ashlarWarm);
+      ovenOuterArch.add(wingMesh);
+
+      // 护券末端黄铜饰扣与基脚小石础（贴合炉台面 y=1.29 与表盘两侧）
+      const rMid = (rIn + rOut) * 0.5;
+      const tipBoss = new THREE.Mesh(tracker.geo(new THREE.SphereGeometry(0.036, 8, 8)), mats.antiqueBrass);
+      tipBoss.scale.set(1.0, 1.0, 0.55);
+      tipBoss.position.set(side * rMid * Math.cos(stopAngle), archCenterY + rMid * Math.sin(stopAngle), 0.048);
+      const footPlinth = new THREE.Mesh(tracker.geo(new THREE.BoxGeometry(0.18, 0.10, 0.12)), mats.ashlarTrim);
+      footPlinth.position.set(side * rMid, baseY + 0.05, 0.01);
+      ovenOuterArch.add(tipBoss, footPlinth);
+    });
+  }
   ovenDetailGroup.add(ovenOuterArch);
 
   // 烤炉体左右外缘倒角石线脚（精准退让隅石 x=±1.92，零共面穿模）
@@ -451,18 +484,7 @@ export function enhanceNear(THREE, ctx, built) {
     ovenDetailGroup.add(corbel);
   });
 
-  // 烤炉台面顶沿与烟囱腰线 PBR ashlar 棱角压条 + 青灰锻铁饰条
-  const mantelLedge = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(4.46, 0.16, 0.36)),
-    mats.ashlarWarm
-  );
-  mantelLedge.position.set(0, 4.18, 1.18);
-  const mantelBand = new THREE.Mesh(
-    tracker.geo(new THREE.BoxGeometry(4.48, 0.044, 0.38)),
-    mats.forgedSlateIron
-  );
-  mantelBand.position.set(0, 4.08, 1.19);
-  ovenDetailGroup.add(mantelLedge, mantelBand);
+  // 烤炉主檐梁（mantelBeam / mantelStoneLip / mantelIronBand）已由 scenes/kitchen.js 统一构建，此处清除共面重影压条杜绝 Z-fighting
 
   // 烟囱双道青灰锻铁扁箍与黄铜铆钉（稳落于红砖烟囱井 y ∈ [6.20, 7.85]，与烟罩顶箍零重叠）
   [6.48, 7.18].forEach((cy) => {

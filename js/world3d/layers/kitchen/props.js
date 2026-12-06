@@ -1179,27 +1179,41 @@ export function enhanceProps(THREE, ctx, built) {
     });
   });
 
-  // 6b. 后墙蓝白公爵府绣花厨巾/围裙挂幔（H.createDrapedFabricBanner，位于水槽旁与碗柜旁）
+  // 6b. 后墙维斯特利亚公爵府皇家蓝银莲动漫丝绸小挂旗（H.createHeraldicBannerMesh + banner_vesteria_hallway）
   const kitchenCloths = [];
   [
-    { x: -13.18, y: 2.46, z: -5.75, w: 0.62, h: 1.08, phase: 0.7 },
-    { x: 13.68, y: 2.46, z: -5.75, w: 0.64, h: 1.12, phase: 2.3 },
+    { x: -13.18, y: 2.46, z: -5.75, w: 0.62, h: 1.12, phase: 0.7 },
+    { x: 13.68, y: 2.46, z: -5.75, w: 0.64, h: 1.16, phase: 2.3 },
   ].forEach((kc) => {
-    const cloth = H.createDrapedFabricBanner(tracker, {
-      style: 'tapestry',
-      width: kc.w,
-      height: kc.h,
-      primaryColor: '#1b4fb8',
-      accentColor: '#eef5ff',
-      emblem: 'crystal',
-      pleats: 3,
-      foldDepth: 0.045,
-      swallowtail: false,
-      tieBack: false,
-      fringe: true,
-      withRod: true,
-      anchor: 'center',
-    });
+    const cloth = typeof H.createHeraldicBannerMesh === 'function'
+      ? H.createHeraldicBannerMesh(tracker, {
+          textureKey: 'banner_vesteria_hallway',
+          width: kc.w,
+          height: kc.h,
+          hemStyle: 'straight',
+          pleats: 3,
+          foldDepth: 0.040,
+          withRod: true,
+          withFringe: false,
+          withBrackets: true,
+          goldColor: 0xe2c375,
+          anchor: 'center',
+        })
+      : H.createDrapedFabricBanner(tracker, {
+          style: 'tapestry',
+          width: kc.w,
+          height: kc.h,
+          primaryColor: '#1b4fb8',
+          accentColor: '#eef5ff',
+          emblem: 'crystal',
+          pleats: 3,
+          foldDepth: 0.045,
+          swallowtail: false,
+          tieBack: false,
+          fringe: false,
+          withRod: true,
+          anchor: 'center',
+        });
     cloth.position.set(kc.x, kc.y, kc.z);
     group.add(cloth);
     kitchenCloths.push({ handle: cloth, phase: kc.phase });

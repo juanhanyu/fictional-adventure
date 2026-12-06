@@ -926,8 +926,8 @@ function buildFoundingCodexPedestal(THREE, tracker, H, worldTex, mats) {
   }));
   [-1, 1].forEach((side) => {
     const w = new THREE.Mesh(smoothWingGeo, mats.gold);
-    w.position.set(side * 0.36, -0.04, 0.18);
-    w.scale.set(side, 1.0, 1.0);
+    w.position.set(side * 0.26, -0.04, 0.18);
+    w.scale.set(side * 0.90, 0.94, 1.0);
     deskGroup.add(w);
   });
 
@@ -983,7 +983,7 @@ function buildFoundingCodexPedestal(THREE, tracker, H, worldTex, mats) {
   deskGroup.add(codexRig, invite, inviteSeal);
   root.add(deskGroup);
 
-  // 书台基座旁叠放的厚重精装典籍组（H.createDetailedBookstack）
+  // 书台基座前左脚叠放的厚重精装典籍组（连同自带接触影远离右侧铃兰花钵，彻底释放呼吸间距！）
   const bookstack = H.createDetailedBookstack(tracker, {
     count: 5,
     openBook: true,
@@ -994,8 +994,8 @@ function buildFoundingCodexPedestal(THREE, tracker, H, worldTex, mats) {
     seed: 24,
     withShadow: true,
   });
-  bookstack.position.set(0.51, 0, 0.20);
-  bookstack.rotation.y = -0.42;
+  bookstack.position.set(-0.44, 0, 0.22);
+  bookstack.rotation.y = 0.38;
   root.add(bookstack);
 
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
@@ -1474,15 +1474,15 @@ export function enhanceProps(THREE, ctx, built) {
   });
 
   // ==========================================================================
-  // 3. R5 英雄器物 ③：流线金翼《圣阿斯拉建校星典》仪典讲台 + 精装书堆 + 整齐请柬（与左侧烛台柱 X 错开 1.30m 解除视线叠穿！）
+  // 3. R5 英雄器物 ③：流线金翼《圣阿斯拉建校星典》仪典讲台 + 精装书堆 + 整齐请柬（向 -X 移 0.50m 至 -4.45，让左铃兰花钵 100% 完整露出！）
   // ==========================================================================
   const foundingCodex = buildFoundingCodexPedestal(THREE, tracker, H, worldTex, mats);
-  foundingCodex.group.position.set(-3.95, 0, -1.55);
+  foundingCodex.group.position.set(-4.45, 0, -1.55);
   foundingCodex.group.rotation.y = 0.26;
   group.add(foundingCodex.group);
 
   // ==========================================================================
-  // 4. R5 英雄器物 ④：2 座雪瓷鎏金画架展板（西侧近距离完整陈列原著《七座山》苍穹史诗油画 mural_septem_montes，东侧陈列星穹古图！）
+  // 4. R5 英雄器物 ④：2 座雪瓷鎏金画架展板（西侧协调左移至 -7.85，与浑天仪 -5.82 及前景垂幔形成优雅横向留白！）
   // ==========================================================================
   const westEasel = buildCeremonialArtEasel(THREE, tracker, H, worldTex, mats, {
     artKey: 'mural_septem_montes',
@@ -1491,7 +1491,7 @@ export function enhanceProps(THREE, ctx, built) {
     height: 1.14,
     seed: 17,
   });
-  westEasel.group.position.set(-7.25, 0, -2.35);
+  westEasel.group.position.set(-7.85, 0, -2.35);
   westEasel.group.rotation.y = 0.28;
   group.add(westEasel.group);
 
@@ -1534,9 +1534,9 @@ export function enhanceProps(THREE, ctx, built) {
   const bannerSpecs = [
     { x: -18.2, y: 4.02, z: -7.12, ry: 0, w: 0.78, h: 1.48, key: 'banner_asra_water',  hem: 'swallowtail', fringe: true,  phase: 0.4, mount: 'col' },
     { x: -12.5, y: 4.02, z: -7.12, ry: 0, w: 0.78, h: 1.48, key: 'banner_asra_ice',    hem: 'pointed',     fringe: true,  phase: 1.2, mount: 'col' },
-    { x:  -6.8, y: 4.04, z: -7.12, ry: 0, w: 0.78, h: 1.48, key: 'banner_asra_combat', hem: 'pointed',     fringe: true,  phase: 2.0, mount: 'col' },
-    { x:   6.8, y: 4.04, z: -7.12, ry: 0, w: 0.78, h: 1.48, key: 'banner_asra_dorm',   hem: 'straight',    fringe: false, phase: 2.8, mount: 'col' },
-    { x:  12.5, y: 4.02, z: -7.12, ry: 0, w: 0.78, h: 1.48, key: 'banner_asra_water',  hem: 'swallowtail', fringe: true,  phase: 3.6, mount: 'col' },
+    { x:  -6.8, y: 4.04, z: -7.12, ry: 0, w: 0.78, h: 1.48, key: 'banner_asra_dorm',   hem: 'straight',    fringe: false, phase: 2.0, mount: 'col' },
+    { x:   6.8, y: 4.04, z: -7.12, ry: 0, w: 0.78, h: 1.48, key: 'banner_asra_water',  hem: 'swallowtail', fringe: true,  phase: 2.8, mount: 'col' },
+    { x:  12.5, y: 4.02, z: -7.12, ry: 0, w: 0.78, h: 1.48, key: 'banner_asra_ice',    hem: 'pointed',     fringe: true,  phase: 3.6, mount: 'col' },
     { x:  18.2, y: 4.02, z: -7.12, ry: 0, w: 0.78, h: 1.48, key: 'banner_asra_combat', hem: 'pointed',     fringe: true,  phase: 4.4, mount: 'col' },
     { x: -21.38, y: 7.65, z: -2.15, ry:  Math.PI * 0.5, w: 1.00, h: 2.00, key: 'banner_asra_dorm', hem: 'straight', fringe: false, phase: 5.1, mount: 'wallL' },
     { x:  21.38, y: 7.65, z: -2.15, ry: -Math.PI * 0.5, w: 1.00, h: 2.00, key: 'banner_asra_ice',  hem: 'pointed',  fringe: true,  phase: 5.9, mount: 'wallR' },
@@ -1667,7 +1667,7 @@ export function enhanceProps(THREE, ctx, built) {
       id: 'asra_founding_star_codex',
       label: '翻阅《圣阿斯拉建校星典》',
       prompt: '按 [E] 翻阅《圣阿斯拉建校星典》 · 诵读新生入学誓词',
-      x: -3.70,
+      x: -4.20,
       z: -1.20,
       radius: 1.70,
       onInteract(api) {
@@ -1676,7 +1676,7 @@ export function enhanceProps(THREE, ctx, built) {
         const msg = (api && api.notify) || safeNotify;
         sfx('paper');
         foundingCodex.triggerInspect();
-        pulse({ color: 0x93c5fd, intensity: 3.6, x: -3.95, y: 1.8, z: -1.55 });
+        pulse({ color: 0x93c5fd, intensity: 3.6, x: -4.45, y: 1.8, z: -1.55 });
         msg(codexLore[codexIdx % codexLore.length], 4800);
         codexIdx++;
       },

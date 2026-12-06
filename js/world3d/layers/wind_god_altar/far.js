@@ -71,10 +71,10 @@ function createCloudSeaArcBand(THREE, tracker, {
       uUpperMode: { value: isUpperCirrus ? 1.0 : 0.0 },
       uOpacity: { value: baseOpacity },
       uFlash: { value: 0 },
-      uShadowCol: { value: new THREE.Color(0x3a649e) },
-      uMidCol: { value: new THREE.Color(0x9bd6f8) },
-      uCrestCol: { value: new THREE.Color(0xf6fbff) },
-      uRimGoldCol: { value: new THREE.Color(0xf8e0a4) },
+      uShadowCol: { value: new THREE.Color(0x0a1630) },
+      uMidCol: { value: new THREE.Color(0x18325e) },
+      uCrestCol: { value: new THREE.Color(0x6c9cc8) },
+      uRimGoldCol: { value: new THREE.Color(0x48bce6) },
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
@@ -174,6 +174,144 @@ function createCloudSeaArcBand(THREE, tracker, {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(0, yPos, zPos);
   return { mesh, mat, speed, baseOpacity, baseY: yPos, parallax, phase: 0 };
+}
+
+/**
+ * 深靛雷暴夜空暗云与冷银月辉雪峰轮廓罩层（同心弧面 GLSL Shader）
+ * 专为 night + storm 打造：彻底遮蔽原手绘晴空烈日，呈现墨蓝/深靛雷暴夜空、翻涌暗云、
+ * 闪电云隙冷青暗闪与冷银月光/冰青轮廓光雪峰，与前景风暴夜照明浑然一体！
+ */
+function createNightStormSkyOverlay(THREE, tracker, arcCenterZ) {
+  const zPos = -41.4;
+  const geo = createConcentricArcGeo(THREE, tracker, 126, 54, arcCenterZ - zPos, 44, 8);
+  const mat = tracker.mat(new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uFlowPhase: { value: 0 },
+      uNight: { value: 1.0 },
+      uStorm: { value: 1.0 },
+      uFlash: { value: 0.0 },
+      uSkyTopCol: { value: new THREE.Color(0x060f24) },
+      uSkyMidCol: { value: new THREE.Color(0x0f2144) },
+      uCloudDarkCol: { value: new THREE.Color(0x0a1733) },
+      uMoonRimCol: { value: new THREE.Color(0x7fb4e2) },
+      uIceRimCol: { value: new THREE.Color(0x4ce8ff) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uFlowPhase;
+      uniform float uNight;
+      uniform float uStorm;
+      uniform float uFlash;
+      uniform vec3 uSkyTopCol;
+      uniform vec3 uSkyMidCol;
+      uniform vec3 uCloudDarkCol;
+      uniform vec3 uMoonRimCol;
+      uniform vec3 uIceRimCol;
+      varying vec2 vUv;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.53);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+        for (int i = 0; i < 4; i++) {
+          v += a * vnoise(p);
+          p = rot * p * 2.03;
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        float nightStorm = clamp(uNight * 0.92 + uStorm * 0.35 * (0.35 + 0.65 * uNight), 0.0, 1.0);
+        if (nightStorm < 0.01) discard;
+
+        vec2 uv = vUv;
+        // 顺暴风向左（-X）翻涌的厚重墨蓝雷暴积雨云
+        vec2 q = vec2(uv.x * 5.2 + uFlowPhase * 0.14, uv.y * 3.1);
+        float n1 = fbm(q);
+        float n2 = fbm(q * 2.1 + vec2(uFlowPhase * 0.22, -uTime * 0.04) + vec2(n1 * 0.95, -n1 * 0.55));
+        float stormCloud = smoothstep(0.24, 0.84, n1 * 0.55 + n2 * 0.45);
+
+        // 垂直分区：高空深靛墨蓝雷暴穹顶 -> 中段雪峰冷银月辉透视带 -> 底部深蓝暗云海
+        float upperSky = smoothstep(0.54, 0.92, uv.y);
+        float lowerSea = 1.0 - smoothstep(0.18, 0.46, uv.y);
+        float mountainBand = smoothstep(0.36, 0.48, uv.y) * (1.0 - smoothstep(0.54, 0.72, uv.y));
+
+        // 精准覆盖原图左侧白昼烈日区 (uv ~ 0.25, 0.48)，彻底消灭夜暴下的太阳光斑穿帮！
+        vec2 sunDiff = (uv - vec2(0.25, 0.48)) * vec2(1.0, 2.2);
+        float sunCover = exp(-dot(sunDiff, sunDiff) * 26.0);
+
+        // 顶部正中风暴眼漩涡中心与外围气旋云环（彻底遮盖原手绘暖黄霞云，避免夜暴下混出偏脏土黄/棕褐云环！）
+        vec2 eyeVec = (uv - vec2(0.51, 0.79)) * vec2(1.18, 2.08);
+        float eyeR = length(eyeVec);
+        float eyeAng = atan(eyeVec.y, eyeVec.x);
+        float eyeCore = exp(-eyeR * eyeR * 20.0);
+        float eyeRingBand = smoothstep(0.16, 0.36, eyeR) * (1.0 - smoothstep(0.56, 0.96, eyeR));
+        float eyeSwirl = 0.5 + 0.5 * sin(eyeAng * 4.0 + eyeR * 12.0 - uFlowPhase * 0.85 + n1 * 2.8);
+        float eyeBandCloud = smoothstep(0.28, 0.86, n2 * 0.58 + eyeSwirl * 0.42) * eyeRingBand;
+
+        // 深靛墨蓝雷暴夜空底色 + 翻涌暗云
+        vec3 col = mix(uSkyMidCol, uSkyTopCol, upperSky);
+        col = mix(col, uCloudDarkCol, stormCloud * (0.60 + 0.28 * uStorm));
+
+        // 漩涡外围云环校色为纯净冷银蓝 / 冰晶青（绝无土黄/棕褐偏色！）
+        vec3 pureSilverBlue = vec3(0.56, 0.78, 0.96);
+        col = mix(col, pureSilverBlue * 0.56 + uSkyMidCol * 0.44, eyeBandCloud * 0.74);
+
+        // 冷银月光与冰青轮廓光沿雪峰带与风暴眼漩涡云环轻柔勾勒
+        float ridgeRim = mountainBand * smoothstep(0.46, 0.88, n2) * (0.42 + 0.28 * uNight);
+        float eyeRim = eyeBandCloud * smoothstep(0.44, 0.90, eyeSwirl * 0.65 + n1 * 0.35) * 0.52;
+        col += uMoonRimCol * (ridgeRim * 0.48 + eyeRim * 0.62);
+        col += uIceRimCol * (eyeRim * 0.46 + ridgeRim * 0.24 + eyeCore * 0.14);
+
+        // 雷暴闪电瞬间云缝冰青暗闪
+        float boltCell = smoothstep(0.58, 0.90, n2) * (upperSky + 0.35 * mountainBand);
+        col += vec3(0.42, 0.82, 1.0) * uFlash * boltCell * 0.68;
+
+        // 分区透明度：高空、漩涡外围云环与烈日区厚重校色覆盖，雪峰带半透明留出冷银雪峰轮廓
+        float baseAlpha = 0.72 * upperSky + 0.54 * lowerSea + 0.28 * mountainBand;
+        baseAlpha = mix(baseAlpha, 0.90, clamp(sunCover * 1.15, 0.0, 1.0));
+        baseAlpha = mix(baseAlpha, 0.92, clamp(eyeRingBand * 0.88, 0.0, 0.92));
+        baseAlpha += stormCloud * (0.20 + 0.12 * uStorm) * (1.0 - eyeCore * 0.45);
+        baseAlpha -= eyeCore * 0.12;
+
+        float edgeFade = smoothstep(0.0, 0.08, uv.x) * smoothstep(1.0, 0.92, uv.x);
+        float alpha = clamp(baseAlpha * edgeFade * nightStorm, 0.0, 0.95);
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  }));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(0, 7.2, zPos);
+  mesh.renderOrder = -1;
+  return { mesh, mat };
 }
 
 /**
@@ -447,10 +585,10 @@ export function enhanceFar(THREE, ctx, built) {
     curveRadius: ARC_CENTER_Z - (-43.5),
     fog: false,
     opacity: 0.99,
-    tint: 0xffffff,
+    tint: 0x1a315a,
     edgeFade: true,
     emissiveMap: null,
-    emissiveIntensity: 0.84,
+    emissiveIntensity: 0.22,
     parallax: 0.10,
     segsX: 44,
     segsY: 6,
@@ -458,6 +596,10 @@ export function enhanceFar(THREE, ctx, built) {
   });
   backdropPivot.add(backdrop);
   group.add(backdropPivot);
+
+  // 同心弧面「深靛雷暴夜空暗云与冷银月辉雪峰轮廓罩层」（彻底修复 night + storm 晴空穿帮！）
+  const nightStormOverlay = createNightStormSkyOverlay(THREE, tracker, ARC_CENTER_Z);
+  group.add(nightStormOverlay.mesh);
 
   /* ==========================================================================
    * 3. 翻涌万丈云海远景弧带 + 祭坛边缘 z = -22..-8 无缝银蓝云雾衔接待（GLSL Shader 涡流涌动）
@@ -581,35 +723,44 @@ export function enhanceFar(THREE, ctx, built) {
   let smoothCamX = 0;
   let hasInitCam = false;
 
-  // 明亮通透日系奇幻调色板（无缝贴合 wind_god_altar_far.webp 雪峰云海银蓝暖霞，杜绝暗沉黑洞）
-  const cDayBackdrop = new THREE.Color(0xfafdff);
-  const cDuskBackdrop = new THREE.Color(0xfff0dc);
-  const cNightBackdrop = new THREE.Color(0xcce4ff);
+  // 昼夜与风暴分层调色板（night + storm 严格呈现深靛墨蓝雷暴夜空与纯净冷银蓝/冰晶青云环，杜绝土黄棕褐！）
+  const cDayBackdrop = new THREE.Color(0xf6fbff);
+  const cDuskBackdrop = new THREE.Color(0xffecd4);
+  const cNightBackdrop = new THREE.Color(0x1d3f7a);
+  const cNightStormBackdrop = new THREE.Color(0x0d224b);
   const cFogDay = new THREE.Color(0xdff1ff);
   const cFogDusk = new THREE.Color(0xdfb8b4);
-  const cFogNight = new THREE.Color(0x6b9ad4);
-  const cFlash = new THREE.Color(0xe6f8ff);
+  const cFogNight = new THREE.Color(0x163060);
+  const cFlash = new THREE.Color(0x88d4f8);
 
   const cCloudShadDay = new THREE.Color(0x6398d4);
   const cCloudShadDusk = new THREE.Color(0x6a5c9a);
-  const cCloudShadNight = new THREE.Color(0x4170ad);
+  const cCloudShadNight = new THREE.Color(0x091632);
+  const cCloudShadStorm = new THREE.Color(0x061026);
 
   const cCloudMidDay = new THREE.Color(0xbce4fc);
   const cCloudMidDusk = new THREE.Color(0xd2bce8);
-  const cCloudMidNight = new THREE.Color(0x8ec8f2);
+  const cCloudMidNight = new THREE.Color(0x173566);
+  const cCloudMidStorm = new THREE.Color(0x102750);
 
-  const cCloudCrestDay = new THREE.Color(0xf8fcff);
+  const cCloudCrestDay = new THREE.Color(0xf4faff);
   const cCloudCrestDusk = new THREE.Color(0xfff1dc);
-  const cCloudCrestNight = new THREE.Color(0xf0f8ff);
+  const cCloudCrestNight = new THREE.Color(0x7eb6e6);
+  const cCloudCrestStorm = new THREE.Color(0x68a4dc);
 
   const cCloudGoldDay = new THREE.Color(0xffe9b5);
   const cCloudGoldDusk = new THREE.Color(0xffcd8a);
-  const cCloudGoldNight = new THREE.Color(0xf8e0a4);
+  const cCloudGoldNight = new THREE.Color(0x52d6ff);
+
+  const cHaloRingDay = new THREE.Color(0xf4d58d);
+  const cHaloRingNight = new THREE.Color(0xaad8ff);
+  const cHaloCyanNight = new THREE.Color(0x5ce1ff);
 
   const tmpColA = new THREE.Color();
   const tmpColB = new THREE.Color();
   const tmpColC = new THREE.Color();
   const tmpColD = new THREE.Color();
+  let overlayFlowPhase = 0;
 
   function update(dt, elapsed, env) {
     const e = env || {};
@@ -621,6 +772,7 @@ export function enhanceFar(THREE, ctx, built) {
     const wind = Math.max(0.25, e.windStrength ?? 0.78);
     const rain = THREE.MathUtils.clamp(e.rainIntensity || 0, 0, 1);
     const lightning = THREE.MathUtils.clamp(e.lightningFlash || 0, 0, 1);
+    const storm = THREE.MathUtils.clamp(rain * 0.65 + fog * 0.35 + Math.max(0, wind - 0.55) * 0.55, 0, 1);
 
     const rawCamX = typeof e.cameraX === 'number'
       ? e.cameraX
@@ -633,52 +785,67 @@ export function enhanceFar(THREE, ctx, built) {
       smoothCamX += (targetCamX - smoothCamX) * (1 - Math.exp(-safeDt * 5.0));
     }
 
-    // 1. 全景弧幕视差与明亮通透昼夜融色（夜晚仍保持 0.76 高澄明度）
+    // 1. 全景弧幕视差与真实昼夜/风暴融色（night + storm 彻底压暗告别晴空白昼灯箱！）
     backdropPivot.position.x = smoothCamX * 0.24;
     if (typeof backdrop.update === 'function') {
       backdrop.update(elapsed, e, smoothCamX);
     }
     if (backdrop.material) {
       tmpColA.copy(cDayBackdrop);
-      if (dusk > 0.01) tmpColA.lerp(cDuskBackdrop, dusk * 0.68);
-      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.72);
+      if (dusk > 0.01) tmpColA.lerp(cDuskBackdrop, dusk * 0.76);
+      if (night > 0.01) tmpColA.lerp(cNightBackdrop, night * 0.94);
+      if (storm > 0.01) tmpColA.lerp(cNightStormBackdrop, storm * (0.35 + 0.55 * night));
 
       tmpColB.copy(cFogDay);
       if (dusk > 0.01) tmpColB.lerp(cFogDusk, dusk * 0.80);
-      if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.82);
+      if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.92);
 
-      const hazeMix = Math.min(0.28, fog * 0.22 + rain * 0.06);
+      const hazeMix = Math.min(0.42, fog * 0.26 + rain * 0.16);
       tmpColA.lerp(tmpColB, hazeMix);
-      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.36);
+      if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.22);
 
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      const dayLit = 0.90 + sun * 0.08;
-      const duskLit = 0.88;
-      const nightLit = 0.86;
+      const dayLit = 0.72 + sun * 0.06;
+      const duskLit = 0.64;
+      const nightLit = THREE.MathUtils.lerp(0.28, 0.18, storm);
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
-      emit *= (1.0 - fog * 0.08);
-      backdrop.material.emissiveIntensity = emit + lightning * 0.36;
+      emit *= (1.0 - storm * (1.0 - night) * 0.24);
+      backdrop.material.emissiveIntensity = Math.min(0.82, emit + lightning * 0.20);
     }
 
-    // 2. 三层万丈云海与高空卷云弧带动态涌动
+    // 1b. 更新深靛雷暴夜空暗云与冷银月辉雪峰轮廓罩层
+    overlayFlowPhase += safeDt * 0.18 * (0.65 + wind * 1.1);
+    const ou = nightStormOverlay.mat.uniforms;
+    ou.uTime.value = elapsed;
+    ou.uFlowPhase.value = overlayFlowPhase;
+    ou.uNight.value = night;
+    ou.uStorm.value = storm;
+    ou.uFlash.value = lightning;
+    nightStormOverlay.mesh.position.x = smoothCamX * 0.22;
+    nightStormOverlay.mesh.visible = (night > 0.02 || storm > 0.15);
+
+    // 2. 六层万丈云海与高空卷云弧带动态涌动（统一向左顺风翻涌 + 夜暴墨蓝深暗配色）
     tmpColA.copy(cCloudShadDay);
     if (dusk > 0.01) tmpColA.lerp(cCloudShadDusk, dusk * 0.85);
-    if (night > 0.01) tmpColA.lerp(cCloudShadNight, night * 0.85);
+    if (night > 0.01) tmpColA.lerp(cCloudShadNight, night * 0.94);
+    if (storm > 0.01) tmpColA.lerp(cCloudShadStorm, storm * (0.35 + 0.55 * night));
 
     tmpColB.copy(cCloudMidDay);
     if (dusk > 0.01) tmpColB.lerp(cCloudMidDusk, dusk * 0.85);
-    if (night > 0.01) tmpColB.lerp(cCloudMidNight, night * 0.85);
+    if (night > 0.01) tmpColB.lerp(cCloudMidNight, night * 0.94);
+    if (storm > 0.01) tmpColB.lerp(cCloudMidStorm, storm * (0.35 + 0.55 * night));
 
     tmpColC.copy(cCloudCrestDay);
     if (dusk > 0.01) tmpColC.lerp(cCloudCrestDusk, dusk * 0.82);
-    if (night > 0.01) tmpColC.lerp(cCloudCrestNight, night * 0.78);
+    if (night > 0.01) tmpColC.lerp(cCloudCrestNight, night * 0.94);
+    if (storm > 0.01) tmpColC.lerp(cCloudCrestStorm, storm * (0.30 + 0.55 * night));
 
     tmpColD.copy(cCloudGoldDay);
     if (dusk > 0.01) tmpColD.lerp(cCloudGoldDusk, dusk * 0.85);
-    if (night > 0.01) tmpColD.lerp(cCloudGoldNight, night * 0.82);
+    if (night > 0.01) tmpColD.lerp(cCloudGoldNight, night * 0.96);
 
     for (let i = 0; i < cloudBands.length; i++) {
       const cb = cloudBands[i];
@@ -692,21 +859,23 @@ export function enhanceFar(THREE, ctx, built) {
       u.uCrestCol.value.copy(tmpColC);
       u.uRimGoldCol.value.copy(tmpColD);
       u.uOpacity.value = THREE.MathUtils.clamp(
-        cb.baseOpacity * (0.90 + fog * 0.25 + rain * 0.12) + lightning * 0.14,
-        0.18,
-        0.74
+        cb.baseOpacity * (0.94 + fog * 0.25 + rain * 0.16 + night * 0.12) + lightning * 0.10,
+        0.20,
+        0.82
       );
       cb.mesh.position.x = smoothCamX * cb.parallax;
       cb.mesh.position.y = cb.baseY + Math.sin(elapsed * 0.35 + i * 1.7) * 0.16;
     }
 
-    // 3. 高空风暴眼星环辉光呼吸脉动
+    // 3. 高空风暴眼星环辉光呼吸脉动 + 夜暴纯净冷银蓝/冰晶青校色（彻底杜绝漩涡外环偏土黄棕褐！）
     stormHalo.mat.uniforms.uTime.value = elapsed;
     stormHalo.mat.uniforms.uFlash.value = lightning;
+    stormHalo.mat.uniforms.uCyanCol.value.copy(cHaloCyanNight);
+    stormHalo.mat.uniforms.uGoldCol.value.copy(cHaloRingDay).lerp(cHaloRingNight, Math.min(1.0, night * 0.95 + storm * 0.35));
     stormHalo.mat.uniforms.uIntensity.value = THREE.MathUtils.clamp(
-      (0.46 + dusk * 0.18 + night * 0.24 + lightning * 0.36) * (0.94 + 0.06 * Math.sin(elapsed * 1.4)),
-      0.30,
-      0.95
+      (0.32 + dusk * 0.10 + night * 0.14 + lightning * 0.16) * (0.94 + 0.06 * Math.sin(elapsed * 1.4)),
+      0.22,
+      0.56
     );
     stormHalo.mesh.position.x = smoothCamX * 0.16;
     stormHalo.mesh.rotation.z = elapsed * 0.045;
@@ -714,9 +883,9 @@ export function enhanceFar(THREE, ctx, built) {
     // 4. 苍穹星芒闪烁
     stormStars.material.uniforms.uTime.value = elapsed;
     stormStars.material.uniforms.uIntensity.value = THREE.MathUtils.clamp(
-      (0.42 + dusk * 0.36 + night * 0.52 + lightning * 0.28) * (1.0 - fog * 0.28),
-      0.28,
-      1.25
+      (0.30 + dusk * 0.22 + night * 0.42 + lightning * 0.14) * (1.0 - fog * 0.32),
+      0.20,
+      0.78
     );
   }
 

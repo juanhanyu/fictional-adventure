@@ -454,10 +454,10 @@ function createDistantSpireAccents(THREE, tracker) {
 
 /**
  * 构建远岸运河延伸水面与城市灯火/天光倒影波光带（GLSL Shader）
- * 位于 y = -0.495, z: -15.2 ~ -34.2，通过桥洞与河道豁口无缝衔接到全景远岸
+ * 位于 y = -0.52, z: -12.3 ~ -34.3，与主运河(z=-12.6, y=-0.52)重叠 0.3m 彻底闭合原 2.6m 运河断档
  */
 function createFarCanalReflectionBand(THREE, tracker) {
-  const geo = tracker.geo(new THREE.PlaneGeometry(88, 19, 1, 1));
+  const geo = tracker.geo(new THREE.PlaneGeometry(88, 22.0, 1, 1));
   geo.rotateX(-Math.PI * 0.5);
 
   const mat = tracker.mat(new THREE.ShaderMaterial({
@@ -502,8 +502,8 @@ function createFarCanalReflectionBand(THREE, tracker) {
       float hash(float n) { return fract(sin(n) * 43758.5453123); }
 
       void main() {
-        // vUv.y: 0 = 远岸(z=-34), 1 = 近岸(z=-15)
-        float distFade = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.80, vUv.y);
+        // vUv.y: 0 = 远岸(z=-34.3), 1 = 近岸接缝(z=-12.3)，仅在最后 6% 与主运河重叠处平滑羽化
+        float distFade = smoothstep(0.0, 0.20, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
         float sideFade = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
 
         float spd = 0.65 + uWind * 1.15;
@@ -521,21 +521,21 @@ function createFarCanalReflectionBand(THREE, tracker) {
         colRefl += exp(-pow((wx - 19.6) * 0.24, 2.0)) * 0.90;
 
         float shimmerLine = smoothstep(0.54, 0.95, wave) * colRefl;
-        float farHorizonBand = exp(-pow((vUv.y - 0.34) * 3.8, 2.0));
+        float farHorizonBand = exp(-pow((vUv.y - 0.38) * 3.6, 2.0));
         float iceGlint = smoothstep(0.68, 0.98, 0.5 + 0.5 * sin(vWorldPos.x * 1.6 + vWorldPos.z * 3.4 - uTime * 2.2)) * farHorizonBand;
 
-        vec3 col = mix(uWaterDeep, uSkyReflect, 0.28 + 0.36 * (1.0 - vUv.y));
+        vec3 col = mix(uWaterDeep, uSkyReflect, 0.26 + 0.34 * (1.0 - vUv.y));
         col += uWarmGlow * (shimmerLine * 0.95 + farHorizonBand * colRefl * 0.22) * uWarmStrength;
         col += uIceGlow * iceGlint * (0.28 + (1.0 - uWarmStrength) * 0.32);
 
-        float alpha = distFade * sideFade * clamp(uOpacity * (0.58 + shimmerLine * 0.38 + farHorizonBand * 0.16), 0.0, 0.95);
+        float alpha = distFade * sideFade * clamp(uOpacity * (0.64 + shimmerLine * 0.34 + farHorizonBand * 0.14), 0.0, 0.96);
         gl_FragColor = vec4(col, alpha);
       }
     `,
   }));
 
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0, -0.495, -24.7);
+  mesh.position.set(0, -0.52, -23.3);
   return { mesh, material: mat };
 }
 
@@ -817,7 +817,7 @@ export function enhanceFar(THREE, ctx, built) {
     if (!obj || !obj.isMesh || obj.isInstancedMesh || !obj.geometry) return false;
     const gType = obj.geometry.type || '';
     if (gType !== 'PlaneGeometry' && gType !== 'ExtrudeGeometry' && gType !== 'BufferGeometry') return false;
-    if (worldZ > -25) return false;
+    if (worldZ > -21.5) return false;
     if (hasDiffuseColorMap(obj.material) || isTransparentOrShaderMat(obj.material)) return false;
     return getMeshWorldSpanX(obj) > 20;
   }
@@ -841,10 +841,14 @@ export function enhanceFar(THREE, ctx, built) {
           maskedFarCones.push({ obj, prevVisible: obj.visible });
           obj.visible = false;
         }
-      } else if (obj.isGroup && depth < 2 && obj.name !== 'town_far_layer') {
-        // 仅向下扫描位于原点的通用容器，绝不深入风车/剪影屋/商铺/教堂等有位移的建筑组
-        if (Math.abs(obj.position.x) < 0.01 && Math.abs(obj.position.y) < 0.01 && Math.abs(obj.position.z) < 0.01) {
-          scanAndMaskFarBlockers(obj, parentZ + (obj.position.z || 0), depth + 1);
+      } else if (obj.isGroup && obj.name !== 'town_far_layer') {
+        const groupWorldZ = parentZ + (obj.position ? obj.position.z : 0);
+        // 同步可逆隐藏 z <= -21.5 的漏网低模剪影屋群（town.js silhouetteHouses: z=-22.0..-24.5），避免生硬剪影块切穿远景弧幕与河道！
+        if (groupWorldZ <= -21.5) {
+          maskedFarCones.push({ obj, prevVisible: obj.visible });
+          obj.visible = false;
+        } else if (depth < 2 && Math.abs(obj.position.x) < 0.01 && Math.abs(obj.position.y) < 0.01 && Math.abs(obj.position.z) < 0.01) {
+          scanAndMaskFarBlockers(obj, groupWorldZ, depth + 1);
         }
       }
     }
@@ -1106,7 +1110,7 @@ export function enhanceFar(THREE, ctx, built) {
   group.add(windowStars.points);
 
   /* ==========================================================================
-   * 6. 远岸运河延伸水面与倒影光带（y = -0.495, z: -15.2 ~ -34.2）
+   * 6. 远岸运河延伸水面与倒影光带（y = -0.52, z: -12.3 ~ -34.3，无缝闭合 2.6m 运河断档）
    * ========================================================================== */
   const farCanal = createFarCanalReflectionBand(THREE, tracker);
   group.add(farCanal.mesh);

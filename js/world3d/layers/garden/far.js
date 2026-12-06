@@ -163,8 +163,8 @@ function createSnowMistBandTex(THREE, tracker, {
     // 左侧朝阳附近略带晨金，右侧保持雪瓷冰蓝
     const useWarm = u < 0.36 && rng() > 0.35;
     const col = useWarm ? warmColor : mistColor;
-    // 中右段巴洛克主殿处略减浓度，确保宫殿立面通透
-    const manorClear = (u > 0.44 && u < 0.86) ? 0.58 : 1.0;
+    // 中右段巴洛克主殿与右上晴空处大幅减淡浓度，确保清晨模式右上远景清晰通透不泛白
+    const manorClear = u > 0.44 ? 0.28 : 0.85;
 
     const grad = ctx.createRadialGradient(cx, cy, ry * 0.1, cx, cy, rx);
     grad.addColorStop(0.0, col);
@@ -174,7 +174,7 @@ function createSnowMistBandTex(THREE, tracker, {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(1, ry / rx);
-    ctx.globalAlpha = density * manorClear * (0.14 + rng() * 0.20);
+    ctx.globalAlpha = density * manorClear * (0.11 + rng() * 0.16);
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -598,55 +598,55 @@ export function enhanceFar(THREE, ctx, built) {
   if (cloudTexA) {
     cloudBands.push(buildCloudBand({
       zPos: -38.4,
-      yPos: 19.2,
+      yPos: 19.6,
       width: 100,
-      height: 10.6,
+      height: 10.2,
       tex: cloudTexA,
       repeatX: 1.45,
       speed: 0.0048,
-      baseOpacity: 0.36,
+      baseOpacity: 0.22,
     }));
   }
   if (cloudTexB) {
     cloudBands.push(buildCloudBand({
       zPos: -36.8,
-      yPos: 14.8,
+      yPos: 15.2,
       width: 94,
-      height: 7.8,
+      height: 7.4,
       tex: cloudTexB,
       repeatX: 1.75,
       speed: 0.0074,
-      baseOpacity: 0.25,
+      baseOpacity: 0.15,
     }));
   }
 
   /* ==========================================================================
-   * 4. 同心多层晨雪山岚雾带（2 层极通透雪松谷雾，柔化 z=-28 草坪后沿并托举纵深，绝不遮死庄园主殿）
+   * 4. 同心多层晨雪山岚雾带（2 层极通透低谷轻雾，柔化草坪后沿且绝不遮白右上庄园与晴空）
    * ========================================================================== */
   const mistConfigs = [
     {
       zPos: -34.4,
-      yPos: 3.8,
+      yPos: 3.0,
       width: 94,
-      height: 8.8,
-      baseOpacity: 0.18,
+      height: 7.2,
+      baseOpacity: 0.10,
       parallaxFactor: 0.20,
-      dayHex: 0xdff0ff,
+      dayHex: 0xd4e8fa,
       duskHex: 0xd8b4b8,
       nightHex: 0x304a7d,
-      texOpts: { seed: 211, mistColor: '#dceeff', warmColor: '#fff0d4', density: 0.58 },
+      texOpts: { seed: 211, mistColor: '#d4e8fa', warmColor: '#ffedd0', density: 0.46 },
     },
     {
       zPos: -28.8,
-      yPos: 2.0,
+      yPos: 1.6,
       width: 86,
-      height: 6.4,
-      baseOpacity: 0.18,
+      height: 5.4,
+      baseOpacity: 0.11,
       parallaxFactor: 0.11,
-      dayHex: 0xeaf5ff,
+      dayHex: 0xdfeffc,
       duskHex: 0xc9a8bc,
       nightHex: 0x253b68,
-      texOpts: { seed: 479, mistColor: '#e6f4ff', warmColor: '#ffe7c4', density: 0.56 },
+      texOpts: { seed: 479, mistColor: '#dfeffc', warmColor: '#ffe5bf', density: 0.44 },
     },
   ];
 
@@ -716,10 +716,10 @@ export function enhanceFar(THREE, ctx, built) {
   let hasInitCam = false;
 
   // 预分配复用色值（零 GC）
-  const cDayBackdrop = new THREE.Color(0xf8fbff);
+  const cDayBackdrop = new THREE.Color(0xeef5fc);
   const cDuskBackdrop = new THREE.Color(0xffe8d2);
   const cNightBackdrop = new THREE.Color(0x5272ad);
-  const cFogDay = new THREE.Color(0xe1eefb);
+  const cFogDay = new THREE.Color(0xd6e6f7);
   const cFogDusk = new THREE.Color(0xc89a9c);
   const cFogNight = new THREE.Color(0x233863);
   const cFlash = new THREE.Color(0xe0f2fe);
@@ -777,19 +777,20 @@ export function enhanceFar(THREE, ctx, built) {
       if (dusk > 0.01) tmpColB.lerp(cFogDusk, dusk * 0.82);
       if (night > 0.01) tmpColB.lerp(cFogNight, night * 0.88);
 
-      const hazeMix = Math.min(0.38, fog * 0.30 + rain * 0.08);
+      const hazeMix = Math.min(0.28, fog * 0.24 + rain * 0.06);
       tmpColA.lerp(tmpColB, hazeMix);
       if (lightning > 0.01) tmpColA.lerp(cFlash, lightning * 0.42);
 
       backdrop.material.color.copy(tmpColA);
       backdrop.material.emissive.copy(tmpColA);
 
-      const dayLit = 0.72 + sun * 0.14;
-      const duskLit = 0.66;
+      // R8 P1：清晨模式收敛远景弧幕与右上雾光亮度，保持巴洛克蓝顶主殿清脆层次不泛白
+      const dayLit = 0.56 + sun * 0.10;
+      const duskLit = 0.62;
       const nightLit = 0.38;
       let emit = THREE.MathUtils.lerp(dayLit, duskLit, dusk);
       emit = THREE.MathUtils.lerp(emit, nightLit, night);
-      emit *= (1.0 - fog * 0.14);
+      emit *= (1.0 - fog * 0.16);
       backdrop.material.emissiveIntensity = emit + lightning * 0.45;
     }
 
@@ -827,12 +828,12 @@ export function enhanceFar(THREE, ctx, built) {
       mb.mat.color.copy(tmpColA);
 
       const breathe = 0.92 + 0.08 * Math.sin(elapsed * 0.34 + mb.phase);
-      mb.mat.opacity = Math.min(0.54, mb.baseOpacity * (0.85 + fog * 0.68 + rain * 0.18) * breathe);
+      mb.mat.opacity = Math.min(0.38, mb.baseOpacity * (0.76 + fog * 0.72 + rain * 0.18) * breathe);
       mb.mesh.position.x = smoothCamX * mb.parallaxFactor + Math.sin(elapsed * 0.15 + mb.phase) * 0.52;
       mb.mesh.position.y = mb.baseY + Math.cos(elapsed * 0.22 + mb.phase) * 0.09;
     }
 
-    // 4. 左侧晨曦日光与月华冰晶散射
+    // 4. 左侧晨曦日光与月华冰晶散射（清晨柔和收敛防过曝泛白）
     const uSun = dawnScatter.mat.uniforms;
     uSun.uTime.value = elapsed;
     tmpColA.copy(cSunCoreDawn);
@@ -845,21 +846,21 @@ export function enhanceFar(THREE, ctx, built) {
     if (night > 0.01) tmpColB.lerp(cSunHaloNight, night * 0.88);
     uSun.uHaloColor.value.copy(tmpColB);
 
-    const sunStrength = (0.72 * (1 - night * 0.72) + dusk * 0.18 + night * 0.22) * (1 - fog * 0.36 - rain * 0.22);
-    uSun.uIntensity.value = THREE.MathUtils.clamp(sunStrength + lightning * 0.35, 0.12, 0.92);
+    const sunStrength = (0.50 * (1 - night * 0.72) + dusk * 0.16 + night * 0.20) * (1 - fog * 0.38 - rain * 0.22);
+    uSun.uIntensity.value = THREE.MathUtils.clamp(sunStrength + lightning * 0.35, 0.10, 0.76);
     dawnScatter.mesh.position.x = -25.5 + smoothCamX * 0.24;
 
-    // 5. 远景巴洛克宫殿窗火星点（白天极克制隐约，黄昏与夜晚温暖亮起）
+    // 5. 远景巴洛克宫殿窗火星点（清晨隐匿不泛黄噪点，黄昏与夜晚温暖亮起）
     manorStars.mat.uniforms.uTime.value = elapsed;
     manorStars.mat.uniforms.uWarmIntensity.value = THREE.MathUtils.clamp(
-      (0.06 + dusk * 0.58 + night * 0.92) * (1 - fog * 0.38),
-      0.03,
-      1.05
+      (0.02 + dusk * 0.54 + night * 0.88) * (1 - fog * 0.38),
+      0.01,
+      0.98
     );
     manorStars.mat.uniforms.uIceIntensity.value = THREE.MathUtils.clamp(
-      (0.08 + dusk * 0.14 + night * 0.26) * (1 - fog * 0.34) + lightning * 0.28,
-      0.04,
-      0.55
+      (0.03 + dusk * 0.12 + night * 0.24) * (1 - fog * 0.34) + lightning * 0.28,
+      0.02,
+      0.48
     );
 
     // 6. 远空晨曦微尘

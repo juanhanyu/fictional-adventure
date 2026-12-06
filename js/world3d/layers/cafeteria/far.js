@@ -313,20 +313,24 @@ export function enhanceFar(THREE, ctx, built) {
     group.add(perforatedWall);
   }
 
-  // 1b. 将基底 5 扇彩窗玻璃可逆调为深宝石蓝紫高饱和半透琉璃（严控透出比例防止窗外暖幕洗粉或过曝）
+  // 1b. 将基底 5 扇彩窗玻璃可逆调为深宝石蓝紫高饱和半透琉璃（中窗 0.92 严防窗外暖幕透射洗粉与烧白）
   const translucentPanes = [];
+  const tmpPaneWorld = new THREE.Vector3();
   for (let i = 0; i < found.gothicPanes.length; i++) {
-    const mat = found.gothicPanes[i].material;
+    const paneObj = found.gothicPanes[i];
+    const mat = paneObj.material;
+    paneObj.getWorldPosition(tmpPaneWorld);
+    const isCenterPane = Math.abs(tmpPaneWorld.x) < 1.5;
     const prev = {
       transparent: mat.transparent,
       opacity: mat.opacity,
       depthWrite: mat.depthWrite,
     };
     mat.transparent = true;
-    mat.opacity = 0.88;
+    mat.opacity = isCenterPane ? 0.91 : 0.88;
     mat.depthWrite = false;
     mat.needsUpdate = true;
-    translucentPanes.push(mat);
+    translucentPanes.push({ mat, isCenterPane });
     restorers.push(() => {
       mat.transparent = prev.transparent;
       mat.opacity = prev.opacity;
@@ -505,24 +509,24 @@ export function enhanceFar(THREE, ctx, built) {
     const beamColors = [0xffe8a3, 0xfff6dc, 0xffcf78, 0xfde68a];
 
     const beam = H.createSunbeamDustMotes(tracker, {
-      count: Math.round((isCenter ? 34 : 26) * moteDensity),
-      width: ws.w * 1.02,
-      height: 5.6,
-      depth: 2.8,
+      count: Math.round((isCenter ? 28 : 24) * moteDensity),
+      width: ws.w * 0.92,
+      height: 4.6,
+      depth: 2.4,
       colors: beamColors,
-      size: isCenter ? 7.0 : 6.4,
-      opacity: 0.38,
+      size: isCenter ? 5.6 : 5.2,
+      opacity: 0.32,
       speed: 0.22,
       seed: 601 + i * 37,
     });
     beam.group.position.set(
-      ws.x + Math.sin(ws.angleZ) * 1.7,
-      ws.y - 2.15,
-      -2.25
+      ws.x + Math.sin(ws.angleZ) * 1.5,
+      ws.y - 1.72,
+      -2.35
     );
     beam.group.rotation.set(0.46, 0, ws.angleZ);
     group.add(beam.group);
-    moteEntries.push({ handle: beam, baseOp: 0.38, kind: 'interior' });
+    moteEntries.push({ handle: beam, baseOp: 0.32, kind: 'interior' });
   }
 
   // =========================================================================
@@ -583,10 +587,11 @@ export function enhanceFar(THREE, ctx, built) {
       exteriorPines[i].update(elapsed, e);
     }
 
-    // 3. 彩窗高饱和宝石半透度锁控（保留蓝紫宝石与黑铅条细节，杜绝暖幕透射洗粉）
-    const glassOp = Math.min(0.92, 0.87 + duskF * 0.02 + nightF * 0.04);
+    // 3. 彩窗高饱和宝石半透度锁控（中窗额外 +0.03 压实防暖幕洗粉，保留蓝紫宝石与黑铅条细节）
+    const baseGlassOp = Math.min(0.91, 0.87 + duskF * 0.02 + nightF * 0.04);
     for (let i = 0; i < translucentPanes.length; i++) {
-      translucentPanes[i].opacity = glassOp;
+      const tp = translucentPanes[i];
+      tp.mat.opacity = tp.isCenterPane ? Math.min(0.94, baseGlassOp + 0.03) : baseGlassOp;
     }
 
     // 4. 窗外晴空柔雾飘带缓移与色温联动

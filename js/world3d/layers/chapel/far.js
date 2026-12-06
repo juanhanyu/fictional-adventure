@@ -341,18 +341,18 @@ export function enhanceFar(THREE, ctx, built) {
   }
 
   const mistLayers = [
-    createCelestialMistLayer({ zPos: -11.6, width: 48, height: 18, baseOpacity: 0.16, speed: 0.055, freqX: 4.5 }),
-    createCelestialMistLayer({ zPos: -8.9, width: 42, height: 15, baseOpacity: 0.13, speed: -0.075, freqX: 6.2 }),
+    createCelestialMistLayer({ zPos: -11.6, width: 48, height: 18, baseOpacity: 0.128, speed: 0.055, freqX: 4.5 }),
+    createCelestialMistLayer({ zPos: -8.9, width: 42, height: 15, baseOpacity: 0.104, speed: -0.075, freqX: 6.2 }),
   ];
 
-  // 高空圣洁冰蓝光晕精灵（位于玫瑰窗与 4 扇高窗外侧 z = -8.25，柔和溢入堂内，零额外 PointLight）
+  // 高空圣洁冰蓝光晕精灵（位于玫瑰窗与 3 扇高窗外侧 z = -8.25，玫瑰正心径向光雾微降约 21%，令蓝紫宝石层次与左翼皇家蓝挂旗更饱满通透）
   const glowTex = worldTex && typeof worldTex.glowDisc === 'function' ? worldTex.glowDisc() : null;
   const celestialHalos = [];
   const haloSpecs = [
-    { x: 0.0, y: 7.05, z: -8.25, sx: 11.5, sy: 10.2, op: 0.38, col: 0xc4c0ff, isRose: true },
-    { x: -11.5, y: 5.5, z: -8.25, sx: 5.6, sy: 9.2, op: 0.18, col: 0xa5b4fc, isRose: false },
-    { x: -5.8, y: 5.5, z: -8.25, sx: 6.4, sy: 9.8, op: 0.26, col: 0xb6d8ff, isRose: false },
-    { x: 5.8, y: 5.5, z: -8.25, sx: 6.4, sy: 9.8, op: 0.26, col: 0xb6d8ff, isRose: false },
+    { x: 0.0, y: 7.05, z: -8.25, sx: 11.5, sy: 10.2, op: 0.30, col: 0xc4c0ff, isRose: true },
+    { x: -11.5, y: 5.5, z: -8.25, sx: 5.6, sy: 9.2, op: 0.145, col: 0xa5b4fc, isRose: false },
+    { x: -5.8, y: 5.5, z: -8.25, sx: 6.4, sy: 9.8, op: 0.21, col: 0xb6d8ff, isRose: false },
+    { x: 5.8, y: 5.5, z: -8.25, sx: 6.4, sy: 9.8, op: 0.21, col: 0xb6d8ff, isRose: false },
   ];
   for (let i = 0; i < haloSpecs.length; i++) {
     const hs = haloSpecs[i];
@@ -377,7 +377,7 @@ export function enhanceFar(THREE, ctx, built) {
   const moteDensityScale = isSoftware ? 0.62 : 1.0;
   const moteGroups = [];
 
-  // 4a. 蓝紫玫瑰彩窗斜泻入圣坛与中殿的圣洁蓝紫银金丁达尔光尘柱
+  // 4a. 蓝紫玫瑰彩窗斜泻入圣坛与中殿的圣洁蓝紫银金丁达尔光尘柱（R9 协同主光束收敛，保持白石柱与显供台清透立体）
   const roseMotes = H.createSunbeamDustMotes(tracker, {
     count: Math.round(92 * moteDensityScale),
     width: 4.8,
@@ -385,16 +385,16 @@ export function enhanceFar(THREE, ctx, built) {
     depth: 4.0,
     colors: [0xc4b5fd, 0xb6dcff, 0xffe8b0, 0xa5b4fc, 0xf8f6ff],
     size: 26,
-    opacity: 0.76,
+    opacity: 0.50,
     speed: 0.25,
     seed: 107,
   });
   roseMotes.group.position.set(0.0, 4.15, -2.35);
   roseMotes.group.rotation.set(0.52, 0, -0.04);
   group.add(roseMotes.group);
-  moteGroups.push({ handle: roseMotes, baseOp: 0.76, kind: 'interior' });
+  moteGroups.push({ handle: roseMotes, baseOp: 0.50, kind: 'interior' });
 
-  // 4b. 三扇维斯特利亚家族礼拜堂尖拱彩窗斜泻入堂的蓝紫/冰银/淡金体积光尘柱
+  // 4b. 三扇维斯特利亚家族礼拜堂尖拱彩窗斜泻入堂的蓝紫/冰银/淡金体积光尘柱（R9 协同微收防泛白）
   for (let i = 0; i < LANCET_WINDOWS.length; i++) {
     const lw = LANCET_WINDOWS[i];
     const colors = lw.theme === 'frost'
@@ -407,14 +407,14 @@ export function enhanceFar(THREE, ctx, built) {
       depth: 3.1,
       colors,
       size: 22,
-      opacity: 0.70,
+      opacity: 0.46,
       speed: 0.23,
       seed: 211 + i * 37,
     });
     bm.group.position.set(lw.x + Math.sin(lw.az) * 1.55, 3.65, -2.95);
     bm.group.rotation.set(0.50, 0, lw.az);
     group.add(bm.group);
-    moteGroups.push({ handle: bm, baseOp: 0.70, kind: 'interior' });
+    moteGroups.push({ handle: bm, baseOp: 0.46, kind: 'interior' });
   }
 
   // 4c. 窗外远景高空神圣星尘漂浮层（z = -9.9，透过玫瑰窗与四扇彩窗清晰可见）

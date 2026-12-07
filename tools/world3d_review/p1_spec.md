@@ -1,9 +1,9 @@
 # world3d P1 scene-art spec (shared by all P1 agents)
 
-Repo: C:/Users/abc/Documents/fictional-adventure, branch feat/world3d-45-scenes (do NOT commit, switch branch, stash or reset).
+Repo: juanhanyu/fictional-adventure, branch feat/world3d-45-scenes (do NOT switch branch, stash or reset; avoid committing half-finished work).
 Target: desktop 1920x1080 only. Goal: HD-2D / Octopath-like diorama look, each place with its own character.
 
-## What P0 (global, uncommitted, already in the working tree) gives you - build on it, don't fight it
+## What P0 (global, already landed on feat/world3d-45-scenes) gives you - build on it, don't fight it
 - Lighting: key:fill >= 3:1, night is genuinely dark, dusk key is low and warm, rain = overcast + darker.
   => At night/dusk a scene only reads if it has PRACTICAL lights: real THREE.PointLight / SpotLight near lamps,
      windows, braziers, fireplaces, making visible warm pools on the floor. Add/raise them in your scene files.
@@ -37,19 +37,22 @@ Target: desktop 1920x1080 only. Goal: HD-2D / Octopath-like diorama look, each p
 7. Light motivation: every visible bright area has a source; night scenes = dark ambient + warm pools.
    Rain scenes: wet dark cobbles with specular streaks/reflections (createWetPuddleMirror /
    createWetGroundSheenOverlay exist in helpers), lamp halos.
-8. Keep gameplay intact: do not change walkBounds, portals, spawn points, NPC anchors, interaction ids, scene id,
-   exported function names. Keep performance sane (this machine is an AMD iGPU at ~20 fps): prefer instancing,
-   no new shadow-casting lights (castShadow false on new lights), <= ~6 new lights per scene, distance/decay set.
+8. Keep gameplay intact: adjusting `walkBounds` IS ALLOWED when restructuring flat 48m x 5m rooms for real
+   front-to-back depth, as long as `spawns`, `portals`, and `npcs` coordinates are synced cleanly to stay
+   reachable/unblocked. Keep portal destination ids, interaction ids, scene id, and exported function names
+   intact. Keep performance sane (prefer instancing, no new shadow-casting lights / `castShadow = false` on
+   new lights, <= ~6 new lights per scene, distance/decay set).
 
 ## Files and style
 - You may edit ONLY your assigned scenes: js/world3d/scenes/<id>.js and js/world3d/layers/<id>/*.js.
   Never edit world-engine.js, world-atmosphere.js, world-player.js, world-helpers.js, world-map-registry.js,
   world-textures.js, world-models.js, scenes-file/, *.min.js, other scenes. Need something there? Report it.
-- Files are CRLF in the working tree. Use the Edit tool; afterwards `git diff --stat -- <file>` must show only
-  your real change size (not the whole file).
+- Preserve existing file line endings (Windows working tree uses CRLF when `core.autocrlf=true`, index is LF).
+  After edits, `git diff --stat -- <file>` must show only your real change size (not the whole file).
 - Scene files are 4000-7000 lines: use Grep/`grep -n` + Read with offset/limit; never read a whole file.
 - `node --check <file>` on every edited file.
-- Camera framing (explorer camera tiers override SCENE_META.camera) is engine-owned: report wishes, don't hack.
+- Camera framing is engine-owned and follows the user-confirmed reference-video close-to-protagonist style
+  (do NOT pull out to a 20-30 deg high angle): report wishes to engine owner, don't hack inside scene files.
 
 ## Capture loop (GPU: ONE browser at a time, enforced by a lock - always use these scripts)
   PY=C:/Users/abc/AppData/Local/Programs/Python/Python314/python.exe

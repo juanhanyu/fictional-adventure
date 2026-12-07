@@ -20,16 +20,16 @@ export const TIME_PRESETS = Object.freeze({
     skyHor: 0xfaebde,
     fogCol: 0xdfe6f4,
     fogTint: 0xe3e9f6,
-    sunCol: 0xfff4e4,
-    sunInt: 2.22,
-    sunPos: [-18, 20, 14],
+    sunCol: 0xffecd0,
+    sunInt: 3.05,
+    sunPos: [-18, 17, 14],
     skyGlowDir: [-0.56, 0.24, -0.79],
     skyGlowInt: 0.72,
-    hemiSky: 0x90aedc,
-    hemiGnd: 0x8c87a3,
-    hemiInt: 0.86,
+    hemiSky: 0x8aa8dc,
+    hemiGnd: 0x6e6880,
+    hemiInt: 0.42,
     ambCol: 0x8a9cc4,
-    ambInt: 0.27,
+    ambInt: 0.05,
     sunFactor: 1.0,
     duskFactor: 0.0,
     nightFactor: 0.0,
@@ -37,8 +37,8 @@ export const TIME_PRESETS = Object.freeze({
     moonAlpha: 0.12,
     bloom: 0.24,
     envKey: 'dawn',
-    envInt: 0.76,
-    interiorEnvInt: 0.65,
+    envInt: 0.52,
+    interiorEnvInt: 0.45,
   },
   day: {
     label: '晴昼',
@@ -48,15 +48,15 @@ export const TIME_PRESETS = Object.freeze({
     fogCol: 0xd8e8f8,
     fogTint: 0xddebf8,
     sunCol: 0xfff6e6,
-    sunInt: 2.30,
+    sunInt: 3.15,
     sunPos: [-12, 24, 15],
     skyGlowDir: [-0.34, 0.42, -0.84],
     skyGlowInt: 0.60,
     hemiSky: 0x89b0e2,
-    hemiGnd: 0x8a8ea4,
-    hemiInt: 0.85,
+    hemiGnd: 0x707488,
+    hemiInt: 0.46,
     ambCol: 0x86a3d4,
-    ambInt: 0.25,
+    ambInt: 0.05,
     sunFactor: 1.0,
     duskFactor: 0.0,
     nightFactor: 0.0,
@@ -64,8 +64,8 @@ export const TIME_PRESETS = Object.freeze({
     moonAlpha: 0.0,
     bloom: 0.22,
     envKey: 'day',
-    envInt: 0.80,
-    interiorEnvInt: 0.66,
+    envInt: 0.55,
+    interiorEnvInt: 0.46,
   },
   dusk: {
     label: '黄昏',
@@ -74,16 +74,16 @@ export const TIME_PRESETS = Object.freeze({
     skyHor: 0xffaa5c,
     fogCol: 0xc4867e,
     fogTint: 0xab8298,
-    sunCol: 0xff9244,
-    sunInt: 2.34,
-    sunPos: [22, 8.5, 11],
+    sunCol: 0xff8a3a,
+    sunInt: 2.95,
+    sunPos: [24, 5.4, 9],
     skyGlowDir: [0.62, 0.16, -0.77],
     skyGlowInt: 0.94,
-    hemiSky: 0x7c9ce6,
-    hemiGnd: 0x684b68,
-    hemiInt: 0.84,
-    ambCol: 0x7d86b8,
-    ambInt: 0.28,
+    hemiSky: 0x6a78c0,
+    hemiGnd: 0x4a3048,
+    hemiInt: 0.34,
+    ambCol: 0x6d6aa0,
+    ambInt: 0.05,
     sunFactor: 0.3,
     duskFactor: 1.0,
     nightFactor: 0.25,
@@ -91,8 +91,8 @@ export const TIME_PRESETS = Object.freeze({
     moonAlpha: 0.65,
     bloom: 0.40,
     envKey: 'sunset',
-    envInt: 0.76,
-    interiorEnvInt: 0.66,
+    envInt: 0.44,
+    interiorEnvInt: 0.42,
   },
   sunset: {
     label: '暮霞',
@@ -101,16 +101,16 @@ export const TIME_PRESETS = Object.freeze({
     skyHor: 0xffaa5c,
     fogCol: 0xc4867e,
     fogTint: 0xab8298,
-    sunCol: 0xff9244,
-    sunInt: 2.34,
-    sunPos: [22, 8.5, 11],
+    sunCol: 0xff8a3a,
+    sunInt: 2.95,
+    sunPos: [24, 5.4, 9],
     skyGlowDir: [0.62, 0.16, -0.77],
     skyGlowInt: 0.94,
-    hemiSky: 0x7c9ce6,
-    hemiGnd: 0x684b68,
-    hemiInt: 0.84,
-    ambCol: 0x7d86b8,
-    ambInt: 0.28,
+    hemiSky: 0x6a78c0,
+    hemiGnd: 0x4a3048,
+    hemiInt: 0.34,
+    ambCol: 0x6d6aa0,
+    ambInt: 0.05,
     sunFactor: 0.3,
     duskFactor: 1.0,
     nightFactor: 0.25,
@@ -118,8 +118,8 @@ export const TIME_PRESETS = Object.freeze({
     moonAlpha: 0.65,
     bloom: 0.40,
     envKey: 'sunset',
-    envInt: 0.76,
-    interiorEnvInt: 0.66,
+    envInt: 0.44,
+    interiorEnvInt: 0.42,
   },
   night: {
     label: '夜晚',
@@ -128,25 +128,25 @@ export const TIME_PRESETS = Object.freeze({
     skyHor: 0x29447a,
     fogCol: 0x1c305a,
     fogTint: 0x2a3f6b,
-    sunCol: 0x80a6f5,
-    sunInt: 1.54,
+    sunCol: 0x8fb0f5,
+    sunInt: 0.70,
     sunPos: [11, 21, -15],
     skyGlowDir: [0.19, 0.35, -0.91],
     skyGlowInt: 0.46,
-    hemiSky: 0x5b86d6,
-    hemiGnd: 0x242e54,
-    hemiInt: 0.78,
-    ambCol: 0x364d84,
-    ambInt: 0.36,
+    hemiSky: 0x3d5fa8,
+    hemiGnd: 0x161c34,
+    hemiInt: 0.24,
+    ambCol: 0x2a3a66,
+    ambInt: 0.04,
     sunFactor: 0.0,
     duskFactor: 0.0,
     nightFactor: 1.0,
     starAlpha: 1.0,
     moonAlpha: 1.0,
-    bloom: 0.34,
+    bloom: 0.40,
     envKey: 'night',
-    envInt: 0.50,
-    interiorEnvInt: 0.62,
+    envInt: 0.26,
+    interiorEnvInt: 0.36,
   },
 });
 
@@ -357,52 +357,52 @@ const WEATHER_ALIASES = Object.freeze({
 const INTERIOR_LIGHT_PROFILES = Object.freeze({
   dawn: Object.freeze({
     keyCol: 0xffeede,
-    keyBoost: 1.16,
+    keyBoost: 1.05,
     hemiSky: 0x7b9fd4,
     hemiGnd: 0x3f333a,
-    hemiInt: 0.48,
+    hemiInt: 0.30,
     ambCol: 0x334160,
-    ambInt: 0.16,
+    ambInt: 0.05,
     fogCol: 0x34435e,
   }),
   day: Object.freeze({
     keyCol: 0xdceeff,
-    keyBoost: 1.16,
+    keyBoost: 1.02,
     hemiSky: 0x7ca4d9,
     hemiGnd: 0x443638,
-    hemiInt: 0.52,
+    hemiInt: 0.32,
     ambCol: 0x384660,
-    ambInt: 0.18,
+    ambInt: 0.05,
     fogCol: 0x3c4b66,
   }),
   dusk: Object.freeze({
-    keyCol: 0xff9244,
-    keyBoost: 1.18,
+    keyCol: 0xff8a3a,
+    keyBoost: 1.0,
     hemiSky: 0x6f6899,
     hemiGnd: 0x3e2524,
-    hemiInt: 0.46,
+    hemiInt: 0.28,
     ambCol: 0x3e2e40,
-    ambInt: 0.17,
+    ambInt: 0.05,
     fogCol: 0x4a2e32,
   }),
   sunset: Object.freeze({
-    keyCol: 0xff9244,
-    keyBoost: 1.18,
+    keyCol: 0xff8a3a,
+    keyBoost: 1.0,
     hemiSky: 0x6f6899,
     hemiGnd: 0x3e2524,
-    hemiInt: 0.46,
+    hemiInt: 0.28,
     ambCol: 0x3e2e40,
-    ambInt: 0.17,
+    ambInt: 0.05,
     fogCol: 0x4a2e32,
   }),
   night: Object.freeze({
-    keyCol: 0x80a6f5,
-    keyBoost: 1.18,
+    keyCol: 0x8fb0f5,
+    keyBoost: 1.0,
     hemiSky: 0x3a5b99,
     hemiGnd: 0x1c233c,
-    hemiInt: 0.43,
+    hemiInt: 0.20,
     ambCol: 0x1d2c4e,
-    ambInt: 0.16,
+    ambInt: 0.04,
     fogCol: 0x151e36,
   }),
 });
@@ -1479,9 +1479,10 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   // 6c. Independent Dual-Tone 3-Depth GPU Bokeh Fireflies (Camera-Anchored 3-Tier Depth)
   // Strict Dual-Tone: 55% Warm Gold (#FFCB60 / #FFE488) + 45% Ice-Cyan Mint (#7AFFCC / #78EEFF)
   // 20% Near-Camera Soft Bokeh (2.6..6.2m, 30..58px) | 52% Midground Heroes (Y:0.7..5.4, Z:-5.5..4.5, 13..24px) | 28% Far Stardust (Z:-14..-5.5, 5..10px)
-  const fireflyCount = isSoftware ? 80 : 104;
-  const ffNearCount = Math.max(12, Math.round(fireflyCount * 0.20));
-  const ffMidCount = Math.round(fireflyCount * 0.52);
+  const fireflyCount = isSoftware ? 56 : 72;
+  // Near-camera bokeh orb tier removed: big floating discs in front of the lens read as lens dirt / particle soup
+  const ffNearCount = 0;
+  const ffMidCount = Math.round(fireflyCount * 0.60);
   const ffNearEnd = ffNearCount;
   const ffMidEnd = ffNearEnd + ffMidCount;
   const ffPositions = new Float32Array(fireflyCount * 3);
@@ -1652,7 +1653,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
 
         // Smooth slow-rhythm breathing pulse (0.22-0.40 Hz) keeping rich frame-to-frame visibility
         float s = clamp(0.5 + 0.5 * sin(uTime * freq + phase), 0.0, 1.0);
-        float breath = 0.28 + 0.72 * pow(max(s, 0.0001), 1.45);
+        float breath = 0.05 + 0.95 * pow(max(s, 0.0001), 3.2);
 
         vec3 pos;
         float cssDia;
@@ -1700,7 +1701,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
           pos = vec3(uCamPos.x + relX, clamp(position.y + driftY, 0.70, 5.40), safeZ);
 
           edgeFade = 1.0 - smoothstep(max(0.5, halfSpan - 3.2), halfSpan, abs(relX));
-          cssDia = 18.2 * sizeScale * (0.88 + 0.16 * breath);
+          cssDia = 11.0 * sizeScale * (0.88 + 0.16 * breath);
         } else {
           // Tier 2 (~28%): Far Background Stardust above distant eaves/canopies (Z in [-14.0, -5.5])
           float w1 = 0.22 + spd * 0.32;
@@ -1716,7 +1717,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
           pos = vec3(uCamPos.x + relX, clamp(position.y + driftY, 1.60, 7.80), safeZ);
 
           edgeFade = 1.0 - smoothstep(max(0.5, halfSpan - 3.6), halfSpan, abs(relX));
-          cssDia = 8.4 * sizeScale * (0.88 + 0.16 * breath);
+          cssDia = 5.6 * sizeScale * (0.88 + 0.16 * breath);
         }
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
@@ -1724,15 +1725,15 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
 
         if (layer >= 0.5 && layer < 1.5) {
           float perspRatio = clamp(uCamDistMid / dist, 0.75, 1.42);
-          cssDia = clamp(cssDia * perspRatio, 13.0, 25.0);
+          cssDia = clamp(cssDia * perspRatio, 7.0, 15.0);
           edgeFade *= smoothstep(1.2, 2.8, -mvPosition.z);
         } else if (layer >= 1.5) {
           float perspRatio = clamp(uCamDistFar / dist, 0.75, 1.32);
-          cssDia = clamp(cssDia * perspRatio, 5.5, 11.0);
+          cssDia = clamp(cssDia * perspRatio, 3.5, 7.5);
           edgeFade *= smoothstep(2.0, 4.5, -mvPosition.z);
         }
 
-        float minPx = layer < 0.5 ? 14.0 : (layer < 1.5 ? 7.0 : 3.5);
+        float minPx = layer < 0.5 ? 14.0 : (layer < 1.5 ? 4.0 : 2.5);
         gl_PointSize = clamp(cssDia * uViewportScale * uDpr, minPx, uMaxPointSize);
 
         vLayer = layer;
@@ -1763,12 +1764,12 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
         // 55% Saturated Warm Gold (#FFCB60 / #FFA834) with golden-amber core (#FFE488)
         vec3 warmHalo = mix(vec3(1.000, 0.480, 0.035), vec3(1.000, 0.650, 0.095), vHueVar);
         vec3 warmCore = vec3(1.000, 0.805, 0.240);
-        // 45% Saturated Ice-Cyan Mint (#7AFFCC / #48E8FF) with crisp aqua core (#A6FFE4)
-        vec3 cyanHalo = mix(vec3(0.035, 0.960, 0.560), vec3(0.045, 0.780, 1.000), vHueVar);
-        vec3 cyanCore = vec3(0.360, 1.000, 0.820);
+        // Secondary tone: natural yellow-green firefly bioluminescence (replaces the ice-cyan mint)
+        vec3 greenHalo = mix(vec3(0.560, 0.820, 0.080), vec3(0.740, 0.900, 0.150), vHueVar);
+        vec3 greenCore = vec3(0.900, 1.000, 0.500);
 
-        vec3 haloCol = mix(cyanHalo, warmHalo, vWarm);
-        vec3 coreCol = mix(cyanCore, warmCore, vWarm);
+        vec3 haloCol = mix(greenHalo, warmHalo, vWarm);
+        vec3 coreCol = mix(greenCore, warmCore, vWarm);
 
         vec3 col;
         float alpha;
@@ -1788,7 +1789,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
           float edgeSoft = 1.0 - smoothstep(0.76, 1.0, r);
           float shape = clamp(core * 0.72 + satRing * 0.78 + outerHalo * 0.52, 0.0, 1.0) * edgeSoft;
           col = mix(haloCol * 1.02, coreCol * 1.08, clamp(core * 0.82, 0.0, 0.82));
-          alpha = shape * mix(0.74, 0.96, vBreath);
+          alpha = shape * vBreath;
         } else {
           // Tier 2 (28%): Far Background Saturated Warm-Gold / Ice-Cyan Stardust
           float core = exp(-r2 * 20.0);
@@ -1796,7 +1797,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
           float edgeSoft = 1.0 - smoothstep(0.78, 1.0, r);
           float shape = clamp(core * 0.72 + halo * 0.68, 0.0, 1.0) * edgeSoft;
           col = mix(haloCol * 0.96, coreCol * 1.02, core * 0.58);
-          alpha = shape * mix(0.56, 0.86, vBreath);
+          alpha = shape * mix(0.10, 0.80, vBreath);
         }
 
         float finalAlpha = clamp(alpha * uIntensity * vEdgeFade, 0.0, 1.0);
@@ -2269,32 +2270,38 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
 
   function computeTargetFireflyIntensity(wm) {
     if (state.isInterior) return 0.0;
-    const lt = state.leafType || 'maple';
-    // Calibrated outdoor firefly intensity:
-    // night = 0.98, dusk/sunset = 0.82, dawn = 0.38 (gentle morning fairy motes), day = 0.20
-    const sunBase = state.timeKey === 'day' ? 0.20 : 0.38;
-    const timeWeight = Math.max(
-      state.nightFactor * 0.98,
-      state.duskFactor * 0.82,
-      state.sunFactor * sunBase
-    );
+    // One motivated particle type per scene: fireflies belong to firefly biomes only,
+    // appear after sunset, and vanish in rain / storm.
+    if ((state.leafType || 'maple') !== 'firefly') return 0.0;
+    const timeWeight = Math.max(state.nightFactor * 0.92, state.duskFactor * 0.55);
     if (timeWeight <= 0.01) return 0.0;
-
-    // Preserve clear dual-tone visibility across all outdoor scenes (gentle convergence on snow)
-    let biomeMult = 1.0;
-    if (lt === 'firefly') biomeMult = 1.04;
-    else if (lt === 'snow') biomeMult = 0.58;
-    else if (lt === 'crystal') biomeMult = 0.92;
-
-    const stormAtten = 1.0 - (wm.storm || 0) * (lt === 'snow' ? 0.45 : 0.18);
-    const rainAtten = 1.0 - state.rainIntensity * 0.08;
-    const fogHaloLift = state.fogDensity * (lt === 'snow' ? 0.04 : 0.08);
-    return clamp01(timeWeight * biomeMult * Math.max(0.50, stormAtten * rainAtten) + fogHaloLift);
+    const wetAtten = clamp01(1.0 - state.rainIntensity * 1.6 - (wm.storm || 0));
+    return clamp01(timeWeight * wetAtten);
   }
 
   function computeTargetFireflyWarmRatio() {
-    // Strict 60% Warm Gold (#FFCB60/#FFE488) + 40% Ice-Cyan Mint (#7AFFCC/#78EEFF)
-    return 0.60;
+    // 65% warm gold + 35% soft yellow-green bioluminescence
+    return 0.65;
+  }
+
+  // One motivated particle type per scene for the instanced fall layer (leaves / petals / snow / motes).
+  // Interiors render none here: dust motes inside the window light shafts are owned by the engine.
+  function computeLeafRatio(wm) {
+    if (state.isInterior) return 0.0;
+    const lt = state.leafType || 'maple';
+    const raining = state.rainIntensity > 0.05 || (wm.rain || 0) > 0.05;
+    if (lt === 'firefly') return 0.0;
+    if (lt === 'snow') return Math.min(1.0, 0.55 + (wm.storm || 0) * 0.35 + state.windStrength * 0.1);
+    if (lt === 'crystal' || lt === 'ember') {
+      if (raining) return 0.0;
+      return state.nightFactor > 0.3 ? 0.45 : 0.25;
+    }
+    if (raining) {
+      // Rain owns the frame; only the explicit rain + leaves weather keeps a sparse wind-blown scatter by day
+      return (state.weatherKey === 'rain_leaves' && state.nightFactor < 0.5) ? 0.2 : 0.0;
+    }
+    const duskLift = state.weatherKey === 'clear' ? state.duskFactor * 0.08 : 0.0;
+    return Math.min(0.6, (wm.leaves || 0) * 0.9 + duskLift) * (1.0 - clamp01(state.nightFactor) * 0.6);
   }
 
   function computeTargetGodRayIntensity(wm) {
@@ -2310,15 +2317,15 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     const timeBase = Math.max(dawnBase, duskBase, nightBase);
     const fogCatch = state.fogDensity * 0.44;
     const canopyLift = (lt === 'firefly' || lt === 'petal' || lt === 'maple') ? 0.08 : 0.0;
-    const stormSoften = 1.0 - (wm.storm || 0) * 0.46;
-    const rainSoften = 1.0 - state.rainIntensity * 0.16;
-    return clamp01((timeBase + fogCatch + canopyLift) * Math.max(0.25, stormSoften * rainSoften));
+    // Sun shafts need a sun: overcast rain / storm veils them almost completely
+    const overcastVeil = Math.max(0.0, 1.0 - state.rainIntensity * 1.6 - (wm.storm || 0));
+    return clamp01((timeBase + fogCatch + canopyLift) * 0.7 * overcastVeil);
   }
 
   function computeTargetEnvIntensity(tp) {
     if (state.isInterior) {
-      const baseInt = tp.interiorEnvInt ?? 0.65;
-      return Math.min(0.75, Math.max(0.55, baseInt));
+      const baseInt = tp.interiorEnvInt ?? 0.45;
+      return Math.min(0.6, Math.max(0.3, baseInt));
     }
     const baseExt = tp.envInt ?? 0.80;
     // Wet cobbles/puddles/slate roofs gain crisp specular reflection lift under rain/puddle weather
@@ -2329,7 +2336,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     }
     // Gentle weather-fog softening balanced with wet specular gain, safely below whiteout ceiling
     const fogSoften = tp.envKey === 'sunset' ? state.fogDensity * 0.08 : state.fogDensity * 0.14;
-    return Math.min(0.95, Math.max(0.66, baseExt - fogSoften + wetSpecBoost)) + state.lightningFlash * 0.16;
+    return Math.min(0.95, Math.max(0.34, baseExt - fogSoften + wetSpecBoost)) + state.lightningFlash * 0.16;
   }
 
   function syncEnvironmentTexture(snapIntensity = false) {
@@ -2356,17 +2363,15 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
   function computeTargetFlybyWeight() {
     if (state.isInterior) return 0.0;
     const lt = state.leafType || 'maple';
-    if (state.weatherKey === 'storm') return 1.0;
-    if (state.weatherKey === 'rain_leaves') return 0.92;
-    if (state.weatherKey === 'puddle') return 0.84;
-    if (state.weatherKey === 'drizzle') return (lt === 'maple' || lt === 'petal') ? 0.56 : 0.32;
-    if (state.weatherKey === 'fog') return (lt === 'maple' || lt === 'petal') ? 0.44 : 0.22;
-    // Clear breezy dawn/dusk: poetic peripheral hero leaves (never obscuring character center)
-    if (lt === 'maple' || lt === 'petal') {
-      return 0.42 + state.duskFactor * 0.18;
-    }
-    return 0.0;
+    // Same particle as the fall layer, so only for clear-weather maple / petal scenes; gone at night
+    if (state.weatherKey !== 'clear') return 0.0;
+    if (lt !== 'maple' && lt !== 'petal') return 0.0;
+    return (0.42 + state.duskFactor * 0.12) * (1.0 - clamp01(state.nightFactor) * 0.9);
   }
+
+  const tmpOvercastKey = new THREE.Color(0xc6cedc);
+  const tmpOvercastSky = new THREE.Color(0x8e9bb4);
+  const tmpOvercastGnd = new THREE.Color(0x3e4250);
 
   function applySkyFogLights(tp, wm, effLerp, camX = 0) {
     const intProfile = INTERIOR_LIGHT_PROFILES[state.timeKey] || INTERIOR_LIGHT_PROFILES.dawn;
@@ -2417,10 +2422,16 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
       tmpHS.setHex(tp.hemiSky);
       tmpHG.setHex(tp.hemiGnd);
       tmpAmb.setHex(tp.ambCol);
-      const wetDiffuseSoft = 1.0 - state.wetness * 0.11;
-      targetKeyInt = tp.sunInt * (1 - state.fogDensity * 0.30) * wetDiffuseSoft + state.lightningFlash * 3.8;
-      targetHemiInt = tp.hemiInt + state.wetness * 0.05;
-      targetAmbInt = tp.ambInt + state.wetness * 0.03 + noPmremLift;
+      // Overcast rain: the sun is veiled (weak, desaturated key), the cool grey sky becomes the soft fill
+      const overcast = clamp01(state.rainIntensity * 1.2);
+      if (overcast > 0.001) {
+        tmpSun.lerp(tmpOvercastKey, overcast * 0.5);
+        tmpHS.lerp(tmpOvercastSky, overcast * 0.6);
+        tmpHG.lerp(tmpOvercastGnd, overcast * 0.6);
+      }
+      targetKeyInt = tp.sunInt * (1 - state.fogDensity * 0.30) * (1.0 - overcast * 0.72) + state.lightningFlash * 3.8;
+      targetHemiInt = tp.hemiInt * (1.0 + overcast * 0.25);
+      targetAmbInt = tp.ambInt + noPmremLift;
     }
 
     keyLight.color.lerp(tmpSun, effLerp);
@@ -2562,7 +2573,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     else if (isRainLeavesFlyby) targetSlots = 6;
     else if (isPuddleFlyby) targetSlots = 5;
     else if (state.weatherKey === 'drizzle' || state.weatherKey === 'fog') targetSlots = 4;
-    else targetSlots = 3;
+    else targetSlots = 2;
     const activeNearCount = Math.max(1, Math.min(nearFlybyCount, targetSlots));
     nearLeafInst.count = activeNearCount;
 
@@ -2859,16 +2870,7 @@ export function createWorldAtmosphere(THREE, renderer, scene, camera, worldTex, 
     // Calm/dusk breeze: slow "falling-leaf pendulum" 3-axis 3D tumble;
     // Rain/storm wind: 25°-45° oblique aerodynamic drift
     const isFirefly = state.leafType === 'firefly' || state.leafType === 'ember' || state.leafType === 'crystal';
-    const isOutdoorFall = state.leafType === 'snow' || state.leafType === 'maple' || state.leafType === 'petal';
-    const duskLeafLift = (!state.isInterior && (state.leafType === 'maple' || state.leafType === 'petal') && state.weatherKey === 'clear')
-      ? state.duskFactor * 0.12
-      : 0.0;
-    const puddleLeafLift = (!state.isInterior && state.weatherKey === 'puddle' && (state.leafType === 'maple' || state.leafType === 'petal'))
-      ? 0.18
-      : 0.0;
-    const leafRatio = isFirefly
-      ? (state.isInterior ? 0.75 : (state.leafType === 'firefly' ? 0.28 : (state.nightFactor > 0.3 ? 0.72 : 0.35)))
-      : (state.isInterior ? (isOutdoorFall ? 0 : 0.12) : Math.min(1.0, wm.leaves + duskLeafLift + puddleLeafLift));
+    const leafRatio = computeLeafRatio(wm);
     const activeCount = Math.floor(leafCount * leafRatio);
     leafInst.count = activeCount;
     leafInst.visible = activeCount > 0;

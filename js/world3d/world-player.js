@@ -395,6 +395,7 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
       bodyMesh.position.y = BASE_FOOT_Y;
       bodyMat.map = frameTexes[0];
       bodyMat.needsUpdate = true;
+      syncRimTexel(frameTexes[0]);
       reflMesh.position.y = BASE_FOOT_Y;
       reflMat.map = frameTexes[0];
       reflMat.needsUpdate = true;
@@ -412,6 +413,48 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
     side: THREE.DoubleSide,
   });
   mats.push(bodyMat);
+
+  // Pixel rim light: an opaque texel whose neighbours toward the light are transparent sits on the lit
+  // silhouette edge and receives the light's colour (1-2 texels wide, crisp under NearestFilter).
+  const rimUniforms = {
+    uRimColor: { value: new THREE.Color(0, 0, 0) },
+    uRimStrength: { value: 0 },
+    uRimDir: { value: new THREE.Vector2(0, 1) },
+    uRimTexel: { value: new THREE.Vector2(1 / 142, 1 / 124) },
+  };
+  bodyMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, rimUniforms);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 uRimColor;
+uniform float uRimStrength;
+uniform vec2 uRimDir;
+uniform vec2 uRimTexel;`)
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+#ifdef USE_MAP
+  if (uRimStrength > 0.001) {
+    vec2 rimStep = uRimDir * uRimTexel;
+    float rimA1 = texture2D(map, vMapUv + rimStep).a;
+    float rimA2 = texture2D(map, vMapUv + rimStep * 2.0).a;
+    float rimEdge = max(1.0 - rimA1, (1.0 - rimA2) * 0.5);
+    diffuseColor.rgb += uRimColor * (uRimStrength * rimEdge);
+  }
+#endif`);
+  };
+  bodyMat.customProgramCacheKey = () => 'w3d-sprite-rim-v1';
+  function syncRimTexel(tex) {
+    const img = tex && tex.image;
+    if (img && img.width > 0 && img.height > 0) {
+      rimUniforms.uRimTexel.value.set(1 / img.width, 1 / img.height);
+    }
+  }
+  // Engine-driven local light rig (tint from nearby lights + rim); falls back to the time-of-day tint
+  let rigActive = false;
+  let rigSnap = true;
+  const rigTint = new THREE.Color(1, 1, 1);
+  const rigRim = new THREE.Color(0, 0, 0);
+  let rigRimStrength = 0;
+
   const bodyMesh = new THREE.Mesh(quadGeo, bodyMat);
   bodyMesh.castShadow = true;
   bodyMesh.userData.isSpriteBillboard = true;
@@ -864,6 +907,29 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
     group,
     getSpriteId: () => currentSpriteId,
     setSpriteId: (id) => { if (id && id !== currentSpriteId) loadSpriteBank(id); },
+    /**
+     * Local light rig from the engine: { tint: Color, rimColor: Color, rimStrength, rimDirX, rimDirY }
+     * (rimDir is the screen-space direction toward the light). Pass null to return to the preset tint.
+     */
+    setLightRig(rig, dt = 0.016) {
+      if (!rig) {
+        rigActive = false;
+        rigSnap = true;
+        rimUniforms.uRimStrength.value = 0;
+        return;
+      }
+      const k = rigSnap ? 1 : 1 - Math.exp(-Math.max(0, dt) * 6.0);
+      rigSnap = false;
+      rigActive = true;
+      rigTint.lerp(rig.tint, k);
+      rigRim.lerp(rig.rimColor, k);
+      rigRimStrength += ((Number(rig.rimStrength) || 0) - rigRimStrength) * k;
+      bodyMat.color.copy(rigTint);
+      rimUniforms.uRimColor.value.copy(rigRim);
+      rimUniforms.uRimStrength.value = rigRimStrength;
+      const flipSign = bodyMesh.scale.x < 0 ? -1 : 1;
+      rimUniforms.uRimDir.value.set((Number(rig.rimDirX) || 0) * flipSign, Number(rig.rimDirY) || 0);
+    },
     setFacing(dir) {
       if (dir === 'left') facing = -1;
       else if (dir === 'right') facing = 1;
@@ -901,15 +967,18 @@ export function createSpriteActor(THREE, { spriteId = 'sylvia_silver', height = 
       if (bodyMat.map !== tex) {
         bodyMat.map = tex;
         reflMat.map = tex;
+        syncRimTexel(tex);
       }
 
       // Adaptive HD-2D luminance-safe tint: luminous in dawn, warm golden in dusk, crisp moonlit silver-blue at night (>=80% readability!)
       const df = env.duskFactor || 0;
       const nf = env.nightFactor || 0;
       const isInterior = env.envKey === 'interior' || !!env.isInterior;
-      tintCol.copy(dawnTint).lerp(duskTint, df * 0.72).lerp(nightTint, nf * 0.78);
-      if (env.lightningFlash > 0.05) tintCol.lerp(dawnTint, Math.min(1, env.lightningFlash));
-      bodyMat.color.copy(tintCol);
+      if (!rigActive) {
+        tintCol.copy(dawnTint).lerp(duskTint, df * 0.72).lerp(nightTint, nf * 0.78);
+        if (env.lightningFlash > 0.05) tintCol.lerp(dawnTint, Math.min(1, env.lightningFlash));
+        bodyMat.color.copy(tintCol);
+      }
       reflMat.opacity = (isInterior ? 0 : (env.rainIntensity || 0)) * 0.28;
 
       // 1. Directional-light-coupled soft contact shadow

@@ -15,7 +15,7 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { EffectComposer } from '../vendor/three/EffectComposer.js';
 import { RenderPass } from '../vendor/three/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/UnrealBloomPass.js';
-import { ShaderPass } from '../vendor/three/ShaderPass.js';
+import { Pass, FullScreenQuad } from '../vendor/three/Pass.js';
 import { OutputPass } from '../vendor/three/OutputPass.js';
 import { createPBRTextureLibrary } from '../stage3d/textures-pbr.js';
 import { WORLD_REGIONS, WORLD_SCENES, WORLD_SCENE_LIST, resolveWorldSceneId, validateWorldGraph } from './world-map-registry.js';
@@ -38,6 +38,23 @@ const LAYER_SPECS = Object.freeze([
 export const INSPECT_CAMERA_PRESETS = Object.freeze(['hero', 'near', 'props', 'far']);
 
 const WINDOWLESS_INTERIOR_SCENES = Object.freeze(new Set(['cellar', 'secret']));
+
+// Cinematic grade (linear HDR, before ACES): time-of-day base keys, blended by env dusk/night factors
+const WORLD_GRADE_BY_TIME = Object.freeze({
+  dawn: Object.freeze({ exposure: 1.0, contrast: 1.06, saturation: 1.03, gain: Object.freeze([1.015, 1.0, 0.975]) }),
+  dusk: Object.freeze({ exposure: 0.98, contrast: 1.10, saturation: 1.04, gain: Object.freeze([1.045, 0.99, 0.925]) }),
+  night: Object.freeze({ exposure: 0.94, contrast: 1.12, saturation: 0.90, gain: Object.freeze([0.93, 0.98, 1.07]) }),
+});
+const WORLD_GRADE_INTERIOR = Object.freeze({ exposure: 1.06, contrast: 1.04, saturation: 1.02 });
+// Optional per-scene multiplicative grade overrides: { exposure, contrast, saturation, gain: [r, g, b] }
+const WORLD_SCENE_GRADE_OVERRIDES = Object.freeze({});
+// Rough mean radiance of each procedural PMREM environment (sprite-actor fill estimate)
+const ACTOR_ENV_RADIANCE = Object.freeze({ dawn: 0.55, day: 0.6, sunset: 0.42, night: 0.14, interior: 0.32 });
+const ACTOR_FLASH_WHITE = new THREE.Color(0xe8f0ff);
+// Painted-backdrop colour multipliers per time of day (applied relative to each painting's native time)
+const BACKDROP_TIME_DAWN = new THREE.Color(1.0, 1.0, 1.0);
+const BACKDROP_TIME_DUSK = new THREE.Color(0.92, 0.8, 0.72);
+const BACKDROP_TIME_NIGHT = new THREE.Color(0.36, 0.42, 0.58);
 
 const GRAND_EXPLORER_CAMERA_SCENES = Object.freeze(new Set([
   'auditorium',
@@ -102,141 +119,302 @@ if (LAYER_MANIFEST && typeof LAYER_MANIFEST === 'object') {
 }
 
 /**
- * Lightweight HD-2D Tilt-Shift Circular Bokeh + Subtle Split-Toning + Soft Luminous Vignette Shader.
- * Runs in linear HDR space right after UnrealBloomPass and before OutputPass:
- * - Middle walking promenade (screenY 0.16–0.88) stays strictly 100% razor-sharp (0 extra taps)
- * - Upper (far) and lower (near) viewport edges receive creamy 13-tap circular bokeh
- * - Subtle cool-shadow / warm-highlight split-toning enhances filmic depth without oversaturation
- * - Skipped automatically under SwiftShader software rendering to keep FPS smooth
+ * Cinematic depth-of-field + grade pass (replaces the old screen-band tilt-shift).
+ * Runs in linear HDR right after UnrealBloomPass and before OutputPass:
+ * - Reads the MSAA-resolved scene depth, focuses on the hero (view-space distance set per frame)
+ * - Half-res CoC + golden-angle scatter-as-gather bokeh (background cannot bleed over sharper
+ *   foreground; near-field blur spreads softly over in-focus edges)
+ * - Full-res composite keeps the focal plane razor-sharp, then applies the per-scene grade
+ *   (exposure / white-balance gain / log contrast / saturation), split-toning and vignette
+ * - Public `uniforms` keep the legacy tilt-shift names (uStrength, uSplitToneStrength, uShadowTint,
+ *   uHighlightTint, uVignetteStrength, uVignetteColor, uResolution) so existing callers stay valid
  */
-function createWorldTiltShiftShader(width, height) {
-  return {
-    name: 'WorldHD2DTiltShiftShader',
-    uniforms: {
+const DOF_FULLSCREEN_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const DOF_COC_GLSL = /* glsl */ `
+  #include <packing>
+  uniform float uCameraNear;
+  uniform float uCameraFar;
+  uniform float uFocusDist;
+  uniform float uFocusBand;
+  uniform float uFarK;
+  uniform float uNearK;
+  uniform float uMaxFar;
+  uniform float uMaxNear;
+
+  // Signed circle of confusion in full-res pixels: < 0 near field, > 0 far field, 0 inside the focal band
+  float dofSignedCoc(float depth) {
+    float z = -perspectiveDepthToViewZ(depth, uCameraNear, uCameraFar);
+    float dz = z - uFocusDist;
+    float farC = uFarK * max(0.0, dz - uFocusBand) / max(z, 0.05);
+    float nearC = uNearK * max(0.0, -dz - uFocusBand * 0.75) / max(z, 0.05);
+    return clamp(farC, 0.0, uMaxFar) - clamp(nearC, 0.0, uMaxNear);
+  }
+`;
+
+const DOF_GRADE_UNIFORM_DEFAULTS = Object.freeze({
+  exposure: 1.0,
+  contrast: 1.0,
+  saturation: 1.0,
+  gain: Object.freeze([1.0, 1.0, 1.0]),
+});
+
+class WorldCinematicDofPass extends Pass {
+  constructor(camera, width, height) {
+    super();
+    this.camera = camera;
+    this.needsSwap = true;
+    this.dofActive = false;
+
+    const halfOpts = {
+      type: THREE.HalfFloatType,
+      depthBuffer: false,
+      stencilBuffer: false,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+    };
+    this.halfA = new THREE.WebGLRenderTarget(1, 1, halfOpts);
+    this.halfB = new THREE.WebGLRenderTarget(1, 1, halfOpts);
+    this.halfA.texture.name = 'WorldDof.coc';
+    this.halfB.texture.name = 'WorldDof.blur';
+
+    // Shared focus/CoC uniforms (same objects referenced by all three materials)
+    this.cocUniforms = {
+      uCameraNear: { value: 0.2 },
+      uCameraFar: { value: 260 },
+      uFocusDist: { value: 12.0 },
+      uFocusBand: { value: 2.6 },
+      uFarK: { value: 9.0 },
+      uNearK: { value: 12.0 },
+      uMaxFar: { value: 8.5 },
+      uMaxNear: { value: 12.0 },
+    };
+
+    this.uniforms = {
       tDiffuse: { value: null },
+      tDepth: { value: null },
+      tBlur: { value: null },
+      uDofOn: { value: 0.0 },
       uResolution: { value: new THREE.Vector2(Math.max(1, width), Math.max(1, height)) },
       uStrength: { value: 1.0 },
-      uFocusCenter: { value: 0.52 },
-      uFocusBandHalf: { value: 0.36 },
-      uBlurRadiusPx: { value: 2.3 },
+      uGradeExposure: { value: DOF_GRADE_UNIFORM_DEFAULTS.exposure },
+      uGradeContrast: { value: DOF_GRADE_UNIFORM_DEFAULTS.contrast },
+      uGradeSaturation: { value: DOF_GRADE_UNIFORM_DEFAULTS.saturation },
+      uGradeGain: { value: new THREE.Color(1, 1, 1) },
       uSplitToneStrength: { value: 0.56 },
       uShadowTint: { value: new THREE.Color(0.955, 0.982, 1.045) },
       uHighlightTint: { value: new THREE.Color(1.036, 1.012, 0.965) },
       uVignetteStrength: { value: 0.22 },
       uVignetteColor: { value: new THREE.Color(0.76, 0.84, 0.96) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D tDiffuse;
-      uniform vec2 uResolution;
-      uniform float uStrength;
-      uniform float uFocusCenter;
-      uniform float uFocusBandHalf;
-      uniform float uBlurRadiusPx;
-      uniform float uSplitToneStrength;
-      uniform vec3 uShadowTint;
-      uniform vec3 uHighlightTint;
-      uniform float uVignetteStrength;
-      uniform vec3 uVignetteColor;
-      varying vec2 vUv;
+      ...this.cocUniforms,
+    };
 
-      float getLuma(vec3 c) {
-        return dot(c, vec3(0.2126, 0.7152, 0.0722));
-      }
+    this.cocMaterial = new THREE.ShaderMaterial({
+      name: 'WorldDofCoc',
+      uniforms: {
+        tColor: { value: null },
+        tDepth: { value: null },
+        uSrcTexel: { value: new THREE.Vector2(1, 1) },
+        ...this.cocUniforms,
+      },
+      vertexShader: DOF_FULLSCREEN_VERT,
+      fragmentShader: /* glsl */ `
+        ${DOF_COC_GLSL}
+        uniform sampler2D tColor;
+        uniform sampler2D tDepth;
+        uniform vec2 uSrcTexel;
+        varying vec2 vUv;
+        void main() {
+          vec3 col = texture2D(tColor, vUv).rgb;
+          vec2 h = uSrcTexel * 0.5;
+          float c0 = dofSignedCoc(texture2D(tDepth, vUv + vec2(-h.x, -h.y)).x);
+          float c1 = dofSignedCoc(texture2D(tDepth, vUv + vec2( h.x, -h.y)).x);
+          float c2 = dofSignedCoc(texture2D(tDepth, vUv + vec2(-h.x,  h.y)).x);
+          float c3 = dofSignedCoc(texture2D(tDepth, vUv + vec2( h.x,  h.y)).x);
+          // Front-most CoC wins: silhouettes never smear the sharp hero into the blurred backdrop
+          float coc = min(min(c0, c1), min(c2, c3));
+          gl_FragColor = vec4(max(col, vec3(0.0)), coc * 0.5);
+        }
+      `,
+      depthTest: false,
+      depthWrite: false,
+    });
 
-      void accumBokehTap(
-        vec2 baseUv,
-        vec2 offsetUv,
-        float baseWeight,
-        float coc,
-        inout vec3 sumColor,
-        inout float sumWeight
-      ) {
-        vec2 sampleUv = clamp(baseUv + offsetUv, vec2(0.001), vec2(0.999));
-        vec3 s = texture2D(tDiffuse, sampleUv).rgb;
-        float lum = getLuma(s);
-        float bokehGain = 1.0 + smoothstep(0.88, 2.40, lum) * 0.42 * coc;
-        float w = baseWeight * bokehGain;
-        sumColor += s * w;
-        sumWeight += w;
-      }
+    this.blurMaterial = new THREE.ShaderMaterial({
+      name: 'WorldDofGather',
+      defines: { DOF_TAPS: 36 },
+      uniforms: {
+        tInput: { value: null },
+        uTexel: { value: new THREE.Vector2(1, 1) },
+        uMaxRadius: { value: 6.0 },
+      },
+      vertexShader: DOF_FULLSCREEN_VERT,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tInput;
+        uniform vec2 uTexel;
+        uniform float uMaxRadius;
+        varying vec2 vUv;
+        void main() {
+          vec4 c = texture2D(tInput, vUv);
+          float cCoc = c.a;
+          float cSize = abs(cCoc);
+          vec3 acc = c.rgb;
+          float tot = 1.0;
+          float nearCov = 0.0;
+          for (int i = 0; i < DOF_TAPS; i++) {
+            float fi = float(i) + 0.5;
+            float r = uMaxRadius * sqrt(fi / float(DOF_TAPS));
+            float ang = fi * 2.39996323;
+            vec2 uvS = clamp(vUv + vec2(cos(ang), sin(ang)) * r * uTexel, vec2(0.0005), vec2(0.9995));
+            vec4 s = texture2D(tInput, uvS);
+            float sSize = abs(s.a);
+            // A sample behind the centre may only spread as far as the centre's own blur allows
+            if (s.a > cCoc) sSize = min(sSize, cSize * 2.0);
+            float m = smoothstep(r - 0.5, r + 0.5, sSize);
+            acc += mix(acc / tot, s.rgb, m);
+            tot += 1.0;
+            if (s.a < -0.25) nearCov = max(nearCov, m * smoothstep(0.25, 1.25, -s.a));
+          }
+          gl_FragColor = vec4(acc / tot, nearCov);
+        }
+      `,
+      depthTest: false,
+      depthWrite: false,
+    });
 
-      void main() {
-        // screenY: 0.0 = top far sky/spires, 0.16–0.88 = 100% razor-sharp protagonist promenade, 1.0 = bottom foreground
-        float screenY = 1.0 - vUv.y;
+    this.compositeMaterial = new THREE.ShaderMaterial({
+      name: 'WorldDofCompositeGrade',
+      uniforms: this.uniforms,
+      vertexShader: DOF_FULLSCREEN_VERT,
+      fragmentShader: /* glsl */ `
+        ${DOF_COC_GLSL}
+        uniform sampler2D tDiffuse;
+        uniform sampler2D tDepth;
+        uniform sampler2D tBlur;
+        uniform float uDofOn;
+        uniform vec2 uResolution;
+        uniform float uStrength;
+        uniform float uGradeExposure;
+        uniform float uGradeContrast;
+        uniform float uGradeSaturation;
+        uniform vec3 uGradeGain;
+        uniform float uSplitToneStrength;
+        uniform vec3 uShadowTint;
+        uniform vec3 uHighlightTint;
+        uniform float uVignetteStrength;
+        uniform vec3 uVignetteColor;
+        varying vec2 vUv;
 
-        float topStart = clamp(uFocusCenter - uFocusBandHalf, 0.04, 0.94);
-        float topFull  = max(0.0, topStart - 0.18);
-        float botStart = clamp(uFocusCenter + uFocusBandHalf, 0.06, 0.96);
-        float botFull  = min(1.0, botStart + 0.16);
-
-        // Strict edge0 < edge1 guards for cross-driver WebGL stability
-        float farCoc  = (1.0 - smoothstep(min(topFull, topStart - 0.001), topStart, screenY)) * 0.70;
-        float nearCoc = smoothstep(botStart, max(botStart + 0.001, botFull), screenY) * 0.45;
-        float coc = max(farCoc, nearCoc) * clamp(uStrength, 0.0, 2.0);
-
-        // Mild optical corner falloff strictly outside the sharp band (coc == 0 inside 0.16–0.88)
-        float dx = vUv.x - 0.5;
-        coc = clamp(coc * (1.0 + 0.16 * dx * dx), 0.0, 1.5);
-
-        vec4 centerTexel = texture2D(tDiffuse, vUv);
-        vec3 col = centerTexel.rgb;
-
-        if (coc > 0.002 && uBlurRadiusPx > 0.05) {
-          float invAspect = uResolution.y / max(uResolution.x, 1.0);
-          float radiusV = (coc * uBlurRadiusPx) / 1080.0;
-          vec2 scaleUv = vec2(radiusV * invAspect, radiusV);
-
-          vec3 sumColor = col * 1.00;
-          float sumWeight = 1.00;
-
-          // Inner ring (4 taps @ 22.5 deg, radius ~0.48)
-          accumBokehTap(vUv, vec2( 0.4435,  0.1837) * scaleUv, 0.92, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2(-0.1837,  0.4435) * scaleUv, 0.92, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2(-0.4435, -0.1837) * scaleUv, 0.92, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2( 0.1837, -0.4435) * scaleUv, 0.92, coc, sumColor, sumWeight);
-
-          // Outer ring (8 circular aperture taps, radius 1.0)
-          accumBokehTap(vUv, vec2( 1.0000,  0.0000) * scaleUv, 0.84, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2( 0.7071,  0.7071) * scaleUv, 0.84, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2( 0.0000,  1.0000) * scaleUv, 0.84, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2(-0.7071,  0.7071) * scaleUv, 0.84, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2(-1.0000,  0.0000) * scaleUv, 0.84, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2(-0.7071, -0.7071) * scaleUv, 0.84, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2( 0.0000, -1.0000) * scaleUv, 0.84, coc, sumColor, sumWeight);
-          accumBokehTap(vUv, vec2( 0.7071, -0.7071) * scaleUv, 0.84, coc, sumColor, sumWeight);
-
-          col = sumColor / max(sumWeight, 1e-4);
+        float getLuma(vec3 c) {
+          return dot(c, vec3(0.2126, 0.7152, 0.0722));
         }
 
-        col = max(col, vec3(0.0));
+        void main() {
+          vec4 sharp = texture2D(tDiffuse, vUv);
+          vec3 col = sharp.rgb;
 
-        // Subtle cinematic split-toning (cool ice-blue shadows / warm champagne highlights, restrained & natural)
-        float luma = getLuma(col);
-        float shadowMask = 1.0 - smoothstep(0.03, 0.34, luma);
-        float highMask = smoothstep(0.38, 1.25, luma);
-        float splitAmt = clamp(uSplitToneStrength, 0.0, 1.0);
-        vec3 splitMul = mix(vec3(1.0), uShadowTint, shadowMask * splitAmt)
-                      * mix(vec3(1.0), uHighlightTint, highMask * splitAmt);
-        col *= splitMul;
+          if (uDofOn > 0.5) {
+            float coc = dofSignedCoc(texture2D(tDepth, vUv).x);
+            vec4 bl = texture2D(tBlur, vUv);
+            float selfMix = smoothstep(0.45, 1.9, abs(coc));
+            float k = max(selfMix, clamp(bl.a, 0.0, 1.0));
+            col = mix(col, bl.rgb, k);
+          }
 
-        // Soft luminous vignette (preserves snow-porcelain clarity without muddy black corners)
-        vec2 vp = (vUv - 0.5) * vec2(1.04, 1.0);
-        float distSq = dot(vp, vp);
-        float vigAmt = uVignetteStrength * (0.40 + 0.60 * clamp(uStrength, 0.0, 1.2));
-        float vig = smoothstep(0.24, 0.80, distSq) * vigAmt;
-        col *= mix(vec3(1.0), uVignetteColor, vig);
+          col = max(col, vec3(0.0));
 
-        gl_FragColor = vec4(col, centerTexel.a);
-      }
-    `,
-  };
+          // Per-scene grade in linear HDR (before ACES in OutputPass)
+          col *= uGradeExposure * uGradeGain;
+          vec3 logC = log2(max(col, vec3(1e-5)) / 0.18);
+          col = 0.18 * exp2(logC * uGradeContrast);
+          float gl = getLuma(col);
+          col = max(mix(vec3(gl), col, uGradeSaturation), vec3(0.0));
+
+          // Restrained split-toning (cool shadows / warm highlights)
+          float luma = getLuma(col);
+          float shadowMask = 1.0 - smoothstep(0.03, 0.34, luma);
+          float highMask = smoothstep(0.38, 1.25, luma);
+          float splitAmt = clamp(uSplitToneStrength, 0.0, 1.0);
+          vec3 splitMul = mix(vec3(1.0), uShadowTint, shadowMask * splitAmt)
+                        * mix(vec3(1.0), uHighlightTint, highMask * splitAmt);
+          col *= splitMul;
+
+          // Soft vignette
+          vec2 vp = (vUv - 0.5) * vec2(1.04, 1.0);
+          float distSq = dot(vp, vp);
+          float vig = smoothstep(0.20, 0.78, distSq) * clamp(uVignetteStrength, 0.0, 1.0);
+          col *= mix(vec3(1.0), uVignetteColor, vig);
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.fsQuad = new FullScreenQuad(this.compositeMaterial);
+    this.setSize(width, height);
+  }
+
+  setSize(width, height) {
+    const w = Math.max(1, Math.floor(width));
+    const h = Math.max(1, Math.floor(height));
+    const hw = Math.max(1, Math.round(w * 0.5));
+    const hh = Math.max(1, Math.round(h * 0.5));
+    this.halfA.setSize(hw, hh);
+    this.halfB.setSize(hw, hh);
+    this.uniforms.uResolution.value.set(w, h);
+    this.cocMaterial.uniforms.uSrcTexel.value.set(1 / w, 1 / h);
+    this.blurMaterial.uniforms.uTexel.value.set(1 / hw, 1 / hh);
+  }
+
+  render(renderer, writeBuffer, readBuffer) {
+    const depthTex = readBuffer && readBuffer.depthTexture ? readBuffer.depthTexture : null;
+    const cam = this.camera;
+    const maxCoc = Math.max(this.cocUniforms.uMaxFar.value, this.cocUniforms.uMaxNear.value);
+    const dofOn = !!(depthTex && cam && maxCoc > 0.35);
+    this.dofActive = dofOn;
+
+    if (dofOn) {
+      this.cocUniforms.uCameraNear.value = cam.near;
+      this.cocUniforms.uCameraFar.value = cam.far;
+
+      this.cocMaterial.uniforms.tColor.value = readBuffer.texture;
+      this.cocMaterial.uniforms.tDepth.value = depthTex;
+      this.fsQuad.material = this.cocMaterial;
+      renderer.setRenderTarget(this.halfA);
+      this.fsQuad.render(renderer);
+
+      this.blurMaterial.uniforms.tInput.value = this.halfA.texture;
+      this.blurMaterial.uniforms.uMaxRadius.value = Math.max(1.0, maxCoc * 0.5);
+      this.fsQuad.material = this.blurMaterial;
+      renderer.setRenderTarget(this.halfB);
+      this.fsQuad.render(renderer);
+    }
+
+    this.uniforms.tDiffuse.value = readBuffer.texture;
+    this.uniforms.tDepth.value = depthTex;
+    this.uniforms.tBlur.value = this.halfB.texture;
+    this.uniforms.uDofOn.value = dofOn ? 1.0 : 0.0;
+    this.fsQuad.material = this.compositeMaterial;
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.fsQuad.render(renderer);
+  }
+
+  dispose() {
+    this.halfA.dispose();
+    this.halfB.dispose();
+    this.cocMaterial.dispose();
+    this.blurMaterial.dispose();
+    this.compositeMaterial.dispose();
+    this.fsQuad.dispose();
+  }
 }
 
 /* ============================================================================
@@ -493,6 +671,153 @@ function createDynamicWetPuddleOverlay(THREE, { width = 44, depth = 18, y = 0.01
     },
     dispose() {
       if (mesh.parent) mesh.parent.remove(mesh);
+      try { geo.dispose(); } catch (_) {}
+      try { mat.dispose(); } catch (_) {}
+    },
+  };
+}
+
+/* ============================================================================
+ * Interior dust motes that live only inside the window light shafts.
+ * Points are sampled inside each shaft cone (cylinder local space), drift a few
+ * centimetres, twinkle as they turn in the light and fade toward the floor end.
+ * Brightness and tint follow the shafts' own animated opacity / colour.
+ * ============================================================================ */
+function createShaftDustMotes(THREE, shaftMeshes, localSpace, { perShaft = 64, maxTotal = 360 } = {}) {
+  const usable = (shaftMeshes || []).filter((m) => m && m.isMesh && m.geometry);
+  if (!usable.length) return null;
+  const per = Math.max(12, Math.min(perShaft, Math.floor(maxTotal / usable.length)));
+  const count = per * usable.length;
+  const pos = new Float32Array(count * 3);
+  const seed = new Float32Array(count * 4);
+  const tmp = new THREE.Vector3();
+  let rngState = 1234567;
+  const rand = () => {
+    rngState = (rngState * 16807) % 2147483647;
+    return (rngState - 1) / 2147483646;
+  };
+  let n = 0;
+  for (const mesh of usable) {
+    const p = mesh.geometry.parameters || {};
+    let topR = Number(p.radiusTop);
+    let botR = Number(p.radiusBottom);
+    let height = Number(p.height);
+    if (!(height > 0)) {
+      mesh.geometry.computeBoundingBox();
+      const bb = mesh.geometry.boundingBox;
+      height = Math.max(0.5, bb.max.y - bb.min.y);
+      const rr = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.5;
+      topR = rr * 0.4;
+      botR = rr;
+    }
+    if (!(topR >= 0)) topR = 0.6;
+    if (!(botR > 0)) botR = 2.0;
+    for (let k = 0; k < per; k++) {
+      const t = 0.1 + rand() * 0.78; // 0 = floor end, 1 = window end
+      const radius = (botR + (topR - botR) * t) * 0.7 * Math.sqrt(rand());
+      const ang = rand() * Math.PI * 2;
+      tmp.set(Math.cos(ang) * radius, (t - 0.5) * height, Math.sin(ang) * radius);
+      mesh.localToWorld(tmp);
+      if (localSpace) localSpace.worldToLocal(tmp);
+      pos[n * 3] = tmp.x;
+      pos[n * 3 + 1] = tmp.y;
+      pos[n * 3 + 2] = tmp.z;
+      seed[n * 4] = rand() * Math.PI * 2;
+      seed[n * 4 + 1] = 0.4 + rand() * 0.9;
+      seed[n * 4 + 2] = 0.010 + rand() * 0.018;
+      seed[n * 4 + 3] = t;
+      n++;
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uPxPerUnit: { value: 1600 },
+      uGain: { value: 0 },
+      uColor: { value: new THREE.Color(1.0, 0.95, 0.86) },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec4 aSeed;
+      uniform float uTime;
+      uniform float uPxPerUnit;
+      uniform float uGain;
+      varying float vAlpha;
+      void main() {
+        float ph = aSeed.x;
+        float sp = aSeed.y;
+        vec3 p = position;
+        p.x += sin(uTime * 0.11 * sp + ph) * 0.22 + sin(uTime * 0.29 * sp + ph * 2.1) * 0.06;
+        p.y += sin(uTime * 0.07 * sp + ph * 1.7) * 0.30;
+        p.z += cos(uTime * 0.09 * sp + ph * 0.7) * 0.22;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float dist = max(-mv.z, 0.3);
+        float px = aSeed.z * uPxPerUnit / dist;
+        gl_PointSize = clamp(px, 1.2, 6.0);
+        float tw = 0.5 + 0.5 * sin(uTime * (1.3 + sp * 1.7) + ph * 3.0);
+        float beam = smoothstep(0.08, 0.35, aSeed.w) * (0.55 + 0.45 * aSeed.w);
+        vAlpha = uGain * beam * (0.25 + 0.75 * tw * tw) * smoothstep(0.6, 1.6, px);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      varying float vAlpha;
+      void main() {
+        vec2 q = gl_PointCoord * 2.0 - 1.0;
+        float r2 = dot(q, q);
+        if (r2 > 1.0) discard;
+        float a = exp(-r2 * 3.2) * vAlpha;
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.name = '__world3d_shaft_dust_motes__';
+  points.frustumCulled = false;
+  points.renderOrder = 12;
+
+  const tmpSize = new THREE.Vector2();
+  const tmpCol = new THREE.Color();
+  const warmWhite = new THREE.Color(1.0, 0.95, 0.86);
+  return {
+    points,
+    update(elapsed, env, camera, renderer) {
+      const u = mat.uniforms;
+      u.uTime.value = elapsed;
+      if (camera && renderer && typeof renderer.getDrawingBufferSize === 'function') {
+        renderer.getDrawingBufferSize(tmpSize);
+        u.uPxPerUnit.value = tmpSize.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov || 36) * 0.5));
+      }
+      let opSum = 0;
+      let cnt = 0;
+      tmpCol.setRGB(0, 0, 0);
+      for (const m of usable) {
+        const mu = m.material && m.material.uniforms;
+        if (mu && mu.uOpacity) {
+          opSum += mu.uOpacity.value * (mu.uReadability ? mu.uReadability.value : 1.0);
+          if (mu.uColor) tmpCol.add(mu.uColor.value);
+        } else if (m.material) {
+          opSum += Number(m.material.opacity) || 0.16;
+          if (m.material.color) tmpCol.add(m.material.color);
+        }
+        cnt++;
+      }
+      const night = env ? THREE.MathUtils.clamp(env.nightFactor || 0, 0, 1) : 0;
+      const shaftGain = cnt > 0 ? opSum / cnt / 0.20 : 0;
+      u.uGain.value = THREE.MathUtils.clamp(shaftGain, 0, 1.4) * (1 - night * 0.45);
+      if (cnt > 0) tmpCol.multiplyScalar(1 / cnt);
+      u.uColor.value.copy(tmpCol).lerp(warmWhite, 0.55).multiplyScalar(1.6);
+    },
+    dispose() {
+      if (points.parent) points.parent.remove(points);
       try { geo.dispose(); } catch (_) {}
       try { mat.dispose(); } catch (_) {}
     },
@@ -1537,21 +1862,38 @@ class WorldStage3DController {
       const sz = this.renderer.getSize(new THREE.Vector2());
       const w = Math.max(1, sz.x);
       const h = Math.max(1, sz.y);
-      const composer = new EffectComposer(this.renderer);
+      const pr = this.renderer.getPixelRatio();
+      const rtW = Math.max(1, Math.floor(w * pr));
+      const rtH = Math.max(1, Math.floor(h * pr));
+      // 4x MSAA HDR scene target + resolved depth texture (anti-aliased edges, depth for the focus pass)
+      const maxSamples = (this.renderer.capabilities && this.renderer.capabilities.maxSamples) || 0;
+      const depthTexture = new THREE.DepthTexture(rtW, rtH);
+      depthTexture.type = THREE.UnsignedIntType;
+      const sceneTarget = new THREE.WebGLRenderTarget(rtW, rtH, {
+        type: THREE.HalfFloatType,
+        samples: Math.max(0, Math.min(4, maxSamples)),
+        depthTexture,
+      });
+      sceneTarget.texture.name = 'EffectComposer.rt1';
+      const composer = new EffectComposer(this.renderer, sceneTarget);
+      composer.renderTarget2.texture.name = 'EffectComposer.rt2';
       composer.addPass(new RenderPass(this.scene, this.camera));
 
       const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.30, 0.48, 1.04);
       composer.addPass(bloomPass);
 
-      const tiltShiftPass = new ShaderPass(createWorldTiltShiftShader(w, h));
-      tiltShiftPass.uniforms.uStrength.value = this.tiltShiftStrength;
-      composer.addPass(tiltShiftPass);
+      const dofPass = new WorldCinematicDofPass(this.camera, rtW, rtH);
+      dofPass.uniforms.uStrength.value = this.tiltShiftStrength;
+      composer.addPass(dofPass);
 
       composer.addPass(new OutputPass());
+      // The custom target is sized in device pixels: re-anchor the composer to CSS size x pixel ratio
+      composer.setPixelRatio(pr);
+      composer.setSize(w, h);
 
       this.composer = composer;
       this.bloomPass = bloomPass;
-      this.tiltShiftPass = tiltShiftPass;
+      this.tiltShiftPass = dofPass;
     } catch (err) {
       console.warn('[WorldStage3D] Post-processing fallback to direct render:', err);
       this.composer = null;
@@ -1575,27 +1917,102 @@ class WorldStage3DController {
   }
 
   _syncTiltShiftPreset() {
-    if (!this.tiltShiftPass || !this.tiltShiftPass.uniforms) return;
-    const u = this.tiltShiftPass.uniforms;
+    // Inspect presets scale the depth-of-field: far-layer inspection keeps the backdrop readable
     switch (this.inspectPreset) {
       case 'near':
-        u.uFocusCenter.value = 0.54;
-        u.uFocusBandHalf.value = 0.36;
+        this._dofPresetScale = 0.85;
         break;
       case 'props':
-        u.uFocusCenter.value = 0.50;
-        u.uFocusBandHalf.value = 0.40;
+        this._dofPresetScale = 0.7;
         break;
       case 'far':
-        u.uFocusCenter.value = 0.44;
-        u.uFocusBandHalf.value = 0.34;
+        this._dofPresetScale = 0.2;
         break;
       case 'hero':
       default:
-        u.uFocusCenter.value = 0.52;
-        u.uFocusBandHalf.value = 0.36;
+        this._dofPresetScale = 1.0;
         break;
     }
+  }
+
+  /** Focus the depth-of-field on the hero (explorer) or the camera look target (story backdrop). */
+  _updateCinematicDof() {
+    const pass = this.tiltShiftPass;
+    if (!pass || !pass.cocUniforms || !this.camera) return;
+    const cu = pass.cocUniforms;
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const tgt = this._tmpDofTarget || (this._tmpDofTarget = new THREE.Vector3());
+    if (this.mode === 'explorer' && this.player && this.player.group && this.player.group.visible) {
+      tgt.copy(this.player.group.position);
+      tgt.y += 1.25;
+    } else {
+      tgt.set(
+        Number.isFinite(this._activeLookX) ? this._activeLookX : 0,
+        Number.isFinite(this._activeLookY) ? this._activeLookY : 1.6,
+        Number.isFinite(this._activeLookZ) ? this._activeLookZ : 0
+      );
+    }
+    tgt.applyMatrix4(cam.matrixWorldInverse);
+    cu.uFocusDist.value = THREE.MathUtils.clamp(-tgt.z, 1.5, 160);
+
+    const rtH = (this.composer && this.composer.readBuffer && this.composer.readBuffer.height) || 1080;
+    const pxScale = Math.max(0.25, rtH / 1080);
+    const presetScale = Number.isFinite(this._dofPresetScale) ? this._dofPresetScale : 1.0;
+    const closeEase = Number.isFinite(this._dofCloseEase) ? this._dofCloseEase : 1.0;
+    const strength = THREE.MathUtils.clamp(this.tiltShiftStrength, 0, 2) * presetScale * closeEase;
+    const interior = !!(this.atmosphere && this.atmosphere.state && this.atmosphere.state.isInterior);
+    cu.uFocusBand.value = interior ? 1.9 : 2.6;
+    cu.uFarK.value = 9.0 * pxScale * strength;
+    cu.uMaxFar.value = 8.5 * pxScale * strength;
+    cu.uNearK.value = 12.0 * pxScale * strength;
+    cu.uMaxNear.value = 12.0 * pxScale * strength;
+  }
+
+  /** Per-frame grade: time-of-day base x interior / weather modifiers x optional per-scene override. */
+  _updateCinematicGrade(env) {
+    const pass = this.tiltShiftPass;
+    if (!pass || !pass.uniforms || !pass.uniforms.uGradeExposure || !env) return;
+    const u = pass.uniforms;
+    const dusk = THREE.MathUtils.clamp(env.duskFactor || 0, 0, 1);
+    const night = THREE.MathUtils.clamp(env.nightFactor || 0, 0, 1);
+    const rain = THREE.MathUtils.clamp(env.rainIntensity || 0, 0, 1);
+    const fog = THREE.MathUtils.clamp(env.fogDensity || 0, 0, 1);
+    const interior = !!(this.atmosphere && this.atmosphere.state && this.atmosphere.state.isInterior);
+    const g = this._gradeScratch || (this._gradeScratch = { exposure: 1, contrast: 1, saturation: 1, gain: [1, 1, 1] });
+    const blendGrade = (a, b, t) => {
+      g.exposure = a.exposure + (b.exposure - a.exposure) * t;
+      g.contrast = a.contrast + (b.contrast - a.contrast) * t;
+      g.saturation = a.saturation + (b.saturation - a.saturation) * t;
+      for (let i = 0; i < 3; i++) g.gain[i] = a.gain[i] + (b.gain[i] - a.gain[i]) * t;
+    };
+    blendGrade(WORLD_GRADE_BY_TIME.dawn, WORLD_GRADE_BY_TIME.dusk, dusk);
+    if (night > 0.001) {
+      const tmp = { exposure: g.exposure, contrast: g.contrast, saturation: g.saturation, gain: g.gain.slice() };
+      blendGrade(tmp, WORLD_GRADE_BY_TIME.night, night);
+    }
+    if (interior) {
+      g.exposure *= WORLD_GRADE_INTERIOR.exposure;
+      g.contrast *= WORLD_GRADE_INTERIOR.contrast;
+      g.saturation *= WORLD_GRADE_INTERIOR.saturation;
+    }
+    // Rain: darker, cooler, less saturated (overcast); fog: flatter and greyer
+    g.exposure *= 1 - rain * 0.12;
+    g.saturation *= (1 - rain * 0.18) * (1 - fog * 0.12);
+    g.contrast *= (1 - rain * 0.02) * (1 - fog * 0.10);
+    g.gain[0] *= 1 - rain * 0.04;
+    g.gain[2] *= 1 + rain * 0.04;
+    const ov = WORLD_SCENE_GRADE_OVERRIDES[this.currentSceneId];
+    if (ov) {
+      if (Number.isFinite(ov.exposure)) g.exposure *= ov.exposure;
+      if (Number.isFinite(ov.contrast)) g.contrast *= ov.contrast;
+      if (Number.isFinite(ov.saturation)) g.saturation *= ov.saturation;
+      if (Array.isArray(ov.gain)) for (let i = 0; i < 3; i++) g.gain[i] *= ov.gain[i];
+    }
+    u.uGradeExposure.value = g.exposure;
+    u.uGradeContrast.value = g.contrast;
+    u.uGradeSaturation.value = g.saturation;
+    u.uGradeGain.value.setRGB(g.gain[0], g.gain[1], g.gain[2]);
   }
 
   setInspectCamera(preset = 'hero') {
@@ -3028,6 +3445,8 @@ class WorldStage3DController {
     const wetUpdaterSet = new Set();
     const shaftUpdaterSet = new Set();
     const existingShaftXs = [];
+    const existingShaftMeshes = [];
+    const autoShaftMeshes = [];
     let existingShaftCount = 0;
     let hasExistingWetOverlay = false;
 
@@ -3046,6 +3465,7 @@ class WorldStage3DController {
         existingShaftCount++;
         this._tmpShaftWorldPos.setFromMatrixPosition(o.matrixWorld);
         existingShaftXs.push(this._tmpShaftWorldPos.x);
+        if (o.isMesh) existingShaftMeshes.push(o);
         if (typeof ud.update === 'function') {
           shaftUpdaterSet.add(ud.update);
         }
@@ -3195,6 +3615,7 @@ class WorldStage3DController {
             shaftUpdaterSet.add(mesh.userData.update);
           }
           cinemaGroup.add(mesh);
+          autoShaftMeshes.push(mesh);
         }
       } catch (err) {
         console.warn(`[WorldStage3D] Auto interior volumetric shafts failed on "${sceneId}":`, err);
@@ -3205,8 +3626,27 @@ class WorldStage3DController {
       this.cinemaShaftUpdaters.push(fn);
     }
 
+    // 4. Interiors: the only indoor particle is dust drifting inside the window light shafts
+    const moteShafts = existingShaftMeshes.concat(autoShaftMeshes);
+    if (isInt && !this.isSoftware && moteShafts.length > 0) {
+      try {
+        if (!cinemaGroup.parent) built.group.add(cinemaGroup);
+        built.group.updateMatrixWorld(true);
+        const motes = createShaftDustMotes(THREE, moteShafts, cinemaGroup);
+        if (motes) {
+          cinemaGroup.add(motes.points);
+          this.cinemaUpdaters.push((elapsed, env) => motes.update(elapsed, env, this.camera, this.renderer));
+          localDisposers.push(() => motes.dispose());
+        }
+      } catch (err) {
+        console.warn(`[WorldStage3D] Shaft dust motes failed on "${sceneId}":`, err);
+      }
+    }
+
     if (cinemaGroup.children.length > 0) {
-      built.group.add(cinemaGroup);
+      if (!cinemaGroup.parent) built.group.add(cinemaGroup);
+    } else if (cinemaGroup.parent) {
+      cinemaGroup.parent.remove(cinemaGroup);
     }
 
     let disposed = false;
@@ -3381,6 +3821,7 @@ class WorldStage3DController {
       this.currentSceneId = resolvedId;
       this.currentMeta = sceneMeta;
       this.activeRegionTab = meta.region;
+      this._actorLights = null;
 
       let H = this.helpers;
       if (H && typeof H === 'object') {
@@ -3823,13 +4264,11 @@ class WorldStage3DController {
         finalFov = candFov;
       }
 
-      // Ease tilt-shift edge blur during close-up material inspection for razor-sharp textures
-      if (this.tiltShiftPass && this.tiltShiftPass.uniforms && this.tiltShiftPass.uniforms.uBlurRadiusPx) {
-        const closeFactor = THREE.MathUtils.clamp((0.72 - c.zoom) / 0.44, 0, 1);
-        this.tiltShiftPass.uniforms.uBlurRadiusPx.value = 2.3 - closeFactor * 1.35;
-      }
-    } else if (this.tiltShiftPass && this.tiltShiftPass.uniforms && this.tiltShiftPass.uniforms.uBlurRadiusPx) {
-      this.tiltShiftPass.uniforms.uBlurRadiusPx.value = 2.3;
+      // Ease depth-of-field during close-up material inspection for razor-sharp textures
+      const closeFactor = THREE.MathUtils.clamp((0.72 - c.zoom) / 0.44, 0, 1);
+      this._dofCloseEase = 1.0 - closeFactor * 0.75;
+    } else {
+      this._dofCloseEase = 1.0;
     }
 
     if (Math.abs(this.camera.fov - finalFov) > 1e-3) {
@@ -3841,6 +4280,7 @@ class WorldStage3DController {
     this._activeCamX = finalPosX;
     this._activeCamZ = finalPosZ;
     this._activeLookX = finalLookX;
+    this._activeLookY = finalLookY;
     this._activeLookZ = finalLookZ;
     this._syncSpriteBillboards();
   }
@@ -3974,7 +4414,9 @@ class WorldStage3DController {
           u.uShadowTint.value.copy(this._tmpShadowTint);
           u.uHighlightTint.value.copy(this._tmpHighlightTint);
         }
+        this._updateCinematicGrade(env);
       }
+      this._updateCinematicDof();
       this.composer.render();
     } else if (this.renderer && this.scene && this.camera) {
       this.renderer.render(this.scene, this.camera);
@@ -4004,6 +4446,7 @@ class WorldStage3DController {
     const dt = Math.min(Math.max(0, (ts - this.lastTs) / 1000), maxDt);
     this.lastTs = ts;
     this.elapsed += dt;
+    if (this._msaaProbeDone !== true) this._probeMsaaBudget(ts);
 
     const camPos = this.camera ? this.camera.position : null;
     const env = this.atmosphere.update(dt, this.elapsed, this._activeCamX, camPos);
@@ -4056,10 +4499,233 @@ class WorldStage3DController {
       }
     }
 
+    this._updateBackdropAerial(env);
+    this._updateActorLighting(dt, env);
     this._renderFrame(env);
     if (this.isSoftware) {
       this.lastRenderEndMs = performance.now();
     }
+  }
+
+  /**
+   * Painted backdrops: haze toward the live fog colour (more in fog / rain), mild desaturation, and a
+   * time-of-day grade relative to the painting's native time (the scene's default time).
+   */
+  _updateBackdropAerial(env) {
+    const H = this.helpers;
+    if (!H || typeof H.setBackdropAerial !== 'function' || !env) return;
+    const clamp01 = (v) => THREE.MathUtils.clamp(Number(v) || 0, 0, 1);
+    const interior = !!(this.atmosphere && this.atmosphere.state && this.atmosphere.state.isInterior);
+    const fog = clamp01(env.fogDensity);
+    const rain = clamp01(env.rainIntensity);
+    const amount = interior ? 0.06 + fog * 0.2 : 0.08 + fog * 0.4 + rain * 0.12;
+    const desat = interior ? 0.06 : 0.08 + fog * 0.22 + rain * 0.12;
+    const nativeKey = (this.currentMeta && this.currentMeta.defaultTime) || 'dawn';
+    const np = TIME_PRESETS[nativeKey] || TIME_PRESETS.dawn;
+    const cur = this._aerialCur || (this._aerialCur = new THREE.Color());
+    const nat = this._aerialNat || (this._aerialNat = new THREE.Color());
+    const timeMult = (out, d, n) => out.copy(BACKDROP_TIME_DAWN).lerp(BACKDROP_TIME_DUSK, clamp01(d)).lerp(BACKDROP_TIME_NIGHT, clamp01(n));
+    timeMult(cur, env.duskFactor, env.nightFactor);
+    timeMult(nat, np.duskFactor, np.nightFactor);
+    const grade = this._aerialGrade || (this._aerialGrade = new THREE.Color());
+    grade.setRGB(
+      THREE.MathUtils.clamp(cur.r / Math.max(nat.r, 1e-3), 0.2, 1.15),
+      THREE.MathUtils.clamp(cur.g / Math.max(nat.g, 1e-3), 0.2, 1.15),
+      THREE.MathUtils.clamp(cur.b / Math.max(nat.b, 1e-3), 0.2, 1.15)
+    );
+    H.setBackdropAerial({ amount, desat, grade });
+  }
+
+  /** Re-scan point / spot lights (layers and scene scripts may add or toggle them). */
+  _collectActorLights() {
+    const lights = [];
+    let hemi = null;
+    let amb = null;
+    if (this.scene) {
+      this.scene.traverse((o) => {
+        if (!o || !o.isLight) return;
+        if (o.isPointLight || o.isSpotLight) lights.push(o);
+        else if (o.isHemisphereLight && !hemi) hemi = o;
+        else if (o.isAmbientLight && !amb) amb = o;
+      });
+    }
+    this._actorLights = lights;
+    this._actorHemi = hemi;
+    this._actorAmb = amb;
+    this._actorLightsAt = this.elapsed;
+  }
+
+  _isRenderVisible(obj) {
+    for (let o = obj; o; o = o.parent) {
+      if (!o.visible) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Sprite actors are unlit billboards: estimate the irradiance at each actor's chest from the key,
+   * nearby practical lights and sky/IBL fill, turn it into a tint, and pick the strongest side/back
+   * light as a coloured pixel rim (screen-space direction toward that light).
+   */
+  // Weak GPUs (e.g. an iGPU at 1080p): MSAA x4 on the HalfFloat scene target costs ~10-15 ms/frame.
+  // Once per session, 3 s after a scene is ready, time 2 s of frames; above ~36 ms/frame (< 28 fps)
+  // drop both composer targets to non-MSAA (the depth texture for DOF is kept).
+  _probeMsaaBudget(ts) {
+    const c = this.composer;
+    const rt1 = c && c.renderTarget1;
+    if (!rt1 || this.isSoftware || !(rt1.samples > 0)) { this._msaaProbeDone = true; return; }
+    const p = this._msaaProbe || (this._msaaProbe = { t0: 0, w0: 0, n: 0 });
+    if (this.loadingScene || this._loadingLayers || this.currentSceneId == null) { p.t0 = 0; p.w0 = 0; p.n = 0; return; }
+    if (!p.t0) { p.t0 = ts; return; }
+    if (ts - p.t0 < 3000) return;
+    if (!p.w0) { p.w0 = ts; p.n = 0; return; }
+    p.n += 1;
+    const win = ts - p.w0;
+    if (win < 2000) return;
+    this._msaaProbeDone = true;
+    const avg = win / Math.max(1, p.n);
+    if (avg > 36) {
+      for (const rt of [c.renderTarget1, c.renderTarget2]) {
+        if (!rt) continue;
+        rt.samples = 0;
+        rt.dispose();
+      }
+      console.info(`[world3d] MSAA off for this GPU (${avg.toFixed(1)} ms/frame with MSAA x4)`);
+    }
+  }
+
+  _updateActorLighting(dt, env) {
+    if (!this.camera || !this.player || typeof this.player.setLightRig !== 'function') return;
+    if (!this._actorLights || (this.elapsed - (this._actorLightsAt || 0)) > 2.0) {
+      this._collectActorLights();
+    }
+    if (!this._rigTmp) {
+      this._rigTmp = {
+        p: new THREE.Vector3(),
+        toCam: new THREE.Vector3(),
+        toL: new THREE.Vector3(),
+        lp: new THREE.Vector3(),
+        tp: new THREE.Vector3(),
+        right: new THREE.Vector3(),
+        up: new THREE.Vector3(),
+        rig: { tint: new THREE.Color(), rimColor: new THREE.Color(), rimStrength: 0, rimDirX: 0, rimDirY: 1 },
+        rimSrc: new THREE.Color(),
+      };
+    }
+    const T = this._rigTmp;
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    T.right.setFromMatrixColumn(cam.matrixWorld, 0).normalize();
+    T.up.setFromMatrixColumn(cam.matrixWorld, 1).normalize();
+    const E_REF = 3.0;
+    const flash = THREE.MathUtils.clamp((env && env.lightningFlash) || 0, 0, 1);
+    const envFill = ((env && env.envIntensity) || 0) * (ACTOR_ENV_RADIANCE[(env && env.envKey) || 'dawn'] ?? 0.4);
+
+    const evalActor = (actor) => {
+      if (!actor || !actor.group || typeof actor.setLightRig !== 'function') return;
+      const p = T.p.copy(actor.group.position);
+      p.y += 1.3;
+      T.toCam.copy(cam.position).sub(p).normalize();
+      let er = 0;
+      let eg = 0;
+      let eb = 0;
+      let bestW = 0;
+      let bestDx = 0;
+      let bestDy = 1;
+      const consider = (color, lum, dir) => {
+        if (!(lum > 1e-4)) return;
+        const fd = dir.dot(T.toCam);
+        const facing = 0.55 + 0.45 * fd;
+        er += color.r * lum * facing;
+        eg += color.g * lum * facing;
+        eb += color.b * lum * facing;
+        const back = Math.max(0, -fd);
+        const side = 1 - Math.abs(fd);
+        const w = lum * Math.max(back, side * 0.7) * (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b);
+        if (w > bestW) {
+          bestW = w;
+          T.rimSrc.copy(color);
+          bestDx = dir.dot(T.right);
+          bestDy = dir.dot(T.up);
+        }
+      };
+
+      const kl = this.keyLight;
+      if (kl && kl.intensity > 0 && this._isRenderVisible(kl)) {
+        kl.getWorldPosition(T.lp);
+        if (kl.target) kl.target.getWorldPosition(T.tp); else T.tp.set(0, 0, 0);
+        T.toL.copy(T.lp).sub(T.tp);
+        if (T.toL.lengthSq() > 1e-8) {
+          T.toL.normalize();
+          consider(kl.color, kl.intensity, T.toL);
+        }
+      }
+      for (const L of this._actorLights) {
+        if (!L || !(L.intensity > 0) || !this._isRenderVisible(L)) continue;
+        L.getWorldPosition(T.lp);
+        T.toL.copy(T.lp).sub(p);
+        const d = T.toL.length();
+        if (d < 1e-4) continue;
+        if (L.distance > 0 && d >= L.distance) continue;
+        T.toL.multiplyScalar(1 / d);
+        let falloff = 1 / Math.max(Math.pow(d, L.decay ?? 2), 0.01);
+        if (L.distance > 0) {
+          const r = d / L.distance;
+          const q = Math.max(0, 1 - r * r * r * r);
+          falloff *= q * q;
+        }
+        if (L.isSpotLight && L.target) {
+          L.target.getWorldPosition(T.tp);
+          T.tp.sub(T.lp).normalize();
+          const cosA = -T.toL.dot(T.tp);
+          const coneCos = Math.cos(L.angle);
+          const penCos = Math.cos(L.angle * (1 - (L.penumbra || 0)));
+          falloff *= THREE.MathUtils.smoothstep(cosA, coneCos, Math.max(penCos, coneCos + 1e-4));
+        }
+        consider(L.color, L.intensity * falloff, T.toL);
+      }
+      const hemi = this._actorHemi;
+      if (hemi && hemi.intensity > 0 && hemi.visible) {
+        er += (hemi.color.r + hemi.groundColor.r) * 0.5 * hemi.intensity;
+        eg += (hemi.color.g + hemi.groundColor.g) * 0.5 * hemi.intensity;
+        eb += (hemi.color.b + hemi.groundColor.b) * 0.5 * hemi.intensity;
+      }
+      const amb = this._actorAmb;
+      if (amb && amb.intensity > 0 && amb.visible) {
+        er += amb.color.r * amb.intensity;
+        eg += amb.color.g * amb.intensity;
+        eb += amb.color.b * amb.intensity;
+      }
+      er += envFill * 0.92;
+      eg += envFill;
+      eb += envFill * 1.08;
+
+      const rig = T.rig;
+      rig.tint.setRGB(er / E_REF, eg / E_REF, eb / E_REF);
+      const lum = 0.2126 * rig.tint.r + 0.7152 * rig.tint.g + 0.0722 * rig.tint.b;
+      const targetLum = THREE.MathUtils.clamp(lum, 0.55, 1.08);
+      if (lum > 1e-5) rig.tint.multiplyScalar(targetLum / lum); else rig.tint.setRGB(targetLum, targetLum, targetLum);
+      // Keep the sprite's identity colours (lavender hair, blue dress) readable: at most 42% of the light's chroma
+      const g = targetLum;
+      rig.tint.setRGB(g + (rig.tint.r - g) * 0.42, g + (rig.tint.g - g) * 0.42, g + (rig.tint.b - g) * 0.42);
+      if (flash > 0.05) rig.tint.lerp(ACTOR_FLASH_WHITE, flash * 0.8);
+
+      const maxC = Math.max(T.rimSrc.r, T.rimSrc.g, T.rimSrc.b, 1e-4);
+      rig.rimColor.copy(T.rimSrc).multiplyScalar(1 / maxC);
+      rig.rimStrength = THREE.MathUtils.clamp((bestW / E_REF) * 1.2, 0, 0.7);
+      const dl = Math.hypot(bestDx, bestDy);
+      if (dl > 0.12) {
+        rig.rimDirX = bestDx / dl;
+        rig.rimDirY = bestDy / dl;
+      } else {
+        rig.rimDirX = 0;
+        rig.rimDirY = 1;
+      }
+      actor.setLightRig(rig, dt);
+    };
+
+    evalActor(this.player);
+    for (const n of this.npcActors) evalActor(n && n.actor);
   }
 
   getPendingTextureCount() {

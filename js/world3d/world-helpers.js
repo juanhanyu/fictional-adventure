@@ -5,6 +5,20 @@
  */
 
 export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
+  // Shared aerial-perspective state for every painted backdrop (driven per frame by the engine):
+  // grade = time-of-day colour relative to the painting's native time, then desaturate and haze
+  // toward the live scene fog colour so painted distance sits behind the 3D stage.
+  const BACKDROP_AERIAL = {
+    uAerialAmount: { value: 0.18 },
+    uAerialDesat: { value: 0.14 },
+    uAerialGrade: { value: new THREE.Color(1, 1, 1) },
+  };
+  function setBackdropAerial({ amount, desat, grade } = {}) {
+    if (Number.isFinite(amount)) BACKDROP_AERIAL.uAerialAmount.value = Math.max(0, Math.min(0.92, amount));
+    if (Number.isFinite(desat)) BACKDROP_AERIAL.uAerialDesat.value = Math.max(0, Math.min(1, desat));
+    if (grade && grade.isColor) BACKDROP_AERIAL.uAerialGrade.value.copy(grade);
+  }
+
   function resolveIsSoftware(override) {
     if (typeof override === 'boolean') return override;
     if (helperOpts && typeof helperOpts.isSoftware === 'boolean') return helperOpts.isSoftware;
@@ -11697,17 +11711,45 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
       depthWrite: depthWrite !== undefined ? !!depthWrite : !edgeFade,
       roughness: 0.96,
       metalness: 0.0,
-      fog: fog ?? true,
+      // Always fogged: the fog chunk is replaced by the shared aerial-perspective blend below
+      fog: true,
       side: THREE.FrontSide,
     }));
+    const aerialFogWeight = { value: fog === false ? 0.0 : 0.45 };
+    // Night-window backdrops are lit by the scene (their emissive map is the windows), so no time grade
+    const aerialGradeMix = { value: hasNightWindows ? 0.0 : 1.0 };
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uAerialAmount = BACKDROP_AERIAL.uAerialAmount;
+      shader.uniforms.uAerialDesat = BACKDROP_AERIAL.uAerialDesat;
+      shader.uniforms.uAerialGrade = BACKDROP_AERIAL.uAerialGrade;
+      shader.uniforms.uAerialFogWeight = aerialFogWeight;
+      shader.uniforms.uAerialGradeMix = aerialGradeMix;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+uniform float uAerialAmount;
+uniform float uAerialDesat;
+uniform vec3 uAerialGrade;
+uniform float uAerialFogWeight;
+uniform float uAerialGradeMix;`)
+        .replace('#include <fog_fragment>', `#ifdef USE_FOG
+  gl_FragColor.rgb *= mix(vec3(1.0), uAerialGrade, uAerialGradeMix);
+  float bdLum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(bdLum), uAerialDesat);
+  #ifdef FOG_EXP2
+    float bdFog = 1.0 - exp(- fogDensity * fogDensity * vFogDepth * vFogDepth);
+  #else
+    float bdFog = smoothstep(fogNear, fogFar, vFogDepth);
+  #endif
+  float bdAerial = clamp(uAerialAmount + bdFog * uAerialFogWeight, 0.0, 0.92);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, bdAerial);
+#endif`);
+    };
+    mat.customProgramCacheKey = () => 'w3d-backdrop-aerial-v1';
 
     const mesh = new THREE.Mesh(geo, mat);
     g.add(mesh);
 
     const baseTintCol = new THREE.Color(tint);
-    const duskCol = new THREE.Color(0xffcfa2);
-    const nightCol = new THREE.Color(0x6c88be);
-    const tmpCol = new THREE.Color();
 
     function update(elapsed = 0, env = null, cameraX = undefined) {
       const camX = typeof cameraX === 'number'
@@ -11718,18 +11760,16 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
         mesh.position.x = shift;
       }
       if (env) {
+        // Time-of-day colour now comes from the shared aerial grade (relative to the painting's
+        // native time), so the plane keeps its authored tint and self-illumination here.
         const dusk = env.duskFactor || 0;
         const night = env.nightFactor || 0;
-        tmpCol.copy(baseTintCol);
-        if (dusk > 0.01) tmpCol.lerp(duskCol, dusk * 0.42);
-        if (night > 0.01) tmpCol.lerp(nightCol, night * 0.56);
-        mat.color.copy(tmpCol);
-
+        mat.color.copy(baseTintCol);
         if (hasNightWindows) {
           const twinkle = 0.92 + 0.08 * Math.sin(elapsed * 2.4);
           mat.emissiveIntensity = baseEmissive * (0.12 + dusk * 0.85 + night * 1.35) * twinkle;
         } else {
-          mat.emissiveIntensity = baseEmissive * (0.65 + (env.sunFactor || 0) * 0.5 + dusk * 0.35);
+          mat.emissiveIntensity = baseEmissive;
         }
       }
     }
@@ -21015,6 +21055,7 @@ export function createWorldHelpers(THREE, texLib, worldTex, helperOpts = {}) {
 
 
   return {
+    setBackdropAerial,
     createTracker,
     createVolumetricShaft,
     applyVerticalCavityAO,
